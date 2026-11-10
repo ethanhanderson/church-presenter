@@ -130,6 +130,10 @@ public sealed class ShowConfig
     [JsonPropertyName("recentTransitions")]
     public List<string> RecentTransitions { get; set; } = new();
 
+    /// <summary>Operator-saved slide transition presets, newest last.</summary>
+    [JsonPropertyName("savedTransitions")]
+    public List<SavedTransitionPreset> SavedTransitions { get; set; } = new();
+
     /// <summary>Most-recently applied theme ids, newest first.</summary>
     [JsonPropertyName("recentThemeIds")]
     public List<string> RecentThemeIds { get; set; } = new();
@@ -447,6 +451,13 @@ public sealed class LibraryManagementConfig
 {
     [JsonPropertyName("schemaVersion")]
     public int SchemaVersion { get; set; } = 1;
+
+    /// <summary>
+    /// When true, imported media is copied into <c>Media/Files/</c> (MED-033, REQ-ADM-017).
+    /// When false, the original path is stored as referenced media.
+    /// </summary>
+    [JsonPropertyName("manageMediaAutomatically")]
+    public bool ManageMediaAutomatically { get; set; } = true;
 }
 
 /// <summary>
@@ -495,4 +506,48 @@ public sealed class SupportLabelDefinition
 
     [JsonPropertyName("color")]
     public string? Color { get; set; }
+}
+
+/// <summary>A named slide transition the operator saved from the Editor transition flyout.</summary>
+public sealed class SavedTransitionPreset
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "fade";
+
+    [JsonPropertyName("duration")]
+    public int Duration { get; set; } = 400;
+
+    [JsonPropertyName("easing")]
+    public string? Easing { get; set; }
+
+    [JsonPropertyName("parameters")]
+    public Dictionary<string, string>? Parameters { get; set; }
+
+    public SlideTransition ToTransition() => new()
+    {
+        Type = Type,
+        Duration = Duration,
+        Easing = Easing,
+        Parameters = Parameters == null
+            ? null
+            : new Dictionary<string, string>(Parameters, StringComparer.OrdinalIgnoreCase),
+    };
+
+    public static SavedTransitionPreset FromTransition(SlideTransition transition, string name) => new()
+    {
+        Id = Guid.NewGuid().ToString("N"),
+        Name = name,
+        Type = transition.Type,
+        Duration = transition.Duration,
+        Easing = transition.Easing,
+        Parameters = transition.Parameters == null
+            ? null
+            : new Dictionary<string, string>(transition.Parameters, StringComparer.OrdinalIgnoreCase),
+    };
 }

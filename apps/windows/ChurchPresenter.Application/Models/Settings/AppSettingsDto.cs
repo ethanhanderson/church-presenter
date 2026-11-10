@@ -35,6 +35,9 @@ public sealed class AppSettingsDto
     [JsonPropertyName("mediaLibraryDir")]
     public string? MediaLibraryDir { get; set; }
 
+    [JsonPropertyName("manageMediaAutomatically")]
+    public bool ManageMediaAutomatically { get; set; } = true;
+
     [JsonPropertyName("updates")]
     public UpdatesSettingsDto Updates { get; set; } = new();
 }
@@ -76,6 +79,24 @@ public sealed class EditorSettingsDto
 
     [JsonPropertyName("gridSize")]
     public int GridSize { get; set; } = 8;
+
+    [JsonPropertyName("showRulers")]
+    public bool ShowRulers { get; set; }
+
+    [JsonPropertyName("showGuidelines")]
+    public bool ShowGuidelines { get; set; }
+
+    [JsonPropertyName("showCheckerboard")]
+    public bool ShowCheckerboard { get; set; } = true;
+
+    [JsonPropertyName("snapToObjects")]
+    public bool SnapToObjects { get; set; }
+
+    [JsonPropertyName("showDistanceMarkers")]
+    public bool ShowDistanceMarkers { get; set; }
+
+    [JsonPropertyName("lastZoomPercent")]
+    public double LastZoomPercent { get; set; }
 }
 
 public sealed class ShowSettingsDto
@@ -138,6 +159,10 @@ public sealed class ShowSettingsDto
     /// <summary>Most-recently used transition type keys, newest first; capped at 8.</summary>
     [JsonPropertyName("recentTransitions")]
     public List<string> RecentTransitions { get; set; } = new();
+
+    /// <summary>Operator-saved slide transition presets, newest last.</summary>
+    [JsonPropertyName("savedTransitions")]
+    public List<SavedTransitionPreset> SavedTransitions { get; set; } = new();
 
     /// <summary>Most-recently applied theme ids, newest first.</summary>
     [JsonPropertyName("recentThemeIds")]
@@ -251,4 +276,101 @@ public sealed class PresentationRefDto : INotifyPropertyChanged
 
     [JsonPropertyName("thumbnailData")]
     public string? ThumbnailData { get; set; }
+
+    [JsonPropertyName("itemId")]
+    public string? ItemId { get; set; }
+
+    [JsonPropertyName("kind")]
+    public string? Kind { get; set; }
+
+    [JsonPropertyName("label")]
+    public string? Label { get; set; }
+
+    [JsonPropertyName("notes")]
+    public string? Notes { get; set; }
+
+    [JsonPropertyName("hint")]
+    public string? Hint { get; set; }
+
+    [JsonIgnore]
+    public string ResolvedKind =>
+        string.IsNullOrWhiteSpace(Kind) ? PlaylistCatalogItemKinds.Presentation : Kind.Trim().ToLowerInvariant();
+
+    [JsonIgnore]
+    public bool IsPresentationItem => ResolvedKind is PlaylistCatalogItemKinds.Presentation or PlaylistCatalogItemKinds.Media;
+
+    [JsonIgnore]
+    public bool IsHeader => ResolvedKind == PlaylistCatalogItemKinds.Header;
+
+    [JsonIgnore]
+    public bool IsPlaceholder => ResolvedKind == PlaylistCatalogItemKinds.Placeholder;
+
+    [JsonIgnore]
+    public bool IsStructural => IsHeader || IsPlaceholder;
+
+    [JsonIgnore]
+    public string DisplayTitle =>
+        !string.IsNullOrWhiteSpace(Label) ? Label :
+        !string.IsNullOrWhiteSpace(Title) ? Title :
+        IsHeader ? "Header" :
+        IsPlaceholder ? "Placeholder" :
+        "Untitled";
+
+    public PresentationRefDto Clone(bool newItemId = false) =>
+        new()
+        {
+            Path = Path,
+            Title = Title,
+            UpdatedAt = UpdatedAt,
+            ArrangementId = ArrangementId,
+            DestinationLayerId = DestinationLayerId,
+            ThumbnailData = ThumbnailData,
+            ItemId = newItemId || string.IsNullOrWhiteSpace(ItemId)
+                ? Guid.NewGuid().ToString("N")
+                : ItemId,
+            Kind = ResolvedKind,
+            Label = Label,
+            Notes = Notes,
+            Hint = Hint,
+        };
+
+    public static PresentationRefDto CreatePresentationOccurrence(string path, string title, string updatedAt) =>
+        new()
+        {
+            Path = path,
+            Title = title,
+            UpdatedAt = updatedAt,
+            ItemId = Guid.NewGuid().ToString("N"),
+            Kind = PlaylistCatalogItemKinds.Presentation,
+        };
+
+    public static PresentationRefDto CreateHeader(string label, string? notes = null) =>
+        new()
+        {
+            ItemId = Guid.NewGuid().ToString("N"),
+            Kind = PlaylistCatalogItemKinds.Header,
+            Label = label.Trim(),
+            Title = label.Trim(),
+            Notes = notes,
+            UpdatedAt = DateTime.UtcNow.ToString("O"),
+        };
+
+    public static PresentationRefDto CreatePlaceholder(string label, string? hint = null) =>
+        new()
+        {
+            ItemId = Guid.NewGuid().ToString("N"),
+            Kind = PlaylistCatalogItemKinds.Placeholder,
+            Label = label.Trim(),
+            Title = label.Trim(),
+            Hint = hint,
+            UpdatedAt = DateTime.UtcNow.ToString("O"),
+        };
+}
+
+public static class PlaylistCatalogItemKinds
+{
+    public const string Presentation = "presentation";
+    public const string Media = "media";
+    public const string Header = "header";
+    public const string Placeholder = "placeholder";
 }

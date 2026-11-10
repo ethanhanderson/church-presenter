@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Editor.Dialogs.MediaCueInspectorDialogContent"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    MinWidth="360">
+    <StackPanel Spacing="12">
+        <ComboBox
+            x:Name="CuePicker"
+            Header="Media cue"
+            DisplayMemberPath="DisplayName"
+            SelectionChanged="CuePicker_SelectionChanged" />
+        <TextBox x:Name="MediaIdBox" Header="Media ID" />
+        <TextBox x:Name="DisplayNameBox" Header="Display name" />
+        <ComboBox x:Name="TargetBox" Header="Target">
+            <ComboBoxItem Content="mediaUnderlay" IsSelected="True" />
+            <ComboBoxItem Content="mediaOverlay" />
+        </ComboBox>
+        <ToggleSwitch x:Name="LoopSwitch" Header="Loop" />
+        <ToggleSwitch x:Name="MutedSwitch" Header="Muted" />
+    </StackPanel>
+</UserControl>

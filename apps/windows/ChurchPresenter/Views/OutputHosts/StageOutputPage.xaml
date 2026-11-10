@@ -15,8 +15,16 @@
     Loaded="StageOutputPage_Loaded"
     mc:Ignorable="d">
     <Grid>
-        <Grid x:Name="OutputFrame" Background="Black">
-            <controls:MirrorSurfaceView x:Name="MirrorView" IsHitTestVisible="False" />
+        <Grid
+            x:Name="OutputFrame"
+            Background="Black"
+            SizeChanged="OutputFrame_SizeChanged">
+            <Grid
+                x:Name="OutputContentHost"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+                <controls:MirrorSurfaceView x:Name="MirrorView" IsHitTestVisible="False" />
+            </Grid>
         </Grid>
 
         <Grid

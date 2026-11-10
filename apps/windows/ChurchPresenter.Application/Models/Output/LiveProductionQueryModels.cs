@@ -198,6 +198,12 @@ public sealed record LiveLayerStateQuery
 
     /// <summary>Operator-facing diagnostics for this layer.</summary>
     public string? Diagnostics { get; init; }
+
+    /// <summary>True when the source document is newer than the frozen live payload.</summary>
+    public bool IsSourceNewerThanLive { get; init; }
+
+    /// <summary>Stable stamp for the currently live payload, used to detect source/live drift.</summary>
+    public string? LivePayloadStampKey { get; init; }
 }
 
 /// <summary>

@@ -116,13 +116,7 @@ public sealed partial class CatalogService
             ?? new List<string>();
         var autoItems = discoveredPresentations
             .Where(kvp => !assignedOutsideAuto.Contains(kvp.Key))
-            .Select(static kvp => new PresentationRefDto
-            {
-                Path = kvp.Value.Path,
-                Title = kvp.Value.Title,
-                UpdatedAt = kvp.Value.UpdatedAt,
-                ThumbnailData = kvp.Value.ThumbnailData,
-            })
+            .Select(static kvp => kvp.Value.Clone())
             .OrderBy(static p => p.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static p => p.Path, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -221,21 +215,13 @@ public sealed partial class CatalogService
             ExternalSet = playlist.ExternalSet == null ? null : CloneExternalSet(playlist.ExternalSet),
             Sync = playlist.Sync == null ? null : CloneSyncMetadata(playlist.Sync),
             Items = playlist.Items.Select(ClonePresentationRef).ToList(),
+            IsTemplate = playlist.IsTemplate,
             ExtensionData = playlist.ExtensionData == null
                 ? null
                 : new Dictionary<string, JsonElement>(playlist.ExtensionData, StringComparer.OrdinalIgnoreCase),
         };
 
-    private static PresentationRefDto ClonePresentationRef(PresentationRefDto p) =>
-        new()
-        {
-            Path = p.Path,
-            Title = p.Title,
-            UpdatedAt = p.UpdatedAt,
-            ArrangementId = p.ArrangementId,
-            DestinationLayerId = p.DestinationLayerId,
-            ThumbnailData = p.ThumbnailData,
-        };
+    private static PresentationRefDto ClonePresentationRef(PresentationRefDto p) => p.Clone();
 
     private static ExternalSetLinkDto CloneExternalSet(ExternalSetLinkDto src) =>
         new()

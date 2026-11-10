@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Globalization;
 using System.Threading.Tasks;
 
@@ -15,17 +15,17 @@ public partial class ShowViewModel
 
     /// <summary>-1 = unset, 0 = cut, 1 = dissolve, 2 = custom (slide).</summary>
     [ObservableProperty]
-    private int _globalSlideTransitionModeIndex = -1;
+    public partial int GlobalSlideTransitionModeIndex { get; set; } = -1;
 
     [ObservableProperty]
-    private int _globalSlideDissolveDurationMs = 200;
+    public partial int GlobalSlideDissolveDurationMs { get; set; } = 200;
 
     /// <summary>-1 = unset, 0 = cut, 1 = dissolve, 2 = custom (media).</summary>
     [ObservableProperty]
-    private int _globalMediaTransitionModeIndex = -1;
+    public partial int GlobalMediaTransitionModeIndex { get; set; } = -1;
 
     [ObservableProperty]
-    private int _globalMediaDissolveDurationMs = 200;
+    public partial int GlobalMediaDissolveDurationMs { get; set; } = 200;
 
     public bool GlobalSlideTransitionIsCut => GlobalSlideTransitionModeIndex == 0;
 

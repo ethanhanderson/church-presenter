@@ -17,10 +17,12 @@ internal static class RenderingPipelineHostRegistration
         // as both the audience and stage host adapter. Audience windows, stage windows, and the operator
         // preview are all passive CompositionVisualSurface mirrors of these renders (IProgramRenderService),
         // so there is no per-target render duplication and no page-owned composition tree.
+        // Operator preview is an in-tree XamlCompositionBrushBase mirror of GetScreenSurface.
         services.AddSingleton<WinUiMediaSlotRegistry>();
 
         services.AddSingleton<ProgramRenderService>();
         services.AddSingleton<IProgramRenderService>(static sp => sp.GetRequiredService<ProgramRenderService>());
+        services.AddSingleton<IScreenFramePublisher>(static sp => sp.GetRequiredService<ProgramRenderService>());
         services.AddSingleton<IAudienceHostAdapter>(static sp => sp.GetRequiredService<ProgramRenderService>());
         services.AddSingleton<IStageHostAdapter>(static sp => sp.GetRequiredService<ProgramRenderService>());
         services.AddSingleton<OperatorPreviewSession>();

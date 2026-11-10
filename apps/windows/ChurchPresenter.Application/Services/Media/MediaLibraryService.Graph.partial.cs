@@ -202,7 +202,14 @@ public sealed partial class MediaLibraryService
         string resolvedPath = ResolveStoredMediaPath(item.Path);
         bool hasResolvedPath = !string.IsNullOrWhiteSpace(resolvedPath);
         bool isAvailable = hasResolvedPath && File.Exists(resolvedPath);
-        MediaAvailability availability = isAvailable
+        bool isPlaceholder = isAvailable && CloudStorageFolderInspector.IsOnlineOnlyPlaceholder(resolvedPath);
+        MediaAvailability availability = isPlaceholder
+            ? MediaAvailability.Missing(
+                resolvedPath,
+                "This file is online-only. Keep it on this device in OneDrive, Dropbox, or Google Drive.",
+                DateTimeOffset.UtcNow,
+                ContentAccessFailureKind.Unavailable)
+            : isAvailable
             ? MediaAvailability.Available(resolvedPath, DateTimeOffset.UtcNow)
             : MediaAvailability.Missing(
                 hasResolvedPath ? resolvedPath : item.Path,

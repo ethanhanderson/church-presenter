@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Editor.Inspector.Sections.ShadowFeatherSectionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:ChurchPresenter.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
+    mc:Ignorable="d"
+    Background="Transparent">
+    <UserControl.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <SolidColorBrush x:Key="ListViewItemBackground" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="ListViewItemSelectionIndicatorBrush" Color="Transparent" />
+        <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+        <ControlTemplate x:Key="InspectorPaintListTemplate" TargetType="ListView">
+            <ItemsPresenter />
+        </ControlTemplate>
+    </UserControl.Resources>
+    <editor:PropertySectionExpander SectionTitle="Effects" Visibility="{Binding ShowShapePaintSections, Converter={StaticResource BoolToVisibilityConverter}}">
+        <editor:PropertySectionExpander.HeaderAction>
+            <StackPanel Orientation="Horizontal" Spacing="0">
+                <Button
+                    AutomationProperties.AutomationId="InspectorEffectStyles"
+                    AutomationProperties.Name="Effect styles"
+                    Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                    ToolTipService.ToolTip="Effect styles">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                    </Button.Resources>
+                    <editor:NucleoOutlineIcon Kind="CirclesFour" Style="{StaticResource EditorInspectorNucleoIconStyle}" />
+                </Button>
+                <Button
+                    AutomationProperties.AutomationId="InspectorAddEffect"
+                    AutomationProperties.Name="Add effect"
+                    Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                    ToolTipService.ToolTip="Add effect">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                    </Button.Resources>
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="16" Glyph="&#xE710;" />
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="AddEffectMenu" Opening="AddEffectMenu_Opening" Placement="Bottom">
+                            <MenuFlyout.MenuFlyoutPresenterStyle>
+                                <Style TargetType="MenuFlyoutPresenter">
+                                    <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+                                    <Setter Property="MinWidth" Value="180" />
+                                </Style>
+                            </MenuFlyout.MenuFlyoutPresenterStyle>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </editor:PropertySectionExpander.HeaderAction>
+        <editor:PropertySectionExpander.SectionContent>
+            <StackPanel Style="{StaticResource EditorPropertyStackStyle}">
+                <ListView
+                    x:Name="EffectList"
+                    AllowDrop="{Binding CanReorderEffects, Mode=OneWay}"
+                    AutomationProperties.AutomationId="InspectorEffectList"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Margin="-12,0,-12,0"
+                    CanDragItems="{Binding CanReorderEffects, Mode=OneWay}"
+                    CanReorderItems="{Binding CanReorderEffects, Mode=OneWay}"
+                    DragItemsCompleted="EffectList_DragItemsCompleted"
+                    IsItemClickEnabled="True"
+                    IsSwipeEnabled="True"
+                    ItemClick="EffectList_ItemClick"
+                    ItemContainerStyle="{StaticResource EditorInspectorPaintListItemStyle}"
+                    ItemsSource="{Binding EffectRows}"
+                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                    ScrollViewer.VerticalScrollMode="Disabled"
+                    SelectionMode="None"
+                    Template="{StaticResource InspectorPaintListTemplate}"
+                    VerticalAlignment="Top">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:EditorInspectorEffectRowViewModel">
+                            <editor:InspectorEffectEntryView />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <CheckBox
+                    AutomationProperties.AutomationId="InspectorFeatherEnabled"
+                    Content="Feather"
+                    IsChecked="{Binding SelectedObjectFeatherEnabled, Mode=TwoWay}" />
+                <StackPanel Style="{StaticResource EditorPropertyStackStyle}" Visibility="{Binding SelectedObjectFeatherEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <editor:PrefixedNumberField FieldAutomationId="InspectorFeatherRadius" Minimum="0" Prefix="Radius" SmallChange="0.5" Value="{Binding SelectedObjectFeatherRadius, Mode=TwoWay}" />
+                    <ComboBox
+                        AutomationProperties.AutomationId="InspectorFeatherStyle"
+                        Header="Style"
+                        ItemsSource="{Binding FeatherStyleOptions}"
+                        PlaceholderText="Style"
+                        SelectedItem="{Binding SelectedObjectFeatherStyle, Mode=TwoWay}"
+                        Style="{StaticResource EditorPropertyCompactComboBoxStyle}" />
+                </StackPanel>
+            </StackPanel>
+        </editor:PropertySectionExpander.SectionContent>
+    </editor:PropertySectionExpander>
+</UserControl>

@@ -11,10 +11,10 @@ public sealed partial class TransitionPickerItem : ObservableObject
     public TransitionDefinition Definition { get; init; } = null!;
 
     [ObservableProperty]
-    private bool _isSelected;
+    public partial bool IsSelected { get; set; }
 
     [ObservableProperty]
-    private bool _isFavorite;
+    public partial bool IsFavorite { get; set; }
 
     /// <summary>Favorite star glyph — filled when favorite, outlined when not.</summary>
     public string FavGlyph => IsFavorite ? "\uE735" : "\uE734";

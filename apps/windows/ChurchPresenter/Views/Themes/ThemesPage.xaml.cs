@@ -1,6 +1,10 @@
 using System;
 
+using ChurchPresenter.Services.SlideCard;
+using ChurchPresenter.ViewModels;
+
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -22,21 +26,32 @@ public sealed partial class ThemesPage : Page
         InitializeComponent();
         DataContext = ViewModel;
         Loaded += ThemesPage_Loaded;
+        ActualThemeChanged += ThemesPage_ActualThemeChanged;
+    }
+
+    private void ThemesPage_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        foreach (var slide in ViewModel.AllSlideCards)
+            slide.NotifyThemeChromeChanged();
     }
 
     private async void ThemesPage_Loaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
     {
         await ViewModel.InitializeAsync();
         ThemesList.SelectedItem = ViewModel.SelectedTheme;
-        ThemeSlidesList.SelectedItem = ViewModel.SelectedThemeSlide;
+        ThemeSlidesList.SelectedItem = ViewModel.ThemeSlideCards.FirstOrDefault(card =>
+            ViewModel.SelectedThemeSlide != null
+            && string.Equals(card.Slide.Id, ViewModel.SelectedThemeSlide.Id, StringComparison.OrdinalIgnoreCase));
         LayersList.SelectedItem = ViewModel.SelectedLayer;
-        SourceSlidesCombo.SelectedItem = ViewModel.SelectedSourceSlide;
+        SourceSlidesList.SelectedItem = ViewModel.SourceSlideCards.FirstOrDefault(card =>
+            ViewModel.SelectedSourceSlide != null
+            && string.Equals(card.Slide.Id, ViewModel.SelectedSourceSlide.Id, StringComparison.OrdinalIgnoreCase));
+        await ViewModel.WarmSlideCardsAsync();
     }
 
-    /// <summary>Cancels in-flight preview/thumbnail GPU work before the shell frame swaps pages.</summary>
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        NavigationTeardown.TeardownCompositionSurfaces(this);
+        SlideCardPageLifecycle.OnNavigatedFrom(this, ViewModel.AllSlideCards);
         base.OnNavigatedFrom(e);
     }
 
@@ -46,17 +61,19 @@ public sealed partial class ThemesPage : Page
         {
             ThemesList.SelectedItem = theme;
             ViewModel.SelectThemeById(theme.Id);
-            ThemeSlidesList.SelectedItem = ViewModel.SelectedThemeSlide;
+            ThemeSlidesList.SelectedItem = ViewModel.ThemeSlideCards.FirstOrDefault(card =>
+                ViewModel.SelectedThemeSlide != null
+                && string.Equals(card.Slide.Id, ViewModel.SelectedThemeSlide.Id, StringComparison.OrdinalIgnoreCase));
             LayersList.SelectedItem = ViewModel.SelectedLayer;
         }
     }
 
     private void ThemeSlidesList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is ThemeTemplateSlide slide)
+        if (e.ClickedItem is WorkspaceSlideCardItem card)
         {
-            ThemeSlidesList.SelectedItem = slide;
-            ViewModel.SelectThemeSlideById(slide.Id);
+            ThemeSlidesList.SelectedItem = card;
+            ViewModel.SelectThemeSlideById(card.Slide.Id);
             LayersList.SelectedItem = ViewModel.SelectedLayer;
         }
     }
@@ -70,9 +87,12 @@ public sealed partial class ThemesPage : Page
         }
     }
 
-    private void SourceSlidesCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void SourceSlidesList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (SourceSlidesCombo.SelectedItem is PresentationSlide slide)
-            ViewModel.SelectSourceSlideById(slide.Id);
+        if (e.ClickedItem is WorkspaceSlideCardItem card)
+        {
+            SourceSlidesList.SelectedItem = card;
+            ViewModel.SelectSourceSlideById(card.Slide.Id);
+        }
     }
 }

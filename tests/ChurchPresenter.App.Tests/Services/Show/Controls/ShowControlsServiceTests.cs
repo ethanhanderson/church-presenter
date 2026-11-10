@@ -195,6 +195,12 @@ public sealed class ShowControlsServiceTests
         public Task<MediaMigrationResult> MigrateExternalMediaToManagedStorageAsync(CancellationToken ct = default) =>
             Task.FromResult(new MediaMigrationResult());
 
+        public Task<bool> RelinkItemPathAsync(string itemId, string newAbsolutePath, bool copyIntoManagedStorage = false, CancellationToken ct = default) =>
+            Task.FromResult(false);
+
+        public Task<int> RelinkMissingFromSearchRootsAsync(IReadOnlyList<string> searchRoots, CancellationToken ct = default) =>
+            Task.FromResult(0);
+
         public Task<MediaLinkStatistics> GetMediaLinkStatisticsAsync(CancellationToken ct = default) =>
             Task.FromResult(new MediaLinkStatistics());
 

@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Editor.Inspector.Sections.SlideSectionView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:ChurchPresenter.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+    <UserControl.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </UserControl.Resources>
+    <StackPanel Spacing="0">
+        <editor:PropertySectionExpander SectionTitle="Group" ShowTopDivider="False">
+            <editor:PropertySectionExpander.SectionContent>
+                <Grid ColumnDefinitions="*,*" Style="{StaticResource EditorInspectorMetricRowStyle}">
+                    <Grid.Resources>
+                        <x:Double x:Key="ComboBoxMinHeight">32</x:Double>
+                        <Thickness x:Key="ComboBoxPadding">12,5,0,7</Thickness>
+                        <Thickness x:Key="ComboBoxItemThemePadding">11,5,11,7</Thickness>
+                        <x:Double x:Key="TextControlThemeMinHeight">32</x:Double>
+                        <Thickness x:Key="TextControlThemePadding">10,5,6,6</Thickness>
+                        <x:Double x:Key="ControlContentThemeFontSize">14</x:Double>
+                    </Grid.Resources>
+                    <StackPanel Spacing="4">
+                        <TextBlock Style="{StaticResource EditorPropertyFieldLabelStyle}" Text="Section" />
+                        <ComboBox
+                            AutomationProperties.AutomationId="InspectorSlideSection"
+                            AutomationProperties.Name="Section"
+                            DisplayMemberPath="DisplayName"
+                            ItemsSource="{Binding SlideSectionChoices}"
+                            PlaceholderText="Section"
+                            SelectedValue="{Binding SelectedSlideSection, Mode=TwoWay}"
+                            SelectedValuePath="Value"
+                            Style="{StaticResource EditorInspectorStandardComboBoxStyle}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Style="{StaticResource EditorPropertyFieldLabelStyle}" Text="Label" />
+                        <TextBox
+                            AutomationProperties.AutomationId="InspectorSlideLabel"
+                            AutomationProperties.Name="Label"
+                            PlaceholderText="Label"
+                            Style="{StaticResource EditorInspectorStandardTextBoxStyle}"
+                            Text="{Binding SelectedSlideSectionLabel, Mode=TwoWay}" />
+                    </StackPanel>
+                </Grid>
+            </editor:PropertySectionExpander.SectionContent>
+        </editor:PropertySectionExpander>
+
+        <editor:PropertySectionExpander SectionTitle="Theme">
+            <editor:PropertySectionExpander.HeaderAction>
+                <Button
+                    AutomationProperties.AutomationId="InspectorAddTheme"
+                    AutomationProperties.Name="Add theme"
+                    Click="ChooseThemeButton_Click"
+                    IsEnabled="{Binding CanAddSlideTheme}"
+                    Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                    ToolTipService.ToolTip="Add theme">
+                    <Button.Resources>
+                        <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                        <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                    </Button.Resources>
+                    <FontIcon
+                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                        FontSize="16"
+                        Glyph="&#xE710;" />
+                </Button>
+            </editor:PropertySectionExpander.HeaderAction>
+            <editor:PropertySectionExpander.SectionContent>
+                <editor:ThemePreviewPicker
+                    x:Name="ThemeInstancePicker"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.AutomationId="InspectorThemePicker"
+                    AutomationProperties.Name="Theme"
+                    CanCustomize="{Binding CanDetachSelectedSlideTheme}"
+                    CanRemove="{Binding CanRemoveSelectedSlideTheme}"
+                    CustomizeCommand="{Binding DetachSelectedSlideThemeCommand}"
+                    PlaceholderText="Theme"
+                    RemoveCommand="{Binding RemoveSelectedSlideThemeCommand}"
+                    SelectedTheme="{Binding SelectedThemeForSlide, Mode=OneWay}"
+                    SelectedThemeSlide="{Binding SelectedThemeSlideForSlide, Mode=OneWay}"
+                    ShowInstanceActions="True"
+                    ThemeChosen="ThemePreviewPicker_ThemeChosen"
+                    ThemeSlideChosen="ThemePreviewPicker_ThemeSlideChosen"
+                    Themes="{Binding AvailableThemes}"
+                    Visibility="{Binding HasAddedSlideTheme, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </editor:PropertySectionExpander.SectionContent>
+        </editor:PropertySectionExpander>
+
+        <editor:PropertySectionExpander SectionTitle="Transition">
+            <editor:PropertySectionExpander.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                    <Button
+                        AutomationProperties.AutomationId="InspectorTransitionLibraries"
+                        AutomationProperties.Name="Transition libraries"
+                        Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                        ToolTipService.ToolTip="Transition libraries">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                        </Button.Resources>
+                        <editor:NucleoOutlineIcon Kind="CirclesFour" Style="{StaticResource EditorInspectorNucleoIconStyle}" />
+                    </Button>
+                    <Button
+                        AutomationProperties.AutomationId="InspectorAddSlideTransition"
+                        AutomationProperties.Name="Add transition"
+                        Click="AddSlideTransitionButton_Click"
+                        IsEnabled="{Binding CanAddSlideTransition}"
+                        Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                        ToolTipService.ToolTip="Add transition">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                        </Button.Resources>
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="16" Glyph="&#xE710;" />
+                    </Button>
+                </StackPanel>
+            </editor:PropertySectionExpander.HeaderAction>
+            <editor:PropertySectionExpander.SectionContent>
+                <editor:InspectorTransitionRow
+                    x:Name="SlideTransitionRow"
+                    Margin="-12,0,-12,0"
+                    IsRowSelected="{Binding IsSlideTransitionRowSelected, Mode=OneWay}"
+                    Label="{Binding SelectedSlideTransitionLabel, Mode=OneWay}"
+                    RemoveRequested="SlideTransitionRow_RemoveRequested"
+                    RowActivateRequested="SlideTransitionRow_RowActivateRequested"
+                    RowDismissRequested="SlideTransitionRow_RowDismissRequested"
+                    Visibility="{Binding HasSelectedSlideTransition, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </editor:PropertySectionExpander.SectionContent>
+        </editor:PropertySectionExpander>
+
+        <editor:PropertySectionExpander SectionTitle="Background">
+            <editor:PropertySectionExpander.HeaderAction>
+                <StackPanel Orientation="Horizontal" Spacing="0">
+                    <Button
+                        AutomationProperties.AutomationId="InspectorBackgroundStyles"
+                        AutomationProperties.Name="Background styles"
+                        Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                        ToolTipService.ToolTip="Background styles">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                        </Button.Resources>
+                        <editor:NucleoOutlineIcon Kind="CirclesFour" Style="{StaticResource EditorInspectorNucleoIconStyle}" />
+                    </Button>
+                    <Button
+                        AutomationProperties.AutomationId="InspectorAddSlideBackground"
+                        AutomationProperties.Name="Add background"
+                        Click="AddSlideBackgroundButton_Click"
+                        IsEnabled="{Binding CanAddSlideBackground}"
+                        Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                        ToolTipService.ToolTip="Add background">
+                        <Button.Resources>
+                            <SolidColorBrush x:Key="SubtleButtonForeground" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPointerOver" Color="{ThemeResource TextFillColorPrimary}" />
+                            <SolidColorBrush x:Key="SubtleButtonForegroundPressed" Color="{ThemeResource TextFillColorPrimary}" />
+                        </Button.Resources>
+                        <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="16" Glyph="&#xE710;" />
+                    </Button>
+                </StackPanel>
+            </editor:PropertySectionExpander.HeaderAction>
+            <editor:PropertySectionExpander.SectionContent>
+                <editor:InspectorLayerPaintRow
+                    x:Name="SlideBackgroundRow"
+                    Margin="-12,0,-12,0"
+                    AllowImageKind="False"
+                    ColorText="{Binding SelectedSlideBackgroundColor, Mode=TwoWay}"
+                    FieldAutomationId="InspectorSlideBackground"
+                    IsPaintEnabled="{Binding SelectedSlideBackgroundVisible, Mode=TwoWay}"
+                    IsRowSelected="{Binding IsSlideBackgroundRowSelected, Mode=OneWay}"
+                    PaintKind="solid"
+                    PaintOpacity="{Binding SelectedSlideBackgroundOpacity, Mode=TwoWay}"
+                    RemoveRequested="SlideBackgroundRow_RemoveRequested"
+                    RowActivateRequested="SlideBackgroundRow_RowActivateRequested"
+                    RowDismissRequested="SlideBackgroundRow_RowDismissRequested"
+                    ShowKindTabs="False"
+                    Visibility="{Binding HasSlideBackgroundOverride, Converter={StaticResource BoolToVisibilityConverter}}" />
+            </editor:PropertySectionExpander.SectionContent>
+        </editor:PropertySectionExpander>
+
+        <editor:PropertySectionExpander SectionTitle="Size">
+            <editor:PropertySectionExpander.SectionContent>
+                <DropDownButton
+                    x:Name="PresentationSizePicker"
+                    Height="32"
+                    MinHeight="32"
+                    MaxHeight="32"
+                    Padding="8,4,8,4"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    VerticalAlignment="Center"
+                    VerticalContentAlignment="Center"
+                    AutomationProperties.AutomationId="InspectorPresentationSize"
+                    AutomationProperties.Name="Size"
+                    IsEnabled="{Binding HasProject}">
+                    <DropDownButton.Content>
+                        <TextBlock
+                            Style="{StaticResource EditorInspectorRowValueStyle}"
+                            Text="{Binding PresentationSizeCaption}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                    </DropDownButton.Content>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout
+                            x:Name="PresentationSizeMenuFlyout"
+                            Opening="PresentationSizeMenuFlyout_Opening"
+                            Placement="BottomEdgeAlignedLeft" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </editor:PropertySectionExpander.SectionContent>
+        </editor:PropertySectionExpander>
+    </StackPanel>
+</UserControl>

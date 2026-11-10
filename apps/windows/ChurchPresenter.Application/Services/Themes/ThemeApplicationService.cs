@@ -13,6 +13,8 @@ public interface IThemeApplicationService
 
     void ApplyLinkedTheme(PresentationProject project, PresentationSlide? slide, ThemeTemplate theme, ThemeTemplateSlide? themeSlide = null);
 
+    void ApplyLinkedThemeToPresentation(PresentationProject project, ThemeTemplate theme);
+
     void DetachSlideTheme(PresentationSlide slide, ThemeTemplateSlide themeSlide, ThemeApplyOptions options);
 
     ThemeTemplate ForkThemeForPresentation(PresentationProject project, ThemeTemplate sourceTheme);
@@ -51,6 +53,7 @@ public sealed class ThemeApplicationService : IThemeApplicationService
             ThemeSlideId = themeSlide?.Id,
             Mode = ThemeBindingModes.Linked,
             EmbeddedSnapshotId = EnsureEmbeddedSnapshot(project, theme),
+            RoleMappings = PresentationModelUtilities.BuildThemeRoleMappings(theme),
         };
 
         if (slide == null)
@@ -63,6 +66,26 @@ public sealed class ThemeApplicationService : IThemeApplicationService
         slide.ThemeBinding = binding;
         slide.LayoutType ??= themeSlide?.LayoutType;
         slide.UpdatedAt = DateTime.UtcNow.ToString("O");
+    }
+
+    public void ApplyLinkedThemeToPresentation(PresentationProject project, ThemeTemplate theme)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(theme);
+
+        ApplyLinkedTheme(project, null, theme);
+        foreach (PresentationSlide slide in project.Slides)
+        {
+            if (slide.ThemeBinding == null)
+                continue;
+
+            if (string.Equals(slide.ThemeBinding.Mode, ThemeBindingModes.Detached, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(slide.ThemeBinding.Mode, ThemeBindingModes.Materialized, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            slide.ThemeBinding = null;
+            slide.UpdatedAt = DateTime.UtcNow.ToString("O");
+        }
     }
 
     public void DetachSlideTheme(PresentationSlide slide, ThemeTemplateSlide themeSlide, ThemeApplyOptions options)
@@ -181,6 +204,36 @@ public sealed class ThemeApplicationService : IThemeApplicationService
                     Color = style.Outline.Color,
                     Width = style.Outline.Width * uniformScale,
                 },
+                Capitalization = style.Capitalization,
+                Strikethrough = style.Strikethrough,
+                Underline = style.Underline,
+                UnderlineStyle = style.UnderlineStyle,
+                UnderlineThickness = style.UnderlineThickness,
+                UnderlineOffset = style.UnderlineOffset,
+                UnderlineSkipInk = style.UnderlineSkipInk,
+                UnderlineColor = style.UnderlineColor,
+                UnderlineFill = CloneUnderlineFill(style.UnderlineFill),
+                VerticalTrim = style.VerticalTrim,
+                ListStyle = style.ListStyle,
+                ParagraphSpacing = style.ParagraphSpacing * uniformScale,
+                TruncateText = style.TruncateText,
+                MaxLines = style.MaxLines,
+                WrapStyle = style.WrapStyle,
+                ParagraphIndent = style.ParagraphIndent * uniformScale,
+                HangingPunctuation = style.HangingPunctuation,
+                HangingLists = style.HangingLists,
+                CaseSensitiveForms = style.CaseSensitiveForms,
+                CapitalSpacing = style.CapitalSpacing,
+                FigureStyle = style.FigureStyle,
+                FigureSpacing = style.FigureSpacing,
+                NumberPosition = style.NumberPosition,
+                Fractions = style.Fractions,
+                SlashedZero = style.SlashedZero,
+                Ligatures = style.Ligatures,
+                DiscretionaryLigatures = style.DiscretionaryLigatures,
+                Ordinals = style.Ordinals,
+                Kerning = style.Kerning,
+                StylisticSets = style.StylisticSets,
                 EffectsOrder = style.EffectsOrder == null ? null : new List<string>(style.EffectsOrder),
                 ExtensionData = style.ExtensionData == null ? null : new Dictionary<string, System.Text.Json.JsonElement>(style.ExtensionData),
             };
@@ -237,7 +290,7 @@ public sealed class ThemeApplicationService : IThemeApplicationService
             }
         }
 
-        slide.Background = PresentationModelUtilities.DeepClone(themeSlide.Background) ?? new SolidSlideBackground { Color = "#000000" };
+        slide.Background = PresentationModelUtilities.DeepClone(themeSlide.Background);
         slide.Layers = nextLayers;
         slide.MediaCues = themeSlide.MediaCues?.Select(cue => PresentationModelUtilities.DeepClone(cue) ?? new SlideMediaCue()).ToList()
                           ?? new List<SlideMediaCue>();
@@ -273,5 +326,34 @@ public sealed class ThemeApplicationService : IThemeApplicationService
             : existing.FileName.Replace('\\', '/');
         existing.RawJson = "{}";
         return theme.Id;
+    }
+
+    private static TextGlyphFillModel? CloneUnderlineFill(TextGlyphFillModel? fill)
+    {
+        if (fill is null)
+            return null;
+
+        return new TextGlyphFillModel
+        {
+            Kind = fill.Kind,
+            Color = fill.Color,
+            Opacity = fill.Opacity,
+            MediaId = fill.MediaId,
+            Fit = fill.Fit,
+            Gradient = fill.Gradient is null
+                ? null
+                : new FillGradientModel
+                {
+                    Angle = fill.Gradient.Angle,
+                    Stops = fill.Gradient.Stops
+                        .Select(stop => new GradientStop
+                        {
+                            Color = stop.Color,
+                            Position = stop.Position,
+                            Opacity = stop.Opacity,
+                        })
+                        .ToList(),
+                },
+        };
     }
 }

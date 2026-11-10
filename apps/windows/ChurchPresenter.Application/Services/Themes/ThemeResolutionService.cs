@@ -136,17 +136,18 @@ public sealed class ThemeResolutionService : IThemeResolutionService
                 return variantSlide;
         }
 
-        if (!string.IsNullOrWhiteSpace(binding.ThemeSlideId))
+        if (!string.IsNullOrWhiteSpace(slide.ThemeBinding?.ThemeSlideId))
         {
             ThemeTemplateSlide? boundSlide = theme.Slides.FirstOrDefault(candidate =>
-                string.Equals(candidate.Id, binding.ThemeSlideId, StringComparison.OrdinalIgnoreCase));
+                string.Equals(candidate.Id, slide.ThemeBinding.ThemeSlideId, StringComparison.OrdinalIgnoreCase));
             if (boundSlide != null)
                 return boundSlide;
         }
 
         string role = ResolveSlideRole(slide);
-        ThemeRoleMapping? mapping = binding.RoleMappings.FirstOrDefault(candidate =>
-            string.Equals(PresentationModelUtilities.NormalizeRole(candidate.SlideRole), role, StringComparison.OrdinalIgnoreCase));
+        ThemeRoleMapping? mapping = FindRoleMapping(slide.ThemeBinding, role)
+            ?? FindRoleMapping(project.Manifest.ThemeBinding, role)
+            ?? FindRoleMapping(binding, role);
         if (mapping != null)
         {
             ThemeTemplateSlide? mappedSlide = theme.Slides.FirstOrDefault(candidate =>
@@ -157,7 +158,17 @@ public sealed class ThemeResolutionService : IThemeResolutionService
 
         return FindByRoleOrId(theme, role)
             ?? FindByRoleOrId(theme, project.Manifest.ThemeBinding?.ThemeSlideId)
+            ?? PresentationModelUtilities.FindDefaultThemeSlide(theme)
             ?? theme.Slides.FirstOrDefault();
+    }
+
+    private static ThemeRoleMapping? FindRoleMapping(PresentationThemeBinding? binding, string role)
+    {
+        if (binding?.RoleMappings is not { Count: > 0 } mappings)
+            return null;
+
+        return mappings.FirstOrDefault(candidate =>
+            string.Equals(PresentationModelUtilities.NormalizeRole(candidate.SlideRole), role, StringComparison.OrdinalIgnoreCase));
     }
 
     private static ThemeTemplateSlide? FindByRoleOrId(ThemeTemplate theme, string? roleOrId)
@@ -174,7 +185,7 @@ public sealed class ThemeResolutionService : IThemeResolutionService
     }
 
     private static string ResolveSlideRole(PresentationSlide slide) =>
-        PresentationModelUtilities.NormalizeRole(FirstNonWhiteSpace(slide.LayoutType, slide.Section, slide.SectionLabel, "body"));
+        PresentationModelUtilities.ResolveSlideGroupRole(slide);
 
     private static string FirstNonWhiteSpace(params string?[] values) =>
         values.FirstOrDefault(static value => !string.IsNullOrWhiteSpace(value)) ?? string.Empty;

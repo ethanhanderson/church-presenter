@@ -2,6 +2,7 @@
 
 using System.Numerics;
 
+using ChurchPresenter.Adapters.FileSystem;
 using ChurchPresenter.Adapters.Media.Pipeline;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Pipeline.HostAdapter;
@@ -18,30 +19,32 @@ namespace ChurchPresenter.Adapters.Rendering.Pipeline;
 /// <summary>
 /// The single canonical-render host for every logical output screen. Implements both the audience and
 /// stage host-adapter contracts: the unified pipeline applies each screen's frame here exactly once, and
-/// every consumer (audience window, stage window, operator preview) is a passive
-/// <see cref="CompositionVisualSurface"/> mirror obtained via <see cref="GetScreenSurface"/>. This
-/// supersedes the former per-target render hosts (audience/stage/preview adapters), eliminating the
-/// duplicate preview render and the page-owned composition tree whose teardown raced the shared
-/// compositor (RoFailFast 0xC000027B).
+    /// every consumer (audience window, stage window, operator preview) is a passive
+    /// <see cref="CompositionVisualSurface"/> mirror obtained via <see cref="GetScreenSurface"/>.
 /// </summary>
 public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostAdapter, IStageHostAdapter
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, ScreenBinding> _screens = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, ScreenBinding> _previewScreens = new(StringComparer.OrdinalIgnoreCase);
     private readonly WinUiMediaSlotRegistry _mediaSlots;
+    private readonly IBundleAssetCacheService _assetCache;
+    private WinUiPlaybackClockSurfaceHost? _clockSurfaces;
 
     private Panel? _anchor;
     private DispatcherQueue? _dispatcher;
 
     /// <summary>Initializes the render service with the shared media slot registry.</summary>
-    public ProgramRenderService(WinUiMediaSlotRegistry mediaSlots)
+    public ProgramRenderService(WinUiMediaSlotRegistry mediaSlots, IBundleAssetCacheService assetCache)
     {
         _mediaSlots = mediaSlots ?? throw new ArgumentNullException(nameof(mediaSlots));
+        _assetCache = assetCache ?? throw new ArgumentNullException(nameof(assetCache));
     }
 
     /// <inheritdoc />
     public event EventHandler? ScreensChanged;
+
+    /// <inheritdoc />
+    public event EventHandler<string>? ScreenContentChanged;
 
     /// <inheritdoc />
     public event EventHandler<HostHealthEvent>? HostHealthRaised;
@@ -52,6 +55,7 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         ArgumentNullException.ThrowIfNull(anchor);
         _anchor = anchor;
         _dispatcher = anchor.DispatcherQueue ?? App.MainWindow?.DispatcherQueue;
+        _clockSurfaces ??= new WinUiPlaybackClockSurfaceHost(anchor);
     }
 
     /// <inheritdoc />
@@ -65,62 +69,40 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
     }
 
     /// <inheritdoc />
-    public void EnsurePreviewSurface(string screenId, PixelSize previewSize)
+    public PixelSize GetScreenRenderSize(string screenId)
     {
-        if (string.IsNullOrWhiteSpace(screenId) || previewSize.Width <= 0 || previewSize.Height <= 0)
-            return;
-
-        if (_anchor is null || _dispatcher is null)
-            return;
-
-        _ = RunOnDispatcherAsync(_dispatcher, () =>
-        {
-            ScreenBinding? canonical = Resolve(screenId);
-            bool isStage = canonical?.Configuration?.IsStage ?? string.Equals(screenId, "stage", StringComparison.OrdinalIgnoreCase);
-            var configuration = new ScreenConfiguration
-            {
-                ScreenId = screenId,
-                RenderSize = previewSize,
-                IsStage = isStage,
-            };
-            EnsurePreviewScreenHost(configuration);
-            return Task.CompletedTask;
-        }, CancellationToken.None);
+        ScreenBinding? binding = Resolve(screenId);
+        return binding?.Configuration?.RenderSize is { IsConfigured: true } size
+            ? size
+            : PixelSize.FullHd;
     }
 
     /// <inheritdoc />
-    public CompositionVisualSurface? GetPreviewSurface(string screenId)
+    public bool TryGetVisibleSlideScene(string screenId, out SlideScene scene, out ISceneImageSource? images)
     {
-        if (string.IsNullOrWhiteSpace(screenId))
-            return null;
+        ScreenBinding? binding = Resolve(screenId);
+        if (binding?.Host.TryGetVisibleSlideScene(out scene, out images) == true)
+            return true;
 
-        lock (_gate)
-            return _previewScreens.TryGetValue(screenId, out ScreenBinding? binding) ? binding.Surface : null;
+        scene = SlideScene.Empty;
+        images = null;
+        return false;
     }
 
     /// <inheritdoc />
-    public void ReleasePreviewSurface(string screenId)
+    public bool HasActiveNonSlideVisualLayer(string screenId)
     {
-        if (string.IsNullOrWhiteSpace(screenId))
-            return;
+        ScreenBinding? binding = Resolve(screenId);
+        return binding?.Host.HasActiveNonSlideVisualLayer() == true;
+    }
 
-        ScreenBinding? binding;
-        lock (_gate)
-        {
-            if (!_previewScreens.Remove(screenId, out binding))
-                return;
-        }
-
-        if (_dispatcher is null)
-            return;
-
-        _ = RunOnDispatcherAsync(_dispatcher, async () =>
-        {
-            if (binding.Element is not null && _anchor is not null)
-                _anchor.Children.Remove(binding.Element);
-            binding.Host.Detach();
-            await Task.CompletedTask.ConfigureAwait(true);
-        }, CancellationToken.None);
+    /// <inheritdoc />
+    public void Subscribe(string screenId, RenderProfile profile, Action<CompositionVisualSurface> callback)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(screenId);
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(callback);
+        // Stub for future Stream/Lobby/NDI transports; passive mirrors use GetScreenSurface.
     }
 
     /// <inheritdoc />
@@ -147,7 +129,7 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
 
             await ClearAbsentLayersAsync(binding, present, cancellationToken).ConfigureAwait(true);
             RaiseHealth(HostHealthSeverity.Healthy, $"Applied frame to {frame.ScreenId}.");
-            await ApplyAudiencePreviewAsync(frame, present, cancellationToken).ConfigureAwait(true);
+            ScheduleScreenContentChanged(binding, frame.ScreenId);
         }, cancellationToken);
     }
 
@@ -177,7 +159,7 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
 
             await ClearAbsentLayersAsync(binding, present, cancellationToken).ConfigureAwait(true);
             RaiseHealth(HostHealthSeverity.Healthy, $"Applied stage frame to {frame.ScreenId}.");
-            await ApplyStagePreviewAsync(frame, present, cancellationToken).ConfigureAwait(true);
+            ScheduleScreenContentChanged(binding, frame.ScreenId);
         }, cancellationToken);
     }
 
@@ -186,6 +168,9 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
     {
         ArgumentNullException.ThrowIfNull(configuration);
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (!configuration.RenderSize.IsConfigured)
+            return Task.CompletedTask;
 
         DispatcherQueue? dispatcher = _dispatcher;
         if (_anchor is null || dispatcher is null)
@@ -203,16 +188,13 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
     {
         cancellationToken.ThrowIfCancellationRequested();
         ScreenBinding[] bindings;
-        ScreenBinding[] previewBindings;
         lock (_gate)
         {
             bindings = _screens.Values.ToArray();
-            previewBindings = _previewScreens.Values.ToArray();
             _screens.Clear();
-            _previewScreens.Clear();
         }
 
-        foreach (ScreenBinding binding in bindings.Concat(previewBindings))
+        foreach (ScreenBinding binding in bindings)
         {
             await RunOnHostAsync(binding, () =>
             {
@@ -222,6 +204,17 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
                 return Task.CompletedTask;
             }, cancellationToken).ConfigureAwait(false);
         }
+
+        if (_dispatcher is not null)
+        {
+            await RunOnDispatcherAsync(_dispatcher, () =>
+            {
+                _clockSurfaces?.Clear();
+                return Task.CompletedTask;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+
+        await _mediaSlots.ClearAsync().ConfigureAwait(false);
 
         RaiseScreensChanged();
         RaiseHealth(HostHealthSeverity.Healthy, string.IsNullOrWhiteSpace(reason) ? "Render service shutdown." : reason);
@@ -243,34 +236,60 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         WinUiMediaSlotAdapter binding = _mediaSlots.GetOrCreate(
             slotId, payload.Id, media.Media.ResolvedSourcePath, media.Media.Loop);
 
-        double volume = media.Media.Muted ? 0 : 1;
-        if (IsVideoMedia(media.Media))
+        bool videoFrames = IsVideoMedia(media.Media);
+        if (!(binding.IsBoundTo(media.Media.ResolvedSourcePath, media.Media.Loop) && binding.IsReady))
         {
-            await binding.PreloadAsync(
-                media.Media.ResolvedSourcePath,
-                media.Media.Loop,
-                volume,
-                VideoPrebindReadyTimeout,
-                cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await binding.BindAsync(
-                media.Media.ResolvedSourcePath,
-                loop: media.Media.Loop,
-                volume: volume,
-                startPlayback: true,
-                cancellationToken).ConfigureAwait(false);
+            double volume = media.Media.Muted ? 0 : 1;
+            if (videoFrames)
+            {
+                await binding.PreloadAsync(
+                    media.Media.ResolvedSourcePath,
+                    media.Media.Loop,
+                    volume,
+                    VideoPrebindReadyTimeout,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await binding.BindAsync(
+                    media.Media.ResolvedSourcePath,
+                    loop: media.Media.Loop,
+                    volume: volume,
+                    startPlayback: true,
+                    enableVideoFrameServer: false,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
+        await AttachPlaybackClockSurfaceAsync(slotId, binding, videoFrames, cancellationToken).ConfigureAwait(false);
         return binding;
+    }
+
+    /// <inheritdoc />
+    public Task UnbindMediaSlotAsync(LayerSlotId slotId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ScreenBinding? binding = Resolve(slotId.ScreenId);
+        if (binding is null)
+        {
+            DetachClockSurface(slotId);
+            return _mediaSlots.RemoveAsync(slotId);
+        }
+
+        return RunOnHostAsync(binding, async () =>
+        {
+            binding.LastPayloadKeys.Remove(slotId.LayerKind);
+            binding.AppliedLayers.Remove(slotId.LayerKind);
+            _clockSurfaces?.Detach(slotId);
+            await _mediaSlots.RemoveAsync(slotId).ConfigureAwait(true);
+        }, cancellationToken);
     }
 
     // ── Screen host lifecycle ─────────────────────────────────────────────────
 
     private void EnsureScreenHost(ScreenConfiguration configuration)
     {
-        if (_anchor is null)
+        if (_anchor is null || !configuration.RenderSize.IsConfigured)
             return;
 
         ScreenBinding? existing = Resolve(configuration.ScreenId);
@@ -288,7 +307,14 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         // The per-screen host element is a full-size, always-laid-out child of the (opacity-0) anchor.
         // It is present and composing so the canonical render ticks continuously; a collapsed/0x0/
         // off-screen element would not render and the mirror surface would be blank.
-        var element = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+        // The per-screen host is a compositor donor on the (opacity-0) anchor. Composition
+        // tree size is RenderSize (see LayerStackHost), independent of this XAML element's layout.
+        var element = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            IsHitTestVisible = false,
+        };
         _anchor.Children.Add(element);
 
         var host = new LayerStackHost();
@@ -311,106 +337,25 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         RaiseScreensChanged();
     }
 
-    private void EnsurePreviewScreenHost(ScreenConfiguration configuration)
-    {
-        if (_anchor is null)
-            return;
-
-        lock (_gate)
-        {
-            if (_previewScreens.TryGetValue(configuration.ScreenId, out ScreenBinding? existing))
-            {
-                PixelSize previousSize = existing.Configuration?.RenderSize ?? PixelSize.FullHd;
-                existing.Configuration = configuration;
-                if (!previousSize.Equals(configuration.RenderSize))
-                    existing.ClearLayerCache();
-                existing.Host.EnsureSurfaces(configuration);
-                existing.Host.SynchronizeMirrorSurface(existing.Surface);
-                return;
-            }
-        }
-
-        var element = new Grid
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Opacity = 0,
-            IsHitTestVisible = false,
-        };
-        _anchor.Children.Add(element);
-
-        var host = new LayerStackHost();
-        host.EnsureSurfaces(configuration);
-        host.Attach(element);
-        host.EnsureSurfaces(configuration);
-        CompositionVisualSurface? surface = host.CreateMirrorSurface();
-
-        DispatcherQueue dispatcher = _dispatcher ?? element.DispatcherQueue;
-        var binding = new ScreenBinding(configuration.ScreenId, host, dispatcher)
-        {
-            Configuration = configuration,
-            Surface = surface,
-            Element = element,
-            IsPreview = true,
-        };
-
-        lock (_gate)
-            _previewScreens[configuration.ScreenId] = binding;
-    }
-
-    private async Task ApplyAudiencePreviewAsync(
-        AudienceRenderFrame frame,
-        HashSet<OutputLayerKind> present,
-        CancellationToken cancellationToken)
-    {
-        ScreenBinding? preview = ResolvePreview(frame.ScreenId);
-        if (preview is null || !preview.Host.IsAttached)
-            return;
-
-        await RunOnHostAsync(preview, async () =>
-        {
-            foreach (RenderLayerDescriptor layer in frame.Layers)
-            {
-                if (layer.Kind == OutputLayerKind.Audio)
-                    continue;
-                await ApplyLayerSafeAsync(preview, frame.ScreenId, layer, cancellationToken).ConfigureAwait(true);
-            }
-
-            await ClearAbsentLayersAsync(preview, present, cancellationToken).ConfigureAwait(true);
-        }, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task ApplyStagePreviewAsync(
-        StageRenderFrame frame,
-        HashSet<OutputLayerKind> present,
-        CancellationToken cancellationToken)
-    {
-        ScreenBinding? preview = ResolvePreview(frame.ScreenId);
-        if (preview is null || !preview.Host.IsAttached)
-            return;
-
-        await RunOnHostAsync(preview, async () =>
-        {
-            foreach (RenderPayloadDescriptor payload in frame.Payloads)
-            {
-                OutputLayerKind kind = MapPayloadKind(payload);
-                if (kind == OutputLayerKind.Audio)
-                    continue;
-                var layer = new RenderLayerDescriptor { Kind = kind, Payload = payload, IsVisible = true };
-                await ApplyLayerSafeAsync(preview, frame.ScreenId, layer, cancellationToken).ConfigureAwait(true);
-            }
-
-            await ClearAbsentLayersAsync(preview, present, cancellationToken).ConfigureAwait(true);
-        }, cancellationToken).ConfigureAwait(false);
-    }
-
-    private ScreenBinding? ResolvePreview(string screenId)
-    {
-        lock (_gate)
-            return _previewScreens.TryGetValue(screenId, out ScreenBinding? binding) ? binding : null;
-    }
-
     private void RaiseScreensChanged() => ScreensChanged?.Invoke(this, EventArgs.Empty);
+
+    private void RaiseScreenContentChanged(string screenId)
+    {
+        if (!string.IsNullOrWhiteSpace(screenId))
+            ScreenContentChanged?.Invoke(this, screenId);
+    }
+
+    private void ScheduleScreenContentChanged(ScreenBinding binding, string screenId)
+    {
+        if (string.IsNullOrWhiteSpace(screenId))
+            return;
+
+        if (!binding.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, () =>
+                RaiseScreenContentChanged(screenId)))
+        {
+            RaiseScreenContentChanged(screenId);
+        }
+    }
 
     // ── Layer apply (shared by audience and stage frames) ─────────────────────
 
@@ -480,6 +425,7 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         if (binding.LastPayloadKeys.TryGetValue(layer.Kind, out string? previous)
             && string.Equals(previous, stateKey, StringComparison.Ordinal))
         {
+            TryApplyCachedGlyphTokens(screenId, layer);
             return;
         }
 
@@ -493,7 +439,7 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
                     layer.Kind, media.Media.ResolvedSourcePath, media.Media.Fit, layer.Transition, cancellationToken)
                     .ConfigureAwait(true);
             }
-            else
+            else if (IsVideoMedia(media.Media))
             {
                 WinUiMediaSlotAdapter mediaBinding = _mediaSlots.GetOrCreate(
                     slotId, layer.Payload.Id, media.Media.ResolvedSourcePath, media.Media.Loop);
@@ -505,6 +451,7 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
                         loop: media.Media.Loop,
                         volume: media.Media.Muted ? 0 : 1,
                         startPlayback: false,
+                        enableVideoFrameServer: true,
                         cancellationToken).ConfigureAwait(true);
                 }
 
@@ -513,7 +460,12 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
                     mediaBinding.Player,
                     media.Media.Fit,
                     layer.Transition,
-                    startPlayback: ct => mediaBinding.PlayAsync(ct),
+                    startPlayback: async ct =>
+                    {
+                        if (!mediaBinding.IsPlaying)
+                            await mediaBinding.SeekAsync(TimeSpan.Zero, ct).ConfigureAwait(true);
+                        await mediaBinding.PlayAsync(ct).ConfigureAwait(true);
+                    },
                     cancellationToken).ConfigureAwait(true);
             }
 
@@ -533,7 +485,40 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
 
         if (TryResolveScene(layer.Payload.Detail, out SlideScene scene))
         {
-            await binding.Host.ApplySceneLayerAsync(layer.Kind, scene, layer.Transition, null, cancellationToken)
+            PixelSize renderSize = binding.Configuration?.RenderSize ?? PixelSize.FullHd;
+            RenderProfile profile = RenderProfileResolver.ForLiveOutput(
+                renderSize,
+                scene.RenderSize,
+                RenderProfileResolver.StampFromScene(scene));
+            int decodeEdge = MediaDecodePolicy.ResolveMaxEdge(profile, scene.RenderSize);
+            IReadOnlyList<SlidePaintSegment> segments = ScenePaintClassification.BuildPaintSegments(scene);
+            bool hasDynamicGlyphs = segments.Any(static segment => segment.Kind == SlidePaintSegmentKind.DynamicGlyphs);
+            bool wantsLayered = ScenePaintClassification.SceneRequiresLayeredComposition(scene);
+            IReadOnlyList<InSlideLiveSurfaceBinding> liveSurfaces = wantsLayered
+                ? await ResolveInSlideLiveSurfacesAsync(
+                    binding.ScreenId,
+                    layer.Kind,
+                    scene,
+                    cancellationToken).ConfigureAwait(true)
+                : [];
+            bool layered = liveSurfaces.Count > 0 || hasDynamicGlyphs;
+            PreloadedSceneImageSource images = await LoadSceneImagesAsync(
+                    scene,
+                    _assetCache,
+                    decodeEdge,
+                    includeLiveVideoStills: !layered,
+                    cancellationToken)
+                .ConfigureAwait(true);
+            await binding.Host.ApplySceneLayerAsync(
+                    layer.Kind,
+                    scene,
+                    layer.Transition,
+                    images,
+                    layered ? liveSurfaces : null,
+                    _mediaSlots,
+                    _anchor,
+                    dynamicTokens: ResolveGlyphTokens(layer.Payload.Detail),
+                    cancellationToken)
                 .ConfigureAwait(true);
             binding.AppliedLayers.Add(layer.Kind);
             binding.LastPayloadKeys[layer.Kind] = stateKey;
@@ -543,6 +528,26 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         await binding.Host.ClearLayerAsync(layer.Kind, layer.Transition, cancellationToken).ConfigureAwait(true);
         binding.AppliedLayers.Remove(layer.Kind);
         binding.LastPayloadKeys.Remove(layer.Kind);
+    }
+
+    /// <summary>
+    /// Applies runtime token values to dynamic glyph surfaces on one screen/layer without rebuilding static
+    /// batches or rebinding in-slide players (REQ-OBJ-054). Runtime command wiring calls this on provider ticks.
+    /// </summary>
+    public void ApplyDynamicGlyphs(string screenId, OutputLayerKind layerKind, IReadOnlyDictionary<string, string> tokens)
+    {
+        ArgumentNullException.ThrowIfNull(tokens);
+        ScreenBinding? binding = Resolve(screenId);
+        if (binding is null || !binding.Host.IsAttached)
+            return;
+
+        if (binding.DispatcherQueue.HasThreadAccess)
+        {
+            binding.Host.ApplyDynamicGlyphs(layerKind, tokens);
+            return;
+        }
+
+        _ = binding.DispatcherQueue.TryEnqueue(() => binding.Host.ApplyDynamicGlyphs(layerKind, tokens));
     }
 
     private ScreenBinding? Resolve(string screenId)
@@ -602,13 +607,83 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
     private static string DescribeDetail(RenderPayloadDetail? detail) =>
         detail switch
         {
-            PresentationRenderPayload p => $"{p.Scene.Id}:{p.Scene.Version}:{p.ThemeVariantId}",
+            PresentationRenderPayload p =>
+                $"{p.Scene.Id}:{p.Scene.Version}:{p.ThemeVariantId}:{p.BuildIndex}:{StampVisibleLayerIds(p.VisibleLayerIds)}",
             OverlayRenderPayload { Scene: { } s } => $"{s.Id}:{s.Version}",
             MediaRenderPayload m => $"{m.Media.MediaId}:{m.Media.ResolvedSourcePath}:{m.Media.Fit}:{m.Media.Loop}:{m.Media.Muted}",
             LiveVideoRenderPayload l => $"{l.SourceId}:{l.Fit}:{l.HasAudio}",
             MaskRenderPayload k => $"{k.MaskId}:{k.MaskKind}:{k.SourcePath}:{k.Scene?.Version}:{k.Invert}",
             _ => string.Empty,
         };
+
+    private static string StampVisibleLayerIds(IReadOnlySet<string>? visibleLayerIds)
+    {
+        if (visibleLayerIds is not { Count: > 0 })
+            return "-";
+
+        return string.Join(
+            ",",
+            visibleLayerIds.OrderBy(static id => id, StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static IReadOnlyDictionary<string, string>? ResolveGlyphTokens(RenderPayloadDetail? detail) =>
+        detail is PresentationRenderPayload { GlyphTokens.Count: > 0 } presentation
+            ? presentation.GlyphTokens
+            : null;
+
+    private void TryApplyCachedGlyphTokens(string screenId, RenderLayerDescriptor layer)
+    {
+        IReadOnlyDictionary<string, string>? tokens = ResolveGlyphTokens(layer.Payload.Detail);
+        if (tokens is null)
+            return;
+
+        ApplyDynamicGlyphs(screenId, layer.Kind, tokens);
+    }
+
+    private Task AttachPlaybackClockSurfaceAsync(
+        LayerSlotId slotId,
+        WinUiMediaSlotAdapter binding,
+        bool videoFrames,
+        CancellationToken cancellationToken)
+    {
+        DispatcherQueue? dispatcher = _dispatcher ?? _anchor?.DispatcherQueue ?? App.MainWindow?.DispatcherQueue;
+        if (dispatcher is null)
+            return Task.CompletedTask;
+
+        return RunOnDispatcherAsync(dispatcher, () =>
+        {
+            EnsureClockSurfaceHost();
+            if (videoFrames)
+                _clockSurfaces?.Detach(slotId);
+            else
+                _clockSurfaces?.Attach(slotId, binding.Player);
+
+            return Task.CompletedTask;
+        }, cancellationToken);
+    }
+
+    private void DetachClockSurface(LayerSlotId slotId)
+    {
+        DispatcherQueue? dispatcher = _dispatcher ?? _anchor?.DispatcherQueue ?? App.MainWindow?.DispatcherQueue;
+        if (dispatcher is null)
+            return;
+
+        if (dispatcher.HasThreadAccess)
+        {
+            _clockSurfaces?.Detach(slotId);
+            return;
+        }
+
+        _ = dispatcher.TryEnqueue(() => _clockSurfaces?.Detach(slotId));
+    }
+
+    private void EnsureClockSurfaceHost()
+    {
+        if (_clockSurfaces is not null || _anchor is null)
+            return;
+
+        _clockSurfaces = new WinUiPlaybackClockSurfaceHost(_anchor);
+    }
 
     private static bool IsStillMedia(OutputLayerMedia media)
     {
@@ -625,6 +700,276 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         string? extension = Path.GetExtension(media.ResolvedSourcePath);
         return extension is ".mp4" or ".mov" or ".m4v" or ".avi" or ".mkv" or ".webm" or ".wmv";
     }
+
+    private static async Task<PreloadedSceneImageSource> LoadSceneImagesAsync(
+        SlideScene scene,
+        IBundleAssetCacheService assetCache,
+        int decodeEdge,
+        bool includeLiveVideoStills,
+        CancellationToken cancellationToken) =>
+        await Task.Run(
+            async () => await SceneImageSourceFactory
+                .CreateAsync(scene, assetCache, project: null, decodeEdge, includeLiveVideoStills, cancellationToken)
+                .ConfigureAwait(false),
+            cancellationToken).ConfigureAwait(false);
+
+    private async Task<IReadOnlyList<InSlideLiveSurfaceBinding>> ResolveInSlideLiveSurfacesAsync(
+        string screenId,
+        OutputLayerKind layerKind,
+        SlideScene scene,
+        CancellationToken cancellationToken)
+    {
+        List<InSlideLiveSurfaceBinding> bindings = [];
+        LayerSlotId slotId = LayerSlotId.For(screenId, layerKind);
+
+        if (ScenePaintClassification.IsLiveVideoBackground(scene.Background)
+            && !string.IsNullOrWhiteSpace(scene.Background.MediaId))
+        {
+            InSlideLiveSurfaceBinding? background = await TryBindInSlideVideoAsync(
+                slotId,
+                "background",
+                scene.Background.MediaId!,
+                zOrder: int.MinValue,
+                new SceneNodeTransform
+                {
+                    X = 0,
+                    Y = 0,
+                    Width = scene.RenderSize.Width,
+                    Height = scene.RenderSize.Height,
+                },
+                scene.Background.Fit,
+                loop: true,
+                isBackground: true,
+                cancellationToken).ConfigureAwait(true);
+            if (background != null)
+                bindings.Add(background);
+        }
+
+        foreach (SlideSceneNode node in ScenePaintClassification.EnumeratePaintableNodes(scene))
+        {
+            if (!node.IsVisible)
+                continue;
+
+            if (ScenePaintClassification.IsDynamicGlyphNode(node))
+                continue;
+
+            if (node is MediaSceneNode media && IsVideoMediaType(media.MediaType))
+            {
+                InSlideLiveSurfaceBinding? binding = await TryBindInSlideVideoAsync(
+                    slotId,
+                    node.Id,
+                    media.MediaId,
+                    node.ZOrder,
+                    node.Transform,
+                    media.Fit,
+                    media.Loop,
+                    isBackground: false,
+                    cancellationToken).ConfigureAwait(true);
+                if (binding != null)
+                    bindings.Add(binding);
+                continue;
+            }
+
+            if (node is LiveVideoSceneNode liveVideo)
+            {
+                InSlideLiveSurfaceBinding? binding = await TryBindInSlideLiveInputAsync(
+                    slotId,
+                    node.Id,
+                    liveVideo.SourceId,
+                    node.ZOrder,
+                    node.Transform,
+                    liveVideo.Fit,
+                    cancellationToken).ConfigureAwait(true);
+                if (binding != null)
+                    bindings.Add(binding);
+                continue;
+            }
+
+            if (node is WebSceneNode web)
+            {
+                bindings.Add(CreateWebBinding(node.Id, node.ZOrder, node.Transform, web.Url, web.Fit));
+                continue;
+            }
+
+            await TryCreateFillBindingsAsync(node, scene, slotId, bindings, cancellationToken).ConfigureAwait(true);
+        }
+
+        return bindings
+            .OrderBy(static binding => binding.Kind == InSlideLiveSurfaceKind.SharedBrush ? 1 : 0)
+            .ThenBy(static binding => binding.ZOrder)
+            .ToArray();
+    }
+
+    private async Task TryCreateFillBindingsAsync(
+        SlideSceneNode node,
+        SlideScene scene,
+        LayerSlotId slotId,
+        List<InSlideLiveSurfaceBinding> bindings,
+        CancellationToken cancellationToken)
+    {
+        foreach (SceneFill fill in node.Fills.Where(static candidate => candidate.Enabled))
+        {
+            if (!ScenePaintClassification.TryDescribeLiveFillBinding(node, fill, scene, out InSlideLiveSurfaceKind kind))
+                continue;
+
+            switch (kind)
+            {
+                case InSlideLiveSurfaceKind.Video:
+                {
+                    InSlideLiveSurfaceBinding? binding = await TryBindInSlideVideoAsync(
+                        slotId,
+                        node.Id,
+                        fill.MediaId ?? string.Empty,
+                        node.ZOrder,
+                        node.Transform,
+                        fill.Fit,
+                        loop: true,
+                        isBackground: false,
+                        cancellationToken).ConfigureAwait(true);
+                    if (binding != null)
+                        bindings.Add(binding);
+                    break;
+                }
+                case InSlideLiveSurfaceKind.LiveInput:
+                {
+                    InSlideLiveSurfaceBinding? binding = await TryBindInSlideLiveInputAsync(
+                        slotId,
+                        node.Id,
+                        fill.SourceId,
+                        node.ZOrder,
+                        node.Transform,
+                        fill.Fit,
+                        cancellationToken).ConfigureAwait(true);
+                    if (binding != null)
+                        bindings.Add(binding);
+                    break;
+                }
+                case InSlideLiveSurfaceKind.Web:
+                    bindings.Add(CreateWebBinding(node.Id, node.ZOrder, node.Transform, fill.Url, fill.Fit));
+                    break;
+                case InSlideLiveSurfaceKind.BackgroundEffect:
+                    bindings.Add(new InSlideLiveSurfaceBinding
+                    {
+                        NodeKey = node.Id,
+                        ZOrder = node.ZOrder,
+                        Transform = node.Transform,
+                        Kind = InSlideLiveSurfaceKind.BackgroundEffect,
+                        BackgroundSampleSource = BackgroundEffectSampleSource.BelowSlide,
+                        BackgroundInvert = fill.Kind == ObjectFillKind.BackgroundInvert,
+                        BackgroundBlurRadius = 24,
+                        Fit = fill.Fit,
+                    });
+                    break;
+                case InSlideLiveSurfaceKind.SharedBrush when !string.IsNullOrWhiteSpace(fill.ObjectId):
+                    bindings.Add(new InSlideLiveSurfaceBinding
+                    {
+                        NodeKey = node.Id,
+                        ZOrder = node.ZOrder,
+                        Transform = node.Transform,
+                        Kind = InSlideLiveSurfaceKind.SharedBrush,
+                        SharedBrushNodeKey = fill.ObjectId,
+                        Fit = fill.Fit,
+                    });
+                    break;
+            }
+        }
+    }
+
+    private static InSlideLiveSurfaceBinding CreateWebBinding(
+        string nodeKey,
+        int zOrder,
+        SceneNodeTransform transform,
+        string? url,
+        string? fit) =>
+        new()
+        {
+            NodeKey = nodeKey,
+            ZOrder = zOrder,
+            Transform = transform,
+            Kind = InSlideLiveSurfaceKind.Web,
+            WebUrl = url,
+            Fit = fit,
+        };
+
+    private Task<InSlideLiveSurfaceBinding?> TryBindInSlideLiveInputAsync(
+        LayerSlotId slotId,
+        string nodeKey,
+        string? sourceId,
+        int zOrder,
+        SceneNodeTransform transform,
+        string? fit,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrWhiteSpace(sourceId))
+            return Task.FromResult<InSlideLiveSurfaceBinding?>(null);
+
+        _ = slotId;
+        return Task.FromResult<InSlideLiveSurfaceBinding?>(new InSlideLiveSurfaceBinding
+        {
+            NodeKey = nodeKey,
+            ZOrder = zOrder,
+            Transform = transform,
+            Kind = InSlideLiveSurfaceKind.LiveInput,
+            LiveInputSourceId = sourceId,
+            Fit = fit,
+        });
+    }
+
+    private async Task<InSlideLiveSurfaceBinding?> TryBindInSlideVideoAsync(
+        LayerSlotId slotId,
+        string nodeKey,
+        string mediaId,
+        int zOrder,
+        SceneNodeTransform transform,
+        string? fit,
+        bool loop,
+        bool isBackground,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(mediaId))
+            return null;
+
+        string? path = _assetCache.ResolveMediaPath(project: null, mediaId);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return null;
+
+        WinUiMediaSlotAdapter adapter = _mediaSlots.GetOrCreateInSlide(
+            slotId,
+            nodeKey,
+            playerId: $"in-slide:{nodeKey}",
+            sourcePath: path,
+            loop: loop);
+
+        if (!adapter.IsBoundTo(path, loop))
+        {
+            await adapter.BindAsync(
+                path,
+                loop: loop,
+                volume: 0,
+                startPlayback: true,
+                enableVideoFrameServer: true,
+                cancellationToken).ConfigureAwait(false);
+        }
+        else if (!adapter.IsPlaying)
+        {
+            await adapter.PlayAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return new InSlideLiveSurfaceBinding
+        {
+            NodeKey = nodeKey,
+            ZOrder = zOrder,
+            Transform = transform,
+            Kind = InSlideLiveSurfaceKind.Video,
+            Player = adapter.Player,
+            Fit = fit,
+            IsBackground = isBackground,
+        };
+    }
+
+    private static bool IsVideoMediaType(string? mediaType) =>
+        string.Equals(mediaType, "video", StringComparison.OrdinalIgnoreCase);
 
     private static async Task RunOnHostAsync(ScreenBinding binding, Func<Task> action, CancellationToken cancellationToken) =>
         await RunOnDispatcherAsync(binding.DispatcherQueue, action, cancellationToken).ConfigureAwait(false);
@@ -679,8 +1024,6 @@ public sealed class ProgramRenderService : IProgramRenderService, IAudienceHostA
         public CompositionVisualSurface? Surface { get; set; }
 
         public FrameworkElement? Element { get; set; }
-
-        public bool IsPreview { get; init; }
 
         public HashSet<OutputLayerKind> AppliedLayers { get; } = [];
 

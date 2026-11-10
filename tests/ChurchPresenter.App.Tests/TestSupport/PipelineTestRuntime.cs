@@ -23,10 +23,10 @@ internal static class PipelineTestRuntime
         Mock<IOutputRoutingService>? routing = null,
         Mock<ICuePreparationCoordinator>? preparation = null,
         Mock<IOutputTopologyService>? topology = null,
-        IEnumerable<IAudienceHostAdapter>? audienceAdapters = null)
+        IEnumerable<IAudienceHostAdapter>? audienceAdapters = null,
+        IRenderFrameResolver? frameResolver = null)
     {
-        BackendRenderFrameResolver frameResolver = new();
-        BackendRenderEngine renderEngine = new(frameResolver);
+        BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
         routing ??= CreateDefaultRouting();
         topology ??= CreateDefaultTopology();
@@ -36,7 +36,7 @@ internal static class PipelineTestRuntime
         stageLayouts.Setup(service => service.GetDefaultLayoutIdsByScreenId()).Returns(new Dictionary<string, string>());
 
         LayerRouter layerRouter = new(renderEngine, commandExecutor, routing.Object, new ShowTransitionDefaults());
-        FrameComposer frameComposer = new(frameResolver);
+        FrameComposer frameComposer = new(frameResolver ?? new BackendRenderFrameResolver());
         preparation ??= new Mock<ICuePreparationCoordinator>();
 
         return new CuePipelineRuntime(

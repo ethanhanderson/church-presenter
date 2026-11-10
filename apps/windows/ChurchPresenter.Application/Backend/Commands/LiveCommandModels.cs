@@ -30,6 +30,9 @@ public enum LiveCommandKind
 
     /// <summary>Set or replace capture-session state.</summary>
     SetCaptureSessionState,
+
+    /// <summary>Advance build index on a frozen slide or announcements payload.</summary>
+    NextBuild,
 }
 
 /// <summary>
@@ -96,6 +99,9 @@ public enum LiveActionKind
 
     /// <summary>Set or replace capture-session state.</summary>
     SetCaptureSessionState,
+
+    /// <summary>Advance build index on a frozen slide or announcements payload.</summary>
+    NextBuild,
 }
 
 /// <summary>
@@ -192,6 +198,9 @@ public sealed record LiveCommand
     /// <summary>Capture session state used by capture commands.</summary>
     public CaptureSessionState? CaptureSession { get; init; }
 
+    /// <summary>Build advance delta used by next-build commands.</summary>
+    public int Delta { get; init; } = 1;
+
     /// <summary>Correlation id reserved for diagnostics and future remote APIs.</summary>
     public string? CorrelationId { get; init; }
 }
@@ -242,6 +251,9 @@ public sealed record LiveAction
 
     /// <summary>Capture session state associated with the action.</summary>
     public CaptureSessionState? CaptureSession { get; init; }
+
+    /// <summary>Build advance delta associated with the action.</summary>
+    public int Delta { get; init; } = 1;
 }
 
 /// <summary>
@@ -281,9 +293,6 @@ public sealed record ActionResult
 
     /// <summary>Updated live session state after applying the batch.</summary>
     public LiveRenderSessionState State { get; init; } = new();
-
-    /// <summary>Frames produced after mutation.</summary>
-    public RenderFrameSet Frames { get; init; } = new();
 
     /// <summary>Diagnostics emitted during expansion or application.</summary>
     public IReadOnlyList<string> Diagnostics { get; init; } = Array.Empty<string>();

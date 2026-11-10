@@ -1,0 +1,7 @@
+<!-- Adapted from Nucleo UI outline 18px text-underline. Same U; the bar is a two-crest wave in the underline position. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+  <g class="nc-icon-wrapper">
+    <path d="M12.75,2.75v5.75c0,2.071-1.679,3.75-3.75,3.75h0c-2.071,0-3.75-1.679-3.75-3.75V2.75" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="var(--nucleo-stroke-width, 1.5)"></path>
+    <path d="M4.75 15.25 C5.65 13.9 6.85 13.9 7.75 15.25 C8.65 16.6 9.85 16.6 10.75 15.25 C11.45 14.2 12.35 14.2 13.25 15.25" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="var(--nucleo-stroke-width, 1.5)" data-color="color-2"></path>
+  </g>
+</svg>

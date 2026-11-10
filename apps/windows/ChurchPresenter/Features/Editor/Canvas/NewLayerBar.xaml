@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Editor.Canvas.NewLayerBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+    <Border Style="{StaticResource EditorFloatingBarStyle}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button AutomationProperties.Name="Add text layer" Command="{Binding AddTextLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Text">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon FontSize="14" Glyph="&#xE8D2;" />
+                    <TextBlock FontSize="10" Text="Text" />
+                </StackPanel>
+            </Button>
+            <DropDownButton AutomationProperties.Name="Add shape layer" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Shape">
+                <DropDownButton.Content>
+                    <StackPanel Spacing="2" HorizontalAlignment="Center">
+                        <FontIcon FontSize="14" Glyph="&#xE7C9;" />
+                        <TextBlock FontSize="10" Text="Shape" />
+                    </StackPanel>
+                </DropDownButton.Content>
+                <DropDownButton.Flyout>
+                    <MenuFlyout Placement="Top">
+                        <MenuFlyoutItem Command="{Binding AddShapeCommand}" CommandParameter="rectangle" Text="Rectangle" />
+                        <MenuFlyoutItem Command="{Binding AddShapeCommand}" CommandParameter="roundedRectangle" Text="Rounded rectangle" />
+                        <MenuFlyoutItem Command="{Binding AddShapeCommand}" CommandParameter="ellipse" Text="Ellipse" />
+                        <MenuFlyoutItem Command="{Binding AddShapeCommand}" CommandParameter="line" Text="Line" />
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <Button AutomationProperties.Name="Add pen layer" Command="{Binding AddPenLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Pen">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon FontSize="14" Glyph="&#xED63;" />
+                    <TextBlock FontSize="10" Text="Pen" />
+                </StackPanel>
+            </Button>
+            <Button AutomationProperties.Name="Add media layer" Command="{Binding AddMediaLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Media">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon FontSize="14" Glyph="&#xEB9F;" />
+                    <TextBlock FontSize="10" Text="Media" />
+                </StackPanel>
+            </Button>
+            <Button AutomationProperties.Name="Add video layer" Command="{Binding AddVideoLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Video">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon FontSize="14" Glyph="&#xE768;" />
+                    <TextBlock FontSize="10" Text="Video" />
+                </StackPanel>
+            </Button>
+            <Button AutomationProperties.Name="Add web layer" Command="{Binding AddWebLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Web">
+                <StackPanel Spacing="2" HorizontalAlignment="Center">
+                    <FontIcon FontSize="14" Glyph="&#xE774;" />
+                    <TextBlock FontSize="10" Text="Web" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>

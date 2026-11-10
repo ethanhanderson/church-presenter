@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Editor.Inspector.LayersTreeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
+    xmlns:converters="using:ChurchPresenter.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Background="Transparent">
+    <UserControl.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <MenuFlyout x:Name="LayerContextFlyout" Opening="LayerContextFlyout_Opening">
+            <MenuFlyoutItem
+                AutomationProperties.AutomationId="LayerRenameMenuItem"
+                Click="RenameLayerMenuItem_Click"
+                KeyboardAcceleratorTextOverride="F2"
+                Text="Rename" />
+            <MenuFlyoutItem
+                Click="ToggleVisibilityMenuItem_Click"
+                Text="Toggle visibility" />
+            <MenuFlyoutItem
+                Click="ToggleLockMenuItem_Click"
+                Text="Toggle lock" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem
+                AutomationProperties.AutomationId="LayerBringForwardMenuItem"
+                Click="MoveLayerForwardMenuItem_Click"
+                KeyboardAcceleratorTextOverride="Ctrl+Up"
+                Text="Bring forward" />
+            <MenuFlyoutItem
+                AutomationProperties.AutomationId="LayerSendBackwardMenuItem"
+                Click="MoveLayerBackwardMenuItem_Click"
+                KeyboardAcceleratorTextOverride="Ctrl+Down"
+                Text="Send backward" />
+            <MenuFlyoutItem
+                AutomationProperties.AutomationId="LayerBringToFrontMenuItem"
+                Click="MoveLayerToFrontMenuItem_Click"
+                KeyboardAcceleratorTextOverride="Ctrl+Shift+Up"
+                Text="Bring to front" />
+            <MenuFlyoutItem
+                AutomationProperties.AutomationId="LayerSendToBackMenuItem"
+                Click="MoveLayerToBackMenuItem_Click"
+                KeyboardAcceleratorTextOverride="Ctrl+Shift+Down"
+                Text="Send to back" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem
+                Click="DeleteLayerMenuItem_Click"
+                KeyboardAcceleratorTextOverride="Del"
+                Text="Delete layer" />
+        </MenuFlyout>
+    </UserControl.Resources>
+    <Grid x:Name="LayersRoot" RowDefinitions="Auto,Auto,*">
+        <TextBlock
+            Grid.Row="0"
+            Style="{StaticResource EditorInspectorPanelTitleStyle}"
+            Text="Layers" />
+        <TextBox
+            x:Name="LayerSearchBox"
+            Grid.Row="1"
+            Margin="0,0,0,8"
+            PlaceholderText="Search layers"
+            Text="{Binding LayerSearchFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        <ListView
+            x:Name="LayersList"
+            Grid.Row="2"
+            AllowDrop="True"
+            Background="Transparent"
+            BorderThickness="0"
+            CanDragItems="{Binding CanReorderLayers, Mode=OneWay}"
+            CanReorderItems="{Binding CanReorderLayers, Mode=OneWay}"
+            ContainerContentChanging="LayersList_ContainerContentChanging"
+            DragItemsCompleted="LayersList_DragItemsCompleted"
+            GotFocus="LayersList_GotFocus"
+            HorizontalAlignment="Stretch"
+            IsItemClickEnabled="True"
+            ItemClick="LayersList_ItemClick"
+            ItemContainerStyle="{StaticResource EditorLayerListItemStyle}"
+            KeyDown="LayersList_KeyDown"
+            Padding="0"
+            SelectionChanged="LayersList_SelectionChanged"
+            SelectionMode="Single">
+            <ListView.KeyboardAccelerators>
+                <KeyboardAccelerator
+                    Key="F2"
+                    Modifiers="None"
+                    Invoked="RenameLayerAccelerator_Invoked" />
+                <KeyboardAccelerator
+                    Key="Up"
+                    Modifiers="Control"
+                    Invoked="MoveLayerForwardAccelerator_Invoked" />
+                <KeyboardAccelerator
+                    Key="Down"
+                    Modifiers="Control"
+                    Invoked="MoveLayerBackwardAccelerator_Invoked" />
+                <KeyboardAccelerator
+                    Key="Up"
+                    Modifiers="Control,Shift"
+                    Invoked="MoveLayerToFrontAccelerator_Invoked" />
+                <KeyboardAccelerator
+                    Key="Down"
+                    Modifiers="Control,Shift"
+                    Invoked="MoveLayerToBackAccelerator_Invoked" />
+            </ListView.KeyboardAccelerators>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="vm:EditorLayerTreeItem" x:DefaultBindMode="OneWay">
+                    <Grid
+                        x:DefaultBindMode="OneWay"
+                        ColumnDefinitions="Auto,*,Auto,Auto"
+                        ColumnSpacing="8"
+                        DataContext="{x:Bind}"
+                        IsDoubleTapEnabled="False">
+                        <FontIcon
+                            Grid.Column="0"
+                            Glyph="{x:Bind IconGlyph, Mode=OneWay}"
+                            IsDoubleTapEnabled="False"
+                            Opacity="{x:Bind RowContentOpacity, Mode=OneWay}"
+                            Style="{StaticResource EditorLayerRowIconStyle}" />
+                        <Grid Grid.Column="1" VerticalAlignment="Stretch">
+                            <TextBlock
+                                AutomationProperties.AutomationId="LayerNameText"
+                                DoubleTapped="LayerNameText_DoubleTapped"
+                                HorizontalAlignment="Stretch"
+                                IsDoubleTapEnabled="True"
+                                Opacity="{x:Bind RowContentOpacity, Mode=OneWay}"
+                                Style="{StaticResource EditorLayerRowNameStyle}"
+                                Text="{x:Bind Name, Mode=OneWay}"
+                                Visibility="{x:Bind IsRenaming, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=invert, Mode=OneWay}" />
+                            <TextBox
+                                AcceptsReturn="False"
+                                AutomationProperties.AutomationId="LayerRenameBox"
+                                AutomationProperties.Name="Layer name"
+                                CornerRadius="{ThemeResource ControlCornerRadius}"
+                                HorizontalAlignment="Stretch"
+                                IsDoubleTapEnabled="False"
+                                IsSpellCheckEnabled="False"
+                                IsTextPredictionEnabled="False"
+                                KeyDown="LayerRenameBox_KeyDown"
+                                Loaded="LayerRenameBox_Loaded"
+                                LostFocus="LayerRenameBox_LostFocus"
+                                Style="{StaticResource EditorLayerRenameBoxStyle}"
+                                Text="{x:Bind RenameDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                Visibility="{x:Bind IsRenaming, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
+                        </Grid>
+                        <Button
+                            Grid.Column="2"
+                            AutomationProperties.AutomationId="LayerVisibilityToggle"
+                            AutomationProperties.Name="Toggle layer visibility"
+                            Click="ToggleVisibilityButton_Click"
+                            IsDoubleTapEnabled="False"
+                            Style="{StaticResource EditorLayerRowActionButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="Visibility">
+                            <FontIcon FontSize="12" Glyph="{x:Bind VisibilityIconGlyph, Mode=OneWay}" />
+                        </Button>
+                        <Button
+                            Grid.Column="3"
+                            AutomationProperties.AutomationId="LayerLockToggle"
+                            AutomationProperties.Name="Toggle layer lock"
+                            Click="ToggleLockButton_Click"
+                            IsDoubleTapEnabled="False"
+                            Style="{StaticResource EditorLayerRowActionButtonStyle}"
+                            Tag="{x:Bind}"
+                            ToolTipService.ToolTip="Lock">
+                            <FontIcon FontSize="12" Glyph="{x:Bind LockIconGlyph, Mode=OneWay}" />
+                        </Button>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</UserControl>

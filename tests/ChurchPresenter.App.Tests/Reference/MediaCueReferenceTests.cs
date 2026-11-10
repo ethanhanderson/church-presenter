@@ -5,8 +5,8 @@ using FluentAssertions;
 namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
-/// Media cue and asset semantics from <c>docs/reference/propresenter/features/media-audio-and-live-inputs.md</c>
-/// and <c>docs/architecture/content-management.md</c> invalidation examples.
+/// Media cue and asset semantics from <c>spec/spec-design-media-audio.md</c>
+/// and <c>spec/spec-architecture-content.md</c> invalidation examples.
 /// </summary>
 [ReferenceArea(ReferenceAreas.MediaCues)]
 public sealed class MediaCueReferenceTests

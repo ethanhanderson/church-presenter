@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -10,8 +10,11 @@ using ChurchPresenter.Backend.Pipeline.Commands;
 using ChurchPresenter.Hosting;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Media;
+using ChurchPresenter.Models.Output;
 using ChurchPresenter.Models.Show;
 
+using ChurchPresenter.Services.Content;
+using ChurchPresenter.Services.Documents;
 using ChurchPresenter.Services.Pipeline;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -39,13 +42,13 @@ public partial class ShowViewModel : ObservableObject
     private readonly ICatalogService _catalog;
     private readonly IPresentationDocumentService _presentationDocs;
     private readonly IPresentationProjectService _projects;
+    private readonly IPresentationCommitService _presentationCommit;
     private readonly IWorkspaceService _workspace;
     private readonly ICueDispatcher _cueDispatcher;
     private readonly ILiveSessionQueryService _liveSessionQuery;
     private readonly IOperatorSelectionService _operatorSelection;
     private readonly IOutputTargetService _outputTargets;
     private readonly IRapidSeekCoordinator _rapidSeek;
-    private readonly CuePipelineRuntime _pipeline;
     private readonly IMediaTransportService _mediaTransport;
     private readonly IOutputRoutingService _outputRouting;
     private readonly IAppActivationService _activation;
@@ -65,6 +68,7 @@ public partial class ShowViewModel : ObservableObject
     private readonly IShowTimerService _showTimers;
     private readonly IShowSessionCache _sessionCache;
     private readonly IContentStartupMaintenanceService _contentStartupMaintenance;
+    private readonly IContentChangeBus? _contentChanges;
     private readonly ILogger<ShowViewModel> _logger;
     private CancellationTokenSource? _sessionLoadCts;
 
@@ -75,27 +79,27 @@ public partial class ShowViewModel : ObservableObject
 
     /// <summary>Whether the bottom media browser panel is currently open.</summary>
     [ObservableProperty]
-    private bool _mediaPanelOpen;
+    public partial bool MediaPanelOpen { get; set; }
 
     /// <summary>Panel height in device-independent pixels when open; persisted across open/close cycles.</summary>
     [ObservableProperty]
-    private double _mediaPanelHeight = 308;
+    public partial double MediaPanelHeight { get; set; } = 308;
 
     /// <summary>Width of the Show output preview column in device-independent pixels (clamped in the view).</summary>
     [ObservableProperty]
-    private double _outputPanelWidth = WorkspaceDto.ShowOutputPanelDefaultWidthDpi;
+    public partial double OutputPanelWidth { get; set; } = WorkspaceDto.ShowOutputPanelDefaultWidthDpi;
 
     /// <summary>Layout mode for the media panel content area: <c>grid</c> or <c>list</c>.</summary>
     [ObservableProperty]
-    private string _mediaPanelLayoutMode = "grid";
+    public partial string MediaPanelLayoutMode { get; set; } = "grid";
 
     /// <summary>Id of the currently selected media playlist in the panel sidebar, or <c>null</c> for all.</summary>
     [ObservableProperty]
-    private string? _mediaPanelSelectedPlaylistId;
+    public partial string? MediaPanelSelectedPlaylistId { get; set; }
 
     /// <summary>Search/filter text applied to the media panel item list.</summary>
     [ObservableProperty]
-    private string _mediaPanelSearchText = "";
+    public partial string MediaPanelSearchText { get; set; } = "";
 
     // ── Media library observable collections ─────────────────────────────────
 
@@ -108,41 +112,41 @@ public partial class ShowViewModel : ObservableObject
 
     // ── Deck toolbar persisted state ─────────────────────────────────────────
     [ObservableProperty]
-    private string _deckViewMode = "thumbnail";
+    public partial string DeckViewMode { get; set; } = "thumbnail";
 
     [ObservableProperty]
-    private bool _groupBySection;
+    public partial bool GroupBySection { get; set; }
 
     /// <summary>When true, thumbnails use <see cref="TransparentThumbnailColor"/> and opacity; when false, checkerboard for transparent slide backgrounds.</summary>
     [ObservableProperty]
-    private bool _transparentThumbnailBackgroundEnabled;
+    public partial bool TransparentThumbnailBackgroundEnabled { get; set; }
 
     [ObservableProperty]
-    private string _transparentThumbnailColor = "#000000";
+    public partial string TransparentThumbnailColor { get; set; } = "#000000";
 
     /// <summary>Opacity of the thumbnail background, 0–100.</summary>
     [ObservableProperty]
-    private int _transparentThumbnailOpacity = 100;
+    public partial int TransparentThumbnailOpacity { get; set; } = 100;
 
     /// <summary>0–4 scale step for deck card size; 2 is the default medium size.</summary>
     [ObservableProperty]
-    private int _deckScaleStep = 2;
+    public partial int DeckScaleStep { get; set; } = 2;
 
     /// <summary>0–7 scale step for media drawer grid cards (smaller than slide deck at each index).</summary>
     [ObservableProperty]
-    private int _mediaPanelScaleStep = 4;
+    public partial int MediaPanelScaleStep { get; set; } = 4;
 
     /// <summary>Number of seconds the output-panel media seek buttons move backward or forward.</summary>
     [ObservableProperty]
-    private int _mediaSeekSeconds = 5;
+    public partial int MediaSeekSeconds { get; set; } = 5;
 
     /// <summary>How inactive layer clear buttons look while still using accent button chrome.</summary>
     [ObservableProperty]
-    private OutputClearInactiveAppearance _outputClearInactiveAppearance = OutputClearInactiveAppearance.DisabledAccent;
+    public partial OutputClearInactiveAppearance OutputClearInactiveAppearance { get; set; } = OutputClearInactiveAppearance.DisabledAccent;
 
     /// <summary>When true, the section-group strip card is visible below the presentation header (single-deck mode).</summary>
     [ObservableProperty]
-    private bool _arrangementSectionExpanded;
+    public partial bool ArrangementSectionExpanded { get; set; }
 
     private bool _loadingDeckPreferences;
     private bool _deckPreferencesHydrated;
@@ -165,6 +169,9 @@ public partial class ShowViewModel : ObservableObject
     private string? _selectedLibraryId;
     private string? _selectedPlaylistId;
     private string? _selectedPresentationPath;
+    private readonly List<string> _selectedLibraryIds = new();
+    private readonly List<string> _selectedPlaylistIds = new();
+    private readonly List<string> _selectedBrowsePresentationPaths = new();
     private PresentationDocument? _openDocument;
     private string? _selectedSlideId;
     private string? _selectedSlidePresentationPath;
@@ -187,6 +194,7 @@ public partial class ShowViewModel : ObservableObject
     private string _statusMessage = "";
     private const int DefaultSelectionTransitionDurationMs = 400;
     private const int SelectionSeekTransitionBufferMs = 25;
+    private readonly SemaphoreSlim _catalogReloadGate = new(1, 1);
 
     public ShowViewModel(
         IContentDirectoryService content,
@@ -194,6 +202,7 @@ public partial class ShowViewModel : ObservableObject
         ICatalogService catalog,
         IPresentationDocumentService presentationDocs,
         IPresentationProjectService projects,
+        IPresentationCommitService presentationCommit,
         IWorkspaceService workspace,
         ICueDispatcher cueDispatcher,
         ILiveSessionQueryService liveSessionQuery,
@@ -201,7 +210,6 @@ public partial class ShowViewModel : ObservableObject
         IOutputTargetService outputTargets,
         IRapidSeekCoordinator rapidSeek,
         IMediaTransportService mediaTransport,
-        CuePipelineRuntime pipelineRuntime,
         IOutputRoutingService outputRouting,
         IAppActivationService activation,
         IOutputWindowService outputWindows,
@@ -219,6 +227,7 @@ public partial class ShowViewModel : ObservableObject
         IShowControlsService showControls,
         IShowTimerService showTimers,
         IContentStartupMaintenanceService contentStartupMaintenance,
+        IContentChangeBus contentChanges,
         ILogger<ShowViewModel> logger)
     {
         _content = content;
@@ -226,6 +235,7 @@ public partial class ShowViewModel : ObservableObject
         _catalog = catalog;
         _presentationDocs = presentationDocs;
         _projects = projects ?? throw new ArgumentNullException(nameof(projects));
+        _presentationCommit = presentationCommit ?? throw new ArgumentNullException(nameof(presentationCommit));
         _workspace = workspace;
         _cueDispatcher = cueDispatcher ?? throw new ArgumentNullException(nameof(cueDispatcher));
         _liveSessionQuery = liveSessionQuery ?? throw new ArgumentNullException(nameof(liveSessionQuery));
@@ -233,7 +243,6 @@ public partial class ShowViewModel : ObservableObject
         _outputTargets = outputTargets ?? throw new ArgumentNullException(nameof(outputTargets));
         _rapidSeek = rapidSeek ?? throw new ArgumentNullException(nameof(rapidSeek));
         _mediaTransport = mediaTransport ?? throw new ArgumentNullException(nameof(mediaTransport));
-        _pipeline = pipelineRuntime ?? throw new ArgumentNullException(nameof(pipelineRuntime));
         _outputRouting = outputRouting ?? throw new ArgumentNullException(nameof(outputRouting));
         _activation = activation;
         _outputWindows = outputWindows;
@@ -251,8 +260,9 @@ public partial class ShowViewModel : ObservableObject
         _showControls = showControls ?? throw new ArgumentNullException(nameof(showControls));
         _showTimers = showTimers ?? throw new ArgumentNullException(nameof(showTimers));
         _contentStartupMaintenance = contentStartupMaintenance ?? throw new ArgumentNullException(nameof(contentStartupMaintenance));
+        _contentChanges = contentChanges;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _mediaTransportPresenter = new MediaTransportPresenter(_mediaTransport, _pipeline);
+        _mediaTransportPresenter = new MediaTransportPresenter(_mediaTransport, _liveSessionQuery);
         InitializeShowControlsCommands();
         Libraries = new ObservableCollection<LibraryDto>();
         Playlists = new ObservableCollection<PlaylistDto>();
@@ -264,8 +274,9 @@ public partial class ShowViewModel : ObservableObject
         _liveSessionQuery.Changed += LiveSessionQuery_Changed;
         _outputTargets.Changed += (_, _) => RunOnUiThread(OnLiveChanged, "output-targets-changed");
         _operatorSelection.Changed += (_, _) => RunOnUiThread(OnLiveChanged, "operator-selection-changed");
-        _pipeline.Changed += (_, _) => RunOnUiThread(OnLiveChanged, "pipeline-changed");
         _contentStartupMaintenance.Changed += ContentStartupMaintenance_Changed;
+        if (_contentChanges != null)
+            _contentChanges.Changed += ContentChanges_Changed;
         RefreshOutputClearActions(_liveSessionQuery.Current);
     }
 
@@ -321,7 +332,7 @@ public partial class ShowViewModel : ObservableObject
     /// </summary>
     public ObservableCollection<ShowPresentationDeckSection> SlideDeckGroupedSections { get; } = new();
 
-    private readonly record struct SlideDeckSelectionKey(
+    internal readonly record struct SlideDeckSelectionKey(
         string? PresentationPath,
         string SlideId,
         string InstanceKey);
@@ -372,6 +383,22 @@ public partial class ShowViewModel : ObservableObject
         }
     }
 
+    /// <summary>All selected library ids when the sidebar has a multi-library selection.</summary>
+    public IReadOnlyList<string> SelectedLibraryIds => _selectedLibraryIds;
+
+    /// <summary>All selected playlist ids when the sidebar has a multi-playlist selection.</summary>
+    public IReadOnlyList<string> SelectedPlaylistIds => _selectedPlaylistIds;
+
+    /// <summary>Selected presentation paths when the sidebar has a multi-presentation browse selection.</summary>
+    public IReadOnlyList<string> SelectedBrowsePresentationPaths => _selectedBrowsePresentationPaths;
+
+    internal int SelectedSourceNavigationCount =>
+        _selectedLibraryIds.Count > 0
+            ? _selectedLibraryIds.Count
+            : _selectedPlaylistIds.Count > 0
+                ? _selectedPlaylistIds.Count
+                : _selectedBrowsePresentationPaths.Count;
+
     /// <summary>File path for the active single-deck presentation (open document or selected deck).</summary>
     public string? ActivePresentationFilePath => OpenDocument?.SourcePath ?? SelectedPresentationPath;
 
@@ -380,14 +407,30 @@ public partial class ShowViewModel : ObservableObject
         get => _openDocument;
         set
         {
-            if (SetProperty(ref _openDocument, value))
+            bool hadDocument = _openDocument != null;
+            if (!SetProperty(ref _openDocument, value))
+                return;
+
+            OnPropertyChanged(nameof(OpenProject));
+            OnPropertyChanged(nameof(ActivePresentationFilePath));
+            OnPropertyChanged(nameof(HasPresentationDefaultSlideTransition));
+            OnPropertyChanged(nameof(HasOpenPresentation));
+            OnPropertyChanged(nameof(DocumentTitle));
+
+            bool hasDocument = value != null;
+            bool browseStackVisible = SelectedLibrary != null || SelectedPlaylist != null;
+            // Playlist/library browse already owns the deck surface. Switching the focused
+            // presentation must not re-notify ShowBrowseStack* (that rebinds the whole stack
+            // and reloads transparent-slide checkerboards plus output preview layout).
+            if (!browseStackVisible && hadDocument != hasDocument)
             {
                 NotifyCenterPanes();
-                OnPropertyChanged(nameof(OpenProject));
-                OnPropertyChanged(nameof(ActivePresentationFilePath));
-                OnPropertyChanged(nameof(HasPresentationDefaultSlideTransition));
-                NotifyPreviewState();
+                return;
             }
+
+            if (hadDocument != hasDocument)
+                OnPropertyChanged(nameof(CanUsePresentationWorkspace));
+            NotifyPreviewState();
         }
     }
 
@@ -710,6 +753,7 @@ public partial class ShowViewModel : ObservableObject
     public void NotifyAudienceOutputChanged()
     {
         OnPropertyChanged(nameof(AudienceOutputEnabled));
+        NotifySlideDeckLiveOutputChromeChanged();
     }
 
     /// <summary>Raises <see cref="StageOutputEnabled"/> when external runtime state changes.</summary>
@@ -724,6 +768,7 @@ public partial class ShowViewModel : ObservableObject
         TryOpenAudienceWindows();
         TryOpenStageWindows();
         NotifyPreviewState();
+        App.Services?.GetService<IShowDeckThumbnailService>()?.RefreshDeckThumbnails(this, "output.settings");
     }
 
     /// <summary>Audience output toggle (runtime-only; monitor/layout preferences remain persisted separately).</summary>
@@ -740,7 +785,7 @@ public partial class ShowViewModel : ObservableObject
             await _outputTargets.SetAudienceEnabledAsync(false).ConfigureAwait(true);
         }
 
-        OnPropertyChanged(nameof(AudienceOutputEnabled));
+        NotifyAudienceOutputChanged();
     }
 
     /// <summary>Stage output toggle (runtime-only; monitor preferences remain persisted separately).</summary>
@@ -765,15 +810,23 @@ public partial class ShowViewModel : ObservableObject
     /// </summary>
     public async Task RefreshCatalogAsync(ContentMaintenanceTrigger trigger = ContentMaintenanceTrigger.Default)
     {
-        await _catalog.LoadAsync(trigger).ConfigureAwait(true);
-        var prunedPresentationPaths = _sessionCache.PruneMissingFiles();
-        foreach (var deletedPresentationPath in prunedPresentationPaths)
-            _cuePreparation.InvalidatePresentationCues(deletedPresentationPath);
+        await _catalogReloadGate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            await _catalog.LoadAsync(trigger).ConfigureAwait(true);
+            var prunedPresentationPaths = _sessionCache.PruneMissingFiles();
+            foreach (var deletedPresentationPath in prunedPresentationPaths)
+                _cuePreparation.InvalidatePresentationCues(deletedPresentationPath);
 
-        RefreshCatalogCollections();
-        CoerceSelectionToCatalog();
-        NotifyCenterPanes();
-        RefreshBrowseStackFromSelection();
+            RefreshCatalogCollections();
+            CoerceSelectionToCatalog();
+            NotifyCenterPanes();
+            RefreshBrowseStackFromSelection();
+        }
+        finally
+        {
+            _catalogReloadGate.Release();
+        }
     }
 
     /// <summary>
@@ -798,69 +851,65 @@ public partial class ShowViewModel : ObservableObject
         OpenDocument = refreshedDocument;
         Slides.ReplaceAll(result.Project.Slides);
         _activePresentation.SetCurrentPresentation(result.Project, result.PresentationPath);
-
-        foreach (ShowSlideDeckItem item in EnumerateDeckThumbnailItems())
-        {
-            if (!PathsMatchNullable(ResolveItemPresentationPath(item), result.PresentationPath))
-                continue;
-
-            PresentationSlide? updatedSlide = result.Project.Slides.FirstOrDefault(slide =>
-                string.Equals(slide.Id, item.Slide.Id, StringComparison.OrdinalIgnoreCase));
-            if (updatedSlide is not null)
-                item.ApplySlideModel(updatedSlide);
-        }
-
-        RefreshAllSlideDeckState();
-        NotifyCenterPanes();
-        NotifyArrangementState();
+        ApplyCommittedSlidesToDeckItems(result.Project, result.PresentationPath);
+        FinishInPlaceSlideMutation();
         return Task.FromResult(true);
     }
 
-    /// <summary>Re-dispatches the live slide layer from the deck row's current preview slide.</summary>
-    public async Task RefreshLiveSlidePreviewAsync(ShowSlideDeckItem item)
+    internal IReadOnlyList<SlideDeckSelectionKey> CaptureSlideDeckSelectionSnapshot() =>
+        _selectedSlideKeys.ToList();
+
+    internal async Task RestoreSlideDeckSelectionAfterMutationAsync(
+        SlideItemMutationResult result,
+        IReadOnlyList<SlideDeckSelectionKey>? savedSelection)
     {
-        ArgumentNullException.ThrowIfNull(item);
-        if (!item.IsLive)
-            return;
-
-        string? presentationPath = ResolveItemPresentationPath(item);
-        if (string.IsNullOrWhiteSpace(presentationPath))
-            return;
-
-        PresentationDocument? document = _sessionCache.GetOrLoad(presentationPath) ?? OpenDocument;
-        if (document?.Project == null)
-            return;
-
-        PreparedSlideCue? prepared = await _cuePreparation.PreparePreviewSlideCueAsync(
-            document,
-            item.ThumbnailPreviewSlide,
-            item.InstanceKey).ConfigureAwait(true);
-        if (prepared == null)
-            return;
-
-        _ = _cueDispatcher.DispatchSlideCueAsync(prepared with
+        if (savedSelection is { Count: > 1 })
         {
-            LayerKind = ResolvePresentationDestinationLayer(presentationPath),
-        });
+            RestoreSlideDeckSelection(
+                savedSelection,
+                result.SelectedSlideId,
+                _selectedSlideInstanceKey,
+                result.PresentationPath);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(result.SelectedSlideId))
+            await ActivateSlideSelectionAsync(result.PresentationPath, result.SelectedSlideId, _selectedSlideInstanceKey)
+                .ConfigureAwait(true);
     }
 
-    /// <summary>Refreshes the live slide output after a saved in-place text mutation.</summary>
-    public async Task RefreshLiveSlideAfterMutationAsync(SlideItemMutationResult result)
+    internal async Task ReloadAfterSlideMutationAsync(
+        SlideItemMutationResult result,
+        Action prepareForFullDeckReload)
     {
-        ArgumentNullException.ThrowIfNull(result);
-        if (string.IsNullOrWhiteSpace(result.SelectedSlideId))
+        IReadOnlyList<SlideDeckSelectionKey> savedSelection = CaptureSlideDeckSelectionSnapshot();
+
+        if (await TryApplyInPlaceSlideMutationAsync(result).ConfigureAwait(true))
+        {
+            await RestoreSlideDeckSelectionAfterMutationAsync(result, savedSelection).ConfigureAwait(true);
+            FinalizeDeckThumbnailsAfterMutation();
+            return;
+        }
+
+        prepareForFullDeckReload();
+        _ = await OpenPresentationFromPathAsync(result.PresentationPath).ConfigureAwait(true);
+        await RestoreSlideDeckSelectionAfterMutationAsync(result, savedSelection).ConfigureAwait(true);
+        FinalizeDeckThumbnailsAfterMutation();
+    }
+
+    private void FinalizeDeckThumbnailsAfterMutation()
+    {
+        SchedulePresentationDeckThumbnailRefresh("mutation.finalize");
+    }
+
+    internal void SchedulePresentationDeckThumbnailRefresh(string moment)
+    {
+        if (ShowRenderBisect.SuppressSlideDeckThumbnails)
             return;
 
-        _cuePreparation.InvalidatePresentationCues(result.PresentationPath);
-
-        ShowSlideDeckItem? liveItem = EnumerateDeckThumbnailItems().FirstOrDefault(item =>
-            item.IsLive
-            && string.Equals(item.Slide.Id, result.SelectedSlideId, StringComparison.OrdinalIgnoreCase)
-            && PathsMatchNullable(ResolveItemPresentationPath(item), result.PresentationPath));
-        if (liveItem == null)
-            return;
-
-        await RefreshLiveSlidePreviewAsync(liveItem).ConfigureAwait(true);
+        IShowDeckThumbnailService? thumbnails = App.Services?.GetService<IShowDeckThumbnailService>();
+        thumbnails?.BindVisibleCachedThumbnails(this, moment);
+        thumbnails?.OnShowPageReady(this);
     }
 
     /// <summary>
@@ -894,6 +943,9 @@ public partial class ShowViewModel : ObservableObject
             return;
         }
 
+        await _cueDispatcher.EndLiveAsync().ConfigureAwait(true);
+        PrepareDeckForPresentationRemoval();
+
         SelectedPresentationPath = null;
         OpenDocument = null;
         Slides.Clear();
@@ -902,7 +954,6 @@ public partial class ShowViewModel : ObservableObject
         StopAutoAdvance();
         ApplySlideSelectionState(null, null, userOverride: false);
         _activePresentation.SetCurrentPresentation(null, null);
-        _ = _cueDispatcher.EndLiveAsync();
         RefreshBrowseStackFromSelection();
         NotifyPreviewState();
         NotifyArrangementState();
@@ -1061,7 +1112,59 @@ public partial class ShowViewModel : ObservableObject
             return;
         }
 
-        if (SelectedLibrary != null)
+        if (_selectedLibraryIds.Count > 1)
+        {
+            var items = new List<PresentationRefDto>();
+            foreach (var libraryId in _selectedLibraryIds)
+            {
+                var library = Libraries.FirstOrDefault(item =>
+                    string.Equals(item.Id, libraryId, StringComparison.OrdinalIgnoreCase));
+                if (library == null)
+                    continue;
+
+                items.AddRange(library.Presentations);
+                foreach (var pref in library.Presentations)
+                    TryAddBrowseStackSection(pref);
+            }
+
+            if (items.Count > 0)
+                BeginSessionLoad(items);
+        }
+        else if (_selectedPlaylistIds.Count > 1)
+        {
+            var items = new List<PresentationRefDto>();
+            foreach (var playlistId in _selectedPlaylistIds)
+            {
+                var playlist = Playlists.FirstOrDefault(item =>
+                    string.Equals(item.Id, playlistId, StringComparison.OrdinalIgnoreCase));
+                if (playlist == null)
+                    continue;
+
+                items.AddRange(playlist.Items);
+                foreach (var pref in playlist.Items)
+                    TryAddBrowseStackSection(pref);
+            }
+
+            if (items.Count > 0)
+                _sessionCache.SetSessionOrder(items);
+        }
+        else if (_selectedBrowsePresentationPaths.Count > 1)
+        {
+            var items = new List<PresentationRefDto>();
+            foreach (var path in _selectedBrowsePresentationPaths)
+            {
+                var reference = ResolvePresentationReferenceForCurrentContext(path);
+                if (reference == null)
+                    continue;
+
+                items.Add(reference);
+                TryAddBrowseStackSection(reference);
+            }
+
+            if (items.Count > 0)
+                BeginSessionLoad(items);
+        }
+        else if (SelectedLibrary != null)
         {
             if (string.IsNullOrWhiteSpace(SelectedPresentationPath))
             {
@@ -1083,7 +1186,6 @@ public partial class ShowViewModel : ObservableObject
 
             if (match != null)
             {
-                // Eagerly warm the single library presentation in the cache.
                 BeginSessionLoad(new[] { match });
                 TryAddBrowseStackSection(match);
             }
@@ -1092,13 +1194,9 @@ public partial class ShowViewModel : ObservableObject
         {
             var items = SelectedPlaylist!.Items;
 
-            // Load every presentation synchronously (GetOrLoad per item) so the browse stack,
-            // keyboard navigation, and output routing never race an incomplete session.
             foreach (var pref in items)
                 TryAddBrowseStackSection(pref);
 
-            // SessionPaths is used for prefetch look-ahead; set it immediately now that each
-            // item is cached — no fire-and-forget LoadSessionAsync gap where SessionPaths is empty.
             _sessionCache.SetSessionOrder(items);
         }
 
@@ -1143,7 +1241,7 @@ public partial class ShowViewModel : ObservableObject
             foreach (var s in doc.Project.Slides)
                 section.SlideRows.Add(new ShowSlideDeckItem(s, i++, doc.SourcePath, doc.Project));
 
-            PopulateGroupedSlideSections(section.GroupedSlideSections, section.SlideRows);
+            PopulateGroupedSlideSections(section.GroupedSlideSections, section.SlideRows, doc.Project);
             ApplyDeckSettingsToSection(section);
             ApplyBrowseStackHeaderState(section);
             BrowseStackSections.Add(section);
@@ -1186,15 +1284,14 @@ public partial class ShowViewModel : ObservableObject
             .FirstOrDefault(item => PathsMatch(item.Path, presentationPath));
     }
 
-    private ChurchPresenter.Backend.Rendering.OutputLayerKind ResolvePresentationDestinationLayer(string? presentationPath)
+    private PresentationDestination ResolvePresentationDestination(string? presentationPath)
     {
         var reference = ResolvePresentationReferenceForCurrentContext(presentationPath);
-        return OutputRoutingDefaults.LayerIdEquals(
-            reference?.DestinationLayerId,
-            ChurchPresenter.Backend.Rendering.OutputLayerKind.Announcements)
-            ? ChurchPresenter.Backend.Rendering.OutputLayerKind.Announcements
-            : ChurchPresenter.Backend.Rendering.OutputLayerKind.Slide;
+        return PresentationDestinationResolver.Resolve(reference?.DestinationLayerId);
     }
+
+    private ChurchPresenter.Backend.Rendering.OutputLayerKind ResolvePresentationDestinationLayer(string? presentationPath) =>
+        PresentationDestinationResolver.ResolveOutputLayer(ResolvePresentationDestination(presentationPath));
 
     /// <summary>
     /// Sets auto-advance on a specific presentation (by path) without changing the active selection.
@@ -1392,7 +1489,7 @@ public partial class ShowViewModel : ObservableObject
                 continue;
 
             section.SlideRows.ReplaceAll(SlideDeckItems);
-            PopulateGroupedSlideSections(section.GroupedSlideSections, section.SlideRows);
+            PopulateGroupedSlideSections(section.GroupedSlideSections, section.SlideRows, OpenProject);
             ApplyDeckSettingsToSection(section);
         }
     }
@@ -1425,6 +1522,10 @@ public partial class ShowViewModel : ObservableObject
         return _selectedSlideKeys.Any(key => SelectionKeysEqual(key, itemKey));
     }
 
+    internal bool IsDeckItemSelected(ShowSlideDeckItem item) => IsSlideItemSelected(item);
+
+    internal int SelectedSlideKeyCount => _selectedSlideKeys.Count;
+
     private ShowSlideDeckItem? FindPrimarySelectedDeckRow()
     {
         var primary = CreateSelectionKey(SelectedSlidePresentationPath, SelectedSlideId, SelectedSlideInstanceKey);
@@ -1449,26 +1550,51 @@ public partial class ShowViewModel : ObservableObject
 
     private bool IsSlideItemLive(ShowSlideDeckItem item)
     {
-        LiveLayerStateQuery? slideLayer = _liveSessionQuery.Current.ActiveLayers.FirstOrDefault(static layer =>
-            layer.Kind == OutputLayerKind.Slide);
-        if (slideLayer is not { IsLive: true }
-            || string.IsNullOrWhiteSpace(slideLayer.PayloadId))
-        {
-            return false;
-        }
-
-        string slideId = slideLayer.PayloadSlideId ?? slideLayer.PayloadId;
-        if (!string.Equals(item.Slide.Id, slideId, StringComparison.OrdinalIgnoreCase))
+        PresentationDestination destination = ResolvePresentationDestination(ResolveItemPresentationPath(item));
+        OutputLayerKind? ringLayer = PresentationDestinationResolver.ResolveLiveRingLayer(destination);
+        if (ringLayer == null)
             return false;
 
-        if (!string.IsNullOrEmpty(slideLayer.PayloadInstanceKey)
-            && !string.Equals(item.InstanceKey, slideLayer.PayloadInstanceKey, StringComparison.OrdinalIgnoreCase))
+        LiveLayerStateQuery? liveLayer = _liveSessionQuery.Current.ActiveLayers
+            .FirstOrDefault(layer => layer.Kind == ringLayer.Value);
+        if (liveLayer is not { IsLive: true } || liveLayer.IsSourceNewerThanLive)
+            return false;
+
+        if (!string.Equals(item.Slide.Id, liveLayer.PayloadSlideId ?? liveLayer.PayloadId, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (!string.IsNullOrEmpty(liveLayer.PayloadInstanceKey)
+            && !string.Equals(item.InstanceKey, liveLayer.PayloadInstanceKey, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
 
         var itemPath = ResolveItemPresentationPath(item);
-        return PathsMatchNullable(itemPath, slideLayer.PayloadPresentationPath);
+        if (!PathsMatchNullable(itemPath, liveLayer.PayloadPresentationPath))
+            return false;
+
+        _liveSessionQuery.Current.LayerSlots.TryGetValue(ringLayer.Value, out LiveLayerSlotQuery? slot);
+        if (slot?.LivePayloadStampKey == null || liveLayer.LivePayloadStampKey == null)
+            return true;
+
+        return string.Equals(slot.LivePayloadStampKey, liveLayer.LivePayloadStampKey, StringComparison.Ordinal);
+    }
+
+    /// <summary>Refresh live/selection rings after audience output is toggled.</summary>
+    public void NotifySlideDeckLiveOutputChromeChanged()
+    {
+        foreach (var item in SlideDeckItems)
+            item.NotifyLiveOutputChromeChanged();
+        foreach (var section in BrowseStackSections)
+        {
+            foreach (var item in section.SlideRows)
+                item.NotifyLiveOutputChromeChanged();
+        }
+        foreach (var section in SlideDeckGroupedSections)
+        {
+            foreach (var item in section.SlideRows)
+                item.NotifyLiveOutputChromeChanged();
+        }
     }
 
     /// <summary>Refresh slide deck chrome after light/dark theme change (theme brush lookups; thumbnails unchanged).</summary>
@@ -1486,6 +1612,14 @@ public partial class ShowViewModel : ObservableObject
             foreach (var item in section.SlideRows)
                 item.NotifyThemeChromeChanged();
         }
+    }
+
+    private void PrepareDeckForPresentationRemoval()
+    {
+        App.Services?.GetService<IShowDeckThumbnailService>()?.CancelWarm();
+        App.Services?.GetService<ISlideDeckThumbnailCache>()?.CancelInflight();
+        foreach (ShowSlideDeckItem deckItem in EnumerateDeckThumbnailItems())
+            deckItem.ReleasePublishedThumbnail("presentation.deleted");
     }
 
     /// <summary>All deck rows that display slide thumbnails (single deck, browse stack, grouped views).</summary>

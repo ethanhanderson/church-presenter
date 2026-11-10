@@ -4,17 +4,19 @@ namespace ChurchPresenter.Services.Show;
 
 /// <summary>
 /// Orchestrates slide-deck thumbnail cache apply/warm for the Show page lifecycle.
-/// Raster runs only when <see cref="Hosting.IShowRenderSession"/> allows it (never during frame transition).
+/// Deck thumbnails are CPU <see cref="Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource"/>
+/// instances created fresh per Show visit from app-lifetime pixel buffers.
 /// </summary>
 public interface IShowDeckThumbnailService
 {
     /// <summary>Stops queued warm work when Show begins leaving the frame.</summary>
     void CancelWarm();
 
-    /// <summary>
-    /// Evicts cached compositor surfaces before navigation while keeping row bindings intact for the outgoing slide.
-    /// </summary>
+    /// <summary>Cancels inflight warm work when Show begins leaving; keeps bound images during exit transition.</summary>
     void PrepareForNavigationThumbnails(ShowViewModel show);
+
+    /// <summary>Binds cached deck thumbnails before the Show slide-in transition starts.</summary>
+    void OnNavigateToShow(ShowViewModel show);
 
     /// <summary>Releases deck thumbnail bindings after Show is off the visual tree.</summary>
     void FinalizeHiddenThumbnails(ShowViewModel show);
@@ -22,33 +24,25 @@ public interface IShowDeckThumbnailService
     /// <summary>Fallback when <see cref="FinalizeHiddenThumbnails"/> does not run from Unloaded.</summary>
     void ScheduleFinalizeAfterLeave(ShowViewModel show);
 
-    /// <summary>Starts restoring navigation pixel snapshots on a background task (startup only).</summary>
-    void BeginRestoreNavigationDisplayOnLoaded(ShowViewModel show);
-
     /// <summary>
-    /// Restores navigation pixel snapshots after the incoming slide transition has settled.
-    /// Used on cached Show revisit — never bind deck images during <see cref="Hosting.DeckThumbnailRasterPhase.Returning"/>.
-    /// </summary>
-    Task RestoreNavigationDisplayOnLoadedAsync(ShowViewModel show);
-
-    /// <summary>
-    /// Rasterizes into the deck cache once Show is on-frame. Does not bind compositor surfaces mid-transition.
+    /// Rasterizes into the deck cache while Show is off-frame (after unload).
     /// </summary>
     void BeginCachePrefetch(ShowViewModel show);
 
-    /// <summary>Synchronously binds cached compositor, spare, or pixel clones so deck rows stay visible.</summary>
+    /// <summary>Binds cached pixel thumbnails as fresh display sources for visible deck rows.</summary>
     void BindVisibleCachedThumbnails(ShowViewModel show, string moment);
 
     /// <summary>Marks Show off-frame after unload.</summary>
     void OnShowUnloaded(ShowViewModel show);
 
-    /// <summary>Queue on-frame compositor refresh after Show compositor settle.</summary>
-    /// <param name="show">Show view model owning deck rows.</param>
-    /// <param name="cachedRevisit">When true, only binds navigation-safe display copies; compositor warm runs after preview attach.</param>
-    void OnShowCompositorReady(ShowViewModel show, bool cachedRevisit = false);
+    /// <summary>
+    /// Binds cached pixels immediately and queues background warm for missing rows.
+    /// <paramref name="onComplete"/> runs after bind (not after warm completes).
+    /// </summary>
+    void OnShowPageReady(ShowViewModel show, Action? onComplete = null);
 
     /// <summary>
-    /// Warms revisit deck thumbnails on-frame, then invokes <paramref name="onComplete"/> (e.g. preview attach).
+    /// Alias for <see cref="OnShowPageReady"/>; <paramref name="onComplete"/> runs after cached-pixel bind.
     /// </summary>
     void BeginRevisitDeckWarm(ShowViewModel show, Action onComplete);
 
@@ -63,7 +57,6 @@ public interface IShowDeckThumbnailService
 
     /// <summary>
     /// Drops stale cache variants and re-warms deck thumbnails after slide-background or preview changes.
-    /// Never binds compositor surfaces during navigation block/return phases.
     /// </summary>
     void RefreshDeckThumbnails(ShowViewModel show, string moment);
 
@@ -72,7 +65,7 @@ public interface IShowDeckThumbnailService
 
     /// <summary>
     /// Re-rasters one deck row while keeping the current image visible until the new bitmap is ready.
-    /// Used for Quick Edit live preview and in-place slide text updates.
+    /// Used for Quick Edit deck preview and in-place slide text updates.
     /// </summary>
     void RefreshDeckThumbnailContent(ShowViewModel show, ShowSlideDeckItem item, string moment);
 }

@@ -1,4 +1,4 @@
-using ChurchPresenter.Services.Media;
+﻿using ChurchPresenter.Services.Media;
 using ChurchPresenter.Services.Pipeline;
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,22 +8,34 @@ using Microsoft.UI.Dispatching;
 namespace ChurchPresenter.ViewModels;
 
 /// <summary>
-/// Observable transport state for the Show output panel, backed by the pipeline media binding.
+/// Observable transport state for the Show output panel. Lane snapshots come from
+/// <see cref="IMediaTransportService"/> (MED-020–021); occupancy-only live-session query
+/// events do not carry playback position (REQ-WIN-005).
 /// </summary>
 public sealed partial class MediaTransportPresenter : ObservableObject
 {
     private readonly IMediaTransportService _transport;
-    private readonly CuePipelineRuntime _runtime;
+    private readonly ILiveSessionQueryService _liveSessionQuery;
     private readonly DispatcherQueue? _dispatcherQueue;
+    private readonly DispatcherQueueTimer? _clockTimer;
     private MediaPlaybackTarget _selectedTransportTarget = MediaPlaybackTarget.MediaFiles;
     private bool _isScrubbing;
 
-    public MediaTransportPresenter(IMediaTransportService transport, CuePipelineRuntime runtime)
+    public MediaTransportPresenter(IMediaTransportService transport, ILiveSessionQueryService liveSessionQuery)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
-        _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
+        _liveSessionQuery = liveSessionQuery ?? throw new ArgumentNullException(nameof(liveSessionQuery));
         _dispatcherQueue = App.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
-        _runtime.Changed += (_, _) => Refresh();
+        _transport.Changed += (_, _) => Refresh();
+        _liveSessionQuery.Changed += (_, _) => Refresh();
+        if (_dispatcherQueue is not null)
+        {
+            _clockTimer = _dispatcherQueue.CreateTimer();
+            _clockTimer.Interval = TimeSpan.FromMilliseconds(100);
+            _clockTimer.IsRepeating = true;
+            _clockTimer.Tick += (_, _) => RefreshCore();
+        }
+
         Refresh();
     }
 
@@ -40,28 +52,28 @@ public sealed partial class MediaTransportPresenter : ObservableObject
     public bool IsScrubbing => _isScrubbing;
 
     [ObservableProperty]
-    private bool _hasActiveCue;
+    public partial bool HasActiveCue { get; set; }
 
     [ObservableProperty]
-    private bool _canControlTransport;
+    public partial bool CanControlTransport { get; set; }
 
     [ObservableProperty]
-    private bool _isPlaying;
+    public partial bool IsPlaying { get; set; }
 
     [ObservableProperty]
-    private string _transportCueName = "No media";
+    public partial string TransportCueName { get; set; } = "No media";
 
     [ObservableProperty]
-    private string _transportPositionLabel = "0:00";
+    public partial string TransportPositionLabel { get; set; } = "0:00";
 
     [ObservableProperty]
-    private string _transportRemainingLabel = "0:00";
+    public partial string TransportRemainingLabel { get; set; } = "0:00";
 
     [ObservableProperty]
-    private double _transportSliderMaximum = 1;
+    public partial double TransportSliderMaximum { get; set; } = 1;
 
     [ObservableProperty]
-    private double _transportSliderValue;
+    public partial double TransportSliderValue { get; set; }
 
     public void Refresh()
     {
@@ -90,6 +102,8 @@ public sealed partial class MediaTransportPresenter : ObservableObject
             : 1;
         if (!_isScrubbing)
             TransportSliderValue = display.PositionSeconds;
+
+        UpdateClockTimer(display.IsPlaying && display.IsEnabled);
     }
 
     public void BeginScrub()
@@ -116,6 +130,22 @@ public sealed partial class MediaTransportPresenter : ObservableObject
     {
         _isScrubbing = false;
         Refresh();
+    }
+
+    private void UpdateClockTimer(bool running)
+    {
+        if (_clockTimer is null)
+            return;
+
+        if (running)
+        {
+            if (!_clockTimer.IsRunning)
+                _clockTimer.Start();
+            return;
+        }
+
+        if (_clockTimer.IsRunning)
+            _clockTimer.Stop();
     }
 
     private static string FormatRemaining(double remainingSeconds)

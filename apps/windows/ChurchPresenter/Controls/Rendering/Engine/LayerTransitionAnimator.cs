@@ -111,16 +111,9 @@ public static class LayerTransitionAnimator
         InsetClip clip = compositor.CreateInsetClip();
         incoming.Clip = clip;
 
-        (string property, float from) = direction switch
-        {
-            TransitionDirection.FromLeft => ("RightInset", size.X),
-            TransitionDirection.FromRight => ("LeftInset", size.X),
-            TransitionDirection.FromTop => ("BottomInset", size.Y),
-            _ => ("TopInset", size.Y),
-        };
-
-        SetInset(clip, property, from);
-        clip.StartAnimation(property, Scalar(compositor, 0f, duration, easing));
+        WipeReveal reveal = GetWipeReveal(size, direction);
+        SetInset(clip, reveal.Property, reveal.From);
+        clip.StartAnimation(reveal.Property, Scalar(compositor, 0f, duration, easing));
     }
 
     private static void AnimateSlide(
@@ -135,13 +128,7 @@ public static class LayerTransitionAnimator
         incoming.Opacity = 1f;
         outgoing.Opacity = 1f;
 
-        Vector3 incomingFrom = direction switch
-        {
-            TransitionDirection.FromLeft => new Vector3(size.X, 0f, 0f),
-            TransitionDirection.FromRight => new Vector3(-size.X, 0f, 0f),
-            TransitionDirection.FromTop => new Vector3(0f, size.Y, 0f),
-            _ => new Vector3(0f, -size.Y, 0f),
-        };
+        Vector3 incomingFrom = SlideIncomingOffset(size, direction);
         Vector3 outgoingTo = -incomingFrom;
 
         incoming.Offset = incomingFrom;
@@ -176,7 +163,30 @@ public static class LayerTransitionAnimator
         visual.Scale = Vector3.One;
     }
 
-    private static void SetInset(InsetClip clip, string property, float value)
+    /// <summary>Offset where the incoming slide starts so it enters from <paramref name="direction"/>.</summary>
+    internal static Vector3 SlideIncomingOffset(Vector2 size, TransitionDirection direction) =>
+        direction switch
+        {
+            TransitionDirection.FromRight => new Vector3(size.X, 0f, 0f),
+            TransitionDirection.FromTop => new Vector3(0f, -size.Y, 0f),
+            TransitionDirection.FromBottom => new Vector3(0f, size.Y, 0f),
+            _ => new Vector3(-size.X, 0f, 0f),
+        };
+
+    /// <summary>Inset property name and the starting inset that hides the incoming slide.</summary>
+    internal readonly record struct WipeReveal(string Property, float From);
+
+    /// <summary>Gets the inset property and starting amount for a wipe.</summary>
+    internal static WipeReveal GetWipeReveal(Vector2 size, TransitionDirection direction) =>
+        direction switch
+        {
+            TransitionDirection.FromLeft => new("RightInset", size.X),
+            TransitionDirection.FromRight => new("LeftInset", size.X),
+            TransitionDirection.FromTop => new("BottomInset", size.Y),
+            _ => new("TopInset", size.Y),
+        };
+
+    internal static void SetInset(InsetClip clip, string property, float value)
     {
         switch (property)
         {
@@ -205,7 +215,7 @@ public static class LayerTransitionAnimator
         return animation;
     }
 
-    private static CompositionEasingFunction ResolveEasing(Compositor compositor, string? easing) =>
+    internal static CompositionEasingFunction ResolveEasing(Compositor compositor, string? easing) =>
         easing?.ToLowerInvariant() switch
         {
             "linear" => compositor.CreateLinearEasingFunction(),

@@ -23,22 +23,25 @@ internal interface IShowNavigationLifecycleHost
     void OnCachedRevisitFinished();
 
     void OnStartupCompositorReady();
+
+    void RestoreKeyboardFocus();
 }
 
 /// <summary>
 /// Show page navigation lifecycle: render session phases, deck thumbnails, and preview attach timing.
+/// Deck thumbnails bind cached pixels and warm on <see cref="FrameworkElement.Loaded"/> with at most one
+/// dispatcher pass for layout; operator preview attach stays on the compositor-settle path.
 /// </summary>
 internal sealed class ShowNavigationLifecycle
 {
+    private const int PreviewCompositorSettlePasses = 4;
+
     private readonly IShowNavigationLifecycleHost _host;
-    private bool _hasCompletedInitialLoad;
 
     public ShowNavigationLifecycle(IShowNavigationLifecycleHost host)
     {
         _host = host;
     }
-
-    public bool HasCompletedInitialLoad => _hasCompletedInitialLoad;
 
     public void TeardownForNavigation()
     {
@@ -54,21 +57,32 @@ internal sealed class ShowNavigationLifecycle
         _host.ProgramOutputSurfaceHost?.TeardownForNavigation();
     }
 
+    public void OnNavigatedTo()
+    {
+        IShowRenderSession? session = App.Services?.GetService<IShowRenderSession>();
+        if (session?.ThumbnailRasterPhase == DeckThumbnailRasterPhase.Blocked)
+            session.MarkShowReturning();
+
+        App.Services?.GetService<IShowDeckThumbnailService>()?
+            .BindVisibleCachedThumbnails(_host.ViewModel, "navigatedTo");
+    }
+
     public void OnLoaded()
     {
-        App.Services?.GetService<IShowRenderSession>()?.MarkShowReturning();
+        IShowRenderSession? session = App.Services?.GetService<IShowRenderSession>();
+        session?.MarkShowReturning();
         ShowNavigationDiagnostics.Log(
             "Loaded",
-            $"revisit={_hasCompletedInitialLoad}",
+            $"revisit={session?.HasCompletedInitialShowLoad == true}",
             _host.DiagnosticsInstanceId);
 
-        if (_hasCompletedInitialLoad)
+        if (session?.HasCompletedInitialShowLoad == true)
         {
-            _ = RunCachedRevisitLoadedAsync();
+            BeginReturnShowLoad();
             return;
         }
 
-        _ = RunDeferredShowPageLoadedAsync();
+        _ = RunFirstShowLoadAsync(session);
     }
 
     public void OnUnloaded()
@@ -77,49 +91,67 @@ internal sealed class ShowNavigationLifecycle
         App.Services?.GetService<IShowDeckThumbnailService>()?.OnShowUnloaded(_host.ViewModel);
     }
 
-    private async Task RunCachedRevisitLoadedAsync()
+    private async Task RunFirstShowLoadAsync(IShowRenderSession? session)
     {
-        IShowRenderSession? session = App.Services?.GetService<IShowRenderSession>();
-        CancellationToken navigationToken = session?.NavigationWorkToken ?? CancellationToken.None;
         try
         {
-            ShowNavigationDiagnostics.Log("CachedRevisit", "await slide transition", _host.DiagnosticsInstanceId);
-            await Task.Delay(400, navigationToken).ConfigureAwait(true);
+            DeckThumbnailVisibilityDiagnostics.LogMoment("startup.beforeInit", _host.ViewModel);
+            await _host.ViewModel.InitializeAsync().ConfigureAwait(true);
+            session?.MarkInitialShowLoadComplete();
+            DeckThumbnailVisibilityDiagnostics.LogMoment("startup.afterInit", _host.ViewModel);
 
-            ScheduleAfterCompositorSettled(
-                () =>
-                {
-                    _host.OnCachedRevisitLayoutRefresh();
-                    _ = FinishCachedRevisitAfterTransitionAsync(navigationToken);
-                },
-                passes: 2);
+            App.Services?.GetService<IShowDeckThumbnailService>()?.BeginCachePrefetch(_host.ViewModel);
+
+            ScheduleDeckThumbnailsOnLoaded(() =>
+            {
+                ScheduleOperatorPreviewAttach();
+                _host.RestoreKeyboardFocus();
+            });
+
+            _ = _host.ViewModel.LoadShowControlsAsync();
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
-            ShowNavigationDiagnostics.Log("CachedRevisit", "cancelled", _host.DiagnosticsInstanceId);
+            _host.ViewModel.StatusMessage = $"Show startup failed: {ex.Message}";
         }
     }
 
-    private async Task FinishCachedRevisitAfterTransitionAsync(CancellationToken navigationToken)
+    private void BeginReturnShowLoad()
+    {
+        ShowNavigationDiagnostics.Log("ReturnShowLoad", "refresh presentation + deck thumbnails", _host.DiagnosticsInstanceId);
+        _ = RunReturnShowLoadAsync();
+    }
+
+    private async Task RunReturnShowLoadAsync()
     {
         try
         {
-            await Task.Delay(350, navigationToken).ConfigureAwait(true);
-            ShowNavigationDiagnostics.Log("CachedRevisit", "restore deck + compositor", _host.DiagnosticsInstanceId);
-
-            IShowDeckThumbnailService? thumbnails = App.Services?.GetService<IShowDeckThumbnailService>();
-            DeckThumbnailVisibilityDiagnostics.LogMoment("revisit.beforeWarm", _host.ViewModel);
-            thumbnails?.OnShowCompositorReady(_host.ViewModel, cachedRevisit: true);
-            thumbnails?.BeginRevisitDeckWarm(
-                _host.ViewModel,
-                ScheduleOperatorPreviewAttach);
-
-            _host.OnCachedRevisitFinished();
+            await _host.ViewModel.RefreshOpenPresentationFromDiskAsync().ConfigureAwait(true);
         }
-        catch (OperationCanceledException)
+        catch (Exception ex)
         {
-            ShowNavigationDiagnostics.Log("CachedRevisit", "finish cancelled", _host.DiagnosticsInstanceId);
+            _host.ViewModel.StatusMessage = $"Show reload failed: {ex.Message}";
+            ShowNavigationDiagnostics.Log("ReloadFailed", ex.Message, _host.DiagnosticsInstanceId);
         }
+
+        _host.OnCachedRevisitLayoutRefresh();
+        ScheduleDeckThumbnailsOnLoaded(() =>
+        {
+            _host.OnCachedRevisitFinished();
+            ScheduleOperatorPreviewAttach();
+            _host.RestoreKeyboardFocus();
+        });
+    }
+
+    private void ScheduleDeckThumbnailsOnLoaded(Action? afterBind = null)
+    {
+        _host.DispatcherQueue.TryEnqueue(
+            DispatcherQueuePriority.Normal,
+            () =>
+            {
+                App.Services?.GetService<IShowDeckThumbnailService>()?
+                    .OnShowPageReady(_host.ViewModel, afterBind);
+            });
     }
 
     private void ScheduleAfterCompositorSettled(Action action, int passes = 4)
@@ -151,41 +183,14 @@ internal sealed class ShowNavigationLifecycle
         EnqueuePass(passes);
     }
 
-    private async Task RunDeferredShowPageLoadedAsync()
-    {
-        try
-        {
-            DeckThumbnailVisibilityDiagnostics.LogMoment("startup.beforeInit", _host.ViewModel);
-            await _host.ViewModel.InitializeAsync();
-            DeckThumbnailVisibilityDiagnostics.LogMoment("startup.afterInit", _host.ViewModel);
-
-            _hasCompletedInitialLoad = true;
-
-            App.Services?.GetService<IShowDeckThumbnailService>()?.BeginCachePrefetch(_host.ViewModel);
-
-            _host.DispatcherQueue.TryEnqueue(
-                DispatcherQueuePriority.Normal,
-                StartStartupDeckThumbnails);
-
-            _ = _host.ViewModel.LoadShowControlsAsync();
-        }
-        catch (Exception ex)
-        {
-            _host.ViewModel.StatusMessage = $"Show startup failed: {ex.Message}";
-        }
-    }
-
-    private void StartStartupDeckThumbnails()
-    {
-        App.Services?.GetService<IShowDeckThumbnailService>()?.OnShowCompositorReady(_host.ViewModel);
-        ScheduleOperatorPreviewAttach();
-        _host.OnStartupCompositorReady();
-    }
-
     private void ScheduleOperatorPreviewAttach()
     {
         ScheduleAfterCompositorSettled(
-            () => _host.ProgramOutputSurfaceHost?.SchedulePreviewAttachWhenCompositorReady(),
-            passes: 4);
+            () =>
+            {
+                App.Services?.GetService<IShowRenderSession>()?.MarkShowOnFrameCompositorReady();
+                _host.ProgramOutputSurfaceHost?.SchedulePreviewAttachWhenCompositorReady();
+            },
+            passes: PreviewCompositorSettlePasses);
     }
 }

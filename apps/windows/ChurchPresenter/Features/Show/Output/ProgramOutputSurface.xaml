@@ -4,29 +4,39 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:engine="using:ChurchPresenter.Controls.Rendering.Engine"
     xmlns:local="using:ChurchPresenter.Features.Show.Output"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     x:DataType="local:ProgramOutputSurface"
     HorizontalAlignment="Stretch"
-    VerticalAlignment="Stretch"
+    VerticalAlignment="Top"
+    AutomationProperties.AutomationId="OperatorPreviewSurface"
+    AutomationProperties.Name="Operator preview"
+    SizeChanged="ProgramOutputSurface_SizeChanged"
     mc:Ignorable="d">
 
-    <!-- Single preview chrome: border, corner radius, and mirror anchor for OperatorPreviewSession. -->
-    <Border
-        x:Name="PreviewClipHost"
-        HorizontalAlignment="Stretch"
-        VerticalAlignment="Stretch"
-        Background="Black"
-        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-        BorderThickness="1"
-        CornerRadius="8">
-        <Viewbox
-            HorizontalAlignment="Stretch"
-            VerticalAlignment="Stretch"
-            Stretch="{x:Bind ViewModel.OutputStageStretch, Mode=OneWay}">
-            <Grid
-                Width="{x:Bind ViewModel.FrameWidth, Mode=OneWay}"
-                Height="{x:Bind ViewModel.FrameHeight, Mode=OneWay}" />
-        </Viewbox>
-    </Border>
+    <!--
+        In-tree composition island (XamlCompositionBrushBase). The card is sized to the selected
+        screen aspect so the canonical frame fills the paint host with no second letterbox inset.
+        Stroke is a sibling overlay so BorderThickness does not shrink the output.
+    -->
+    <Grid x:Name="PreviewCardRoot">
+        <Border
+            x:Name="PreviewPaintHost"
+            Background="Black"
+            BorderThickness="0"
+            CornerRadius="8">
+            <engine:MirrorSurfaceView
+                x:Name="PreviewMirror"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                IsHitTestVisible="False" />
+        </Border>
+        <Border
+            Background="Transparent"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            IsHitTestVisible="False" />
+    </Grid>
 </UserControl>

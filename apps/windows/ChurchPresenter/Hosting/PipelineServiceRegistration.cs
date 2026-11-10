@@ -78,7 +78,6 @@ internal static class PipelineServiceRegistration
             sp.GetRequiredService<IPipelineDiagnostics>(),
 
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CuePipelineRuntime>>(),
-
             audienceAdapters: [sp.GetRequiredService<ProgramRenderService>()],
 
             stageAdapters: [sp.GetRequiredService<ProgramRenderService>()]));
@@ -98,10 +97,6 @@ internal static class PipelineServiceRegistration
         services.AddSingleton<LayerInvalidationCoordinator>();
 
         services.AddSingleton<IRapidSeekCoordinator, RapidSeekCoordinator>();
-
-
-
-        services.AddSingleton<IRenderFrameStore, InMemoryRenderFrameStore>();
 
         services.AddSingleton<IRenderFrameResolver, BackendRenderFrameResolver>();
 

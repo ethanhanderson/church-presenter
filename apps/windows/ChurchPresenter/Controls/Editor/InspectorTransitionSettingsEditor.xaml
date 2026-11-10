@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.InspectorTransitionSettingsEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:ChurchPresenter.Controls.Editor"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    Width="300"
+    HorizontalAlignment="Left"
+    VerticalAlignment="Top"
+    AllowFocusOnInteraction="True"
+    IsTabStop="False">
+    <Grid RowDefinitions="Auto,*">
+        <Border Style="{StaticResource EditorColorEditorKindTabSectionStyle}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Text="Transition" />
+                <Button
+                    x:Name="CloseButton"
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Close"
+                    Click="CloseButton_Click"
+                    Style="{StaticResource EditorColorEditorHeaderIconButtonStyle}"
+                    ToolTipService.ToolTip="Close">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" Glyph="&#xE711;" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="1" Padding="12" Spacing="10">
+            <Grid ColumnDefinitions="92,*" Style="{StaticResource EditorStrokeSettingsLabeledRowStyle}">
+                <TextBlock Style="{StaticResource EditorInspectorRowLabelStyle}" Text="Transition" />
+                <ComboBox
+                    x:Name="AnimationBox"
+                    Grid.Column="1"
+                    MinWidth="0"
+                    HorizontalAlignment="Stretch"
+                    AllowFocusOnInteraction="True"
+                    AutomationProperties.AutomationId="InspectorTransitionType"
+                    AutomationProperties.Name="Transition"
+                    DisplayMemberPath="Name"
+                    DropDownClosed="NestedComboBox_DropDownClosed"
+                    DropDownOpened="NestedComboBox_DropDownOpened"
+                    SelectionChanged="AnimationBox_SelectionChanged"
+                    Style="{StaticResource EditorColorEditorCompactComboBoxStyle}" />
+            </Grid>
+
+            <Grid
+                x:Name="DirectionRow"
+                ColumnDefinitions="92,*"
+                Style="{StaticResource EditorStrokeSettingsLabeledRowStyle}">
+                <TextBlock Style="{StaticResource EditorInspectorRowLabelStyle}" Text="Direction" />
+                <Grid
+                    Grid.Column="1"
+                    HorizontalAlignment="Stretch"
+                    ColumnSpacing="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton
+                        x:Name="FromLeftButton"
+                        AutomationProperties.Name="From left"
+                        Click="DirectionButton_Click"
+                        Style="{StaticResource EditorStrokeSettingsJoinToggleStyle}"
+                        Tag="fromLeft"
+                        ToolTipService.ToolTip="From left">
+                        <FontIcon x:Name="FromLeftIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14" Glyph="&#xE76B;" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="FromRightButton"
+                        Grid.Column="1"
+                        AutomationProperties.Name="From right"
+                        Click="DirectionButton_Click"
+                        Style="{StaticResource EditorStrokeSettingsJoinToggleStyle}"
+                        Tag="fromRight"
+                        ToolTipService.ToolTip="From right">
+                        <FontIcon x:Name="FromRightIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14" Glyph="&#xE76C;" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="FromBottomButton"
+                        Grid.Column="2"
+                        AutomationProperties.Name="From bottom"
+                        Click="DirectionButton_Click"
+                        Style="{StaticResource EditorStrokeSettingsJoinToggleStyle}"
+                        Tag="fromBottom"
+                        ToolTipService.ToolTip="From bottom">
+                        <FontIcon x:Name="FromBottomIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14" Glyph="&#xE70D;" />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="FromTopButton"
+                        Grid.Column="3"
+                        AutomationProperties.Name="From top"
+                        Click="DirectionButton_Click"
+                        Style="{StaticResource EditorStrokeSettingsJoinToggleStyle}"
+                        Tag="fromTop"
+                        ToolTipService.ToolTip="From top">
+                        <FontIcon x:Name="FromTopIcon" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14" Glyph="&#xE70E;" />
+                    </ToggleButton>
+                </Grid>
+            </Grid>
+
+            <Grid
+                x:Name="EasingRow"
+                ColumnDefinitions="92,*"
+                Style="{StaticResource EditorStrokeSettingsLabeledRowStyle}">
+                <TextBlock Style="{StaticResource EditorInspectorRowLabelStyle}" Text="Easing" />
+                <ComboBox
+                    x:Name="EasingBox"
+                    Grid.Column="1"
+                    MinWidth="0"
+                    HorizontalAlignment="Stretch"
+                    AllowFocusOnInteraction="True"
+                    AutomationProperties.AutomationId="InspectorTransitionEasing"
+                    AutomationProperties.Name="Easing"
+                    DropDownClosed="NestedComboBox_DropDownClosed"
+                    DropDownOpened="NestedComboBox_DropDownOpened"
+                    SelectionChanged="EasingBox_SelectionChanged"
+                    Style="{StaticResource EditorColorEditorCompactComboBoxStyle}">
+                    <ComboBoxItem Content="Default" Tag="" />
+                    <ComboBoxItem Content="Ease in" Tag="ease-in" />
+                    <ComboBoxItem Content="Ease out" Tag="ease-out" />
+                    <ComboBoxItem Content="Linear" Tag="linear" />
+                </ComboBox>
+            </Grid>
+
+            <Grid
+                x:Name="DurationRow"
+                ColumnDefinitions="92,*"
+                Style="{StaticResource EditorStrokeSettingsLabeledRowStyle}">
+                <TextBlock Style="{StaticResource EditorInspectorRowLabelStyle}" Text="Duration" />
+                <local:PrefixedNumberField
+                    x:Name="DurationField"
+                    Grid.Column="1"
+                    AutomationProperties.Name="Duration"
+                    DecimalPlaces="0"
+                    FieldAutomationId="InspectorTransitionDuration"
+                    LiveGeometryPreview="False"
+                    Maximum="10000"
+                    Minimum="100"
+                    SmallChange="50"
+                    Suffix="ms" />
+            </Grid>
+
+            <Border
+                x:Name="PreviewFrame"
+                Height="88"
+                HorizontalAlignment="Stretch"
+                Padding="12"
+                AutomationProperties.AutomationId="InspectorTransitionPreview"
+                AutomationProperties.Name="Transition preview"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                CornerRadius="8"
+                PointerEntered="PreviewFrame_PointerEntered">
+                <Border
+                    x:Name="PreviewCard"
+                    Width="112"
+                    Height="56"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    IsHitTestVisible="False"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <local:NucleoOutlineIcon
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Kind="Star"
+                        Style="{StaticResource EditorInspectorNucleoIconStyle}" />
+                </Border>
+            </Border>
+
+            <Button
+                HorizontalAlignment="Stretch"
+                AutomationProperties.AutomationId="InspectorTransitionSaveAsNew"
+                AutomationProperties.Name="Save as new"
+                Click="SaveAsNewButton_Click"
+                Content="Save as new"
+                Style="{StaticResource EditorInspectorCompactButtonStyle}" />
+
+            <Grid
+                x:Name="SaveNameRow"
+                ColumnDefinitions="92,*"
+                Style="{StaticResource EditorStrokeSettingsLabeledRowStyle}"
+                Visibility="Collapsed">
+                <TextBlock Style="{StaticResource EditorInspectorRowLabelStyle}" Text="Name" />
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                    <TextBox
+                        x:Name="PresetNameBox"
+                        AutomationProperties.AutomationId="InspectorTransitionPresetName"
+                        AutomationProperties.Name="Preset name"
+                        PlaceholderText="Name" />
+                    <Button
+                        Grid.Column="1"
+                        AutomationProperties.AutomationId="InspectorTransitionSavePreset"
+                        AutomationProperties.Name="Save preset"
+                        Click="ConfirmSaveButton_Click"
+                        Content="Save"
+                        Style="{StaticResource EditorInspectorCompactButtonStyle}" />
+                </Grid>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</UserControl>

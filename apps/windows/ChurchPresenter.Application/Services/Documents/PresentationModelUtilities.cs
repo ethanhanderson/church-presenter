@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using ChurchPresenter.Services.Editor;
+using ChurchPresenter.Services.Show.Deck;
 
 namespace ChurchPresenter.Services.Documents;
 
@@ -153,7 +155,6 @@ public static class PresentationModelUtilities
             slide.RoleAliases ??= new List<string>();
             if (!string.IsNullOrWhiteSpace(slide.LayoutType) && slide.Roles.Count == 0)
                 slide.Roles.Add(NormalizeRole(slide.LayoutType));
-            slide.Background ??= new SolidSlideBackground { Color = "#000000" };
             slide.MediaCues ??= new List<SlideMediaCue>();
             foreach (var cue in slide.MediaCues)
             {
@@ -182,7 +183,6 @@ public static class PresentationModelUtilities
         slide.ThemeBinding = NormalizeThemeBinding(slide.ThemeBinding);
         slide.MediaCues ??= new List<SlideMediaCue>();
         slide.Actions ??= new List<SlideActionDefinition>();
-        slide.Background ??= new SolidSlideBackground { Color = "#000000" };
         slide.Animations ??= new SlideAnimations();
         slide.Animations.BuildIn ??= new List<BuildStep>();
         slide.Animations.BuildOut ??= new List<BuildStep>();
@@ -218,6 +218,8 @@ public static class PresentationModelUtilities
         layer.Fills ??= new List<LayerFillModel>();
         layer.Strokes ??= new List<LayerStrokeModel>();
         layer.Effects ??= new List<LayerEffectModel>();
+        NormalizeObjectShadows(layer);
+        NormalizeObjectEffects(layer);
 
         switch (layer)
         {
@@ -241,31 +243,6 @@ public static class PresentationModelUtilities
 
             case ShapeLayer shapeLayer:
                 shapeLayer.Style ??= new ShapeStyleModel();
-                var shapeFills = shapeLayer.Fills ??= new List<LayerFillModel>();
-                if (!shapeFills.Any())
-                {
-                    shapeFills.Add(new LayerFillModel
-                    {
-                        Id = Guid.NewGuid().ToString("N"),
-                        Color = shapeLayer.Style.Fill,
-                        Opacity = shapeLayer.Style.FillOpacity,
-                        Enabled = true,
-                    });
-                }
-                var shapeStrokes = shapeLayer.Strokes ??= new List<LayerStrokeModel>();
-                if (!shapeStrokes.Any())
-                {
-                    shapeStrokes.Add(new LayerStrokeModel
-                    {
-                        Id = Guid.NewGuid().ToString("N"),
-                        Color = shapeLayer.Style.Stroke,
-                        Opacity = shapeLayer.Style.StrokeOpacity,
-                        Width = shapeLayer.Style.StrokeWidth,
-                        Position = "inside",
-                        Sides = "all",
-                        Enabled = true,
-                    });
-                }
                 break;
 
             case MediaLayer mediaLayer:
@@ -281,6 +258,69 @@ public static class PresentationModelUtilities
                 webLayer.RefreshInterval ??= 0;
                 break;
         }
+    }
+
+    public static IReadOnlyList<LayerShadowModel> GetObjectShadows(SlideLayer layer)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        if (layer.Shadows is { Count: > 0 })
+            return layer.Shadows;
+        if (layer.Shadow != null)
+            return [layer.Shadow];
+        return [];
+    }
+
+    public static List<LayerShadowModel> EnsureObjectShadows(SlideLayer layer)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        NormalizeObjectShadows(layer);
+        return layer.Shadows!;
+    }
+
+    private static void NormalizeObjectShadows(SlideLayer layer)
+    {
+        if (layer.Shadows is { Count: > 0 })
+        {
+            foreach (LayerShadowModel shadow in layer.Shadows)
+            {
+                if (string.IsNullOrWhiteSpace(shadow.Id))
+                    shadow.Id = Guid.NewGuid().ToString("N");
+            }
+
+            layer.Shadow = layer.Shadows[0];
+            return;
+        }
+
+        layer.Shadows = [];
+        if (layer.Shadow != null)
+        {
+            if (string.IsNullOrWhiteSpace(layer.Shadow.Id))
+                layer.Shadow.Id = Guid.NewGuid().ToString("N");
+            layer.Shadows.Add(layer.Shadow);
+        }
+    }
+
+    public static List<LayerEffectModel> EnsureObjectEffects(SlideLayer layer)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        NormalizeObjectEffects(layer);
+        return layer.Effects!;
+    }
+
+    private static void NormalizeObjectEffects(SlideLayer layer)
+    {
+        layer.Effects ??= [];
+        foreach (LayerEffectModel effect in layer.Effects)
+        {
+            if (string.IsNullOrWhiteSpace(effect.Id))
+                effect.Id = Guid.NewGuid().ToString("N");
+        }
+
+        if (layer.Effects.Any(LayerEffectStack.IsDropShadow))
+            return;
+
+        foreach (LayerShadowModel shadow in GetObjectShadows(layer))
+            layer.Effects.Add(LayerEffectStack.FromLegacyShadow(shadow));
     }
 
     public static LayerTransformModel CreateDefaultTransform(SlideSizeDto? slideSize)
@@ -385,7 +425,8 @@ public static class PresentationModelUtilities
             Content = content,
             TextBinding = new ThemeTextBinding { Role = "body", FallbackIndex = 0, PlaceholderText = content },
             Style = style ?? CreateDefaultTextStyle(),
-            TextFit = "auto",
+            TextFit = "shrinkToFit",
+            TextBoxSizing = "fixed",
             Padding = 2,
         };
 
@@ -424,8 +465,43 @@ public static class PresentationModelUtilities
             },
         };
 
+        SeedDefaultShapePaint(layer);
         NormalizeLayer(layer, slideSize);
         return layer;
+    }
+
+    private static void SeedDefaultShapePaint(ShapeLayer shapeLayer)
+    {
+        shapeLayer.Style ??= new ShapeStyleModel();
+        shapeLayer.Fills ??= new List<LayerFillModel>();
+        if (shapeLayer.Fills.Count == 0)
+        {
+            shapeLayer.Fills.Add(new LayerFillModel
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Kind = "solid",
+                Color = shapeLayer.Style.Fill,
+                Opacity = shapeLayer.Style.FillOpacity,
+                Enabled = true,
+            });
+        }
+
+        shapeLayer.Strokes ??= new List<LayerStrokeModel>();
+        if (shapeLayer.Strokes.Count == 0)
+        {
+            shapeLayer.Strokes.Add(new LayerStrokeModel
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Kind = "solid",
+                Color = shapeLayer.Style.Stroke,
+                Opacity = shapeLayer.Style.StrokeOpacity,
+                Width = shapeLayer.Style.StrokeWidth,
+                Style = "solid",
+                Position = "inside",
+                Sides = "all",
+                Enabled = true,
+            });
+        }
     }
 
     public static ThemeTemplate CreateThemeFromSlide(string name, PresentationSlide slide, string aspectRatio)
@@ -477,7 +553,7 @@ public static class PresentationModelUtilities
             Name = slide.SectionLabel,
             LayoutType = slide.LayoutType,
             Roles = [NormalizeRole(FirstNonWhiteSpace(slide.LayoutType, slide.Section, slide.SectionLabel, "body"))],
-            Background = DeepClone(slide.Background) ?? new SolidSlideBackground { Color = "#000000" },
+            Background = DeepClone(slide.Background),
             Layers = clonedLayers,
             MediaCues = slide.MediaCues.Select(cue => DeepClone(cue)!).Where(cue => cue != null).ToList()!,
         };
@@ -789,6 +865,48 @@ public static class PresentationModelUtilities
         return role.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
     }
 
+    public static string? ResolveThemeSlideGroupRole(ThemeTemplateSlide slide)
+    {
+        ArgumentNullException.ThrowIfNull(slide);
+        string candidate = FirstNonWhiteSpace(slide.Roles.FirstOrDefault(), slide.LayoutType, slide.Name);
+        if (string.IsNullOrWhiteSpace(candidate))
+            return null;
+
+        string normalized = NormalizeRole(candidate);
+        return normalized is "body" or "default" ? null : normalized;
+    }
+
+    public static List<ThemeRoleMapping> BuildThemeRoleMappings(ThemeTemplate theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        var mappings = new List<ThemeRoleMapping>();
+        foreach (ThemeTemplateSlide slide in theme.Slides)
+        {
+            string? role = ResolveThemeSlideGroupRole(slide);
+            if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(slide.Id))
+                continue;
+
+            if (mappings.Any(existing =>
+                    string.Equals(existing.SlideRole, role, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            mappings.Add(new ThemeRoleMapping
+            {
+                SlideRole = role,
+                ThemeSlideId = slide.Id,
+            });
+        }
+
+        return mappings;
+    }
+
+    public static ThemeTemplateSlide? FindDefaultThemeSlide(ThemeTemplate theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        return theme.Slides.FirstOrDefault(slide => string.IsNullOrWhiteSpace(ResolveThemeSlideGroupRole(slide)))
+               ?? theme.Slides.FirstOrDefault();
+    }
+
     public static string BuildSlideText(PresentationSlide slide)
     {
         ArgumentNullException.ThrowIfNull(slide);
@@ -991,6 +1109,108 @@ public static class PresentationModelUtilities
 
         public int GetHashCode((string Section, int? Index) obj) =>
             HashCode.Combine(obj.Section?.ToLowerInvariant(), obj.Index);
+    }
+
+    public static string ResolveSlideGroupRole(PresentationSlide slide)
+    {
+        ArgumentNullException.ThrowIfNull(slide);
+        if (!string.IsNullOrWhiteSpace(slide.Section))
+            return NormalizeRole(slide.Section);
+
+        if (!string.IsNullOrWhiteSpace(slide.LayoutType))
+        {
+            string layoutRole = NormalizeRole(slide.LayoutType);
+            if (layoutRole is not ("body" or "default"))
+                return layoutRole;
+        }
+
+        if (!string.IsNullOrWhiteSpace(slide.SectionLabel))
+        {
+            string label = slide.SectionLabel.Trim();
+            foreach (string section in SongSections)
+            {
+                string formatted = FormatSectionLabel(section);
+                if (label.Equals(formatted, StringComparison.OrdinalIgnoreCase)
+                    || label.StartsWith(formatted + " ", StringComparison.OrdinalIgnoreCase))
+                {
+                    return section;
+                }
+            }
+
+            string normalized = NormalizeRole(label);
+            return normalized is "body" or "default" ? "body" : normalized;
+        }
+
+        return "body";
+    }
+
+    /// <summary>True when the slide participates in a named section/group run.</summary>
+    public static bool SlideHasGroup(PresentationSlide? slide) =>
+        slide != null
+        && (!string.IsNullOrWhiteSpace(slide.Section) || !string.IsNullOrWhiteSpace(slide.SectionLabel));
+
+    /// <summary>True when two slides share the same contiguous section/group run.</summary>
+    public static bool SlidesBelongToSameSectionRun(PresentationSlide? left, PresentationSlide? right)
+    {
+        if (left == null || right == null || !SlideHasGroup(left) || !SlideHasGroup(right))
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(left.SectionLabel) || !string.IsNullOrWhiteSpace(right.SectionLabel))
+        {
+            return string.Equals(
+                left.SectionLabel?.Trim(),
+                right.SectionLabel?.Trim(),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
+        return string.Equals(left.Section?.Trim(), right.Section?.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Finds the Nth occurrence of a section group inside an arrangement group list.</summary>
+    public static int FindArrangementGroupRefIndex(
+        IReadOnlyList<ArrangementGroupRef> groups,
+        string sectionGroupId,
+        int occurrenceIndex)
+    {
+        if (groups == null || string.IsNullOrWhiteSpace(sectionGroupId) || occurrenceIndex < 0)
+            return -1;
+
+        int seen = 0;
+        for (int index = 0; index < groups.Count; index++)
+        {
+            if (!string.Equals(groups[index].SectionGroupId, sectionGroupId, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (seen == occurrenceIndex)
+                return index;
+
+            seen++;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Moves one arrangement group occurrence relative to another.</summary>
+    public static void MoveArrangementGroupRef(
+        NamedArrangement arrangement,
+        int sourceIndex,
+        int anchorIndex,
+        SlidePastePosition position)
+    {
+        ArgumentNullException.ThrowIfNull(arrangement);
+        if (sourceIndex < 0 || sourceIndex >= arrangement.Groups.Count)
+            return;
+        if (anchorIndex < 0 || anchorIndex >= arrangement.Groups.Count)
+            return;
+
+        ArrangementGroupRef moving = arrangement.Groups[sourceIndex];
+        arrangement.Groups.RemoveAt(sourceIndex);
+        if (anchorIndex > sourceIndex)
+            anchorIndex--;
+
+        int insertIndex = position == SlidePastePosition.After ? anchorIndex + 1 : anchorIndex;
+        insertIndex = Math.Clamp(insertIndex, 0, arrangement.Groups.Count);
+        arrangement.Groups.Insert(insertIndex, moving);
     }
 
 }

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -21,6 +21,9 @@ public sealed partial class ShowPresentationDeckSection : ObservableObject
     /// <summary>Display title (typically manifest title or section name).</summary>
     public string Title { get; }
 
+    /// <summary>True when this row is a lyric/section group header (not an ungrouped slide run).</summary>
+    public bool ShowSlideGroupHeader => !string.IsNullOrWhiteSpace(Title);
+
     /// <summary>Resolved path used to open the document and match the active deck. May be empty for section groups.</summary>
     public string PresentationPath { get; }
 
@@ -31,11 +34,11 @@ public sealed partial class ShowPresentationDeckSection : ObservableObject
 
     /// <summary>True when this section represents the currently open presentation.</summary>
     [ObservableProperty]
-    private bool _isActive;
+    public partial bool IsActive { get; set; }
 
     /// <summary>Name of the active arrangement (e.g. Master); set when <see cref="IsActive"/>.</summary>
     [ObservableProperty]
-    private string _activeArrangementName = string.Empty;
+    public partial string ActiveArrangementName { get; set; } = string.Empty;
 
     /// <summary>Colored section-group chips for this section’s active arrangement (browse-stack bar).</summary>
     public ObservableCollection<SectionGroupChipDisplay> ArrangementGroupChips { get; } = new();
@@ -45,15 +48,15 @@ public sealed partial class ShowPresentationDeckSection : ObservableObject
 
     /// <summary>Two-way target for the browse-stack arrangement ComboBox for this presentation only.</summary>
     [ObservableProperty]
-    private NamedArrangement? _arrangementPickerSelectedItem;
+    public partial NamedArrangement? ArrangementPickerSelectedItem { get; set; }
 
     /// <summary>When true, the full-width section-group strip card is visible below the header (browse stack, active row).</summary>
     [ObservableProperty]
-    private bool _arrangementSectionExpanded;
+    public partial bool ArrangementSectionExpanded { get; set; }
 
     /// <summary>Auto-advance interval in seconds (0 = disabled). Propagated from the active presentation.</summary>
     [ObservableProperty]
-    private int _autoAdvanceSeconds;
+    public partial int AutoAdvanceSeconds { get; set; }
 
     partial void OnAutoAdvanceSecondsChanged(int value) =>
         OnPropertyChanged(nameof(IsAutoAdvanceEnabled));
@@ -63,25 +66,25 @@ public sealed partial class ShowPresentationDeckSection : ObservableObject
 
     /// <summary>True when this presentation has a saved default slide transition (not relying on implicit defaults).</summary>
     [ObservableProperty]
-    private bool _hasDefaultSlideTransition;
+    public partial bool HasDefaultSlideTransition { get; set; }
 
     /// <summary>Duration estimate (e.g. "4:10") next to the clock icon when auto-advance is on.</summary>
     [ObservableProperty]
-    private string _presentationDurationLabel = string.Empty;
+    public partial string PresentationDurationLabel { get; set; } = string.Empty;
 
     // ── View-mode signals propagated from ShowViewModel ──────────────────────
 
     [ObservableProperty]
-    private bool _showThumbnailView = true;
+    public partial bool ShowThumbnailView { get; set; } = true;
 
     [ObservableProperty]
-    private bool _showTextView;
+    public partial bool ShowTextView { get; set; }
 
     [ObservableProperty]
-    private bool _showListView;
+    public partial bool ShowListView { get; set; }
 
     [ObservableProperty]
-    private bool _showLyricGroupHeaders;
+    public partial bool ShowLyricGroupHeaders { get; set; }
 
     public bool ShowStandardThumbnailView => ShowThumbnailView && !ShowLyricGroupHeaders;
     public bool ShowStandardTextView => ShowTextView && !ShowLyricGroupHeaders;
@@ -97,11 +100,11 @@ public sealed partial class ShowPresentationDeckSection : ObservableObject
 
     /// <summary>Minimum item width in px for the thumbnail/text grid, driven by DeckScaleStep.</summary>
     [ObservableProperty]
-    private double _deckMinItemWidth = 220;
+    public partial double DeckMinItemWidth { get; set; } = 220;
 
     /// <summary>Height of each list-view row (thumbnail height), driven by DeckScaleStep.</summary>
     [ObservableProperty]
-    private double _deckListItemHeight = 70;
+    public partial double DeckListItemHeight { get; set; } = 70;
 
     private void NotifyDeckLayoutVisibilityChanged()
     {

@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.EditorCanvasViewport"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    xmlns:converters="using:ChurchPresenter.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    HorizontalAlignment="Stretch"
+    VerticalAlignment="Stretch"
+    Background="Transparent">
+    <UserControl.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <ControlTemplate x:Key="CanvasTextEditorTemplate" TargetType="TextBox">
+            <ScrollViewer
+                x:Name="ContentElement"
+                Padding="{TemplateBinding Padding}"
+                Foreground="{TemplateBinding Foreground}"
+                Background="Transparent"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                HorizontalScrollMode="Disabled"
+                HorizontalScrollBarVisibility="Hidden"
+                VerticalScrollMode="Disabled"
+                VerticalScrollBarVisibility="Hidden"
+                ZoomMode="Disabled"
+                IsTabStop="False" />
+        </ControlTemplate>
+    </UserControl.Resources>
+    <Border Style="{StaticResource EditorViewportPanelChromeStyle}">
+        <Grid x:Name="ViewportHost" Background="Transparent">
+            <ScrollViewer
+                x:Name="CanvasScrollView"
+                AutomationProperties.AutomationId="EditorCanvasScrollView"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                HorizontalScrollBarVisibility="Auto"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollMode="Enabled"
+                VerticalScrollMode="Enabled"
+                ZoomMode="Disabled"
+                ViewChanged="CanvasScrollView_ViewChanged">
+                <Canvas
+                    x:Name="PasteboardHost"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    IsHitTestVisible="False" />
+            </ScrollViewer>
+            <Canvas
+                x:Name="ArtboardLayer"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                Background="Transparent"
+                IsHitTestVisible="False">
+                <Border
+                    x:Name="ArtboardSlot"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    UseLayoutRounding="True">
+                    <editor:EditorCanvasArtboard
+                        x:Name="Artboard"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top" />
+                </Border>
+                <editor:EditorCanvasSnapOverlay x:Name="SnapOverlay" />
+                <Canvas
+                    x:Name="AdornerHost"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="Transparent"
+                    IsHitTestVisible="False">
+                    <editor:EditorSelectionAdorner
+                        x:Name="SelectionAdorner"
+                        DataContext="{Binding DataContext, ElementName=Root}" />
+                </Canvas>
+            </Canvas>
+            <Border
+                x:Name="InputLayer"
+                Background="Transparent"
+                IsTabStop="True">
+                <Canvas x:Name="InputCanvas">
+                    <Rectangle
+                        x:Name="MarqueeRect"
+                        Fill="#330078D4"
+                        Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+                        StrokeThickness="1"
+                        Visibility="Collapsed" />
+                </Canvas>
+            </Border>
+            <editor:EditorCanvasRulerOverlay
+                x:Name="RulerOverlay"
+                IsHitTestVisible="False" />
+        </Grid>
+    </Border>
+</UserControl>

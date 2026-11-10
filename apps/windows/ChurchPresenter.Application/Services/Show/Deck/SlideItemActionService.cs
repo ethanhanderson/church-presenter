@@ -45,6 +45,33 @@ public interface ISlideItemActionService
         SlideClipboardEntry clipboard,
         SlidePastePosition position = SlidePastePosition.After,
         CancellationToken cancellationToken = default);
+
+    Task<SlideItemMutationResult> UpdateSlidesAsync(
+        string presentationPath,
+        IReadOnlyList<string> slideIds,
+        Action<PresentationSlide, PresentationProject> mutation,
+        CancellationToken cancellationToken = default);
+
+    Task<SlideItemMutationResult> DeleteSlidesAsync(
+        string presentationPath,
+        IReadOnlyList<string> slideIds,
+        CancellationToken cancellationToken = default);
+
+    Task<SlideItemMutationResult> MoveSlideRelativeAsync(
+        string presentationPath,
+        string sourceSlideId,
+        string anchorSlideId,
+        SlidePastePosition position,
+        Action<PresentationSlide>? sectionMutation = null,
+        CancellationToken cancellationToken = default);
+
+    Task<SlideItemMutationResult> MoveSlidesRelativeAsync(
+        string presentationPath,
+        IReadOnlyList<string> sourceSlideIds,
+        string anchorSlideId,
+        SlidePastePosition position,
+        Action<PresentationSlide>? sectionMutation = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -214,6 +241,102 @@ public sealed class SlideItemActionService(
         insertIndex = Math.Clamp(insertIndex, 0, targetProject.Slides.Count);
         targetProject.Slides.Insert(insertIndex, slideToInsert);
         return await SaveMutationAsync(targetProject, targetPresentationPath, slideToInsert.Id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<SlideItemMutationResult> UpdateSlidesAsync(
+        string presentationPath,
+        IReadOnlyList<string> slideIds,
+        Action<PresentationSlide, PresentationProject> mutation,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(presentationPath);
+        ArgumentNullException.ThrowIfNull(slideIds);
+        ArgumentNullException.ThrowIfNull(mutation);
+
+        var project = OpenProject(presentationPath);
+        string? selectedSlideId = null;
+        foreach (string slideId in slideIds)
+        {
+            int slideIndex = FindSlideIndex(project, slideId);
+            PresentationSlide currentSlide = project.Slides[slideIndex];
+            PresentationSlide updatedSlide = PresentationModelUtilities.CloneSlide(currentSlide);
+            mutation(updatedSlide, project);
+            PresentationModelUtilities.NormalizeSlide(updatedSlide, project.Manifest.SlideSize);
+            updatedSlide.UpdatedAt = DateTime.UtcNow.ToString("O");
+            project.Slides[slideIndex] = updatedSlide;
+            selectedSlideId = updatedSlide.Id;
+        }
+
+        return await SaveMutationAsync(project, presentationPath, selectedSlideId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<SlideItemMutationResult> DeleteSlidesAsync(
+        string presentationPath,
+        IReadOnlyList<string> slideIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(presentationPath);
+        ArgumentNullException.ThrowIfNull(slideIds);
+
+        var project = OpenProject(presentationPath);
+        var ids = slideIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        int firstRemovedIndex = project.Slides.FindIndex(slide => ids.Contains(slide.Id));
+        project.Slides.RemoveAll(slide => ids.Contains(slide.Id));
+        string? selectedSlideId = project.Slides.Count == 0
+            ? null
+            : project.Slides[Math.Clamp(Math.Max(firstRemovedIndex, 0), 0, project.Slides.Count - 1)].Id;
+        return await SaveMutationAsync(project, presentationPath, selectedSlideId, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public Task<SlideItemMutationResult> MoveSlideRelativeAsync(
+        string presentationPath,
+        string sourceSlideId,
+        string anchorSlideId,
+        SlidePastePosition position,
+        Action<PresentationSlide>? sectionMutation = null,
+        CancellationToken cancellationToken = default) =>
+        MoveSlidesRelativeAsync(presentationPath, [sourceSlideId], anchorSlideId, position, sectionMutation, cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<SlideItemMutationResult> MoveSlidesRelativeAsync(
+        string presentationPath,
+        IReadOnlyList<string> sourceSlideIds,
+        string anchorSlideId,
+        SlidePastePosition position,
+        Action<PresentationSlide>? sectionMutation = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(presentationPath);
+        ArgumentNullException.ThrowIfNull(sourceSlideIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(anchorSlideId);
+
+        var project = OpenProject(presentationPath);
+        var moving = new List<PresentationSlide>();
+        foreach (string slideId in sourceSlideIds)
+        {
+            int index = FindSlideIndex(project, slideId);
+            moving.Add(project.Slides[index]);
+        }
+
+        foreach (PresentationSlide slide in moving)
+            project.Slides.Remove(slide);
+
+        int anchorIndex = FindSlideIndex(project, anchorSlideId);
+        int insertIndex = position == SlidePastePosition.Before ? anchorIndex : anchorIndex + 1;
+        insertIndex = Math.Clamp(insertIndex, 0, project.Slides.Count);
+
+        foreach (PresentationSlide slide in moving)
+        {
+            sectionMutation?.Invoke(slide);
+            project.Slides.Insert(insertIndex, slide);
+            insertIndex++;
+        }
+
+        string selectedSlideId = sourceSlideIds.Count > 0 ? sourceSlideIds[^1] : anchorSlideId;
+        return await SaveMutationAsync(project, presentationPath, selectedSlideId, cancellationToken).ConfigureAwait(false);
     }
 
     private PresentationProject OpenProject(string presentationPath)

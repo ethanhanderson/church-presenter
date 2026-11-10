@@ -17,7 +17,7 @@ public static class CpresBundleExporter
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         ArgumentNullException.ThrowIfNull(options);
 
-        var parsed = CpresBundleReader.Open(sourcePath);
+        var parsed = CpresStorage.Open(sourcePath);
         var bundleMode = options.ResolveBundleMode();
         var manifestJson = WithBundleMode(parsed.ManifestJson, bundleMode);
 
@@ -29,7 +29,9 @@ public static class CpresBundleExporter
                 mediaRefs.Add(new MediaFileRef
                 {
                     Id = entry.Id,
-                    SourcePath = $"bundle:{entry.Path}",
+                    SourcePath = CpresStoragePaths.IsFolderDocument(sourcePath)
+                        ? $"{CpresStoragePaths.FolderPrefix}{entry.Path}"
+                        : $"{CpresStoragePaths.BundlePrefix}{entry.Path}",
                     BundlePath = entry.Path,
                 });
             }
@@ -43,7 +45,9 @@ public static class CpresBundleExporter
                 fontRefs.Add(new FontFileRef
                 {
                     Id = entry.Id,
-                    SourcePath = $"bundle:{entry.Path}",
+                    SourcePath = CpresStoragePaths.IsFolderDocument(sourcePath)
+                        ? $"{CpresStoragePaths.FolderPrefix}{entry.Path}"
+                        : $"{CpresStoragePaths.BundlePrefix}{entry.Path}",
                     BundlePath = entry.Path,
                 });
             }

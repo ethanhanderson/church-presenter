@@ -60,29 +60,63 @@ public static class CpresBundleWriter
 
         foreach (var m in state.Media)
         {
-            var data = ResolveSourceBytes(existingBundlePath, m.SourcePath);
+            var data = ResolveSourceBytes(existingBundlePath, m.SourcePath, m.BundlePath);
             WriteBytes(zip, m.BundlePath.Replace('\\', '/'), data);
         }
 
         foreach (var f in state.Fonts)
         {
-            var data = ResolveSourceBytes(existingBundlePath, f.SourcePath);
+            var data = ResolveSourceBytes(existingBundlePath, f.SourcePath, f.BundlePath);
             WriteBytes(zip, f.BundlePath.Replace('\\', '/'), data);
         }
     }
 
-    private static byte[] ResolveSourceBytes(string? existingBundlePath, string sourcePath)
+    internal static byte[] ResolveSourceBytes(string? existingStoragePath, string sourcePath, string? bundlePath = null)
     {
-        const string bundlePrefix = "bundle:";
-        if (sourcePath.StartsWith(bundlePrefix, StringComparison.Ordinal))
+        if (sourcePath.StartsWith(CpresStoragePaths.BundlePrefix, StringComparison.Ordinal))
         {
-            var inner = sourcePath[bundlePrefix.Length..];
-            if (string.IsNullOrEmpty(existingBundlePath) || !File.Exists(existingBundlePath))
+            var inner = sourcePath[CpresStoragePaths.BundlePrefix.Length..];
+            if (string.IsNullOrEmpty(existingStoragePath) || !File.Exists(existingStoragePath))
                 return Array.Empty<byte>();
-            return CpresBundleReader.ReadMediaFromBundle(existingBundlePath, inner);
+            return CpresBundleReader.ReadMediaFromBundle(existingStoragePath, inner);
         }
 
-        return File.ReadAllBytes(sourcePath);
+        if (sourcePath.StartsWith(CpresStoragePaths.FolderPrefix, StringComparison.Ordinal))
+        {
+            var inner = sourcePath[CpresStoragePaths.FolderPrefix.Length..];
+            if (string.IsNullOrEmpty(existingStoragePath) || !Directory.Exists(existingStoragePath))
+                return Array.Empty<byte>();
+            return CpresFolderReader.ReadMediaFromFolder(existingStoragePath, inner);
+        }
+
+        if (!string.IsNullOrEmpty(existingStoragePath))
+        {
+            if (Directory.Exists(existingStoragePath) && !string.IsNullOrWhiteSpace(bundlePath))
+            {
+                try
+                {
+                    return CpresFolderReader.ReadMediaFromFolder(existingStoragePath, bundlePath);
+                }
+                catch (CpresException)
+                {
+                    // Fall through to disk path resolution.
+                }
+            }
+
+            if (File.Exists(existingStoragePath) && !string.IsNullOrWhiteSpace(bundlePath))
+            {
+                try
+                {
+                    return CpresBundleReader.ReadMediaFromBundle(existingStoragePath, bundlePath);
+                }
+                catch (CpresException)
+                {
+                    // Fall through to disk path resolution.
+                }
+            }
+        }
+
+        return File.Exists(sourcePath) ? File.ReadAllBytes(sourcePath) : Array.Empty<byte>();
     }
 
     private static void WriteString(ZipArchive zip, string entryName, string content)

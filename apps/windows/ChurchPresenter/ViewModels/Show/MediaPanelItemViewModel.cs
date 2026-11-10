@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 using ChurchPresenter;
 
@@ -55,11 +55,11 @@ public sealed partial class MediaPanelItemViewModel : ObservableObject
 
     /// <summary>When true, the list table shows an inline editor for <see cref="Name"/>.</summary>
     [ObservableProperty]
-    private bool _isNameEditMode;
+    public partial bool IsNameEditMode { get; set; }
 
     /// <summary>Draft text for inline rename (list table).</summary>
     [ObservableProperty]
-    private string _nameEditDraft = "";
+    public partial string NameEditDraft { get; set; } = "";
 
     /// <summary>Display name shown in the media panel.</summary>
     public string Name => MediaItem.Name;
@@ -203,11 +203,11 @@ public sealed partial class MediaPanelItemViewModel : ObservableObject
 
     /// <summary>Whether a thumbnail image was successfully loaded.</summary>
     [ObservableProperty]
-    private bool _hasThumbnail;
+    public partial bool HasThumbnail { get; set; }
 
     /// <summary>Thumbnail image source for the media card.</summary>
     [ObservableProperty]
-    private ImageSource? _thumbnailSource;
+    public partial ImageSource? ThumbnailSource { get; set; }
 
     /// <summary>Loads the current media file thumbnail.</summary>
     /// <returns>A task that completes when the current thumbnail load finishes.</returns>

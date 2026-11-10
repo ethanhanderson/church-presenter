@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 
 
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -19,7 +19,7 @@ public sealed partial class ShowPresentationTreeItem : ObservableObject
     public int PlaylistCount { get; }
 
     [ObservableProperty]
-    private bool _isSelected;
+    public partial bool IsSelected { get; set; }
 
     public ShowPresentationTreeItem(
         PresentationRefDto presentation,
@@ -55,7 +55,7 @@ public sealed partial class ShowLibraryTreeItem : ObservableObject
     public ObservableCollection<ShowPresentationTreeItem> PresentationRows { get; } = new();
 
     [ObservableProperty]
-    private bool _isHighlighted;
+    public partial bool IsHighlighted { get; set; }
 
     public ShowLibraryTreeItem(LibraryDto library)
     {
@@ -77,7 +77,7 @@ public sealed partial class ShowPlaylistTreeItem : ObservableObject
     public ObservableCollection<ShowPresentationTreeItem> PresentationRows { get; } = new();
 
     [ObservableProperty]
-    private bool _isHighlighted;
+    public partial bool IsHighlighted { get; set; }
 
     public ShowPlaylistTreeItem(PlaylistDto playlist)
     {
@@ -95,4 +95,34 @@ public sealed partial class ShowPlaylistTreeItem : ObservableObject
             : string.IsNullOrWhiteSpace(Playlist.ExternalSet.ServiceDate)
                 ? "Sunday Manager"
                 : $"Sunday • {Playlist.ExternalSet.ServiceDate}";
+}
+
+/// <summary>Flat library or playlist row in Show sidebar edit mode.</summary>
+public sealed class ShowEditSourceContainerRow
+{
+    public required string Name { get; init; }
+
+    public required string IconGlyph { get; init; }
+
+    public required bool IsLibrary { get; init; }
+
+    public required object SourceItem { get; init; }
+
+    public static ShowEditSourceContainerRow FromLibrary(ShowLibraryTreeItem item) =>
+        new()
+        {
+            Name = item.Library.Name,
+            IconGlyph = "\uE8B7",
+            IsLibrary = true,
+            SourceItem = item,
+        };
+
+    public static ShowEditSourceContainerRow FromPlaylist(ShowPlaylistTreeItem item) =>
+        new()
+        {
+            Name = item.Playlist.Name,
+            IconGlyph = "\uE142",
+            IsLibrary = false,
+            SourceItem = item,
+        };
 }

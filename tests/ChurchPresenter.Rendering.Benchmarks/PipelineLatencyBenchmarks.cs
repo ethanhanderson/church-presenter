@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Jobs;
 
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Commands;
@@ -13,12 +12,13 @@ using ChurchPresenter.Services.Output;
 namespace ChurchPresenter.Rendering.Benchmarks;
 
 [MemoryDiagnoser]
-[ShortRunJob(RuntimeMoniker.Net80)]
+[InProcess]
 public class PipelineLatencyBenchmarks
 {
     private readonly PreparedCueCache _cache = new();
     private readonly FrameComposer _composer = new(new BackendRenderFrameResolver());
     private readonly LayerRouter _router;
+    private readonly LiveCommandExecutor _executor;
     private LiveSessionSnapshot _snapshot = LiveSessionSnapshot.CreateEmpty();
     private CueRequest _cacheRequest = new();
     private CueRequest _cacheMissRequest = new();
@@ -27,9 +27,9 @@ public class PipelineLatencyBenchmarks
 
     public PipelineLatencyBenchmarks()
     {
-        BackendRenderFrameResolver frameResolver = new();
-        BackendRenderEngine renderEngine = new(frameResolver);
+        BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
+        _executor = commandExecutor;
         _router = new LayerRouter(renderEngine, commandExecutor, new BenchmarkRoutingService(), new ShowTransitionDefaults());
     }
 
@@ -134,6 +134,19 @@ public class PipelineLatencyBenchmarks
     public LiveSessionSnapshot ReplaceLayerPayload()
     {
         return _router.ReplaceLayerPayload(_snapshot, OutputLayerKind.Slide, _replacementRecord);
+    }
+
+    /// <summary>Warm take-live via the executor: one command, exactly one canonical compose (REQ-RT-025).</summary>
+    [Benchmark]
+    public RenderFrameSet WarmTakeLiveSingleResolution()
+    {
+        ActionResult result = _executor.Execute(
+            _snapshot.SessionState,
+            LiveCommandExecutor.SetLayerPayload(OutputLayerKind.Slide, _replacementRecord.Payload));
+        return _composer.Compose(_snapshot with
+        {
+            SessionState = result.State,
+        });
     }
 
     private sealed class BenchmarkRoutingService : IOutputRoutingService

@@ -10,7 +10,7 @@ namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
 /// Stage-only commands and overlays from
-/// <c>docs/reference/propresenter/features/stage-overlays-and-operator-views.md</c>.
+/// <c>spec/spec-design-stage-operator.md</c>.
 /// </summary>
 [ReferenceArea(ReferenceAreas.OutputRouting)]
 public sealed class StageOutputReferenceTests
@@ -36,10 +36,11 @@ public sealed class StageOutputReferenceTests
         result.Batch.Actions.Should().ContainSingle(action =>
             action.Kind == LiveActionKind.SetStageLayout
             && action.DeliveryMode == StageAudienceCommandMode.StageOnly);
-        result.Frames.AudienceFrames["main"].Layers.Should()
+        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(result.State);
+        frames.AudienceFrames["main"].Layers.Should()
             .ContainSingle(layer => layer.Kind == OutputLayerKind.Slide && layer.Payload.Id == "slide-live" && layer.IsVisible);
-        result.Frames.StageFrames["stage"].StageLayoutId.Should().Be("confidence");
-        result.Frames.StageFrames["stage"].CommandMode.Should().Be(StageAudienceCommandMode.StageOnly);
+        frames.StageFrames["stage"].StageLayoutId.Should().Be("confidence");
+        frames.StageFrames["stage"].CommandMode.Should().Be(StageAudienceCommandMode.StageOnly);
     }
 
     [Fact]
@@ -143,7 +144,7 @@ public sealed class StageOutputReferenceTests
         result.State.GeneratedState.Messages.Should().ContainKey("welcome-message");
         result.State.GeneratedState.Messages["welcome-message"].Text.Should().Be("Welcome!");
         result.State.Layers[OutputLayerKind.Messages].IsVisible.Should().BeTrue();
-        result.Frames.AudienceFrames["main"].Layers.Should().ContainSingle(layer =>
+        new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"].Layers.Should().ContainSingle(layer =>
             layer.Kind == OutputLayerKind.Messages
             && layer.IsVisible
             && layer.Payload.DisplayName == "Welcome!");
@@ -195,7 +196,7 @@ public sealed class StageOutputReferenceTests
         result.Succeeded.Should().BeTrue();
         result.State.GeneratedState.StageMessageText.Should().Be("Stand by");
         result.State.Layers[OutputLayerKind.Messages].Payload.Should().BeNull();
-        result.Frames.StageFrames["stage"].Payloads.Should().ContainSingle(payload =>
+        new BackendRenderFrameResolver().Resolve(result.State).StageFrames["stage"].Payloads.Should().ContainSingle(payload =>
             payload.SourceReference == "stage-message"
             && payload.DisplayName == "Stand by");
     }
@@ -360,7 +361,7 @@ public sealed class StageOutputReferenceTests
             state,
             LiveCommandExecutor.SetStageLayout("stage", "confidence", StageAudienceCommandMode.StageOnly));
 
-        result.Frames.StageFrames["stage"].Payloads.Should().ContainSingle(payload =>
+        new BackendRenderFrameResolver().Resolve(result.State).StageFrames["stage"].Payloads.Should().ContainSingle(payload =>
             payload.Id == "capture:stream-main"
             && payload.DisplayName == "Main Stream: Degraded");
         result.State.GeneratedState.RecoveryDiagnostics.ActiveCaptureSessionIds.Should().Contain("stream-main");
@@ -442,16 +443,17 @@ public sealed class StageOutputReferenceTests
         result.Succeeded.Should().BeTrue();
         result.State.GeneratedState.Timers.Should().ContainKey("service-start");
         result.State.GeneratedState.CaptureSessions.Should().ContainKey("stream-main");
-        result.Frames.StageFrames["stage"].Payloads.Should().Contain(payload =>
+        RenderFrameSet resolvedFrames = new BackendRenderFrameResolver().Resolve(result.State);
+        resolvedFrames.StageFrames["stage"].Payloads.Should().Contain(payload =>
             payload.Id == "timer:service-start" && payload.DisplayName == "09:55");
-        result.Frames.StageFrames["stage"].Payloads.Should().Contain(payload =>
+        resolvedFrames.StageFrames["stage"].Payloads.Should().Contain(payload =>
             payload.Id == "capture:stream-main" && payload.DisplayName == "Main Stream: Healthy");
         result.State.GeneratedState.RecoveryDiagnostics.ActiveCaptureSessionIds.Should().Contain("stream-main");
     }
 
     private static BackendRenderEngine CreateEngine()
     {
-        return new BackendRenderEngine(new BackendRenderFrameResolver());
+        return new BackendRenderEngine();
     }
 
     private static OutputScreen AudienceScreen(string id)

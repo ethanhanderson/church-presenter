@@ -9,10 +9,12 @@ namespace ChurchPresenter.Services.Media;
 public sealed partial class MediaLibraryService(
     IContentDirectoryService contentDirectories,
     ILogger<MediaLibraryService> logger,
+    ISharedConfigService? sharedConfig = null,
     IContentChangeBus? contentChanges = null) : IMediaLibraryService
 {
     private readonly IContentDirectoryService _dirs = contentDirectories ?? throw new ArgumentNullException(nameof(contentDirectories));
     private readonly ILogger<MediaLibraryService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly ISharedConfigService? _sharedConfig = sharedConfig;
     private readonly IContentChangeBus? _contentChanges = contentChanges;
 
     private static readonly JsonSerializerOptions _json = new()

@@ -2,7 +2,6 @@ using ChurchPresenter.Hosting;
 using ChurchPresenter.ViewModels;
 
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Media;
 
 namespace ChurchPresenter.Services.Show;
 
@@ -11,7 +10,6 @@ internal sealed class ShowDeckThumbnailService(
     IShowRenderSession renderSession,
     ISlideDeckThumbnailCache thumbnailCache) : IShowDeckThumbnailService
 {
-    private const int RevisitCompositorWarmPasses = 8;
     private const int MaxRasterPhaseWaitIterations = 600;
 
     private readonly IShowRenderSession _renderSession =
@@ -21,8 +19,6 @@ internal sealed class ShowDeckThumbnailService(
         thumbnailCache ?? throw new ArgumentNullException(nameof(thumbnailCache));
 
     private int _warmGeneration;
-
-    private Action? _warmQueueComplete;
 
     /// <inheritdoc />
     public void CancelWarm()
@@ -37,37 +33,25 @@ internal sealed class ShowDeckThumbnailService(
         ArgumentNullException.ThrowIfNull(show);
         DeckThumbnailVisibilityDiagnostics.LogMoment("leave.before", show);
 
-        int keptCompositor = 0;
-        int keptNav = 0;
-        int empty = 0;
-        foreach (ShowSlideDeckItem item in show.EnumerateDeckThumbnailItems())
-        {
-            string cacheKey = item.GetThumbnailCacheKey();
-            if (item.Thumbnail is not null && !item.IsNavigationSnapshot)
-                item.ReleasePublishedThumbnail("leave.releaseCompositor");
+        // Keep bound thumbnails visible during the exit slide transition; release only on unload.
+        _thumbnailCache.CancelInflight();
+        DeckThumbnailVisibilityDiagnostics.LogMoment("leave.after", show, "bindingsKept=true");
+    }
 
-            _thumbnailCache.EvictCompositorSurface(cacheKey);
-
-            if (item.Thumbnail is null)
-                empty++;
-            else if (item.IsNavigationSnapshot)
-                keptNav++;
-            else
-                keptCompositor++;
-        }
-
-        DeckThumbnailVisibilityDiagnostics.LogMoment(
-            "leave.after",
-            show,
-            $"keptCompositor={keptCompositor} keptNav={keptNav} empty={empty}");
+    /// <inheritdoc />
+    public void OnNavigateToShow(ShowViewModel show)
+    {
+        ArgumentNullException.ThrowIfNull(show);
+        _renderSession.MarkShowReturning();
+        int bound = BindCachedPixels(show, "navigate.enter");
+        ShowNavigationDiagnostics.Log("DeckThumb.OnNavigateToShow", $"bound={bound} phase={_renderSession.ThumbnailRasterPhase}");
+        DeckThumbnailVisibilityDiagnostics.LogMoment("navigate.enter", show, $"earlyBound={bound}");
     }
 
     /// <inheritdoc />
     public void ScheduleFinalizeAfterLeave(ShowViewModel show)
     {
         ArgumentNullException.ThrowIfNull(show);
-        // Binding release runs only from Show Unloaded — deferred release while another
-        // page is active was causing compositor fail-fast during Editor navigation.
     }
 
     /// <inheritdoc />
@@ -95,23 +79,9 @@ internal sealed class ShowDeckThumbnailService(
     public void BindVisibleCachedThumbnails(ShowViewModel show, string moment)
     {
         ArgumentNullException.ThrowIfNull(show);
-        int bound = BindEarliestCachedDisplay(show, moment);
+        int bound = BindCachedPixels(show, moment);
         ShowNavigationDiagnostics.Log("DeckThumb.BindVisible", $"moment={moment} bound={bound}");
         DeckThumbnailVisibilityDiagnostics.LogMoment(moment, show, $"earlyBound={bound}");
-    }
-
-    /// <inheritdoc />
-    public void BeginRestoreNavigationDisplayOnLoaded(ShowViewModel show)
-    {
-        ArgumentNullException.ThrowIfNull(show);
-        _ = RestoreNavigationDisplayOnLoadedAsync(show);
-    }
-
-    /// <inheritdoc />
-    public Task RestoreNavigationDisplayOnLoadedAsync(ShowViewModel show)
-    {
-        ArgumentNullException.ThrowIfNull(show);
-        return RestoreNavigationDisplayOnLoadedCoreAsync(show);
     }
 
     /// <inheritdoc />
@@ -142,54 +112,39 @@ internal sealed class ShowDeckThumbnailService(
     }
 
     /// <inheritdoc />
-    public void RefreshDeckThumbnails(ShowViewModel show, string moment) =>
-        RefreshDeckThumbnailsCore(show, items: null, moment);
-
-    /// <inheritdoc />
-    public void RefreshDeckThumbnail(ShowViewModel show, ShowSlideDeckItem item, string moment)
+    public void OnShowPageReady(ShowViewModel show, Action? onComplete = null)
     {
         ArgumentNullException.ThrowIfNull(show);
-        ArgumentNullException.ThrowIfNull(item);
-        RefreshDeckThumbnailsCore(show, new[] { item }, moment);
-    }
+        if (ShowRenderBisect.SuppressSlideDeckThumbnails)
+        {
+            ShowNavigationDiagnostics.Log("DeckThumb.OnPageReady", "suppressed by bisect");
+            onComplete?.Invoke();
+            return;
+        }
 
-    /// <inheritdoc />
-    public void RefreshDeckThumbnailContent(ShowViewModel show, ShowSlideDeckItem item, string moment)
-    {
-        ArgumentNullException.ThrowIfNull(show);
-        ArgumentNullException.ThrowIfNull(item);
-        RefreshDeckThumbnailContentCore(show, item, moment);
+        BindVisibleCachedThumbnails(show, "pageReady.sync");
+        onComplete?.Invoke();
+
+        int warmGeneration = Volatile.Read(ref _warmGeneration);
+        ShowNavigationDiagnostics.Log(
+            "DeckThumb.OnPageReady",
+            $"warmGeneration={warmGeneration} phase={_renderSession.ThumbnailRasterPhase}");
+
+        if (!CanRasterDeckThumbnails())
+        {
+            ShowNavigationDiagnostics.Log(
+                "DeckThumb.OnPageReady",
+                $"warm deferred phase={_renderSession.ThumbnailRasterPhase}");
+            return;
+        }
+
+        QueueWarm(show, warmGeneration);
     }
 
     /// <inheritdoc />
     public void BeginRevisitDeckWarm(ShowViewModel show, Action onComplete)
     {
-        ArgumentNullException.ThrowIfNull(show);
-        ArgumentNullException.ThrowIfNull(onComplete);
-
-        if (ShowRenderBisect.SuppressSlideDeckThumbnails)
-        {
-            ShowNavigationDiagnostics.Log("DeckThumb.RevisitWarm", "suppressed by bisect");
-            onComplete();
-            return;
-        }
-
-        _warmQueueComplete = onComplete;
-        int warmGeneration = Volatile.Read(ref _warmGeneration);
-
-        List<ShowSlideDeckItem> items = show.EnumerateDeckThumbnailItems()
-            .Where(static item => item.Thumbnail is null)
-            .Distinct()
-            .ToList();
-        if (items.Count == 0)
-        {
-            ShowNavigationDiagnostics.Log("DeckThumb.RevisitWarm", "already bound");
-            InvokeWarmQueueComplete();
-            return;
-        }
-
-        ShowNavigationDiagnostics.Log("DeckThumb.RevisitWarm", $"count={items.Count}");
-        ScheduleWarmAfterRenderingPasses(show, offFrame: false, warmGeneration, RevisitCompositorWarmPasses);
+        OnShowPageReady(show, onComplete);
     }
 
     /// <inheritdoc />
@@ -209,12 +164,12 @@ internal sealed class ShowDeckThumbnailService(
             return;
         }
 
-        int bound = BindEarliestCachedDisplay(show, "theme.changed");
+        int bound = BindCachedPixels(show, "theme.changed");
         ShowNavigationDiagnostics.Log(
             "DeckThumb.OnThemeChanged",
             $"bound={bound} phase={_renderSession.ThumbnailRasterPhase}");
 
-        if (_renderSession.ThumbnailRasterPhase != DeckThumbnailRasterPhase.OnFrameReady)
+        if (!CanRasterDeckThumbnails())
             return;
 
         List<ShowSlideDeckItem> missing = show.EnumerateDeckThumbnailItems()
@@ -226,50 +181,27 @@ internal sealed class ShowDeckThumbnailService(
 
         int warmGeneration = Volatile.Read(ref _warmGeneration);
         ShowNavigationDiagnostics.Log("DeckThumb.OnThemeChanged", $"warmMissing count={missing.Count}");
-        ScheduleWarm(show, missing, 0, warmGeneration, offFrame: false, startup: false);
+        ScheduleWarm(show, missing, 0, warmGeneration);
     }
 
     /// <inheritdoc />
-    public void OnShowCompositorReady(ShowViewModel show, bool cachedRevisit = false)
+    public void RefreshDeckThumbnails(ShowViewModel show, string moment) =>
+        RefreshDeckThumbnailsCore(show, items: null, moment);
+
+    /// <inheritdoc />
+    public void RefreshDeckThumbnail(ShowViewModel show, ShowSlideDeckItem item, string moment)
     {
         ArgumentNullException.ThrowIfNull(show);
-        _renderSession.MarkShowOnFrameCompositorReady();
+        ArgumentNullException.ThrowIfNull(item);
+        RefreshDeckThumbnailsCore(show, new[] { item }, moment);
+    }
 
-        if (ShowRenderBisect.SuppressSlideDeckThumbnails)
-        {
-            ShowNavigationDiagnostics.Log("DeckThumb.OnCompositorReady", "suppressed by bisect");
-            return;
-        }
-
-        int warmGeneration = Volatile.Read(ref _warmGeneration);
-        DeckThumbnailVisibilityDiagnostics.LogMoment(
-            cachedRevisit ? "compositorReady.revisit" : "compositorReady.startup",
-            show,
-            $"warmGeneration={warmGeneration}");
-
-        if (cachedRevisit)
-        {
-            ShowNavigationDiagnostics.Log(
-                "DeckThumb.OnCompositorReady",
-                $"cachedRevisit deferred warm warmGeneration={warmGeneration}");
-            return;
-        }
-
-        if (ShowRenderBisect.DelayThumbnailUntilShowSettled)
-        {
-            BindVisibleCachedThumbnails(show, "compositorReady.delayed.sync");
-            ShowNavigationDiagnostics.Log(
-                "DeckThumb.OnCompositorReady",
-                $"delayed compositorWarmPasses={RevisitCompositorWarmPasses} warmGeneration={warmGeneration}");
-            ScheduleWarmAfterRenderingPasses(show, offFrame: false, warmGeneration, RevisitCompositorWarmPasses);
-            return;
-        }
-
-        BindVisibleCachedThumbnails(show, "compositorReady.startup.sync");
-        ShowNavigationDiagnostics.Log(
-            "DeckThumb.OnCompositorReady",
-            $"startup immediate warmGeneration={warmGeneration}");
-        QueueWarmStartup(show, warmGeneration);
+    /// <inheritdoc />
+    public void RefreshDeckThumbnailContent(ShowViewModel show, ShowSlideDeckItem item, string moment)
+    {
+        ArgumentNullException.ThrowIfNull(show);
+        ArgumentNullException.ThrowIfNull(item);
+        RefreshDeckThumbnailContentCore(show, item, moment);
     }
 
     private async Task PrefetchCacheWarmAsync(ShowViewModel show)
@@ -283,23 +215,23 @@ internal sealed class ShowDeckThumbnailService(
 
         try
         {
-            await WaitForOnFrameRasterPhaseAsync(_renderSession.NavigationWorkToken, _renderSession).ConfigureAwait(true);
+            await WaitForOffFrameRasterPhaseAsync(_renderSession.NavigationWorkToken, _renderSession).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
-            ShowNavigationDiagnostics.Log("DeckThumb.Prefetch", "cancelled before raster phase ready");
+            ShowNavigationDiagnostics.Log("DeckThumb.Prefetch", "cancelled before off-frame phase");
             return;
         }
 
-        await PrefetchOnFrameAsync(show, items).ConfigureAwait(true);
+        await PrefetchOffFrameAsync(show, items).ConfigureAwait(true);
     }
 
-    private async Task PrefetchOnFrameAsync(ShowViewModel show, IReadOnlyList<ShowSlideDeckItem> items)
+    private async Task PrefetchOffFrameAsync(ShowViewModel show, IReadOnlyList<ShowSlideDeckItem> items)
     {
         int warmGeneration = Volatile.Read(ref _warmGeneration);
         ShowNavigationDiagnostics.Log(
             "DeckThumb.Prefetch",
-            $"onFrame count={items.Count} phase={_renderSession.ThumbnailRasterPhase} warmGeneration={warmGeneration}");
+            $"offFrame count={items.Count} phase={_renderSession.ThumbnailRasterPhase} warmGeneration={warmGeneration}");
 
         foreach (ShowSlideDeckItem item in items)
         {
@@ -309,7 +241,7 @@ internal sealed class ShowDeckThumbnailService(
                 return;
             }
 
-            if (item.Thumbnail is not null && !item.IsNavigationSnapshot)
+            if (_thumbnailCache.HasPixels(item.GetThumbnailCacheKey()))
                 continue;
 
             try
@@ -326,59 +258,6 @@ internal sealed class ShowDeckThumbnailService(
         DeckThumbnailVisibilityDiagnostics.LogMoment("prefetch.complete", show);
     }
 
-    private async Task RestoreNavigationDisplayOnLoadedCoreAsync(ShowViewModel show)
-    {
-        if (_renderSession.ThumbnailRasterPhase != DeckThumbnailRasterPhase.OnFrameReady)
-        {
-            ShowNavigationDiagnostics.Log(
-                "DeckThumb.RestoreNavigation",
-                $"skipped phase={_renderSession.ThumbnailRasterPhase}");
-            return;
-        }
-
-        DeckThumbnailVisibilityDiagnostics.LogMoment("revisit.loaded.before", show);
-        int restored = 0;
-        int alreadyVisible = 0;
-        try
-        {
-            foreach (ShowSlideDeckItem item in show.EnumerateDeckThumbnailItems())
-            {
-                if (item.Thumbnail is not null)
-                {
-                    alreadyVisible++;
-                    continue;
-                }
-
-                string cacheKey = item.GetThumbnailCacheKey();
-                ImageSource? display = null;
-                if (_thumbnailCache.TryTakeNavigationDisplaySpare(cacheKey, out ImageSource? spare) && spare is not null)
-                    display = spare;
-                else if (_thumbnailCache.HasNavigationPixels(cacheKey))
-                {
-                    display = await _thumbnailCache
-                        .CreateNavigationDisplaySourceAsync(cacheKey, _renderSession.NavigationWorkToken)
-                        .ConfigureAwait(true);
-                }
-
-                if (display is null)
-                    continue;
-
-                item.BindNavigationDisplay(display, "revisit.loaded");
-                restored++;
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            ShowNavigationDiagnostics.Log("DeckThumb.RestoreNavigation", "cancelled on Loaded");
-            return;
-        }
-
-        DeckThumbnailVisibilityDiagnostics.LogMoment(
-            "revisit.loaded.after",
-            show,
-            $"restored={restored} alreadyVisible={alreadyVisible}");
-    }
-
     private void RefreshDeckThumbnailContentCore(ShowViewModel show, ShowSlideDeckItem item, string moment)
     {
         if (ShowRenderBisect.SuppressSlideDeckThumbnails)
@@ -389,28 +268,28 @@ internal sealed class ShowDeckThumbnailService(
 
         string cacheKey = item.GetThumbnailCacheKey();
         _thumbnailCache.CancelInflight(cacheKey);
-        _thumbnailCache.EvictCompositorSurface(cacheKey);
+        _thumbnailCache.InvalidatePrefix(item.GetThumbnailCacheKeyPrefix());
 
         DeckThumbnailRasterPhase phase = _renderSession.ThumbnailRasterPhase;
         ShowNavigationDiagnostics.Log(
             "DeckThumb.RefreshContent",
             $"moment={moment} slide={item.Slide.Id} phase={phase}");
 
-        if (phase is DeckThumbnailRasterPhase.Blocked or DeckThumbnailRasterPhase.Returning)
+        if (phase == DeckThumbnailRasterPhase.Blocked)
             return;
 
         int warmGeneration = Volatile.Read(ref _warmGeneration);
 
         if (phase == DeckThumbnailRasterPhase.OffFrame)
         {
-            QueueWarm(show, offFrame: true, warmGeneration);
+            _ = item.WarmThumbnailCacheAsync(_renderSession.NavigationWorkToken);
             return;
         }
 
         if (!item.IsThumbnailContentRefreshPending)
             return;
 
-        ScheduleWarm(show, new[] { item }, 0, warmGeneration, offFrame: false, startup: false);
+        ScheduleWarm(show, new[] { item }, 0, warmGeneration);
     }
 
     private void RefreshDeckThumbnailsCore(
@@ -440,28 +319,29 @@ internal sealed class ShowDeckThumbnailService(
             "DeckThumb.Refresh",
             $"moment={moment} count={targets.Count} phase={phase}");
 
-        if (phase is DeckThumbnailRasterPhase.Blocked or DeckThumbnailRasterPhase.Returning)
+        if (phase == DeckThumbnailRasterPhase.Blocked)
             return;
 
         int warmGeneration = Interlocked.Increment(ref _warmGeneration);
 
         if (phase == DeckThumbnailRasterPhase.OffFrame)
         {
-            QueueWarm(show, offFrame: true, warmGeneration);
+            foreach (ShowSlideDeckItem item in targets)
+                _ = item.WarmThumbnailCacheAsync(_renderSession.NavigationWorkToken);
             return;
         }
 
-        BindEarliestCachedDisplay(show, $"refresh.{moment}");
+        BindCachedPixels(show, $"refresh.{moment}");
         List<ShowSlideDeckItem> warmTargets = targets
-            .Where(static item => item.Thumbnail is null || item.IsThumbnailContentRefreshPending)
+            .Where(static item => item.Thumbnail is null || item.IsThumbnailContentRefreshPending || item.NeedsThumbnailRasterRefresh())
             .ToList();
         if (warmTargets.Count == 0)
             return;
 
-        ScheduleWarm(show, warmTargets, 0, warmGeneration, offFrame: false, startup: false);
+        ScheduleWarm(show, warmTargets, 0, warmGeneration);
     }
 
-    private int BindEarliestCachedDisplay(ShowViewModel show, string moment)
+    private int BindCachedPixels(ShowViewModel show, string moment)
     {
         int bound = 0;
         foreach (ShowSlideDeckItem item in show.EnumerateDeckThumbnailItems())
@@ -470,130 +350,22 @@ internal sealed class ShowDeckThumbnailService(
                 continue;
 
             string cacheKey = item.GetThumbnailCacheKey();
-            if (_thumbnailCache.TryGet(cacheKey, out ImageSource? compositor) && compositor is not null)
-            {
-                item.CommitCompositorThumbnail(compositor);
-                bound++;
+            if (!_thumbnailCache.HasPixels(cacheKey))
                 continue;
-            }
 
-            if (_thumbnailCache.TryTakeNavigationDisplaySpare(cacheKey, out ImageSource? spare) && spare is not null)
-            {
-                item.BindNavigationDisplay(spare, moment);
+            if (item.TryBindCachedPixels(moment))
                 bound++;
-            }
         }
 
         return bound;
     }
 
-    private void ScheduleWarmAfterRenderingPasses(
-        ShowViewModel show,
-        bool offFrame,
-        int warmGeneration,
-        int passes)
+    private void QueueWarm(ShowViewModel show, int warmGeneration)
     {
-        ShowNavigationDiagnostics.Log(
-            "DeckThumb.WarmDeferred",
-            $"deferDispatcherPasses={passes} offFrame={offFrame} warmGeneration={warmGeneration}");
-
-        void EnqueuePass(int remaining)
-        {
-            if (warmGeneration != Volatile.Read(ref _warmGeneration))
-            {
-                ShowNavigationDiagnostics.Log("DeckThumb.WarmDeferred", "cancelled (warm generation bumped)");
-                return;
-            }
-
-            if (remaining > 1)
-            {
-                DispatcherQueue? queue =
-                    DispatcherQueue.GetForCurrentThread() ?? App.MainWindow?.DispatcherQueue;
-                if (queue is null)
-                {
-                    _ = DeferWarmPassAsync(show, offFrame, warmGeneration, remaining - 1);
-                    return;
-                }
-
-                queue.TryEnqueue(DispatcherQueuePriority.Low, () => EnqueuePass(remaining - 1));
-                return;
-            }
-
-            if (warmGeneration != Volatile.Read(ref _warmGeneration))
-                return;
-
-            if (!CanRaster(_renderSession.ThumbnailRasterPhase, offFrame))
-            {
-                ShowNavigationDiagnostics.Log(
-                    "DeckThumb.WarmDeferred",
-                    $"skipped phase={_renderSession.ThumbnailRasterPhase} offFrame={offFrame}");
-                return;
-            }
-
-            QueueWarm(show, offFrame, warmGeneration);
-        }
-
-        EnqueuePass(passes);
-    }
-
-    private async Task DeferWarmPassAsync(ShowViewModel show, bool offFrame, int warmGeneration, int remaining)
-    {
-        try
-        {
-            await Task.Delay(16, _renderSession.NavigationWorkToken).ConfigureAwait(true);
-            if (warmGeneration != Volatile.Read(ref _warmGeneration))
-                return;
-
-            if (remaining > 1)
-            {
-                DispatcherQueue? queue =
-                    DispatcherQueue.GetForCurrentThread() ?? App.MainWindow?.DispatcherQueue;
-                if (queue is null)
-                {
-                    await DeferWarmPassAsync(show, offFrame, warmGeneration, remaining - 1).ConfigureAwait(true);
-                    return;
-                }
-
-                queue.TryEnqueue(
-                    DispatcherQueuePriority.Low,
-                    () => ScheduleWarmAfterRenderingPasses(show, offFrame, warmGeneration, remaining - 1));
-                return;
-            }
-
-            if (!CanRaster(_renderSession.ThumbnailRasterPhase, offFrame))
-            {
-                ShowNavigationDiagnostics.Log(
-                    "DeckThumb.WarmDeferred",
-                    $"skipped phase={_renderSession.ThumbnailRasterPhase} offFrame={offFrame}");
-                return;
-            }
-
-            QueueWarm(show, offFrame, warmGeneration);
-        }
-        catch (OperationCanceledException)
-        {
-            ShowNavigationDiagnostics.Log("DeckThumb.WarmDeferred", "cancelled");
-        }
-    }
-
-    private void QueueWarmStartup(ShowViewModel show, int warmGeneration)
-    {
-        List<ShowSlideDeckItem> items = show.EnumerateDeckThumbnailItems().Distinct().ToList();
-        if (items.Count == 0)
-        {
-            ShowNavigationDiagnostics.Log("DeckThumb.QueueWarm", "startup no deck items");
-            return;
-        }
-
-        ShowNavigationDiagnostics.Log(
-            "DeckThumb.QueueWarm",
-            $"startup count={items.Count} phase={_renderSession.ThumbnailRasterPhase}");
-        ScheduleWarm(show, items, 0, warmGeneration, offFrame: false, startup: true);
-    }
-
-    private void QueueWarm(ShowViewModel show, bool offFrame, int warmGeneration)
-    {
-        List<ShowSlideDeckItem> items = show.EnumerateDeckThumbnailItems().Distinct().ToList();
+        List<ShowSlideDeckItem> items = show.EnumerateDeckThumbnailItems()
+            .Where(static item => item.Thumbnail is null || item.IsThumbnailContentRefreshPending || item.NeedsThumbnailRasterRefresh())
+            .Distinct()
+            .ToList();
         if (items.Count == 0)
         {
             ShowNavigationDiagnostics.Log("DeckThumb.QueueWarm", "no deck items");
@@ -602,23 +374,20 @@ internal sealed class ShowDeckThumbnailService(
 
         ShowNavigationDiagnostics.Log(
             "DeckThumb.QueueWarm",
-            $"offFrame={offFrame} count={items.Count} phase={_renderSession.ThumbnailRasterPhase}");
-        ScheduleWarm(show, items, 0, warmGeneration, offFrame, startup: false);
+            $"count={items.Count} phase={_renderSession.ThumbnailRasterPhase}");
+        ScheduleWarm(show, items, 0, warmGeneration);
     }
 
     private void ScheduleWarm(
         ShowViewModel show,
         IReadOnlyList<ShowSlideDeckItem> items,
         int index,
-        int warmGeneration,
-        bool offFrame,
-        bool startup)
+        int warmGeneration)
     {
         if (index >= items.Count)
         {
-            ShowNavigationDiagnostics.Log("DeckThumb.WarmComplete", $"offFrame={offFrame} count={items.Count}");
+            ShowNavigationDiagnostics.Log("DeckThumb.WarmComplete", $"count={items.Count}");
             DeckThumbnailVisibilityDiagnostics.LogMoment("warm.complete", show);
-            InvokeWarmQueueComplete();
             return;
         }
 
@@ -626,30 +395,25 @@ internal sealed class ShowDeckThumbnailService(
             DispatcherQueue.GetForCurrentThread() ?? App.MainWindow?.DispatcherQueue;
         if (dispatcherQueue is null)
         {
-            _ = WarmAtAsync(show, items, index, warmGeneration, offFrame, startup);
+            _ = WarmAtAsync(show, items, index, warmGeneration);
             return;
         }
 
-        DispatcherQueuePriority priority = startup
-            ? DispatcherQueuePriority.Normal
-            : DispatcherQueuePriority.Low;
         dispatcherQueue.TryEnqueue(
-            priority,
-            () => _ = WarmAtAsync(show, items, index, warmGeneration, offFrame, startup));
+            DispatcherQueuePriority.Low,
+            () => _ = WarmAtAsync(show, items, index, warmGeneration));
     }
 
     private async Task WarmAtAsync(
         ShowViewModel show,
         IReadOnlyList<ShowSlideDeckItem> items,
         int index,
-        int warmGeneration,
-        bool offFrame,
-        bool startup = false)
+        int warmGeneration)
     {
         if (warmGeneration != Volatile.Read(ref _warmGeneration))
             return;
 
-        if (!CanRaster(_renderSession.ThumbnailRasterPhase, offFrame))
+        if (!CanRasterDeckThumbnails())
         {
             ShowNavigationDiagnostics.Log(
                 "DeckThumb.WarmAt",
@@ -658,11 +422,11 @@ internal sealed class ShowDeckThumbnailService(
         }
 
         ShowSlideDeckItem item = items[index];
-        if (item.Thumbnail is null || item.IsNavigationSnapshot || item.IsThumbnailContentRefreshPending)
+        if (item.Thumbnail is null || item.IsThumbnailContentRefreshPending || item.NeedsThumbnailRasterRefresh())
         {
             ShowNavigationDiagnostics.Log(
                 "DeckThumb.WarmAt",
-                $"raster slide={item.Slide.Id} index={index}/{items.Count} offFrame={offFrame} navSnapshot={item.IsNavigationSnapshot}");
+                $"raster slide={item.Slide.Id} index={index}/{items.Count}");
             try
             {
                 await item.WarmThumbnailCacheAsync(_renderSession.NavigationWorkToken).ConfigureAwait(true);
@@ -674,22 +438,14 @@ internal sealed class ShowDeckThumbnailService(
             }
         }
 
-        ScheduleWarm(show, items, index + 1, warmGeneration, offFrame, startup);
+        ScheduleWarm(show, items, index + 1, warmGeneration);
     }
 
-    private void InvokeWarmQueueComplete()
-    {
-        Action? complete = _warmQueueComplete;
-        _warmQueueComplete = null;
-        complete?.Invoke();
-    }
+    private bool CanRasterDeckThumbnails() =>
+        _renderSession.ThumbnailRasterPhase is DeckThumbnailRasterPhase.Returning
+            or DeckThumbnailRasterPhase.OnFrameReady;
 
-    private static bool CanRaster(DeckThumbnailRasterPhase phase, bool offFrame) =>
-        offFrame
-            ? phase == DeckThumbnailRasterPhase.OffFrame
-            : phase == DeckThumbnailRasterPhase.OnFrameReady;
-
-    private static async Task WaitForOnFrameRasterPhaseAsync(
+    private static async Task WaitForOffFrameRasterPhaseAsync(
         CancellationToken cancellationToken,
         IShowRenderSession session)
     {
@@ -698,7 +454,7 @@ internal sealed class ShowDeckThumbnailService(
         {
             cancellationToken.ThrowIfCancellationRequested();
             DeckThumbnailRasterPhase phase = session.ThumbnailRasterPhase;
-            if (phase == DeckThumbnailRasterPhase.OnFrameReady)
+            if (phase == DeckThumbnailRasterPhase.OffFrame)
                 return;
 
             if (phase == DeckThumbnailRasterPhase.Blocked)

@@ -71,7 +71,7 @@
                 <Setter Property="Padding" Value="12" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="VerticalAlignment" Value="Stretch" />
-                <Setter Property="Background" Value="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}" />
+                <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="CornerRadius" Value="0,0,8,8" />
             </Style>
@@ -295,7 +295,7 @@
                                     Minimum="0"
                                     Maximum="{x:Bind ViewModel.PlaybackCoordinator.TransportSliderMaximum, Mode=OneWay}"
                                     Value="{x:Bind ViewModel.PlaybackCoordinator.TransportSliderValue, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.HasActiveCue, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.CanControlTransport, Mode=OneWay}"
                                     IsThumbToolTipEnabled="False"
                                     Loaded="MediaTransportSeekSlider_Loaded"
                                     Unloaded="MediaTransportSeekSlider_Unloaded"
@@ -353,9 +353,9 @@
                                     Padding="0"
                                     AutomationProperties.Name="Seek backward"
                                     Command="{x:Bind ViewModel.MediaSeekBackwardCommand, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.HasActiveCue, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.CanControlTransport, Mode=OneWay}"
                                     Style="{ThemeResource SubtleButtonStyle}"
-                                    ToolTipService.ToolTip="Seek backward">
+                                    ToolTipService.ToolTip="Seek backward 15 seconds">
                                     <FontIcon
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                         FontSize="15"
@@ -369,7 +369,7 @@
                                     Padding="0"
                                     AutomationProperties.Name="Play / Pause"
                                     Command="{x:Bind ViewModel.MediaTogglePlayPauseCommand, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.HasActiveCue, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.CanControlTransport, Mode=OneWay}"
                                     Style="{ThemeResource AccentButtonStyle}"
                                     ToolTipService.ToolTip="Play / Pause">
                                     <FontIcon
@@ -385,9 +385,9 @@
                                     Padding="0"
                                     AutomationProperties.Name="Seek forward"
                                     Command="{x:Bind ViewModel.MediaSeekForwardCommand, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.HasActiveCue, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.CanControlTransport, Mode=OneWay}"
                                     Style="{ThemeResource SubtleButtonStyle}"
-                                    ToolTipService.ToolTip="Seek forward">
+                                    ToolTipService.ToolTip="Seek forward 15 seconds">
                                     <FontIcon
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                         FontSize="15"
@@ -401,7 +401,7 @@
                                     Padding="0"
                                     AutomationProperties.Name="Restart"
                                     Command="{x:Bind ViewModel.MediaRestartCommand, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.HasActiveCue, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.PlaybackCoordinator.CanControlTransport, Mode=OneWay}"
                                     Style="{ThemeResource SubtleButtonStyle}"
                                     ToolTipService.ToolTip="Restart">
                                     <FontIcon

@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 
-using ChurchPresenter.Services.Output;
+using ChurchPresenter.Services.SlideCard;
 
 namespace ChurchPresenter.Hosting;
 
@@ -18,6 +18,7 @@ internal static class WinUiHostServiceRegistration
         services.AddSingleton<IBundleAssetCacheService, BundleAssetCacheService>();
         services.AddSingleton<IMediaThumbnailCache, MediaThumbnailCache>();
         services.AddSingleton<ISlideDeckThumbnailCache, SlideDeckThumbnailCache>();
+        services.AddSingleton<ISlideCardThumbnailService, SlideCardThumbnailService>();
         services.AddSingleton<IShowRenderSession, ShowRenderSession>();
         services.AddSingleton<IShowDeckThumbnailService, ShowDeckThumbnailService>();
         services.AddSingleton<IMediaStartupWarmupService, MediaStartupWarmupService>();

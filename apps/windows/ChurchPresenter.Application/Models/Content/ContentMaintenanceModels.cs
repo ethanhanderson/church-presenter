@@ -13,6 +13,8 @@ public enum ContentMaintenanceTrigger
     Startup,
     ManualScan,
     LocationChanged,
+    /// <summary>Read-only reload after an external disk edit (content-root watcher). Does not rewrite registries.</summary>
+    ExternalSync,
 }
 
 /// <summary>

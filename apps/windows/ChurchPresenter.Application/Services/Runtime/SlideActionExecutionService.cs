@@ -20,6 +20,12 @@ public interface ISlideActionExecutionService
     /// Executes runtime behaviors associated with a slide activation.
     /// </summary>
     void ExecuteForSlide(PresentationSlide? slide);
+
+    /// <summary>Collects companion live commands that should travel with a slide take.</summary>
+    IReadOnlyList<LiveCommand> ExpandCommandsForSlide(PresentationSlide? slide);
+
+    /// <summary>Runs macro-style slide actions after the primary take-live command.</summary>
+    void ExecuteMacroActionsForSlide(PresentationSlide? slide);
 }
 
 /// <inheritdoc />
@@ -145,6 +151,14 @@ public sealed class SlideActionExecutionService(
 
         FlushPendingCommands(pendingCommands, source);
     }
+
+    /// <inheritdoc />
+    public IReadOnlyList<LiveCommand> ExpandCommandsForSlide(PresentationSlide? slide) =>
+        Array.Empty<LiveCommand>();
+
+    /// <inheritdoc />
+    public void ExecuteMacroActionsForSlide(PresentationSlide? slide) =>
+        ExecuteForSlide(slide);
 
     private void FlushPendingCommands(List<LiveCommand> commands, LiveCommandSource source)
     {

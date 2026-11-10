@@ -15,7 +15,7 @@ using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind
 namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
-/// Layer routing and live-session rules from <c>docs/architecture/backend-application.md</c>:
+/// Layer routing and live-session rules from <c>spec/spec-architecture-runtime.md</c>:
 /// slide cues never modify the media slot and vice versa.
 /// </summary>
 [ReferenceArea(ReferenceAreas.LivePipeline)]
@@ -70,8 +70,7 @@ public sealed class LivePipelineReferenceTests
     private static LayerRouter CreateRouter()
     {
         Mock<IOutputRoutingService> routing = PipelineTestRuntime.CreateDefaultRouting();
-        BackendRenderFrameResolver frameResolver = new();
-        BackendRenderEngine renderEngine = new(frameResolver);
+        BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
         return new LayerRouter(renderEngine, commandExecutor, routing.Object, new ShowTransitionDefaults());
     }

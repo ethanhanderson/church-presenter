@@ -14,7 +14,7 @@
         <!-- No additional converters needed — MonitorCardItem exposes pre-computed opacity/bool fields. -->
     </Page.Resources>
 
-    <Grid Padding="32,20,32,32">
+    <Grid Padding="36,24,36,36">
         <Border x:Name="SettingsColumnRoot" VerticalAlignment="Stretch">
             <Grid>
                 <Grid.RowDefinitions>
@@ -707,12 +707,15 @@
                                                                 Content="Mask"
                                                                 IsChecked="{x:Bind MaskEnabled, Mode=TwoWay}"
                                                                 Click="LookRouteField_Click" />
-                                                            <TextBox
+<ComboBox
                                                                 Grid.Column="3"
                                                                 Header="Slide theme variant"
                                                                 PlaceholderText="Default"
+                                                                IsEditable="True"
+                                                                ItemsSource="{x:Bind SlideThemeVariantOptions, Mode=OneWay}"
                                                                 Text="{x:Bind SlideThemeVariantId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                                TextChanged="LookRouteField_TextChanged" />
+                                                                SelectionChanged="LookRouteField_SelectionChanged"
+                                                                TextSubmitted="LookRouteField_TextSubmitted" />
                                                             <TextBox
                                                                 Grid.Column="4"
                                                                 Header="Mask id"

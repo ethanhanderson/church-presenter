@@ -7,6 +7,7 @@
     xmlns:engine="using:ChurchPresenter.Controls.Rendering.Engine"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:models="using:ChurchPresenter.ViewModels"
+    xmlns:slidecard="using:ChurchPresenter.Controls.SlideCard"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     x:Name="RootPage"
     mc:Ignorable="d"
@@ -46,24 +47,17 @@
                 ItemsSource="{x:Bind ViewModel.Slides, Mode=OneWay}"
                 SelectionMode="Single">
                 <ListView.ItemTemplate>
-                    <DataTemplate x:DataType="models:ReflowSlideItem">
-                        <StackPanel Margin="0,0,0,12" Spacing="4">
-                            <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Header, Mode=OneWay}" />
-                            <TextBlock
-                                FontSize="{Binding ViewModel.TextSize, ElementName=RootPage}"
-                                Text="{x:Bind BodyText, Mode=OneWay}"
-                                TextWrapping="WrapWholeWords" />
-                            <TextBlock
-                                FontSize="11"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="{x:Bind SectionSummary, Mode=OneWay}" />
-                        </StackPanel>
+                    <DataTemplate x:DataType="models:WorkspaceSlideCardItem">
+                        <slidecard:SlideCardControl Item="{x:Bind}" />
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
 
             <StackPanel Grid.Row="2" Spacing="8">
-                <Button Command="{x:Bind ViewModel.SaveCommand, Mode=OneWay}" Content="Save Reflow Changes" />
+                <TextBlock
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind ViewModel.SaveStateLabel, Mode=OneWay}" />
                 <TextBlock
                     FontSize="12"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -98,7 +92,7 @@
                     Margin="12"
                     Intent="Editor"
                     Project="{x:Bind ViewModel.ProjectPreview, Mode=OneWay}"
-                    ShowSafeArea="True"
+                    ShowSafeArea="False"
                     Slide="{x:Bind ViewModel.SelectedSlidePreview, Mode=OneWay}" />
             </Border>
 

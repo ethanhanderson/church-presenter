@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -15,52 +15,52 @@ public partial class ShowViewModel
     private readonly List<ShowMacroPanelItem> _allShowMacros = [];
 
     [ObservableProperty]
-    private string _selectedShowControlsPanel = "audio";
+    public partial string SelectedShowControlsPanel { get; set; } = "audio";
 
     [ObservableProperty]
-    private ShowAudioCuePanelItem? _selectedAudioCue;
+    public partial ShowAudioCuePanelItem? SelectedAudioCue { get; set; }
 
     [ObservableProperty]
-    private ShowStageScreenPanelItem? _selectedStageScreen;
+    public partial ShowStageScreenPanelItem? SelectedStageScreen { get; set; }
 
     [ObservableProperty]
-    private ShowStageLayoutPanelItem? _selectedStageLayout;
+    public partial ShowStageLayoutPanelItem? SelectedStageLayout { get; set; }
 
     [ObservableProperty]
-    private ShowTimerPanelItem? _selectedTimer;
+    public partial ShowTimerPanelItem? SelectedTimer { get; set; }
 
     [ObservableProperty]
-    private ShowMessagePanelItem? _selectedMessage;
+    public partial ShowMessagePanelItem? SelectedMessage { get; set; }
 
     [ObservableProperty]
-    private ShowPropPanelItem? _selectedProp;
+    public partial ShowPropPanelItem? SelectedProp { get; set; }
 
     [ObservableProperty]
-    private ShowMacroPanelItem? _selectedMacro;
+    public partial ShowMacroPanelItem? SelectedMacro { get; set; }
 
     [ObservableProperty]
-    private string _stageMessageText = string.Empty;
+    public partial string StageMessageText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _messageRuntimeText = string.Empty;
+    public partial string MessageRuntimeText { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private double _audioFadeInSeconds = 0.5;
+    public partial double AudioFadeInSeconds { get; set; } = 0.5;
 
     [ObservableProperty]
-    private double _propDissolveSeconds = 0.3;
+    public partial double PropDissolveSeconds { get; set; } = 0.3;
 
     [ObservableProperty]
-    private string _selectedPropCollectionId = string.Empty;
+    public partial string SelectedPropCollectionId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _selectedMacroCollectionId = string.Empty;
+    public partial string SelectedMacroCollectionId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private bool _propsTileViewSelected = true;
+    public partial bool PropsTileViewSelected { get; set; } = true;
 
     [ObservableProperty]
-    private bool _macrosTileViewSelected = true;
+    public partial bool MacrosTileViewSelected { get; set; } = true;
 
     public ObservableCollection<ShowAudioPlaylistPanelItem> ShowAudioPlaylists { get; } = new();
 

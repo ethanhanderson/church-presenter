@@ -228,6 +228,12 @@ internal sealed class AudienceOutputWindow : Window, IDisposable
             Background = new SolidColorBrush(Color.FromArgb(0xFF, 0x00, 0x00, 0x00)),
         };
 
+        if (outputContent is FrameworkElement element)
+        {
+            element.HorizontalAlignment = HorizontalAlignment.Stretch;
+            element.VerticalAlignment = VerticalAlignment.Stretch;
+        }
+
         root.Children.Add(outputContent);
         return root;
     }

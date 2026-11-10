@@ -45,6 +45,7 @@ public sealed partial class SettingsOutputPage : Page
         _loadingClearGroups = true;
         ViewModel.LoadClearGroupsFromRouting();
         _loadingClearGroups = false;
+        _ = ViewModel.LoadThemeVariantOptionsAsync();
         _monitorRefreshTimer.Start();
         SettingsPageLayout.BindSettingsColumnWidth(this, SettingsColumnRoot);
     }
@@ -228,6 +229,26 @@ public sealed partial class SettingsOutputPage : Page
     // ── Clear groups ─────────────────────────────────────────────────────────
 
     private void LookRouteField_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (_loadingClearGroups)
+            return;
+
+        _ = ViewModel.PersistLookRoutesAsync();
+    }
+
+    private void LookRouteField_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        if (_loadingClearGroups)
+            return;
+
+        _ = ViewModel.PersistLookRoutesAsync();
+    }
+
+    private void LookRouteField_TextSubmitted(object sender, ComboBoxTextSubmittedEventArgs e)
     {
         _ = sender;
         _ = e;

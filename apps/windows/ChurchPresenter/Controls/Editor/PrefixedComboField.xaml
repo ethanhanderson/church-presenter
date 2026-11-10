@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.PrefixedComboField"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls.Editor"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    HorizontalAlignment="Stretch"
+    IsTabStop="False">
+    <Grid x:Name="LayoutRoot" MinHeight="32" ColumnDefinitions="Auto,*" VerticalAlignment="Stretch">
+        <Grid x:Name="PrefixHost" Style="{StaticResource EditorInspectorInlinePrefixHostStyle}">
+            <local:NucleoOutlineIcon
+                x:Name="PrefixIconElement"
+                AutomationProperties.AccessibilityView="Raw"
+                Kind="{x:Bind PrefixIcon, Mode=OneWay}"
+                Style="{StaticResource EditorInspectorInlinePrefixIconStyle}" />
+        </Grid>
+        <ComboBox
+            x:Name="ValueBox"
+            Grid.Column="1"
+            HorizontalAlignment="Stretch"
+            ItemTemplate="{Binding ItemTemplate, ElementName=Root}"
+            ItemsSource="{Binding ItemsSource, ElementName=Root}"
+            SelectedItem="{Binding SelectedItem, ElementName=Root, Mode=TwoWay}"
+            Style="{StaticResource EditorInspectorPrefixedComboBoxStyle}" />
+    </Grid>
+</UserControl>

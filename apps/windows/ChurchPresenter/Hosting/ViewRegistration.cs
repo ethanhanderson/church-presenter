@@ -11,7 +11,7 @@ internal static class ViewRegistration
         services.AddSingleton<StageOutputViewModel>();
         services.AddSingleton<AppNavigationViewModel>();
         services.AddSingleton<ShowViewModel>();
-        services.AddTransient<EditViewModel>();
+        services.AddTransient<EditorWorkspaceViewModel>();
         services.AddTransient<ReflowViewModel>();
         services.AddTransient<ThemesViewModel>();
         services.AddSingleton<SettingsViewModel>();

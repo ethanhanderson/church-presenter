@@ -90,14 +90,28 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
 
     /// <summary>Prepares playback for the requested source.</summary>
     public Task BindAsync(string sourcePath, bool loop, double volume, CancellationToken cancellationToken = default) =>
-        BindAsync(sourcePath, loop, volume, startPlayback: true, cancellationToken);
+        BindAsync(sourcePath, loop, volume, startPlayback: true, enableVideoFrameServer: true, cancellationToken);
 
     /// <summary>Prepares playback with optional deferred start for XAML external-video attach.</summary>
+    public Task BindAsync(
+        string sourcePath,
+        bool loop,
+        double volume,
+        bool startPlayback,
+        CancellationToken cancellationToken = default) =>
+        BindAsync(sourcePath, loop, volume, startPlayback, enableVideoFrameServer: true, cancellationToken);
+
+    /// <summary>
+    /// Prepares playback. <paramref name="enableVideoFrameServer"/> must match the host surface:
+    /// true for composition <c>CopyFrameToVideoSurface</c>, false for a hidden MediaPlayerElement clock.
+    /// The flag is applied before the source is opened (Windows Media contract).
+    /// </summary>
     public async Task BindAsync(
         string sourcePath,
         bool loop,
         double volume,
         bool startPlayback,
+        bool enableVideoFrameServer,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -116,12 +130,13 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
             else
             {
                 _player.Pause();
-                _player.PlaybackSession.Position = TimeSpan.Zero;
             }
             TryMarkReady();
             RaiseStateChanged();
             return;
         }
+
+        EnsureVideoFrameServer(enableVideoFrameServer);
 
         IsReady = false;
         _openCompleted = false;
@@ -313,4 +328,18 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
 
     private void RaiseStateChanged() =>
         StateChanged?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// Applies frame-server mode before a source is opened. Changing the flag after open has no
+    /// effect until the source is closed (Windows Media documentation).
+    /// </summary>
+    private void EnsureVideoFrameServer(bool enableVideoFrameServer)
+    {
+        if (_player.IsVideoFrameServerEnabled == enableVideoFrameServer)
+            return;
+
+        _player.Source = null;
+        _player.IsVideoFrameServerEnabled = enableVideoFrameServer;
+        _player.Source = _playbackList;
+    }
 }

@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.InspectorLayerPaintRow"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:ChurchPresenter.Converters"
+    xmlns:local="using:ChurchPresenter.Controls.Editor"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    HorizontalAlignment="Stretch"
+    IsTabStop="False"
+    Background="Transparent">
+    <UserControl.Resources>
+        <converters:PercentUnitConverter x:Key="PercentUnitConverter" />
+    </UserControl.Resources>
+    <Grid Background="Transparent">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="SelectionStates">
+                <VisualState x:Name="Unselected">
+                    <VisualState.Setters>
+                        <Setter Target="RowChrome.Background" Value="Transparent" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="Selected">
+                    <VisualState.Setters>
+                        <Setter Target="RowChrome.Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Rectangle Fill="Transparent" IsHitTestVisible="True" />
+        <Border
+            x:Name="RowChrome"
+            Style="{StaticResource EditorInspectorPaintRowChromeStyle}">
+            <Grid
+                Margin="8,4,4,4"
+                Background="Transparent"
+                ColumnDefinitions="*,Auto,Auto,Auto"
+                ColumnSpacing="4"
+                MinHeight="32">
+                <local:InspectorColorField
+                    x:Name="ColorField"
+                    AddGradientStopAtRequested="ColorField_AddGradientStopAtRequested"
+                    AddGradientStopRequested="ColorField_AddGradientStopRequested"
+                    AllowImageKind="{x:Bind AllowImageKind, Mode=OneWay}"
+                    ColorText="{x:Bind ColorText, Mode=TwoWay}"
+                    ShowKindTabs="{x:Bind ShowKindTabs, Mode=OneWay}"
+                    FieldAutomationId="{x:Bind FieldAutomationId, Mode=OneWay}"
+                    GradientAngle="{x:Bind GradientAngle, Mode=TwoWay}"
+                    GradientStopHexChanged="ColorField_GradientStopHexChanged"
+                    GradientStopItems="{x:Bind GradientStopItems, Mode=OneWay}"
+                    GradientStopOpacityChanged="ColorField_GradientStopOpacityChanged"
+                    GradientStopPositionChanged="ColorField_GradientStopPositionChanged"
+                    ImageLabel="{x:Bind ImageLabel, Mode=OneWay}"
+                    ImagePath="{x:Bind ImagePath, Mode=OneWay}"
+                    OpacityGeometryComponent="{x:Bind OpacityGeometryComponent, Mode=OneWay}"
+                    PaintKind="{x:Bind PaintKind, Mode=TwoWay}"
+                    PaintOpacity="{x:Bind PaintOpacity, Mode=TwoWay}"
+                    PickImageRequested="ColorField_PickImageRequested"
+                    PreviewEntryIndex="{x:Bind PreviewEntryIndex, Mode=OneWay}"
+                    PreviewRevision="{x:Bind PreviewRevision, Mode=OneWay}"
+                    RemoveGradientStopRequested="ColorField_RemoveGradientStopRequested"
+                    ReverseGradientRequested="ColorField_ReverseGradientRequested"
+                    RotateGradientRequested="ColorField_RotateGradientRequested"
+                    SelectedStopIndex="{x:Bind SelectedStopIndex, Mode=TwoWay}" />
+                <local:PrefixedNumberField
+                    x:Name="OpacityField"
+                    Grid.Column="1"
+                    DecimalPlaces="0"
+                    GeometryComponent="{x:Bind OpacityGeometryComponent, Mode=OneWay}"
+                    LiveGeometryPreview="True"
+                    Maximum="100"
+                    Minimum="0"
+                    PreviewEntryIndex="{x:Bind PreviewEntryIndex, Mode=OneWay}"
+                    SmallChange="1"
+                    Style="{StaticResource EditorInspectorPaintOpacityFieldStyle}"
+                    Suffix="%"
+                    SuffixScrubHandle="True"
+                    Value="{Binding PaintOpacity, ElementName=Root, Mode=TwoWay, Converter={StaticResource PercentUnitConverter}}" />
+                <Button
+                    x:Name="VisibilityButton"
+                    Grid.Column="2"
+                    AutomationProperties.Name="Visible"
+                    Click="VisibilityButton_Click"
+                    Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                    ToolTipService.ToolTip="Visible">
+                    <FontIcon
+                        x:Name="VisibilityIcon"
+                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                        FontSize="16"
+                        Glyph="&#xE890;" />
+                </Button>
+                <Button
+                    x:Name="RemoveButton"
+                    Grid.Column="3"
+                    AutomationProperties.Name="Remove"
+                    Click="RemoveButton_Click"
+                    Style="{StaticResource EditorPropertySectionHeaderButtonStyle}"
+                    ToolTipService.ToolTip="Remove">
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="16" Glyph="&#xE738;" />
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

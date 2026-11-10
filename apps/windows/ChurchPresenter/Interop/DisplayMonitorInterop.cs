@@ -39,6 +39,22 @@ internal static class DisplayMonitorInterop
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    internal const uint MonitorDefaultToNull = 0;
+
+    internal enum MonitorDpiType : int
+    {
+        EffectiveDpi = 0,
+        AngularDpi = 1,
+        RawDpi = 2,
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct MONITORINFO
     {
         public int cbSize;
@@ -184,6 +200,16 @@ internal static class DisplayMonitorInterop
 
     [DllImport("user32.dll")]
     internal static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
+
+    [DllImport("user32.dll")]
+    internal static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("Shcore.dll")]
+    internal static extern int GetDpiForMonitor(
+        IntPtr hmonitor,
+        MonitorDpiType dpiType,
+        out uint dpiX,
+        out uint dpiY);
 
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     internal static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);

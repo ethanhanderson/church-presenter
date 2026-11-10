@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 
 using ChurchPresenter.Backend.Rendering;
@@ -266,7 +266,7 @@ public sealed partial class ShowClearActionViewModel : ObservableObject
 
     /// <summary>Whether any target layer currently contributes output.</summary>
     [ObservableProperty]
-    private bool _isActive;
+    public partial bool IsActive { get; set; }
 
     /// <summary>Whether this action should draw a divider before itself.</summary>
     public bool HasLeadingDivider { get; set; }

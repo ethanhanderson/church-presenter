@@ -63,7 +63,7 @@ public sealed class MediaLibraryServiceResilienceTests
         var bus = new ContentChangeBus(NullLogger<ContentChangeBus>.Instance);
         var changes = new List<ContentChangeEvent>();
         bus.Changed += (_, change) => changes.Add(change);
-        var service = new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance, bus);
+        var service = new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance, sharedConfig: null, contentChanges: bus);
 
         var item = await service.AddRootItemAsync(source);
 

@@ -61,4 +61,7 @@ public sealed record LiveLayerSlotQuery
 
     /// <summary>UTC timestamp when the slot last received a prepared cue.</summary>
     public DateTimeOffset EnterTimestamp { get; init; }
+
+    /// <summary>Stable stamp for the currently live payload in this slot.</summary>
+    public string? LivePayloadStampKey { get; init; }
 }

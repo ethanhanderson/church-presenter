@@ -15,10 +15,17 @@ public interface IContentDirectoryService
     /// <summary>Gets the default content root under the user's Documents folder.</summary>
     string GetDefaultDocumentsDataDirectory();
 
-    /// <summary>Gets the active managed content root (custom override or default Documents path).</summary>
+    /// <summary>
+    /// Gets the active managed content root (binding, then a populated Documents sibling if
+    /// Known Folder redirect left an empty root, then the default Documents path).
+    /// </summary>
     string GetDocumentsDataDirectory();
 
-    /// <summary>Persists or clears the content root override.</summary>
+    /// <summary>
+    /// Persists the operator-chosen content root. A non-empty path is stored even when it equals
+    /// the first-install Documents starter. Null or whitespace clears the binding so the next
+    /// resolve uses first-install discovery (not exposed in Settings).
+    /// </summary>
     Task SetDocumentsDataDirectoryOverrideAsync(string? path, CancellationToken cancellationToken = default);
 
     // ── Presentation path utilities ──────────────────────────────────────────
@@ -29,10 +36,10 @@ public interface IContentDirectoryService
     /// <summary>Converts an absolute path under the content root to a root-relative path when possible.</summary>
     string ToContentRelativePath(string path);
 
-    /// <summary>Builds a presentation path like <c>Presentations/{sanitizedTitle}.cpres</c>. Ids are stored in manifest/catalog only.</summary>
+    /// <summary>Builds a presentation folder path like <c>Presentations/{sanitizedTitle}</c>. Ids are stored in manifest/catalog only.</summary>
     string GeneratePresentationPath(string title);
 
-    /// <summary>Path to <c>Presentations/songs/{sanitizedTitle}.cpres</c>.</summary>
+    /// <summary>Path to <c>Presentations/songs/{sanitizedTitle}</c>.</summary>
     string GetSongPresentationPath(string title);
 
     // ── Content root manifest ────────────────────────────────────────────────

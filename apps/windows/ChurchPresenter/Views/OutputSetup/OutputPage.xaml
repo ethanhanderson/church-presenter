@@ -17,8 +17,14 @@
     <Grid Background="Black">
         <Grid
             x:Name="OutputFrame"
-            Background="Black">
-            <controls:MirrorSurfaceView x:Name="MirrorView" IsHitTestVisible="False" />
+            Background="Black"
+            SizeChanged="OutputFrame_SizeChanged">
+            <Grid
+                x:Name="OutputContentHost"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+                <controls:MirrorSurfaceView x:Name="MirrorView" IsHitTestVisible="False" />
+            </Grid>
         </Grid>
 
         <Grid

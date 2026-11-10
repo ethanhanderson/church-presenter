@@ -88,7 +88,7 @@ public static class CpresBundleReader
         return reader.ReadToEnd();
     }
 
-    private static void ValidateManifest(string manifestJson)
+    internal static void ValidateManifest(string manifestJson)
     {
         using var doc = JsonDocument.Parse(manifestJson);
         var root = doc.RootElement;

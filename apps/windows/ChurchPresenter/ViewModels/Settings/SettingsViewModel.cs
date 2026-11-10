@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -46,6 +46,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(MusicPreferSetImportView),
         nameof(AppTheme),
         nameof(MaxRecentFiles),
+        nameof(ManageMediaAutomatically),
     };
 
     private readonly IMonitorService _monitors;
@@ -59,6 +60,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IOutputRoutingService _routing;
     private readonly ILogger<SettingsViewModel> _logger;
     private readonly ShowViewModel _show;
+    private readonly IThemeLibraryService _themeLibrary;
+    private readonly IMachineStateService _machineState;
+    private readonly IMediaLibraryService _mediaLibrary;
+    private readonly IFolderRepositorySyncService _folderCopy;
     private int? _selectedAudienceMonitorIndex;
     private int? _selectedStageMonitorIndex;
 
@@ -77,7 +82,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         ISettingsHealthService settingsHealth,
         IOutputRoutingService routing,
         ILogger<SettingsViewModel> logger,
-        ShowViewModel show)
+        ShowViewModel show,
+        IThemeLibraryService themeLibrary,
+        IMachineStateService machineState,
+        IMediaLibraryService mediaLibrary,
+        IFolderRepositorySyncService folderCopy)
     {
         _monitors = monitors ?? throw new ArgumentNullException(nameof(monitors));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -90,6 +99,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _routing = routing ?? throw new ArgumentNullException(nameof(routing));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _show = show ?? throw new ArgumentNullException(nameof(show));
+        _themeLibrary = themeLibrary ?? throw new ArgumentNullException(nameof(themeLibrary));
+        _machineState = machineState ?? throw new ArgumentNullException(nameof(machineState));
+        _mediaLibrary = mediaLibrary ?? throw new ArgumentNullException(nameof(mediaLibrary));
+        _folderCopy = folderCopy ?? throw new ArgumentNullException(nameof(folderCopy));
         _contentStartupMaintenance.Changed += ContentStartupMaintenance_Changed;
     }
 
@@ -102,7 +115,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<string> MusicSongActionChoices { get; } = new[] { "import", "link" };
 
-    public IReadOnlyList<string> ThemeChoices { get; } = new[] { "system", "light", "dark" };
+    public IReadOnlyList<string> ThemeChoices { get; } = new[] { "Use system setting", "Light", "Dark" };
+
+    public IReadOnlyList<string> FolderCopyDirectionChoices { get; } = new[] { "Into library", "From library" };
 
     /// <summary>Audience output: picker flyout rows (arrangement diagram).</summary>
     public ObservableCollection<MonitorLayoutItem> MonitorLayoutItems { get; } = new();
@@ -121,6 +136,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Per-audience-screen route settings for the active output look.</summary>
     public ObservableCollection<OutputLookScreenRouteSettingsItem> LookScreenRoutes { get; } = new();
+
+    /// <summary>Candidate Slide theme-variant option keys from the global theme library.</summary>
+    public ObservableCollection<string> SlideThemeVariantOptions { get; } = new();
 
     public ObservableCollection<ContentMaintenanceLogEntry> ContentMaintenanceEntries { get; } = new();
 
@@ -142,96 +160,99 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Issues from the last persisted or just-run content audit.</summary>
     public ObservableCollection<AuditIssue> AuditIssues { get; } = new();
 
-    [ObservableProperty]
-    private bool _hasAudienceSelectedMonitor;
+    /// <summary>Missing media assets shown on Settings → Library.</summary>
+    public ObservableCollection<MissingMediaRow> MissingMediaItems { get; } = new();
+
+    /// <summary>Media search folders from machine state.</summary>
+    public ObservableCollection<string> MediaSearchFolders { get; } = new();
 
     [ObservableProperty]
-    private string _audienceSelectedMonitorButtonTitle = "Choose a display";
+    public partial bool HasAudienceSelectedMonitor { get; set; }
 
     [ObservableProperty]
-    private bool _hasStageSelectedMonitor;
+    public partial string AudienceSelectedMonitorButtonTitle { get; set; } = "Choose a display";
 
     [ObservableProperty]
-    private string _stageSelectedMonitorButtonTitle = "Choose a display";
+    public partial bool HasStageSelectedMonitor { get; set; }
 
     [ObservableProperty]
-    private string _showDefaultCenterView = "slides";
+    public partial string StageSelectedMonitorButtonTitle { get; set; } = "Choose a display";
 
     [ObservableProperty]
-    private int _showThumbnailSize = 200;
+    public partial string ShowDefaultCenterView { get; set; } = "slides";
 
     [ObservableProperty]
-    private bool _showSlideLabels = true;
+    public partial int ShowThumbnailSize { get; set; } = 200;
 
     [ObservableProperty]
-    private bool _showAutoTakeOnDoubleClick;
+    public partial bool ShowSlideLabels { get; set; } = true;
 
     [ObservableProperty]
-    private int _showMediaSeekSeconds = 5;
+    public partial bool ShowAutoTakeOnDoubleClick { get; set; }
 
     [ObservableProperty]
-    private bool _editorAutoSaveEnabled = true;
+    public partial int ShowMediaSeekSeconds { get; set; } = 5;
 
     [ObservableProperty]
-    private bool _editorAutoSaveOnCreate = true;
+    public partial bool EditorAutoSaveEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private bool _editorShowGrid;
+    public partial bool EditorAutoSaveOnCreate { get; set; } = true;
 
     [ObservableProperty]
-    private bool _editorSnapToGrid;
+    public partial bool EditorShowGrid { get; set; }
 
     [ObservableProperty]
-    private int _editorGridSize = 8;
+    public partial bool EditorSnapToGrid { get; set; }
 
     [ObservableProperty]
-    private int _editorAutosaveInterval = 30;
+    public partial int EditorGridSize { get; set; } = 8;
 
     [ObservableProperty]
-    private string _contentFolderPath = "";
+    public partial int EditorAutosaveInterval { get; set; } = 30;
 
     [ObservableProperty]
-    private string _defaultContentFolderPath = "";
+    public partial string ContentFolderPath { get; set; } = "";
 
     [ObservableProperty]
-    private bool _isUsingDefaultContentFolder = true;
+    public partial string DefaultContentFolderPath { get; set; } = "";
 
     [ObservableProperty]
-    private string _contentMaintenanceLogPath = "";
+    public partial string ContentMaintenanceLogPath { get; set; } = "";
 
     [ObservableProperty]
-    private string _contentMaintenanceStatus = "Ready";
+    public partial string ContentMaintenanceStatus { get; set; } = "Ready";
 
     [ObservableProperty]
-    private string _contentMaintenanceEmptyState = "No maintenance entries yet.";
+    public partial string ContentMaintenanceEmptyState { get; set; } = "No maintenance entries yet.";
 
     [ObservableProperty]
-    private bool _isContentMaintenanceBusy;
+    public partial bool IsContentMaintenanceBusy { get; set; }
 
     [ObservableProperty]
-    private bool _isHistoryExpanded;
+    public partial bool IsHistoryExpanded { get; set; }
 
     [ObservableProperty]
-    private string _lastAuditSummary = "No audit has been run yet.";
+    public partial string LastAuditSummary { get; set; } = "No audit has been run yet.";
 
     [ObservableProperty]
-    private string _lastAuditAt = "Never";
+    public partial string LastAuditAt { get; set; } = "Never";
 
     [ObservableProperty]
-    private string _backgroundContentMaintenanceStatus = "Startup maintenance has not run yet.";
+    public partial string BackgroundContentMaintenanceStatus { get; set; } = "Startup maintenance has not run yet.";
 
     [ObservableProperty]
-    private string _libraryHealthIssuesEmptyState = "No library settings issues detected.";
+    public partial string LibraryHealthIssuesEmptyState { get; set; } = "No library settings issues detected.";
 
     [ObservableProperty]
-    private string _contentDiagnosticsEmptyState = "No content diagnostics reported.";
+    public partial string ContentDiagnosticsEmptyState { get; set; } = "No content diagnostics reported.";
 
     [ObservableProperty]
-    private string _auditIssuesEmptyState = "No audit issues reported.";
+    public partial string AuditIssuesEmptyState { get; set; } = "No audit issues reported.";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LibraryHealthBadgeVisibility))]
-    private int _outstandingIssueCount;
+    public partial int OutstandingIssueCount { get; set; }
 
     public Microsoft.UI.Xaml.Visibility LibraryHealthBadgeVisibility =>
         OutstandingIssueCount > 0
@@ -239,41 +260,127 @@ public sealed partial class SettingsViewModel : ObservableObject
             : Microsoft.UI.Xaml.Visibility.Collapsed;
 
     [ObservableProperty]
-    private string _outputHealthStatus = "info";
+    public partial string OutputHealthStatus { get; set; } = "info";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedClearGroup))]
-    private ClearGroupSettingsItem? _selectedClearGroup;
+    public partial ClearGroupSettingsItem? SelectedClearGroup { get; set; }
 
     /// <summary>Whether the clear-groups editor has a selected group.</summary>
     public bool HasSelectedClearGroup => SelectedClearGroup != null;
 
     [ObservableProperty]
-    private int _reflowTextSize = 14;
+    public partial int ReflowTextSize { get; set; } = 14;
 
     [ObservableProperty]
-    private string _reflowPreviewDensity = "comfortable";
+    public partial string ReflowPreviewDensity { get; set; } = "comfortable";
 
     [ObservableProperty]
-    private bool _reflowShowSlideLabels = true;
+    public partial bool ReflowShowSlideLabels { get; set; } = true;
 
     [ObservableProperty]
-    private string _musicSupabaseUrl = "";
+    public partial string MusicSupabaseUrl { get; set; } = "";
 
     [ObservableProperty]
-    private string _musicPublishableKey = "";
+    public partial string MusicPublishableKey { get; set; } = "";
 
     [ObservableProperty]
-    private string _musicDefaultSongAction = "import";
+    public partial string MusicDefaultSongAction { get; set; } = "import";
 
     [ObservableProperty]
-    private bool _musicPreferSetImportView;
+    public partial bool MusicPreferSetImportView { get; set; }
 
     [ObservableProperty]
-    private string _appTheme = "system";
+    public partial string AppTheme { get; set; } = "Use system setting";
 
     [ObservableProperty]
-    private int _maxRecentFiles = 10;
+    public partial int MaxRecentFiles { get; set; } = 10;
+
+    [ObservableProperty]
+    public partial bool IsUsingDefaultContentFolder { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string FolderDescription { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CloudProviderVisibility))]
+    [NotifyPropertyChangedFor(nameof(LocalFolderVisibility))]
+    public partial bool CloudFolderIsSynced { get; set; }
+
+    [ObservableProperty]
+    public partial string CloudProviderName { get; set; } = "This PC";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OnlineOnlyVisibility))]
+    public partial bool CloudFolderHasOnlineOnlyFiles { get; set; }
+
+    [ObservableProperty]
+    public partial string CloudFolderStatus { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool ManageMediaAutomatically { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool AutoRelinkMissingMedia { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string MissingMediaSummary { get; set; } = "None";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderCopyOptionsVisibility))]
+    [NotifyPropertyChangedFor(nameof(FolderCopyBlockedVisibility))]
+    public partial string FolderCopyPath { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string FolderCopySummary { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string FolderCopyDirection { get; set; } = "Into library";
+
+    [ObservableProperty]
+    public partial bool FolderCopyReplaceFiles { get; set; }
+
+    [ObservableProperty]
+    public partial bool FolderCopyLibraries { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool FolderCopyPlaylists { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool FolderCopyThemes { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool FolderCopyMedia { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool FolderCopySupport { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderCopyOptionsVisibility))]
+    [NotifyPropertyChangedFor(nameof(FolderCopyBlockedVisibility))]
+    public partial bool FolderCopyIsSameAsLibrary { get; set; }
+
+    [ObservableProperty]
+    public partial string FolderCopyBlockReason { get; set; } = "";
+
+    public Microsoft.UI.Xaml.Visibility CloudProviderVisibility =>
+        CloudFolderIsSynced ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility LocalFolderVisibility =>
+        CloudFolderIsSynced ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
+
+    public Microsoft.UI.Xaml.Visibility OnlineOnlyVisibility =>
+        CloudFolderHasOnlineOnlyFiles ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility FolderCopyOptionsVisibility =>
+        !string.IsNullOrWhiteSpace(FolderCopyPath) && !FolderCopyIsSameAsLibrary
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    public Microsoft.UI.Xaml.Visibility FolderCopyBlockedVisibility =>
+        !string.IsNullOrWhiteSpace(FolderCopyPath) && FolderCopyIsSameAsLibrary
+            ? Microsoft.UI.Xaml.Visibility.Visible
+            : Microsoft.UI.Xaml.Visibility.Collapsed;
 
     /// <summary>Loads every editable field from <see cref="ISettingsService.Settings"/> (hub + before navigating to detail).</summary>
     public void LoadAllFromSettings()
@@ -310,8 +417,9 @@ public sealed partial class SettingsViewModel : ObservableObject
                 : s.Integrations.MusicManager.DefaultSongAction;
             MusicPreferSetImportView = s.Integrations.MusicManager.PreferSetImportView;
 
-            AppTheme = string.IsNullOrWhiteSpace(s.Theme) ? "system" : s.Theme;
+            AppTheme = ThemeToChoice(s.Theme);
             MaxRecentFiles = s.MaxRecentFiles is >= 5 and <= 25 ? s.MaxRecentFiles : 10;
+            ManageMediaAutomatically = s.ManageMediaAutomatically;
         }
         finally
         {
@@ -331,6 +439,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         await RefreshHealthAsync(cancellationToken).ConfigureAwait(true);
         await RefreshLastAuditAsync(cancellationToken).ConfigureAwait(true);
         await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMediaSearchFolders();
+        RefreshMissingMedia();
+        RefreshFolderCopyProfile();
     }
 
     /// <summary>
@@ -457,9 +568,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>
     /// Points the app at a new managed content root and refreshes the in-memory catalog from that location.
     /// </summary>
-    public async Task ChangeContentLibraryLocationAsync(string? path, CancellationToken cancellationToken = default)
+    public async Task ChangeContentLibraryLocationAsync(string path, CancellationToken cancellationToken = default)
     {
-        if (IsContentMaintenanceBusy)
+        if (string.IsNullOrWhiteSpace(path) || IsContentMaintenanceBusy)
             return;
 
         IsContentMaintenanceBusy = true;
@@ -477,9 +588,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                             Trigger = ContentMaintenanceTrigger.LocationChanged.ToString(),
                             Severity = "info",
                             EventType = "content-root-updated",
-                            Message = IsUsingDefaultContentFolder
-                                ? "Library location reset to the default Documents folder."
-                                : "Library location updated.",
+                            Message = "Library location updated.",
                             Path = ContentFolderPath,
                         },
                     },
@@ -490,6 +599,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             await RefreshContentMaintenanceLogAsync(cancellationToken).ConfigureAwait(true);
             await RefreshHealthAsync(cancellationToken).ConfigureAwait(true);
             await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
+            RefreshMissingMedia();
+            RefreshFolderCopyProfile();
             RebuildHealthSummaryCards();
             ContentMaintenanceStatus = $"Using content root: {ContentFolderPath}";
         }
@@ -589,6 +700,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 MediaEnabled = route.Routes(OutputLayerKind.Media),
                 MaskEnabled = route.Routes(OutputLayerKind.Mask),
                 SlideThemeVariantId = slide?.ThemeVariantId ?? string.Empty,
+                SlideThemeVariantOptions = SlideThemeVariantOptions,
                 MaskId = mask?.MaskId ?? string.Empty,
             });
         }
@@ -599,6 +711,29 @@ public sealed partial class SettingsViewModel : ObservableObject
         _routing.SetRoutesAsync(
             LookScreenRoutes.Select(static route => route.ToDefinition()),
             cancellationToken);
+
+    /// <summary>Loads candidate Slide theme-variant options from the global theme library.</summary>
+    public async Task LoadThemeVariantOptionsAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            IReadOnlyList<ChurchPresenter.Models.Themes.ThemeTemplate> themes =
+                await _themeLibrary.LoadAsync(cancellationToken).ConfigureAwait(true);
+            IReadOnlyList<string> options = ChurchPresenter.Services.Themes.ThemeVariantOptionCatalog.Enumerate(themes);
+
+            SlideThemeVariantOptions.Clear();
+            foreach (string option in options)
+                SlideThemeVariantOptions.Add(option);
+        }
+        catch (OperationCanceledException)
+        {
+            // Page navigated away; the options stay empty and refresh on next load.
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Failed to load Slide theme-variant options for Output Looks.");
+        }
+    }
 
     /// <summary>Adds a new custom clear group and persists the active look.</summary>
     public async Task AddClearGroupAsync(CancellationToken cancellationToken = default)
@@ -796,6 +931,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         return valid.Count > 0 ? valid[0] : null;
     }
 
+    private static string ThemeToChoice(string? theme) =>
+        theme?.Trim().ToLowerInvariant() switch
+        {
+            "light" => "Light",
+            "dark" => "Dark",
+            _ => "Use system setting",
+        };
+
+    private static string ThemeFromChoice(string? choice) =>
+        choice?.Trim() switch
+        {
+            "Light" => "light",
+            "Dark" => "dark",
+            _ => "system",
+        };
+
     /// <summary>Clears the recent-files list in settings and persists immediately.</summary>
     public async Task ClearRecentFilesAsync(CancellationToken cancellationToken = default)
     {
@@ -814,6 +965,17 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
 
         SchedulePersist();
+
+        if (e.PropertyName == nameof(ManageMediaAutomatically) && ManageMediaAutomatically)
+            _ = CopyReferencedMediaIntoLibraryAsync();
+
+        if (e.PropertyName == nameof(AutoRelinkMissingMedia))
+        {
+            _machineState.UpdateCaches(caches => caches.AutoRelinkMissingMedia = AutoRelinkMissingMedia);
+            _ = _machineState.SaveAsync();
+            if (AutoRelinkMissingMedia)
+                _ = RelinkAllMissingMediaAsync();
+        }
     }
 
     private void SchedulePersist(bool outputSideEffects = false)
@@ -861,13 +1023,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             var dq = App.MainWindow?.DispatcherQueue;
             if (dq == null)
             {
-                AppThemeHelper.ApplyToWindow(App.MainWindow, AppTheme);
+                AppThemeHelper.ApplyToWindow(App.MainWindow, ThemeFromChoice(AppTheme));
             }
             else
             {
                 dq.TryEnqueue(
                     Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                    () => AppThemeHelper.ApplyToWindow(App.MainWindow, AppTheme));
+                    () => AppThemeHelper.ApplyToWindow(App.MainWindow, ThemeFromChoice(AppTheme)));
             }
 
             if (applyOutputEffects)
@@ -927,8 +1089,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             s.Integrations.MusicManager.DefaultSongAction = MusicDefaultSongAction;
             s.Integrations.MusicManager.PreferSetImportView = MusicPreferSetImportView;
 
-            s.Theme = AppTheme;
+            s.Theme = ThemeFromChoice(AppTheme);
             s.MaxRecentFiles = MaxRecentFiles;
+            s.ManageMediaAutomatically = ManageMediaAutomatically;
             s.ContentDir = IsUsingDefaultContentFolder ? null : ContentFolderPath;
         });
     }
@@ -942,6 +1105,227 @@ public sealed partial class SettingsViewModel : ObservableObject
             Path.GetFullPath(DefaultContentFolderPath),
             StringComparison.OrdinalIgnoreCase);
         ContentMaintenanceLogPath = _contentMaintenanceLog.GetLogPath();
+        RefreshCloudFolderProfile();
+        RefreshFolderCopyProfile();
+    }
+
+    private void RefreshCloudFolderProfile()
+    {
+        CloudFolderProfile profile = CloudStorageFolderInspector.Inspect(ContentFolderPath);
+        CloudFolderIsSynced = profile.IsCloudSynced;
+        CloudProviderName = profile.DisplayName;
+        CloudFolderHasOnlineOnlyFiles = profile.HasOnlineOnlyFiles;
+        CloudFolderStatus = profile.HasOnlineOnlyFiles
+            ? "Some files aren't on this PC."
+            : "Keeps this folder in sync.";
+        FolderDescription = CloudStorageFolderInspector.FormatSettingsDescription(ContentFolderPath, profile);
+    }
+
+    private void RefreshMediaSearchFolders()
+    {
+        bool previousSuspend = _suspendAutoSave;
+        _suspendAutoSave = true;
+        try
+        {
+            AutoRelinkMissingMedia = _machineState.Caches.AutoRelinkMissingMedia;
+        }
+        finally
+        {
+            _suspendAutoSave = previousSuspend;
+        }
+
+        MediaSearchFolders.Clear();
+        foreach (string root in _machineState.Caches.MediaSearchRoots
+                     .Where(static path => !string.IsNullOrWhiteSpace(path))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            MediaSearchFolders.Add(root);
+        }
+    }
+
+    private void RefreshMissingMedia()
+    {
+        MissingMediaItems.Clear();
+        foreach (var diagnostic in ContentDiagnostics.Where(static item =>
+                     item.Id.StartsWith("media-missing:", StringComparison.OrdinalIgnoreCase)))
+        {
+            MissingMediaItems.Add(new MissingMediaRow
+            {
+                AssetId = diagnostic.SubjectId ?? string.Empty,
+                Title = diagnostic.Title.StartsWith("Missing media: ", StringComparison.OrdinalIgnoreCase)
+                    ? diagnostic.Title["Missing media: ".Length..]
+                    : diagnostic.Title,
+                Message = diagnostic.Message,
+            });
+        }
+
+        MissingMediaSummary = MissingMediaItems.Count == 0
+            ? "None"
+            : MissingMediaItems.Count == 1
+                ? "1 file"
+                : $"{MissingMediaItems.Count} files";
+    }
+
+    public async Task AddMediaSearchFolderAsync(string folderPath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath) || !Directory.Exists(folderPath))
+            return;
+
+        string full = Path.GetFullPath(folderPath.Trim());
+        _machineState.UpdateCaches(caches =>
+        {
+            if (!caches.MediaSearchRoots.Any(existing =>
+                    string.Equals(existing, full, StringComparison.OrdinalIgnoreCase)))
+            {
+                caches.MediaSearchRoots.Add(full);
+            }
+        });
+        await _machineState.SaveAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMediaSearchFolders();
+        int relinked = await _mediaLibrary.RelinkMissingFromSearchRootsAsync(_machineState.Caches.MediaSearchRoots, cancellationToken)
+            .ConfigureAwait(true);
+        await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMissingMedia();
+        ContentMaintenanceStatus = relinked == 0
+            ? "Search folder added."
+            : $"Relinked {relinked} media file{(relinked == 1 ? string.Empty : "s")}.";
+    }
+
+    public async Task RemoveMediaSearchFolderAsync(string folderPath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+            return;
+
+        _machineState.UpdateCaches(caches =>
+        {
+            caches.MediaSearchRoots.RemoveAll(existing =>
+                string.Equals(existing, folderPath, StringComparison.OrdinalIgnoreCase));
+        });
+        await _machineState.SaveAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMediaSearchFolders();
+    }
+
+    public async Task RelinkMediaFileAsync(string assetId, string filePath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(assetId) || string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        bool ok = await _mediaLibrary.RelinkItemPathAsync(
+                assetId,
+                filePath,
+                copyIntoManagedStorage: ManageMediaAutomatically,
+                cancellationToken)
+            .ConfigureAwait(true);
+        await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMissingMedia();
+        ContentMaintenanceStatus = ok ? "Media relinked." : "Could not relink that file.";
+    }
+
+    public async Task RelinkAllMissingMediaAsync(CancellationToken cancellationToken = default)
+    {
+        int relinked = await _mediaLibrary
+            .RelinkMissingFromSearchRootsAsync(_machineState.Caches.MediaSearchRoots, cancellationToken)
+            .ConfigureAwait(true);
+        await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMissingMedia();
+        ContentMaintenanceStatus = relinked == 0
+            ? "No missing media matched the search folders."
+            : $"Relinked {relinked} media file{(relinked == 1 ? string.Empty : "s")}.";
+    }
+
+    public async Task SetFolderCopyPathAsync(string? path, CancellationToken cancellationToken = default)
+    {
+        string? normalized = string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path.Trim());
+        _machineState.UpdateCaches(caches => caches.FolderRepositoryPath = normalized);
+        await _machineState.SaveAsync(cancellationToken).ConfigureAwait(true);
+        RefreshFolderCopyProfile();
+        FolderCopySummary = FolderCopyIsSameAsLibrary
+            ? FolderCopyBlockReason
+            : string.IsNullOrWhiteSpace(FolderCopyPath)
+                ? ""
+                : FolderCopyPath;
+    }
+
+    public FolderRepositoryPreview PreviewFolderCopy()
+    {
+        FolderRepositoryPreview preview = _folderCopy.Preview(CreateFolderCopyRequest());
+        ApplyFolderCopyPreview(preview);
+        return preview;
+    }
+
+    public FolderRepositoryPreview ExecuteFolderCopy()
+    {
+        FolderRepositoryPreview preview = _folderCopy.Execute(CreateFolderCopyRequest());
+        ApplyFolderCopyPreview(preview);
+        if (!preview.IsBlocked)
+            ContentMaintenanceStatus = $"Copied {preview.Actions.Count(static a => a.Op is "Add" or "Replace")} file(s).";
+        return preview;
+    }
+
+    private FolderRepositoryCopyRequest CreateFolderCopyRequest()
+    {
+        var categories = new List<FolderRepositoryCategory>();
+        if (FolderCopyLibraries)
+            categories.Add(FolderRepositoryCategory.Libraries);
+        if (FolderCopyPlaylists)
+            categories.Add(FolderRepositoryCategory.Playlists);
+        if (FolderCopyThemes)
+            categories.Add(FolderRepositoryCategory.Themes);
+        if (FolderCopyMedia)
+            categories.Add(FolderRepositoryCategory.Media);
+        if (FolderCopySupport)
+            categories.Add(FolderRepositoryCategory.SupportFiles);
+
+        return new FolderRepositoryCopyRequest(
+            FolderCopyPath,
+            ContentFolderPath,
+            string.Equals(FolderCopyDirection, "From library", StringComparison.OrdinalIgnoreCase)
+                ? FolderRepositoryDirection.CopyFromLibrary
+                : FolderRepositoryDirection.CopyIntoLibrary,
+            categories,
+            FolderCopyReplaceFiles);
+    }
+
+    private void ApplyFolderCopyPreview(FolderRepositoryPreview preview)
+    {
+        if (preview.IsBlocked)
+        {
+            FolderCopySummary = preview.BlockReason ?? "";
+            FolderCopyBlockReason = preview.BlockReason ?? "";
+            return;
+        }
+
+        FolderCopySummary =
+            $"{preview.Actions.Count(static a => a.Op == "Add")} add, " +
+            $"{preview.Actions.Count(static a => a.Op == "Replace")} replace, " +
+            $"{preview.DeleteCount} delete" +
+            (preview.MissingMediaRisk > 0 ? $", {preview.MissingMediaRisk} skipped" : "");
+    }
+
+    private void RefreshFolderCopyProfile()
+    {
+        string? stored = _machineState.Caches.FolderRepositoryPath;
+        FolderCopyPath = string.IsNullOrWhiteSpace(stored) ? "" : Path.GetFullPath(stored.Trim());
+        FolderCopyIsSameAsLibrary = !string.IsNullOrWhiteSpace(FolderCopyPath)
+            && string.Equals(
+                FolderCopyPath,
+                Path.GetFullPath(ContentFolderPath),
+                StringComparison.OrdinalIgnoreCase);
+        FolderCopyBlockReason = FolderCopyIsSameAsLibrary
+            ? "This folder is the library. The cloud or network app on this PC keeps it in sync."
+            : "";
+        if (string.IsNullOrWhiteSpace(FolderCopySummary) || FolderCopyIsSameAsLibrary)
+            FolderCopySummary = FolderCopyIsSameAsLibrary ? FolderCopyBlockReason : FolderCopyPath;
+    }
+
+    public async Task CopyReferencedMediaIntoLibraryAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await _mediaLibrary.MigrateExternalMediaToManagedStorageAsync(cancellationToken).ConfigureAwait(true);
+        ContentMaintenanceStatus = result.CopiedIntoManagedStorage == 0
+            ? "No referenced media needed copying."
+            : $"Copied {result.CopiedIntoManagedStorage} file{(result.CopiedIntoManagedStorage == 1 ? string.Empty : "s")} into the library.";
+        await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
+        RefreshMissingMedia();
     }
 
     private void ContentStartupMaintenance_Changed(object? sender, ContentStartupMaintenanceChangedEventArgs e)
@@ -1099,19 +1483,22 @@ public sealed partial class OutputLookScreenRouteSettingsItem : ObservableObject
     public string DisplayName { get; init; } = string.Empty;
 
     [ObservableProperty]
-    private bool _slideEnabled = true;
+    public partial bool SlideEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private bool _mediaEnabled = true;
+    public partial bool MediaEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private bool _maskEnabled = true;
+    public partial bool MaskEnabled { get; set; } = true;
 
     [ObservableProperty]
-    private string _slideThemeVariantId = string.Empty;
+    public partial string SlideThemeVariantId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _maskId = string.Empty;
+    public partial string MaskId { get; set; } = string.Empty;
+
+    /// <summary>Candidate Slide theme-variant option keys for the row dropdown.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<string> SlideThemeVariantOptions { get; init; } = new();
 
     /// <summary>Creates a persisted route definition from the editable row.</summary>
     public OutputLookFeedRouting ToDefinition()
@@ -1161,22 +1548,22 @@ public sealed partial class ClearGroupSettingsItem : ObservableObject
     public string Id { get; init; } = string.Empty;
 
     [ObservableProperty]
-    private string _name = string.Empty;
+    public partial string Name { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private string _icon = "\uE894";
+    public partial string Icon { get; set; } = "\uE894";
 
     [ObservableProperty]
-    private bool _tintEnabled;
+    public partial bool TintEnabled { get; set; }
 
     [ObservableProperty]
-    private string _tintColor = "#C42B1C";
+    public partial string TintColor { get; set; } = "#C42B1C";
 
     [ObservableProperty]
-    private bool _stopPresentationTimeline;
+    public partial bool StopPresentationTimeline { get; set; }
 
     [ObservableProperty]
-    private bool _stopAnnouncementTimeline;
+    public partial bool StopAnnouncementTimeline { get; set; }
 
     /// <summary>Editable scope checklist.</summary>
     public ObservableCollection<ClearScopeSettingsItem> Scopes { get; } = new();
@@ -1259,6 +1646,16 @@ public sealed partial class ClearGroupSettingsItem : ObservableObject
         };
 }
 
+/// <summary>One missing media asset on Settings → Library.</summary>
+public sealed class MissingMediaRow
+{
+    public string AssetId { get; init; } = string.Empty;
+
+    public string Title { get; init; } = string.Empty;
+
+    public string Message { get; init; } = string.Empty;
+}
+
 /// <summary>Editable clear scope checkbox row for Settings.</summary>
 public sealed partial class ClearScopeSettingsItem : ObservableObject
 {
@@ -1269,7 +1666,7 @@ public sealed partial class ClearScopeSettingsItem : ObservableObject
     public string DisplayName { get; init; } = string.Empty;
 
     [ObservableProperty]
-    private bool _isSelected;
+    public partial bool IsSelected { get; set; }
 
     /// <summary>Whether this scope exposes timeline stop options.</summary>
     public bool HasTimelineOption => Scope is OutputClearScope.Presentation or OutputClearScope.Announcements;

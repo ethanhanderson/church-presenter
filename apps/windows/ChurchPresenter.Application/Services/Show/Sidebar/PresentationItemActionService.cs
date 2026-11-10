@@ -293,7 +293,7 @@ public sealed class PresentationItemActionService(
         duplicate.Manifest.CreatedAt = DateTime.UtcNow.ToString("O");
         duplicate.Manifest.UpdatedAt = duplicate.Manifest.CreatedAt;
 
-        var destinationAbsolutePath = ContentNaming.EnsureUniqueFilePath(
+        var destinationAbsolutePath = ContentNaming.EnsureUniqueDirectoryPath(
             _content.GeneratePresentationPath(duplicate.Manifest.Title),
             _content.ResolvePresentationPath(sourcePresentationPath));
 
@@ -350,12 +350,12 @@ public sealed class PresentationItemActionService(
             project.Manifest.PresentationId = Guid.NewGuid().ToString("N");
 
         var desiredAbsolutePath = _content.GeneratePresentationPath(project.Manifest.Title);
-        var destinationAbsolutePath = ContentNaming.EnsureUniqueFilePath(desiredAbsolutePath, oldAbsolutePath);
+        var destinationAbsolutePath = ContentNaming.EnsureUniqueDirectoryPath(desiredAbsolutePath, oldAbsolutePath);
 
         _projects.Save(project, destinationAbsolutePath);
 
-        if (!PathsEqual(oldAbsolutePath, destinationAbsolutePath) && File.Exists(oldAbsolutePath))
-            File.Delete(oldAbsolutePath);
+        if (!PathsEqual(oldAbsolutePath, destinationAbsolutePath))
+            PresentationStorageUtilities.Delete(oldAbsolutePath);
 
         var newRelativePath = _content.ToContentRelativePath(destinationAbsolutePath);
         RemapCatalogPresentationPath(oldRelativePath, newRelativePath, project.Manifest.Title, project.Manifest.UpdatedAt);
@@ -448,14 +448,24 @@ public sealed class PresentationItemActionService(
 
     private bool DeleteBundleFile(string absolutePath)
     {
-        var result = _contentStore.TryDeleteFileDetailed(absolutePath);
-        if (result.Succeeded)
-            return result.Value == true;
+        if (Directory.Exists(absolutePath))
+        {
+            var result = _contentStore.TryDeleteDirectoryDetailed(absolutePath, recursive: true);
+            if (result.Succeeded)
+                return result.Value == true;
 
-        if (result.Failure?.Kind == ContentAccessFailureKind.Missing)
+            if (result.Failure?.Kind == ContentAccessFailureKind.Missing)
+                return false;
+        }
+
+        var fileResult = _contentStore.TryDeleteFileDetailed(absolutePath);
+        if (fileResult.Succeeded)
+            return fileResult.Value == true;
+
+        if (fileResult.Failure?.Kind == ContentAccessFailureKind.Missing)
             return false;
 
-        throw new IOException(result.Failure?.Message ?? $"Could not delete presentation bundle '{absolutePath}'.");
+        throw new IOException(fileResult.Failure?.Message ?? $"Could not delete presentation bundle '{absolutePath}'.");
     }
 
     /// <inheritdoc />
@@ -495,8 +505,8 @@ public sealed class PresentationItemActionService(
         cancellationToken.ThrowIfCancellationRequested();
 
         var sourceAbsolutePath = _content.ResolvePresentationPath(sourcePresentationPath);
-        if (!File.Exists(sourceAbsolutePath))
-            throw new FileNotFoundException("Could not find presentation bundle to export.", sourceAbsolutePath);
+        if (!PresentationStorageUtilities.Exists(sourceAbsolutePath))
+            throw new FileNotFoundException("Could not find presentation to export.", sourceAbsolutePath);
 
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
         _cpres.Export(sourceAbsolutePath, destinationPath, options);
@@ -595,14 +605,14 @@ public sealed class PresentationItemActionService(
         {
             var existing = library.Presentations.FirstOrDefault(item => PathsEqual(item.Path, presentationPath));
             if (existing != null)
-                return ClonePresentationRef(existing);
+                return existing.Clone(newItemId: true);
         }
 
         foreach (var playlist in _catalog.Catalog.Playlists)
         {
             var existing = playlist.Items.FirstOrDefault(item => PathsEqual(item.Path, presentationPath));
             if (existing != null)
-                return ClonePresentationRef(existing);
+                return existing.Clone(newItemId: true);
         }
 
         return CreatePresentationRef(_content.ResolvePresentationPath(presentationPath));
@@ -612,16 +622,14 @@ public sealed class PresentationItemActionService(
     {
         var document = _documents.Open(absolutePresentationPath);
         var resolvedPath = _content.ResolvePresentationPath(document.SourcePath);
-        return new PresentationRefDto
-        {
-            Path = _content.ToContentRelativePath(resolvedPath),
-            Title = string.IsNullOrWhiteSpace(document.Manifest.Title)
+        return PresentationRefDto.CreatePresentationOccurrence(
+            _content.ToContentRelativePath(resolvedPath),
+            string.IsNullOrWhiteSpace(document.Manifest.Title)
                 ? Path.GetFileNameWithoutExtension(resolvedPath)
                 : document.Manifest.Title,
-            UpdatedAt = string.IsNullOrWhiteSpace(document.Manifest.UpdatedAt)
+            string.IsNullOrWhiteSpace(document.Manifest.UpdatedAt)
                 ? File.GetLastWriteTimeUtc(resolvedPath).ToString("O")
-                : document.Manifest.UpdatedAt,
-        };
+                : document.Manifest.UpdatedAt);
     }
 
     private void RemapCatalogPresentationPath(string oldPath, string newPath, string title, string? updatedAt)
@@ -742,15 +750,7 @@ public sealed class PresentationItemActionService(
     }
 
     private static PresentationRefDto ClonePresentationRef(PresentationRefDto source) =>
-        new()
-        {
-            Path = source.Path,
-            Title = source.Title,
-            UpdatedAt = source.UpdatedAt,
-            ArrangementId = source.ArrangementId,
-            DestinationLayerId = source.DestinationLayerId,
-            ThumbnailData = source.ThumbnailData,
-        };
+        source.Clone();
 
     private static void UpsertPresentation(List<PresentationRefDto> collection, PresentationRefDto presentation, int? insertIndex = null)
     {

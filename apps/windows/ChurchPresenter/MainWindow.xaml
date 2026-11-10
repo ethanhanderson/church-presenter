@@ -245,6 +245,7 @@
 
         <!--
             Row 1 layers, bottom to top: canonical-render anchor, content Frame (all top-level pages).
+            Operator preview is an in-tree mirror on Show, not a shell overlay.
         -->
         <Grid
             x:Name="ProgramRenderAnchor"
@@ -255,11 +256,5 @@
             x:Name="ContentFrame"
             Grid.Row="1"
             Background="Transparent" />
-        <!-- Shell-hosted operator preview mirror (above ContentFrame; never on cached Show page). -->
-        <Canvas
-            x:Name="OperatorPreviewOverlayHost"
-            Grid.Row="1"
-            IsHitTestVisible="False"
-            Visibility="Collapsed" />
     </Grid>
 </Window>

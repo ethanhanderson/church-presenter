@@ -59,7 +59,7 @@ public sealed class CollectionPackageServiceTests
 
         var library = importCatalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == imported.LibraryId).Subject;
         library.Presentations.Should().HaveCount(2);
-        imported.ImportedPresentationPaths.Should().OnlyContain(path => File.Exists(importPaths.Object.ResolvePresentationPath(path)));
+        imported.ImportedPresentationPaths.Should().OnlyContain(path => PresentationStorageUtilities.Exists(importPaths.Object.ResolvePresentationPath(path)));
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public sealed class CollectionPackageServiceTests
         await importPaths.Object.EnsureDocumentsLayoutAsync();
         TestPresentationBundles.WriteBundle(
             importPaths.Object.GetPresentationsDirectory(),
-            "Alpha.cpres",
+            "Alpha",
             "Existing Alpha",
             presentationId: "different-id");
         var importCatalog = CreateCatalog(importPaths);
@@ -162,12 +162,12 @@ public sealed class CollectionPackageServiceTests
 
         preview.Changes.Should().Contain(change =>
             change.Kind == SupportPackageChangeKind.Conflict &&
-            change.Path == "Presentations/Alpha.cpres" &&
+            change.Path == "Presentations/Alpha" &&
             change.RequiresConfirmation &&
             !change.IsDestructive);
         preview.CopyRequirements.Should().Contain(requirement =>
             requirement.Kind == PackageCopyRequirementKind.CopyPresentationBundle &&
-            requirement.DestinationPath == "Presentations/Alpha.cpres");
+            requirement.DestinationPath == "Presentations/Alpha");
         preview.CopyRequirements.Should().Contain(requirement =>
             requirement.Kind == PackageCopyRequirementKind.CopyEmbeddedMediaPayload &&
             requirement.SourcePath == "media/background.mp4");
@@ -280,6 +280,6 @@ public sealed class CollectionPackageServiceTests
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var projects = new PresentationProjectService(paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
         var presentations = new PresentationDocumentService(paths.Object, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
-        return new CollectionPackageService(paths.Object, catalog, presentations, NullLogger<CollectionPackageService>.Instance);
+        return new CollectionPackageService(paths.Object, catalog, presentations, cpres, NullLogger<CollectionPackageService>.Instance);
     }
 }

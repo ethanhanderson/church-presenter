@@ -1,36 +1,41 @@
+using System.ComponentModel;
+using System.Numerics;
+
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Media;
 
 using ChurchPresenter.Adapters.Rendering.Pipeline;
 using ChurchPresenter.Hosting;
+using ChurchPresenter.Services.Show;
 using ChurchPresenter.ViewModels;
 
 using Microsoft.Extensions.DependencyInjection;
 
-using Windows.Foundation;
-
 namespace ChurchPresenter.Features.Show.Output;
 
 /// <summary>
-/// Operator preview panel host. Binds its mirror view to the selected output screen canonical render.
+/// Operator preview card. Hosts an in-tree <see cref="ChurchPresenter.Controls.Rendering.Engine.MirrorSurfaceView"/> of the selected
+/// output screen's canonical render so the feed participates in Show layout instead of overlaying it.
 /// </summary>
 public sealed partial class ProgramOutputSurface : UserControl
 {
     private const int PreviewAttachRenderingPasses = 4;
     private const int MaxPreviewAttachAttempts = 120;
+    private const float PreviewCornerRadius = 8f;
 
     private int _deferredAttachPassesRemaining;
     private int _deferredAttachAttempts;
     private Action? _deferredAttachCompleted;
+    private RectangleClip? _paintHostClip;
 
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel),
         typeof(OutputViewModel),
         typeof(ProgramOutputSurface),
-        new PropertyMetadata(null));
+        new PropertyMetadata(null, OnViewModelChanged));
 
     public ProgramOutputSurface()
     {
@@ -61,28 +66,106 @@ public sealed partial class ProgramOutputSurface : UserControl
             return;
         }
 
-        ShowNavigationDiagnostics.Log("Preview.Teardown", "hide shell overlay");
-        ViewModel?.DetachPreviewPage(PreviewClipHost);
+        ShowNavigationDiagnostics.Log("Preview.Teardown", "detach card mirror");
+        ViewModel?.DetachPreviewPage(PreviewMirror);
     }
 
     private void ProgramOutputSurface_Loaded(object sender, RoutedEventArgs e)
     {
         _ = sender;
         _ = e;
-        PreviewClipHost.SizeChanged += PreviewClipHost_SizeChanged;
+        ApplyPreviewAspectSize();
+        ApplyPaintHostClip();
+        TryRefreshAttachedPreview();
     }
 
-    private void PreviewClipHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    private static void OnViewModelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        _ = sender;
-        _ = e;
-        if (ViewModel is null
-            || App.Services?.GetService<IShowRenderSession>() is not { OperatorPreviewAttachAllowed: true }
-            || App.Services?.GetService<OperatorPreviewSession>()?.IsOverlayVisible != true)
+        if (d is not ProgramOutputSurface surface)
             return;
 
-        ViewModel.AttachPreview(PreviewClipHost);
+        if (e.OldValue is OutputViewModel oldViewModel)
+            oldViewModel.PropertyChanged -= surface.ViewModel_PropertyChanged;
+
+        if (e.NewValue is OutputViewModel newViewModel)
+            newViewModel.PropertyChanged += surface.ViewModel_PropertyChanged;
+
+        surface.ApplyPreviewAspectSize();
+        surface.TryRefreshAttachedPreview();
     }
+
+    private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        _ = sender;
+        if (e.PropertyName is nameof(OutputViewModel.FrameWidth)
+            or nameof(OutputViewModel.FrameHeight))
+        {
+            ApplyPreviewAspectSize();
+            TryRefreshAttachedPreview();
+        }
+    }
+
+    private void ProgramOutputSurface_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) > 0.5)
+            ApplyPreviewAspectSize();
+
+        ApplyPaintHostClip();
+
+        if (_deferredAttachPassesRemaining > 0 || _deferredAttachCompleted is not null)
+            TryAttachPreview();
+    }
+
+    private void ApplyPreviewAspectSize()
+    {
+        double width = ActualWidth;
+        if (width <= 0)
+            return;
+
+        double frameWidth = ViewModel?.FrameWidth ?? 1920;
+        double frameHeight = ViewModel?.FrameHeight ?? 1080;
+        double height = OutputPreviewCardLayout.HeightForWidth(width, frameWidth, frameHeight);
+        if (height <= 0)
+            return;
+
+        if (double.IsNaN(Height) || Math.Abs(Height - height) > 0.5)
+            Height = height;
+    }
+
+    private void ApplyPaintHostClip()
+    {
+        double width = PreviewPaintHost.ActualWidth;
+        double height = PreviewPaintHost.ActualHeight;
+        if (width <= 0 || height <= 0)
+            return;
+
+        Visual visual = ElementCompositionPreview.GetElementVisual(PreviewPaintHost);
+        RectangleClip clip = _paintHostClip ??= visual.Compositor.CreateRectangleClip();
+        clip.Left = 0;
+        clip.Top = 0;
+        clip.Right = (float)width;
+        clip.Bottom = (float)height;
+        Vector2 radius = new(PreviewCornerRadius, PreviewCornerRadius);
+        clip.TopLeftRadius = radius;
+        clip.TopRightRadius = radius;
+        clip.BottomLeftRadius = radius;
+        clip.BottomRightRadius = radius;
+        visual.Clip = clip;
+    }
+
+    private void TryRefreshAttachedPreview()
+    {
+        if (ViewModel is null
+            || !IsPreviewHostReady()
+            || App.Services?.GetService<OperatorPreviewSession>()?.IsPreviewAttached != true)
+            return;
+
+        ViewModel.RepositionPreview(PreviewMirror);
+    }
+
+    private bool IsPreviewHostReady() =>
+        PreviewPaintHost.ActualWidth > 0 && PreviewPaintHost.ActualHeight > 0;
 
     private void ScheduleDeferredAttach(Action? onAttached = null)
     {
@@ -164,21 +247,28 @@ public sealed partial class ProgramOutputSurface : UserControl
             return;
         }
 
-        _deferredAttachAttempts = 0;
-
-        try
+        ApplyPreviewAspectSize();
+        if (!IsPreviewHostReady())
         {
-            OperatorPreviewSession? previewSession = App.Services?.GetService<OperatorPreviewSession>();
-            if (previewSession?.IsOverlayVisible == true)
+            if (_deferredAttachAttempts++ >= MaxPreviewAttachAttempts)
             {
-                ShowNavigationDiagnostics.Log("Preview.Attach", "shell overlay already visible; reposition");
-                ViewModel?.AttachPreview(PreviewClipHost);
+                ShowNavigationDiagnostics.Log("Preview.Attach", "gave up waiting for preview layout");
                 CompleteDeferredAttach();
                 return;
             }
 
-            ShowNavigationDiagnostics.Log("Preview.Attach", "position shell overlay");
-            ViewModel?.AttachPreview(PreviewClipHost);
+            ShowNavigationDiagnostics.Log("Preview.Attach", "preview slot not laid out; retry next frame");
+            ScheduleDeferredAttach();
+            return;
+        }
+
+        _deferredAttachAttempts = 0;
+
+        try
+        {
+            ShowNavigationDiagnostics.Log("Preview.Attach", "attach in-tree mirror");
+            ViewModel?.AttachPreview(PreviewMirror);
+            ApplyPaintHostClip();
             CompleteDeferredAttach();
         }
         catch (Exception ex)
@@ -218,8 +308,9 @@ public sealed partial class ProgramOutputSurface : UserControl
     {
         _ = sender;
         _ = e;
-        PreviewClipHost.SizeChanged -= PreviewClipHost_SizeChanged;
+        if (ViewModel is not null)
+            ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+
         CancelDeferredAttach();
     }
-
 }

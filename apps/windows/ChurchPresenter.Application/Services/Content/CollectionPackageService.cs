@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 
 using ChurchPresenter.Core.Cpres;
+using ChurchPresenter.Services.Documents;
 
 using Microsoft.Extensions.Logging;
 
@@ -15,6 +16,7 @@ public sealed class CollectionPackageService(
     IContentDirectoryService paths,
     ICatalogService catalog,
     IPresentationDocumentService presentations,
+    ICpresDocumentService cpres,
     ILogger<CollectionPackageService> logger,
     IContentStore? contentStore = null,
     IContentChangeBus? contentChanges = null) : ICollectionPackageService
@@ -26,6 +28,7 @@ public sealed class CollectionPackageService(
     private readonly IContentDirectoryService _paths = paths ?? throw new ArgumentNullException(nameof(paths));
     private readonly ICatalogService _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
     private readonly IPresentationDocumentService _presentations = presentations ?? throw new ArgumentNullException(nameof(presentations));
+    private readonly ICpresDocumentService _cpres = cpres ?? throw new ArgumentNullException(nameof(cpres));
     private readonly ILogger<CollectionPackageService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly IContentStore _contentStore = contentStore ?? ContentStoreDefaults.Instance;
     private readonly IContentChangeBus? _contentChanges = contentChanges;
@@ -223,12 +226,18 @@ public sealed class CollectionPackageService(
 
         foreach (var presentation in refs)
         {
+            if (presentation.IsStructural)
+            {
+                packagedRefs.Add(presentation.Clone());
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(presentation.Path))
                 continue;
 
             var absolutePath = _paths.ResolvePresentationPath(presentation.Path);
-            if (!File.Exists(absolutePath))
-                throw new FileNotFoundException($"Could not find presentation bundle '{presentation.Path}' to package.", absolutePath);
+            if (!PresentationStorageUtilities.Exists(absolutePath))
+                throw new FileNotFoundException($"Could not find presentation '{presentation.Path}' to package.", absolutePath);
 
             if (!packagePathsBySource.TryGetValue(absolutePath, out var packagePath))
             {
@@ -240,13 +249,9 @@ public sealed class CollectionPackageService(
                 bundledEntries.Add(new PackagedPresentationEntry(absolutePath, packagePath));
             }
 
-            packagedRefs.Add(new PresentationRefDto
-            {
-                Path = packagePath,
-                Title = presentation.Title,
-                UpdatedAt = presentation.UpdatedAt,
-                ThumbnailData = presentation.ThumbnailData,
-            });
+            var packaged = presentation.Clone();
+            packaged.Path = packagePath;
+            packagedRefs.Add(packaged);
         }
 
         return new PackagedPresentationSet(packagedRefs, bundledEntries);
@@ -419,7 +424,7 @@ public sealed class CollectionPackageService(
                 });
             }
 
-            if (!File.Exists(preferredDestination))
+            if (!PresentationStorageUtilities.Exists(preferredDestination))
             {
                 return (CreateCollectionChange(
                         SupportPackageChangeKind.Add,
@@ -483,6 +488,12 @@ public sealed class CollectionPackageService(
         foreach (var presentation in refs)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (presentation.IsStructural)
+            {
+                remappedRefs.Add(presentation.Clone(newItemId: true));
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(presentation.Path))
                 continue;
 
@@ -497,13 +508,11 @@ public sealed class CollectionPackageService(
                     uniqueImportedPaths.Add(importedRef.Path);
             }
 
-            remappedRefs.Add(new PresentationRefDto
-            {
-                Path = importedRef.Path,
-                Title = importedRef.Title,
-                UpdatedAt = importedRef.UpdatedAt,
-                ThumbnailData = presentation.ThumbnailData,
-            });
+            var remapped = presentation.Clone(newItemId: true);
+            remapped.Path = importedRef.Path;
+            remapped.Title = importedRef.Title;
+            remapped.UpdatedAt = importedRef.UpdatedAt;
+            remappedRefs.Add(remapped);
         }
 
         return new ImportedPresentationSet(remappedRefs, uniqueImportedPaths);
@@ -527,10 +536,14 @@ public sealed class CollectionPackageService(
 
             var document = _presentations.Open(tempPath);
             var destinationPath = ResolveImportDestinationPath(tempPath, packagePresentationPath, document, options);
-            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
 
-            if (!File.Exists(destinationPath) || options.ReplaceConflictingPresentationBundles)
-                File.Copy(tempPath, destinationPath, overwrite: options.ReplaceConflictingPresentationBundles);
+            if (!PresentationStorageUtilities.Exists(destinationPath) || options.ReplaceConflictingPresentationBundles)
+            {
+                if (Directory.Exists(destinationPath))
+                    Directory.Delete(destinationPath, recursive: true);
+
+                _cpres.UnpackToFolder(tempPath, destinationPath);
+            }
 
             return new PresentationRefDto
             {
@@ -558,19 +571,22 @@ public sealed class CollectionPackageService(
         if (options.ReplaceConflictingPresentationBundles)
             return preferredAbsolutePath;
 
-        if (!File.Exists(preferredAbsolutePath) || FilesMatch(preferredAbsolutePath, tempPath))
+        if (!PresentationStorageUtilities.Exists(preferredAbsolutePath) || FilesMatch(preferredAbsolutePath, tempPath))
             return preferredAbsolutePath;
 
         var generated = _paths.GeneratePresentationPath(document.Manifest.Title);
-        if (!File.Exists(generated) || FilesMatch(generated, tempPath))
+        if (!PresentationStorageUtilities.Exists(generated) || FilesMatch(generated, tempPath))
             return generated;
 
-        return ContentNaming.EnsureUniqueFilePath(generated);
+        return ContentNaming.EnsureUniqueDirectoryPath(generated);
     }
 
     private string ResolvePreferredPresentationPath(string packagePresentationPath)
     {
         var preferredRelativePath = BuildPackagePresentationPath(packagePresentationPath);
+        if (preferredRelativePath.EndsWith(".cpres", StringComparison.OrdinalIgnoreCase))
+            preferredRelativePath = preferredRelativePath[..^".cpres".Length];
+
         return Path.Combine(
             _paths.GetDocumentsDataDirectory(),
             preferredRelativePath.Replace('/', Path.DirectorySeparatorChar));
@@ -698,15 +714,7 @@ public sealed class CollectionPackageService(
         };
 
     private static PresentationRefDto ClonePresentationRef(PresentationRefDto presentation) =>
-        new()
-        {
-            Path = presentation.Path,
-            Title = presentation.Title,
-            UpdatedAt = presentation.UpdatedAt,
-            ArrangementId = presentation.ArrangementId,
-            DestinationLayerId = presentation.DestinationLayerId,
-            ThumbnailData = presentation.ThumbnailData,
-        };
+        presentation.Clone();
 
     private static Dictionary<string, JsonElement>? CloneExtensionData(Dictionary<string, JsonElement>? extensionData) =>
         extensionData == null
@@ -746,6 +754,9 @@ public sealed class CollectionPackageService(
         var segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Any(static segment => segment == "." || segment == ".."))
             throw new InvalidDataException($"Invalid package presentation path '{path}'.");
+
+        if (!segments[^1].EndsWith(".cpres", StringComparison.OrdinalIgnoreCase))
+            segments[^1] = $"{segments[^1]}.cpres";
 
         return string.Join('/', segments);
     }

@@ -8,6 +8,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+                <ResourceDictionary Source="ms-appx:///Resources/EditorStyles.xaml" />
+                <ResourceDictionary Source="ms-appx:///Resources/SlideCardChrome.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!--
@@ -104,6 +106,14 @@
                 <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="CornerRadius" Value="8" />
+            </Style>
+            <!-- WinUI Gallery SettingsPage: 4px between cards; section headers BodyStrong 1,30,0,6 -->
+            <x:Double x:Key="SettingsCardSpacing">4</x:Double>
+            <Style
+                x:Key="SettingsSectionHeaderStyle"
+                BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+                TargetType="TextBlock">
+                <Setter Property="Margin" Value="1,30,0,6" />
             </Style>
             <Style x:Key="SettingsAboutExpanderStyle" TargetType="Expander">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using ChurchPresenter.Core.Cpres;
 
 using Microsoft.Extensions.Logging;
 
@@ -55,6 +56,7 @@ public sealed partial class CatalogService
                 CreatedAt = playlist.CreatedAt ?? DateTimeOffset.UtcNow.ToString("O"),
                 UpdatedAt = playlist.UpdatedAt,
                 Items = playlist.Items.Select(ClonePresentationRef).ToList(),
+                IsTemplate = playlist.IsTemplate,
                 ExternalSet = playlist.ExternalSet == null ? null : CloneExternalSet(playlist.ExternalSet),
                 Sync = playlist.Sync == null ? null : CloneSyncMetadata(playlist.Sync),
             };
@@ -165,34 +167,145 @@ public sealed partial class CatalogService
             return new Dictionary<string, PresentationRefDto>(StringComparer.OrdinalIgnoreCase);
 
         var discovered = new Dictionary<string, PresentationRefDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in EnumeratePresentationFoldersSafe(presentationsRoot))
+            TryAddDiscoveredPresentation(discovered, folder);
+
         foreach (var file in EnumerateFilesSafe(presentationsRoot, "*.cpres", SearchOption.AllDirectories))
         {
-            try
-            {
-                var parsed = _cpres.Open(file);
-                var manifest = JsonSerializer.Deserialize<PresentationManifestDto>(parsed.ManifestJson, JsonOptions)
-                    ?? new PresentationManifestDto();
+            var siblingFolder = Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file));
+            if (CpresStoragePaths.IsFolderDocument(siblingFolder))
+                continue;
 
-                var relativePath = _paths.ToContentRelativePath(file);
-                var key = NormalizePath(relativePath);
-                discovered[key] = new PresentationRefDto
-                {
-                    Path = relativePath,
-                    Title = string.IsNullOrWhiteSpace(manifest.Title)
-                        ? Path.GetFileNameWithoutExtension(file)
-                        : manifest.Title,
-                    UpdatedAt = string.IsNullOrWhiteSpace(manifest.UpdatedAt)
-                        ? File.GetLastWriteTimeUtc(file).ToString("O")
-                        : manifest.UpdatedAt,
-                };
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Skipping unreadable presentation bundle at {Path}.", file);
-            }
+            TryAddDiscoveredPresentation(discovered, file);
         }
 
         return discovered;
+    }
+
+    private async Task<Dictionary<string, string>> MigrateArchivePresentationsToFoldersAsync(MaintenanceRunState maintenance)
+    {
+        var migrationMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var presentationsRoot = _paths.GetPresentationsRootDirectory();
+        foreach (var archivePath in EnumerateFilesSafe(presentationsRoot, "*.cpres", SearchOption.AllDirectories).ToList())
+        {
+            var folderPath = Path.Combine(Path.GetDirectoryName(archivePath)!, Path.GetFileNameWithoutExtension(archivePath));
+            if (CpresStoragePaths.IsFolderDocument(folderPath))
+                continue;
+
+            folderPath = ContentNaming.EnsureUniqueDirectoryPath(folderPath);
+            try
+            {
+                _cpres.UnpackToFolder(archivePath, folderPath);
+                _cpres.Open(folderPath);
+
+                var oldRelative = _paths.ToContentRelativePath(archivePath);
+                var newRelative = _paths.ToContentRelativePath(folderPath);
+                migrationMap[NormalizePath(oldRelative)] = newRelative;
+                File.Delete(archivePath);
+
+                maintenance.Record(
+                    "info",
+                    "presentation-archive-migrated",
+                    $"Migrated presentation archive to folder: {Path.GetFileName(folderPath)}.",
+                    folderPath,
+                    countsAsRepair: true);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not migrate presentation archive at {Path}.", archivePath);
+                maintenance.Record(
+                    "warning",
+                    "presentation-archive-migration-failed",
+                    $"Could not migrate presentation archive: {Path.GetFileName(archivePath)}.",
+                    archivePath);
+            }
+        }
+
+        await Task.CompletedTask.ConfigureAwait(false);
+        return migrationMap;
+    }
+
+    private void ApplyPresentationPathMigration(
+        List<LibraryDto> libraries,
+        List<PlaylistDto> playlists,
+        IReadOnlyDictionary<string, string> migrationMap)
+    {
+        if (migrationMap.Count == 0)
+            return;
+
+        foreach (var library in libraries)
+            library.Presentations = RemapPresentationRefs(library.Presentations, migrationMap);
+
+        foreach (var playlist in playlists)
+            playlist.Items = RemapPresentationRefs(playlist.Items, migrationMap);
+    }
+
+    private static List<PresentationRefDto> RemapPresentationRefs(
+        IEnumerable<PresentationRefDto> refs,
+        IReadOnlyDictionary<string, string> migrationMap)
+    {
+        var remapped = new List<PresentationRefDto>();
+        foreach (var presentation in refs ?? [])
+        {
+            if (presentation.IsStructural)
+            {
+                remapped.Add(presentation.Clone());
+                continue;
+            }
+
+            var clone = presentation.Clone();
+            var key = NormalizePath(clone.Path);
+            if (migrationMap.TryGetValue(key, out var migratedPath))
+                clone.Path = migratedPath;
+
+            remapped.Add(clone);
+        }
+
+        return remapped;
+    }
+
+    private void TryAddDiscoveredPresentation(Dictionary<string, PresentationRefDto> discovered, string storagePath)
+    {
+        try
+        {
+            var parsed = _cpres.Open(storagePath);
+            var manifest = JsonSerializer.Deserialize<PresentationManifestDto>(parsed.ManifestJson, JsonOptions)
+                ?? new PresentationManifestDto();
+
+            var relativePath = _paths.ToContentRelativePath(storagePath);
+            var key = NormalizePath(relativePath);
+            discovered[key] = new PresentationRefDto
+            {
+                Path = relativePath,
+                Title = string.IsNullOrWhiteSpace(manifest.Title)
+                    ? PresentationStorageUtilities.GetDisplayName(storagePath)
+                    : manifest.Title,
+                UpdatedAt = string.IsNullOrWhiteSpace(manifest.UpdatedAt)
+                    ? PresentationStorageUtilities.GetLastWriteTimeUtc(storagePath).ToString("O")
+                    : manifest.UpdatedAt,
+                Kind = PlaylistCatalogItemKinds.Presentation,
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Skipping unreadable presentation at {Path}.", storagePath);
+        }
+    }
+
+    private IEnumerable<string> EnumeratePresentationFoldersSafe(string presentationsRoot)
+    {
+        try
+        {
+            return Directory
+                .EnumerateDirectories(presentationsRoot, "*", SearchOption.AllDirectories)
+                .Where(CpresStoragePaths.IsFolderDocument)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not enumerate presentation folders under {Path}.", presentationsRoot);
+            return [];
+        }
     }
 
     private void NormalizeLibraries(
@@ -221,6 +334,12 @@ public sealed partial class CatalogService
         var normalized = new List<PresentationRefDto>();
         foreach (var presentation in refs ?? [])
         {
+            if (presentation.IsStructural)
+            {
+                normalized.Add(presentation.Clone());
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(presentation.Path))
                 continue;
 
@@ -231,15 +350,11 @@ public sealed partial class CatalogService
             if (!allowDuplicates && !seen.Add(key))
                 continue;
 
-            normalized.Add(new PresentationRefDto
-            {
-                Path = discovered.Path,
-                Title = discovered.Title,
-                UpdatedAt = discovered.UpdatedAt,
-                ArrangementId = presentation.ArrangementId,
-                DestinationLayerId = presentation.DestinationLayerId,
-                ThumbnailData = presentation.ThumbnailData,
-            });
+            var merged = presentation.Clone();
+            merged.Path = discovered.Path;
+            merged.Title = string.IsNullOrWhiteSpace(merged.Title) ? discovered.Title : merged.Title;
+            merged.UpdatedAt = string.IsNullOrWhiteSpace(discovered.UpdatedAt) ? merged.UpdatedAt : discovered.UpdatedAt;
+            normalized.Add(merged);
         }
 
         if (!preserveOrder)
@@ -262,41 +377,58 @@ public sealed partial class CatalogService
 
         foreach (var file in EnumerateFilesSafe(contentRoot, "*.cpres", SearchOption.AllDirectories))
         {
-            var fullPath = Path.GetFullPath(file);
-            if (IsUnderDirectory(fullPath, presentationsRoot))
+            // In-place archives under Presentations/ are migrated to folders on the next step.
+            if (IsUnderDirectory(file, presentationsRoot))
                 continue;
 
-            try
-            {
-                var destinationPath = GetManagedPresentationPath(fullPath);
-                if (string.Equals(fullPath, destinationPath, StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
-                File.Move(fullPath, destinationPath);
-                _logger.LogInformation("Moved orphan presentation bundle from {SourcePath} to {DestinationPath}.", fullPath, destinationPath);
-                maintenance.Record(
-                    "info",
-                    "orphan-bundle-moved",
-                    $"Moved orphan presentation bundle into the managed presentations area: {Path.GetFileName(destinationPath)}.",
-                    destinationPath,
-                    countsAsRepair: true);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Could not relocate orphan presentation bundle at {Path}.", fullPath);
-                maintenance.Record(
-                    "warning",
-                    "orphan-bundle-move-failed",
-                    $"Could not relocate orphan presentation bundle: {Path.GetFileName(fullPath)}.",
-                    fullPath);
-            }
+            RelocateOrphanPresentationStorage(file, presentationsRoot, maintenance, moveFile: true);
         }
+
+        foreach (var folder in EnumeratePresentationFoldersSafe(contentRoot)
+                     .Where(folder => !IsUnderDirectory(folder, presentationsRoot)))
+            RelocateOrphanPresentationStorage(folder, presentationsRoot, maintenance, moveFile: false);
 
         await Task.CompletedTask.ConfigureAwait(false);
     }
 
-    private string GetManagedPresentationPath(string file)
+    private void RelocateOrphanPresentationStorage(
+        string fullPath,
+        string presentationsRoot,
+        MaintenanceRunState maintenance,
+        bool moveFile)
+    {
+        try
+        {
+            var destinationPath = GetManagedPresentationPath(fullPath, moveFile);
+            if (string.Equals(fullPath, destinationPath, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
+            if (moveFile)
+                File.Move(fullPath, destinationPath);
+            else
+                Directory.Move(fullPath, destinationPath);
+
+            _logger.LogInformation("Moved orphan presentation from {SourcePath} to {DestinationPath}.", fullPath, destinationPath);
+            maintenance.Record(
+                "info",
+                "orphan-bundle-moved",
+                $"Moved orphan presentation into the managed presentations area: {Path.GetFileName(destinationPath)}.",
+                destinationPath,
+                countsAsRepair: true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not relocate orphan presentation at {Path}.", fullPath);
+            maintenance.Record(
+                "warning",
+                "orphan-bundle-move-failed",
+                $"Could not relocate orphan presentation: {Path.GetFileName(fullPath)}.",
+                fullPath);
+        }
+    }
+
+    private string GetManagedPresentationPath(string file, bool moveFile)
     {
         var manifest = ReadManifestOrNull(file);
         var presentationId = manifest?.PresentationId;
@@ -307,11 +439,14 @@ public sealed partial class CatalogService
             ? Path.GetFileNameWithoutExtension(file)
             : manifest!.Title!;
 
-        var destination = LooksLikeSongBundle(file)
+        var folderDestination = LooksLikeSongBundle(file)
             ? _paths.GetSongPresentationPath(title)
             : _paths.GeneratePresentationPath(title);
 
-        return ContentNaming.EnsureUniqueFilePath(destination, file);
+        if (moveFile && CpresStoragePaths.IsArchivePath(file))
+            return ContentNaming.EnsureUniqueFilePath($"{folderDestination}.cpres", file);
+
+        return ContentNaming.EnsureUniqueDirectoryPath(folderDestination, file);
     }
 
     private PresentationManifestDto? ReadManifestOrNull(string file)

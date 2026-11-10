@@ -45,6 +45,9 @@ public sealed class ContentStartupMaintenanceServiceTests
             sessionCache.Object,
             cuePreparation.Object,
             contentChanges.Object,
+            Mock.Of<IContentRootWatcher>(),
+            Mock.Of<IMediaLibraryService>(),
+            Mock.Of<IMachineStateService>(),
             NullLogger<ContentStartupMaintenanceService>.Instance);
 
         var snapshots = new List<ContentStartupMaintenanceSnapshot>();
@@ -86,6 +89,9 @@ public sealed class ContentStartupMaintenanceServiceTests
             Mock.Of<IShowSessionCache>(),
             Mock.Of<ICuePreparationService>(),
             Mock.Of<IContentChangeBus>(),
+            Mock.Of<IContentRootWatcher>(),
+            Mock.Of<IMediaLibraryService>(),
+            Mock.Of<IMachineStateService>(),
             NullLogger<ContentStartupMaintenanceService>.Instance);
 
         await service.StartAsync();

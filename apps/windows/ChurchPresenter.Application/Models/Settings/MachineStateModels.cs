@@ -4,7 +4,8 @@ namespace ChurchPresenter.Models.Settings;
 
 /// <summary>
 /// Stored as <c>MachineState/ContentRootBinding.json</c> under local app data.
-/// Holds the machine-specific content root override; <c>null</c> means use the default Documents path.
+/// Holds the machine-specific content root. A stored path is the live root even when it equals
+/// the first-install Documents starter. Null/missing means first-install discovery.
 /// </summary>
 public sealed class ContentRootBinding
 {
@@ -114,6 +115,13 @@ public sealed class CacheState
 {
     [JsonPropertyName("mediaSearchRoots")]
     public List<string> MediaSearchRoots { get; set; } = new();
+
+    [JsonPropertyName("folderRepositoryPath")]
+    public string? FolderRepositoryPath { get; set; }
+
+    /// <summary>When true, missing media is relinked from <see cref="MediaSearchRoots"/> at startup (REQ-ADM-017).</summary>
+    [JsonPropertyName("autoRelinkMissingMedia")]
+    public bool AutoRelinkMissingMedia { get; set; } = true;
 
     [JsonPropertyName("thumbnailCacheVersion")]
     public string? ThumbnailCacheVersion { get; set; }

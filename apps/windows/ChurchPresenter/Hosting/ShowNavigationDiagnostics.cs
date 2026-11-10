@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 
+using ChurchPresenter.Diagnostics;
+
 namespace ChurchPresenter.Hosting;
 
 /// <summary>
@@ -33,10 +35,7 @@ internal static class ShowNavigationDiagnostics
 
     public static void LogCrash(string source, Exception exception)
     {
-        string hresult = exception is System.Runtime.InteropServices.COMException com
-            ? $" hresult=0x{com.HResult:X8}"
-            : string.Empty;
-        Log("Crash", $"{source} type={exception.GetType().Name} msg={exception.Message}{hresult}");
+        Log("Crash", $"{source} type={UnexpectedExceptionFormatting.FormatCrashDetail(exception)}");
     }
 
     public static void Log(string phase, string detail, int? instanceId = null)
@@ -59,6 +58,19 @@ internal static class ShowNavigationDiagnostics
         {
             // Diagnostics must never affect navigation.
         }
+    }
+
+    internal static string? TryResolveAgentLogsDirectory()
+    {
+        string? dir = TryFindAgentLogsDir(Environment.CurrentDirectory)
+            ?? TryFindAgentLogsDir(AppContext.BaseDirectory);
+        if (dir is not null)
+        {
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        return null;
     }
 
     private static string? ResolveLogPath()

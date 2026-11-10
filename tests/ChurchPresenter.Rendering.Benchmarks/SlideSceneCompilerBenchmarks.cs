@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Jobs;
 
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Rendering;
@@ -7,7 +6,7 @@ using ChurchPresenter.Backend.Rendering;
 namespace ChurchPresenter.Rendering.Benchmarks;
 
 [MemoryDiagnoser]
-[ShortRunJob(RuntimeMoniker.Net80)]
+[InProcess]
 public class SlideSceneCompilerBenchmarks
 {
     private readonly SlideSceneCompiler _compiler = new();

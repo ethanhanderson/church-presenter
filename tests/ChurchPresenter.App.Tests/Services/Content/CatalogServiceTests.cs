@@ -3,6 +3,8 @@ using System.Text.Json;
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Core.Cpres;
+using ChurchPresenter.Models.Content;
+using ChurchPresenter.Models.Settings;
 
 using FluentAssertions;
 
@@ -176,12 +178,105 @@ public sealed class CatalogServiceTests
 
         await svc.LoadAsync();
 
-        File.Exists(orphanPath).Should().BeFalse();
-        var managedBundles = Directory.EnumerateFiles(paths.Object.GetPresentationsRootDirectory(), "*.cpres", SearchOption.AllDirectories).ToList();
-        managedBundles.Should().ContainSingle();
+        Directory.Exists(orphanPath).Should().BeFalse();
+        var managedPresentations = Directory
+            .EnumerateDirectories(paths.Object.GetPresentationsRootDirectory(), "*", SearchOption.AllDirectories)
+            .Where(ChurchPresenter.Core.Cpres.CpresStoragePaths.IsFolderDocument)
+            .ToList();
+        managedPresentations.Should().ContainSingle();
         svc.Catalog.Libraries.Should().ContainSingle(library => library.Id == "local-library");
         svc.Catalog.Libraries[0].Presentations.Should().ContainSingle();
-        svc.Catalog.Libraries[0].Presentations[0].Path.Should().Be(paths.Object.ToContentRelativePath(managedBundles[0]));
+        svc.Catalog.Libraries[0].Presentations[0].Path.Should().Be(paths.Object.ToContentRelativePath(managedPresentations[0]));
+    }
+
+    [Fact]
+    public async Task LoadAsync_external_sync_reloads_without_publishing_or_rewriting_index()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
+        var paths = TestContentPaths.Create(root);
+        await paths.Object.EnsureDocumentsLayoutAsync();
+
+        var folder = TestPresentationBundles.WriteBundle(
+            paths.Object.GetPresentationsDirectory(),
+            "welcome.cpres",
+            "Welcome",
+            "welcome-id");
+
+        var published = new List<ContentChangeEvent>();
+        var bus = new ContentChangeBus(NullLogger<ContentChangeBus>.Instance);
+        bus.Changed += (_, change) => published.Add(change);
+
+        var svc = new CatalogService(
+            paths.Object,
+            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
+            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            NullLogger<CatalogService>.Instance,
+            bus);
+
+        await svc.LoadAsync();
+        published.Clear();
+        var indexPath = paths.Object.GetLibrariesIndexPath();
+        var indexBefore = File.ReadAllText(indexPath);
+
+        await svc.LoadAsync(ContentMaintenanceTrigger.ExternalSync);
+
+        published.Should().BeEmpty();
+        File.ReadAllText(indexPath).Should().Be(indexBefore);
+        svc.Catalog.Libraries.Should().NotBeEmpty();
+        svc.Catalog.Libraries.SelectMany(library => library.Presentations)
+            .Should()
+            .Contain(presentation => presentation.Path == paths.Object.ToContentRelativePath(folder));
+    }
+
+    [Fact]
+    public async Task LoadAsync_migrates_legacy_cpres_archives_to_folders_and_rewrites_catalog_paths()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
+        var paths = TestContentPaths.Create(root);
+        await paths.Object.EnsureDocumentsLayoutAsync();
+
+        var archivePath = TestPresentationBundles.WriteArchive(
+            paths.Object.GetPresentationsDirectory(),
+            "Legacy.cpres",
+            "Legacy",
+            "legacy-id");
+
+        var libraryRegistry = new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance);
+        await libraryRegistry.SaveAsync(new LibraryManifest
+        {
+            Id = "library-1",
+            Name = "Songs",
+            CreatedAt = "2026-01-01T00:00:00.000Z",
+            Presentations =
+            [
+                new PresentationRefDto
+                {
+                    Title = "Legacy",
+                    Path = paths.Object.ToContentRelativePath(archivePath),
+                },
+            ],
+        });
+
+        var svc = new CatalogService(
+            paths.Object,
+            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
+            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            NullLogger<CatalogService>.Instance);
+
+        await svc.LoadAsync();
+
+        File.Exists(archivePath).Should().BeFalse();
+        var folderPath = Directory
+            .EnumerateDirectories(paths.Object.GetPresentationsDirectory(), "*", SearchOption.TopDirectoryOnly)
+            .Single(CpresStoragePaths.IsFolderDocument);
+        CpresStoragePaths.IsFolderDocument(folderPath).Should().BeTrue();
+        svc.Catalog.Libraries.Should().ContainSingle(library => library.Id == "library-1");
+        svc.Catalog.Libraries[0].Presentations.Should().ContainSingle();
+        svc.Catalog.Libraries[0].Presentations[0].Path.Should().Be(paths.Object.ToContentRelativePath(folderPath));
     }
 
     [Fact]
@@ -247,7 +342,7 @@ public sealed class CatalogServiceTests
                     CreatedAt = "2026-01-01T00:00:00.000Z",
                     Presentations =
                     [
-                        new PresentationRefDto { Path = "Presentations/alpha.cpres", Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
+                        new PresentationRefDto { Path = "Presentations/Alpha", Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
                     ],
                 },
                 jsonOptions));
@@ -275,7 +370,7 @@ public sealed class CatalogServiceTests
                     CreatedAt = "2026-01-01T00:00:00.000Z",
                     Items =
                     [
-                        new PresentationRefDto { Path = "Presentations/alpha.cpres", Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
+                        new PresentationRefDto { Path = "Presentations/Alpha", Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
                     ],
                 },
                 jsonOptions));

@@ -79,6 +79,12 @@ internal sealed class FakeCueDispatcher : ICueDispatcher
         return Task.FromResult(Success());
     }
 
+    public Task<DispatchReceipt> NextBuildAsync(
+        OutputLayerKind layerKind = OutputLayerKind.Slide,
+        int delta = 1,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Success());
+
     public Task<DispatchReceipt> SetCaptureSessionAsync(CaptureSessionState captureSession, CancellationToken cancellationToken = default) =>
         Task.FromResult(Success());
 
@@ -101,6 +107,14 @@ internal sealed class FakeCueDispatcher : ICueDispatcher
 
     public Task<DispatchReceipt> InvalidateTransitionDefaultsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(Success());
+
+    public Task<DispatchReceipt> DispatchSlideTakeBatchAsync(
+        SlideTakeBatchRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        DispatchSlideCueCount++;
+        return Task.FromResult(Success());
+    }
 
     private static DispatchReceipt Success() => new() { Succeeded = true, CommandId = Guid.NewGuid() };
 }

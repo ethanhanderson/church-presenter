@@ -1,77 +1,75 @@
 using System;
-using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 
-using ChurchPresenter.Features.Show.MediaDrawer;
+using ChurchPresenter.Features.Show.Deck.Navigation;
+using ChurchPresenter.Features.Show.Deck.Pages;
+using ChurchPresenter.Features.Show.Sources;
 using ChurchPresenter.Services.Show;
 using ChurchPresenter.ViewModels;
 
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-
-using Windows.ApplicationModel.DataTransfer;
-using Windows.System;
+using Microsoft.UI.Xaml.Navigation;
 
 namespace ChurchPresenter.Features.Show.Deck;
 
 public sealed partial class ShowDeckView : UserControl
 {
-    private const int MaxTopLevelThemeMenuItems = 8;
-
-    private readonly IPresentationProjectService _projects;
-    private readonly IPresentationItemActionService _presentationActions;
-    private readonly IThemeLibraryService _themeLibrary;
-    private readonly IThemeApplicationService _themeApplier;
-    private readonly ISettingsService _settings;
-    private readonly IBundleAssetCacheService _assetCache;
-    private readonly IQuickEditTextLayerService _quickEditTextLayers;
-    private readonly ISlideItemActionService _slideItemActions;
-    private readonly ISlideClipboardService _slideClipboard;
-    private readonly ISlideTextStyleClipboardService _textStyleClipboard;
-    private readonly IMediaLibraryService _mediaLibrary;
-    private readonly IShowTimerService _timers;
-    private readonly ILogger<ShowDeckView> _logger;
-
-    private Flyout? _activeQuickEditFlyout;
-    private ShowSlideDeckItem? _quickEditLivePreviewItem;
-    private bool _quickEditLivePreviewEnqueuePending;
+    private bool _suppressContentNavigationSync;
 
     private Flyout? _transitionFlyout;
     private TransitionPickerDialogContent? _transitionFlyoutContent;
     private Button? _transitionFlyoutRemoveButton;
 
-    private ShowPresentationDeckSection? _autoAdvanceFlyoutSection;
-    private ShowSlideDeckItem? _contextMenuSlideItem;
-    private FrameworkElement? _contextMenuSlideTarget;
+    internal ShowViewModel Vm => ViewModel ?? throw new InvalidOperationException($"{nameof(ViewModel)} is not set.");
 
     public ShowDeckView()
     {
         InitializeComponent();
+        DeckContentFrame.Navigating += DeckContentFrame_Navigating;
+        DeckContentFrame.Navigated += DeckContentFrame_Navigated;
+        Loaded += ShowDeckView_Loaded;
+    }
 
-        var services = App.Services;
-        _projects = services.GetRequiredService<IPresentationProjectService>();
-        _presentationActions = services.GetRequiredService<IPresentationItemActionService>();
-        _themeLibrary = services.GetRequiredService<IThemeLibraryService>();
-        _themeApplier = services.GetRequiredService<IThemeApplicationService>();
-        _settings = services.GetRequiredService<ISettingsService>();
-        _assetCache = services.GetRequiredService<IBundleAssetCacheService>();
-        _quickEditTextLayers = services.GetRequiredService<IQuickEditTextLayerService>();
-        _slideItemActions = services.GetRequiredService<ISlideItemActionService>();
-        _slideClipboard = services.GetRequiredService<ISlideClipboardService>();
-        _textStyleClipboard = services.GetRequiredService<ISlideTextStyleClipboardService>();
-        _mediaLibrary = services.GetRequiredService<IMediaLibraryService>();
-        _timers = services.GetRequiredService<IShowTimerService>();
-        _logger = services.GetRequiredService<ILogger<ShowDeckView>>();
+    public bool ShowsDeckToolbar
+    {
+        get => (bool)GetValue(ShowsDeckToolbarProperty);
+        private set => SetValue(ShowsDeckToolbarProperty, value);
+    }
+
+    public static readonly DependencyProperty ShowsDeckToolbarProperty =
+        DependencyProperty.Register(
+            nameof(ShowsDeckToolbar),
+            typeof(bool),
+            typeof(ShowDeckView),
+            new PropertyMetadata(false));
+
+    private void ShowDeckView_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not null && DeckContentFrame.Content is null)
+            SyncDeckContentNavigation(suppressTransition: true);
     }
 
     public ShowViewModel? ViewModel
     {
-        get => (ShowViewModel?)GetValue(ViewModelProperty);
+        get => TryGetViewModel();
         set => SetValue(ViewModelProperty, value);
+    }
+
+    private ShowViewModel? TryGetViewModel()
+    {
+        try
+        {
+            return (ShowViewModel?)GetValue(ViewModelProperty);
+        }
+        catch (COMException)
+        {
+            return null;
+        }
     }
 
     public static readonly DependencyProperty ViewModelProperty =
@@ -81,10 +79,6 @@ public sealed partial class ShowDeckView : UserControl
             typeof(ShowDeckView),
             new PropertyMetadata(null, OnViewModelChanged));
 
-    /// <summary>Bound view model for code-behind (ShowPage sets before UI interaction).</summary>
-    private ShowViewModel Vm => ViewModel ?? throw new InvalidOperationException($"{nameof(ViewModel)} is not set.");
-
-    /// <summary>Hidden focus target owned by ShowPage for keyboard slide navigation.</summary>
     public Control? KeyboardFocusTarget
     {
         get => (Control?)GetValue(KeyboardFocusTargetProperty);
@@ -96,7 +90,7 @@ public sealed partial class ShowDeckView : UserControl
             nameof(KeyboardFocusTarget),
             typeof(Control),
             typeof(ShowDeckView),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, OnKeyboardFocusTargetChanged));
 
     private static void OnViewModelChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -104,10 +98,35 @@ public sealed partial class ShowDeckView : UserControl
             return;
 
         if (e.OldValue is ShowViewModel oldVm)
+        {
+            oldVm.PropertyChanged -= view.ViewModel_PropertyChanged;
             oldVm.BrowseStackScrollToSelectionRequested -= view.OnBrowseStackScrollToSelectionRequested;
+        }
 
         if (e.NewValue is ShowViewModel newVm)
+        {
+            newVm.PropertyChanged += view.ViewModel_PropertyChanged;
             newVm.BrowseStackScrollToSelectionRequested += view.OnBrowseStackScrollToSelectionRequested;
+            view.SyncDeckContentNavigation(suppressTransition: true);
+        }
+    }
+
+    public void NavigateForSourceSelection(
+        ShowSourceNavigationSelection selection,
+        Action? onApplyCompleted = null)
+    {
+        if (ViewModel is null)
+        {
+            onApplyCompleted?.Invoke();
+            return;
+        }
+
+        ShowDeckContentNavigation.NavigateForSourceSelection(
+            DeckContentFrame,
+            ViewModel,
+            selection,
+            suppress => _suppressContentNavigationSync = suppress,
+            onApplyCompleted);
     }
 
     internal void OnThemeChanged()
@@ -122,110 +141,117 @@ public sealed partial class ShowDeckView : UserControl
 
     public async Task<bool> TryHandlePreviewKeyDownAsync(KeyRoutedEventArgs e)
     {
-        if (ViewModel is null)
-            return false;
-
-        if (await TryHandleSelectedSlideShortcutAsync(e.Key))
+        if (ActiveContentPresenter is { } presenter
+            && await presenter.TryHandlePreviewKeyDownAsync(e).ConfigureAwait(true))
         {
-            BringSelectedSlideDeckItemIntoView();
             RestoreKeyboardFocus();
             return true;
-        }
-
-        if (IsSlideSeekKey(e.Key))
-        {
-            await ViewModel.StartSlideSeekAsync(e.Key);
-            BringSelectedSlideDeckItemIntoView();
-            RestoreKeyboardFocus();
-            return true;
-        }
-
-        if (!await ViewModel.HandleKeyAsync(e.Key))
-            return false;
-
-        BringSelectedSlideDeckItemIntoView();
-        RestoreKeyboardFocus();
-        return true;
-    }
-
-    public bool TryHandlePreviewKeyUp(KeyRoutedEventArgs e)
-    {
-        if (ViewModel is null || !IsSlideSeekKey(e.Key))
-            return false;
-
-        ViewModel.StopSlideSeek();
-        RestoreKeyboardFocus();
-        return true;
-    }
-
-    public static bool IsPointerInsideSlideCard(DependencyObject? source)
-    {
-        while (source != null)
-        {
-            if (source is FrameworkElement { Tag: ShowSlideDeckItem })
-                return true;
-
-            source = VisualTreeHelper.GetParent(source);
         }
 
         return false;
     }
 
-    public void ClearSlideSelectionIfOutsideDeck(PointerRoutedEventArgs e)
+    public bool TryHandlePreviewKeyUp(KeyRoutedEventArgs e)
     {
-        if (ViewModel is null)
-            return;
+        if (ActiveContentPresenter?.TryHandlePreviewKeyUp(e) != true)
+            return false;
 
-        var point = e.GetCurrentPoint(this);
-        if (!point.Properties.IsLeftButtonPressed)
-            return;
-
-        if (IsPointerInsideSlideCard(e.OriginalSource as DependencyObject))
-            return;
-
-        ViewModel.ClearSlideSelection();
         RestoreKeyboardFocus();
+        return true;
     }
+
+    public static bool IsPointerInsideSlideCard(DependencyObject? source) =>
+        ShowDeckContentPresenter.IsPointerInsideSlideCard(source);
+
+    public void ClearSlideSelectionIfOutsideDeck(PointerRoutedEventArgs e) =>
+        ActiveContentPresenter?.ClearSlideSelectionIfOutsideDeck(e);
 
     private void DeckRoot_PointerPressed(object sender, PointerRoutedEventArgs e) =>
         ClearSlideSelectionIfOutsideDeck(e);
 
-    private void SlideDeckItem_DragOver(object sender, DragEventArgs e)
+    private void OnBrowseStackScrollToSelectionRequested(object? sender, EventArgs e) =>
+        ActiveContentPresenter?.ScrollBrowseStackToSelectedPresentation();
+
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (!e.DataView.Contains(MediaDrawerView.MediaItemDragFormat))
+        if (_suppressContentNavigationSync)
+            return;
+
+        ShowViewModel? viewModel = sender as ShowViewModel ?? TryGetViewModel();
+        if (viewModel is null)
+            return;
+
+        if (string.IsNullOrWhiteSpace(e.PropertyName)
+            || e.PropertyName is nameof(ShowViewModel.SelectedLibraryId)
+                or nameof(ShowViewModel.SelectedPlaylistId))
         {
-            e.AcceptedOperation = DataPackageOperation.None;
+            SyncDeckContentNavigation(viewModel, suppressTransition: false);
             return;
         }
 
-        e.AcceptedOperation = DataPackageOperation.Copy;
-        e.DragUIOverride.Caption = "Add media cue to slide";
-        e.DragUIOverride.IsCaptionVisible = true;
+        // Playlist/library browse already owns the center column. OpenDocument/path
+        // changes must not re-navigate that page (it recreates every slide card).
+        if (viewModel.ShowBrowseStack)
+            return;
+
+        if (e.PropertyName is nameof(ShowViewModel.OpenDocument)
+            or nameof(ShowViewModel.SelectedPresentationPath))
+        {
+            SyncDeckContentNavigation(viewModel, suppressTransition: false);
+        }
     }
 
-    private async void SlideDeckItem_Drop(object sender, DragEventArgs e)
+    private void SyncDeckContentNavigation(bool suppressTransition)
     {
-        if (ViewModel is null)
+        ShowViewModel? viewModel = TryGetViewModel();
+        if (viewModel is null)
             return;
 
-        if (sender is not FrameworkElement { Tag: ShowSlideDeckItem slideItem })
-            return;
-        if (!e.DataView.Contains(MediaDrawerView.MediaItemDragFormat))
-            return;
-
-        var itemId = await e.DataView.GetDataAsync(MediaDrawerView.MediaItemDragFormat) as string;
-        if (string.IsNullOrWhiteSpace(itemId))
-            return;
-
-        var mediaItem = ViewModel.MediaPanelItems.FirstOrDefault(item =>
-            string.Equals(item.Id, itemId, StringComparison.OrdinalIgnoreCase))?.MediaItem;
-        if (mediaItem == null)
-            return;
-
-        var presentationPath = slideItem.PresentationPath ?? ViewModel.OpenDocument?.SourcePath;
-        if (string.IsNullOrWhiteSpace(presentationPath))
-            return;
-
-        await ViewModel.AddMediaItemToSlideAsync(presentationPath, slideItem.Slide.Id, mediaItem);
+        SyncDeckContentNavigation(viewModel, suppressTransition);
     }
+
+    private void SyncDeckContentNavigation(ShowViewModel viewModel, bool suppressTransition)
+    {
+        ShowDeckContentNavigation.NavigateForViewModelState(DeckContentFrame, viewModel, suppressTransition);
+    }
+
+    private void DeckContentFrame_Navigating(object sender, NavigatingCancelEventArgs e)
+    {
+        if (DeckContentFrame.Content is IShowDeckContentPage outgoing)
+            outgoing.FreezeForNavigation();
+    }
+
+    private async void DeckContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        if (e.Content is Page page)
+            await ShowDeckContentNavigation.ApplyIncomingPageAsync(page, e).ConfigureAwait(true);
+
+        UpdateDeckToolbarVisibility();
+
+        if (ActiveContentPresenter is { } presenter)
+        {
+            presenter.DragPreviewHost = SlideDeckDragPreviewHost;
+            presenter.KeyboardFocusTarget = KeyboardFocusTarget;
+        }
+    }
+
+    private void UpdateDeckToolbarVisibility()
+    {
+        ShowsDeckToolbar = DeckContentFrame.Content is Page page && page is not ShowDeckHomePage;
+    }
+
+    private static void OnKeyboardFocusTargetChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ShowDeckView view)
+            view.SyncKeyboardFocusTargetToPresenter();
+    }
+
+    private void SyncKeyboardFocusTargetToPresenter()
+    {
+        if (ActiveContentPresenter is { } presenter)
+            presenter.KeyboardFocusTarget = KeyboardFocusTarget;
+    }
+
+    private ShowDeckContentPresenter? ActiveContentPresenter =>
+        DeckContentFrame.Content is IShowDeckContentPage page ? page.ContentPresenter : null;
 }

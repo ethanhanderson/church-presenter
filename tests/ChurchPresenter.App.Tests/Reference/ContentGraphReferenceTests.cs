@@ -5,8 +5,8 @@ using FluentAssertions;
 namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
-/// Content graph rules from <c>docs/architecture/content-management.md</c> and
-/// <c>docs/reference/propresenter/features/libraries-playlists-and-generated-content.md</c>.
+/// Content graph rules from <c>spec/spec-architecture-content.md</c> and
+/// <c>spec/spec-design-libraries-playlists.md</c>.
 /// </summary>
 [ReferenceArea(ReferenceAreas.ContentManagement)]
 public sealed class ContentGraphReferenceTests

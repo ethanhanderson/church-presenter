@@ -9,6 +9,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 . "$PSScriptRoot/ChurchPresenter.Paths.ps1"
+. "$PSScriptRoot/ChurchPresenter.WindowPlacement.ps1"
 
 $paths = Get-ChurchPresenterProjectPaths
 $processName = $paths.ProcessName
@@ -17,6 +18,13 @@ $running = @(Get-Process -Name $processName -ErrorAction SilentlyContinue)
 if (-not $running) {
     Write-Host "No $processName process is running."
     exit 0
+}
+
+try {
+    Save-ChurchPresenterOperatorWindowPlacement -ProcessIds @($running.Id) | Out-Null
+}
+catch {
+    Write-Warning "Could not record the operator window monitor: $($_.Exception.Message)"
 }
 
 Write-Host "Stopping $($running.Count) $processName process(es)..."

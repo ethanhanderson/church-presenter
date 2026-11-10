@@ -17,12 +17,14 @@ using Windows.Foundation;
 namespace ChurchPresenter.Controls.Rendering.Engine;
 
 /// <summary>
-/// A passive, letterboxed mirror of one logical screen's canonical render.
+/// A passive, full-bleed mirror of one logical screen's canonical render. Hosts a
+/// <see cref="ScreenMirrorBrush"/> on a layout-sized rectangle (XamlCompositionBrushBase) so the
+/// feed participates in XAML layout instead of a shell overlay.
 /// </summary>
 public sealed class MirrorSurfaceView : Grid
 {
     private readonly Rectangle _surface;
-    private IProgramRenderService? _service;
+    private IScreenFramePublisher? _publisher;
     private ScreenMirrorBrush? _brush;
     private bool _usesExternalBrush;
     private RectangleClip? _surfaceBoundsClip;
@@ -76,7 +78,7 @@ public sealed class MirrorSurfaceView : Grid
         _ = e;
         if (_usesExternalBrush)
         {
-            // TeardownForNavigation already cleared the page fill; session brush parks on shell keeper.
+            // TeardownForNavigation already cleared the page fill; session brush stays on OperatorPreviewSession.
             return;
         }
 
@@ -92,7 +94,7 @@ public sealed class MirrorSurfaceView : Grid
         _surface.Fill = null;
         if (!_usesExternalBrush)
             _brush = null;
-        _service = null;
+        _publisher = null;
     }
 
     /// <summary>Legacy unbind — also drops external brush ownership.</summary>
@@ -113,16 +115,16 @@ public sealed class MirrorSurfaceView : Grid
     }
 
     /// <summary>Points this mirror at a logical screen's canonical render (instant brush swap).</summary>
-    public void Bind(IProgramRenderService service, string screenId)
+    public void Bind(IScreenFramePublisher publisher, string screenId)
     {
-        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(publisher);
         ArgumentException.ThrowIfNullOrWhiteSpace(screenId);
 
-        _service = service;
+        _publisher = publisher;
         _usesExternalBrush = false;
         if (_brush is null)
         {
-            _brush = new ScreenMirrorBrush(service, screenId);
+            _brush = new ScreenMirrorBrush(publisher, screenId);
             _surface.Fill = _brush;
         }
         else

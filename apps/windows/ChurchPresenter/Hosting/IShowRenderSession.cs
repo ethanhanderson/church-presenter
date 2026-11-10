@@ -35,6 +35,12 @@ public interface IShowRenderSession
     /// <summary>Cancelled when Show begins navigation teardown; in-flight deck raster should stop.</summary>
     CancellationToken NavigationWorkToken { get; }
 
+    /// <summary>True after the first Show deck has finished initial startup (survives transient Show page instances).</summary>
+    bool HasCompletedInitialShowLoad { get; }
+
+    /// <summary>Records that Show deck startup completed at least once this process lifetime.</summary>
+    void MarkInitialShowLoadComplete();
+
     /// <summary>Bumps generation, blocks raster, and cancels in-flight work before navigating away from Show.</summary>
     int BeginShowNavigationTeardown();
 

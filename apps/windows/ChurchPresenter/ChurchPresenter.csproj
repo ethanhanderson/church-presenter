@@ -64,6 +64,8 @@
 
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
 
+    <Content Include="Assets\Icons\Nucleo\*.svg" CopyToOutputDirectory="PreserveNewest" />
+
   </ItemGroup>
 
 
@@ -113,6 +115,8 @@
   <ItemGroup>
 
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.250402" />
 
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.9" />
 
@@ -173,6 +177,10 @@
     <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
 
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChurchPresenter.App.Tests" />
+  </ItemGroup>
 
 </Project>
 

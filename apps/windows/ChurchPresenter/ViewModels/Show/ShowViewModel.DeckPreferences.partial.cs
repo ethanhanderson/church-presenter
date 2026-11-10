@@ -10,6 +10,10 @@ using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
+using ChurchPresenter.Backend.Commands;
+using ChurchPresenter.Backend.Pipeline.Commands;
+using ChurchPresenter.Backend.Rendering;
+using ChurchPresenter.Models.Output;
 using ChurchPresenter.Models.Show;
 using ChurchPresenter.Services.Pipeline;
 
@@ -36,6 +40,8 @@ public partial class ShowViewModel
         NotifyDeckVisibilityChanged();
         RefreshDeckViewModesOnSections();
         if (!_loadingDeckPreferences)
+            RequestDeckThumbnailRefresh("deck.viewMode");
+        if (!_loadingDeckPreferences)
             _ = PersistDeckPreferencesAsync();
     }
 
@@ -53,6 +59,8 @@ public partial class ShowViewModel
         OnPropertyChanged(nameof(DeckMinItemWidth));
         OnPropertyChanged(nameof(DeckListItemHeight));
         RefreshDeckLayoutMetrics();
+        if (!_loadingDeckPreferences)
+            RequestDeckThumbnailRefresh("deck.scale");
         if (!_loadingDeckPreferences)
             _ = PersistDeckPreferencesAsync();
     }
@@ -187,7 +195,7 @@ public partial class ShowViewModel
             return;
         }
 
-        PopulateGroupedSlideSections(SlideDeckGroupedSections, SlideDeckItems);
+        PopulateGroupedSlideSections(SlideDeckGroupedSections, SlideDeckItems, OpenProject);
         foreach (var section in SlideDeckGroupedSections)
             ApplyDeckSettingsToSection(section);
     }
@@ -198,6 +206,9 @@ public partial class ShowViewModel
     /// </summary>
     private static string BuildSectionRunKey(ShowSlideDeckItem item, IReadOnlyDictionary<string, SectionGroup> sectionGroupBySlideId)
     {
+        if (!PresentationModelUtilities.SlideHasGroup(item.Slide))
+            return "ungrouped";
+
         if (sectionGroupBySlideId.TryGetValue(item.Slide.Id, out var sectionGroup)
             && !string.IsNullOrWhiteSpace(sectionGroup.Id))
         {
@@ -220,12 +231,17 @@ public partial class ShowViewModel
     private void RefreshContiguousGroupFooterLabelsEverywhere()
     {
         if (SlideDeckItems.Count > 0)
-            ApplyContiguousGroupFooterLabels(SlideDeckItems.ToList());
+            ApplyContiguousGroupFooterLabels(SlideDeckItems.ToList(), OpenProject);
 
         foreach (var section in BrowseStackSections)
         {
-            if (section.SlideRows.Count > 0)
-                ApplyContiguousGroupFooterLabels(section.SlideRows.ToList());
+            if (section.SlideRows.Count == 0)
+                continue;
+
+            PresentationProject? project = PathsMatch(section.PresentationPath, GetCurrentOpenPresentationPath())
+                ? OpenProject
+                : section.SlideRows[0].ThumbnailProject;
+            ApplyContiguousGroupFooterLabels(section.SlideRows.ToList(), project);
         }
     }
 
@@ -233,18 +249,21 @@ public partial class ShowViewModel
     /// First slide in each contiguous run (same arrangement group / section label) shows the group name in the footer;
     /// following slides keep the group tint only.
     /// </summary>
-    private static void ApplyContiguousGroupFooterLabels(IReadOnlyList<ShowSlideDeckItem> items)
+    private static void ApplyContiguousGroupFooterLabels(
+        IReadOnlyList<ShowSlideDeckItem> items,
+        PresentationProject? arrangementProject = null)
     {
         if (items.Count == 0)
             return;
 
-        var lookup = BuildSectionGroupLookup(items);
+        var lookup = BuildSectionGroupLookup(arrangementProject ?? items.FirstOrDefault()?.ThumbnailProject);
         string? prevKey = null;
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
             var key = BuildSectionRunKey(item, lookup);
-            var showLabel = i == 0 || !string.Equals(key, prevKey, StringComparison.Ordinal);
+            var showLabel = (i == 0 || !string.Equals(key, prevKey, StringComparison.Ordinal))
+                && PresentationModelUtilities.SlideHasGroup(item.Slide);
             item.ShowFooterSectionLabel = showLabel;
             prevKey = key;
         }
@@ -252,20 +271,24 @@ public partial class ShowViewModel
 
     private static string BuildSlideSectionLabel(PresentationSlide slide)
     {
+        if (!PresentationModelUtilities.SlideHasGroup(slide))
+            return string.Empty;
+
         if (!string.IsNullOrWhiteSpace(slide.SectionLabel))
             return slide.SectionLabel.Trim();
         if (!string.IsNullOrWhiteSpace(slide.Section))
             return PresentationModelUtilities.FormatSectionLabel(slide.Section, slide.SectionIndex);
-        return "Slides";
+        return string.Empty;
     }
 
     private static void PopulateGroupedSlideSections(
         ObservableCollection<ShowPresentationDeckSection> targetSections,
-        IEnumerable<ShowSlideDeckItem> items)
+        IEnumerable<ShowSlideDeckItem> items,
+        PresentationProject? arrangementProject = null)
     {
         var itemList = items.ToList();
         targetSections.Clear();
-        var sectionGroupBySlideId = BuildSectionGroupLookup(itemList);
+        var sectionGroupBySlideId = BuildSectionGroupLookup(arrangementProject ?? itemList.FirstOrDefault()?.ThumbnailProject);
 
         ShowPresentationDeckSection? currentSection = null;
         string? currentSectionKey = null;
@@ -286,12 +309,11 @@ public partial class ShowViewModel
             currentSection.SlideRows.Add(item);
         }
 
-        ApplyContiguousGroupFooterLabels(itemList);
+        ApplyContiguousGroupFooterLabels(itemList, arrangementProject);
     }
 
-    private static Dictionary<string, SectionGroup> BuildSectionGroupLookup(IReadOnlyList<ShowSlideDeckItem> items)
+    private static Dictionary<string, SectionGroup> BuildSectionGroupLookup(PresentationProject? project)
     {
-        var project = items.FirstOrDefault()?.ThumbnailProject;
         var sections = project?.Arrangement?.Sections;
         if (sections == null || sections.Count == 0)
             return new Dictionary<string, SectionGroup>(StringComparer.OrdinalIgnoreCase);
@@ -385,7 +407,7 @@ public partial class ShowViewModel
             item.DeckListItemHeight = h;
         }
 
-        ApplyContiguousGroupFooterLabels(list);
+        ApplyContiguousGroupFooterLabels(list, OpenProject);
     }
 
     private void RequestDeckThumbnailRefresh(string moment)
@@ -443,7 +465,7 @@ public partial class ShowViewModel
         }
 
         PlaylistTreeItems.Clear();
-        foreach (var pl in _catalog.Catalog.Playlists)
+        foreach (var pl in _catalog.Catalog.Playlists.Where(playlist => !playlist.IsTemplate))
         {
             var row = new ShowPlaylistTreeItem(pl);
             for (var index = 0; index < pl.Items.Count; index++)
@@ -703,6 +725,9 @@ public partial class ShowViewModel
     {
         if (string.IsNullOrWhiteSpace(id))
             return;
+
+        ResetSidebarSourceSelectionState();
+        _selectedLibraryIds.Add(id);
         SelectedLibraryId = id;
         SelectedPlaylistId = null;
         NotifyCenterPanes();
@@ -714,6 +739,9 @@ public partial class ShowViewModel
     {
         if (string.IsNullOrWhiteSpace(id))
             return;
+
+        ResetSidebarSourceSelectionState();
+        _selectedPlaylistIds.Add(id);
         SelectedPlaylistId = id;
         SelectedLibraryId = null;
         NotifyCenterPanes();
@@ -726,6 +754,116 @@ public partial class ShowViewModel
         if (string.IsNullOrWhiteSpace(path))
             return;
         await OpenPresentationFromPathAsync(path).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Applies sidebar library/playlist/presentation selection. Invoked from deck content pages on navigation.
+    /// </summary>
+    public Task CommitSourceSelectionAsync(Features.Show.Sources.ShowSourceNavigationTag tag) =>
+        CommitSourceSelectionAsync(Features.Show.Sources.ShowSourceNavigationSelection.Single(tag));
+
+    /// <summary>
+    /// Applies sidebar single- or multi-select source navigation. Invoked from deck content pages on navigation.
+    /// </summary>
+    public async Task CommitSourceSelectionAsync(Features.Show.Sources.ShowSourceNavigationSelection selection)
+    {
+        if (selection.Tags.Count == 0)
+            return;
+
+        var primary = selection.Primary;
+        ResetSidebarSourceSelectionState();
+
+        switch (primary.Kind)
+        {
+            case Features.Show.Sources.ShowSourceNavigationKind.Library:
+                _selectedLibraryIds.AddRange(
+                    selection.Tags
+                        .Select(tag => tag.LibraryId)
+                        .Where(id => !string.IsNullOrWhiteSpace(id))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Cast<string>());
+                ClearSourceBrowsePresentationState();
+                SelectedLibraryId = primary.LibraryId;
+                SelectedPlaylistId = null;
+                NotifyCenterPanes();
+                await PersistWorkspaceAsync().ConfigureAwait(true);
+                break;
+
+            case Features.Show.Sources.ShowSourceNavigationKind.Playlist:
+                _selectedPlaylistIds.AddRange(
+                    selection.Tags
+                        .Select(tag => tag.PlaylistId)
+                        .Where(id => !string.IsNullOrWhiteSpace(id))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Cast<string>());
+                ClearSourceBrowsePresentationState();
+                SelectedPlaylistId = primary.PlaylistId;
+                SelectedLibraryId = null;
+                NotifyCenterPanes();
+                await PersistWorkspaceAsync().ConfigureAwait(true);
+                break;
+
+            case Features.Show.Sources.ShowSourceNavigationKind.Presentation:
+                _selectedBrowsePresentationPaths.AddRange(
+                    selection.Tags
+                        .Select(tag => tag.PresentationPath)
+                        .Where(path => !string.IsNullOrWhiteSpace(path))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Cast<string>());
+
+                if (!string.IsNullOrWhiteSpace(primary.LibraryId))
+                {
+                    SelectedLibraryId = primary.LibraryId;
+                    SelectedPlaylistId = null;
+                }
+                else if (!string.IsNullOrWhiteSpace(primary.PlaylistId))
+                {
+                    SelectedPlaylistId = primary.PlaylistId;
+                    SelectedLibraryId = null;
+                }
+
+                NotifyCenterPanes();
+
+                if (!string.IsNullOrWhiteSpace(primary.PresentationPath))
+                {
+                    if (_selectedBrowsePresentationPaths.Count > 1)
+                    {
+                        var opened = await OpenPresentationPathAsync(primary.PresentationPath).ConfigureAwait(true);
+                        if (opened)
+                        {
+                            SelectedPresentationPath = OpenDocument?.SourcePath ?? primary.PresentationPath;
+                            RefreshBrowseStackFromSelection();
+                            await PersistWorkspaceAsync().ConfigureAwait(true);
+                        }
+                    }
+                    else
+                    {
+                        await OpenPresentationFromPathAsync(primary.PresentationPath).ConfigureAwait(true);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private void ResetSidebarSourceSelectionState()
+    {
+        _selectedLibraryIds.Clear();
+        _selectedPlaylistIds.Clear();
+        _selectedBrowsePresentationPaths.Clear();
+        OnPropertyChanged(nameof(SelectedLibraryIds));
+        OnPropertyChanged(nameof(SelectedPlaylistIds));
+        OnPropertyChanged(nameof(SelectedBrowsePresentationPaths));
+        OnPropertyChanged(nameof(SelectedSourceNavigationCount));
+    }
+
+    private void ClearSourceBrowsePresentationState()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedPresentationPath) && OpenDocument == null)
+            return;
+
+        SelectedPresentationPath = null;
+        OpenDocument = null;
     }
 
     /// <summary>Opens the owning presentation if needed and updates the operator selection.</summary>
@@ -925,15 +1063,37 @@ public partial class ShowViewModel
         if (ReferenceEquals(OpenDocument, doc))
             return Task.CompletedTask;
 
+        ShowPresentationDeckSection? existingSection = BrowseStackSections.Count > 0
+            ? BrowseStackSections.FirstOrDefault(section =>
+                PathsMatch(section.PresentationPath, doc.SourcePath))
+            : null;
+
         OpenDocument = doc;
         ApplyPresentationReferencePreferences(doc, ResolvePresentationReferenceForCurrentContext(doc.SourcePath));
-
-        // Single-notification bulk replace: the UI sees one Reset event instead of
-        // a Clear (all items vanish) followed by N individual Add events (items appear
-        // one by one), eliminating the flash-blank-then-fill flicker.
+        SelectedPresentationPath = doc.SourcePath;
         Slides.ReplaceAll(doc.Project?.Slides);
-
         RebuildPlaybackSequence();
+
+        bool reuseBrowseStackCards = existingSection is { SlideRows.Count: > 0 }
+            && BrowseStackSectionMatchesPlayback(existingSection);
+
+        if (reuseBrowseStackCards)
+        {
+            // Playlist/library cards are already on screen (LIB-022). Replacing them recreates
+            // thumbnail surfaces, reloads transparency checkerboards, and can hitch output
+            // because the same GPU device re-rasters every card.
+            SlideDeckItems.ReplaceAll(existingSection!.SlideRows);
+            if (doc.Project != null)
+                ApplyCommittedSlidesToDeckItems(doc.Project, doc.SourcePath, forceRefresh: false);
+            if (clearSelection)
+                ApplySlideSelectionState(null, null, userOverride: false);
+            else
+                RefreshAllSlideDeckState();
+            NotifyArrangementState(existingSection);
+            _activePresentation.SetCurrentPresentation(doc.Project, doc.SourcePath);
+            QueueVisibleDeckCueWarmup();
+            return Task.CompletedTask;
+        }
 
         if (SelectedLibrary != null || SelectedPlaylist != null)
         {
@@ -968,10 +1128,58 @@ public partial class ShowViewModel
             ApplySlideSelectionState(null, null, userOverride: false);
         else
             RefreshAllSlideDeckState();
-        NotifyCenterPanes();
+        if (BrowseStackSections.Count == 0)
+            NotifyCenterPanes();
         NotifyArrangementState();
         _activePresentation.SetCurrentPresentation(doc.Project, doc.SourcePath);
+        SchedulePresentationDeckThumbnailRefresh("presentation.focus");
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// True when the browse-stack section already shows the focused presentation's playback
+    /// order, so replacing <see cref="ShowPresentationDeckSection.SlideRows"/> would only
+    /// recreate the same cards.
+    /// </summary>
+    private bool BrowseStackSectionMatchesPlayback(ShowPresentationDeckSection section)
+    {
+        if (_playbackSequence.Count > 0
+            && !string.IsNullOrEmpty(_playbackSequence.ActiveArrangementId)
+            && !string.Equals(_playbackSequence.ActiveArrangementId, "natural", StringComparison.OrdinalIgnoreCase))
+        {
+            if (section.SlideRows.Count != _playbackSequence.Instances.Count)
+                return false;
+
+            for (var index = 0; index < section.SlideRows.Count; index++)
+            {
+                var row = section.SlideRows[index];
+                var instance = _playbackSequence.Instances[index];
+                if (!string.Equals(row.Slide.Id, instance.Slide.Id, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(row.InstanceKey, instance.InstanceKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        var slides = OpenDocument?.Project?.Slides;
+        if (slides == null || section.SlideRows.Count != slides.Count)
+            return false;
+
+        for (var index = 0; index < section.SlideRows.Count; index++)
+        {
+            var row = section.SlideRows[index];
+            var slide = slides[index];
+            if (!string.Equals(row.Slide.Id, slide.Id, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(row.InstanceKey, slide.Id, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     [RelayCommand]
@@ -1008,6 +1216,8 @@ public partial class ShowViewModel
             NotifyArrangementState();
             StatusMessage = $"Opened {doc.Manifest.Title}";
             _activePresentation.SetCurrentPresentation(doc.Project, doc.SourcePath);
+
+            SchedulePresentationDeckThumbnailRefresh("presentation.open");
 
             await UpdateRecentFilesAsync(doc).ConfigureAwait(true);
             return true;
@@ -1143,17 +1353,30 @@ public partial class ShowViewModel
         if (preparedCue == null)
             return;
 
-        _ = _cueDispatcher.DispatchSlideCueAsync(preparedCue with
+        PresentationDestination destination = ResolvePresentationDestination(normalizedPath);
+        PresentationSlide? slide = targetDoc.Project?.Slides
+            .FirstOrDefault(candidate => string.Equals(candidate.Id, slideId, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(slide?.GoToNextTimerId))
+            _showTimers.ActivateTimer(slide.GoToNextTimerId);
+
+        string correlationId = Guid.NewGuid().ToString("N");
+        await _cueDispatcher.DispatchSlideTakeBatchAsync(new SlideTakeBatchRequest
         {
-            LayerKind = ResolvePresentationDestinationLayer(normalizedPath),
-        });
-        _ = _cueDispatcher.ReleaseClearedLayersAsync([ResolvePresentationDestinationLayer(normalizedPath)]);
+            PreparedSlideCue = preparedCue with
+            {
+                LayerKind = PresentationDestinationResolver.ResolveOutputLayer(destination),
+            },
+            Destination = destination,
+            ReleaseClearOverride = destination != PresentationDestination.StageOnly,
+            CompanionCommands = _slideActions.ExpandCommandsForSlide(slide),
+            CorrelationId = correlationId,
+            Source = new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
+        }).ConfigureAwait(true);
+
+        _slideActions.ExecuteMacroActionsForSlide(slide);
 
         RefreshAllSlideDeckState();
         NotifyPreviewState();
-
-        _slideActions.ExecuteForSlide(
-            targetDoc.Project?.Slides.FirstOrDefault(slide => string.Equals(slide.Id, slideId, StringComparison.OrdinalIgnoreCase)));
 
         // Warm the next presentations in the session so they're ready when the operator advances.
         _sessionCache.SchedulePrefetch(normalizedPath ?? "");
@@ -1187,6 +1410,23 @@ public partial class ShowViewModel
         RefreshAllSlideDeckState();
     }
 
+    /// <summary>Takes the next enabled slide in the current deck or browse stack.</summary>
+    public async Task<bool> TakeNextSlideLiveAsync()
+    {
+        StopSlideSeek();
+        var result = ShowBrowseStack && HasBrowseStackContent
+            ? await MoveBrowseStackSelectionAsync(1).ConfigureAwait(true)
+            : await MoveSlideSelectionAsync(1).ConfigureAwait(true);
+        return result != SlideSeekStepResult.None;
+    }
+
+    /// <summary>Advances the next build on the frozen live slide payload.</summary>
+    public async Task<bool> NextBuildLiveAsync()
+    {
+        DispatchReceipt receipt = await _cueDispatcher.NextBuildAsync().ConfigureAwait(true);
+        return receipt.Succeeded;
+    }
+
     /// <summary>Keyboard navigation for slide selection and live advancement.</summary>
     public async Task<bool> HandleKeyAsync(VirtualKey key)
     {
@@ -1199,8 +1439,14 @@ public partial class ShowViewModel
         switch (key)
         {
             case VirtualKey.Space:
+                return await TakeNextSlideLiveAsync().ConfigureAwait(true);
+            case VirtualKey.B:
+                return await NextBuildLiveAsync().ConfigureAwait(true);
             case VirtualKey.Enter:
                 return await TakeSelectedSlideLiveAsync().ConfigureAwait(true);
+            case VirtualKey.F7:
+                _ = _cueDispatcher.ClearLayersAsync([OutputLayerKind.Announcements]);
+                return true;
         }
 
         return false;

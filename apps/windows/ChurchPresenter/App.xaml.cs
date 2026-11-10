@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
+using ChurchPresenter.Diagnostics;
 using ChurchPresenter.Hosting;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -200,19 +201,27 @@ public partial class App : Application
 
     private void TryReportStatusMessage(Exception exception, bool canRecover)
     {
-        try
-        {
-            if (Services.GetService<ShowViewModel>() is not ShowViewModel show)
-                return;
+        var dispatcher = _window?.DispatcherQueue;
+        if (dispatcher == null)
+            return;
 
-            show.StatusMessage = canRecover
-                ? $"Recovered from an unexpected error: {exception.Message}"
-                : $"A fatal error occurred: {exception.Message}";
-        }
-        catch
+        dispatcher.TryEnqueue(() =>
         {
-            // The UI may not be ready yet.
-        }
+            try
+            {
+                if (Services.GetService<IShellNavigationCoordinator>() is { IsOnShow: false })
+                    return;
+
+                if (Services.GetService<ShowViewModel>() is not ShowViewModel show)
+                    return;
+
+                show.StatusMessage = UnexpectedExceptionFormatting.FormatStatusMessage(exception, canRecover);
+            }
+            catch
+            {
+                // Show deck may be tearing down during shell navigation.
+            }
+        });
     }
 
     private Task ShowUnexpectedErrorDialogAsync(string source, Exception exception, bool canRecover)
@@ -283,10 +292,20 @@ public partial class App : Application
         builder.AppendLine();
         builder.Append("Source: ").AppendLine(source);
         builder.Append("Type: ").AppendLine(exception.GetType().FullName);
-        builder.Append("Message: ").AppendLine(exception.Message);
+        builder.Append("Message: ").AppendLine(UnexpectedExceptionFormatting.GetDisplayMessage(exception));
 
-        if (exception.InnerException?.Message is { Length: > 0 } innerMessage)
+        if (exception is AggregateException aggregate)
+        {
+            foreach (Exception inner in aggregate.Flatten().InnerExceptions)
+            {
+                if (!string.IsNullOrWhiteSpace(inner.Message))
+                    builder.Append("Inner: ").AppendLine($"{inner.GetType().Name}: {inner.Message}");
+            }
+        }
+        else if (exception.InnerException?.Message is { Length: > 0 } innerMessage)
+        {
             builder.Append("Inner: ").AppendLine(innerMessage);
+        }
 
         var stack = exception.StackTrace;
         if (!string.IsNullOrWhiteSpace(stack))

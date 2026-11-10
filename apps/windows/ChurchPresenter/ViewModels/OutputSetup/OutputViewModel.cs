@@ -5,11 +5,13 @@
 using System.Collections.ObjectModel;
 
 using ChurchPresenter.Adapters.Rendering.Pipeline;
+using ChurchPresenter.Controls.Rendering.Engine;
 using ChurchPresenter.Backend.Output;
 
 using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Output;
+using ChurchPresenter.Services.Output;
 using ChurchPresenter.Services.Pipeline;
 
 
@@ -19,7 +21,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Dispatching;
 
 
@@ -46,7 +47,7 @@ public partial class OutputViewModel : ObservableObject
 
     private readonly OperatorPreviewSession _previewSession;
 
-    private readonly CuePipelineRuntime? _pipeline;
+    private readonly IOutputTopologyService _topology;
 
     private readonly DispatcherQueue? _dispatcherQueue;
 
@@ -58,7 +59,7 @@ public partial class OutputViewModel : ObservableObject
 
     private bool _isClear;
 
-    private FrameworkElement? _previewAnchor;
+    private MirrorSurfaceView? _previewMirror;
 
     private string? _selectedPreviewScreenId;
 
@@ -72,7 +73,7 @@ public partial class OutputViewModel : ObservableObject
 
         OperatorPreviewSession previewSession,
 
-        CuePipelineRuntime pipeline)
+        IOutputTopologyService topology)
 
     {
 
@@ -82,14 +83,12 @@ public partial class OutputViewModel : ObservableObject
 
         _previewSession = previewSession ?? throw new ArgumentNullException(nameof(previewSession));
 
-        _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+        _topology = topology ?? throw new ArgumentNullException(nameof(topology));
 
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread() ?? App.MainWindow?.DispatcherQueue;
 
 
         _liveSession.Changed += (_, args) => RunOnUiThread(() => RefreshFromSnapshot(args.Snapshot), "live-session-changed");
-
-        _pipeline.Changed += (_, _) => RunOnUiThread(OnPipelineChanged, "pipeline-changed");
 
         RefreshFromSnapshot(_liveSession.Current);
 
@@ -110,9 +109,8 @@ public partial class OutputViewModel : ObservableObject
     /// <summary>True when more than one output screen exists, so the picker is worth showing.</summary>
     public bool HasMultiplePreviewTargets => PreviewTargets.Count > 1;
 
-    /// <summary>Visibility of the preview-target picker (shown only when there is a choice to make).</summary>
-    public Visibility PreviewTargetPickerVisibility =>
-        HasMultiplePreviewTargets ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Visibility of the preview-target picker (always shown so the mirrored screen is named).</summary>
+    public Visibility PreviewTargetPickerVisibility => Visibility.Visible;
 
     /// <summary>Re-targets the operator preview to mirror the given screen and replays its latest frame.</summary>
     public void SelectPreviewTarget(string screenId)
@@ -124,19 +122,12 @@ public partial class OutputViewModel : ObservableObject
 
         _previewSession.SetTargetScreen(screenId);
         _previewSession.NudgeCanonicalRender(screenId);
-        if (_previewAnchor is not null)
-            _previewSession.ShowOver(_previewAnchor, FrameWidth, FrameHeight, OutputStageStretch);
+        if (_previewMirror is not null)
+            _previewSession.AttachToCard(_previewMirror);
 
         OnPropertyChanged(nameof(SelectedPreviewTargetName));
         RefreshFrameDimensions();
-        _ = _pipeline?.InvalidateTransitionDefaultsAsync();
     }
-
-
-
-    [ObservableProperty]
-
-    private Stretch _outputStageStretch = Stretch.Uniform;
 
 
 
@@ -182,51 +173,58 @@ public partial class OutputViewModel : ObservableObject
 
     public double FrameHeight => ResolveSelectedScreen()?.RenderSize.Height ?? DefaultFrameHeight;
 
-
-
-    /// <summary>Positions the shell-hosted preview mirror over the Show page preview slot.</summary>
-    public void AttachPreview(FrameworkElement previewAnchor)
+    /// <summary>Attaches the session-owned preview brush to the in-tree preview card mirror.</summary>
+    public void AttachPreview(MirrorSurfaceView previewMirror)
     {
-        ArgumentNullException.ThrowIfNull(previewAnchor);
+        ArgumentNullException.ThrowIfNull(previewMirror);
 
-        _previewAnchor = previewAnchor;
         OutputScreen? selected = ResolveSelectedScreen();
-        _selectedPreviewScreenId = selected?.Id;
         string screenId = selected?.Id ?? "audience";
+        bool isNewAnchor = !ReferenceEquals(_previewMirror, previewMirror);
+        bool screenChanged = !string.Equals(_selectedPreviewScreenId, screenId, StringComparison.OrdinalIgnoreCase);
+
+        _previewMirror = previewMirror;
+        _selectedPreviewScreenId = screenId;
 
         _previewSession.SetTargetScreen(screenId);
-        _previewSession.NudgeCanonicalRender(screenId);
-        _previewSession.ShowOver(previewAnchor, FrameWidth, FrameHeight, OutputStageStretch);
+        _previewSession.AttachToCard(previewMirror);
+        _previewSession.NotifyPreviewSurfaceReady();
         Hosting.ShowNavigationDiagnostics.Log(
             "PreviewSession.Attach",
-            $"screen={screenId} brushHash={_previewSession.Brush.GetHashCode()}");
+            $"screen={screenId} newAnchor={isNewAnchor}");
 
-        if (_dispatcherQueue == null)
+        if (!isNewAnchor && !screenChanged)
+            return;
+
+        SchedulePreviewPipelineRefresh();
+    }
+
+    /// <summary>Rebinds an already-attached preview mirror after layout or topology changes.</summary>
+    public void RepositionPreview(MirrorSurfaceView previewMirror)
+    {
+        ArgumentNullException.ThrowIfNull(previewMirror);
+        if (_previewMirror is null || !ReferenceEquals(_previewMirror, previewMirror))
         {
-            _ = _pipeline?.InvalidateTransitionDefaultsAsync();
+            AttachPreview(previewMirror);
             return;
         }
 
-        _dispatcherQueue.TryEnqueue(
-            Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-            () =>
-            {
-                _ = _pipeline?.InvalidateTransitionDefaultsAsync();
-            });
+        _previewSession.AttachToCard(previewMirror);
+        _previewSession.NotifyPreviewSurfaceReady();
     }
 
-    /// <summary>Hides the shell preview overlay when Show leaves the frame.</summary>
-    public void DetachPreviewPage(FrameworkElement previewAnchor)
+    /// <summary>Clears the preview card fill when Show leaves the frame.</summary>
+    public void DetachPreviewPage(MirrorSurfaceView previewMirror)
     {
-        ArgumentNullException.ThrowIfNull(previewAnchor);
-        if (!ReferenceEquals(_previewAnchor, previewAnchor))
+        ArgumentNullException.ThrowIfNull(previewMirror);
+        if (!ReferenceEquals(_previewMirror, previewMirror))
             return;
 
-        _previewAnchor = null;
-        _previewSession.HideOverlay();
+        _previewMirror = null;
+        _previewSession.DetachFromCard();
         Hosting.ShowNavigationDiagnostics.Log(
             "PreviewSession.DetachPage",
-            $"brushHash={_previewSession.Brush.GetHashCode()}");
+            string.Empty);
     }
 
 
@@ -253,20 +251,20 @@ public partial class OutputViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(FrameWidth));
         OnPropertyChanged(nameof(FrameHeight));
-        if (_previewAnchor is not null)
-            _previewSession.ShowOver(_previewAnchor, FrameWidth, FrameHeight, OutputStageStretch);
+        if (_previewMirror is not null)
+            _previewSession.AttachToCard(_previewMirror);
     }
 
-    private void OnPipelineChanged()
+    private void SchedulePreviewPipelineRefresh()
     {
-        RefreshPreviewTargets();
-        RefreshFrameDimensions();
+        if (!string.IsNullOrWhiteSpace(_selectedPreviewScreenId))
+            _previewSession.NudgeCanonicalRender(_selectedPreviewScreenId);
     }
 
     private void RefreshPreviewTargets()
     {
-        LiveSessionSnapshot snapshot = _pipeline?.Snapshot ?? LiveSessionSnapshot.CreateEmpty();
-        List<PreviewTargetOption> options = snapshot.SessionState.Screens.Values
+        var screens = _topology.GetSnapshot().Screens;
+        List<PreviewTargetOption> options = screens.Values
             .OrderBy(static screen => screen.Kind)
             .ThenBy(static screen => screen.Name, StringComparer.OrdinalIgnoreCase)
             .Select(static screen => new PreviewTargetOption(screen.Id, screen.Name, screen.Kind))
@@ -297,8 +295,8 @@ public partial class OutputViewModel : ObservableObject
         {
             _previewSession.SetTargetScreen(_selectedPreviewScreenId);
             _previewSession.NudgeCanonicalRender(_selectedPreviewScreenId);
-            if (_previewAnchor is not null)
-                _previewSession.ShowOver(_previewAnchor, FrameWidth, FrameHeight, OutputStageStretch);
+            if (_previewMirror is not null)
+                _previewSession.AttachToCard(_previewMirror);
         }
     }
 
@@ -319,24 +317,17 @@ public partial class OutputViewModel : ObservableObject
 
 
     private OutputScreen? ResolveMainScreen()
-
     {
-
-        LiveSessionSnapshot pipelineSnapshot = _pipeline?.Snapshot ?? LiveSessionSnapshot.CreateEmpty();
-
-        return pipelineSnapshot.SessionState.Screens.Values
-
+        return _topology.GetSnapshot().Screens.Values
             .FirstOrDefault(static screen => screen.Kind == OutputScreenKind.Audience)
-
-            ?? pipelineSnapshot.SessionState.Screens.Values.FirstOrDefault();
-
+            ?? _topology.GetSnapshot().Screens.Values.FirstOrDefault();
     }
 
     private OutputScreen? ResolveSelectedScreen()
     {
-        LiveSessionSnapshot pipelineSnapshot = _pipeline?.Snapshot ?? LiveSessionSnapshot.CreateEmpty();
+        var screens = _topology.GetSnapshot().Screens;
         if (_selectedPreviewScreenId != null
-            && pipelineSnapshot.SessionState.Screens.TryGetValue(_selectedPreviewScreenId, out OutputScreen? selected))
+            && screens.TryGetValue(_selectedPreviewScreenId, out OutputScreen? selected))
         {
             return selected;
         }

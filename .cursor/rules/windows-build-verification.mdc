@@ -1,17 +1,18 @@
 ---
-description: ChurchPresenter packaged build/launch workflow (winapp CLI scripts). WinApp MCP only for crash repro, functional testing, or tasks that require driving the app — not routine UI/design work unless the user asks. While iterating, stop and relaunch when runtime verification is needed (rebuild when needed). Replaces Visual Studio F5 and dotnet run for verification.
+description: ChurchPresenter packaged build/launch workflow (Microsoft winapp CLI scripts). Default stop → rebuild (when needed) → relaunch after substantive app changes so the user gets a fresh binary. WinApp MCP or official winapp ui only for crash repro, functional testing, or tasks that require driving the app — not routine UI/design unless the user asks. Replaces Visual Studio F5, MCP launch_app, and raw exe launch for agent verification.
 alwaysApply: false
 ---
-# ChurchPresenter Packaged Verification (only workflow)
+# ChurchPresenter Packaged Verification (only agent workflow)
 
-**Skill (read first):** `.cursor/skills/winapp-mcp-winui/SKILL.md`  
+**Skill (read first):** `.agents/skills/winapp-mcp-winui/SKILL.md`  
+**Official docs:** `.agents/skills/winapp-mcp-winui/references/official-guidance.md`  
 **Scripts:** `scripts/windows/Invoke-AgentE2EVerification.ps1`
 
-There is **no alternate** agent verification path for the packaged WinUI app. Do not use Visual Studio F5, `dotnet run`, raw `.exe` launch, or WinApp MCP `launch_app` on `ChurchPresenter.exe`.
+There is **no alternate** agent verification path for the packaged WinUI app. Do not use Visual Studio F5, MCP `launch_app` on `ChurchPresenter.exe`, or a raw unpackaged exe. Prefer the scripts over `dotnet run` even though `Microsoft.Windows.SDK.BuildTools.WinApp` makes `dotnet run` identity-aware.
 
 ## When this rule applies
 
-**Packaged build** (and often launch) when **any** of these is true:
+**Packaged build and relaunch** when **any** of these is true:
 
 1. **Big refactor** under `apps/windows/**` (output engine, pipeline, routing, packaging, startup, shell navigation)
 2. **New feature** or behavior change that needs compile or runtime verification
@@ -20,53 +21,37 @@ There is **no alternate** agent verification path for the packaged WinUI app. Do
 
 **Skip** for comment-only, docs-only, or isolated Core/Application edits with no WinUI impact (unit tests may suffice).
 
-## When to use WinApp MCP (task-by-task — not automatic)
+## When to drive the UI (task-by-task — not automatic)
 
-Use WinApp MCP **only** when the **current task** needs the agent to interact with a running app:
+Use **WinApp MCP** or official **`winapp ui`** (`Invoke-WinAppUi.ps1`) **only** when the **current task** needs the agent to interact with a running app:
 
-| Use MCP | Usually skip MCP |
+| Use MCP / `winapp ui` | Usually skip |
 |---------|------------------|
 | Reproducing or diagnosing a **crash** / fail-fast | **UI redesign** — layout, styling, spacing, visuals (user reviews in the app) |
-| **Functional** testing — flows, commands, playback, routing, dialogs that must work | Static XAML/structure changes that only need a **build** |
-| Driving multi-step operator flows the agent must execute | Cosmetic polish unless the user asks to verify via MCP |
+| **Functional** testing — flows, commands, playback, routing, dialogs that must work | Visual/layout changes where build + relaunch suffice for user review |
+| Driving multi-step operator flows the agent must execute | Cosmetic polish unless the user asks to verify in-app |
 | User explicitly asks to test, automate, or check UI in-app | "Make it look like …" / design iteration |
 
-**Default for UI/design work:** build (and relaunch only if you need runtime confirmation). Attach MCP **only if the user asks** or the task is functional, not visual.
-
-Judge **per task**, not once per session. A later task in the same chat may need MCP even if an earlier styling task did not.
+**Relaunch ≠ automation.** After substantive app edits, **relaunch by default**. Attach MCP / `winapp ui` **only if the user asks** or the task is functional/crash-driven.
 
 ## Iteration loop (required while changing the app)
-
-While you are **actively iterating** on ChurchPresenter, keep the binary in sync with your edits. A running instance from an earlier build is not valid for verification or MCP.
 
 | Step | Required? | Notes |
 |------|-----------|-------|
 | Stop running app | Before **build** or **relaunch** | `Stop-ChurchPresenter.ps1` — unlocks `AppX` |
 | Packaged rebuild | **When needed** | Skip only if a **successful** packaged build ran **after your latest edits** |
-| Relaunch (`winapp run`) | When verifying **runtime behavior**, **before MCP**, debugging crashes, or user asks to run the app | Optional for pure UI/styling if the user will review visually — still **required** before any MCP attach |
-| WinApp MCP | **Only when task requires it** (see table above) | Fresh `last-run.json` PID; never attach to a stale process |
-
-Fast iteration (relaunch only, build already current):
-
-```powershell
-pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -SkipTests -SkipBuild
-```
-
-Full iteration (rebuild + relaunch):
+| Relaunch (`winapp run`) | **Default** after substantive `apps/windows/**` (or host-affecting Application/Core) edits | Includes UI/layout/styling. **Required** before any MCP / `winapp ui` attach |
+| Scripted UI smoke (`-SmokeTest`) | **After substantive changes** (see completion bar) | CLI-only `winapp ui` round-trip → `.agent-logs/ui-smoke-last.json`. Never hard-fails on editor-state |
+| WinApp MCP or `winapp ui` | **Only when task requires it** | Fresh `last-run.json` PID |
 
 ```powershell
-pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -SkipTests
+pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -Fast                # skip tests + fast build + relaunch (small changes)
+pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -Fast -SmokeTest     # + scripted UI smoke
+pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -SkipTests -SkipBuild # relaunch only
+pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -AutoDiagnose        # on launch failure: DebugOutput capture + crash-marker grep
 ```
 
-Equivalent step-by-step:
-
-```powershell
-pwsh -File scripts/windows/Stop-ChurchPresenter.ps1
-pwsh -File scripts/windows/Build-PackagedApp.ps1 -SkipStop   # omit if already built since your last edit
-pwsh -File scripts/windows/Run-PackagedApp.ps1 -Mode Detach  # or -Mode DebugOutput
-```
-
-**Do not:** attach WinApp MCP to an old PID, leave a pre-change instance running while editing, or treat "app still open" as proof the new code is loaded.
+`-Fast` = skip unit tests + fast build (`--no-restore`, `/m:<cpus>`, docs skipped) + relaunch — the default loop for small changes. `-SmokeTest` and `-AutoDiagnose` are separate gated flags. Full contract: `spec/spec-process-verification.md`.
 
 ## Required steps
 
@@ -76,64 +61,52 @@ pwsh -File scripts/windows/Run-PackagedApp.ps1 -Mode Detach  # or -Mode DebugOut
 pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -InstallWinAppCli
 ```
 
-Or: `Stop-ChurchPresenter.ps1` → relevant `dotnet test` → `Build-PackagedApp.ps1` → `Run-PackagedApp.ps1 -Mode Detach`.
+Install once: `winget install Microsoft.winappcli --source winget` (public preview).
 
-Install winapp CLI once: `winget install Microsoft.winappcli`.
+### 2. Drive the UI (when the task needs it)
 
-### 2. WinApp MCP (when the task needs it)
+Relaunch first, then `.agent-logs/last-run.json` → `mcpAttachArgs.pid` → `attach_to_pid`, **or** `pwsh -File scripts/windows/Invoke-WinAppUi.ps1 inspect --interactive`. Stills: `Capture-ChurchPresenterScreenshot.ps1` (official WGC), then Read the PNG — not MCP `take_screenshot*`, not Windows-MCP. Flows: `.agents/skills/winapp-mcp-winui/references/churchpresenter-ui-flows.md`
 
-Skip this step for routine UI/design work unless the user asks or the task is functional.
+### 3. Logs and crash stacks
 
-When MCP **is** needed: relaunch first, then read `.agent-logs/last-run.json` → `mcpAttachArgs.pid` → `CallMcpTool` server **`project-0-church-presenter-winapp`** → `attach_to_pid` with `{"pid": ...}`. Scenarios: `.cursor/skills/winapp-mcp-winui/references/churchpresenter-ui-flows.md`
-
-### 3. Logs (default path) and crash stacks (symbols)
-
-Prefer the debug-output path for almost every run so logged errors surface and get fixed:
+`--debug-output` is a **real debugger** (cannot combine with `--detach`; cannot also attach Visual Studio). MCP and `winapp ui` are UIA clients and may attach.
 
 ```powershell
 pwsh -File scripts/windows/Run-PackagedApp.ps1 -Mode DebugOutput
+pwsh -File scripts/windows/Run-PackagedApp.ps1 -Mode DebugOutput -Symbols   # 0xC000027B / native fail-fast
 ```
 
-Read `.agent-logs/debug-output-*.log`. The WinApp MCP is a UIA client (not a debugger), so you **can** attach MCP to the launched PID and drive the UI to reproduce while `--debug-output` records the log; just don't attach a second real debugger (Visual Studio) at the same time.
-
-For a crash — especially a native fail-fast (exit code `3221226107` / `0xC000027B`) that bypasses managed handlers — **always** add `-Symbols` for resolved native frames + a `.dmp`:
-
-```powershell
-pwsh -File scripts/windows/Run-PackagedApp.ps1 -Mode DebugOutput -Symbols
-```
-
-## Build gate (all WinUI edits)
-
-Keep changes buildable:
-
-```powershell
-dotnet build apps/windows/ChurchPresenter/ChurchPresenter.csproj -c Debug -p:Platform=x64
-```
-
-Before packaged build: `pwsh -File scripts/windows/Stop-ChurchPresenter.ps1` (running app locks `bin/.../AppX`).
-
-If MSB3026/3027/3021 and only Visual Studio locks after app is closed → ask user to stop debugging; never kill `devenv`.
-
-### Tests without WinUI package (can run while app is open)
-
-- `dotnet test tests/ChurchPresenter.Core.Tests/ChurchPresenter.Core.Tests.csproj`
-- `dotnet test tests/ChurchPresenter.App.Tests/ChurchPresenter.App.Tests.csproj`
-
-Passing these does **not** replace a packaged build for WinUI changes. Launch and MCP are additional gates only when runtime or in-app verification is required for the task.
-
-## Forbidden
+## Forbidden (agent path)
 
 | Do not use | Why |
 |------------|-----|
-| `dotnet run --project .../ChurchPresenter.csproj` | `REGDB_E_CLASSNOTREG` without full MSIX deploy; use `winapp run` + built manifest |
-| `launch_app(ChurchPresenter.exe)` | No package identity |
-| Visual Studio F5 / Debug Installed Package | Not the agent workflow |
+| `dotnet run` on `ChurchPresenter.csproj` | Officially identity-aware via WinApp NuGet, but skips stop/AppX unlock, `last-run.json`, and `--detach` |
+| `launch_app(ChurchPresenter.exe)` | Starts the raw exe; loose-layout identity is AUMID activation |
+| Raw `bin/.../ChurchPresenter.exe` | Same — identity is not on the file path |
+| Visual Studio F5 / Debug Installed Package | Human VS workflow; different deploy; locks AppX |
 | Kill VS/dotnet/msbuild for AppX locks | Stop `ChurchPresenter` only |
 
 ## Troubleshooting
 
-`.cursor/skills/winapp-mcp-winui/references/troubleshooting.md`
+`.agents/skills/winapp-mcp-winui/references/troubleshooting.md`
 
 ## Completion bar
 
-Do not claim Windows work is done until: build passes; and for tasks that need runtime verification — app launches via `winapp run` and behavior is confirmed (MCP, logs, or user review as appropriate). Failures need `DebugOutput` logs and/or MCP screenshots when MCP was used.
+Build passes and the app is **relaunched** via `winapp run` on that build. **Before claiming done:**
+
+1. Packaged **build** succeeds after the final code edit (unless docs-only or pure Core with no host impact).
+2. App **relaunched** on that build.
+3. `-SmokeTest` ran **green** for substantive changes (or documented why skipped) — read `.agent-logs/ui-smoke-last.json`.
+4. **Edge cases checked** for the change, as applicable:
+   - Empty / freshly created presentation (Editor/Reflow tabs disabled until one is open — smoke must be best-effort, never a hard fail)
+   - Round-trip returns (Settings → Show, Media panel toggle, Editor → Show) — asserted, not assumed
+   - `ContentDialog`/flyout popup layers (buttons may sit outside the main-window tree)
+   - Window was actually observed: `windowOk`/`mainWindowTitle` in `last-run.json`; `Wait-ChurchPresenterMainWindow`
+   - Stale-tree re-snapshot (`invalidate_cache`) and fresh PID after any relaunch
+   - Multi-instance/PID ambiguity, DPI/display differences when visuals matter
+5. **On failure:** `-AutoDiagnose` or `Run-PackagedApp.ps1 -Mode DebugOutput` (add `-Symbols` for `0xC000027B`), findings written under `.agent-logs/`, then fixed and re-run.
+6. Functional/crash tasks also confirm behavior (MCP, `winapp ui`, and/or DebugOutput logs).
+
+Do not make the user ask for a relaunch you should have run. If you made another code edit after relaunching, run the loop again.
+
+OpenCode agents: mirror at `.opencode/rules/windows-build-verification.md`.

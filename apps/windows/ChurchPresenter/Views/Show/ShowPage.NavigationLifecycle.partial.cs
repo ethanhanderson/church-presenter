@@ -33,4 +33,6 @@ public sealed partial class ShowPage
     void IShowNavigationLifecycleHost.OnStartupCompositorReady()
     {
     }
+
+    void IShowNavigationLifecycleHost.RestoreKeyboardFocus() => RestoreKeyboardFocus();
 }

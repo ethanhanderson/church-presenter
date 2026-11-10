@@ -1,8 +1,11 @@
 #nullable enable
 
 using ChurchPresenter.Backend.Pipeline.HostAdapter;
+using ChurchPresenter.Controls.Rendering.Engine;
 using ChurchPresenter.Services.Media;
 using ChurchPresenter.Services.Pipeline;
+
+using Microsoft.UI.Composition;
 
 namespace ChurchPresenter.Adapters.Media.Pipeline;
 
@@ -14,6 +17,50 @@ public sealed class WinUiMediaSlotRegistry
     private readonly object _gate = new();
     private readonly Dictionary<LayerSlotId, WinUiMediaSlotAdapter> _activeBindings = new();
     private readonly Dictionary<string, WinUiMediaSlotAdapter> _preparedBindings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, WinUiMediaSlotAdapter> _inSlideBindings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, InSlideLiveInputBinding> _inSlideLiveInputs = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Gets or creates one in-slide live-input renderer keyed by source id so duplicate fills share one
+    /// capture session (REQ-OBJ-043).
+    /// </summary>
+    internal InSlideLiveInputBinding GetOrCreateInSlideLiveInput(string sourceId, Compositor compositor)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        ArgumentNullException.ThrowIfNull(compositor);
+        string normalized = sourceId.Trim();
+        lock (_gate)
+        {
+            if (_inSlideLiveInputs.TryGetValue(normalized, out InSlideLiveInputBinding? existing))
+                return existing;
+
+            var created = new InSlideLiveInputBinding(compositor);
+            _inSlideLiveInputs[normalized] = created;
+            return created;
+        }
+    }
+
+    /// <summary>Gets or creates one in-slide live surface player distinct from the Media output layer.</summary>
+    public WinUiMediaSlotAdapter GetOrCreateInSlide(
+        LayerSlotId slotId,
+        string nodeKey,
+        string playerId,
+        string? sourcePath = null,
+        bool? loop = null)
+    {
+        string key = BuildInSlideKey(slotId, nodeKey);
+        lock (_gate)
+        {
+            if (_inSlideBindings.TryGetValue(key, out WinUiMediaSlotAdapter? existing))
+                return existing;
+
+            WinUiMediaSlotAdapter created = new(slotId, playerId);
+            _inSlideBindings[key] = created;
+            _ = sourcePath;
+            _ = loop;
+            return created;
+        }
+    }
 
     /// <summary>Gets or creates one media slot binding.</summary>
     public WinUiMediaSlotAdapter GetOrCreate(
@@ -34,13 +81,8 @@ public sealed class WinUiMediaSlotRegistry
                 }
             }
 
-            if (_activeBindings.TryGetValue(slotId, out WinUiMediaSlotAdapter? existing)
-                && (string.IsNullOrWhiteSpace(sourcePath)
-                    || !loop.HasValue
-                    || existing.IsBoundTo(sourcePath, loop.Value)))
-            {
+            if (_activeBindings.TryGetValue(slotId, out WinUiMediaSlotAdapter? existing))
                 return existing;
-            }
 
             WinUiMediaSlotAdapter created = new(slotId, playerId);
             _activeBindings[slotId] = created;
@@ -109,16 +151,30 @@ public sealed class WinUiMediaSlotRegistry
     public async Task ClearAsync()
     {
         WinUiMediaSlotAdapter[] bindings;
+        InSlideLiveInputBinding[] liveInputs;
         lock (_gate)
         {
-            bindings = _activeBindings.Values.Concat(_preparedBindings.Values).Distinct().ToArray();
+            bindings = _activeBindings.Values
+                .Concat(_preparedBindings.Values)
+                .Concat(_inSlideBindings.Values)
+                .Distinct()
+                .ToArray();
+            liveInputs = _inSlideLiveInputs.Values.ToArray();
             _activeBindings.Clear();
             _preparedBindings.Clear();
+            _inSlideBindings.Clear();
+            _inSlideLiveInputs.Clear();
         }
 
         foreach (WinUiMediaSlotAdapter binding in bindings)
             await binding.DisposeAsync().ConfigureAwait(false);
+
+        foreach (InSlideLiveInputBinding liveInput in liveInputs)
+            liveInput.Dispose();
     }
+
+    private static string BuildInSlideKey(LayerSlotId slotId, string nodeKey) =>
+        string.Concat(slotId.ToString(), ":in-slide:", nodeKey);
 
     private static string BuildPreparedKey(LayerSlotId slotId, string sourcePath, bool loop)
     {

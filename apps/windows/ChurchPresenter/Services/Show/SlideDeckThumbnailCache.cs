@@ -11,39 +11,69 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
     private readonly ConcurrentDictionary<string, Task<ImageSource?>> _inflight = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
-    public bool TryGet(string cacheKey, out ImageSource? image)
+    public bool HasPixels(string cacheKey) =>
+        _entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) && entry.HasPixels;
+
+    /// <inheritdoc />
+    public bool TryGetPixelSize(string cacheKey, out int width, out int height)
     {
-        if (_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry)
-            && entry.CompositorSource is not null)
+        if (_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) && entry.HasPixels)
         {
-            image = entry.CompositorSource;
+            width = entry.Width;
+            height = entry.Height;
             return true;
         }
 
-        image = null;
+        width = 0;
+        height = 0;
         return false;
     }
 
     /// <inheritdoc />
-    public bool HasNavigationPixels(string cacheKey) =>
-        _entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) && entry.HasNavigationPixels;
+    public async Task<ImageSource?> CreateDisplaySourceAsync(
+        string cacheKey,
+        string? diagnosticSlideId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) || !entry.HasPixels)
+            return null;
+
+        return await DeckThumbnailPixelSnapshot
+            .CreateDisplaySourceAsync(
+                entry.Pixels!,
+                entry.Width,
+                entry.Height,
+                diagnosticSlideId,
+                cancellationToken)
+            .ConfigureAwait(true);
+    }
 
     /// <inheritdoc />
     public async Task<ImageSource?> GetOrRenderAsync(
         string cacheKey,
         Func<CancellationToken, Task<DeckThumbnailRasterBundle>> renderFactory,
+        string? diagnosticSlideId = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheKey);
         ArgumentNullException.ThrowIfNull(renderFactory);
 
-        if (_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? cached)
-            && cached.CompositorSource is not null)
-            return cached.CompositorSource;
+        if (HasPixels(cacheKey))
+        {
+            return await CreateDisplaySourceAsync(
+                cacheKey,
+                diagnosticSlideId,
+                cancellationToken).ConfigureAwait(true);
+        }
 
         Task<ImageSource?> loadTask = _inflight.GetOrAdd(
             cacheKey,
-            _ => RenderAndCacheAsync(this, cacheKey, renderFactory, cancellationToken));
+            _ => RenderAndCacheAsync(
+                this,
+                cacheKey,
+                renderFactory,
+                diagnosticSlideId,
+                cancellationToken));
 
         try
         {
@@ -61,39 +91,19 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
     }
 
     /// <inheritdoc />
-    public async Task<ImageSource?> CreateNavigationDisplaySourceAsync(
-        string cacheKey,
-        CancellationToken cancellationToken = default)
+    public void StorePixels(string cacheKey, DeckThumbnailRasterBundle bundle)
     {
-        if (!_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry)
-            || !entry.HasNavigationPixels)
-            return null;
+        ArgumentException.ThrowIfNullOrWhiteSpace(cacheKey);
+        ArgumentNullException.ThrowIfNull(bundle);
 
-        return await DeckThumbnailPixelSnapshot
-            .CreateDisplaySourceAsync(entry.Pixels!, entry.Width, entry.Height, cancellationToken)
-            .ConfigureAwait(true);
-    }
-
-    /// <inheritdoc />
-    public bool TryTakeNavigationDisplaySpare(string cacheKey, out ImageSource? spare)
-    {
-        if (_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry)
-            && entry.NavigationDisplaySpare is not null)
-        {
-            spare = entry.NavigationDisplaySpare;
-            entry.NavigationDisplaySpare = null;
-            return true;
-        }
-
-        spare = null;
-        return false;
-    }
-
-    /// <inheritdoc />
-    public void EvictCompositorSurface(string cacheKey)
-    {
-        if (_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry))
-            entry.CompositorSource = null;
+        _entries.AddOrUpdate(
+            cacheKey,
+            _ => DeckThumbnailCacheEntry.FromBundle(bundle),
+            (_, existing) =>
+            {
+                existing.SetPixels(bundle.Pixels, bundle.Width, bundle.Height);
+                return existing;
+            });
     }
 
     /// <inheritdoc />
@@ -121,48 +131,21 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
         _inflight.TryRemove(cacheKey, out _);
     }
 
-    /// <inheritdoc />
-    public void UpdateCompositorSurface(string cacheKey, ImageSource source, DeckThumbnailRasterBundle bundle)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(cacheKey);
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(bundle);
-
-        _entries.AddOrUpdate(
-            cacheKey,
-            _ => DeckThumbnailCacheEntry.FromBundle(bundle, navigationSpare: null),
-            (_, existing) =>
-            {
-                existing.CompositorSource = source;
-                existing.SetNavigationPixels(bundle.Pixels, bundle.Width, bundle.Height);
-                return existing;
-            });
-    }
-
     private static async Task<ImageSource?> RenderAndCacheAsync(
         SlideDeckThumbnailCache owner,
         string cacheKey,
         Func<CancellationToken, Task<DeckThumbnailRasterBundle>> renderFactory,
+        string? diagnosticSlideId,
         CancellationToken cancellationToken)
     {
         try
         {
             DeckThumbnailRasterBundle bundle = await renderFactory(cancellationToken).ConfigureAwait(true);
-            ImageSource? navigationSpare = await DeckThumbnailPixelSnapshot
-                .CreateDisplaySourceAsync(bundle.Pixels, bundle.Width, bundle.Height, cancellationToken)
-                .ConfigureAwait(true);
-
-            owner._entries.AddOrUpdate(
+            owner.StorePixels(cacheKey, bundle);
+            return await owner.CreateDisplaySourceAsync(
                 cacheKey,
-                _ => DeckThumbnailCacheEntry.FromBundle(bundle, navigationSpare),
-                (_, existing) =>
-                {
-                    existing.CompositorSource = bundle.Source;
-                    existing.SetNavigationPixels(bundle.Pixels, bundle.Width, bundle.Height);
-                    existing.NavigationDisplaySpare = navigationSpare;
-                    return existing;
-                });
-            return bundle.Source;
+                diagnosticSlideId,
+                cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -176,31 +159,23 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
 
     private sealed class DeckThumbnailCacheEntry
     {
-        public ImageSource? CompositorSource { get; set; }
-
-        public ImageSource? NavigationDisplaySpare { get; set; }
-
         public byte[]? Pixels { get; private set; }
 
         public int Width { get; private set; }
 
         public int Height { get; private set; }
 
-        public bool HasNavigationPixels =>
+        public bool HasPixels =>
             Pixels is { Length: > 0 } && Width > 0 && Height > 0;
 
-        public static DeckThumbnailCacheEntry FromBundle(DeckThumbnailRasterBundle bundle, ImageSource? navigationSpare)
+        public static DeckThumbnailCacheEntry FromBundle(DeckThumbnailRasterBundle bundle)
         {
-            var entry = new DeckThumbnailCacheEntry
-            {
-                CompositorSource = bundle.Source,
-                NavigationDisplaySpare = navigationSpare,
-            };
-            entry.SetNavigationPixels(bundle.Pixels, bundle.Width, bundle.Height);
+            var entry = new DeckThumbnailCacheEntry();
+            entry.SetPixels(bundle.Pixels, bundle.Width, bundle.Height);
             return entry;
         }
 
-        public void SetNavigationPixels(byte[] pixels, int width, int height)
+        public void SetPixels(byte[] pixels, int width, int height)
         {
             Pixels = pixels;
             Width = width;

@@ -28,7 +28,7 @@ internal static class ShellNavigation
         public Type PageType { get; }
 
         public static readonly Route Show = new("Show", typeof(ShowPage));
-        public static readonly Route Editor = new("EditorPage", typeof(EditPage));
+        public static readonly Route Editor = new("EditorPage", typeof(Features.Editor.EditorWorkspacePage));
         public static readonly Route Reflow = new("Reflow", typeof(ReflowPage));
         public static readonly Route ThemeLibrary = new("ThemeLibraryPage", typeof(ThemesPage));
         public static readonly Route Settings = new("Settings", typeof(SettingsPage));
@@ -45,7 +45,7 @@ internal static class ShellNavigation
         public static IReadOnlyList<Type> ActivePageTypes { get; } =
         [
             typeof(ShowPage),
-            typeof(EditPage),
+            typeof(Features.Editor.EditorWorkspacePage),
             typeof(ReflowPage),
             typeof(ThemesPage),
             typeof(SettingsPage),

@@ -1,5 +1,8 @@
 using System;
 
+using ChurchPresenter.Services.SlideCard;
+using ChurchPresenter.ViewModels;
+
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -23,24 +26,31 @@ public sealed partial class ReflowPage : Page
         InitializeComponent();
         DataContext = ViewModel;
         Loaded += ReflowPage_Loaded;
+        ActualThemeChanged += ReflowPage_ActualThemeChanged;
+    }
+
+    private void ReflowPage_ActualThemeChanged(FrameworkElement sender, object args)
+    {
+        foreach (var slide in ViewModel.Slides)
+            slide.NotifyThemeChromeChanged();
     }
 
     private async void ReflowPage_Loaded(object sender, RoutedEventArgs e)
     {
         await ViewModel.InitializeAsync();
         SlidesList.SelectedItem = ViewModel.SelectedSlideItem;
+        await ViewModel.WarmSlideCardsAsync();
     }
 
-    /// <summary>Cancels in-flight preview/thumbnail GPU work before the shell frame swaps pages.</summary>
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
-        NavigationTeardown.TeardownCompositionSurfaces(this);
+        SlideCardPageLifecycle.OnNavigatedFrom(this, ViewModel.Slides);
         base.OnNavigatedFrom(e);
     }
 
     private void SlidesList_ItemClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is ReflowSlideItem item)
+        if (e.ClickedItem is WorkspaceSlideCardItem item)
         {
             SlidesList.SelectedItem = item;
             ViewModel.SelectSlideById(item.Slide.Id);

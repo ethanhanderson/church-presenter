@@ -1,5 +1,6 @@
 #nullable enable
 
+using ChurchPresenter.Adapters.Media.Pipeline;
 using ChurchPresenter.Backend.Pipeline.HostAdapter;
 using ChurchPresenter.Backend.Rendering;
 
@@ -8,6 +9,7 @@ using Microsoft.Graphics.Canvas.UI.Composition;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 
 using System.Numerics;
@@ -39,6 +41,7 @@ public sealed class LayerStackHost : IDisposable
     private ContainerVisual? _rootVisual;
     private ContainerVisual? _contentRoot;
     private LayerMaskCompositor? _mask;
+    private CompositionSurfacePool? _surfacePool;
     private ScreenConfiguration? _configuration;
     private bool _isDetached;
     private Vector2? _lastResolvedSize;
@@ -64,6 +67,66 @@ public sealed class LayerStackHost : IDisposable
     /// <summary>The root composition visual for this screen's canonical render, when attached.</summary>
     public ContainerVisual? RootVisual => _rootVisual;
 
+    /// <summary>Returns the slide scene when the slide slot is visible with cached content.</summary>
+    public bool TryGetVisibleSlideScene(out SlideScene scene, out ISceneImageSource? images)
+    {
+        if (_slots.TryGetValue(OutputLayerKind.Slide, out LayerSlot? slot)
+            && slot.LastContent?.Scene is SlideScene slideScene
+            && slot.Active.Opacity > 0.01f)
+        {
+            scene = slideScene;
+            images = slot.LastContent.Images;
+            return true;
+        }
+
+        scene = SlideScene.Empty;
+        images = null;
+        return false;
+    }
+
+    /// <summary>Whether a non-slide visual layer (media, live video, still image) is visible.</summary>
+    public bool HasActiveNonSlideVisualLayer()
+    {
+        foreach (OutputLayerKind kind in ContentLayers)
+        {
+            if (kind == OutputLayerKind.Slide)
+                continue;
+
+            if (_slots.TryGetValue(kind, out LayerSlot? slot)
+                && slot.LastContent is not null
+                && slot.Active.Opacity > 0.01f)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Updates dynamic glyph tick surfaces on a visible slide slot without rebuilding static batches or
+    /// rebinding in-slide players (REQ-OBJ-054). Runtime wiring calls this via
+    /// <see cref="ChurchPresenter.Adapters.Rendering.Pipeline.ProgramRenderService.ApplyDynamicGlyphs"/>.
+    /// </summary>
+    public void ApplyDynamicGlyphs(
+        OutputLayerKind kind,
+        IReadOnlyDictionary<string, string> tokens)
+    {
+        if (!_slots.TryGetValue(kind, out LayerSlot? slot)
+            || slot.SlideComposition == null
+            || slot.LastContent?.Scene is not SlideScene scene
+            || slot.LastContent.PaintSegments is not { Count: > 0 } segments)
+        {
+            return;
+        }
+
+        Vector2 displaySize = slot.Root.Size;
+        PixelSize renderSize = _configuration?.RenderSize ?? new PixelSize(
+            Math.Max(1, (int)Math.Round(displaySize.X)),
+            Math.Max(1, (int)Math.Round(displaySize.Y)));
+        slot.SlideComposition.ApplyDynamicGlyphs(tokens, scene, renderSize, displaySize, segments);
+    }
+
     /// <summary>
     /// Creates a <see cref="CompositionVisualSurface"/> that captures this host's full canonical render
     /// tree, so audience/stage windows and the operator preview can paint it as a
@@ -78,10 +141,28 @@ public sealed class LayerStackHost : IDisposable
             return null;
 
         CompositionVisualSurface surface = Compositor.CreateVisualSurface();
-        surface.SourceVisual = _rootVisual;
-        surface.SourceSize = _rootVisual.Size;
-        surface.SourceOffset = Vector2.Zero;
+        ConfigureMirrorSurface(surface);
         return surface;
+    }
+
+    /// <summary>Updates the capture size on an existing mirror surface after the root visual resizes.</summary>
+    public void SynchronizeMirrorSurface(CompositionVisualSurface? surface)
+    {
+        if (surface == null || _rootVisual == null)
+            return;
+
+        ConfigureMirrorSurface(surface);
+    }
+
+    private void ConfigureMirrorSurface(CompositionVisualSurface surface)
+    {
+        if (_rootVisual == null)
+            return;
+
+        Vector2 size = _rootVisual.Size;
+        surface.SourceVisual = _rootVisual;
+        surface.SourceOffset = Vector2.Zero;
+        surface.SourceSize = size;
     }
 
     /// <summary>Attaches the composition tree to a XAML host element.</summary>
@@ -104,8 +185,9 @@ public sealed class LayerStackHost : IDisposable
         _hostElement = hostElement;
         Compositor = ElementCompositionPreview.GetElementVisual(hostElement).Compositor;
         _device = new GpuDeviceContext(Compositor);
-        _device.RenderingDeviceReplaced += OnRenderingDeviceReplaced;
+        _surfacePool = new CompositionSurfacePool(_device);
         _sceneRenderer = new SceneSurfaceRenderer(_device);
+        _device.RenderingDeviceReplaced += OnRenderingDeviceReplaced;
 
         Vector2 size = ResolveSize(_configuration?.RenderSize);
         _rootVisual = Compositor.CreateContainerVisual();
@@ -217,20 +299,13 @@ public sealed class LayerStackHost : IDisposable
         if (IsTornDown)
             return;
 
+        _sceneRenderer?.ClearDeviceCaches();
+        _surfacePool?.Clear();
         foreach (LayerSlot slot in _slots.Values)
         {
             if (slot.LastContent is { } content)
                 ReapplyContent(slot.Kind, content);
         }
-    }
-
-    /// <summary>Updates the capture size on an existing mirror surface after the root visual resizes.</summary>
-    public void SynchronizeMirrorSurface(CompositionVisualSurface? surface)
-    {
-        if (surface == null || _rootVisual == null)
-            return;
-
-        surface.SourceSize = _rootVisual.Size;
     }
 
     /// <summary>Renders a scene into a layer slot and transitions it in.</summary>
@@ -239,6 +314,10 @@ public sealed class LayerStackHost : IDisposable
         SlideScene scene,
         LayerTransitionState transition,
         ISceneImageSource? images,
+        IReadOnlyList<InSlideLiveSurfaceBinding>? liveSurfaces = null,
+        WinUiMediaSlotRegistry? mediaSlots = null,
+        Panel? webAnchor = null,
+        IReadOnlyDictionary<string, string>? dynamicTokens = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -246,17 +325,179 @@ public sealed class LayerStackHost : IDisposable
         if (_sceneRenderer == null || Compositor == null || !_slots.TryGetValue(kind, out LayerSlot? slot))
             return Task.CompletedTask;
 
+        IReadOnlyList<SlidePaintSegment> segments = ScenePaintClassification.BuildPaintSegments(scene);
+        bool hasDynamicGlyphs = segments.Any(static segment => segment.Kind == SlidePaintSegmentKind.DynamicGlyphs);
+        bool layered = liveSurfaces is { Count: > 0 } || hasDynamicGlyphs;
+        if (layered)
+        {
+            return ApplyLayeredSceneLayerAsync(
+                slot,
+                scene,
+                transition,
+                images,
+                liveSurfaces ?? [],
+                segments,
+                mediaSlots,
+                webAnchor,
+                dynamicTokens,
+                cancellationToken);
+        }
+
         slot.SetVideo(null);
         slot.SetLiveInput(null);
+        slot.ClearSlideComposition();
         slot.LastContent = new SlotContent(scene, images, null, null);
-        CompositionSurfaceBrush brush = _sceneRenderer.RenderSceneToBrush(
+        Vector2 displaySize = slot.Root.Size;
+        PixelSize renderSize = _configuration?.RenderSize ?? new PixelSize(
+            Math.Max(1, (int)Math.Round(displaySize.X)),
+            Math.Max(1, (int)Math.Round(displaySize.Y)));
+        RenderProfile profile = RenderProfileResolver.ForLiveOutput(
+            renderSize,
+            scene.RenderSize,
+            RenderProfileResolver.StampFromScene(scene));
+        SceneDrawOptions options = SceneDrawOptionsFactory.ForLiveOutput(profile, scene.RenderSize);
+        CompositionSurfaceBrush brush = _sceneRenderer.RenderSceneToBrushPresentationFit(
             scene,
             slot.Inactive,
-            slot.Root.Size,
+            displaySize,
+            profile,
             images,
-            SceneDrawOptions.Output);
+            options);
         slot.Inactive.Brush = brush;
         return CrossfadeAsync(slot, transition, cancellationToken);
+    }
+
+    private async Task ApplyLayeredSceneLayerAsync(
+        LayerSlot slot,
+        SlideScene scene,
+        LayerTransitionState transition,
+        ISceneImageSource? images,
+        IReadOnlyList<InSlideLiveSurfaceBinding> liveSurfaces,
+        IReadOnlyList<SlidePaintSegment> segments,
+        WinUiMediaSlotRegistry? mediaSlots,
+        Panel? webAnchor,
+        IReadOnlyDictionary<string, string>? dynamicTokens,
+        CancellationToken cancellationToken)
+    {
+        slot.SetVideo(null);
+        slot.SetLiveInput(null);
+        slot.LastContent = new SlotContent(scene, images, null, null)
+        {
+            LiveSurfaces = liveSurfaces,
+            PaintSegments = segments,
+            MediaSlots = mediaSlots,
+            WebAnchor = webAnchor,
+            DynamicTokens = dynamicTokens,
+        };
+
+        Vector2 displaySize = slot.Root.Size;
+        PixelSize renderSize = _configuration?.RenderSize ?? new PixelSize(
+            Math.Max(1, (int)Math.Round(displaySize.X)),
+            Math.Max(1, (int)Math.Round(displaySize.Y)));
+        RenderProfile profile = RenderProfileResolver.ForLiveOutput(
+            renderSize,
+            scene.RenderSize,
+            RenderProfileResolver.StampFromScene(scene));
+        SceneDrawOptions baseOptions = SceneDrawOptionsFactory.ForLiveOutput(profile, scene.RenderSize, omitLiveNodes: true);
+
+        SlideLayerComposition composition = slot.EnsureSlideComposition(
+            Compositor!,
+            _surfacePool!,
+            webAnchor,
+            CaptureBelowSlideSample);
+        foreach (SlidePaintSegment segment in segments)
+        {
+            if (segment.Kind != SlidePaintSegmentKind.StaticRaster)
+                continue;
+
+            SpriteVisual runVisual = composition.GetStaticRunVisual(segment.StaticRunIndex);
+            SceneDrawOptions runOptions = baseOptions
+                .WithIncludeNodeIds(segment.NodeIds)
+                .WithDrawSlideBackground(segment.DrawSlideBackground);
+            _sceneRenderer!.RenderSceneToBrushPresentationFit(
+                scene,
+                runVisual,
+                displaySize,
+                profile,
+                images,
+                runOptions);
+        }
+
+        composition.ReconcileVisualOrder(segments, displaySize);
+        slot.AttachSlideComposition(composition);
+        slot.Front.Opacity = 0f;
+        slot.Back.Opacity = 0f;
+
+        if (mediaSlots != null && liveSurfaces.Count > 0)
+        {
+            await composition.ApplyLiveSurfacesAsync(
+                    liveSurfaces,
+                    displaySize,
+                    scene,
+                    renderSize,
+                    segments,
+                    mediaSlots,
+                    cancellationToken)
+                .ConfigureAwait(true);
+        }
+
+        if (dynamicTokens is { Count: > 0 })
+        {
+            composition.ApplyDynamicGlyphs(dynamicTokens, scene, renderSize, displaySize, segments);
+        }
+        else if (segments.Any(static segment => segment.Kind == SlidePaintSegmentKind.DynamicGlyphs))
+        {
+            composition.ApplyDynamicGlyphs(
+                BuildFallbackDynamicTokens(scene, segments),
+                scene,
+                renderSize,
+                displaySize,
+                segments);
+        }
+
+        if (IsTornDown)
+            return;
+
+        if (IsAnimated(transition))
+            await FadeAsync(composition.Root, 1f, transition.Duration, cancellationToken).ConfigureAwait(true);
+        else
+            composition.Root.Opacity = 1f;
+    }
+
+    private static Dictionary<string, string> BuildFallbackDynamicTokens(
+        SlideScene scene,
+        IReadOnlyList<SlidePaintSegment> segments)
+    {
+        Dictionary<string, string> tokens = new(StringComparer.OrdinalIgnoreCase);
+        foreach (SlidePaintSegment segment in segments)
+        {
+            if (segment.Kind != SlidePaintSegmentKind.DynamicGlyphs
+                || string.IsNullOrWhiteSpace(segment.DynamicNodeId))
+            {
+                continue;
+            }
+
+            SlideSceneNode? node = ScenePaintClassification.FindNodeById(scene, segment.DynamicNodeId);
+            if (node is not DynamicTextSceneNode dynamicText)
+                continue;
+
+            string fallback = string.IsNullOrWhiteSpace(dynamicText.Binding.Fallback)
+                ? dynamicText.Binding.ProviderId
+                : dynamicText.Binding.Fallback;
+            tokens[segment.DynamicNodeId] = fallback;
+            tokens.TryAdd(dynamicText.Binding.ProviderId, fallback);
+        }
+
+        return tokens;
+    }
+
+    private CanvasBitmap? CaptureBelowSlideSample(Vector2 slotSize)
+    {
+        // GPU readback of Media/Live Video into a CanvasBitmap is not wired yet.
+        // Do not reparent slot visuals into a throwaway capture root: InsertAtBottom/InsertAtTop
+        // would steal Live Video and Media off the output stack.
+        _ = slotSize;
+        return null;
     }
 
     /// <summary>Binds a media player surface into a layer slot and transitions it in.</summary>
@@ -399,6 +640,7 @@ public sealed class LayerStackHost : IDisposable
         slot.Inactive.Brush = null;
         slot.SetVideo(null);
         slot.SetLiveInput(null);
+        slot.ClearSlideComposition();
         slot.LastContent = null;
     }
 
@@ -421,6 +663,7 @@ public sealed class LayerStackHost : IDisposable
             new Size(surfaceSize.Width, surfaceSize.Height));
         using (CanvasDrawingSession session = CanvasComposition.CreateDrawingSession(surface))
         {
+            SceneSurfaceRenderer.ConfigureOutputDrawingSession(session);
             if (fit.IsFullBleed)
                 SceneSurfaceRenderer.Draw(session, fittedMask, options: SceneDrawOptions.Output);
             else
@@ -453,8 +696,16 @@ public sealed class LayerStackHost : IDisposable
         if (_device == null || Compositor == null)
             return null;
 
-        CanvasBitmap bitmap = await CanvasBitmap.LoadAsync(_device.CanvasDevice, sourcePath).AsTask(cancellationToken)
+        PixelSize renderSize = _configuration?.RenderSize ?? PixelSize.FullHd;
+        RenderProfile profile = RenderProfileResolver.ForLiveOutput(renderSize, renderSize);
+        int decodeEdge = MediaDecodePolicy.ResolveMaxEdge(profile, renderSize);
+
+        CanvasBitmap? bitmap = await SceneImageSourceFactory
+            .LoadStillImageAtMaxEdgeAsync(_device.CanvasDevice, sourcePath, decodeEdge, cancellationToken)
             .ConfigureAwait(true);
+        if (bitmap is null)
+            return null;
+
         using (bitmap)
         {
             CompositionDrawingSurface surface = _device.CreateDrawingSurface(
@@ -578,6 +829,7 @@ public sealed class LayerStackHost : IDisposable
             if (IsTornDown)
                 return;
 
+            _sceneRenderer?.ClearDeviceCaches();
             foreach (LayerSlot slot in _slots.Values)
             {
                 if (slot.LastContent is { } content)
@@ -590,7 +842,15 @@ public sealed class LayerStackHost : IDisposable
     {
         LayerTransitionState cut = LayerTransitionState.None;
         if (content.Scene != null)
-            _ = ApplySceneLayerAsync(kind, content.Scene, cut, content.Images);
+            _ = ApplySceneLayerAsync(
+                kind,
+                content.Scene,
+                cut,
+                content.Images,
+                content.LiveSurfaces,
+                content.MediaSlots,
+                content.WebAnchor,
+                content.DynamicTokens);
         else if (content.Player != null)
             _ = ApplyVideoLayerAsync(kind, content.Player, content.Fit, cut);
         else if (content.ImagePath != null)
@@ -637,6 +897,16 @@ public sealed class LayerStackHost : IDisposable
         public string? Fit { get; init; }
 
         public string? LiveSourceId { get; init; }
+
+        public IReadOnlyList<InSlideLiveSurfaceBinding>? LiveSurfaces { get; init; }
+
+        public IReadOnlyList<SlidePaintSegment>? PaintSegments { get; init; }
+
+        public WinUiMediaSlotRegistry? MediaSlots { get; init; }
+
+        public Panel? WebAnchor { get; init; }
+
+        public IReadOnlyDictionary<string, string>? DynamicTokens { get; init; }
     }
 
     private sealed class LayerSlot : IDisposable
@@ -668,6 +938,8 @@ public sealed class LayerStackHost : IDisposable
         public LiveInputSurfaceRenderer? LiveInput { get; private set; }
 
         public SlotContent? LastContent { get; set; }
+
+        public SlideLayerComposition? SlideComposition { get; private set; }
 
         public static LayerSlot Create(Compositor compositor, OutputLayerKind kind, Vector2 size)
         {
@@ -714,6 +986,37 @@ public sealed class LayerStackHost : IDisposable
             LiveInput = liveInput;
         }
 
+        public SlideLayerComposition EnsureSlideComposition(
+            Compositor compositor,
+            CompositionSurfacePool surfacePool,
+            Panel? webAnchor,
+            Func<Vector2, CanvasBitmap?>? captureBelowSlide)
+        {
+            SlideComposition ??= new SlideLayerComposition(compositor, surfacePool, webAnchor, captureBelowSlide);
+            return SlideComposition;
+        }
+
+        public void AttachSlideComposition(SlideLayerComposition composition)
+        {
+            if (Root.Children.Contains(composition.Root))
+                return;
+
+            Root.Children.InsertAtTop(composition.Root);
+            composition.Root.Size = Root.Size;
+        }
+
+        public void ClearSlideComposition()
+        {
+            if (SlideComposition == null)
+                return;
+
+            if (Root.Children.Contains(SlideComposition.Root))
+                Root.Children.Remove(SlideComposition.Root);
+
+            SlideComposition.Dispose();
+            SlideComposition = null;
+        }
+
         public void SwapFrontBack() => _frontActive = !_frontActive;
 
         public void Dispose()
@@ -732,6 +1035,7 @@ public sealed class LayerStackHost : IDisposable
 
             Video?.Dispose();
             LiveInput?.Dispose();
+            ClearSlideComposition();
         }
 
         private static void StopAnimations(SpriteVisual visual)

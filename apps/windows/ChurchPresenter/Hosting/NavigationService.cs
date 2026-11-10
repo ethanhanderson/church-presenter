@@ -1,6 +1,9 @@
 using System;
 
 using ChurchPresenter.Features.Show.Shell;
+using ChurchPresenter.Services.Show;
+using ChurchPresenter.ViewModels;
+using ChurchPresenter.Views;
 
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -27,11 +30,25 @@ public interface INavigationService
 
 internal sealed class NavigationService : INavigationService
 {
+    private readonly IShowRenderSession _renderSession;
+    private readonly ShowViewModel _showViewModel;
+    private readonly IShowDeckThumbnailService _deckThumbnailService;
+
     private Frame? _frame;
 
     private bool _isNavigating;
     private Type? _currentPageType;
     private object? _currentPage;
+
+    public NavigationService(
+        IShowRenderSession renderSession,
+        ShowViewModel showViewModel,
+        IShowDeckThumbnailService deckThumbnailService)
+    {
+        _renderSession = renderSession ?? throw new ArgumentNullException(nameof(renderSession));
+        _showViewModel = showViewModel ?? throw new ArgumentNullException(nameof(showViewModel));
+        _deckThumbnailService = deckThumbnailService ?? throw new ArgumentNullException(nameof(deckThumbnailService));
+    }
 
     public Type? CurrentPageType => _currentPageType;
 
@@ -67,6 +84,11 @@ internal sealed class NavigationService : INavigationService
             if (_frame.Content is Page outgoingPage)
             {
                 TeardownOutgoingPageBeforeNavigate(outgoingPage, navOp, pageType);
+            }
+
+            if (pageType == typeof(ShowPage))
+            {
+                PrepareIncomingShowBeforeNavigate(navOp);
             }
 
             NavigationTransitionInfo frameTransition =
@@ -115,6 +137,14 @@ internal sealed class NavigationService : INavigationService
         ShowNavigationDiagnostics.Log("Frame.NavigationFailed", $"{e.SourcePageType.Name}: {e.Exception}");
     }
 
+    private void PrepareIncomingShowBeforeNavigate(int navOp)
+    {
+        ShowNavigationDiagnostics.Log(
+            "PrepareIncomingShow",
+            $"op={navOp} phase={_renderSession.ThumbnailRasterPhase}");
+        _deckThumbnailService.OnNavigateToShow(_showViewModel);
+    }
+
     private static void TeardownOutgoingPageBeforeNavigate(Page outgoingPage, int navOp, Type targetPageType)
     {
         if (outgoingPage is Views.ShowPage outgoingShow)
@@ -127,7 +157,7 @@ internal sealed class NavigationService : INavigationService
             return;
         }
 
-        if (outgoingPage is Views.EditPage or Views.ReflowPage or Views.ThemesPage)
+        if (outgoingPage is Features.Editor.EditorWorkspacePage or Views.ReflowPage or Views.ThemesPage)
         {
             ShowNavigationDiagnostics.Log(
                 "TeardownBeforeNavigate",

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<UserControl
+
+    x:Class="ChurchPresenter.Features.Editor.Inspector.RightInspectorPanel"
+
+    x:Name="RightInspectorRoot"
+
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+
+    xmlns:inspector="using:ChurchPresenter.Features.Editor.Inspector"
+
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+    mc:Ignorable="d"
+
+    Background="Transparent">
+
+    <Grid x:Name="SplitHost" RowDefinitions="300,Auto,*" MinHeight="0">
+
+        <Border
+            Grid.Row="0"
+            MinHeight="220"
+            MaxHeight="480"
+            Padding="12"
+            Style="{StaticResource EditorPanelChromeStyle}">
+            <inspector:LayersTreeView
+                x:Name="LayersTree"
+                DataContext="{Binding DataContext, ElementName=RightInspectorRoot}" />
+        </Border>
+
+        <Border
+            x:Name="SplitThumb"
+            Grid.Row="1"
+            Height="10"
+            Margin="0,2"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center"
+            Background="Transparent"
+            AutomationProperties.Name="Resize layers and properties panels"
+            DoubleTapped="SplitThumb_DoubleTapped">
+            <Border
+                x:Name="SplitThumbLine"
+                Width="100"
+                Height="2"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                Opacity="0.35">
+                <Border.OpacityTransition>
+                    <ScalarTransition Duration="0:0:0.12" />
+                </Border.OpacityTransition>
+            </Border>
+        </Border>
+
+        <Border
+            Grid.Row="2"
+            MinHeight="0"
+            Padding="0"
+            Style="{StaticResource EditorPanelChromeStyle}">
+            <inspector:PropertiesStackView
+                DataContext="{Binding DataContext, ElementName=RightInspectorRoot}" />
+        </Border>
+
+    </Grid>
+
+</UserControl>

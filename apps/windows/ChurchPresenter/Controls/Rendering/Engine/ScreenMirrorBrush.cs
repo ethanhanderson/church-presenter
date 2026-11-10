@@ -5,44 +5,28 @@ using ChurchPresenter.Hosting;
 
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 
 namespace ChurchPresenter.Controls.Rendering.Engine;
 
 /// <summary>
 /// A framework-managed XAML brush that paints a logical screen's canonical render. Wraps the
-/// per-screen <see cref="CompositionVisualSurface"/> exposed by <see cref="IProgramRenderService"/> in a
+/// per-screen <see cref="CompositionVisualSurface"/> exposed by <see cref="IScreenFramePublisher"/> in a
 /// <see cref="CompositionSurfaceBrush"/> and surfaces it through <see cref="XamlCompositionBrushBase"/>.
+/// Stretch is Fill so a host already sized to the screen aspect paints the composed frame edge to edge.
 /// </summary>
 public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
 {
-    private readonly IProgramRenderService _service;
+    private readonly IScreenFramePublisher _publisher;
     private string _screenId;
-    private bool _usePreviewSurface;
     private bool _connected;
     private bool _deferredCompositionClearScheduled;
 
     /// <summary>Creates a mirror brush bound to the given screen's canonical render.</summary>
-    public ScreenMirrorBrush(IProgramRenderService service, string screenId)
+    public ScreenMirrorBrush(IScreenFramePublisher publisher, string screenId)
     {
-        _service = service ?? throw new ArgumentNullException(nameof(service));
+        _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
         _screenId = string.IsNullOrWhiteSpace(screenId) ? "audience" : screenId;
-    }
-
-    /// <summary>When true, paints the preview-sized render instead of the canonical output surface.</summary>
-    public bool UsePreviewSurface
-    {
-        get => _usePreviewSurface;
-        set
-        {
-            if (_usePreviewSurface == value)
-                return;
-
-            _usePreviewSurface = value;
-            if (_connected)
-                UpdateBrush();
-        }
     }
 
     /// <summary>Re-points the brush at another screen's canonical render (instant brush swap).</summary>
@@ -56,12 +40,19 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
             UpdateBrush();
     }
 
+    /// <summary>Forces a brush refresh when the canonical render surface is created asynchronously.</summary>
+    public void RefreshSurface()
+    {
+        if (_connected)
+            UpdateBrush();
+    }
+
     /// <inheritdoc />
     protected override void OnConnected()
     {
         _connected = true;
         _deferredCompositionClearScheduled = false;
-        _service.ScreensChanged += OnScreensChanged;
+        _publisher.ScreensChanged += OnScreensChanged;
         ShowNavigationDiagnostics.Log("MirrorBrush.OnConnected", $"screen={_screenId} brushHash={GetHashCode()}");
         UpdateBrush();
     }
@@ -70,7 +61,7 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
     protected override void OnDisconnected()
     {
         _connected = false;
-        _service.ScreensChanged -= OnScreensChanged;
+        _publisher.ScreensChanged -= OnScreensChanged;
         ShowNavigationDiagnostics.Log("MirrorBrush.OnDisconnected", $"screen={_screenId} brushHash={GetHashCode()}");
 
         ScheduleDeferredCompositionClear();
@@ -113,15 +104,13 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
     private void UpdateBrush()
     {
         Compositor compositor = ResolveCompositor();
-        CompositionVisualSurface? surface = _usePreviewSurface
-            ? _service.GetPreviewSurface(_screenId)
-            : _service.GetScreenSurface(_screenId);
+        CompositionVisualSurface? surface = _publisher.GetScreenSurface(_screenId);
         if (surface is null)
         {
             CompositionBrush = null;
             ShowNavigationDiagnostics.Log(
                 "MirrorBrush.UpdateBrush",
-                $"screen={_screenId} preview={_usePreviewSurface} surface=null");
+                $"screen={_screenId} surface=null");
             return;
         }
 
@@ -130,23 +119,16 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
 
         CompositionSurfaceBrush brush = compositor.CreateSurfaceBrush(surface);
         brush.Stretch = CompositionStretch.Fill;
-        brush.HorizontalAlignmentRatio = 0f;
-        brush.VerticalAlignmentRatio = 0f;
+        brush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.MagLinearMinLinearMipLinear;
+        brush.SnapToPixels = true;
+        brush.HorizontalAlignmentRatio = 0.5f;
+        brush.VerticalAlignmentRatio = 0.5f;
         CompositionBrush = brush;
         ShowNavigationDiagnostics.Log(
             "MirrorBrush.UpdateBrush",
-            $"screen={_screenId} preview={_usePreviewSurface} ok");
+            $"screen={_screenId} ok");
     }
 
-    private static Compositor ResolveCompositor()
-    {
-        if (App.MainWindow is MainWindow mainWindow)
-        {
-            var visual = ElementCompositionPreview.GetElementVisual(mainWindow.RenderAnchorPanel);
-            if (visual?.Compositor is Compositor anchorCompositor)
-                return anchorCompositor;
-        }
-
-        return CompositionTarget.GetCompositorForCurrentThread();
-    }
+    private static Compositor ResolveCompositor() =>
+        CompositionTarget.GetCompositorForCurrentThread();
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 using ChurchPresenter.Adapters.Rendering.Pipeline;
 using ChurchPresenter.Hosting;
@@ -34,8 +35,7 @@ public sealed partial class MainWindow : Window
         ShowViewModel show,
         INavigationService navigation,
         IShellNavigationCoordinator shellNavigation,
-        IProgramRenderService renderService,
-        OperatorPreviewSession operatorPreviewSession)
+        IProgramRenderService renderService)
     {
         InitializeComponent();
 
@@ -43,7 +43,6 @@ public sealed partial class MainWindow : Window
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _shellNav = shellNavigation ?? throw new ArgumentNullException(nameof(shellNavigation));
         ArgumentNullException.ThrowIfNull(renderService);
-        ArgumentNullException.ThrowIfNull(operatorPreviewSession);
         ContentFrame.CacheSize = 8;
         _navigation.Initialize(ContentFrame);
 
@@ -51,7 +50,6 @@ public sealed partial class MainWindow : Window
         // screen's single canonical render lives here (never on a page); pages only host passive surface
         // mirrors of it.
         renderService.Initialize(ProgramRenderAnchor);
-        operatorPreviewSession.InitializeOverlay(OperatorPreviewOverlayHost);
 
         _navigation.Navigated += NavigationService_Navigated;
         _show.PropertyChanged += ShowViewModel_PropertyChanged;
@@ -74,6 +72,7 @@ public sealed partial class MainWindow : Window
         }
 
         Closed += MainWindow_Closed;
+        AppWindow.Closing += AppWindow_Closing;
         ContentFrame.Navigated += ContentFrame_Navigated;
         ContentFrame.NavigationFailed += ContentFrame_NavigationFailed;
         ContentFrame.LayoutUpdated += ContentFrame_LayoutUpdated;
@@ -94,6 +93,49 @@ public sealed partial class MainWindow : Window
         SyncAudienceTitleToggle();
         SyncStageTitleToggle();
         UpdatePresentationWorkspaceSelectorItems();
+    }
+
+    private bool _authoringFlushOnCloseCompleted;
+
+    private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_authoringFlushOnCloseCompleted)
+            return;
+
+        args.Cancel = true;
+        _ = FlushAuthoringWorkspaceAndCloseAsync();
+    }
+
+    private async Task FlushAuthoringWorkspaceAndCloseAsync()
+    {
+        try
+        {
+            await FlushAuthoringWorkspaceAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+            // Best-effort flush on app exit.
+        }
+
+        _authoringFlushOnCloseCompleted = true;
+        AppWindow.Closing -= AppWindow_Closing;
+        Close();
+    }
+
+    private async Task FlushAuthoringWorkspaceAsync()
+    {
+        switch (_navigation.CurrentPage)
+        {
+            case Features.Editor.EditorWorkspacePage editPage:
+                await editPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
+                break;
+            case ReflowPage reflowPage:
+                await reflowPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
+                break;
+            case ThemesPage themesPage:
+                await themesPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
+                break;
+        }
     }
 
     private void MainWindow_Closed(object sender, Microsoft.UI.Xaml.WindowEventArgs args)

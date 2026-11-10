@@ -3,13 +3,13 @@ namespace ChurchPresenter.ViewModels;
 /// <summary>Output view model for the audience feed.</summary>
 public sealed class AudienceOutputViewModel(
     Adapters.Rendering.Pipeline.IProgramRenderService renderService,
-    Services.Pipeline.CuePipelineRuntime pipeline)
+    Services.Output.IOutputTopologyService topology)
 {
     private readonly Adapters.Rendering.Pipeline.IProgramRenderService _renderService =
         renderService ?? throw new ArgumentNullException(nameof(renderService));
 
-    private readonly Services.Pipeline.CuePipelineRuntime _pipeline =
-        pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+    private readonly Services.Output.IOutputTopologyService _topology =
+        topology ?? throw new ArgumentNullException(nameof(topology));
 
     /// <summary>Points the audience window's mirror at its logical screen's canonical render.</summary>
     public Task AttachPreviewAsync(
@@ -19,9 +19,7 @@ public sealed class AudienceOutputViewModel(
     {
         ArgumentNullException.ThrowIfNull(mirror);
         mirror.Bind(_renderService, screenId);
-        // Nudge a compose so the canonical render for this screen is created if it does not exist yet
-        // (the mirror rebinds via ScreensChanged once the surface appears).
-        return _pipeline.InvalidateTransitionDefaultsAsync(cancellationToken);
+        return Task.CompletedTask;
     }
 
     /// <summary>Resolves the native render width for the logical audience screen.</summary>
@@ -33,7 +31,7 @@ public sealed class AudienceOutputViewModel(
         ResolveScreen(screenId)?.RenderSize.Height ?? 1080;
 
     private global::ChurchPresenter.Backend.Output.OutputScreen? ResolveScreen(string screenId) =>
-        _pipeline.Snapshot.SessionState.Screens.TryGetValue(screenId, out global::ChurchPresenter.Backend.Output.OutputScreen? screen)
+        _topology.GetSnapshot().Screens.TryGetValue(screenId, out global::ChurchPresenter.Backend.Output.OutputScreen? screen)
             ? screen
             : null;
 }
@@ -41,13 +39,13 @@ public sealed class AudienceOutputViewModel(
 /// <summary>Output view model for the stage feed.</summary>
 public sealed class StageOutputViewModel(
     Adapters.Rendering.Pipeline.IProgramRenderService renderService,
-    Services.Pipeline.CuePipelineRuntime pipeline)
+    Services.Output.IOutputTopologyService topology)
 {
     private readonly Adapters.Rendering.Pipeline.IProgramRenderService _renderService =
         renderService ?? throw new ArgumentNullException(nameof(renderService));
 
-    private readonly Services.Pipeline.CuePipelineRuntime _pipeline =
-        pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+    private readonly Services.Output.IOutputTopologyService _topology =
+        topology ?? throw new ArgumentNullException(nameof(topology));
 
     /// <summary>Points the stage window's mirror at its logical screen's canonical render.</summary>
     public Task AttachPreviewAsync(
@@ -57,7 +55,7 @@ public sealed class StageOutputViewModel(
     {
         ArgumentNullException.ThrowIfNull(mirror);
         mirror.Bind(_renderService, screenId);
-        return _pipeline.InvalidateTransitionDefaultsAsync(cancellationToken);
+        return Task.CompletedTask;
     }
 
     /// <summary>Resolves the native render width for the logical stage screen.</summary>
@@ -69,7 +67,7 @@ public sealed class StageOutputViewModel(
         ResolveScreen(screenId)?.RenderSize.Height ?? 1080;
 
     private global::ChurchPresenter.Backend.Output.OutputScreen? ResolveScreen(string screenId) =>
-        _pipeline.Snapshot.SessionState.Screens.TryGetValue(screenId, out global::ChurchPresenter.Backend.Output.OutputScreen? screen)
+        _topology.GetSnapshot().Screens.TryGetValue(screenId, out global::ChurchPresenter.Backend.Output.OutputScreen? screen)
             ? screen
             : null;
 }

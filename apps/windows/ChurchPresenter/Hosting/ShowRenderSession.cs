@@ -4,6 +4,7 @@ namespace ChurchPresenter.Hosting;
 public sealed class ShowRenderSession : IShowRenderSession
 {
     private int _generation;
+    private bool _hasCompletedInitialShowLoad;
     private DeckThumbnailRasterPhase _thumbnailRasterPhase = DeckThumbnailRasterPhase.OnFrameReady;
     private CancellationTokenSource _navigationWorkCts = new();
 
@@ -18,6 +19,13 @@ public sealed class ShowRenderSession : IShowRenderSession
 
     /// <inheritdoc />
     public CancellationToken NavigationWorkToken => _navigationWorkCts.Token;
+
+    /// <inheritdoc />
+    public bool HasCompletedInitialShowLoad => Volatile.Read(ref _hasCompletedInitialShowLoad);
+
+    /// <inheritdoc />
+    public void MarkInitialShowLoadComplete() =>
+        Volatile.Write(ref _hasCompletedInitialShowLoad, true);
 
     /// <inheritdoc />
     public int BeginShowNavigationTeardown()

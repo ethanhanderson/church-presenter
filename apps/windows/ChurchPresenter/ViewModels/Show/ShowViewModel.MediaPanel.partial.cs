@@ -447,7 +447,7 @@ public partial class ShowViewModel
                 row.NotifyMediaCueChanged();
             }
 
-            PopulateGroupedSlideSections(section.GroupedSlideSections, section.SlideRows);
+            PopulateGroupedSlideSections(section.GroupedSlideSections, section.SlideRows, project);
             ApplyDeckSettingsToSection(section);
         }
     }

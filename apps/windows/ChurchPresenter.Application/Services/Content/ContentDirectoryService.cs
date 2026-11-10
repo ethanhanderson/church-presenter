@@ -1,5 +1,7 @@
 using System.Text.Json;
 
+using ChurchPresenter.Core.Cpres;
+
 using Microsoft.Extensions.Logging;
 
 namespace ChurchPresenter.Services.Content;
@@ -12,6 +14,7 @@ namespace ChurchPresenter.Services.Content;
 public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> logger) : IContentDirectoryService
 {
     private readonly ILogger<ContentDirectoryService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private string? _resolvedDocumentsRoot;
 
     private const string AppDirName = "Church Presenter";
     private const string AppLocalDirName = "ChurchPresenter";
@@ -29,16 +32,11 @@ public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> log
     /// <inheritdoc />
     public string GetDocumentsDataDirectory()
     {
-        var binding = ReadContentRootBinding();
-        if (!string.IsNullOrWhiteSpace(binding?.ContentRootPath))
-            return Path.GetFullPath(binding.ContentRootPath.Trim());
+        if (!string.IsNullOrWhiteSpace(_resolvedDocumentsRoot))
+            return _resolvedDocumentsRoot;
 
-        // Fall back to legacy content_dir.json for a graceful upgrade path
-        var legacyConfigured = ReadLegacyContentDirConfig();
-        if (!string.IsNullOrWhiteSpace(legacyConfigured))
-            return Path.GetFullPath(legacyConfigured.Trim());
-
-        return GetDefaultDocumentsDataDirectory();
+        _resolvedDocumentsRoot = ResolveDocumentsDataDirectory();
+        return _resolvedDocumentsRoot;
     }
 
     /// <inheritdoc />
@@ -51,15 +49,18 @@ public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> log
             ? null
             : Path.GetFullPath(path.Trim());
 
-        var isDefault = string.IsNullOrWhiteSpace(normalizedPath)
-                        || string.Equals(
-                            normalizedPath,
-                            Path.GetFullPath(GetDefaultDocumentsDataDirectory()),
-                            StringComparison.OrdinalIgnoreCase);
+        bool isStarter = string.IsNullOrWhiteSpace(normalizedPath)
+                         || string.Equals(
+                             normalizedPath,
+                             Path.GetFullPath(GetDefaultDocumentsDataDirectory()),
+                             StringComparison.OrdinalIgnoreCase);
 
-        var binding = new { contentRootPath = isDefault ? (string?)null : normalizedPath, isDefault };
+        // Always store a picked path, including the Documents starter, so later launches
+        // do not re-run first-install discovery (REQ-ADM-015, REQ-CNT-019).
+        var binding = new { contentRootPath = normalizedPath, isDefault = isStarter };
         var json = JsonSerializer.Serialize(binding, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true });
         await File.WriteAllTextAsync(GetMachineStatePath("ContentRootBinding"), json, cancellationToken).ConfigureAwait(false);
+        _resolvedDocumentsRoot = null;
 
         // Migrate away from the old content_dir.json so it no longer shadows the new binding
         var legacyCfg = Path.Combine(GetAppDataDirectory(), "content_dir.json");
@@ -101,14 +102,14 @@ public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> log
     public string GeneratePresentationPath(string title)
     {
         var sanitized = ContentNaming.SanitizeFileName(title);
-        return Path.Combine(GetPresentationsRootDirectory(), $"{sanitized}.cpres");
+        return Path.Combine(GetPresentationsRootDirectory(), sanitized);
     }
 
     /// <inheritdoc />
     public string GetSongPresentationPath(string title)
     {
         var sanitized = ContentNaming.SanitizeFileName(title);
-        return Path.Combine(GetPresentationsRootDirectory(), "songs", $"{sanitized}.cpres");
+        return Path.Combine(GetPresentationsRootDirectory(), "songs", sanitized);
     }
 
     // ── Content root manifest ────────────────────────────────────────────────
@@ -182,7 +183,7 @@ public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> log
     public string GetPresentationManifestPath(string presentationId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(presentationId);
-        return Path.Combine(GetPresentationRootDirectory(presentationId), "Presentation.json");
+        return Path.Combine(GetPresentationRootDirectory(presentationId), CpresStoragePaths.ManifestFileName);
     }
 
     /// <inheritdoc />
@@ -324,6 +325,7 @@ public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> log
     public async Task EnsureDocumentsLayoutAsync()
     {
         var root = GetDocumentsDataDirectory();
+        await PersistDiscoveredContentRootAsync(root).ConfigureAwait(false);
         Directory.CreateDirectory(root);
 
         // New TitleCase layout
@@ -351,7 +353,46 @@ public sealed class ContentDirectoryService(ILogger<ContentDirectoryService> log
         }
 
         _logger.LogTrace("Ensured documents layout under {Root}.", root);
-        await Task.CompletedTask.ConfigureAwait(false);
+    }
+
+    private string ResolveDocumentsDataDirectory()
+    {
+        var binding = ReadContentRootBinding();
+        if (!string.IsNullOrWhiteSpace(binding?.ContentRootPath))
+            return Path.GetFullPath(binding.ContentRootPath.Trim());
+
+        var legacyConfigured = ReadLegacyContentDirConfig();
+        if (!string.IsNullOrWhiteSpace(legacyConfigured))
+            return Path.GetFullPath(legacyConfigured.Trim());
+
+        string defaultRoot = GetDefaultDocumentsDataDirectory();
+        string selected = ContentRootDiscovery.SelectContentRoot(
+            ContentRootDiscovery.EnumerateDefaultCandidates(defaultRoot),
+            defaultRoot);
+        if (!string.Equals(selected, Path.GetFullPath(defaultRoot), StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.LogInformation(
+                "Using populated content root {Selected} instead of empty Known Folder default {Default}.",
+                selected,
+                defaultRoot);
+        }
+
+        return selected;
+    }
+
+    private async Task PersistDiscoveredContentRootAsync(string root)
+    {
+        if (!string.IsNullOrWhiteSpace(ReadContentRootBinding()?.ContentRootPath))
+            return;
+        if (!string.IsNullOrWhiteSpace(ReadLegacyContentDirConfig()))
+            return;
+
+        string defaultRoot = Path.GetFullPath(GetDefaultDocumentsDataDirectory());
+        if (string.Equals(Path.GetFullPath(root), defaultRoot, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        await SetDocumentsDataDirectoryOverrideAsync(root).ConfigureAwait(false);
+        _resolvedDocumentsRoot = Path.GetFullPath(root);
     }
 
     // ── Private helpers ──────────────────────────────────────────────────────

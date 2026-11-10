@@ -25,7 +25,7 @@ public partial class ShowViewModel
 {
     // ── Arrangement + auto-advance helpers ──────────────────────────────────
 
-    private void NotifyArrangementState()
+    private void NotifyArrangementState(ShowPresentationDeckSection? focusedSectionOnly = null)
     {
         _arrangementUpdateDepth++;
         try
@@ -42,8 +42,15 @@ public partial class ShowViewModel
             OnPropertyChanged(nameof(PlaybackSequence));
             RebuildActiveArrangementGroupChips();
             SyncActiveSectionData();
-            foreach (var section in BrowseStackSections)
-                RefreshBrowseStackSectionHeaderState(section);
+            if (focusedSectionOnly != null)
+            {
+                RefreshBrowseStackSectionHeaderState(focusedSectionOnly);
+            }
+            else
+            {
+                foreach (var section in BrowseStackSections)
+                    RefreshBrowseStackSectionHeaderState(section);
+            }
         }
         finally
         {

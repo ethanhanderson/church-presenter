@@ -1,0 +1,64 @@
+using ChurchPresenter.Models.Content;
+using ChurchPresenter.Services.Content;
+using ChurchPresenter.Services.Documents;
+
+using Microsoft.Extensions.Logging;
+
+namespace ChurchPresenter.ViewModels;
+
+public partial class ShowViewModel
+{
+    private void ContentChanges_Changed(object? sender, ContentChangeEvent change)
+    {
+        if (change.Source is nameof(PresentationCommitService) or nameof(CatalogService))
+            return;
+
+        RunOnUiThread(() => _ = HandleContentChangeSafeAsync(change), "content-change");
+    }
+
+    private async Task HandleContentChangeSafeAsync(ContentChangeEvent change)
+    {
+        try
+        {
+            await HandleContentChangeAsync(change).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                ex,
+                "Failed to apply external content change {Kind} for {SubjectId}.",
+                change.Kind,
+                change.SubjectId);
+        }
+    }
+
+    private async Task HandleContentChangeAsync(ContentChangeEvent change)
+    {
+        switch (change.Kind)
+        {
+            case ContentChangeKind.CatalogRefreshed:
+            case ContentChangeKind.PresentationAdded:
+            case ContentChangeKind.PresentationDeleted:
+            case ContentChangeKind.PresentationRenamed:
+                await RefreshCatalogAsync(ContentMaintenanceTrigger.ExternalSync).ConfigureAwait(true);
+                break;
+
+            case ContentChangeKind.PresentationUpdated:
+            case ContentChangeKind.PresentationChanged:
+                if (IsOpenPresentationChange(change))
+                    await RefreshOpenPresentationFromDiskAsync().ConfigureAwait(true);
+                break;
+        }
+    }
+
+    private bool IsOpenPresentationChange(ContentChangeEvent change)
+    {
+        var openPath = GetCurrentOpenPresentationPath();
+        if (string.IsNullOrWhiteSpace(openPath) || string.IsNullOrWhiteSpace(change.SubjectId))
+            return false;
+
+        var resolvedOpen = _content.ResolvePresentationPath(openPath);
+        var resolvedChange = _content.ResolvePresentationPath(change.SubjectId);
+        return string.Equals(resolvedOpen, resolvedChange, StringComparison.OrdinalIgnoreCase);
+    }
+}

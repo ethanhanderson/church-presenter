@@ -162,4 +162,17 @@ public sealed record OutputTopologySnapshot
 
         return int.TryParse(nativeId, out index);
     }
+
+    /// <summary>Highest-DPI connected monitor mapped to <paramref name="screenId"/>, if any.</summary>
+    public MonitorInfoDto? ResolveHighestDpiMonitor(string screenId)
+    {
+        IReadOnlyList<LocalDisplayOutputTarget> targets = GetLocalDisplayTargets(screenId);
+        return targets
+            .Select(static target => target.Monitor)
+            .Where(static monitor => monitor is not null)
+            .Cast<MonitorInfoDto>()
+            .OrderByDescending(static monitor => monitor.DpiX)
+            .ThenByDescending(static monitor => monitor.Width * monitor.Height)
+            .FirstOrDefault();
+    }
 }

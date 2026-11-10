@@ -147,7 +147,7 @@ public sealed class PresentationItemActionServiceTests
 
         duplicated.PresentationPath.Should().NotBe(sourceRelativePath);
         duplicated.Title.Should().Be("Alpha Copy");
-        File.Exists(paths.Object.ResolvePresentationPath(duplicated.PresentationPath)).Should().BeTrue();
+        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(duplicated.PresentationPath)).Should().BeTrue();
 
         var library = catalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == libraryId).Subject;
         library.Presentations.Select(item => item.Path).Should().Contain(sourceRelativePath);
@@ -202,8 +202,8 @@ public sealed class PresentationItemActionServiceTests
         await catalog.LoadAsync();
 
         renamed.NewPresentationPath.Should().NotBe(sourceRelativePath);
-        File.Exists(paths.Object.ResolvePresentationPath(renamed.NewPresentationPath)).Should().BeTrue();
-        File.Exists(sourceAbsolutePath).Should().BeFalse();
+        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(renamed.NewPresentationPath)).Should().BeTrue();
+        PresentationStorageUtilities.Exists(sourceAbsolutePath).Should().BeFalse();
 
         var library = catalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == libraryId).Subject;
         library.Presentations.Should().ContainSingle(item => item.Path == renamed.NewPresentationPath && item.Title == "Renamed Song");
@@ -255,7 +255,7 @@ public sealed class PresentationItemActionServiceTests
         catalog.Catalog.Libraries.Single(item => item.Id == targetLibraryId).Presentations.Should().ContainSingle(item =>
             item.Path == sourceRelativePath
             && item.ArrangementId == "chorus-first");
-        File.Exists(sourceAbsolutePath).Should().BeTrue();
+        PresentationStorageUtilities.Exists(sourceAbsolutePath).Should().BeTrue();
     }
 
     [Fact]
@@ -597,7 +597,7 @@ public sealed class PresentationItemActionServiceTests
         catalog.Catalog.Playlists.Single(item => item.Id == playlistId).Items.Should().BeEmpty();
         workspace.Workspace.SelectedPresentationPath.Should().BeNull();
         settings.Settings.RecentFiles.Should().NotContain(item => item.Path == sourceRelativePath);
-        File.Exists(sourceAbsolutePath).Should().BeFalse();
+        PresentationStorageUtilities.Exists(sourceAbsolutePath).Should().BeFalse();
     }
 
     [Fact]

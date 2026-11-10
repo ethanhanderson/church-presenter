@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Threading;
 
@@ -20,7 +20,7 @@ public sealed partial class ShowClearGroupsFlyoutViewModel(IOutputRoutingService
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedClearGroup))]
-    private ClearGroupSettingsItem? _selectedClearGroup;
+    public partial ClearGroupSettingsItem? SelectedClearGroup { get; set; }
 
     /// <summary>Configured custom clear groups for the active output Look.</summary>
     public ObservableCollection<ClearGroupSettingsItem> ClearGroups { get; } = new();

@@ -105,6 +105,7 @@ public sealed class SettingsService(
                 Timers = new List<ShowTimerDefinition>(_sharedConfig.Show.Timers),
                 FavoriteTransitions = new List<string>(_sharedConfig.Show.FavoriteTransitions),
                 RecentTransitions = new List<string>(_sharedConfig.Show.RecentTransitions),
+                SavedTransitions = CloneSavedTransitions(_sharedConfig.Show.SavedTransitions),
                 RecentThemeIds = new List<string>(_sharedConfig.Show.RecentThemeIds),
                 ApplyMediaActionsWithThemeSlide = _sharedConfig.Show.ApplyMediaActionsWithThemeSlide,
                 GlobalSlideTransition = CloneToolbarTransition(_sharedConfig.Show.GlobalSlideTransition),
@@ -137,6 +138,7 @@ public sealed class SettingsService(
             },
             Theme = _sharedConfig.Appearance.Theme,
             MaxRecentFiles = _sharedConfig.Appearance.MaxRecentFiles,
+            ManageMediaAutomatically = _sharedConfig.LibraryManagement.ManageMediaAutomatically,
             RecentFiles = new List<PresentationRefDto>(_machineState.RecentFiles.Entries),
             Updates = new UpdatesSettingsDto
             {
@@ -181,6 +183,8 @@ public sealed class SettingsService(
                 sc.FavoriteTransitions = new List<string>(s.Show.FavoriteTransitions);
             if (s.Show?.RecentTransitions != null)
                 sc.RecentTransitions = new List<string>(s.Show.RecentTransitions);
+            if (s.Show?.SavedTransitions != null)
+                sc.SavedTransitions = CloneSavedTransitions(s.Show.SavedTransitions);
             if (s.Show?.RecentThemeIds != null)
                 sc.RecentThemeIds = new List<string>(s.Show.RecentThemeIds);
             if (s.Show != null)
@@ -221,6 +225,11 @@ public sealed class SettingsService(
         {
             ac.Theme = s.Theme ?? ac.Theme;
             ac.MaxRecentFiles = s.MaxRecentFiles > 0 ? s.MaxRecentFiles : ac.MaxRecentFiles;
+        });
+
+        _sharedConfig.UpdateLibraryManagement(lm =>
+        {
+            lm.ManageMediaAutomatically = s.ManageMediaAutomatically;
         });
 
         _machineState.UpdateRecentFiles(rf =>
@@ -280,12 +289,34 @@ public sealed class SettingsService(
         s.Editor ??= new EditorSettingsDto();
         s.Show ??= new ShowSettingsDto();
         s.Show.Timers ??= new List<ShowTimerDefinition>();
+        s.Show.SavedTransitions ??= new List<SavedTransitionPreset>();
         s.Reflow ??= new ReflowSettingsDto();
         s.Integrations ??= new IntegrationsSettingsDto();
         s.Integrations.MusicManager ??= new MusicManagerIntegrationDto();
         s.RecentFiles ??= new List<PresentationRefDto>();
         s.Updates ??= new UpdatesSettingsDto();
         return s;
+    }
+
+    private static List<SavedTransitionPreset> CloneSavedTransitions(IEnumerable<SavedTransitionPreset>? source)
+    {
+        if (source == null)
+            return [];
+
+        return source
+            .Where(preset => !string.IsNullOrWhiteSpace(preset.Id) && !string.IsNullOrWhiteSpace(preset.Name))
+            .Select(preset => new SavedTransitionPreset
+            {
+                Id = preset.Id,
+                Name = preset.Name,
+                Type = preset.Type,
+                Duration = preset.Duration,
+                Easing = preset.Easing,
+                Parameters = preset.Parameters == null
+                    ? null
+                    : new Dictionary<string, string>(preset.Parameters, StringComparer.OrdinalIgnoreCase),
+            })
+            .ToList();
     }
 
     private static ShowToolbarTransitionDto CloneToolbarTransition(ShowToolbarTransitionDto? source)

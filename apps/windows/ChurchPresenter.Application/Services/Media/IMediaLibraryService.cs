@@ -51,6 +51,12 @@ public interface IMediaLibraryService
     /// </summary>
     Task<MediaMigrationResult> MigrateExternalMediaToManagedStorageAsync(CancellationToken ct = default);
 
+    /// <summary>Points a library item at a new file path (relink). Does not copy unless <paramref name="copyIntoManagedStorage"/> is true.</summary>
+    Task<bool> RelinkItemPathAsync(string itemId, string newAbsolutePath, bool copyIntoManagedStorage = false, CancellationToken ct = default);
+
+    /// <summary>Attempts to relink missing items by file name under the given search folders (REQ-FIL-008).</summary>
+    Task<int> RelinkMissingFromSearchRootsAsync(IReadOnlyList<string> searchRoots, CancellationToken ct = default);
+
     /// <summary>Counts managed vs. external references and missing files for audits.</summary>
     Task<MediaLinkStatistics> GetMediaLinkStatisticsAsync(CancellationToken ct = default);
 

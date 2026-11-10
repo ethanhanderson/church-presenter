@@ -41,6 +41,7 @@ public sealed class PresentationTextWorkflowService(
         block.UpdatedAt = DateTimeOffset.UtcNow.ToString("O");
         SyncLegacyPrimaryTextLayer(slide, block.Text);
         slide.Notes = string.IsNullOrWhiteSpace(notes) ? null : notes;
+        slide.NotesRtf = null;
         slide.UpdatedAt = DateTimeOffset.UtcNow.ToString("O");
         project.Manifest.UpdatedAt = DateTimeOffset.UtcNow.ToString("O");
 

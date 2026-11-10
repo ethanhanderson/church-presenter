@@ -515,16 +515,7 @@ public sealed class ContentBootstrapService(
         return await _contentStore.ReadJsonAsync<T>(path, JsonOptions, cancellationToken).ConfigureAwait(false);
     }
 
-    private static PresentationRefDto ClonePresentationRef(PresentationRefDto p) =>
-        new()
-        {
-            Path = p.Path,
-            Title = p.Title,
-            UpdatedAt = p.UpdatedAt,
-            ArrangementId = p.ArrangementId,
-            DestinationLayerId = p.DestinationLayerId,
-            ThumbnailData = p.ThumbnailData,
-        };
+    private static PresentationRefDto ClonePresentationRef(PresentationRefDto p) => p.Clone();
 
     private async Task<int> ImportLegacyThemesAsync(CancellationToken cancellationToken)
     {

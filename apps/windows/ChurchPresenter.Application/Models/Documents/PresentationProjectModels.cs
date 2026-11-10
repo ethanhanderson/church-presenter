@@ -76,6 +76,12 @@ public sealed class PresentationManifest
     [JsonPropertyName("themeBinding")]
     public PresentationThemeBinding? ThemeBinding { get; set; }
 
+    [JsonPropertyName("copyright")]
+    public PresentationCopyrightInfo? Copyright { get; set; }
+
+    [JsonPropertyName("background")]
+    public SlideBackground? Background { get; set; }
+
     [JsonPropertyName("media")]
     public List<MediaEntry> Media { get; set; } = new();
 
@@ -334,6 +340,9 @@ public sealed class PresentationSlide : INotifyPropertyChanged
     [JsonPropertyName("notes")]
     public string? Notes { get; set; }
 
+    [JsonPropertyName("notesRtf")]
+    public string? NotesRtf { get; set; }
+
     [JsonPropertyName("background")]
     public SlideBackground? Background { get; set; }
 
@@ -342,6 +351,12 @@ public sealed class PresentationSlide : INotifyPropertyChanged
 
     [JsonPropertyName("animations")]
     public SlideAnimations? Animations { get; set; }
+
+    [JsonPropertyName("buildSteps")]
+    public List<SlideBuildStep> BuildSteps { get; set; } = new();
+
+    [JsonPropertyName("guides")]
+    public List<ChurchPresenter.Models.Editor.SlideGuide>? Guides { get; set; }
 
     [JsonPropertyName("createdAt")]
     public string? CreatedAt { get; set; }
@@ -539,6 +554,37 @@ public sealed class BuildStep
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
+/// <summary>Slide-root build step persisted in <c>buildSteps[]</c>.</summary>
+public sealed class SlideBuildStep
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("layerId")]
+    public string LayerId { get; set; } = string.Empty;
+
+    [JsonPropertyName("preset")]
+    public string? Preset { get; set; }
+
+    [JsonPropertyName("trigger")]
+    public string Trigger { get; set; } = "withSlide";
+
+    [JsonPropertyName("delay")]
+    public int? Delay { get; set; }
+
+    [JsonPropertyName("duration")]
+    public int? Duration { get; set; }
+
+    [JsonPropertyName("direction")]
+    public string Direction { get; set; } = "in";
+
+    [JsonPropertyName("delivery")]
+    public string? Delivery { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
 public abstract class SlideBackground
 {
     [JsonExtensionData]
@@ -595,6 +641,9 @@ public sealed class VideoSlideBackground : SlideBackground
 
 public sealed class TransparentSlideBackground : SlideBackground
 {
+    /// <summary>Last solid color. Kept so the inspector can restore it. Not painted.</summary>
+    [JsonPropertyName("color")]
+    public string? Color { get; set; }
 }
 
 public sealed class GradientStop
@@ -604,6 +653,9 @@ public sealed class GradientStop
 
     [JsonPropertyName("position")]
     public double Position { get; set; }
+
+    [JsonPropertyName("opacity")]
+    public double Opacity { get; set; } = 1;
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -621,7 +673,7 @@ public sealed class BackgroundPosition
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-public abstract class SlideLayer
+public abstract partial class SlideLayer
 {
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
@@ -654,12 +706,12 @@ public abstract class SlideLayer
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-public sealed class TextLayer : SlideLayer
+public sealed partial class TextLayer : SlideLayer
 {
     [JsonPropertyName("content")]
     public string Content { get; set; } = string.Empty;
 
-    [JsonPropertyName("textBinding")]
+    [JsonPropertyName("themeTextBinding")]
     public ThemeTextBinding? TextBinding { get; set; }
 
     [JsonPropertyName("style")]
@@ -668,11 +720,18 @@ public sealed class TextLayer : SlideLayer
     [JsonPropertyName("textFit")]
     public string? TextFit { get; set; }
 
+    /// <summary><c>autoHeight</c> (default), <c>autoWidth</c>, or <c>fixed</c> (AUTH-086).</summary>
+    [JsonPropertyName("textBoxSizing")]
+    public string? TextBoxSizing { get; set; }
+
     [JsonPropertyName("textMode")]
     public string? TextMode { get; set; }
 
     [JsonPropertyName("padding")]
     public double? Padding { get; set; }
+
+    [JsonPropertyName("lineFillMask")]
+    public TextLineFillMaskModel? LineFillMask { get; set; }
 }
 
 public sealed class ThemeTextBinding
@@ -692,6 +751,18 @@ public sealed class ThemeTextBinding
     [JsonPropertyName("required")]
     public bool Required { get; set; }
 
+    [JsonIgnore]
+    public string? ProviderId { get; set; }
+
+    [JsonIgnore]
+    public string? Kind { get; set; }
+
+    [JsonIgnore]
+    public string? Format { get; set; }
+
+    [JsonIgnore]
+    public string? Fallback { get; set; }
+
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
@@ -701,8 +772,35 @@ public sealed class ShapeLayer : SlideLayer
     [JsonPropertyName("shapeType")]
     public string ShapeType { get; set; } = "rectangle";
 
+    [JsonPropertyName("roundness")]
+    public double? Roundness { get; set; }
+
+    [JsonPropertyName("pointCount")]
+    public int? PointCount { get; set; }
+
+    [JsonPropertyName("innerRadius")]
+    public double? InnerRadius { get; set; }
+
+    [JsonPropertyName("sideCount")]
+    public int? SideCount { get; set; }
+
+    [JsonPropertyName("arrowControl")]
+    public ArrowControlModel? ArrowControl { get; set; }
+
     [JsonPropertyName("style")]
     public ShapeStyleModel Style { get; set; } = new();
+}
+
+public sealed class ArrowControlModel
+{
+    [JsonPropertyName("startStyle")]
+    public string? StartStyle { get; set; }
+
+    [JsonPropertyName("endStyle")]
+    public string? EndStyle { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 public sealed class MediaLayer : SlideLayer
@@ -751,6 +849,39 @@ public sealed class VectorLayer : SlideLayer
 
     [JsonPropertyName("fillRule")]
     public string? FillRule { get; set; }
+}
+
+public sealed class LiveInputLayer : SlideLayer
+{
+    [JsonPropertyName("sourceId")]
+    public string SourceId { get; set; } = string.Empty;
+
+    [JsonPropertyName("fit")]
+    public string Fit { get; set; } = "cover";
+}
+
+public sealed class GroupLayer : SlideLayer
+{
+    [JsonPropertyName("childIds")]
+    public List<string> ChildIds { get; set; } = new();
+}
+
+public sealed class TextLineFillMaskModel
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    [JsonPropertyName("offsetX")]
+    public double OffsetX { get; set; }
+
+    [JsonPropertyName("offsetY")]
+    public double OffsetY { get; set; }
+
+    [JsonPropertyName("style")]
+    public string Style { get; set; } = "fullWidth";
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
 public sealed class LayerTransformModel
@@ -809,6 +940,9 @@ public sealed class LayerFillModel
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "solid";
+
     [JsonPropertyName("color")]
     public string Color { get; set; } = "#FFFFFF";
 
@@ -817,6 +951,36 @@ public sealed class LayerFillModel
 
     [JsonPropertyName("enabled")]
     public bool? Enabled { get; set; }
+
+    [JsonPropertyName("gradient")]
+    public FillGradientModel? Gradient { get; set; }
+
+    [JsonPropertyName("mediaId")]
+    public string? MediaId { get; set; }
+
+    [JsonPropertyName("fit")]
+    public string? Fit { get; set; }
+
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+
+    [JsonPropertyName("sourceId")]
+    public string? SourceId { get; set; }
+
+    [JsonPropertyName("objectId")]
+    public string? ObjectId { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+public sealed class FillGradientModel
+{
+    [JsonPropertyName("angle")]
+    public double? Angle { get; set; }
+
+    [JsonPropertyName("stops")]
+    public List<GradientStop> Stops { get; set; } = new();
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -827,6 +991,9 @@ public sealed class LayerStrokeModel
     [JsonPropertyName("id")]
     public string Id { get; set; } = string.Empty;
 
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "solid";
+
     [JsonPropertyName("color")]
     public string Color { get; set; } = "#000000";
 
@@ -836,8 +1003,26 @@ public sealed class LayerStrokeModel
     [JsonPropertyName("width")]
     public double Width { get; set; } = 1;
 
+    [JsonPropertyName("style")]
+    public string Style { get; set; } = "solid";
+
     [JsonPropertyName("position")]
     public string? Position { get; set; }
+
+    [JsonPropertyName("join")]
+    public string? Join { get; set; }
+
+    [JsonPropertyName("miterAngle")]
+    public double? MiterAngle { get; set; }
+
+    [JsonPropertyName("widthProfile")]
+    public string? WidthProfile { get; set; }
+
+    [JsonPropertyName("widthProfileReversed")]
+    public bool? WidthProfileReversed { get; set; }
+
+    [JsonPropertyName("dashPattern")]
+    public List<double>? DashPattern { get; set; }
 
     [JsonPropertyName("sides")]
     public string? Sides { get; set; }
@@ -847,6 +1032,9 @@ public sealed class LayerStrokeModel
 
     [JsonPropertyName("enabled")]
     public bool? Enabled { get; set; }
+
+    [JsonPropertyName("gradient")]
+    public FillGradientModel? Gradient { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -882,31 +1070,143 @@ public abstract class LayerEffectModel
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-public sealed class DropShadowEffectModel : LayerEffectModel
+public interface ILayerShadowEffect
+{
+    string Color { get; set; }
+
+    double Opacity { get; set; }
+
+    double OffsetX { get; set; }
+
+    double OffsetY { get; set; }
+
+    double Blur { get; set; }
+
+    double Spread { get; set; }
+}
+
+public sealed class DropShadowEffectModel : LayerEffectModel, ILayerShadowEffect
 {
     [JsonPropertyName("color")]
     public string Color { get; set; } = "#000000";
 
     [JsonPropertyName("opacity")]
-    public double Opacity { get; set; } = 0.5;
+    public double Opacity { get; set; } = 0.25;
 
     [JsonPropertyName("offsetX")]
     public double OffsetX { get; set; }
 
     [JsonPropertyName("offsetY")]
-    public double OffsetY { get; set; }
+    public double OffsetY { get; set; } = 4;
 
     [JsonPropertyName("blur")]
-    public double Blur { get; set; }
+    public double Blur { get; set; } = 4;
 
     [JsonPropertyName("spread")]
-    public double? Spread { get; set; }
+    public double Spread { get; set; }
 }
 
-public sealed class LayerBlurEffectModel : LayerEffectModel
+public sealed class InnerShadowEffectModel : LayerEffectModel, ILayerShadowEffect
 {
+    [JsonPropertyName("color")]
+    public string Color { get; set; } = "#000000";
+
+    [JsonPropertyName("opacity")]
+    public double Opacity { get; set; } = 0.25;
+
+    [JsonPropertyName("offsetX")]
+    public double OffsetX { get; set; }
+
+    [JsonPropertyName("offsetY")]
+    public double OffsetY { get; set; } = 4;
+
+    [JsonPropertyName("blur")]
+    public double Blur { get; set; } = 4;
+
+    [JsonPropertyName("spread")]
+    public double Spread { get; set; }
+}
+
+public abstract class BlurEffectModel : LayerEffectModel
+{
+    [JsonPropertyName("blurType")]
+    public string BlurType { get; set; } = "uniform";
+
     [JsonPropertyName("radius")]
-    public double Radius { get; set; }
+    public double Radius { get; set; } = 4;
+
+    [JsonPropertyName("startRadius")]
+    public double StartRadius { get; set; }
+}
+
+public sealed class LayerBlurEffectModel : BlurEffectModel;
+
+public sealed class BackgroundBlurEffectModel : BlurEffectModel;
+
+public sealed class NoiseEffectModel : LayerEffectModel
+{
+    [JsonPropertyName("noiseType")]
+    public string NoiseType { get; set; } = "mono";
+
+    [JsonPropertyName("sizeX")]
+    public double SizeX { get; set; } = 0.5;
+
+    [JsonPropertyName("sizeY")]
+    public double SizeY { get; set; } = 0.5;
+
+    [JsonPropertyName("density")]
+    public double Density { get; set; } = 1;
+
+    [JsonPropertyName("color")]
+    public string Color { get; set; } = "#000000";
+
+    [JsonPropertyName("opacity")]
+    public double Opacity { get; set; } = 0.25;
+
+    [JsonPropertyName("secondaryColor")]
+    public string SecondaryColor { get; set; } = "#FFFFFF";
+
+    [JsonPropertyName("secondaryOpacity")]
+    public double SecondaryOpacity { get; set; } = 0.25;
+}
+
+public sealed class TextureEffectModel : LayerEffectModel
+{
+    [JsonPropertyName("sizeX")]
+    public double SizeX { get; set; } = 0.5;
+
+    [JsonPropertyName("sizeY")]
+    public double SizeY { get; set; } = 0.5;
+
+    [JsonPropertyName("radius")]
+    public double Radius { get; set; } = 15;
+
+    [JsonPropertyName("clipToShape")]
+    public bool ClipToShape { get; set; }
+}
+
+public sealed class GlassEffectModel : LayerEffectModel
+{
+    [JsonPropertyName("lightAngle")]
+    public double LightAngle { get; set; } = -45;
+
+    [JsonPropertyName("lightIntensity")]
+    public double LightIntensity { get; set; } = 0.8;
+
+    [JsonPropertyName("refraction")]
+    public double Refraction { get; set; } = 80;
+
+    [JsonPropertyName("depth")]
+    public double Depth { get; set; } = 20;
+
+    [JsonPropertyName("dispersion")]
+    public double Dispersion { get; set; } = 50;
+
+    [JsonPropertyName("frost")]
+    public double Frost { get; set; }
+
+    [JsonPropertyName("splay")]
+    public double Splay { get; set; }
 }
 
 public sealed class TextStyleModel
@@ -928,6 +1228,108 @@ public sealed class TextStyleModel
 
     [JsonPropertyName("outline")]
     public TextOutlineModel Outline { get; set; } = new();
+
+    [JsonPropertyName("capitalization")]
+    public string? Capitalization { get; set; }
+
+    [JsonPropertyName("strikethrough")]
+    public bool Strikethrough { get; set; }
+
+    [JsonPropertyName("underline")]
+    public bool Underline { get; set; }
+
+    [JsonPropertyName("underlineStyle")]
+    public string? UnderlineStyle { get; set; }
+
+    /// <summary>Percent of font size. 0 is Auto (one sixteenth of the font size).</summary>
+    [JsonPropertyName("underlineThickness")]
+    public double UnderlineThickness { get; set; }
+
+    /// <summary>Percent of font size from the baseline. 0 is Auto (the font's underline position).</summary>
+    [JsonPropertyName("underlineOffset")]
+    public double UnderlineOffset { get; set; }
+
+    [JsonPropertyName("underlineSkipInk")]
+    public bool? UnderlineSkipInk { get; set; }
+
+    [JsonPropertyName("underlineColor")]
+    public string? UnderlineColor { get; set; }
+
+    /// <summary>Separate underline fill. Null follows the text fill.</summary>
+    [JsonPropertyName("underlineFill")]
+    public TextGlyphFillModel? UnderlineFill { get; set; }
+
+    [JsonPropertyName("verticalTrim")]
+    public string? VerticalTrim { get; set; }
+
+    [JsonPropertyName("listStyle")]
+    public string? ListStyle { get; set; }
+
+    [JsonPropertyName("paragraphSpacing")]
+    public double ParagraphSpacing { get; set; }
+
+    [JsonPropertyName("truncateText")]
+    public bool TruncateText { get; set; }
+
+    [JsonPropertyName("maxLines")]
+    public int MaxLines { get; set; }
+
+    [JsonPropertyName("wrapStyle")]
+    public string? WrapStyle { get; set; }
+
+    [JsonPropertyName("paragraphIndent")]
+    public double ParagraphIndent { get; set; }
+
+    [JsonPropertyName("hangingPunctuation")]
+    public bool HangingPunctuation { get; set; }
+
+    [JsonPropertyName("hangingLists")]
+    public bool HangingLists { get; set; }
+
+    [JsonPropertyName("caseSensitiveForms")]
+    public bool CaseSensitiveForms { get; set; }
+
+    [JsonPropertyName("capitalSpacing")]
+    public bool CapitalSpacing { get; set; }
+
+    [JsonPropertyName("figureStyle")]
+    public string? FigureStyle { get; set; }
+
+    [JsonPropertyName("figureSpacing")]
+    public string? FigureSpacing { get; set; }
+
+    [JsonPropertyName("numberPosition")]
+    public string? NumberPosition { get; set; }
+
+    [JsonPropertyName("fractions")]
+    public bool Fractions { get; set; }
+
+    [JsonPropertyName("slashedZero")]
+    public bool SlashedZero { get; set; }
+
+    [JsonPropertyName("ligatures")]
+    public bool? Ligatures { get; set; }
+
+    [JsonPropertyName("discretionaryLigatures")]
+    public bool DiscretionaryLigatures { get; set; }
+
+    [JsonPropertyName("ordinals")]
+    public bool Ordinals { get; set; }
+
+    [JsonPropertyName("kerning")]
+    public bool? Kerning { get; set; }
+
+    [JsonPropertyName("stylisticSets")]
+    public string? StylisticSets { get; set; }
+
+    /// <summary>
+    /// Extra OpenType tags the Details panel edits. Missing <c>calt</c> reads as on.
+    /// </summary>
+    [JsonPropertyName("openTypeFeatures")]
+    public Dictionary<string, bool>? OpenTypeFeatures { get; set; }
+
+    [JsonPropertyName("glyphFill")]
+    public TextGlyphFillModel? GlyphFill { get; set; }
 
     [JsonPropertyName("effectsOrder")]
     public List<string>? EffectsOrder { get; set; }
@@ -955,6 +1357,10 @@ public sealed class TextFontModel
 
     [JsonPropertyName("letterSpacing")]
     public double LetterSpacing { get; set; }
+
+    /// <summary>Variable-font axis values keyed by the four-letter OpenType tag, such as wght or opsz.</summary>
+    [JsonPropertyName("variationAxes")]
+    public Dictionary<string, double>? VariationAxes { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -991,6 +1397,30 @@ public sealed class TextOutlineModel
 
     [JsonPropertyName("width")]
     public double Width { get; set; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+public sealed class TextGlyphFillModel
+{
+    [JsonPropertyName("kind")]
+    public string Kind { get; set; } = "solid";
+
+    [JsonPropertyName("color")]
+    public string? Color { get; set; }
+
+    [JsonPropertyName("opacity")]
+    public double Opacity { get; set; } = 1;
+
+    [JsonPropertyName("gradient")]
+    public FillGradientModel? Gradient { get; set; }
+
+    [JsonPropertyName("mediaId")]
+    public string? MediaId { get; set; }
+
+    [JsonPropertyName("fit")]
+    public string? Fit { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }

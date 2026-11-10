@@ -10,37 +10,25 @@ internal static class DeckThumbnailVisibilityDiagnostics
         var seen = new HashSet<ShowSlideDeckItem>();
         int total = 0;
         int bound = 0;
-        int navigation = 0;
-        int compositor = 0;
         foreach (ShowSlideDeckItem item in show.EnumerateDeckThumbnailItems())
         {
             if (!seen.Add(item))
                 continue;
 
             total++;
-            if (item.Thumbnail is null)
-                continue;
-
-            bound++;
-            if (item.IsNavigationSnapshot)
-                navigation++;
-            else
-                compositor++;
+            if (item.Thumbnail is not null)
+                bound++;
         }
 
         string suffix = string.IsNullOrWhiteSpace(detail) ? string.Empty : $" {detail}";
         ShowNavigationDiagnostics.Log(
             "DeckThumb.Visible",
-            $"moment={moment} total={total} bound={bound} nav={navigation} compositor={compositor}{suffix}");
+            $"moment={moment} total={total} bound={bound}{suffix}");
     }
 
-    public static void LogItem(string moment, ShowSlideDeckItem item)
+    public static void LogItem(string moment, SlideCardItem item)
     {
-        string kind = item.Thumbnail is null
-            ? "empty"
-            : item.IsNavigationSnapshot
-                ? "nav"
-                : "compositor";
+        string kind = item.Thumbnail is null ? "empty" : "display";
         ShowNavigationDiagnostics.Log(
             "DeckThumb.Item",
             $"moment={moment} slide={item.Slide.Id} kind={kind}");

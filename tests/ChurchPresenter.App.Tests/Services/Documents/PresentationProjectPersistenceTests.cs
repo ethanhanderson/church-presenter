@@ -372,8 +372,8 @@ public sealed class PresentationProjectPersistenceTests
         reopened[0].RoleAliases.Should().ContainSingle(alias => alias.Role == "verse");
         reopened[0].Slides.Should().ContainSingle();
         reopened[0].Slides[0].Roles.Should().Contain("verse");
-        reopened[0].Slides[0].Background.Should().BeOfType<SolidSlideBackground>();
-        ((SolidSlideBackground)reopened[0].Slides[0].Background).Color.Should().Be("#050505");
+        reopened[0].Slides[0].Background.Should().BeOfType<SolidSlideBackground>()
+            .Which.Color.Should().Be("#050505");
         reopened[0].Slides[0].Layers.OfType<TextLayer>().Single().Content.Should().Be("Amazing grace");
         reopened[0].Slides[0].Layers.OfType<TextLayer>().Single().TextBinding!.Role.Should().Be("verse");
         File.Exists(paths.Object.GetThemesIndexPath()).Should().BeTrue();
@@ -451,6 +451,66 @@ public sealed class PresentationProjectPersistenceTests
 
         result.IsResolved.Should().BeTrue();
         result.ThemeSlide!.Id.Should().Be("theme-verse");
+    }
+
+    [Fact]
+    public void ThemeResolutionService_maps_verse_and_chorus_groups_and_follows_group_change()
+    {
+        var theme = new ThemeTemplate
+        {
+            Id = "theme-song",
+            Version = "1",
+            Slides =
+            [
+                new ThemeTemplateSlide
+                {
+                    Id = "theme-verse",
+                    Name = "Verse",
+                    Roles = ["verse"],
+                    Layers = [PresentationModelUtilities.CreateTextLayer("Verse placeholder")],
+                },
+                new ThemeTemplateSlide
+                {
+                    Id = "theme-chorus",
+                    Name = "Chorus",
+                    Roles = ["chorus"],
+                    Layers = [PresentationModelUtilities.CreateTextLayer("Chorus placeholder")],
+                },
+            ],
+        };
+        var project = new PresentationProject
+        {
+            Manifest = new PresentationManifest { PresentationId = "group-map" },
+            Slides =
+            [
+                new PresentationSlide
+                {
+                    Id = "slide-verse",
+                    Section = "verse",
+                    TextBlocks = [PresentationModelUtilities.CreateTextBlock("Amazing grace", "verse")],
+                },
+                new PresentationSlide
+                {
+                    Id = "slide-chorus",
+                    Section = "chorus",
+                    TextBlocks = [PresentationModelUtilities.CreateTextBlock("How sweet the sound", "chorus")],
+                },
+            ],
+        };
+
+        new ThemeApplicationService().ApplyLinkedThemeToPresentation(project, theme);
+        PresentationModelUtilities.NormalizeProject(project);
+        var resolver = new ThemeResolutionService();
+
+        resolver.ResolveThemeSlide(project, project.Slides[0]).ThemeSlide!.Id.Should().Be("theme-verse");
+        resolver.ResolveThemeSlide(project, project.Slides[1]).ThemeSlide!.Id.Should().Be("theme-chorus");
+        project.Slides[0].TextBlocks[0].Text.Should().Be("Amazing grace");
+        project.Slides[0].ThemeBinding.Should().BeNull();
+
+        project.Slides[0].Section = "chorus";
+        project.Slides[0].SectionLabel = "Chorus";
+        resolver.ResolveThemeSlide(project, project.Slides[0]).ThemeSlide!.Id.Should().Be("theme-chorus");
+        project.Manifest.ThemeId.Should().Be("theme-song");
     }
 
     [Fact]

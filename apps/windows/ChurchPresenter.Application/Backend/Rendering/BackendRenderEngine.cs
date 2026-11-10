@@ -74,9 +74,6 @@ public sealed record RenderEngineResult
     /// <summary>Updated session state.</summary>
     public LiveRenderSessionState State { get; init; } = new();
 
-    /// <summary>Resolved frames after the update.</summary>
-    public RenderFrameSet Frames { get; init; } = new();
-
     /// <summary>Diagnostics emitted while applying actions.</summary>
     public IReadOnlyList<string> Diagnostics { get; init; } = Array.Empty<string>();
 }
@@ -158,11 +155,33 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
 
             bool routed = route.Routes(layerKind);
             string? themeVariantId = route.ResolveThemeVariant(layerKind) ?? layerState.Payload.ThemeVariantId;
+            (RenderPayloadDetail? detail, bool variantApplied) = ApplyThemeVariant(layerState.Payload.Detail, themeVariantId);
             RenderPayloadDescriptor payload = layerState.Payload with
             {
                 ThemeVariantId = themeVariantId,
-                Detail = ApplyThemeVariant(layerState.Payload.Detail, themeVariantId),
+                Detail = detail,
             };
+
+            IReadOnlyList<RenderErrorDescriptor> layerErrors = layerState.RenderErrors;
+            string? layerDiagnostics = layerState.Diagnostics;
+            if (!variantApplied && !string.IsNullOrWhiteSpace(themeVariantId))
+            {
+                string message =
+                    $"Slide theme variant '{themeVariantId}' was not found in the theme bound to this live presentation; " +
+                    $"using the base theme instead. Check the Look theme variant for this cell in Output Setup.";
+                layerErrors = layerErrors
+                    .Append(new RenderErrorDescriptor
+                    {
+                        Message = message,
+                        LayerKind = layerKind,
+                        ScreenId = screen.Id,
+                        Provenance = layerState.Provenance,
+                    })
+                    .ToArray();
+                layerDiagnostics = string.IsNullOrWhiteSpace(layerDiagnostics)
+                    ? message
+                    : $"{layerDiagnostics}; {message}";
+            }
 
             layers.Add(new RenderLayerDescriptor
             {
@@ -175,8 +194,8 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
                 Provenance = layerState.Provenance,
                 Transition = layerState.Transition,
                 PlayerState = layerState.PlayerState,
-                RenderErrors = layerState.RenderErrors,
-                Diagnostics = layerState.Diagnostics,
+                RenderErrors = layerErrors,
+                Diagnostics = layerDiagnostics,
             });
         }
 
@@ -222,21 +241,23 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
         return true;
     }
 
-    private static RenderPayloadDetail? ApplyThemeVariant(RenderPayloadDetail? detail, string? themeVariantId)
+    private static (RenderPayloadDetail? Detail, bool VariantApplied) ApplyThemeVariant(RenderPayloadDetail? detail, string? themeVariantId)
     {
         if (detail is PresentationRenderPayload presentation)
         {
-            return presentation with
-            {
-                Scene = !string.IsNullOrWhiteSpace(themeVariantId)
-                    && presentation.VariantScenes.TryGetValue(themeVariantId, out SlideScene? variantScene)
-                        ? variantScene
-                        : presentation.Scene,
-                ThemeVariantId = themeVariantId ?? presentation.ThemeVariantId,
-            };
+            SlideScene? variantScene = null;
+            bool variantApplied = !string.IsNullOrWhiteSpace(themeVariantId)
+                && presentation.VariantScenes.TryGetValue(themeVariantId, out variantScene);
+            return (
+                presentation with
+                {
+                    Scene = variantApplied ? variantScene! : presentation.Scene,
+                    ThemeVariantId = themeVariantId ?? presentation.ThemeVariantId,
+                },
+                variantApplied);
         }
 
-        return detail;
+        return (detail, VariantApplied: true);
     }
 
     private static StageRenderFrame ResolveStageFrame(
@@ -389,9 +410,11 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
 }
 
 /// <summary>
-/// Simple backend render engine that mutates immutable snapshots and resolves frames.
+/// Pure state transformer: applies action batches to the immutable session state.
+/// Frame resolution is owned by <c>FrameComposer</c> (one canonical resolution
+/// per take-live, see REQ-RT-025); the engine does not resolve or persist frames.
 /// </summary>
-public sealed class BackendRenderEngine(IRenderFrameResolver frameResolver, IRenderFrameStore? frameStore = null) : IBackendRenderEngine
+public sealed class BackendRenderEngine : IBackendRenderEngine
 {
     /// <inheritdoc />
     public RenderEngineResult Apply(LiveRenderSessionState state, ActionBatch batch)
@@ -438,13 +461,9 @@ public sealed class BackendRenderEngine(IRenderFrameResolver frameResolver, IRen
             Version = state.Version + 1,
         };
 
-        RenderFrameSet frames = frameResolver.Resolve(updated);
-        frameStore?.Save(frames);
-
         return new RenderEngineResult
         {
             State = updated,
-            Frames = frames,
             Diagnostics = diagnostics,
         };
     }
@@ -507,6 +526,8 @@ public sealed class BackendRenderEngine(IRenderFrameResolver frameResolver, IRen
                 break;
             case LiveActionKind.SetCaptureSessionState:
                 generatedState = ApplyCaptureSession(action, provenance, generatedState, diagnostics, renderErrors);
+                break;
+            case LiveActionKind.NextBuild:
                 break;
             default:
                 AddError(diagnostics, renderErrors, $"Unsupported action kind '{action.Kind}'.", provenance);

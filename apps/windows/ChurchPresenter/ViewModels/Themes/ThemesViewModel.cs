@@ -2,6 +2,11 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 
 
+using ChurchPresenter.Services.Authoring;
+using ChurchPresenter.Services.Documents;
+using ChurchPresenter.Services.Editor;
+using ChurchPresenter.Services.SlideCard;
+
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -16,6 +21,7 @@ public partial class ThemesViewModel : ObservableObject
     private readonly IThemeLibraryService _themeLibrary;
     private readonly IWorkspaceService _workspace;
     private readonly IPresentationProjectService _projects;
+    private readonly IPresentationCommitService _presentationCommit;
     private readonly IThemeApplicationService _themeApplier;
     private readonly IActivePresentationService _activePresentation;
     private readonly ISettingsService _settings;
@@ -29,12 +35,13 @@ public partial class ThemesViewModel : ObservableObject
     private string? _currentPresentationPath;
     private string _statusMessage = "";
     private bool _isDirty;
-    private CancellationTokenSource? _autoSaveCts;
+    private AuthoringAutosaveCoordinator? _autosaveCoordinator;
 
     public ThemesViewModel(
         IThemeLibraryService themeLibrary,
         IWorkspaceService workspace,
         IPresentationProjectService projects,
+        IPresentationCommitService presentationCommit,
         IThemeApplicationService themeApplier,
         IActivePresentationService activePresentation,
         ISettingsService settings,
@@ -43,6 +50,7 @@ public partial class ThemesViewModel : ObservableObject
         _themeLibrary = themeLibrary ?? throw new ArgumentNullException(nameof(themeLibrary));
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
         _projects = projects ?? throw new ArgumentNullException(nameof(projects));
+        _presentationCommit = presentationCommit ?? throw new ArgumentNullException(nameof(presentationCommit));
         _themeApplier = themeApplier ?? throw new ArgumentNullException(nameof(themeApplier));
         _activePresentation = activePresentation ?? throw new ArgumentNullException(nameof(activePresentation));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -50,8 +58,10 @@ public partial class ThemesViewModel : ObservableObject
 
         Themes = new ObservableCollection<ThemeTemplate>();
         ThemeSlides = new ObservableCollection<ThemeTemplateSlide>();
+        ThemeSlideCards = new ObservableCollection<WorkspaceSlideCardItem>();
         Layers = new ObservableCollection<SlideLayer>();
         SourceSlides = new ObservableCollection<PresentationSlide>();
+        SourceSlideCards = new ObservableCollection<WorkspaceSlideCardItem>();
         ShapeTypeOptions = new List<string> { "rectangle", "ellipse", "line", "triangle" };
     }
 
@@ -59,11 +69,22 @@ public partial class ThemesViewModel : ObservableObject
 
     public ObservableCollection<ThemeTemplateSlide> ThemeSlides { get; }
 
+    public ObservableCollection<WorkspaceSlideCardItem> ThemeSlideCards { get; }
+
     public ObservableCollection<SlideLayer> Layers { get; }
 
     public ObservableCollection<PresentationSlide> SourceSlides { get; }
 
+    public ObservableCollection<WorkspaceSlideCardItem> SourceSlideCards { get; }
+
     public IReadOnlyList<string> ShapeTypeOptions { get; }
+
+    public IReadOnlyList<SlideSectionChoice> ThemeSlideGroupChoices { get; } =
+    [
+        new SlideSectionChoice(string.Empty, "Default (fallback)"),
+        .. PresentationModelUtilities.SongSections
+            .Select(value => new SlideSectionChoice(value, PresentationModelUtilities.FormatSectionLabel(value))),
+    ];
 
     public IReadOnlyList<string> AspectRatioChoices { get; } = new[] { "16:9", "4:3", "16:10" };
 
@@ -212,12 +233,25 @@ public partial class ThemesViewModel : ObservableObject
 
     public string SelectedThemeSlideRole
     {
-        get => SelectedThemeSlide?.Roles.FirstOrDefault() ?? SelectedThemeSlide?.LayoutType ?? string.Empty;
+        get
+        {
+            string? role = SelectedThemeSlide?.Roles.FirstOrDefault();
+            return string.IsNullOrWhiteSpace(role)
+                ? string.Empty
+                : PresentationModelUtilities.NormalizeRole(role);
+        }
         set => CommitThemeSlideMutation(slide =>
         {
             slide.Roles.Clear();
-            if (!string.IsNullOrWhiteSpace(value))
-                slide.Roles.Add(PresentationModelUtilities.NormalizeRole(value));
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                slide.LayoutType = null;
+                return;
+            }
+
+            string normalized = PresentationModelUtilities.NormalizeRole(value);
+            slide.Roles.Add(normalized);
+            slide.LayoutType = normalized;
         });
     }
 
@@ -248,37 +282,37 @@ public partial class ThemesViewModel : ObservableObject
     public double SelectedLayerX
     {
         get => SelectedLayer?.Transform.X ?? 0;
-        set => CommitLayerMutation(layer => layer.Transform.X = value);
+        set => CommitLayerMutation(layer => layer.Transform.X = EditorNumericPrecision.RoundPresentationPixel(value));
     }
 
     public double SelectedLayerY
     {
         get => SelectedLayer?.Transform.Y ?? 0;
-        set => CommitLayerMutation(layer => layer.Transform.Y = value);
+        set => CommitLayerMutation(layer => layer.Transform.Y = EditorNumericPrecision.RoundPresentationPixel(value));
     }
 
     public double SelectedLayerWidth
     {
         get => SelectedLayer?.Transform.Width ?? 0;
-        set => CommitLayerMutation(layer => layer.Transform.Width = Math.Max(1, value));
+        set => CommitLayerMutation(layer => layer.Transform.Width = Math.Max(1, EditorNumericPrecision.RoundPresentationPixel(value)));
     }
 
     public double SelectedLayerHeight
     {
         get => SelectedLayer?.Transform.Height ?? 0;
-        set => CommitLayerMutation(layer => layer.Transform.Height = Math.Max(1, value));
+        set => CommitLayerMutation(layer => layer.Transform.Height = Math.Max(1, EditorNumericPrecision.RoundPresentationPixel(value)));
     }
 
     public double SelectedLayerRotation
     {
         get => SelectedLayer?.Transform.Rotation ?? 0;
-        set => CommitLayerMutation(layer => layer.Transform.Rotation = value);
+        set => CommitLayerMutation(layer => layer.Transform.Rotation = EditorNumericPrecision.RoundInspectorDecimal(value));
     }
 
     public double SelectedLayerOpacity
     {
         get => SelectedLayer?.Transform.Opacity ?? 1;
-        set => CommitLayerMutation(layer => layer.Transform.Opacity = Math.Clamp(value, 0, 1));
+        set => CommitLayerMutation(layer => layer.Transform.Opacity = EditorNumericPrecision.RoundOpacityUnit(value));
     }
 
     public string SelectedTextContent
@@ -322,7 +356,8 @@ public partial class ThemesViewModel : ObservableObject
         set => CommitLayerMutation(layer =>
         {
             if (layer is TextLayer textLayer)
-                (textLayer.Style ??= PresentationModelUtilities.CreateDefaultTextStyle()).Font.Size = Math.Max(1, value);
+                (textLayer.Style ??= PresentationModelUtilities.CreateDefaultTextStyle()).Font.Size =
+                    Math.Max(1, EditorNumericPrecision.RoundInspectorDecimal(value));
         });
     }
 
@@ -515,6 +550,7 @@ public partial class ThemesViewModel : ObservableObject
 
         SelectedThemeSlide = SelectedTheme.Slides.FirstOrDefault(slide => string.Equals(slide.Id, slideId, StringComparison.OrdinalIgnoreCase));
         SelectedLayer = SelectedThemeSlide?.Layers.FirstOrDefault();
+        SyncThemeSlideCardSelection();
     }
 
     public void SelectLayerById(string? layerId)
@@ -537,6 +573,7 @@ public partial class ThemesViewModel : ObservableObject
         }
 
         SelectedSourceSlide = SourceSlides.FirstOrDefault(slide => string.Equals(slide.Id, slideId, StringComparison.OrdinalIgnoreCase));
+        SyncSourceSlideCardSelection();
     }
 
     [RelayCommand]
@@ -698,11 +735,10 @@ public partial class ThemesViewModel : ObservableObject
         SelectedLayer = SelectedThemeSlide?.Layers.FirstOrDefault();
     }
 
-    [RelayCommand]
-    private async Task SaveLibraryAsync()
+    private async Task SaveLibraryCoreAsync()
     {
         await _themeLibrary.SaveAsync(Themes.ToList()).ConfigureAwait(true);
-        _autoSaveCts?.Cancel();
+        _autosaveCoordinator?.Cancel();
         IsDirty = false;
         StatusMessage = $"Saved {Themes.Count} theme(s)";
         OnPropertyChanged(nameof(SaveStateLabel));
@@ -714,12 +750,17 @@ public partial class ThemesViewModel : ObservableObject
     /// </summary>
     public async Task FlushPendingSaveAsync()
     {
-        if (!IsDirty)
+        AuthoringAutosaveCoordinator? coordinator = TryGetAutosaveCoordinator();
+        if (coordinator == null)
+        {
+            if (IsDirty)
+                await SaveLibraryCoreAsync().ConfigureAwait(true);
             return;
+        }
 
         try
         {
-            await SaveLibraryAsync().ConfigureAwait(true);
+            await coordinator.FlushAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
@@ -728,24 +769,18 @@ public partial class ThemesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ApplyThemeToPresentation()
+    private async Task ApplyThemeToPresentationAsync()
     {
-        if (CurrentPresentation == null || SelectedTheme == null || SelectedThemeSlide == null || string.IsNullOrWhiteSpace(_currentPresentationPath))
+        if (CurrentPresentation == null || SelectedTheme == null || string.IsNullOrWhiteSpace(_currentPresentationPath))
             return;
 
-        var targets = CurrentPresentation.Slides
-            .Where(slide => !string.IsNullOrWhiteSpace(SelectedThemeSlide.LayoutType)
-                            && string.Equals(slide.LayoutType, SelectedThemeSlide.LayoutType, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-        if (targets.Count == 0)
-            targets = CurrentPresentation.Slides.ToList();
+        _themeApplier.ApplyLinkedThemeToPresentation(CurrentPresentation, SelectedTheme);
 
-        foreach (var slide in targets)
-            _themeApplier.ApplyLinkedTheme(CurrentPresentation, slide, SelectedTheme, SelectedThemeSlide);
-
-        CurrentPresentation.Manifest.UpdatedAt = DateTime.UtcNow.ToString("O");
-        _projects.Save(CurrentPresentation, _currentPresentationPath);
-        StatusMessage = $"Linked {SelectedTheme.Name} to {targets.Count} slide(s)";
+        PresentationCommitResult commitResult = await _presentationCommit
+            .CommitAsync(CurrentPresentation, _currentPresentationPath)
+            .ConfigureAwait(true);
+        CurrentPresentation = commitResult.Project;
+        StatusMessage = $"Linked {SelectedTheme.Name} by slide group";
     }
 
     private void CommitThemeSlideMutation(Action<ThemeTemplateSlide> mutation)
@@ -792,11 +827,23 @@ public partial class ThemesViewModel : ObservableObject
     private void RefreshThemeSlides()
     {
         ThemeSlides.Clear();
+        ThemeSlideCards.Clear();
         if (SelectedTheme == null)
             return;
 
-        foreach (var slide in SelectedTheme.Slides)
+        PresentationProject? previewProject = BuildThemePreviewProject(SelectedTheme);
+        for (var index = 0; index < SelectedTheme.Slides.Count; index++)
+        {
+            ThemeTemplateSlide slide = SelectedTheme.Slides[index];
             ThemeSlides.Add(slide);
+            ThemeSlideCards.Add(new WorkspaceSlideCardItem(
+                ToThemePreviewSlide(slide, SelectedTheme),
+                index + 1,
+                previewProject,
+                SlideCardThumbnailScope.ThemesPane));
+        }
+
+        SyncThemeSlideCardSelection();
     }
 
     private void RefreshLayers()
@@ -820,12 +867,76 @@ public partial class ThemesViewModel : ObservableObject
     private void RefreshSourceSlides()
     {
         SourceSlides.Clear();
+        SourceSlideCards.Clear();
         if (CurrentPresentation == null)
             return;
 
-        foreach (var slide in CurrentPresentation.Slides)
+        for (var index = 0; index < CurrentPresentation.Slides.Count; index++)
+        {
+            PresentationSlide slide = CurrentPresentation.Slides[index];
             SourceSlides.Add(slide);
+            SourceSlideCards.Add(new WorkspaceSlideCardItem(
+                slide,
+                index + 1,
+                CurrentPresentation,
+                SlideCardThumbnailScope.ThemesPane));
+        }
+
+        SyncSourceSlideCardSelection();
     }
+
+    private void SyncThemeSlideCardSelection()
+    {
+        foreach (WorkspaceSlideCardItem card in ThemeSlideCards)
+        {
+            card.IsSelected = SelectedThemeSlide != null
+                && string.Equals(card.Slide.Id, SelectedThemeSlide.Id, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private void SyncSourceSlideCardSelection()
+    {
+        foreach (WorkspaceSlideCardItem card in SourceSlideCards)
+        {
+            card.IsSelected = SelectedSourceSlide != null
+                && string.Equals(card.Slide.Id, SelectedSourceSlide.Id, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public async Task WarmSlideCardsAsync(CancellationToken cancellationToken = default)
+    {
+        List<WorkspaceSlideCardItem> cards = ThemeSlideCards.Concat(SourceSlideCards).ToList();
+        await SlideCardPageLifecycle.WarmAfterLoadedAsync(cards, cancellationToken).ConfigureAwait(true);
+    }
+
+    public IReadOnlyList<WorkspaceSlideCardItem> AllSlideCards =>
+        ThemeSlideCards.Concat(SourceSlideCards).ToList();
+
+    private static PresentationSlide ToThemePreviewSlide(ThemeTemplateSlide themeSlide, ThemeTemplate theme) =>
+        new()
+        {
+            Id = themeSlide.Id,
+            Type = "theme",
+            LayoutType = themeSlide.LayoutType,
+            SectionLabel = themeSlide.Name,
+            Background = PresentationModelUtilities.DeepClone(themeSlide.Background),
+            Layers = themeSlide.Layers.Select(layer => PresentationModelUtilities.DeepClone(layer) ?? layer).ToList(),
+            MediaCues = themeSlide.MediaCues?.Select(cue => PresentationModelUtilities.DeepClone(cue) ?? cue).ToList() ?? new List<SlideMediaCue>(),
+        };
+
+    private PresentationProject? BuildThemePreviewProject(ThemeTemplate theme) =>
+        new()
+        {
+            Manifest = new PresentationManifest
+            {
+                Title = theme.Name,
+                AspectRatio = theme.AspectRatio,
+                OutputScaleMode = PresentationModelUtilities.DefaultOutputScaleMode,
+                SlideSize = PresentationModelUtilities.GetBaseSlideSize(theme.AspectRatio, theme.BaseSize),
+            },
+            Slides = new List<PresentationSlide>(),
+            Arrangement = new PresentationArrangement(),
+        };
 
     private void NotifyLayerState()
     {
@@ -863,52 +974,28 @@ public partial class ThemesViewModel : ObservableObject
         IsDirty = true;
         StatusMessage = message;
         OnPropertyChanged(nameof(SaveStateLabel));
-        ScheduleAutoSave();
+        TryGetAutosaveCoordinator()?.Schedule();
     }
 
-    private void ScheduleAutoSave()
+    private AuthoringAutosaveCoordinator? TryGetAutosaveCoordinator()
     {
-        _autoSaveCts?.Cancel();
-        _autoSaveCts = null;
-
-        if (!_settings.Settings.Editor.AutoSaveEnabled)
-            return;
-
-        var delaySeconds = Math.Max(5, _settings.Settings.Editor.AutosaveInterval);
-        _autoSaveCts = new CancellationTokenSource();
-        var token = _autoSaveCts.Token;
-        _ = AutoSaveAfterDelayAsync(TimeSpan.FromSeconds(delaySeconds), token);
-    }
-
-    private async Task AutoSaveAfterDelayAsync(TimeSpan delay, CancellationToken cancellationToken)
-    {
-        try
-        {
-            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (!IsDirty)
-            return;
-
         var dispatcher = App.MainWindow?.DispatcherQueue;
         if (dispatcher == null)
-            return;
+            return null;
 
-        dispatcher.TryEnqueue(async () =>
-        {
-            try
+        _autosaveCoordinator ??= new AuthoringAutosaveCoordinator(
+            _settings,
+            () => IsDirty,
+            async () =>
             {
-                await SaveLibraryAsync().ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Theme library auto-save failed.");
-            }
-        });
+                await SaveLibraryCoreAsync().ConfigureAwait(true);
+                return true;
+            },
+            dispatcher,
+            _logger,
+            respectCreateGate: false);
+
+        return _autosaveCoordinator;
     }
 
     private static void RegenerateThemeIds(ThemeTemplate theme)

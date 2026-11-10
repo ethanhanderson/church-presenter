@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 
 using ChurchPresenter.Backend.Rendering;
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls.Rendering.Engine;
 
 using Microsoft.UI.Xaml;
@@ -13,7 +14,7 @@ namespace ChurchPresenter.Features.Show.Dialogs;
 
 public sealed partial class NewPresentationDialog : ContentDialog
 {
-    private readonly IReadOnlyList<CreatePresentationThemeChoice> _themeChoices;
+    private readonly IReadOnlyList<ThemePreviewChoice> _themeChoices;
     private readonly IReadOnlyList<LibraryDto> _libraries;
     private readonly IReadOnlyList<CreatePresentationPlaylistChoice> _playlistChoices;
     private readonly Func<PresentationSizeChoice, Task<PresentationSizeChoice?>> _chooseCustomSize;
@@ -21,13 +22,13 @@ public sealed partial class NewPresentationDialog : ContentDialog
     private readonly List<PresentationSizeChoice> _commonSizeChoices;
     private readonly List<PresentationSizeChoice> _customSizeChoices = [];
 
-    private CreatePresentationThemeChoice? _selectedThemeChoice;
+    private ThemePreviewChoice? _selectedThemeChoice;
     private LibraryDto? _selectedLibrary;
     private CreatePresentationPlaylistChoice? _selectedPlaylistChoice;
     private PresentationSizeChoice _selectedSize;
 
     internal NewPresentationDialog(
-        IReadOnlyList<CreatePresentationThemeChoice> themeChoices,
+        IReadOnlyList<ThemePreviewChoice> themeChoices,
         IReadOnlyList<PresentationSizeChoice> screenSizeChoices,
         IReadOnlyList<PresentationSizeChoice> commonSizeChoices,
         IReadOnlyList<LibraryDto> libraries,
@@ -74,7 +75,7 @@ public sealed partial class NewPresentationDialog : ContentDialog
 
     private void ThemeMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is MenuFlyoutItem { Tag: CreatePresentationThemeChoice choice })
+        if (sender is MenuFlyoutItem { Tag: ThemePreviewChoice choice })
             SelectThemeChoice(choice);
     }
 
@@ -196,7 +197,7 @@ public sealed partial class NewPresentationDialog : ContentDialog
             flyout.Items.Add(new MenuFlyoutSeparator());
     }
 
-    private void SelectThemeChoice(CreatePresentationThemeChoice choice)
+    private void SelectThemeChoice(ThemePreviewChoice choice)
     {
         _selectedThemeChoice = choice;
         SelectedThemeText.Text = choice.Name;
@@ -211,7 +212,7 @@ public sealed partial class NewPresentationDialog : ContentDialog
         if (App.Services?.GetService(typeof(ThumbnailEngine)) is not ThumbnailEngine engine)
             return;
 
-        foreach (CreatePresentationThemeChoice choice in _themeChoices)
+        foreach (ThemePreviewChoice choice in _themeChoices)
         {
             if (choice.PreviewProject is not { } project || choice.PreviewSlide is not { } slide)
                 continue;
@@ -221,8 +222,7 @@ public sealed partial class NewPresentationDialog : ContentDialog
                 choice.Thumbnail = await engine.RenderSlideAsync(
                     project,
                     slide,
-                    RenderIntent.Thumbnail,
-                    isDarkTheme: SlideCheckerboardTone.UseDarkCheckerboard(slide));
+                    RenderIntent.Thumbnail);
             }
             catch (Exception)
             {
@@ -333,64 +333,5 @@ internal sealed record CreatePresentationDialogResult(
     SlideSizeDto SlideSize,
     string LibraryId,
     string? PlaylistId);
-
-internal sealed class CreatePresentationThemeChoice(ThemeTemplate? theme, string name)
-    : System.ComponentModel.INotifyPropertyChanged
-{
-    private Microsoft.UI.Xaml.Media.ImageSource? _thumbnail;
-
-    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-
-    public ThemeTemplate? Theme { get; } = theme;
-
-    public string Name { get; } = name;
-
-    /// <summary>Offscreen-rendered theme preview produced by <c>ThumbnailEngine</c>.</summary>
-    public Microsoft.UI.Xaml.Media.ImageSource? Thumbnail
-    {
-        get => _thumbnail;
-        set
-        {
-            _thumbnail = value;
-            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Thumbnail)));
-        }
-    }
-
-    public Visibility ThemePreviewVisibility => Theme == null ? Visibility.Collapsed : Visibility.Visible;
-
-    public Visibility NoThemePreviewVisibility => Theme == null ? Visibility.Visible : Visibility.Collapsed;
-
-    public PresentationProject? PreviewProject =>
-        Theme == null
-            ? null
-            : new PresentationProject
-            {
-                Manifest = new PresentationManifest
-                {
-                    Title = Theme.Name,
-                    AspectRatio = Theme.AspectRatio,
-                    OutputScaleMode = PresentationModelUtilities.DefaultOutputScaleMode,
-                    SlideSize = PresentationModelUtilities.GetBaseSlideSize(Theme.AspectRatio, Theme.BaseSize),
-                },
-                Slides = new List<PresentationSlide>(),
-                Arrangement = new PresentationArrangement(),
-            };
-
-    public PresentationSlide? PreviewSlide =>
-        Theme?.Slides.FirstOrDefault() is not { } slide
-            ? null
-            : new PresentationSlide
-            {
-                Id = slide.Id,
-                Type = "theme",
-                LayoutType = slide.LayoutType,
-                SectionLabel = slide.Name,
-                Background = PresentationModelUtilities.DeepClone(slide.Background),
-                Layers = slide.Layers.Select(layer => PresentationModelUtilities.DeepClone(layer) ?? layer).ToList(),
-                MediaCues = slide.MediaCues?.Select(cue => PresentationModelUtilities.DeepClone(cue) ?? cue).ToList() ?? new List<SlideMediaCue>(),
-            };
-}
-
-internal sealed record PresentationSizeChoice(string Name, string SourceLabel, string AspectRatio, SlideSizeDto Size);
 
 internal sealed record CreatePresentationPlaylistChoice(PlaylistDto? Playlist, string Name);

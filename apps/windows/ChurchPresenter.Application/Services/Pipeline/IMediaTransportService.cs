@@ -40,6 +40,9 @@ public interface IMediaTransportService
     /// <summary>Currently selected transport target id.</summary>
     string? SelectedTransportTarget { get; }
 
+    /// <summary>Raised when transport display state may have changed.</summary>
+    event EventHandler? Changed;
+
     /// <summary>Current transport display snapshot for the requested target.</summary>
     TransportDisplaySnapshot GetDisplay(MediaPlaybackTarget target);
 

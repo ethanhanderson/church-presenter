@@ -57,6 +57,12 @@ public sealed class CueDispatcher(CuePipelineRuntime runtime) : ICueDispatcher
     public Task<DispatchReceipt> SetTimerAsync(TimerSnapshot timer, CancellationToken cancellationToken = default) =>
         _runtime.SetTimerAsync(timer, cancellationToken);
 
+    public Task<DispatchReceipt> NextBuildAsync(
+        OutputLayerKind layerKind = OutputLayerKind.Slide,
+        int delta = 1,
+        CancellationToken cancellationToken = default) =>
+        _runtime.NextBuildAsync(layerKind, delta, cancellationToken);
+
     /// <inheritdoc />
     public Task<DispatchReceipt> SetCaptureSessionAsync(CaptureSessionState captureSession, CancellationToken cancellationToken = default) =>
         _runtime.SetCaptureSessionAsync(captureSession, cancellationToken);
@@ -80,4 +86,28 @@ public sealed class CueDispatcher(CuePipelineRuntime runtime) : ICueDispatcher
     /// <inheritdoc />
     public Task<DispatchReceipt> InvalidateTransitionDefaultsAsync(CancellationToken cancellationToken = default) =>
         _runtime.InvalidateTransitionDefaultsAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<DispatchReceipt> DispatchSlideTakeBatchAsync(
+        SlideTakeBatchRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.ReleaseClearOverride)
+        {
+            await _runtime
+                .ReleaseClearedLayersAsync([request.PreparedSlideCue.LayerKind], cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        DispatchReceipt receipt = await _runtime
+            .DispatchSlideCueAsync(request.PreparedSlideCue, request.Source, cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (LiveCommand command in request.CompanionCommands)
+            await _runtime.DispatchAsync(command, cancellationToken).ConfigureAwait(false);
+
+        return receipt;
+    }
 }

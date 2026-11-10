@@ -86,7 +86,10 @@ public sealed partial class MediaLibraryService
             throw new FileNotFoundException("Could not import media file.", fullSource);
 
         var id = Guid.NewGuid().ToString("N");
-        var storedPath = await CopyImportedFileIntoManagedStorageAsync(fullSource, id, ct).ConfigureAwait(false);
+        var copyIntoManaged = _sharedConfig?.LibraryManagement.ManageMediaAutomatically ?? true;
+        var storedPath = copyIntoManaged
+            ? await CopyImportedFileIntoManagedStorageAsync(fullSource, id, ct).ConfigureAwait(false)
+            : fullSource;
         var type = InferMediaType(fullSource);
         return new MediaLibraryItem
         {

@@ -12,7 +12,11 @@ using System.Threading;
 using System.Threading.Tasks;
 
 using ChurchPresenter.Backend.Rendering;
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls.Rendering.Engine;
+using ChurchPresenter.Features.Editor.Dialogs;
+using ChurchPresenter.Features.Show.Sources;
+using ChurchPresenter.Models.Output;
 using ChurchPresenter.ViewModels;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -59,7 +63,6 @@ public sealed partial class ShowSidebarView : NavigationView
     private List<ShowPresentationSearchSuggestion> _activeSourcesSearchSuggestions = new();
     private readonly Thickness _sidebarItemChromeMargin = new(-32, -6, -12, -6);
     private readonly Thickness _sidebarItemChromePadding = new(32, 6, 12, 6);
-    private ShowSourceNavigationTag? _selectedSourceNavigationTag;
     private FrameworkElement? _activeSidebarDropTarget;
     private Border? _activeSidebarIntoDropOverlay;
     private SourceNavigationDragPayload? _activeSourceNavigationDragPayload;
@@ -67,7 +70,12 @@ public sealed partial class ShowSidebarView : NavigationView
     private ShowSourceNavigationTag? _inlineRenameSourceTag;
     private TextBox? _inlineRenameTextBox;
     private bool _committingInlineSourceRename;
-    private CancellationTokenSource? _pendingSourceNavigationSelection;
+    private int _sourceNavigationContextMenuDepth;
+    private bool _sourcesNavigationRefreshDeferred;
+    private bool _suppressSourcesNavigationRefreshFromSelectionCommit;
+    private bool _sidebarDragSessionActive;
+    private CancellationTokenSource? _pendingSourceNavigationViewModelInvoke;
+    private ShowSourceNavigationTag? _activationCommitTag;
 
     private enum ShowContentAction
     {
@@ -91,11 +99,11 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void ViewModel_SourcesPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (_suppressSourcesNavigationRefreshFromSelectionCommit)
+            return;
+
         if (string.IsNullOrWhiteSpace(e.PropertyName)
-            || e.PropertyName is nameof(ShowViewModel.SelectedLibraryId)
-                or nameof(ShowViewModel.SelectedPlaylistId)
-                or nameof(ShowViewModel.SelectedPresentationPath)
-                or nameof(ShowViewModel.HasPresentationSources))
+            || e.PropertyName is nameof(ShowViewModel.HasPresentationSources))
         {
             ScheduleSourcesNavigationRefresh();
         }
@@ -103,6 +111,12 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void ScheduleSourcesNavigationRefresh()
     {
+        if (_sourceNavigationContextMenuDepth > 0)
+        {
+            _sourcesNavigationRefreshDeferred = true;
+            return;
+        }
+
         if (_sourcesNavigationRefreshPending)
             return;
 
@@ -112,9 +126,19 @@ public sealed partial class ShowSidebarView : NavigationView
             () =>
             {
                 _sourcesNavigationRefreshPending = false;
-                RebuildSourcesNavigation();
-                UpdateSourcesNavigationSelection();
-                RefreshSourcesSearchSuggestions();
+                _suppressSourcesNavigationSelectionChanged = true;
+                try
+                {
+                    RebuildSourcesNavigation();
+                    UpdateSourcesNavigationSelection();
+                    RefreshSourcesSearchSuggestions();
+                }
+                finally
+                {
+                    _suppressSourcesNavigationSelectionChanged = false;
+                    if (_sourcesEditMode)
+                        SyncEditListSelectionFromTags();
+                }
             });
     }
 
@@ -149,11 +173,19 @@ public sealed partial class ShowSidebarView : NavigationView
         if (ViewModel == null)
             return;
 
+        if (_sourcesEditMode)
+        {
+            RebuildSourcesEditNavigation();
+            return;
+        }
+
+        SourcesEditPaneHost.Visibility = Visibility.Collapsed;
+        ClearEditListRegistry();
+
         _suppressSourcesNavigationSelectionChanged = true;
         try
         {
             MenuItems.Clear();
-            var hasSearchFilter = !string.IsNullOrWhiteSpace(_sourcesSearchText);
 
             UpdateSourcesSearchBoxHost();
             UpdateContentActionButton();
@@ -165,9 +197,6 @@ public sealed partial class ShowSidebarView : NavigationView
                 foreach (var library in ViewModel.Libraries)
                 {
                     var matchingPresentations = GetMatchingPresentations(library.Presentations, _sourcesSearchText);
-                    if (hasSearchFilter && matchingPresentations.Count == 0)
-                        continue;
-
                     MenuItems.Add(CreateLibraryNavigationItem(library, matchingPresentations));
                 }
             }
@@ -182,14 +211,12 @@ public sealed partial class ShowSidebarView : NavigationView
 
             MenuItems.Add(CreateSourcesNavigationHeader("Playlists"));
 
-            if (ViewModel.Playlists.Count > 0)
+            var weeklyPlaylists = ViewModel.Playlists.Where(playlist => !playlist.IsTemplate).ToList();
+            if (weeklyPlaylists.Count > 0)
             {
-                foreach (var playlist in ViewModel.Playlists)
+                foreach (var playlist in weeklyPlaylists)
                 {
                     var matchingPresentations = GetMatchingPresentations(playlist.Items, _sourcesSearchText);
-                    if (hasSearchFilter && matchingPresentations.Count == 0)
-                        continue;
-
                     MenuItems.Add(CreatePlaylistNavigationItem(playlist, matchingPresentations));
                 }
             }
@@ -215,7 +242,9 @@ public sealed partial class ShowSidebarView : NavigationView
 
         return list
             .Where(p =>
-                (!string.IsNullOrWhiteSpace(p.Title) && p.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+                (!string.IsNullOrWhiteSpace(p.DisplayTitle) && p.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(p.Title) && p.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+                || (!string.IsNullOrWhiteSpace(p.Label) && p.Label.Contains(query, StringComparison.OrdinalIgnoreCase))
                 || (!string.IsNullOrWhiteSpace(p.Path) && p.Path.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToList();
     }
@@ -242,7 +271,7 @@ public sealed partial class ShowSidebarView : NavigationView
         if (presentationCount == 0)
             return ShowContentAction.CreatePresentation;
 
-        if (ViewModel.Playlists.Count == 0)
+        if (ViewModel.Playlists.Count(playlist => !playlist.IsTemplate) == 0)
             return ShowContentAction.CreatePlaylist;
 
         return ShowContentAction.CreatePresentation;
@@ -321,7 +350,8 @@ public sealed partial class ShowSidebarView : NavigationView
             Content = CreateSourceNavigationItemContent(library.Name, tag),
             Tag = tag,
             InfoBadge = new InfoBadge { Value = presentations.Count },
-            IsExpanded = string.Equals(ViewModel.SelectedLibraryId, library.Id, StringComparison.OrdinalIgnoreCase),
+            IsExpanded = string.Equals(ViewModel.SelectedLibraryId, library.Id, StringComparison.OrdinalIgnoreCase)
+                || PresentationSelectedUnderLibrary(library.Id),
         };
 
         if (!string.IsNullOrWhiteSpace(library.Description))
@@ -349,7 +379,8 @@ public sealed partial class ShowSidebarView : NavigationView
             Content = CreateSourceNavigationItemContent(playlist.Name, tag),
             Tag = tag,
             InfoBadge = new InfoBadge { Value = presentations.Count },
-            IsExpanded = string.Equals(ViewModel.SelectedPlaylistId, playlist.Id, StringComparison.OrdinalIgnoreCase),
+            IsExpanded = string.Equals(ViewModel.SelectedPlaylistId, playlist.Id, StringComparison.OrdinalIgnoreCase)
+                || PresentationSelectedUnderPlaylist(playlist.Id),
         };
 
         if (!string.IsNullOrWhiteSpace(playlist.Description))
@@ -385,10 +416,7 @@ public sealed partial class ShowSidebarView : NavigationView
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
             });
-            AddSidebarDropTargetAdorners(content);
             row.Child = content;
-            AttachSourceNavigationDragSource(row);
-            AttachSourceNavigationDropTarget(row);
             return row;
         }
 
@@ -412,17 +440,20 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void AttachSourceNavigationCommands(NavigationViewItem item, ShowSourceNavigationTag tag)
     {
-        item.ContextFlyout = CreateSourceNavigationContextFlyout(tag);
+        var flyout = CreateSourceNavigationContextFlyout(tag);
+        WireNavigationItemContextMenu(item, flyout, tag);
         item.DoubleTapped += SourceNavigationItem_DoubleTapped;
 
         item.KeyboardAccelerators.Add(CreateSourceKeyboardAccelerator(
             VirtualKey.F2,
             VirtualKeyModifiers.None,
+            tag,
             () => BeginSourceInlineRename(tag)));
 
         item.KeyboardAccelerators.Add(CreateSourceKeyboardAccelerator(
             VirtualKey.Delete,
             VirtualKeyModifiers.None,
+            tag,
             () => _ = DeleteSourceAsync(tag)));
 
         if (tag.Kind == ShowSourceNavigationKind.Playlist)
@@ -430,6 +461,7 @@ public sealed partial class ShowSidebarView : NavigationView
             item.KeyboardAccelerators.Add(CreateSourceKeyboardAccelerator(
                 VirtualKey.D,
                 VirtualKeyModifiers.Control,
+                tag,
                 () => _ = DuplicatePlaylistSourceAsync(tag)));
         }
     }
@@ -447,6 +479,24 @@ public sealed partial class ShowSidebarView : NavigationView
 
         if (tag.Kind == ShowSourceNavigationKind.Playlist)
         {
+            flyout.Items.Add(CreateSourceMenuItem(
+                "Add header",
+                Symbol.Add,
+                VirtualKey.None,
+                VirtualKeyModifiers.None,
+                () => _ = AddPlaylistHeaderAsync(tag.PlaylistId)));
+            flyout.Items.Add(CreateSourceMenuItem(
+                "Add placeholder",
+                Symbol.Flag,
+                VirtualKey.None,
+                VirtualKeyModifiers.None,
+                () => _ = AddPlaylistPlaceholderAsync(tag.PlaylistId)));
+            flyout.Items.Add(CreateSourceMenuItem(
+                "Save as template",
+                Symbol.Save,
+                VirtualKey.None,
+                VirtualKeyModifiers.None,
+                () => _ = SavePlaylistAsTemplateAsync(tag.PlaylistId)));
             flyout.Items.Add(CreateSourceMenuItem(
                 "Duplicate",
                 Symbol.Copy,
@@ -478,26 +528,19 @@ public sealed partial class ShowSidebarView : NavigationView
             Icon = new SymbolIcon(icon),
         };
 
-        var accelerator = new KeyboardAccelerator
+        if (acceleratorKey != VirtualKey.None)
         {
-            Key = acceleratorKey,
-            Modifiers = acceleratorModifiers,
-        };
+            item.KeyboardAcceleratorTextOverride = FormatMenuAcceleratorText(acceleratorModifiers, acceleratorKey);
+        }
 
-        accelerator.Invoked += (_, args) =>
-        {
-            execute();
-            args.Handled = true;
-        };
-
-        item.KeyboardAccelerators.Add(accelerator);
         item.Click += (_, _) => execute();
         return item;
     }
 
-    private static KeyboardAccelerator CreateSourceKeyboardAccelerator(
+    private KeyboardAccelerator CreateSourceKeyboardAccelerator(
         VirtualKey key,
         VirtualKeyModifiers modifiers,
+        ShowSourceNavigationTag tag,
         Action execute)
     {
         var accelerator = new KeyboardAccelerator
@@ -508,6 +551,9 @@ public sealed partial class ShowSidebarView : NavigationView
 
         accelerator.Invoked += (_, args) =>
         {
+            if (!IsActiveSourceContainerSelection(tag))
+                return;
+
             execute();
             args.Handled = true;
         };
@@ -516,7 +562,8 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void AttachPresentationNavigationCommands(NavigationViewItem item, ShowSourceNavigationTag tag)
     {
-        item.ContextFlyout = CreatePresentationNavigationContextFlyout(tag);
+        var flyout = CreatePresentationNavigationContextFlyout(tag);
+        WireNavigationItemContextMenu(item, flyout, tag, RefreshPresentationNavigationContextFlyout);
         item.DoubleTapped += PresentationNavigationItem_DoubleTapped;
 
         item.KeyboardAccelerators.Add(CreatePresentationKeyboardAccelerator(
@@ -602,6 +649,7 @@ public sealed partial class ShowSidebarView : NavigationView
             return;
         }
 
+        _sidebarDragSessionActive = true;
         var payload = new SourceNavigationDragPayload(tag.Kind, sourceId);
         _activeSourceNavigationDragPayload = payload;
         args.Data.SetData(SourceNavigationDragFormat, JsonSerializer.Serialize(payload));
@@ -619,6 +667,7 @@ public sealed partial class ShowSidebarView : NavigationView
             return;
         }
 
+        _sidebarDragSessionActive = true;
         var payload = new PresentationNavigationDragPayload(
             item.Presentation.Path,
             item.Presentation.Title,
@@ -821,6 +870,7 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void SidebarNavigationItem_DropCompleted(UIElement sender, DropCompletedEventArgs args)
     {
+        _sidebarDragSessionActive = false;
         ClearActiveSidebarDropIndicator();
         ClearSidebarDragPayloads();
     }
@@ -842,23 +892,166 @@ public sealed partial class ShowSidebarView : NavigationView
             CornerRadius = new CornerRadius(4),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            IsHitTestVisible = false,
         };
-        row.Tapped += SidebarNavigationRow_Tapped;
+
         return row;
+    }
+
+    private void AttachSidebarNavigationRowDragAndDrop(Border row, ShowSourceNavigationTag tag)
+    {
+        switch (tag.Kind)
+        {
+            case ShowSourceNavigationKind.Library or ShowSourceNavigationKind.Playlist:
+                AttachSourceNavigationDragSource(row);
+                AttachSourceNavigationDropTarget(row);
+                break;
+
+            case ShowSourceNavigationKind.Presentation:
+                AttachPresentationNavigationDragSource(row);
+                AttachPresentationNavigationDropTarget(row);
+                break;
+        }
     }
 
     private void SidebarNavigationRow_Tapped(object sender, TappedRoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: ShowSourceNavigationTag tag })
-            ScheduleSourceNavigationSelection(tag);
+        if (_sidebarDragSessionActive)
+            return;
+
+        if (sender is not FrameworkElement element || element.Tag is not ShowSourceNavigationTag tag)
+            return;
+
+        if (FindOwningNavigationViewItem(element) is not NavigationViewItem navItem)
+            return;
+
+        ApplySourceNavigationPointerSelection(tag, navItem, activateContent: true);
+        e.Handled = true;
     }
+
+    private void SidebarNavigationRow_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement element || element.Tag is not ShowSourceNavigationTag tag)
+            return;
+
+        if (FindOwningNavigationViewItem(element) is not NavigationViewItem navItem)
+            return;
+
+        if (!ShouldPreserveSourceNavigationMultiSelect(tag))
+            SelectSourceNavigationItem(tag, navItem, activateContent: false);
+    }
+
+    private void WireNavigationItemContextMenu(
+        NavigationViewItem navItem,
+        MenuFlyout flyout,
+        ShowSourceNavigationTag tag,
+        Action<MenuFlyout, ShowSourceNavigationTag>? refreshFlyout = null)
+    {
+        flyout.Opening += (_, _) =>
+        {
+            WireSourceNavigationContextMenuOpening(tag, navItem, refreshFlyout, flyout);
+        };
+
+        flyout.Closed += (_, _) =>
+        {
+            _sourceNavigationContextMenuDepth = Math.Max(0, _sourceNavigationContextMenuDepth - 1);
+            if (_sourceNavigationContextMenuDepth == 0 && _sourcesNavigationRefreshDeferred)
+            {
+                _sourcesNavigationRefreshDeferred = false;
+                ScheduleSourcesNavigationRefresh();
+            }
+        };
+
+        navItem.ContextFlyout = flyout;
+        if (navItem.Content is FrameworkElement contentElement)
+            contentElement.ContextFlyout = flyout;
+    }
+
+    private void RefreshPresentationNavigationContextFlyout(MenuFlyout flyout, ShowSourceNavigationTag tag)
+    {
+        if (ResolvePresentationTreeItem(tag) is not { } item)
+            return;
+
+        var canResolvePath = CanResolvePresentationPath(item.Presentation.Path);
+        SetMenuItemEnabled(flyout, "Paste", IsPresentationClipboardValid());
+        SetMenuItemEnabled(flyout, GetPresentationRemoveMenuText(item), IsPresentationInScopedSource(item));
+        SetMenuItemEnabled(flyout, "Open File Location", canResolvePath);
+        SetMenuItemEnabled(flyout, "Document (slides only)...", canResolvePath);
+        SetMenuItemEnabled(flyout, "Bundle (with media)...", canResolvePath);
+        SetMenuItemEnabled(flyout, "Export as Images...", canResolvePath);
+    }
+
+    private void SelectSourceNavigationItem(
+        ShowSourceNavigationTag tag,
+        NavigationViewItem navItem,
+        bool activateContent)
+    {
+        if (activateContent)
+        {
+            ApplySourceNavigationPointerSelection(tag, navItem, activateContent: true);
+            return;
+        }
+
+        SetSourceNavigationTagSelection(new[] { tag }, tag);
+        SyncSourceNavigationVisualSelection(navItem);
+    }
+
+    private void ActivateSourceNavigationItemFromInvoke(ShowSourceNavigationTag tag, NavigationViewItem navItem)
+    {
+        ApplySourceNavigationPointerSelection(tag, navItem, activateContent: true);
+    }
+
+    private void SelectSourceNavigationItemVisual(ShowSourceNavigationTag tag, NavigationViewItem navItem)
+    {
+        SetSourceNavigationTagSelection(new[] { tag }, tag);
+        SyncSourceNavigationVisualSelection(navItem);
+    }
+
+    private void CommitSourceNavigationItemActivation(ShowSourceNavigationTag tag, NavigationViewItem navItem)
+    {
+        CommitCurrentSourceNavigationSelection();
+    }
+
+    private bool IsSourceNavigationViewModelCurrent(ShowSourceNavigationTag tag) =>
+        tag.Kind switch
+        {
+            ShowSourceNavigationKind.Library => ViewModel.SelectedLibraryIds.Count > 0
+                && _selectedSourceNavigationTags.Count == ViewModel.SelectedLibraryIds.Count
+                && _selectedSourceNavigationTags.All(selected =>
+                    ViewModel.SelectedLibraryIds.Any(id =>
+                        string.Equals(id, selected.LibraryId, StringComparison.OrdinalIgnoreCase)))
+                && string.IsNullOrWhiteSpace(ViewModel.SelectedPlaylistId)
+                && string.IsNullOrWhiteSpace(ViewModel.SelectedPresentationPath),
+            ShowSourceNavigationKind.Playlist => ViewModel.SelectedPlaylistIds.Count > 0
+                && _selectedSourceNavigationTags.Count == ViewModel.SelectedPlaylistIds.Count
+                && _selectedSourceNavigationTags.All(selected =>
+                    ViewModel.SelectedPlaylistIds.Any(id =>
+                        string.Equals(id, selected.PlaylistId, StringComparison.OrdinalIgnoreCase)))
+                && string.IsNullOrWhiteSpace(ViewModel.SelectedLibraryId)
+                && string.IsNullOrWhiteSpace(ViewModel.SelectedPresentationPath),
+            ShowSourceNavigationKind.Presentation => ViewModel.SelectedBrowsePresentationPaths.Count > 0
+                ? _selectedSourceNavigationTags.Count == ViewModel.SelectedBrowsePresentationPaths.Count
+                    && _selectedSourceNavigationTags.All(selected =>
+                        ViewModel.SelectedBrowsePresentationPaths.Any(path =>
+                            ViewModel.PresentationPathsMatch(path, selected.PresentationPath)))
+                : ViewModel.PresentationPathsMatch(ViewModel.SelectedPresentationPath, tag.PresentationPath),
+            _ => false,
+        };
 
     private static FrameworkElement? ResolveSidebarDropTargetElement(FrameworkElement? element)
     {
         if (element == null)
             return null;
 
-        return FindOwningNavigationViewItem(element) ?? element;
+        if (element is Border { Tag: ShowSourceNavigationTag })
+            return element;
+
+        if (element is NavigationViewItem { Content: Border row })
+            return row;
+
+        return FindOwningNavigationViewItem(element) is NavigationViewItem { Content: Border rowFromNav }
+            ? rowFromNav
+            : FindOwningNavigationViewItem(element) ?? element;
     }
 
     private static NavigationViewItem? FindOwningNavigationViewItem(DependencyObject element)
@@ -1077,6 +1270,13 @@ public sealed partial class ShowSidebarView : NavigationView
         if (sender is FrameworkElement { Tag: ShowSourceNavigationTag directTag })
         {
             tag = directTag;
+            return true;
+        }
+
+        if (sender is DependencyObject dependencyObject
+            && FindOwningNavigationViewItem(dependencyObject) is NavigationViewItem { Tag: ShowSourceNavigationTag navTag })
+        {
+            tag = navTag;
             return true;
         }
 
@@ -1392,6 +1592,18 @@ public sealed partial class ShowSidebarView : NavigationView
         if (ResolvePresentationTreeItem(tag) is not { } item)
             return flyout;
 
+        if (item.Presentation.IsStructural)
+        {
+            flyout.Items.Add(CreatePresentationMenuItem("Rename", "\uE8AC", null, VirtualKey.F2, _ =>
+            {
+                BeginSourceInlineRename(tag);
+                return Task.CompletedTask;
+            }));
+            flyout.Items.Add(CreatePresentationMenuItem("Remove", "\uE74D", null, VirtualKey.Delete, _ =>
+                RemovePresentationFromSourceAsync(item)));
+            return flyout;
+        }
+
         flyout.Items.Add(BuildAddToPresentationMenu(item));
         flyout.Items.Add(BuildMoveToPresentationMenu(item));
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -1400,6 +1612,7 @@ public sealed partial class ShowSidebarView : NavigationView
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreatePresentationMenuItem("Edit", "\uE70F", null, VirtualKey.None, _ => EditPresentationAsync(item)));
         flyout.Items.Add(BuildResizePresentationMenu(item));
+        flyout.Items.Add(CreatePresentationMenuItem("Presentation info…", "\uE946", null, VirtualKey.None, _ => ShowPresentationInfoAsync(item)));
         flyout.Items.Add(CreatePresentationMenuItem("Reflow", "\uE149", null, VirtualKey.None, _ => ReflowPresentationAsync(item)));
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreatePresentationMenuItem("Copy", "\uE8C8", VirtualKeyModifiers.Control, VirtualKey.C, _ =>
@@ -1466,6 +1679,7 @@ public sealed partial class ShowSidebarView : NavigationView
             menu.Items.Add(new MenuFlyoutSeparator());
 
         foreach (var playlist in ViewModel.Playlists
+                     .Where(playlist => !playlist.IsTemplate)
                      .OrderBy(playlist => playlist.Name, StringComparer.CurrentCultureIgnoreCase))
         {
             menu.Items.Add(CreatePresentationMenuItem(playlist.Name, "\uE142", null, VirtualKey.None, _ =>
@@ -1529,56 +1743,38 @@ public sealed partial class ShowSidebarView : NavigationView
     private MenuFlyoutSubItem BuildDestinationPresentationMenu(ShowPresentationTreeItem item)
     {
         var menu = new MenuFlyoutSubItem { Text = "Destination" };
-        var currentLayer = OutputRoutingDefaults.LayerIdEquals(item.Presentation.DestinationLayerId, BackendOutputLayerKind.Announcements)
-            ? BackendOutputLayerKind.Announcements
-            : BackendOutputLayerKind.Slide;
+        var currentLayer = PresentationDestinationResolver.IsStageOnlyLayerId(item.Presentation.DestinationLayerId)
+            ? PresentationDestination.StageOnly
+            : OutputRoutingDefaults.LayerIdEquals(item.Presentation.DestinationLayerId, BackendOutputLayerKind.Announcements)
+                ? PresentationDestination.Announcements
+                : PresentationDestination.Slide;
 
-        AddDestinationMenuItem(menu, item, BackendOutputLayerKind.Slide, currentLayer, "Presentation");
-        AddDestinationMenuItem(menu, item, BackendOutputLayerKind.Announcements, currentLayer, "Announcements");
+        AddDestinationMenuItem(menu, item, PresentationDestination.Slide, currentLayer, "Presentation");
+        AddDestinationMenuItem(menu, item, PresentationDestination.Announcements, currentLayer, "Announcements");
+        AddDestinationMenuItem(menu, item, PresentationDestination.StageOnly, currentLayer, "Stage only");
         return menu;
     }
 
     private void AddDestinationMenuItem(
         MenuFlyoutSubItem menu,
         ShowPresentationTreeItem item,
-        BackendOutputLayerKind layerKind,
-        BackendOutputLayerKind currentLayer,
+        PresentationDestination destination,
+        PresentationDestination currentDestination,
         string label)
     {
-        var icon = layerKind == currentLayer ? "\uE73E" : "\uE8A5";
+        var icon = destination == currentDestination ? "\uE73E" : "\uE8A5";
         menu.Items.Add(CreatePresentationMenuItem(label, icon, null, VirtualKey.None, _ =>
-            SetPresentationDestinationAsync(item, layerKind)));
+            SetPresentationDestinationAsync(item, destination)));
     }
 
     private MenuFlyoutSubItem BuildResizePresentationMenu(ShowPresentationTreeItem item)
     {
         var menu = new MenuFlyoutSubItem { Text = "Resize" };
-        foreach (var choice in BuildConfiguredScreenSizeChoices())
-        {
-            menu.Items.Add(CreatePresentationMenuItem(
-                FormatPresentationSizeMenuLabel(choice, includeSourceLabel: true),
-                "\uE7F4",
-                null,
-                VirtualKey.None,
-                _ => ResizePresentationAsync(item, choice)));
-        }
-
-        if (menu.Items.Count > 0)
-            menu.Items.Add(new MenuFlyoutSeparator());
-
-        foreach (var choice in BuildCommonPresentationSizeChoices())
-        {
-            menu.Items.Add(CreatePresentationMenuItem(
-                FormatPresentationSizeMenuLabel(choice, includeSourceLabel: false),
-                "\uE7F4",
-                null,
-                VirtualKey.None,
-                _ => ResizePresentationAsync(item, choice)));
-        }
-
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(CreatePresentationMenuItem("Custom size...", "\uE70F", null, VirtualKey.None, _ =>
-            ResizePresentationWithCustomSizeAsync(item)));
+        PresentationSizeChoices.FillResizeSubItem(
+            menu,
+            BuildConfiguredScreenSizeChoices(),
+            choice => _ = ResizePresentationAsync(item, choice),
+            () => ResizePresentationWithCustomSizeAsync(item));
         return menu;
     }
 
@@ -1600,24 +1796,49 @@ public sealed partial class ShowSidebarView : NavigationView
 
         if (acceleratorKey != VirtualKey.None)
         {
-            var accelerator = new KeyboardAccelerator
-            {
-                Key = acceleratorKey,
-                Modifiers = acceleratorModifiers ?? VirtualKeyModifiers.None,
-            };
-            accelerator.Invoked += async (_, args) =>
-            {
-                await execute(null!);
-                args.Handled = true;
-            };
-            item.KeyboardAccelerators.Add(accelerator);
+            item.KeyboardAcceleratorTextOverride = FormatMenuAcceleratorText(
+                acceleratorModifiers ?? VirtualKeyModifiers.None,
+                acceleratorKey);
         }
 
-        item.Click += async (_, _) =>
-        {
-            await execute(null!);
-        };
+        item.Click += async (_, _) => await InvokePresentationMenuActionSafeAsync(execute);
         return item;
+    }
+
+    private async Task InvokePresentationMenuActionSafeAsync(Func<ShowPresentationTreeItem, Task> execute)
+    {
+        try
+        {
+            await execute(null!).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Presentation sidebar menu action failed.");
+            if (ViewModel != null)
+                ViewModel.StatusMessage = $"Action failed: {ex.Message}";
+        }
+    }
+
+    private static string FormatMenuAcceleratorText(VirtualKeyModifiers modifiers, VirtualKey key)
+    {
+        var parts = new List<string>();
+        if (modifiers.HasFlag(VirtualKeyModifiers.Control))
+            parts.Add("Ctrl");
+        if (modifiers.HasFlag(VirtualKeyModifiers.Shift))
+            parts.Add("Shift");
+        if (modifiers.HasFlag(VirtualKeyModifiers.Menu))
+            parts.Add("Alt");
+        parts.Add(key switch
+        {
+            VirtualKey.Delete => "Del",
+            VirtualKey.F2 => "F2",
+            VirtualKey.C => "C",
+            VirtualKey.V => "V",
+            VirtualKey.D => "D",
+            VirtualKey.I => "I",
+            _ => key.ToString(),
+        });
+        return string.Join('+', parts);
     }
 
     private static MenuFlyoutItem CreateDisabledPresentationMenuItem(string text) =>
@@ -1647,11 +1868,38 @@ public sealed partial class ShowSidebarView : NavigationView
 
         accelerator.Invoked += async (_, args) =>
         {
-            if (ResolvePresentationTreeItem(tag) is { } item)
-                await execute(item);
             args.Handled = true;
+            await InvokePresentationAcceleratorSafeAsync(tag, execute);
         };
         return accelerator;
+    }
+
+    private async Task InvokePresentationAcceleratorSafeAsync(
+        ShowSourceNavigationTag tag,
+        Func<ShowPresentationTreeItem, Task> execute)
+    {
+        try
+        {
+            if (!IsActivePresentationSelection(tag))
+                return;
+
+            var selectedItems = GetSelectedPresentationTreeItems();
+            if (selectedItems.Count == 0)
+            {
+                if (ResolvePresentationTreeItem(tag) is { } single)
+                    await execute(single).ConfigureAwait(true);
+                return;
+            }
+
+            foreach (var item in selectedItems)
+                await execute(item).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Presentation navigation accelerator failed.");
+            if (ViewModel != null)
+                ViewModel.StatusMessage = $"Action failed: {ex.Message}";
+        }
     }
 
     private ShowPresentationTreeItem? ResolvePresentationTreeItem(ShowSourceNavigationTag tag)
@@ -1693,11 +1941,15 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private int ResolvePlaylistPresentationIndex(IReadOnlyList<PresentationRefDto> items, string presentationPath, int playlistIndex)
     {
-        if (playlistIndex >= 0
-            && playlistIndex < items.Count
-            && ViewModel.PresentationPathsMatch(items[playlistIndex].Path, presentationPath))
+        if (playlistIndex >= 0 && playlistIndex < items.Count)
         {
-            return playlistIndex;
+            var candidate = items[playlistIndex];
+            if (candidate.IsStructural
+                || string.IsNullOrWhiteSpace(presentationPath)
+                || ViewModel.PresentationPathsMatch(candidate.Path, presentationPath))
+            {
+                return playlistIndex;
+            }
         }
 
         for (var index = 0; index < items.Count; index++)
@@ -1714,7 +1966,6 @@ public sealed partial class ShowSidebarView : NavigationView
         if (sender is NavigationViewItem { Tag: ShowSourceNavigationTag tag }
             && tag.Kind is ShowSourceNavigationKind.Library or ShowSourceNavigationKind.Playlist)
         {
-            CancelPendingSourceNavigationSelection();
             ToggleSourceInlineRename(tag);
             e.Handled = true;
         }
@@ -1725,7 +1976,6 @@ public sealed partial class ShowSidebarView : NavigationView
         if (sender is NavigationViewItem { Tag: ShowSourceNavigationTag tag }
             && tag.Kind == ShowSourceNavigationKind.Presentation)
         {
-            CancelPendingSourceNavigationSelection();
             ToggleSourceInlineRename(tag);
             e.Handled = true;
         }
@@ -1765,10 +2015,12 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void BeginSourceInlineRename(ShowSourceNavigationTag tag)
     {
+        if (SelectedSourceNavigationTagCount > 1)
+            return;
+
         if (tag.Kind is not (ShowSourceNavigationKind.Library or ShowSourceNavigationKind.Playlist or ShowSourceNavigationKind.Presentation))
             return;
 
-        CancelPendingSourceNavigationSelection();
         _inlineRenameSourceTag = tag;
         ScheduleSourcesNavigationRefresh();
     }
@@ -1833,7 +2085,7 @@ public sealed partial class ShowSidebarView : NavigationView
             ShowSourceNavigationKind.Playlist => ViewModel.Playlists
                 .FirstOrDefault(playlist => string.Equals(playlist.Id, tag.PlaylistId, StringComparison.OrdinalIgnoreCase))
                 ?.Name,
-            ShowSourceNavigationKind.Presentation => ResolvePresentationTreeItem(tag)?.Presentation.Title,
+            ShowSourceNavigationKind.Presentation => ResolvePresentationTreeItem(tag)?.Presentation.DisplayTitle,
             _ => null,
         };
 
@@ -1864,6 +2116,15 @@ public sealed partial class ShowSidebarView : NavigationView
             case ShowSourceNavigationKind.Presentation when ResolvePresentationTreeItem(tag) is { } item:
                 await ExecuteSidebarActionAsync(async () =>
                 {
+                    if (item.Presentation.IsStructural && !string.IsNullOrWhiteSpace(item.PlaylistId))
+                    {
+                        await _localCollection.RenamePlaylistItemAsync(item.PlaylistId, item.PlaylistIndex, name);
+                        await ViewModel.RefreshCatalogAsync();
+                        ViewModel.SelectPlaylistCommand.Execute(item.PlaylistId);
+                        ViewModel.StatusMessage = $"Renamed to \"{name}\".";
+                        return;
+                    }
+
                     var renamed = await _presentationActions.RenamePresentationAsync(item.Presentation.Path, name);
                     RemapPresentationClipboard(item.Presentation.Path, renamed.NewPresentationPath);
                     await RefreshSidebarAfterMutationAsync(item.LibraryId, item.PlaylistId, renamed.NewPresentationPath);
@@ -1874,6 +2135,82 @@ public sealed partial class ShowSidebarView : NavigationView
     }
 
     private async Task DeleteSourceAsync(ShowSourceNavigationTag tag)
+    {
+        var selectedTags = GetSelectedSourceNavigationTags();
+        if (selectedTags.Count > 1 && selectedTags[0].Kind == tag.Kind)
+        {
+            await DeleteSelectedSourcesAsync(selectedTags);
+            return;
+        }
+
+        await DeleteSourceAsyncCore(tag);
+    }
+
+    private async Task DeleteSelectedSourcesAsync(IReadOnlyList<ShowSourceNavigationTag> tags)
+    {
+        switch (tags[0].Kind)
+        {
+            case ShowSourceNavigationKind.Library:
+            {
+                var libraries = tags
+                    .Select(item => ViewModel.Libraries.FirstOrDefault(library =>
+                        string.Equals(library.Id, item.LibraryId, StringComparison.OrdinalIgnoreCase)))
+                    .Where(library => library != null)
+                    .Cast<LibraryDto>()
+                    .ToList();
+                if (libraries.Count == 0)
+                    return;
+
+                var label = libraries.Count == 1
+                    ? $"Delete \"{libraries[0].Name}\" from the collection?"
+                    : $"Delete {libraries.Count} libraries from the collection?";
+                if (!await ConfirmAsync("Delete Libraries", label, "Delete"))
+                    return;
+
+                await ExecuteSidebarActionAsync(async () =>
+                {
+                    foreach (var library in libraries)
+                        await _localCollection.DeleteLibraryAsync(library.Id);
+                    await ViewModel.RefreshCatalogAsync();
+                    ViewModel.StatusMessage = libraries.Count == 1
+                        ? $"Deleted {libraries[0].Name}."
+                        : $"Deleted {libraries.Count} libraries.";
+                }, "Could not delete libraries");
+                break;
+            }
+
+            case ShowSourceNavigationKind.Playlist:
+            {
+                var playlists = tags
+                    .Select(item => ViewModel.Playlists.FirstOrDefault(playlist =>
+                        string.Equals(playlist.Id, item.PlaylistId, StringComparison.OrdinalIgnoreCase)))
+                    .Where(playlist => playlist != null)
+                    .Cast<PlaylistDto>()
+                    .ToList();
+                if (playlists.Count == 0)
+                    return;
+
+                var label = playlists.Count == 1
+                    ? $"Delete \"{playlists[0].Name}\" from the collection?"
+                    : $"Delete {playlists.Count} playlists from the collection?";
+                if (!await ConfirmAsync("Delete Playlists", label, "Delete"))
+                    return;
+
+                await ExecuteSidebarActionAsync(async () =>
+                {
+                    foreach (var playlist in playlists)
+                        await _localCollection.DeletePlaylistAsync(playlist.Id);
+                    await ViewModel.RefreshCatalogAsync();
+                    ViewModel.StatusMessage = playlists.Count == 1
+                        ? $"Deleted {playlists[0].Name}."
+                        : $"Deleted {playlists.Count} playlists.";
+                }, "Could not delete playlists");
+                break;
+            }
+        }
+    }
+
+    private async Task DeleteSourceAsyncCore(ShowSourceNavigationTag tag)
     {
         switch (tag.Kind)
         {
@@ -1936,13 +2273,12 @@ public sealed partial class ShowSidebarView : NavigationView
         var tag = ShowSourceNavigationTag.ForPresentation(presentation.Path, libraryId, playlistId, playlistIndex);
         var item = new NavigationViewItem
         {
-            Content = CreatePresentationNavigationItemContent(presentation.Title, tag),
+            Content = CreatePresentationNavigationItemContent(presentation.DisplayTitle, tag),
             Tag = tag,
         };
 
-        ToolTipService.SetToolTip(item, presentation.Path);
+        ToolTipService.SetToolTip(item, presentation.IsStructural ? presentation.DisplayTitle : presentation.Path);
         AttachPresentationNavigationCommands(item, tag);
-        AttachPresentationNavigationDropTarget(item);
         return item;
     }
 
@@ -1980,48 +2316,85 @@ public sealed partial class ShowSidebarView : NavigationView
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center,
         });
-        AddSidebarDropTargetAdorners(content);
         row.Child = content;
-        AttachPresentationNavigationDragSource(row);
-        AttachPresentationNavigationDropTarget(row);
         return row;
     }
 
     private void UpdateSourcesNavigationSelection()
     {
-        NavigationViewItem? target = null;
-        if (_selectedSourceNavigationTag != null)
+        if (_selectedSourceNavigationTags.Count > 0)
         {
-            target = FindNavigationItem(MenuItems, tag => SourceNavigationTagsEqual(tag, _selectedSourceNavigationTag));
-            if (target == null)
-                _selectedSourceNavigationTag = null;
+            SyncSourceNavigationVisualSelection();
+            return;
         }
 
-        if (target == null)
-        {
-            var selectedPresentationPath = ViewModel.SelectedPresentationPath;
+        NavigationViewItem? target = null;
+        var selectedPresentationPath = ViewModel.SelectedPresentationPath;
 
-            if (!string.IsNullOrWhiteSpace(selectedPresentationPath))
+        if (!string.IsNullOrWhiteSpace(selectedPresentationPath))
+        {
+            if (!string.IsNullOrWhiteSpace(ViewModel.SelectedLibraryId))
             {
-                if (!string.IsNullOrWhiteSpace(ViewModel.SelectedLibraryId))
+                target = FindNavigationItem(
+                    MenuItems,
+                    tag => tag.Kind == ShowSourceNavigationKind.Presentation
+                        && string.Equals(tag.LibraryId, ViewModel.SelectedLibraryId, StringComparison.OrdinalIgnoreCase)
+                        && ViewModel.PresentationPathsMatch(tag.PresentationPath, selectedPresentationPath));
+            }
+            else if (!string.IsNullOrWhiteSpace(ViewModel.SelectedPlaylistId))
+            {
+                target = FindNavigationItem(
+                    MenuItems,
+                    tag => tag.Kind == ShowSourceNavigationKind.Presentation
+                        && string.Equals(tag.PlaylistId, ViewModel.SelectedPlaylistId, StringComparison.OrdinalIgnoreCase)
+                        && ViewModel.PresentationPathsMatch(tag.PresentationPath, selectedPresentationPath));
+            }
+        }
+
+        if (target == null && string.IsNullOrWhiteSpace(ViewModel.SelectedPresentationPath))
+        {
+            if (SourcesEditMode && ViewModel.SelectedPlaylistIds.Count > 1)
+            {
+                var tags = ViewModel.SelectedPlaylistIds
+                    .Select(ShowSourceNavigationTag.ForPlaylist)
+                    .ToList();
+                SetSourceNavigationTagSelection(tags, tags[^1]);
+                SyncSourceNavigationVisualSelection();
+                return;
+            }
+
+            if (SourcesEditMode && ViewModel.SelectedLibraryIds.Count > 1)
+            {
+                var tags = ViewModel.SelectedLibraryIds
+                    .Select(ShowSourceNavigationTag.ForLibrary)
+                    .ToList();
+                SetSourceNavigationTagSelection(tags, tags[^1]);
+                SyncSourceNavigationVisualSelection();
+                return;
+            }
+
+            if (SourcesEditMode && ViewModel.SelectedBrowsePresentationPaths.Count > 1)
+            {
+                var tags = new List<ShowSourceNavigationTag>();
+                foreach (var path in ViewModel.SelectedBrowsePresentationPaths)
                 {
-                    target = FindNavigationItem(
+                    var item = FindNavigationItem(
                         MenuItems,
                         tag => tag.Kind == ShowSourceNavigationKind.Presentation
-                            && string.Equals(tag.LibraryId, ViewModel.SelectedLibraryId, StringComparison.OrdinalIgnoreCase)
-                            && ViewModel.PresentationPathsMatch(tag.PresentationPath, selectedPresentationPath));
+                            && ViewModel.PresentationPathsMatch(tag.PresentationPath, path));
+                    if (item?.Tag is ShowSourceNavigationTag resolvedTag)
+                        tags.Add(resolvedTag);
                 }
-                else if (!string.IsNullOrWhiteSpace(ViewModel.SelectedPlaylistId))
+
+                if (tags.Count > 0)
                 {
-                    target = FindNavigationItem(
-                        MenuItems,
-                        tag => tag.Kind == ShowSourceNavigationKind.Presentation
-                            && string.Equals(tag.PlaylistId, ViewModel.SelectedPlaylistId, StringComparison.OrdinalIgnoreCase)
-                            && ViewModel.PresentationPathsMatch(tag.PresentationPath, selectedPresentationPath));
+                    SetSourceNavigationTagSelection(tags, tags[^1]);
+                    SyncSourceNavigationVisualSelection();
+                    return;
                 }
             }
 
-            target ??= !string.IsNullOrWhiteSpace(ViewModel.SelectedPlaylistId)
+            target = !string.IsNullOrWhiteSpace(ViewModel.SelectedPlaylistId)
                 ? FindNavigationItem(
                     MenuItems,
                     tag => tag.Kind == ShowSourceNavigationKind.Playlist
@@ -2036,18 +2409,57 @@ public sealed partial class ShowSidebarView : NavigationView
                 : null;
         }
 
+        if (target?.Tag is ShowSourceNavigationTag resolved)
+            SetSourceNavigationTagSelection(new[] { resolved }, resolved);
+
+        SyncSourceNavigationVisualSelection(target);
+    }
+
+    private bool PresentationSelectedUnderLibrary(string libraryId) =>
+        _selectedSourceNavigationTags.Any(tag =>
+            tag.Kind == ShowSourceNavigationKind.Presentation
+            && string.Equals(tag.LibraryId, libraryId, StringComparison.OrdinalIgnoreCase));
+
+    private bool PresentationSelectedUnderPlaylist(string playlistId) =>
+        _selectedSourceNavigationTags.Any(tag =>
+            tag.Kind == ShowSourceNavigationKind.Presentation
+            && string.Equals(tag.PlaylistId, playlistId, StringComparison.OrdinalIgnoreCase));
+
+    private void SyncNavigationItemSelection(NavigationViewItem item)
+    {
         _suppressSourcesNavigationSelectionChanged = true;
         try
         {
-            SelectedItem = target;
-            if (target != null)
-                ExpandAncestorsForTarget(MenuItems, target);
+            SelectedItem = item;
+            ExpandAncestorsForTarget(MenuItems, item);
         }
         finally
         {
             _suppressSourcesNavigationSelectionChanged = false;
         }
     }
+
+    private void ApplySourceNavigationSelection(
+        ShowSourceNavigationTag tag,
+        NavigationViewItem? item,
+        bool invokeViewModel)
+    {
+        if (item == null)
+            return;
+
+        if (invokeViewModel)
+            SelectSourceNavigationItem(tag, item, activateContent: true);
+        else
+            SelectSourceNavigationItem(tag, item, activateContent: false);
+    }
+
+    private bool IsActiveSourceContainerSelection(ShowSourceNavigationTag tag) =>
+        tag.Kind is ShowSourceNavigationKind.Library or ShowSourceNavigationKind.Playlist
+        && IsSourceNavigationTagSelected(tag);
+
+    private bool IsActivePresentationSelection(ShowSourceNavigationTag tag) =>
+        tag.Kind == ShowSourceNavigationKind.Presentation
+        && IsSourceNavigationTagSelected(tag);
 
     private bool SourceNavigationTagsEqual(ShowSourceNavigationTag left, ShowSourceNavigationTag right) =>
         left.Kind == right.Kind
@@ -2091,18 +2503,91 @@ public sealed partial class ShowSidebarView : NavigationView
         return false;
     }
 
+    private bool ShouldIgnoreNavigationViewSelectionChanged(ShowSourceNavigationTag tag) =>
+        PrimarySourceNavigationTag?.Kind == ShowSourceNavigationKind.Presentation
+        && tag.Kind is ShowSourceNavigationKind.Library or ShowSourceNavigationKind.Playlist
+        && ((_selectedSourceNavigationTags.Any(selected =>
+                selected.Kind == ShowSourceNavigationKind.Presentation
+                && selected.LibraryId != null
+                && string.Equals(selected.LibraryId, tag.LibraryId, StringComparison.OrdinalIgnoreCase))
+            || _selectedSourceNavigationTags.Any(selected =>
+                selected.Kind == ShowSourceNavigationKind.Presentation
+                && selected.PlaylistId != null
+                && string.Equals(selected.PlaylistId, tag.PlaylistId, StringComparison.OrdinalIgnoreCase))));
+
     private void ShowNavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (_suppressSourcesNavigationSelectionChanged)
             return;
 
-        if (_pendingSourceNavigationSelection != null)
+        if (args.SelectedItemContainer is not NavigationViewItem item
+            || item.Tag is not ShowSourceNavigationTag tag)
+        {
+            return;
+        }
+
+        if (IsSourceNavigationTagSelected(tag))
+        {
+            item.Focus(FocusState.Programmatic);
+            return;
+        }
+
+        if (ShouldIgnoreNavigationViewSelectionChanged(tag))
             return;
 
-        if (args.SelectedItemContainer?.Tag is not ShowSourceNavigationTag tag)
+        CancelPendingSourceNavigationViewModelInvoke();
+        ApplySourceNavigationModifierSelection(tag, item, VirtualKeyModifiers.None, activateContent: false);
+        ScheduleDeferredSourceNavigationViewModelInvoke();
+    }
+
+    private void ScheduleDeferredSourceNavigationViewModelInvoke()
+    {
+        if (_sourceNavigationContextMenuDepth > 0 || PrimarySourceNavigationTag == null)
             return;
 
-        ScheduleSourceNavigationSelection(tag);
+        var tag = PrimarySourceNavigationTag;
+        CancelPendingSourceNavigationViewModelInvoke();
+        var pending = new CancellationTokenSource();
+        _pendingSourceNavigationViewModelInvoke = pending;
+
+        _ = WaitAndInvokeSourceNavigationViewModelAsync(pending);
+    }
+
+    private async Task WaitAndInvokeSourceNavigationViewModelAsync(
+        CancellationTokenSource pending)
+    {
+        try
+        {
+            await Task.Delay(150, pending.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!ReferenceEquals(_pendingSourceNavigationViewModelInvoke, pending))
+            return;
+
+        _pendingSourceNavigationViewModelInvoke = null;
+
+        if (_sourceNavigationContextMenuDepth > 0 || _selectedSourceNavigationTags.Count == 0)
+        {
+            pending.Dispose();
+            return;
+        }
+
+        CommitCurrentSourceNavigationSelection();
+        pending.Dispose();
+    }
+
+    private void CancelPendingSourceNavigationViewModelInvoke()
+    {
+        if (_pendingSourceNavigationViewModelInvoke == null)
+            return;
+
+        _pendingSourceNavigationViewModelInvoke.Cancel();
+        _pendingSourceNavigationViewModelInvoke.Dispose();
+        _pendingSourceNavigationViewModelInvoke = null;
     }
 
     private void ShowNavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
@@ -2110,80 +2595,26 @@ public sealed partial class ShowSidebarView : NavigationView
         if (_suppressSourcesNavigationSelectionChanged)
             return;
 
-        if (args.InvokedItemContainer?.Tag is not ShowSourceNavigationTag tag)
+        if (args.InvokedItemContainer is not NavigationViewItem item
+            || item.Tag is not ShowSourceNavigationTag tag)
+        {
+            return;
+        }
+
+        if (item.Content is TextBox && Equals(_inlineRenameSourceTag, tag))
             return;
 
-        ScheduleSourceNavigationSelection(tag);
+        ApplySourceNavigationPointerSelection(tag, item, activateContent: true);
     }
 
-    private async void ScheduleSourceNavigationSelection(ShowSourceNavigationTag tag)
+    private void ExecuteSourceNavigationSelection(
+        ShowSourceNavigationSelection selection,
+        Action? onContentCommitted = null)
     {
-        CancelPendingSourceNavigationSelection();
-        var pending = new CancellationTokenSource();
-        _pendingSourceNavigationSelection = pending;
-
-        try
-        {
-            await Task.Delay(250, pending.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            pending.Dispose();
-            return;
-        }
-
-        if (pending.IsCancellationRequested)
-        {
-            pending.Dispose();
-            return;
-        }
-
-        if (!DispatcherQueue.TryEnqueue(() =>
-        {
-            if (ReferenceEquals(_pendingSourceNavigationSelection, pending))
-            {
-                _pendingSourceNavigationSelection = null;
-                ExecuteSourceNavigationSelection(tag);
-            }
-
-            pending.Dispose();
-        }))
-        {
-            pending.Dispose();
-        }
-    }
-
-    private void CancelPendingSourceNavigationSelection()
-    {
-        if (_pendingSourceNavigationSelection == null)
-            return;
-
-        _pendingSourceNavigationSelection.Cancel();
-        _pendingSourceNavigationSelection = null;
-    }
-
-    private void ExecuteSourceNavigationSelection(ShowSourceNavigationTag tag)
-    {
-        _selectedSourceNavigationTag = tag;
-        switch (tag.Kind)
-        {
-            case ShowSourceNavigationKind.Library:
-                ViewModel.SelectLibraryCommand.Execute(tag.LibraryId);
-                break;
-
-            case ShowSourceNavigationKind.Playlist:
-                ViewModel.SelectPlaylistCommand.Execute(tag.PlaylistId);
-                break;
-
-            case ShowSourceNavigationKind.Presentation:
-                if (!string.IsNullOrWhiteSpace(tag.LibraryId))
-                    ViewModel.SelectLibraryCommand.Execute(tag.LibraryId);
-                else if (!string.IsNullOrWhiteSpace(tag.PlaylistId))
-                    ViewModel.SelectPlaylistCommand.Execute(tag.PlaylistId);
-
-                ViewModel.SelectPresentationCommand.Execute(tag.PresentationPath);
-                break;
-        }
+        if (NavigateSourceSelection is { } navigate)
+            navigate(selection, onContentCommitted);
+        else
+            onContentCommitted?.Invoke();
 
         RestoreKeyboardFocus?.Invoke();
     }
@@ -2277,7 +2708,7 @@ public sealed partial class ShowSidebarView : NavigationView
             }
         }
 
-        foreach (var playlist in ViewModel.Playlists)
+        foreach (var playlist in ViewModel.Playlists.Where(playlist => !playlist.IsTemplate))
         {
             foreach (var presentation in playlist.Items)
             {
@@ -2316,8 +2747,10 @@ public sealed partial class ShowSidebarView : NavigationView
     }
 
     private static bool PresentationMatchesSearch(PresentationRefDto presentation, string query) =>
-        (!string.IsNullOrWhiteSpace(presentation.Title) && presentation.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
-        || (!string.IsNullOrWhiteSpace(presentation.Path) && presentation.Path.Contains(query, StringComparison.OrdinalIgnoreCase));
+        !presentation.IsStructural
+        && ((!string.IsNullOrWhiteSpace(presentation.DisplayTitle) && presentation.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(presentation.Title) && presentation.Title.Contains(query, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(presentation.Path) && presentation.Path.Contains(query, StringComparison.OrdinalIgnoreCase)));
 
     private ShowPresentationSearchSuggestion? ResolveSearchSuggestion(string? displayText)
     {
@@ -2396,6 +2829,178 @@ public sealed partial class ShowSidebarView : NavigationView
         ViewModel.SelectPlaylistCommand.Execute(playlist.Id);
     }
 
+    private async void PlaylistsSectionAddHeader_Click(object sender, RoutedEventArgs e) =>
+        await AddPlaylistHeaderAsync(ViewModel.SelectedPlaylistId);
+
+    private async void PlaylistsSectionAddPlaceholder_Click(object sender, RoutedEventArgs e) =>
+        await AddPlaylistPlaceholderAsync(ViewModel.SelectedPlaylistId);
+
+    private async void PlaylistsSectionSaveTemplate_Click(object sender, RoutedEventArgs e) =>
+        await SavePlaylistAsTemplateAsync(ViewModel.SelectedPlaylistId);
+
+    private async void PlaylistsSectionCreateFromTemplate_Click(object sender, RoutedEventArgs e) =>
+        await CreatePlaylistFromTemplateAsync();
+
+    private async Task AddPlaylistHeaderAsync(string? playlistId)
+    {
+        playlistId = ResolveSelectedWeeklyPlaylistId(playlistId);
+        if (string.IsNullOrWhiteSpace(playlistId))
+        {
+            ViewModel.StatusMessage = "Select a playlist first, then add a header.";
+            return;
+        }
+
+        var label = await PromptForCreateNameAsync(
+            "Add Header",
+            "Header label",
+            "Worship",
+            "Enter a header label.");
+        if (string.IsNullOrWhiteSpace(label))
+            return;
+
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            await _localCollection.AddPlaylistHeaderAsync(playlistId, label);
+            await ViewModel.RefreshCatalogAsync();
+            ViewModel.SelectPlaylistCommand.Execute(playlistId);
+            ViewModel.StatusMessage = $"Added header \"{label}\".";
+        }, "Could not add playlist header");
+    }
+
+    private async Task AddPlaylistPlaceholderAsync(string? playlistId)
+    {
+        playlistId = ResolveSelectedWeeklyPlaylistId(playlistId);
+        if (string.IsNullOrWhiteSpace(playlistId))
+        {
+            ViewModel.StatusMessage = "Select a playlist first, then add a placeholder.";
+            return;
+        }
+
+        var label = await PromptForCreateNameAsync(
+            "Add Placeholder",
+            "Placeholder label",
+            "Message",
+            "Enter a placeholder label.");
+        if (string.IsNullOrWhiteSpace(label))
+            return;
+
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            await _localCollection.AddPlaylistPlaceholderAsync(playlistId, label);
+            await ViewModel.RefreshCatalogAsync();
+            ViewModel.SelectPlaylistCommand.Execute(playlistId);
+            ViewModel.StatusMessage = $"Added placeholder \"{label}\".";
+        }, "Could not add playlist placeholder");
+    }
+
+    private async Task SavePlaylistAsTemplateAsync(string? playlistId)
+    {
+        playlistId = ResolveSelectedWeeklyPlaylistId(playlistId);
+        if (string.IsNullOrWhiteSpace(playlistId))
+        {
+            ViewModel.StatusMessage = "Select a playlist first, then save it as a template.";
+            return;
+        }
+
+        var playlist = ViewModel.Playlists.FirstOrDefault(item =>
+            string.Equals(item.Id, playlistId, StringComparison.OrdinalIgnoreCase));
+        var name = await PromptForCreateNameAsync(
+            "Save Playlist Template",
+            "Template name",
+            playlist == null ? "Playlist Template" : $"{playlist.Name} Template",
+            "Enter a template name.");
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            var template = await _localCollection.SavePlaylistAsTemplateAsync(playlistId, name);
+            await ViewModel.RefreshCatalogAsync();
+            ViewModel.SelectPlaylistCommand.Execute(playlistId);
+            ViewModel.StatusMessage = $"Saved template \"{template.Name}\".";
+        }, "Could not save playlist template");
+    }
+
+    private async Task CreatePlaylistFromTemplateAsync()
+    {
+        var templates = ViewModel.Playlists.Where(playlist => playlist.IsTemplate).ToList();
+        if (templates.Count == 0)
+        {
+            ViewModel.StatusMessage = "Save a playlist as a template first.";
+            return;
+        }
+
+        var template = templates.Count == 1
+            ? templates[0]
+            : await PromptForPlaylistTemplateAsync(templates);
+        if (template == null)
+            return;
+
+        var name = await PromptForCreateNameAsync(
+            "Create Playlist from Template",
+            "Playlist name",
+            template.Name,
+            "Enter a playlist name.");
+        if (string.IsNullOrWhiteSpace(name))
+            return;
+
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            var created = await _localCollection.CreatePlaylistFromTemplateAsync(template.Id, name);
+            await ViewModel.RefreshCatalogAsync();
+            ViewModel.SelectPlaylistCommand.Execute(created.Id);
+            ViewModel.StatusMessage = $"Created playlist \"{created.Name}\" from template.";
+        }, "Could not create playlist from template");
+    }
+
+    private string? ResolveSelectedWeeklyPlaylistId(string? playlistId)
+    {
+        if (!string.IsNullOrWhiteSpace(playlistId))
+        {
+            var selected = ViewModel.Playlists.FirstOrDefault(playlist =>
+                string.Equals(playlist.Id, playlistId, StringComparison.OrdinalIgnoreCase));
+            if (selected is { IsTemplate: false })
+                return selected.Id;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ViewModel.SelectedPlaylistId))
+        {
+            var selected = ViewModel.Playlists.FirstOrDefault(playlist =>
+                string.Equals(playlist.Id, ViewModel.SelectedPlaylistId, StringComparison.OrdinalIgnoreCase));
+            if (selected is { IsTemplate: false })
+                return selected.Id;
+        }
+
+        return ViewModel.Playlists.FirstOrDefault(playlist => !playlist.IsTemplate)?.Id;
+    }
+
+    private async Task<PlaylistDto?> PromptForPlaylistTemplateAsync(IReadOnlyList<PlaylistDto> templates)
+    {
+        var comboBox = new ComboBox
+        {
+            Header = "Template",
+            DisplayMemberPath = nameof(PlaylistDto.Name),
+            ItemsSource = templates,
+            SelectedItem = templates[0],
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            MinWidth = 280,
+        };
+
+        var dialog = new ContentDialog
+        {
+            Title = "Create Playlist from Template",
+            PrimaryButtonText = "Create",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            Content = comboBox,
+            XamlRoot = XamlRoot,
+        };
+
+        return await dialog.ShowAsync() == ContentDialogResult.Primary
+            ? comboBox.SelectedItem as PlaylistDto
+            : null;
+    }
+
     private async void ShowCreatePresentation_Click(object sender, RoutedEventArgs e)
     {
         await CreatePresentationAsync();
@@ -2441,14 +3046,14 @@ public sealed partial class ShowSidebarView : NavigationView
         }
 
         var themes = await _themeLibrary.LoadAsync();
-        var themeChoices = new List<CreatePresentationThemeChoice>
+        var themeChoices = new List<ThemePreviewChoice>
         {
             new(null, "No theme"),
         };
-        themeChoices.AddRange(themes.Select(theme => new CreatePresentationThemeChoice(theme, theme.Name)));
+        themeChoices.AddRange(themes.Select(theme => new ThemePreviewChoice(theme, theme.Name)));
 
         var screenSizeChoices = BuildConfiguredScreenSizeChoices();
-        var commonSizeChoices = BuildCommonPresentationSizeChoices();
+        var commonSizeChoices = PresentationSizeChoices.Common;
         var selectedSize = screenSizeChoices.FirstOrDefault()
                            ?? commonSizeChoices.First();
 
@@ -2456,7 +3061,9 @@ public sealed partial class ShowSidebarView : NavigationView
         {
             new(null, "No playlist"),
         };
-        playlistChoices.AddRange(ViewModel.Playlists.Select(playlist => new CreatePresentationPlaylistChoice(playlist, playlist.Name)));
+        playlistChoices.AddRange(ViewModel.Playlists
+            .Where(playlist => !playlist.IsTemplate)
+            .Select(playlist => new CreatePresentationPlaylistChoice(playlist, playlist.Name)));
 
         LibraryDto selectedLibrary = libraries.FirstOrDefault(library =>
                                          string.Equals(library.Id, ViewModel.SelectedLibraryId, StringComparison.OrdinalIgnoreCase))
@@ -2481,143 +3088,11 @@ public sealed partial class ShowSidebarView : NavigationView
         return dialog.Result;
     }
 
-    private IReadOnlyList<PresentationSizeChoice> BuildConfiguredScreenSizeChoices()
-    {
-        var snapshot = _topology.GetSnapshot();
-        var choices = new List<PresentationSizeChoice>();
+    private IReadOnlyList<PresentationSizeChoice> BuildConfiguredScreenSizeChoices() =>
+        PresentationSizeChoices.FromConfiguredScreens(_topology);
 
-        foreach (var screen in snapshot.Screens.Values.OrderBy(screen => screen.Kind).ThenBy(screen => screen.Name))
-        {
-            var targets = snapshot.GetLocalDisplayTargets(screen.Id)
-                .Where(target => target.Monitor != null)
-                .ToList();
-            if (targets.Count == 0)
-            {
-                choices.Add(CreatePresentationSizeChoice(
-                    $"{screen.Name} screen",
-                    screen.RenderSize.Width,
-                    screen.RenderSize.Height,
-                    includeSourceLabel: true));
-                continue;
-            }
-
-            foreach (var target in targets)
-            {
-                var monitor = target.Monitor!;
-                choices.Add(CreatePresentationSizeChoice(
-                    $"{screen.Name} screen - {monitor.Name}",
-                    monitor.Width,
-                    monitor.Height,
-                    includeSourceLabel: true));
-            }
-        }
-
-        return choices
-            .GroupBy(choice => $"{choice.SourceLabel}|{choice.Size.Width}x{choice.Size.Height}", StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .ToList();
-    }
-
-    private static IReadOnlyList<PresentationSizeChoice> BuildCommonPresentationSizeChoices() =>
-    [
-        CreatePresentationSizeChoice("4K UHD", 3840, 2160),
-        CreatePresentationSizeChoice("Full HD", 1920, 1080),
-        CreatePresentationSizeChoice("HD", 1280, 720),
-        CreatePresentationSizeChoice("WUXGA", 1920, 1200),
-        CreatePresentationSizeChoice("SXGA+", 1400, 1050),
-        CreatePresentationSizeChoice("4:3 Standard", 1440, 1080),
-    ];
-
-    private static PresentationSizeChoice CreatePresentationSizeChoice(
-        string sourceLabel,
-        int width,
-        int height,
-        bool includeSourceLabel = false)
-    {
-        width = Math.Max(1, width);
-        height = Math.Max(1, height);
-        var aspectRatio = FormatAspectRatio(width, height);
-        var sizeLabel = $"{width} x {height}";
-        return new PresentationSizeChoice(
-            includeSourceLabel ? $"{sourceLabel} - {sizeLabel}" : sizeLabel,
-            sourceLabel,
-            aspectRatio,
-            new SlideSizeDto { Width = width, Height = height });
-    }
-
-    private static string FormatPresentationSizeMenuLabel(PresentationSizeChoice choice, bool includeSourceLabel)
-    {
-        var size = $"{choice.Size.Width} x {choice.Size.Height}";
-        return includeSourceLabel ? $"{choice.SourceLabel} - {size}" : size;
-    }
-
-    private async Task<PresentationSizeChoice?> PromptForCustomPresentationSizeAsync(PresentationSizeChoice currentSize)
-    {
-        var widthBox = new NumberBox
-        {
-            Header = "Width",
-            Minimum = 1,
-            Maximum = 16384,
-            Value = currentSize.Size.Width,
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var heightBox = new NumberBox
-        {
-            Header = "Height",
-            Minimum = 1,
-            Maximum = 16384,
-            Value = currentSize.Size.Height,
-            SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
-        var validationText = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Visibility = Visibility.Collapsed,
-        };
-
-        var dialog = new ContentDialog
-        {
-            Title = "Custom Slide Size",
-            PrimaryButtonText = "Use Size",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            Content = new StackPanel
-            {
-                MinWidth = 320,
-                Spacing = 12,
-                Children =
-                {
-                    widthBox,
-                    heightBox,
-                    validationText,
-                },
-            },
-        }.ConfigureForPage(this);
-
-        dialog.PrimaryButtonClick += (_, args) =>
-        {
-            if (double.IsNaN(widthBox.Value)
-                || double.IsNaN(heightBox.Value)
-                || widthBox.Value < 1
-                || heightBox.Value < 1)
-            {
-                validationText.Text = "Enter a width and height greater than zero.";
-                validationText.Visibility = Visibility.Visible;
-                args.Cancel = true;
-            }
-        };
-
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
-            return null;
-
-        return CreatePresentationSizeChoice(
-            "Custom",
-            (int)Math.Round(widthBox.Value),
-            (int)Math.Round(heightBox.Value),
-            includeSourceLabel: true);
-    }
+    private Task<PresentationSizeChoice?> PromptForCustomPresentationSizeAsync(PresentationSizeChoice currentSize) =>
+        PresentationSizeChoices.PromptCustomAsync(this, currentSize);
 
     private async Task<string?> PromptForCreateNameAsync(
         string title,
@@ -2638,28 +3113,10 @@ public sealed partial class ShowSidebarView : NavigationView
             : null;
     }
 
-    private static string FormatAspectRatio(int width, int height)
-    {
-        var divisor = GreatestCommonDivisor(Math.Abs(width), Math.Abs(height));
-        return divisor == 0 ? "16:9" : $"{width / divisor}:{height / divisor}";
-    }
-
-    private static int GreatestCommonDivisor(int left, int right)
-    {
-        while (right != 0)
-        {
-            var next = left % right;
-            left = right;
-            right = next;
-        }
-
-        return left;
-    }
-
     private void ApplyThemeToPresentation(string presentationPath, ThemeTemplate theme)
     {
         var project = _projects.Open(presentationPath);
-        _themeApplier.ApplyLinkedTheme(project, null, theme);
+        _themeApplier.ApplyLinkedThemeToPresentation(project, theme);
         project.Manifest.UpdatedAt = DateTime.UtcNow.ToString("O");
         _projects.Save(project, presentationPath);
     }
@@ -2925,7 +3382,8 @@ public sealed partial class ShowSidebarView : NavigationView
         string? excludedPlaylistId = null)
     {
         var candidates = ViewModel.Playlists
-            .Where(playlist => !string.Equals(playlist.Id, excludedPlaylistId, StringComparison.OrdinalIgnoreCase))
+            .Where(playlist => !playlist.IsTemplate
+                && !string.Equals(playlist.Id, excludedPlaylistId, StringComparison.OrdinalIgnoreCase))
             .ToList();
         if (candidates.Count == 0)
         {
@@ -3434,6 +3892,21 @@ public sealed partial class ShowSidebarView : NavigationView
         }, "Could not update arrangement");
     }
 
+    private async Task SetPresentationDestinationAsync(ShowPresentationTreeItem item, PresentationDestination destination)
+    {
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            await _presentationActions.SetPresentationReferenceDestinationAsync(
+                item.LibraryId,
+                item.PlaylistId,
+                item.Presentation.Path,
+                PresentationDestinationResolver.ToLayerId(destination),
+                item.PlaylistIndex);
+            await RefreshSidebarAfterMutationAsync(item.LibraryId, item.PlaylistId, item.Presentation.Path);
+            ViewModel.StatusMessage = $"Updated destination for \"{item.Presentation.Title}\".";
+        }, "Could not update destination");
+    }
+
     private async Task SetPresentationDestinationAsync(ShowPresentationTreeItem item, BackendOutputLayerKind layerKind)
     {
         await ExecuteSidebarActionAsync(async () =>
@@ -3447,6 +3920,22 @@ public sealed partial class ShowSidebarView : NavigationView
             await RefreshSidebarAfterMutationAsync(item.LibraryId, item.PlaylistId, item.Presentation.Path);
             ViewModel.StatusMessage = $"Updated destination for \"{item.Presentation.Title}\".";
         }, "Could not update destination");
+    }
+
+    private async Task ShowPresentationInfoAsync(ShowPresentationTreeItem item)
+    {
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            var project = _projects.Open(item.Presentation.Path);
+            var dialog = PresentationInfoDialog.Create(project, this);
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.Result == null)
+                return;
+
+            PresentationInfoDialog.Commit(project, dialog.Result, dialog.PendingArtworkPath);
+            _projects.Save(project, item.Presentation.Path);
+            await RefreshSidebarAfterMutationAsync(item.LibraryId, item.PlaylistId, item.Presentation.Path);
+            ViewModel.StatusMessage = $"Updated presentation info for \"{item.Presentation.Title}\".";
+        }, "Could not update presentation info");
     }
 
     private async Task ResizePresentationAsync(ShowPresentationTreeItem item, PresentationSizeChoice choice)
@@ -3466,11 +3955,11 @@ public sealed partial class ShowSidebarView : NavigationView
         {
             var project = _projects.Open(item.Presentation.Path);
             var size = PresentationModelUtilities.GetBaseSlideSize(project.Manifest.AspectRatio, project.Manifest.SlideSize);
-            currentSize = CreatePresentationSizeChoice("Current", size.Width, size.Height);
+            currentSize = PresentationSizeChoices.Create("Current", size.Width, size.Height);
         }
         catch
         {
-            currentSize = BuildCommonPresentationSizeChoices().First();
+            currentSize = PresentationSizeChoices.Common[0];
         }
 
         var customSize = await PromptForCustomPresentationSizeAsync(currentSize);
@@ -3480,6 +3969,12 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void CopyPresentation(ShowPresentationTreeItem item)
     {
+        if (GetSelectedPresentationTreeItems().Count > 1)
+        {
+            ViewModel.StatusMessage = "Copy one presentation at a time.";
+            return;
+        }
+
         _presentationClipboard.SetPresentation(item.Presentation.Path);
         ViewModel.StatusMessage = $"Copied \"{item.Presentation.Title}\".";
     }
@@ -3523,6 +4018,75 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private async Task RemovePresentationFromSourceAsync(ShowPresentationTreeItem item)
     {
+        var selectedItems = GetSelectedPresentationTreeItems();
+        if (selectedItems.Count > 1 && selectedItems.Any(selected => PresentationTreeItemsEqual(selected, item)))
+        {
+            await RemoveSelectedPresentationsFromSourceAsync(selectedItems);
+            return;
+        }
+
+        await RemovePresentationFromSourceAsyncCore(item);
+    }
+
+    private static bool PresentationTreeItemsEqual(ShowPresentationTreeItem left, ShowPresentationTreeItem right) =>
+        string.Equals(left.LibraryId, right.LibraryId, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(left.PlaylistId, right.PlaylistId, StringComparison.OrdinalIgnoreCase)
+        && left.PlaylistIndex == right.PlaylistIndex
+        && (string.Equals(left.Presentation.ItemId, right.Presentation.ItemId, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(left.Presentation.Path, right.Presentation.Path, StringComparison.OrdinalIgnoreCase));
+
+    private async Task RemoveSelectedPresentationsFromSourceAsync(IReadOnlyList<ShowPresentationTreeItem> items)
+    {
+        if (items.Count == 0)
+            return;
+
+        if (items.Any(item => !string.IsNullOrWhiteSpace(item.PlaylistId)))
+        {
+            ViewModel.StatusMessage = "Remove playlist presentations one playlist at a time.";
+            return;
+        }
+
+        var libraryItems = items.Where(item => !string.IsNullOrWhiteSpace(item.LibraryId)).ToList();
+        if (libraryItems.Count == 0)
+            return;
+
+        var message = libraryItems.Count == 1
+            ? $"Delete \"{libraryItems[0].Presentation.Title}\" everywhere?"
+            : $"Delete {libraryItems.Count} selected presentations everywhere?";
+        if (!await ConfirmAsync("Delete Presentations", message, "Delete"))
+            return;
+
+        await ExecuteSidebarActionAsync(async () =>
+        {
+            foreach (var libraryItem in libraryItems)
+            {
+                ClearSelectedPresentationIfMatches(libraryItem.Presentation.Path);
+                ClearPresentationNavigationSelectionIfMatches(libraryItem.Presentation.Path);
+                var deleted = await _presentationActions.DeletePresentationAsync(libraryItem.Presentation.Path);
+                InvalidatePresentationClipboard(deleted.PresentationPath);
+                await RefreshSidebarAfterPresentationDeleteAsync(libraryItem.LibraryId, null, deleted.PresentationPath);
+            }
+
+            ViewModel.StatusMessage = libraryItems.Count == 1
+                ? $"Deleted \"{libraryItems[0].Presentation.Title}\"."
+                : $"Deleted {libraryItems.Count} presentations.";
+        }, "Could not delete presentations");
+    }
+
+    private async Task RemovePresentationFromSourceAsyncCore(ShowPresentationTreeItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.PlaylistId) && item.Presentation.IsStructural)
+        {
+            await ExecuteSidebarActionAsync(async () =>
+            {
+                await _localCollection.RemovePlaylistItemAtAsync(item.PlaylistId, item.PlaylistIndex);
+                await ViewModel.RefreshCatalogAsync();
+                ViewModel.SelectPlaylistCommand.Execute(item.PlaylistId);
+                ViewModel.StatusMessage = $"Removed \"{item.Presentation.DisplayTitle}\" from the playlist.";
+            }, "Could not remove playlist item");
+            return;
+        }
+
         if (!string.IsNullOrWhiteSpace(item.PlaylistId))
         {
             var removeAllInstances = await ConfirmRemovePlaylistPresentationAsync(item);
@@ -3561,6 +4125,8 @@ public sealed partial class ShowSidebarView : NavigationView
 
         await ExecuteSidebarActionAsync(async () =>
         {
+            ClearSelectedPresentationIfMatches(item.Presentation.Path);
+            ClearPresentationNavigationSelectionIfMatches(item.Presentation.Path);
             var deleted = await _presentationActions.DeletePresentationAsync(item.Presentation.Path);
             InvalidatePresentationClipboard(deleted.PresentationPath);
             await RefreshSidebarAfterPresentationDeleteAsync(item.LibraryId, null, deleted.PresentationPath);
@@ -3572,6 +4138,13 @@ public sealed partial class ShowSidebarView : NavigationView
     {
         if (ViewModel.PresentationPathsMatch(ViewModel.SelectedPresentationPath, presentationPath))
             ViewModel.SelectedPresentationPath = null;
+    }
+
+    private void ClearPresentationNavigationSelectionIfMatches(string presentationPath)
+    {
+        _selectedSourceNavigationTags.RemoveAll(tag =>
+            tag.Kind == ShowSourceNavigationKind.Presentation
+            && ViewModel.PresentationPathsMatch(tag.PresentationPath, presentationPath));
     }
 
     private async Task<bool?> ConfirmRemovePlaylistPresentationAsync(ShowPresentationTreeItem item)
@@ -4153,13 +4726,12 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private async Task RefreshSidebarAfterPresentationDeleteAsync(string? libraryId, string? playlistId, string deletedPresentationPath)
     {
+        await ViewModel.ClearDeletedPresentationAsync(deletedPresentationPath);
         await ViewModel.RefreshCatalogAsync();
         if (!string.IsNullOrWhiteSpace(libraryId))
             ViewModel.SelectLibraryCommand.Execute(libraryId);
         else if (!string.IsNullOrWhiteSpace(playlistId))
             ViewModel.SelectPlaylistCommand.Execute(playlistId);
-
-        await ViewModel.ClearDeletedPresentationAsync(deletedPresentationPath);
     }
 
     private void InvalidatePresentationClipboard(string deletedPath)
@@ -4318,30 +4890,6 @@ public sealed partial class ShowSidebarView : NavigationView
         public string DisplayText => $"{Title} - {SourceLabel}";
     }
 
-    private enum ShowSourceNavigationKind
-    {
-        Library,
-        Playlist,
-        Presentation,
-    }
-
-    private sealed record ShowSourceNavigationTag(
-        ShowSourceNavigationKind Kind,
-        string? LibraryId,
-        string? PlaylistId,
-        string? PresentationPath,
-        int PlaylistIndex)
-    {
-        public static ShowSourceNavigationTag ForLibrary(string libraryId) =>
-            new(ShowSourceNavigationKind.Library, libraryId, null, null, -1);
-
-        public static ShowSourceNavigationTag ForPlaylist(string playlistId) =>
-            new(ShowSourceNavigationKind.Playlist, null, playlistId, null, -1);
-
-        public static ShowSourceNavigationTag ForPresentation(string presentationPath, string? libraryId, string? playlistId, int playlistIndex) =>
-            new(ShowSourceNavigationKind.Presentation, libraryId, playlistId, presentationPath, playlistIndex);
-    }
-
     private sealed record SourceNavigationDragPayload(ShowSourceNavigationKind Kind, string SourceId);
 
     private sealed record PresentationNavigationDragPayload(
@@ -4393,6 +4941,9 @@ public sealed partial class ShowSidebarView : NavigationView
 
     /// <summary>Host page keyboard focus target (ShowPage.KeyboardFocusTarget).</summary>
     public Action? RestoreKeyboardFocus { get; set; }
+
+    /// <summary>Navigates the deck content frame and commits selection from the target page.</summary>
+    public Action<ShowSourceNavigationSelection, Action?>? NavigateSourceSelection { get; set; }
 
     public Grid? DropOverlayRoot { get; set; }
 

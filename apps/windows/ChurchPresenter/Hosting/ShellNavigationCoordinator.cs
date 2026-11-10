@@ -164,12 +164,18 @@ internal sealed class ShellNavigationCoordinator : IShellNavigationCoordinator
         string? activeTag = ShellNavigation.Route.TagForPageType(_navigation.CurrentPageType);
 
         if (string.Equals(activeTag, ShellNavigation.Route.Editor.Tag, StringComparison.Ordinal)
-            && _navigation.CurrentPage is EditPage editPage)
+            && _navigation.CurrentPage is Features.Editor.EditorWorkspacePage editPage)
+        {
+            await editPage.ViewModel.FlushPendingSaveAsync();
             return await editPage.ViewModel.ConfirmNavigateAwayAsync();
+        }
 
         if (string.Equals(activeTag, ShellNavigation.Route.Reflow.Tag, StringComparison.Ordinal)
             && _navigation.CurrentPage is ReflowPage reflowPage)
+        {
+            await reflowPage.ViewModel.FlushPendingSaveAsync();
             return await reflowPage.ViewModel.ConfirmNavigateAwayAsync();
+        }
 
         if (string.Equals(activeTag, ShellNavigation.Route.ThemeLibrary.Tag, StringComparison.Ordinal)
             && _navigation.CurrentPage is ThemesPage themesPage)

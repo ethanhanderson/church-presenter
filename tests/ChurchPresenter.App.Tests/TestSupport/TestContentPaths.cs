@@ -68,7 +68,7 @@ internal static class TestContentPaths
             .Returns<string>(id => Path.Combine(presentationsRoot, id));
         mock.Setup(p => p.GetPresentationsIndexPath()).Returns(Path.Combine(presentationsRoot, "Index.json"));
         mock.Setup(p => p.GetPresentationManifestPath(It.IsAny<string>()))
-            .Returns<string>(id => Path.Combine(presentationsRoot, id, "Presentation.json"));
+            .Returns<string>(id => Path.Combine(presentationsRoot, id, "manifest.json"));
 
         mock.Setup(p => p.GetThemesRootDirectory()).Returns(themesRoot);
         mock.Setup(p => p.GetThemesIndexPath()).Returns(Path.Combine(themesRoot, "Index.json"));
@@ -101,9 +101,9 @@ internal static class TestContentPaths
         mock.Setup(p => p.GetThemesJsonPath()).Returns(Path.Combine(legacyThemesDir, "themes.json"));
 
         mock.Setup(p => p.GetSongPresentationPath(It.IsAny<string>()))
-            .Returns<string>(title => Path.Combine(presentationsRoot, "songs", $"{ContentNaming.SanitizeFileName(title)}.cpres"));
+            .Returns<string>(title => Path.Combine(presentationsRoot, "songs", ContentNaming.SanitizeFileName(title)));
         mock.Setup(p => p.GeneratePresentationPath(It.IsAny<string>()))
-            .Returns<string>(title => Path.Combine(presentationsRoot, $"{ContentNaming.SanitizeFileName(title)}.cpres"));
+            .Returns<string>(title => Path.Combine(presentationsRoot, ContentNaming.SanitizeFileName(title)));
         mock.Setup(p => p.ResolvePresentationPath(It.IsAny<string>()))
             .Returns<string>(path => Path.IsPathRooted(path) ? Path.GetFullPath(path) : Path.GetFullPath(Path.Combine(root, path)));
         mock.Setup(p => p.ToContentRelativePath(It.IsAny<string>()))

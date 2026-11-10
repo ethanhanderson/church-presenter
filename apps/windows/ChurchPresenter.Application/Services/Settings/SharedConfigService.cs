@@ -215,6 +215,7 @@ public sealed class SharedConfigService : ISharedConfigService
 
         Show.FavoriteTransitions ??= new List<string>();
         Show.RecentTransitions ??= new List<string>();
+        Show.SavedTransitions ??= new List<SavedTransitionPreset>();
         Show.RecentThemeIds ??= new List<string>();
         Show.GlobalSlideTransition ??= new ShowToolbarTransitionDto();
         Show.GlobalMediaTransition ??= new ShowToolbarTransitionDto();

@@ -186,7 +186,8 @@ public sealed class LocalCollectionService(
             Name = CreateDuplicateName(sourceManifest.Name, _catalog.Catalog.Playlists.Select(p => p.Name)),
             Description = sourceManifest.Description,
             CreatedAt = now,
-            Items = sourceManifest.Items.Select(ClonePresentationRef).ToList(),
+            Items = sourceManifest.Items.Select(item => item.Clone(newItemId: true)).ToList(),
+            IsTemplate = sourceManifest.IsTemplate,
         };
 
         await _playlistRegistry.SaveAsync(duplicate, cancellationToken).ConfigureAwait(false);
@@ -233,8 +234,7 @@ public sealed class LocalCollectionService(
             Arrangement = PresentationModelUtilities.CreateArrangement([slide]),
         };
 
-        var absolutePath = ContentNaming.EnsureUniqueFilePath(_paths.GeneratePresentationPath(normalizedTitle));
-        Directory.CreateDirectory(Path.GetDirectoryName(absolutePath)!);
+        var absolutePath = ContentNaming.EnsureUniqueDirectoryPath(_paths.GeneratePresentationPath(normalizedTitle));
         _projects.Save(project, absolutePath);
 
         var presentationRef = CreatePresentationRef(
@@ -322,15 +322,20 @@ public sealed class LocalCollectionService(
         var filePaths = Directory.EnumerateFiles(sourceFolderPath, "*.cpres", SearchOption.AllDirectories)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (filePaths.Count == 0)
-            throw new InvalidOperationException("The selected folder does not contain any .cpres presentations.");
+        var folderPaths = Directory.EnumerateDirectories(sourceFolderPath, "*", SearchOption.AllDirectories)
+            .Where(PresentationStorageUtilities.Exists)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var importPaths = filePaths.Concat(folderPaths).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (importPaths.Count == 0)
+            throw new InvalidOperationException("The selected folder does not contain any presentations.");
 
         var targetLibrary = await EnsureLibraryAsync(
             string.IsNullOrWhiteSpace(libraryName) ? Path.GetFileName(sourceFolderPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) : libraryName,
             cancellationToken).ConfigureAwait(false);
 
         var importedPaths = new List<string>();
-        foreach (var filePath in filePaths)
+        foreach (var filePath in importPaths)
         {
             var imported = await ImportPresentationAsync(
                 filePath,
@@ -405,7 +410,8 @@ public sealed class LocalCollectionService(
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(presentationPath);
+        if (string.IsNullOrWhiteSpace(presentationPath) && playlistIndex is null)
+            ArgumentException.ThrowIfNullOrWhiteSpace(presentationPath);
         if (delta == 0)
             return;
 
@@ -428,25 +434,141 @@ public sealed class LocalCollectionService(
         await _catalog.LoadAsync().ConfigureAwait(false);
     }
 
+    /// <inheritdoc />
+    public async Task AddPlaylistHeaderAsync(string playlistId, string label, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+
+        var playlist = _catalog.Catalog.Playlists.FirstOrDefault(p => string.Equals(p.Id, playlistId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Could not find playlist '{playlistId}'.");
+
+        playlist.Items.Add(PresentationRefDto.CreateHeader(label));
+        playlist.UpdatedAt = DateTime.UtcNow.ToString("O");
+        await _catalog.SaveAsync().ConfigureAwait(false);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task AddPlaylistPlaceholderAsync(string playlistId, string label, string? hint = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+
+        var playlist = _catalog.Catalog.Playlists.FirstOrDefault(p => string.Equals(p.Id, playlistId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Could not find playlist '{playlistId}'.");
+
+        playlist.Items.Add(PresentationRefDto.CreatePlaceholder(label, hint));
+        playlist.UpdatedAt = DateTime.UtcNow.ToString("O");
+        await _catalog.SaveAsync().ConfigureAwait(false);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task RemovePlaylistItemAtAsync(string playlistId, int playlistIndex, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+
+        var playlist = _catalog.Catalog.Playlists.FirstOrDefault(p => string.Equals(p.Id, playlistId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Could not find playlist '{playlistId}'.");
+
+        if ((uint)playlistIndex >= (uint)playlist.Items.Count)
+            throw new ArgumentOutOfRangeException(nameof(playlistIndex));
+
+        playlist.Items.RemoveAt(playlistIndex);
+        playlist.UpdatedAt = DateTime.UtcNow.ToString("O");
+        await _catalog.SaveAsync().ConfigureAwait(false);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task RenamePlaylistItemAsync(string playlistId, int playlistIndex, string label, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+
+        var playlist = _catalog.Catalog.Playlists.FirstOrDefault(p => string.Equals(p.Id, playlistId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"Could not find playlist '{playlistId}'.");
+
+        if ((uint)playlistIndex >= (uint)playlist.Items.Count)
+            throw new ArgumentOutOfRangeException(nameof(playlistIndex));
+
+        var trimmed = label.Trim();
+        playlist.Items[playlistIndex].Label = trimmed;
+        playlist.Items[playlistIndex].Title = trimmed;
+        playlist.UpdatedAt = DateTime.UtcNow.ToString("O");
+        await _catalog.SaveAsync().ConfigureAwait(false);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaylistDto> SavePlaylistAsTemplateAsync(string playlistId, string? name = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(playlistId);
+        var copy = await DuplicatePlaylistAsync(playlistId, cancellationToken).ConfigureAwait(false);
+        return await SetPlaylistTemplateFlagAsync(copy.Id, isTemplate: true, name, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<PlaylistDto> CreatePlaylistFromTemplateAsync(string templateId, string? name = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(templateId);
+        var copy = await DuplicatePlaylistAsync(templateId, cancellationToken).ConfigureAwait(false);
+        return await SetPlaylistTemplateFlagAsync(copy.Id, isTemplate: false, name, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<PlaylistDto> SetPlaylistTemplateFlagAsync(
+        string playlistId,
+        bool isTemplate,
+        string? name,
+        CancellationToken cancellationToken)
+    {
+        var manifest = await _playlistRegistry.LoadAsync(playlistId, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException($"Could not find playlist '{playlistId}'.");
+        manifest.IsTemplate = isTemplate;
+        if (!string.IsNullOrWhiteSpace(name))
+            manifest.Name = name.Trim();
+
+        await _playlistRegistry.SaveAsync(manifest, cancellationToken).ConfigureAwait(false);
+        await _catalog.LoadAsync().ConfigureAwait(false);
+        return _catalog.Catalog.Playlists.First(p => string.Equals(p.Id, playlistId, StringComparison.OrdinalIgnoreCase));
+    }
+
     private ImportedPresentationDocument CopyIntoLocalCollection(string sourcePath)
     {
         var fullSourcePath = Path.GetFullPath(sourcePath);
         var presentation = _presentations.Open(fullSourcePath);
         var localPath = ResolveLocalImportPath(fullSourcePath, presentation);
 
-        Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
         if (!PathsEqual(fullSourcePath, localPath))
-            File.Copy(fullSourcePath, localPath, overwrite: true);
+        {
+            if (ChurchPresenter.Core.Cpres.CpresStoragePaths.IsArchivePath(fullSourcePath))
+                _projects.Save(presentation.Project ?? _projects.Open(fullSourcePath), localPath);
+            else if (Directory.Exists(fullSourcePath))
+            {
+                Directory.CreateDirectory(localPath);
+                PresentationStorageUtilities.CopyFolder(fullSourcePath, localPath);
+            }
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
+                File.Copy(fullSourcePath, localPath, overwrite: true);
+            }
+        }
 
         return new ImportedPresentationDocument
         {
             LocalAbsolutePath = localPath,
             RelativePath = _paths.ToContentRelativePath(localPath),
             Title = string.IsNullOrWhiteSpace(presentation.Manifest.Title)
-                ? Path.GetFileNameWithoutExtension(localPath)
+                ? PresentationStorageUtilities.GetDisplayName(localPath)
                 : presentation.Manifest.Title,
             UpdatedAt = string.IsNullOrWhiteSpace(presentation.Manifest.UpdatedAt)
-                ? File.GetLastWriteTimeUtc(localPath).ToString("O")
+                ? PresentationStorageUtilities.GetLastWriteTimeUtc(localPath).ToString("O")
                 : presentation.Manifest.UpdatedAt,
         };
     }
@@ -457,7 +579,7 @@ public sealed class LocalCollectionService(
         if (sourcePath.StartsWith(contentRoot, StringComparison.OrdinalIgnoreCase))
             return sourcePath;
 
-        return ContentNaming.EnsureUniqueFilePath(_paths.GeneratePresentationPath(presentation.Manifest.Title));
+        return ContentNaming.EnsureUniqueDirectoryPath(_paths.GeneratePresentationPath(presentation.Manifest.Title));
     }
 
     private async Task<LibraryDto> ResolveLibraryAsync(string? libraryId, string? newLibraryName, CancellationToken cancellationToken)
@@ -488,12 +610,7 @@ public sealed class LocalCollectionService(
         CreatePresentationRef(imported.RelativePath, imported.Title, imported.UpdatedAt);
 
     private static PresentationRefDto CreatePresentationRef(string path, string title, string updatedAt) =>
-        new()
-        {
-            Path = path,
-            Title = title,
-            UpdatedAt = updatedAt,
-        };
+        PresentationRefDto.CreatePresentationOccurrence(path, title, updatedAt);
 
     private async Task<(LibraryDto Library, PlaylistDto? Playlist)> AddPresentationToSourcesAsync(
         PresentationRefDto presentationRef,
@@ -516,12 +633,7 @@ public sealed class LocalCollectionService(
         if (targetPlaylist != null)
         {
             targetPlaylist = _catalog.Catalog.Playlists.First(p => string.Equals(p.Id, targetPlaylist.Id, StringComparison.OrdinalIgnoreCase));
-            targetPlaylist.Items.Add(new PresentationRefDto
-            {
-                Path = presentationRef.Path,
-                Title = presentationRef.Title,
-                UpdatedAt = presentationRef.UpdatedAt,
-            });
+            targetPlaylist.Items.Add(presentationRef.Clone(newItemId: true));
             targetPlaylist.UpdatedAt = DateTime.UtcNow.ToString("O");
         }
 
@@ -534,42 +646,26 @@ public sealed class LocalCollectionService(
         {
             var existing = library.Presentations.FirstOrDefault(p => PathsEqual(p.Path, presentationPath));
             if (existing != null)
-            {
-                return new PresentationRefDto
-                {
-                    Path = existing.Path,
-                    Title = existing.Title,
-                    UpdatedAt = existing.UpdatedAt,
-                };
-            }
+                return existing.Clone(newItemId: true);
         }
 
         foreach (var playlist in _catalog.Catalog.Playlists)
         {
             var existing = playlist.Items.FirstOrDefault(p => PathsEqual(p.Path, presentationPath));
             if (existing != null)
-            {
-                return new PresentationRefDto
-                {
-                    Path = existing.Path,
-                    Title = existing.Title,
-                    UpdatedAt = existing.UpdatedAt,
-                };
-            }
+                return existing.Clone(newItemId: true);
         }
 
         var absolutePath = _paths.ResolvePresentationPath(presentationPath);
         var presentation = _presentations.Open(absolutePath);
-        return new PresentationRefDto
-        {
-            Path = _paths.ToContentRelativePath(absolutePath),
-            Title = string.IsNullOrWhiteSpace(presentation.Manifest.Title)
+        return PresentationRefDto.CreatePresentationOccurrence(
+            _paths.ToContentRelativePath(absolutePath),
+            string.IsNullOrWhiteSpace(presentation.Manifest.Title)
                 ? Path.GetFileNameWithoutExtension(absolutePath)
                 : presentation.Manifest.Title,
-            UpdatedAt = string.IsNullOrWhiteSpace(presentation.Manifest.UpdatedAt)
+            string.IsNullOrWhiteSpace(presentation.Manifest.UpdatedAt)
                 ? File.GetLastWriteTimeUtc(absolutePath).ToString("O")
-                : presentation.Manifest.UpdatedAt,
-        };
+                : presentation.Manifest.UpdatedAt);
     }
 
     private static void UpsertPresentation(List<PresentationRefDto> collection, PresentationRefDto presentation)
@@ -594,12 +690,14 @@ public sealed class LocalCollectionService(
 
     private static int ResolvePlaylistItemIndex(List<PresentationRefDto> collection, string presentationPath, int? playlistIndex)
     {
-        if (playlistIndex is { } index
-            && index >= 0
-            && index < collection.Count
-            && PathsEqual(collection[index].Path, presentationPath))
+        if (playlistIndex is { } index && index >= 0 && index < collection.Count)
         {
-            return index;
+            if (string.IsNullOrWhiteSpace(presentationPath)
+                || PathsEqual(collection[index].Path, presentationPath)
+                || collection[index].IsStructural)
+            {
+                return index;
+            }
         }
 
         var firstMatchingIndex = collection.FindIndex(p => PathsEqual(p.Path, presentationPath));
@@ -621,16 +719,7 @@ public sealed class LocalCollectionService(
         collection.Insert(Math.Clamp(adjustedTargetIndex, 0, collection.Count), item);
     }
 
-    private static PresentationRefDto ClonePresentationRef(PresentationRefDto source) =>
-        new()
-        {
-            Path = source.Path,
-            Title = source.Title,
-            UpdatedAt = source.UpdatedAt,
-            ArrangementId = source.ArrangementId,
-            DestinationLayerId = source.DestinationLayerId,
-            ThumbnailData = source.ThumbnailData,
-        };
+    private static PresentationRefDto ClonePresentationRef(PresentationRefDto source) => source.Clone();
 
     private static LibraryManifest ToLibraryManifest(LibraryDto library) =>
         new()
@@ -653,6 +742,7 @@ public sealed class LocalCollectionService(
             CreatedAt = playlist.CreatedAt ?? DateTimeOffset.UtcNow.ToString("O"),
             UpdatedAt = playlist.UpdatedAt,
             Items = playlist.Items.Select(ClonePresentationRef).ToList(),
+            IsTemplate = playlist.IsTemplate,
             ExternalSet = playlist.ExternalSet,
             Sync = playlist.Sync,
         };

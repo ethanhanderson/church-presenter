@@ -30,9 +30,9 @@ The **only** supported packaged run workflow uses Microsoft **winapp CLI** scrip
 pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1
 ```
 
-While iterating: **build** to verify compile; **relaunch** when runtime behavior matters or before WinApp MCP. **MCP** only for crash repro, functional testing, or when the user asks — not for routine UI/design. Relaunch-only: `-SkipTests -SkipBuild`.
+While iterating: **build** then **relaunch by default** after substantive app edits (including UI/layout) — user should not have to ask. **MCP** only for crash repro, functional testing, or when the user asks. Relaunch-only: `-SkipTests -SkipBuild`.
 
-See `.cursor/skills/winapp-mcp-winui/SKILL.md` and `.cursor/rules/windows-build-verification.mdc`.
+See `.agents/skills/winapp-mcp-winui/SKILL.md` and `.cursor/rules/windows-build-verification.mdc`.
 
 Prerequisite (once): `winget install Microsoft.winappcli`
 

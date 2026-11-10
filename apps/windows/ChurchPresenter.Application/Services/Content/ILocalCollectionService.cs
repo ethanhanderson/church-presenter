@@ -107,6 +107,18 @@ public interface ILocalCollectionService
         int delta,
         int? playlistIndex = null,
         CancellationToken cancellationToken = default);
+
+    Task AddPlaylistHeaderAsync(string playlistId, string label, CancellationToken cancellationToken = default);
+
+    Task AddPlaylistPlaceholderAsync(string playlistId, string label, string? hint = null, CancellationToken cancellationToken = default);
+
+    Task RemovePlaylistItemAtAsync(string playlistId, int playlistIndex, CancellationToken cancellationToken = default);
+
+    Task RenamePlaylistItemAsync(string playlistId, int playlistIndex, string label, CancellationToken cancellationToken = default);
+
+    Task<PlaylistDto> SavePlaylistAsTemplateAsync(string playlistId, string? name = null, CancellationToken cancellationToken = default);
+
+    Task<PlaylistDto> CreatePlaylistFromTemplateAsync(string templateId, string? name = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

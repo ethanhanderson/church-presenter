@@ -17,6 +17,9 @@ public sealed class MediaTransportService(CuePipelineRuntime runtime) : IMediaTr
     public string? SelectedTransportTarget => _runtime.ActiveMediaBinding?.PlayerId;
 
     /// <inheritdoc />
+    public event EventHandler? Changed;
+
+    /// <inheritdoc />
     public TransportDisplaySnapshot GetDisplay(MediaPlaybackTarget target)
     {
         OutputLayerKind layerKind = ResolveLayerKind(target);

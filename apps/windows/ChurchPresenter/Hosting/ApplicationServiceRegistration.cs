@@ -8,7 +8,10 @@ internal static class ApplicationServiceRegistration
     {
         services.AddSingleton<IContentStore, ContentStore>();
         services.AddSingleton<IContentChangeBus, ContentChangeBus>();
+        services.AddSingleton<IContentWriteSuppressor, ContentWriteSuppressor>();
+        services.AddSingleton<IContentRootWatcher, ContentRootWatcher>();
         services.AddSingleton<IContentDirectoryService, ContentDirectoryService>();
+        services.AddSingleton<IFolderRepositorySyncService, FolderRepositorySyncService>();
         services.AddSingleton<ICpresDocumentService, CpresDocumentService>();
         services.AddSingleton<ILibraryRegistryService, LibraryRegistryService>();
         services.AddSingleton<IPlaylistRegistryService, PlaylistRegistryService>();
@@ -22,6 +25,7 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<ICatalogService, CatalogService>();
         services.AddSingleton<IPresentationProjectService, PresentationProjectService>();
         services.AddSingleton<IPresentationDocumentService, PresentationDocumentService>();
+        services.AddSingleton<IPresentationCommitService, PresentationCommitService>();
         services.AddSingleton<IMediaLibraryService, MediaLibraryService>();
         services.AddSingleton<IThemeLibraryService, ThemeLibraryService>();
         services.AddSingleton<IShowSessionCache, ShowSessionCache>();
@@ -50,6 +54,13 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<ISidebarPresentationClipboardService, SidebarPresentationClipboardService>();
         services.AddSingleton<ISlideClipboardService, SlideClipboardService>();
         services.AddSingleton<ISlideTextStyleClipboardService, SlideTextStyleClipboardService>();
+        services.AddSingleton<IEditorSessionService, EditorSessionService>();
+        services.AddSingleton<IEditorMutationService, EditorMutationService>();
+        services.AddSingleton<IEditorCanvasGeometryService, EditorCanvasGeometryService>();
+        services.AddSingleton<IEditorCanvasViewportService, EditorCanvasViewportService>();
+        services.AddSingleton<IEditorCanvasSnapService, EditorCanvasSnapService>();
+        services.AddSingleton<IEditorCanvasGuideStore, EditorCanvasGuideStore>();
+        services.AddSingleton<IMediaCueInspectorService, MediaCueInspectorService>();
 
         return services;
     }

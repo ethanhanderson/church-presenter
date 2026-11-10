@@ -1,4 +1,6 @@
+using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Rendering;
+using ChurchPresenter.Models.Documents;
 using ChurchPresenter.Models.Media;
 using ChurchPresenter.Models.Themes;
 using ChurchPresenter.Services.Media;
@@ -199,6 +201,19 @@ public sealed class CuePreparationCoordinator(
         PresentationProject? project = cue.Presentation?.Project;
         PresentationSlide? slide = cue.Slide ?? project?.Slides.ElementAtOrDefault(cue.SlideIndex);
         ThemeResolutionResult theme = _themeResolution.ResolveThemeSlide(project, slide);
+        IReadOnlyList<string> buildStepLayerIds = FrozenSlidePayloadMutation.CollectBuildStepLayerIds(slide);
+        IReadOnlyList<string> buildStepDirections = FrozenSlidePayloadMutation.CollectBuildStepDirections(slide);
+        IReadOnlySet<string> initiallyVisibleLayerIds = FrozenSlidePayloadMutation.CollectInitiallyVisibleLayerIds(slide);
+        IReadOnlyList<FrozenVisibilityBinding> visibilityBindings = FrozenSlidePayloadMutation.CollectVisibilityBindings(slide);
+        int initialBuildIndex = buildStepLayerIds.Count > 0 ? 0 : -1;
+        IReadOnlySet<string>? visibleLayerIds = buildStepLayerIds.Count > 0
+            ? FrozenSlidePayloadMutation.ComputeVisibleLayerIds(
+                initiallyVisibleLayerIds,
+                buildStepLayerIds,
+                initialBuildIndex,
+                buildStepDirections)
+            : initiallyVisibleLayerIds;
+
         SceneCompileResult? compileResult = slide == null && cue.Scene == null
             ? null
             : cue.Scene == null
@@ -208,6 +223,7 @@ public sealed class CuePreparationCoordinator(
                     Slide = slide,
                     ThemeSlide = theme.ThemeSlide,
                     ArrangementInstanceKey = cue.InstanceKey,
+                    BuildIndex = initialBuildIndex,
                     Intent = RenderIntent.AudienceOutput,
                 })
                 : null;
@@ -239,6 +255,14 @@ public sealed class CuePreparationCoordinator(
                 Scene = scene,
                 VariantScenes = variantScenes,
                 ThemeId = stamp.ThemeVersion,
+                BuildIndex = initialBuildIndex,
+                BuildStepLayerIds = buildStepLayerIds,
+                BuildStepDirections = buildStepDirections,
+                InitiallyVisibleLayerIds = initiallyVisibleLayerIds,
+                VisibleLayerIds = visibleLayerIds,
+                VisibilityBindings = visibilityBindings,
+                HasDynamicGlyphs = FrozenSlidePayloadMutation.SceneHasDynamicGlyphs(scene),
+                HasVisibilityLinks = visibilityBindings.Count > 0,
             },
         };
 

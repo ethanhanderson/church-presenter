@@ -169,8 +169,7 @@ public sealed class LayerRouterTests
         IShowTransitionDefaults? defaults = null)
     {
         routing ??= PipelineTestRuntime.CreateDefaultRouting();
-        BackendRenderFrameResolver frameResolver = new();
-        BackendRenderEngine renderEngine = new(frameResolver);
+        BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
         return new LayerRouter(renderEngine, commandExecutor, routing.Object, defaults ?? new ShowTransitionDefaults());
     }

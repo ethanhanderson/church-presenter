@@ -64,11 +64,15 @@ public sealed class PresentationProjectService(
             })
             .ToList();
 
+        var storagePrefix = CpresStoragePaths.IsFolderDocument(resolvedPath)
+            ? CpresStoragePaths.FolderPrefix
+            : CpresStoragePaths.BundlePrefix;
+
         foreach (var media in project.Manifest.Media)
-            media.SourcePath = $"bundle:{media.Path}";
+            media.SourcePath = $"{storagePrefix}{media.Path}";
 
         foreach (var font in project.Manifest.Fonts)
-            font.SourcePath = $"bundle:{font.Path}";
+            font.SourcePath = $"{storagePrefix}{font.Path}";
 
         PresentationModelUtilities.NormalizeProject(project);
         return project;

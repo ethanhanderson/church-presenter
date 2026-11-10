@@ -146,4 +146,32 @@ public sealed class PresentationModelUtilitiesTests
         slide.MediaCues[0].Transition!.Type.Should().Be("fade");
         slide.MediaCues[0].Transition!.Duration.Should().Be(250);
     }
+
+    [Fact]
+    public void GetObjectShadows_reads_legacy_shadow_without_creating_shadows_array()
+    {
+        var layer = new ShapeLayer
+        {
+            Shadow = new LayerShadowModel { Color = "#010101", Enabled = true },
+        };
+
+        PresentationModelUtilities.GetObjectShadows(layer).Should().ContainSingle().Which.Color.Should().Be("#010101");
+        layer.Shadows.Should().BeNull();
+    }
+
+    [Fact]
+    public void EnsureObjectShadows_promotes_legacy_shadow_and_assigns_id_REQ_OBJ_014()
+    {
+        var layer = new ShapeLayer
+        {
+            Shadow = new LayerShadowModel { Color = "#010101", Enabled = true },
+        };
+
+        List<LayerShadowModel> shadows = PresentationModelUtilities.EnsureObjectShadows(layer);
+
+        shadows.Should().ContainSingle();
+        shadows[0].Id.Should().NotBeNullOrWhiteSpace();
+        layer.Shadows.Should().BeSameAs(shadows);
+        layer.Shadow.Should().BeSameAs(shadows[0]);
+    }
 }

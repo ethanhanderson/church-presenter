@@ -42,7 +42,6 @@ build-out.txt
 
 # Cursor — machine/session-local (do not commit)
 .cursor/plans/
-.cursor/hooks/state/
 
 # WinUI / MSBuild local diagnostic logs
 **/xaml-log.txt

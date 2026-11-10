@@ -216,6 +216,15 @@ public sealed record PixelSize(int Width, int Height)
 {
     /// <summary>Default 16:9 HD render size.</summary>
     public static PixelSize FullHd { get; } = new(1920, 1080);
+
+    /// <summary>Unset size used before a surface has a real render target.</summary>
+    public static PixelSize Unconfigured { get; } = new(0, 0);
+
+    /// <summary>True when both dimensions are positive.</summary>
+    public bool IsConfigured => Width > 0 && Height > 0;
+
+    /// <summary>Width × height as a 64-bit pixel count.</summary>
+    public long PixelCount => (long)Math.Max(0, Width) * Math.Max(0, Height);
 }
 
 /// <summary>
@@ -405,22 +414,7 @@ public sealed record RenderDiagnostics
 }
 
 /// <summary>
-/// Stores the latest immutable frames by logical screen id.
-/// </summary>
-public interface IRenderFrameStore
-{
-    /// <summary>Stores audience and stage frame snapshots.</summary>
-    void Save(RenderFrameSet frames);
-
-    /// <summary>Gets the latest audience frame for a screen.</summary>
-    AudienceRenderFrame? GetAudienceFrame(string screenId);
-
-    /// <summary>Gets the latest stage frame for a screen.</summary>
-    StageRenderFrame? GetStageFrame(string screenId);
-}
-
-/// <summary>
-/// Latest audience and stage frame snapshots produced by the backend engine.
+/// Audience and stage frames produced by the single canonical frame resolution per take-live.
 /// </summary>
 public sealed record RenderFrameSet
 {
@@ -431,48 +425,4 @@ public sealed record RenderFrameSet
     /// <summary>Stage frames keyed by screen id.</summary>
     public IReadOnlyDictionary<string, StageRenderFrame> StageFrames { get; init; } =
         new Dictionary<string, StageRenderFrame>(StringComparer.OrdinalIgnoreCase);
-}
-
-/// <summary>
-/// In-memory frame store for tests and initial application services.
-/// </summary>
-public sealed class InMemoryRenderFrameStore : IRenderFrameStore
-{
-    private readonly Dictionary<string, AudienceRenderFrame> _audienceFrames = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, StageRenderFrame> _stageFrames = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <inheritdoc />
-    public void Save(RenderFrameSet frames)
-    {
-        ArgumentNullException.ThrowIfNull(frames);
-
-        _audienceFrames.Clear();
-        _stageFrames.Clear();
-
-        foreach ((string screenId, AudienceRenderFrame frame) in frames.AudienceFrames)
-        {
-            _audienceFrames[screenId] = frame;
-        }
-
-        foreach ((string screenId, StageRenderFrame frame) in frames.StageFrames)
-        {
-            _stageFrames[screenId] = frame;
-        }
-    }
-
-    /// <inheritdoc />
-    public AudienceRenderFrame? GetAudienceFrame(string screenId)
-    {
-        return _audienceFrames.TryGetValue(screenId, out AudienceRenderFrame? frame)
-            ? frame
-            : null;
-    }
-
-    /// <inheritdoc />
-    public StageRenderFrame? GetStageFrame(string screenId)
-    {
-        return _stageFrames.TryGetValue(screenId, out StageRenderFrame? frame)
-            ? frame
-            : null;
-    }
 }

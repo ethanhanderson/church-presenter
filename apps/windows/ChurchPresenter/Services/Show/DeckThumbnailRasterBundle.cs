@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace ChurchPresenter.Services.Show;
 
-/// <summary>Compositor thumbnail plus an independent pixel buffer for safe navigation display copies.</summary>
+/// <summary>Offscreen raster result: ephemeral display source plus reusable BGRA8 pixel buffer for the app cache.</summary>
 public sealed class DeckThumbnailRasterBundle
 {
     public DeckThumbnailRasterBundle(ImageSource source, byte[] pixels, int width, int height)

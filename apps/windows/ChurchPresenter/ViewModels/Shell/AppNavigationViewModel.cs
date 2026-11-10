@@ -49,16 +49,16 @@ public partial class AppNavigationViewModel : ObservableObject
     }
 
     [ObservableProperty]
-    private string _selectedTag = "Show";
+    public partial string SelectedTag { get; set; } = "Show";
 
     [ObservableProperty]
-    private string _statusMessage = "Ready";
+    public partial string StatusMessage { get; set; } = "Ready";
 
     [ObservableProperty]
-    private string _manifestPreview = string.Empty;
+    public partial string ManifestPreview { get; set; } = string.Empty;
 
     [ObservableProperty]
-    private ObservableCollection<string> _monitorLines = [];
+    public partial ObservableCollection<string> MonitorLines { get; set; } = [];
 
     public AppSettingsDto Settings => _settings.Settings;
 

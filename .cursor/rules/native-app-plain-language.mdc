@@ -12,7 +12,7 @@ When working on **Windows** (`apps/windows/**`) or **macOS** (`apps/macos/**`) �
 
 ## Glossary (required)
 
-Follow the **churchpresenter-glossary** skill (`.cursor/skills/churchpresenter-glossary/`). Read `glossary.md` when referencing product or runtime systems by name.
+Follow the **churchpresenter-glossary** skill (`.agents/skills/churchpresenter-glossary/`). Read `glossary.md` when referencing product or runtime systems by name.
 
 - Use glossary terms consistently — do not invent synonyms for defined concepts (layer slot, prepared cue, Look, live session snapshot, etc.).
 - Anchor explanations in **workflow area → system → term** before files or APIs.

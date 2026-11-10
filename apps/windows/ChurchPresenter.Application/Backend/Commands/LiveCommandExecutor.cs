@@ -82,6 +82,12 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
                 Target = command.Target,
                 CaptureSession = command.CaptureSession,
             },
+            LiveCommandKind.NextBuild => new LiveAction
+            {
+                Kind = LiveActionKind.NextBuild,
+                Target = command.Target,
+                Delta = command.Delta,
+            },
             _ => throw new NotSupportedException($"Unsupported live command kind '{command.Kind}'."),
         };
 
@@ -159,7 +165,6 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
             Succeeded = result.Diagnostics.Count == 0,
             Batch = batch,
             State = result.State,
-            Frames = result.Frames,
             Diagnostics = result.Diagnostics,
         };
     }
@@ -283,6 +288,21 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
             Kind = LiveCommandKind.SetCaptureSessionState,
             Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
             CaptureSession = captureSession,
+        };
+    }
+
+    /// <summary>Creates a command that advances build index on a frozen slide payload.</summary>
+    public static LiveCommand NextBuild(
+        OutputLayerKind layerKind = OutputLayerKind.Slide,
+        int delta = 1,
+        LiveCommandSource? source = null)
+    {
+        return new LiveCommand
+        {
+            Kind = LiveCommandKind.NextBuild,
+            Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
+            Target = LiveCommandTarget.Layer(layerKind),
+            Delta = delta,
         };
     }
 

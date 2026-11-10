@@ -1,9 +1,13 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 
+using ChurchPresenter.Services.Authoring;
+using ChurchPresenter.Services.Documents;
+using ChurchPresenter.Services.SlideCard;
 
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -11,33 +15,37 @@ namespace ChurchPresenter.ViewModels;
 
 public partial class ReflowViewModel : ObservableObject
 {
-    private readonly IPresentationProjectService _projects;
+    private readonly IPresentationCommitService _presentationCommit;
     private readonly IThemeLibraryService _themeLibrary;
     private readonly IThemeApplicationService _themeApplier;
     private readonly IWorkspaceService _workspace;
     private readonly IActivePresentationService _activePresentation;
     private readonly ISettingsService _settings;
+    private readonly ILogger<ReflowViewModel> _logger;
 
     private string? _currentPath;
     private string _statusMessage = "";
     private bool _isDirty;
+    private AuthoringAutosaveCoordinator? _autosaveCoordinator;
 
     public ReflowViewModel(
-        IPresentationProjectService projects,
+        IPresentationCommitService presentationCommit,
         IThemeLibraryService themeLibrary,
         IThemeApplicationService themeApplier,
         IWorkspaceService workspace,
         IActivePresentationService activePresentation,
-        ISettingsService settings)
+        ISettingsService settings,
+        ILogger<ReflowViewModel> logger)
     {
-        _projects = projects ?? throw new ArgumentNullException(nameof(projects));
+        _presentationCommit = presentationCommit ?? throw new ArgumentNullException(nameof(presentationCommit));
         _themeLibrary = themeLibrary ?? throw new ArgumentNullException(nameof(themeLibrary));
         _themeApplier = themeApplier ?? throw new ArgumentNullException(nameof(themeApplier));
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
         _activePresentation = activePresentation ?? throw new ArgumentNullException(nameof(activePresentation));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
-        Slides = new ObservableCollection<ReflowSlideItem>();
+        Slides = new ObservableCollection<WorkspaceSlideCardItem>();
         AvailableThemes = new ObservableCollection<ThemeTemplate>();
         AvailableThemeSlides = new ObservableCollection<ThemeTemplateSlide>();
         SectionOptions = PresentationModelUtilities.SongSections.ToList();
@@ -45,7 +53,7 @@ public partial class ReflowViewModel : ObservableObject
 
     public string Hint { get; } = "Review slide text, sections, and visual flow across the active presentation.";
 
-    public ObservableCollection<ReflowSlideItem> Slides { get; }
+    public ObservableCollection<WorkspaceSlideCardItem> Slides { get; }
 
     public ObservableCollection<ThemeTemplate> AvailableThemes { get; }
 
@@ -58,7 +66,7 @@ public partial class ReflowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PresentationTitle))]
     [NotifyPropertyChangedFor(nameof(ProjectPreview))]
     [NotifyPropertyChangedFor(nameof(SelectedSlidePreview))]
-    private PresentationProject? _project;
+    public partial PresentationProject? Project { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedSlidePreview))]
@@ -67,10 +75,11 @@ public partial class ReflowViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectedSlideNotes))]
     [NotifyPropertyChangedFor(nameof(SelectedSlideText))]
     [NotifyPropertyChangedFor(nameof(SelectedSlideHeader))]
-    private ReflowSlideItem? _selectedSlideItem;
+    public partial WorkspaceSlideCardItem? SelectedSlideItem { get; set; }
 
-    partial void OnSelectedSlideItemChanged(ReflowSlideItem? value)
+    partial void OnSelectedSlideItemChanged(WorkspaceSlideCardItem? value)
     {
+        SyncSlideCardSelection();
         RefreshThemeState();
     }
 
@@ -99,10 +108,16 @@ public partial class ReflowViewModel : ObservableObject
     public bool IsDirty
     {
         get => _isDirty;
-        private set => SetProperty(ref _isDirty, value);
+        private set
+        {
+            if (SetProperty(ref _isDirty, value))
+                OnPropertyChanged(nameof(SaveStateLabel));
+        }
     }
 
-    public string SelectedSlideHeader => SelectedSlideItem == null ? "No slide selected" : $"Slide {SelectedSlideItem.Index}";
+    public string SaveStateLabel => IsDirty ? "Unsaved changes" : "Saved";
+
+    public string SelectedSlideHeader => SelectedSlideItem == null ? "No slide selected" : $"Slide {SelectedSlideItem.Ordinal}";
 
     public string SelectedSlideSection
     {
@@ -120,8 +135,8 @@ public partial class ReflowViewModel : ObservableObject
             SelectedSlideItem.Slide.SectionLabel = normalized == null
                 ? null
                 : PresentationModelUtilities.FormatSectionLabel(normalized, SelectedSlideItem.Slide.SectionIndex);
-            SelectedSlideItem.Refresh();
-            MarkDirty($"Updated section for slide {SelectedSlideItem.Index}");
+            SelectedSlideItem.ApplySlideModel(SelectedSlideItem.Slide);
+            MarkDirty($"Updated section for slide {SelectedSlideItem.Ordinal}");
             OnPropertyChanged();
         }
     }
@@ -139,12 +154,23 @@ public partial class ReflowViewModel : ObservableObject
                 return;
 
             SelectedSlideItem.Slide.Notes = normalized;
-            MarkDirty($"Updated notes for slide {SelectedSlideItem.Index}");
+            SelectedSlideItem.Slide.NotesRtf = null;
+            MarkDirty($"Updated notes for slide {SelectedSlideItem.Ordinal}");
             OnPropertyChanged();
         }
     }
 
-    public string SelectedSlideText => SelectedSlideItem?.BodyText ?? string.Empty;
+    public string SelectedSlideText
+    {
+        get
+        {
+            if (SelectedSlideItem == null)
+                return string.Empty;
+
+            var text = SlideCardItem.BuildRawText(SelectedSlideItem.Slide);
+            return string.IsNullOrWhiteSpace(text) ? "No text" : text;
+        }
+    }
 
     public ThemeTemplate? PresentationTheme => AvailableThemes.FirstOrDefault(theme =>
         string.Equals(theme.Id, Project?.Manifest.ThemeBinding?.ThemeId ?? Project?.Manifest.ThemeId, StringComparison.OrdinalIgnoreCase));
@@ -176,8 +202,7 @@ public partial class ReflowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            // A corrupt presentation/workspace must not crash Reflow on navigation; reset to a safe empty
-            // state and surface the failure instead of letting the async-void Loaded handler throw.
+            _logger.LogError(ex, "Reflow failed to initialize.");
             Project = null;
             Slides.Clear();
             SelectedSlideItem = null;
@@ -196,39 +221,40 @@ public partial class ReflowViewModel : ObservableObject
         }
 
         SelectedSlideItem = Slides.FirstOrDefault(item => string.Equals(item.Slide.Id, slideId, StringComparison.OrdinalIgnoreCase));
+        SyncSlideCardSelection();
         _activePresentation.SetSelectedSlideId(SelectedSlideItem?.Slide.Id);
     }
 
-    [RelayCommand]
-    private async Task SaveAsync() => await SaveCoreAsync().ConfigureAwait(true);
+    public async Task FlushPendingSaveAsync()
+    {
+        AuthoringAutosaveCoordinator? coordinator = TryGetAutosaveCoordinator();
+        if (coordinator == null)
+            return;
+
+        await coordinator.FlushAsync().ConfigureAwait(true);
+    }
 
     private async Task<bool> SaveCoreAsync()
     {
         if (Project == null || string.IsNullOrWhiteSpace(_currentPath))
         {
-            // Nothing loaded to persist; allow navigation to proceed.
             IsDirty = false;
             return true;
         }
 
-        Project.Manifest.UpdatedAt = DateTime.UtcNow.ToString("O");
-        PresentationModelUtilities.ReconcileArrangement(Project);
-        _projects.Save(Project, _currentPath);
-        _activePresentation.SetCurrentPresentation(Project, _currentPath);
-        _workspace.Update(ws => ws.SelectedPresentationPath = _currentPath);
-        await _workspace.SaveAsync().ConfigureAwait(true);
+        PresentationCommitResult commitResult = await _presentationCommit
+            .CommitAsync(Project, _currentPath, SelectedSlideItem?.Slide.Id)
+            .ConfigureAwait(true);
+        Project = commitResult.Project;
+        _autosaveCoordinator?.Cancel();
         IsDirty = false;
         StatusMessage = $"Saved {Project.Manifest.Title}";
         return true;
     }
 
-    /// <summary>
-    /// Prompts to save pending Reflow edits before the operator leaves the workspace. Returns <c>true</c>
-    /// when navigation may proceed (saved or discarded) and <c>false</c> when the operator cancels.
-    /// Mirrors the editor guard so Reflow theme/layout changes are never lost silently on a page switch.
-    /// </summary>
     public async Task<bool> ConfirmNavigateAwayAsync()
     {
+        await FlushPendingSaveAsync().ConfigureAwait(true);
         if (!IsDirty)
             return true;
 
@@ -258,6 +284,7 @@ public partial class ReflowViewModel : ObservableObject
     private void LoadProject(PresentationProject project, string? path)
     {
         _currentPath = string.IsNullOrWhiteSpace(path) ? project.SourcePath : path;
+        _autosaveCoordinator?.Cancel();
         Project = project;
         RebuildSlides();
         SelectSlideById(_activePresentation.SelectedSlideId ?? Slides.FirstOrDefault()?.Slide.Id);
@@ -279,8 +306,10 @@ public partial class ReflowViewModel : ObservableObject
         if (theme == null)
             return;
 
-        _themeApplier.ApplyLinkedTheme(Project, null, theme, theme.Slides.FirstOrDefault());
+        _themeApplier.ApplyLinkedThemeToPresentation(Project, theme);
+        SyncSlidesFromProject();
         RefreshThemeState();
+        RefreshSlideCardThumbnails("theme.presentation");
         MarkDirty($"Using {theme.Name}");
     }
 
@@ -295,9 +324,9 @@ public partial class ReflowViewModel : ObservableObject
             return;
 
         _themeApplier.ApplyLinkedTheme(Project, SelectedSlideItem.Slide, PresentationTheme, themeSlide);
-        SelectedSlideItem.Refresh();
+        SelectedSlideItem.ApplySlideModel(SelectedSlideItem.Slide);
         RefreshThemeState();
-        MarkDirty($"Updated slide {SelectedSlideItem.Index} style");
+        MarkDirty($"Updated slide {SelectedSlideItem.Ordinal} style");
     }
 
     private async Task LoadThemesAsync()
@@ -324,50 +353,58 @@ public partial class ReflowViewModel : ObservableObject
             return;
 
         for (var index = 0; index < Project.Slides.Count; index++)
-            Slides.Add(new ReflowSlideItem(Project.Slides[index], index + 1));
+        {
+            Slides.Add(new WorkspaceSlideCardItem(
+                Project.Slides[index],
+                index + 1,
+                Project,
+                SlideCardThumbnailScope.ReflowPane));
+        }
     }
+
+    private void SyncSlidesFromProject()
+    {
+        if (Project == null)
+            return;
+
+        for (var index = 0; index < Project.Slides.Count && index < Slides.Count; index++)
+            Slides[index].ApplySlideModel(Project.Slides[index]);
+    }
+
+    private void SyncSlideCardSelection()
+    {
+        foreach (WorkspaceSlideCardItem card in Slides)
+        {
+            card.IsSelected = SelectedSlideItem != null && ReferenceEquals(card, SelectedSlideItem);
+        }
+    }
+
+    public async Task WarmSlideCardsAsync(CancellationToken cancellationToken = default) =>
+        await SlideCardPageLifecycle.WarmAfterLoadedAsync(Slides, cancellationToken).ConfigureAwait(true);
+
+    public void RefreshSlideCardThumbnails(string moment) =>
+        App.Services?.GetService<ISlideCardThumbnailService>()?.RefreshItems(Slides, moment);
 
     private void MarkDirty(string message)
     {
         IsDirty = true;
         StatusMessage = message;
-    }
-}
-
-public sealed partial class ReflowSlideItem : ObservableObject
-{
-    public ReflowSlideItem(PresentationSlide slide, int index)
-    {
-        Slide = slide;
-        Index = index;
-        Refresh();
+        TryGetAutosaveCoordinator()?.Schedule();
     }
 
-    public PresentationSlide Slide { get; }
-
-    public int Index { get; }
-
-    [ObservableProperty]
-    private string _header = string.Empty;
-
-    [ObservableProperty]
-    private string _bodyText = string.Empty;
-
-    [ObservableProperty]
-    private string _sectionSummary = string.Empty;
-
-    public void Refresh()
+    private AuthoringAutosaveCoordinator? TryGetAutosaveCoordinator()
     {
-        Header = $"Slide {Index}";
-        BodyText = BuildSlideText(Slide);
-        SectionSummary = string.IsNullOrWhiteSpace(Slide.SectionLabel)
-            ? "No section"
-            : Slide.SectionLabel;
-    }
+        var dispatcher = App.MainWindow?.DispatcherQueue;
+        if (dispatcher == null)
+            return null;
 
-    private static string BuildSlideText(PresentationSlide slide)
-    {
-        var text = PresentationModelUtilities.BuildSlideText(slide);
-        return string.IsNullOrWhiteSpace(text) ? "No text" : text;
+        _autosaveCoordinator ??= new AuthoringAutosaveCoordinator(
+            _settings,
+            () => IsDirty,
+            () => SaveCoreAsync(),
+            dispatcher,
+            _logger);
+
+        return _autosaveCoordinator;
     }
 }

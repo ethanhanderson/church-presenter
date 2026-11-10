@@ -1,5 +1,7 @@
 using System;
 
+using ChurchPresenter.Services.Show;
+
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -58,6 +60,18 @@ public sealed partial class StageOutputPage : Page, IOutputHostTargetAware, IOut
 
     private void ApplyOutputFrameSize()
     {
+        OutputHostFrameLayout.Apply(
+            OutputFrame,
+            OutputContentHost,
+            ViewModel.ResolveFrameWidth(_target.ScreenId),
+            ViewModel.ResolveFrameHeight(_target.ScreenId));
+    }
+
+    private void OutputFrame_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        _ = e;
+        ApplyOutputFrameSize();
     }
 
     private void PointerOverlay_PointerEntered(object sender, PointerRoutedEventArgs e)

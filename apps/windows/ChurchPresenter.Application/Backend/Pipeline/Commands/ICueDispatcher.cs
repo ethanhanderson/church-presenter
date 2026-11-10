@@ -49,6 +49,11 @@ public interface ICueDispatcher
     /// <summary>Updates timer state.</summary>
     Task<DispatchReceipt> SetTimerAsync(TimerSnapshot timer, CancellationToken cancellationToken = default);
 
+    Task<DispatchReceipt> NextBuildAsync(
+        OutputLayerKind layerKind = OutputLayerKind.Slide,
+        int delta = 1,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Updates capture-session state.</summary>
     Task<DispatchReceipt> SetCaptureSessionAsync(CaptureSessionState captureSession, CancellationToken cancellationToken = default);
 
@@ -70,4 +75,25 @@ public interface ICueDispatcher
 
     /// <summary>Re-composes the current live snapshot after global transition defaults change.</summary>
     Task<DispatchReceipt> InvalidateTransitionDefaultsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Takes a prepared slide live with optional clear-release and companion commands.</summary>
+    Task<DispatchReceipt> DispatchSlideTakeBatchAsync(
+        SlideTakeBatchRequest request,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>Batch take-live request for a prepared slide cue.</summary>
+public sealed class SlideTakeBatchRequest
+{
+    public required PreparedSlideCue PreparedSlideCue { get; init; }
+
+    public ChurchPresenter.Models.Output.PresentationDestination Destination { get; init; }
+
+    public bool ReleaseClearOverride { get; init; }
+
+    public IReadOnlyList<LiveCommand> CompanionCommands { get; init; } = Array.Empty<LiveCommand>();
+
+    public string? CorrelationId { get; init; }
+
+    public LiveCommandSource? Source { get; init; }
 }

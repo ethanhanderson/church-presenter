@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.PrefixedNumberField"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls.Editor"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    HorizontalAlignment="Stretch"
+    IsTabStop="False">
+    <Grid MinHeight="32" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Stretch">
+        <local:InspectorScrubHandle
+            x:Name="PrefixHitTarget"
+            MinWidth="0"
+            Padding="0,0,4,0"
+            HorizontalContentAlignment="Center"
+            VerticalAlignment="Stretch"
+            VerticalContentAlignment="Center">
+            <Grid Style="{StaticResource EditorInspectorInlinePrefixHostStyle}">
+                <local:NucleoOutlineIcon
+                    x:Name="PrefixIconElement"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Kind="{x:Bind PrefixIcon, Mode=OneWay}"
+                    Style="{StaticResource EditorInspectorInlinePrefixIconStyle}" />
+                <TextBlock
+                    x:Name="PrefixLabel"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Style="{StaticResource EditorInspectorInlinePrefixStyle}"
+                    Text="{x:Bind Prefix, Mode=OneWay}" />
+            </Grid>
+        </local:InspectorScrubHandle>
+        <NumberBox
+            x:Name="ValueBox"
+            Grid.Column="1"
+            AcceptsExpression="True"
+            SmallChange="{x:Bind SmallChange, Mode=OneWay}"
+            SpinButtonPlacementMode="Hidden"
+            Style="{StaticResource EditorInspectorNumberBoxStyle}"
+            ValidationMode="InvalidInputOverwritten"
+            ValueChanged="ValueBox_ValueChanged" />
+        <local:InspectorScrubHandle
+            x:Name="SuffixHitTarget"
+            Grid.Column="2"
+            MinWidth="0"
+            Padding="4,0,0,0"
+            HorizontalContentAlignment="Center"
+            VerticalAlignment="Stretch"
+            VerticalContentAlignment="Center"
+            Visibility="Collapsed">
+            <Grid Style="{StaticResource EditorInspectorInlineSuffixHostStyle}">
+                <TextBlock
+                    x:Name="SuffixLabel"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Style="{StaticResource EditorInspectorInlineSuffixStyle}"
+                    Text="{x:Bind Suffix, Mode=OneWay}" />
+            </Grid>
+        </local:InspectorScrubHandle>
+    </Grid>
+</UserControl>

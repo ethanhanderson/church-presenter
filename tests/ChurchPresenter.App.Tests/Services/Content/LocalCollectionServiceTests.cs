@@ -35,7 +35,7 @@ public sealed class LocalCollectionServiceTests
         await catalog.LoadAsync();
 
         var absolutePath = paths.Object.ResolvePresentationPath(result.LocalPath);
-        File.Exists(absolutePath).Should().BeTrue();
+        PresentationStorageUtilities.Exists(absolutePath).Should().BeTrue();
         result.Title.Should().Be("Sunday Worship");
         catalog.Catalog.Libraries.Should().ContainSingle(l => l.Id == result.LibraryId && l.Presentations.Any(p => p.Path == result.LocalPath));
 
@@ -67,7 +67,7 @@ public sealed class LocalCollectionServiceTests
         var result = await service.ImportPresentationAsync(sourcePath, null, null, "Songs", "Sunday Set");
         await catalog.LoadAsync();
 
-        File.Exists(paths.Object.ResolvePresentationPath(result.LocalPath)).Should().BeTrue();
+        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(result.LocalPath)).Should().BeTrue();
         Guid.TryParse(result.LibraryId, out _).Should().BeTrue();
         Guid.TryParse(result.PlaylistId, out _).Should().BeTrue();
         catalog.Catalog.Libraries.Should().ContainSingle(l => l.Id == result.LibraryId && l.Presentations.Any(p => p.Path == result.LocalPath));
@@ -99,7 +99,7 @@ public sealed class LocalCollectionServiceTests
         Guid.TryParse(result.LibraryId, out _).Should().BeTrue();
         result.ImportedPresentationPaths.Should().HaveCount(2);
         catalog.Catalog.Libraries.Should().ContainSingle(l => l.Id == result.LibraryId && l.Presentations.Count == 2);
-        result.ImportedPresentationPaths.Should().OnlyContain(path => File.Exists(paths.Object.ResolvePresentationPath(path)));
+        result.ImportedPresentationPaths.Should().OnlyContain(path => PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(path)));
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public sealed class LocalCollectionServiceTests
         await service.RemovePresentationFromPlaylistAsync(imported.PlaylistId!, imported.LocalPath);
         await catalog.LoadAsync();
 
-        File.Exists(paths.Object.ResolvePresentationPath(imported.LocalPath)).Should().BeTrue();
+        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(imported.LocalPath)).Should().BeTrue();
         catalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == imported.LibraryId && item.Presentations.Any(p => p.Path == imported.LocalPath));
         catalog.Catalog.Playlists.Should().ContainSingle(item => item.Id == imported.PlaylistId && item.Items.All(p => p.Path != imported.LocalPath));
 
@@ -382,9 +382,58 @@ public sealed class LocalCollectionServiceTests
         catalog.Catalog.Playlists.Should().ContainSingle(item =>
             item.Id == first.PlaylistId
             && item.Items.All(p => p.Path != first.LocalPath && p.Path != second.LocalPath));
-        File.Exists(paths.Object.ResolvePresentationPath(first.LocalPath)).Should().BeFalse();
-        File.Exists(paths.Object.ResolvePresentationPath(second.LocalPath)).Should().BeFalse();
+        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(first.LocalPath)).Should().BeFalse();
+        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(second.LocalPath)).Should().BeFalse();
         workspace.Workspace.SelectedPresentationPath.Should().BeNull();
         settings.Settings.RecentFiles.Should().NotContain(item => item.Path == first.LocalPath || item.Path == second.LocalPath);
+    }
+
+    [Fact]
+    public async Task Playlist_headers_placeholders_and_templates_persist_with_new_item_ids()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
+        var paths = TestContentPaths.Create(root);
+        await paths.Object.EnsureDocumentsLayoutAsync();
+
+        var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
+        var libraryRegistry = new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance);
+        var playlistRegistry = new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance);
+        var catalog = new CatalogService(paths.Object, libraryRegistry, playlistRegistry, cpres, new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance), NullLogger<CatalogService>.Instance);
+        var projects = new PresentationProjectService(paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
+        var presentations = new PresentationDocumentService(paths.Object, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
+        var service = new LocalCollectionService(paths.Object, catalog, libraryRegistry, playlistRegistry, presentations, projects, NullLogger<LocalCollectionService>.Instance);
+
+        var created = await service.CreatePresentationAsync("Blessed Assurance", null, null, "Songs", "Sunday Set");
+        await service.AddPlaylistHeaderAsync(created.PlaylistId!, "Worship");
+        await service.AddPlaylistPlaceholderAsync(created.PlaylistId!, "Message", "Sermon notes");
+        await catalog.LoadAsync();
+
+        var weekly = catalog.Catalog.Playlists.Should().ContainSingle(p => p.Id == created.PlaylistId).Subject;
+        weekly.IsTemplate.Should().BeFalse();
+        weekly.Items.Should().HaveCount(3);
+        weekly.Items[1].IsHeader.Should().BeTrue();
+        weekly.Items[1].DisplayTitle.Should().Be("Worship");
+        weekly.Items[2].IsPlaceholder.Should().BeTrue();
+        weekly.Items[2].DisplayTitle.Should().Be("Message");
+        weekly.Items[2].Hint.Should().Be("Sermon notes");
+        var sourceItemIds = weekly.Items.Select(item => item.ItemId).ToList();
+        sourceItemIds.Should().OnlyContain(id => !string.IsNullOrWhiteSpace(id));
+
+        var template = await service.SavePlaylistAsTemplateAsync(weekly.Id, "Sunday Template");
+        await catalog.LoadAsync();
+        template.IsTemplate.Should().BeTrue();
+        template.Id.Should().NotBe(weekly.Id);
+        template.Items.Select(item => item.ItemId).Should().NotIntersectWith(sourceItemIds);
+
+        var fromTemplate = await service.CreatePlaylistFromTemplateAsync(template.Id, "Next Sunday");
+        await catalog.LoadAsync();
+        fromTemplate.IsTemplate.Should().BeFalse();
+        fromTemplate.Id.Should().NotBe(template.Id);
+        fromTemplate.Items.Should().HaveCount(3);
+        fromTemplate.Items[1].IsHeader.Should().BeTrue();
+        fromTemplate.Items[1].DisplayTitle.Should().Be("Worship");
+        fromTemplate.Items.Select(item => item.ItemId).Should().NotIntersectWith(template.Items.Select(item => item.ItemId));
+        catalog.Catalog.Playlists.Should().Contain(p => p.Id == weekly.Id && !p.IsTemplate);
+        catalog.Catalog.Playlists.Should().Contain(p => p.Id == template.Id && p.IsTemplate);
     }
 }

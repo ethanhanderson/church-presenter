@@ -40,6 +40,8 @@ public static class SlideSceneFitter
         var metrics = new UniformFitMetrics(surfaceSize, new PixelSize(contentWidth, contentHeight), offsetX, offsetY);
         return (scaled, metrics);
 
+        // lineHeight is a unitless multiple (REQ-OBJ-024). Scaling it with the box
+        // collapses thumbnail lines onto one row (AC-RND-029).
         SlideSceneNode ScaleNode(SlideSceneNode node) =>
             node switch
             {
@@ -48,12 +50,21 @@ public static class SlideSceneFitter
                     Transform = ScaleTransform(text.Transform),
                     FontSize = text.FontSize * scale,
                     Padding = text.Padding * scale,
-                    LineHeight = text.LineHeight * scale,
                     LetterSpacing = text.LetterSpacing * scale,
+                    Type = text.Type.Scaled(scale),
+                },
+                DynamicTextSceneNode dynamic => dynamic with
+                {
+                    Transform = ScaleTransform(dynamic.Transform),
+                    FontSize = dynamic.FontSize * scale,
+                    Padding = dynamic.Padding * scale,
+                    LetterSpacing = dynamic.LetterSpacing * scale,
+                    Type = dynamic.Type.Scaled(scale),
                 },
                 ShapeSceneNode shape => shape with
                 {
                     Transform = ScaleTransform(shape.Transform),
+                    Roundness = shape.Roundness * scale,
                     Strokes = shape.Strokes
                         .Select(stroke => stroke with { Width = stroke.Width * scale })
                         .ToArray(),
@@ -81,7 +92,50 @@ public static class SlideSceneFitter
                 Width = transform.Width * scale,
                 Height = transform.Height * scale,
                 CornerRadius = transform.CornerRadius * scale,
+                CornerRadiusTopLeft = transform.CornerRadiusTopLeft * scale,
+                CornerRadiusTopRight = transform.CornerRadiusTopRight * scale,
+                CornerRadiusBottomRight = transform.CornerRadiusBottomRight * scale,
+                CornerRadiusBottomLeft = transform.CornerRadiusBottomLeft * scale,
             };
+    }
+
+    /// <summary>
+    /// Uniform-fit content pixel size for <paramref name="sceneNativeSize"/> inside
+    /// <paramref name="surfaceSize"/>, preserving aspect ratio.
+    /// </summary>
+    public static PixelSize ResolveUniformContentSize(PixelSize sceneNativeSize, PixelSize surfaceSize)
+    {
+        if (sceneNativeSize.Width <= 0 || sceneNativeSize.Height <= 0)
+            return surfaceSize;
+
+        if (sceneNativeSize.Width == surfaceSize.Width && sceneNativeSize.Height == surfaceSize.Height)
+            return surfaceSize;
+
+        double scale = Math.Min(
+            surfaceSize.Width / (double)sceneNativeSize.Width,
+            surfaceSize.Height / (double)sceneNativeSize.Height);
+
+        return new PixelSize(
+            Math.Max(1, (int)Math.Round(sceneNativeSize.Width * scale)),
+            Math.Max(1, (int)Math.Round(sceneNativeSize.Height * scale)));
+    }
+
+    /// <summary>
+    /// Scale and letterbox offsets that map <paramref name="sceneNativeSize"/> into
+    /// <paramref name="surfaceSize"/> while preserving aspect ratio.
+    /// </summary>
+    public static (double Scale, double OffsetX, double OffsetY) ResolvePresentationFitTransform(
+        PixelSize sceneNativeSize,
+        PixelSize surfaceSize)
+    {
+        if (sceneNativeSize.Width <= 0 || sceneNativeSize.Height <= 0)
+            return (1, 0, 0);
+
+        PixelSize content = ResolveUniformContentSize(sceneNativeSize, surfaceSize);
+        double scale = content.Width / (double)sceneNativeSize.Width;
+        double offsetX = (surfaceSize.Width - content.Width) / 2.0;
+        double offsetY = (surfaceSize.Height - content.Height) / 2.0;
+        return (scale, offsetX, offsetY);
     }
 }
 

@@ -3,33 +3,33 @@ using Microsoft.UI.Xaml.Media;
 namespace ChurchPresenter.Services.Show;
 
 /// <summary>
-/// App-lifetime cache for slide deck thumbnails rendered via <c>ThumbnailEngine</c>.
-/// Compositor surfaces are evicted during Show navigation; pixel buffers support safe revisit display.
+/// App-lifetime cache for slide deck thumbnail pixel buffers rendered via <c>ThumbnailEngine</c>.
+/// Display <see cref="ImageSource"/> instances are created fresh per Show page visit from stored pixels
+/// so transient navigation never reuses closed WinRT image handles.
 /// </summary>
 public interface ISlideDeckThumbnailCache
 {
-    /// <summary>Returns a cached compositor thumbnail when present.</summary>
-    bool TryGet(string cacheKey, out ImageSource? image);
+    /// <summary>True when a pixel buffer exists for the cache key.</summary>
+    bool HasPixels(string cacheKey);
 
-    /// <summary>True when a navigation pixel buffer exists for the cache key.</summary>
-    bool HasNavigationPixels(string cacheKey);
+    /// <summary>Returns stored raster dimensions when pixels exist for the cache key.</summary>
+    bool TryGetPixelSize(string cacheKey, out int width, out int height);
 
-    /// <summary>Returns a cached compositor thumbnail or renders via <paramref name="renderFactory"/>.</summary>
+    /// <summary>Builds a fresh <see cref="Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource"/> from stored pixels at 1:1 card scale.</summary>
+    Task<ImageSource?> CreateDisplaySourceAsync(
+        string cacheKey,
+        string? diagnosticSlideId = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Renders via <paramref name="renderFactory"/> when pixels are missing, stores pixels, returns a fresh display source.</summary>
     Task<ImageSource?> GetOrRenderAsync(
         string cacheKey,
         Func<CancellationToken, Task<DeckThumbnailRasterBundle>> renderFactory,
+        string? diagnosticSlideId = null,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Builds a fresh display source from stored navigation pixels (never reuses compositor handles).</summary>
-    Task<ImageSource?> CreateNavigationDisplaySourceAsync(
-        string cacheKey,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>Takes a pre-built navigation display spare captured at raster time (sync swap on leave).</summary>
-    bool TryTakeNavigationDisplaySpare(string cacheKey, out ImageSource? spare);
-
-    /// <summary>Drops the compositor surface while retaining navigation pixels for revisit display.</summary>
-    void EvictCompositorSurface(string cacheKey);
+    /// <summary>Replaces stored pixels after an in-place content refresh raster.</summary>
+    void StorePixels(string cacheKey, DeckThumbnailRasterBundle bundle);
 
     /// <summary>Removes entries whose keys start with <paramref name="keyPrefix"/>.</summary>
     void InvalidatePrefix(string keyPrefix);
@@ -42,7 +42,4 @@ public interface ISlideDeckThumbnailCache
 
     /// <summary>Drops an in-flight render for one cache key without disturbing other rows.</summary>
     void CancelInflight(string cacheKey);
-
-    /// <summary>Replaces the compositor surface for a cache key after an in-place bitmap update.</summary>
-    void UpdateCompositorSurface(string cacheKey, ImageSource source, DeckThumbnailRasterBundle bundle);
 }

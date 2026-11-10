@@ -9,6 +9,8 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:ChurchPresenter.Views"
     xmlns:models="using:ChurchPresenter.Models.Themes"
+    xmlns:slidecard="using:ChurchPresenter.Controls.SlideCard"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     x:Name="RootPage"
     x:DataType="local:ThemesPage"
@@ -73,7 +75,6 @@
             </ListView>
 
             <StackPanel Grid.Row="2" Padding="16" Spacing="8">
-                <Button Command="{x:Bind ViewModel.SaveLibraryCommand, Mode=OneWay}" Content="Save Theme Library" />
                 <TextBlock
                     FontSize="12"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -104,12 +105,29 @@
             </StackPanel>
 
             <StackPanel Grid.Row="1" Margin="0,12,0,12" Spacing="8">
-                <ComboBox
-                    x:Name="SourceSlidesCombo"
-                    Header="Presentation Source Slide"
-                    DisplayMemberPath="SectionLabel"
-                    ItemsSource="{x:Bind ViewModel.SourceSlides, Mode=OneWay}"
-                    SelectionChanged="SourceSlidesCombo_SelectionChanged" />
+                <TextBlock
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Presentation source slides" />
+                <ListView
+                    x:Name="SourceSlidesList"
+                    MaxHeight="280"
+                    IsItemClickEnabled="True"
+                    ItemClick="SourceSlidesList_ItemClick"
+                    ItemsSource="{x:Bind ViewModel.SourceSlideCards, Mode=OneWay}"
+                    SelectionMode="Single">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0,0,0,8" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WorkspaceSlideCardItem">
+                            <slidecard:SlideCardControl Item="{x:Bind}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Command="{x:Bind ViewModel.CreateThemeFromSourceSlideCommand, Mode=OneWay}" Content="Create Theme From Slide" />
                     <Button Command="{x:Bind ViewModel.AddThemeSlideFromSourceCommand, Mode=OneWay}" Content="Add Theme Slide From Slide" />
@@ -127,7 +145,7 @@
                     Margin="12"
                     Intent="Editor"
                     Project="{x:Bind ViewModel.ThemePreviewProject, Mode=OneWay}"
-                    ShowSafeArea="True"
+                    ShowSafeArea="False"
                     Slide="{x:Bind ViewModel.ThemePreviewSlide, Mode=OneWay}" />
             </Border>
 
@@ -147,20 +165,20 @@
 
                 <ListView
                     x:Name="ThemeSlidesList"
-                    Height="180"
+                    MaxHeight="360"
                     IsItemClickEnabled="True"
                     ItemClick="ThemeSlidesList_ItemClick"
-                    ItemsSource="{x:Bind ViewModel.ThemeSlides, Mode=OneWay}"
+                    ItemsSource="{x:Bind ViewModel.ThemeSlideCards, Mode=OneWay}"
                     SelectionMode="Single">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Padding" Value="0,0,0,8" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="models:ThemeTemplateSlide">
-                            <StackPanel Margin="0,0,0,8">
-                                <TextBlock FontWeight="SemiBold" Text="{x:Bind Name, Mode=OneTime}" />
-                                <TextBlock
-                                    FontSize="12"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Text="{x:Bind LayoutType, Mode=OneTime}" />
-                            </StackPanel>
+                        <DataTemplate x:DataType="vm:WorkspaceSlideCardItem">
+                            <slidecard:SlideCardControl Item="{x:Bind}" />
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
@@ -169,13 +187,15 @@
                     Header="Theme Slide Name"
                     Text="{x:Bind ViewModel.SelectedThemeSlideName, Mode=TwoWay}"
                     Visibility="{x:Bind ViewModel.HasSelectedThemeSlide, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
-                <TextBox
-                    Header="Layout Type"
-                    Text="{x:Bind ViewModel.SelectedThemeSlideLayoutType, Mode=TwoWay}"
-                    Visibility="{x:Bind ViewModel.HasSelectedThemeSlide, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
-                <TextBox
-                    Header="Slide Style"
-                    Text="{x:Bind ViewModel.SelectedThemeSlideRole, Mode=TwoWay}"
+                <ComboBox
+                    Header="Maps to slide group"
+                    AutomationProperties.AutomationId="ThemeSlideGroupRole"
+                    AutomationProperties.Name="Maps to slide group"
+                    DisplayMemberPath="DisplayName"
+                    ItemsSource="{x:Bind ViewModel.ThemeSlideGroupChoices}"
+                    PlaceholderText="Default (fallback)"
+                    SelectedValue="{x:Bind ViewModel.SelectedThemeSlideRole, Mode=TwoWay}"
+                    SelectedValuePath="Value"
                     Visibility="{x:Bind ViewModel.HasSelectedThemeSlide, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
 
                 <TextBlock FontWeight="SemiBold" Text="Layers" />

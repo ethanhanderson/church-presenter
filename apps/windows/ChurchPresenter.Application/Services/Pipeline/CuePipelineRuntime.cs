@@ -214,17 +214,28 @@ public sealed class CuePipelineRuntime
         cancellationToken.ThrowIfCancellationRequested();
 
         Stopwatch routeWatch = Stopwatch.StartNew();
-        LiveSessionSnapshot updated;
         lock (_gate)
         {
-            ActionResult result = _commandExecutor.Execute(_snapshot.SessionState, command);
-            updated = _snapshot with
+            if (command.Kind == LiveCommandKind.NextBuild)
             {
-                SessionState = result.State,
-                Version = result.State.Version,
-                ActiveLookId = _routing.ActiveLookId,
-            };
-            _snapshot = updated;
+                _snapshot = _layerRouter.ApplyNextBuild(
+                    _snapshot,
+                    command.Target.LayerKind ?? OutputLayerKind.Slide,
+                    command.Delta);
+            }
+            else
+            {
+                ActionResult result = _commandExecutor.Execute(_snapshot.SessionState, command);
+                _snapshot = _snapshot with
+                {
+                    SessionState = result.State,
+                    Version = result.State.Version,
+                    ActiveLookId = _routing.ActiveLookId,
+                };
+
+                if (command.Kind == LiveCommandKind.SetTimerState)
+                    _snapshot = _layerRouter.TickSlidePayloads(_snapshot);
+            }
         }
 
         routeWatch.Stop();
@@ -298,6 +309,15 @@ public sealed class CuePipelineRuntime
     public Task<DispatchReceipt> SetTimerAsync(TimerSnapshot timer, CancellationToken cancellationToken = default)
     {
         LiveCommand command = LiveCommandExecutor.SetTimer(timer);
+        return DispatchAsync(command, cancellationToken);
+    }
+
+    public Task<DispatchReceipt> NextBuildAsync(
+        OutputLayerKind layerKind = OutputLayerKind.Slide,
+        int delta = 1,
+        CancellationToken cancellationToken = default)
+    {
+        LiveCommand command = LiveCommandExecutor.NextBuild(layerKind, delta);
         return DispatchAsync(command, cancellationToken);
     }
 

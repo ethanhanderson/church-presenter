@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.InspectorFillEntryView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls.Editor"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    HorizontalAlignment="Stretch"
+    Background="Transparent"
+    Margin="0,0,0,4">
+    <local:InspectorLayerPaintRow
+        x:Name="PaintRow"
+        AllowImageKind="True"
+        ColorText="{Binding ColorText, Mode=TwoWay}"
+        FieldAutomationId="{Binding FieldAutomationId}"
+        GradientAngle="{Binding GradientAngle, Mode=TwoWay}"
+        GradientStopItems="{Binding GradientStopItems}"
+        ImageLabel="{Binding ImageLabel}"
+        ImagePath="{Binding ImagePath}"
+        IsPaintEnabled="{Binding IsPaintEnabled, Mode=TwoWay}"
+        IsRowSelected="{Binding IsSelected}"
+        OpacityGeometryComponent="FillOpacity"
+        PaintKind="{Binding PaintKind, Mode=TwoWay}"
+        PaintOpacity="{Binding PaintOpacity, Mode=TwoWay}"
+        PreviewEntryIndex="{Binding Index}"
+        PreviewRevision="{Binding PreviewRevision}"
+        SelectedStopIndex="{Binding SelectedStopIndex, Mode=TwoWay}" />
+</UserControl>

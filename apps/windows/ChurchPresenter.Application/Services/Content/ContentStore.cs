@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using ChurchPresenter.Core.Cpres;
 
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -79,6 +80,22 @@ public sealed class ContentStore(ILogger<ContentStore> logger) : IContentStore
         try
         {
             var fullPath = Path.GetFullPath(path);
+            if (CpresStoragePaths.IsFolderDocument(fullPath))
+            {
+                var manifestPath = CpresStoragePaths.GetManifestPath(fullPath);
+                var info = new FileInfo(manifestPath);
+                var stamp = new ContentResourceStamp
+                {
+                    Path = fullPath,
+                    Exists = true,
+                    LastWriteTimeUtc = info.LastWriteTimeUtc,
+                    Length = info.Length,
+                    Sha256 = includeHash ? ComputeSha256(manifestPath) : null,
+                };
+
+                return ContentAccessResult<ContentResourceStamp>.Success(stamp, stamp);
+            }
+
             if (!File.Exists(fullPath))
             {
                 var failure = CreateFailure(ContentAccessFailureKind.Missing, fullPath, "Resource does not exist.", null, isRetryable: false);
@@ -87,17 +104,17 @@ public sealed class ContentStore(ILogger<ContentStore> logger) : IContentStore
                     new ContentResourceStamp { Path = fullPath, Exists = false, Failure = failure });
             }
 
-            var info = new FileInfo(fullPath);
-            var stamp = new ContentResourceStamp
+            var fileInfo = new FileInfo(fullPath);
+            var fileStamp = new ContentResourceStamp
             {
                 Path = fullPath,
                 Exists = true,
-                LastWriteTimeUtc = info.LastWriteTimeUtc,
-                Length = info.Length,
+                LastWriteTimeUtc = fileInfo.LastWriteTimeUtc,
+                Length = fileInfo.Length,
                 Sha256 = includeHash ? ComputeSha256(fullPath) : null,
             };
 
-            return ContentAccessResult<ContentResourceStamp>.Success(stamp, stamp);
+            return ContentAccessResult<ContentResourceStamp>.Success(fileStamp, fileStamp);
         }
         catch (Exception ex) when (IsContentAccessException(ex))
         {

@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Navigation;
 
 namespace ChurchPresenter.Views;
 
@@ -63,19 +64,14 @@ public sealed partial class ShowPage : Page, IShowNavigationLifecycleHost
         ApplyPanelChromeStates();
     }
 
-    private async void ShowPage_Loaded(object sender, RoutedEventArgs e)
+    protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        try
-        {
-            await ViewModel.InitializeAsync();
-            await ViewModel.LoadShowControlsAsync();
-            RestoreKeyboardFocus();
-        }
-        catch (Exception ex)
-        {
-            ViewModel.StatusMessage = $"Show startup failed: {ex.Message}";
-        }
+        base.OnNavigatedTo(e);
+        _navigationLifecycle.OnNavigatedTo();
+    }
 
+    private void ShowPage_Loaded(object sender, RoutedEventArgs e)
+    {
         ViewModel.PropertyChanged += ViewModel_MediaPanelPropertyChanged;
         OutputColumn?.SyncOutputPanelColumnWidth();
         UpdateMediaPanelLayout();
@@ -137,6 +133,8 @@ public sealed partial class ShowPage : Page, IShowNavigationLifecycleHost
             return;
 
         ShowSidebar.RestoreKeyboardFocus = RestoreKeyboardFocus;
+        ShowSidebar.NavigateSourceSelection = (selection, onCompleted) =>
+            ShowDeck?.NavigateForSourceSelection(selection, onCompleted);
         ShowSidebar.DropOverlayRoot = LayoutRoot;
         ShowSidebar.PresentationDragPreviewHost = PresentationDragPreviewHost;
         if (ShowSidebar.ViewModel == null)

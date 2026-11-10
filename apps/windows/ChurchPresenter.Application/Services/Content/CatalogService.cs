@@ -51,6 +51,12 @@ public sealed partial class CatalogService(
     /// <inheritdoc />
     public async Task LoadAsync(ContentMaintenanceTrigger trigger = ContentMaintenanceTrigger.Default)
     {
+        if (trigger == ContentMaintenanceTrigger.ExternalSync)
+        {
+            await ReloadFromDiskWithoutPersistAsync().ConfigureAwait(false);
+            return;
+        }
+
         var guardedStartupLoad = false;
         if (trigger == ContentMaintenanceTrigger.Startup)
         {
@@ -69,9 +75,11 @@ public sealed partial class CatalogService(
             await _paths.EnsureDocumentsLayoutAsync().ConfigureAwait(false);
             await RepairContentLayoutAsync(maintenance).ConfigureAwait(false);
 
+            var migrationMap = await MigrateArchivePresentationsToFoldersAsync(maintenance).ConfigureAwait(false);
             var discoveredPresentations = DiscoverPresentations();
             var libraries = CoalesceLibraries(await LoadLibrariesAsync(maintenance).ConfigureAwait(false), maintenance);
             var playlists = CoalescePlaylists(await LoadPlaylistsAsync(maintenance).ConfigureAwait(false), maintenance);
+            ApplyPresentationPathMigration(libraries, playlists, migrationMap);
 
             NormalizeLibraries(libraries, discoveredPresentations);
             NormalizePlaylists(playlists, discoveredPresentations);
@@ -117,6 +125,28 @@ public sealed partial class CatalogService(
             SubjectId = _paths.GetDocumentsDataDirectory(),
             Source = nameof(CatalogService),
         });
+    }
+
+    private async Task ReloadFromDiskWithoutPersistAsync()
+    {
+        var maintenance = new MaintenanceRunState(ContentMaintenanceTrigger.ExternalSync);
+        var discoveredPresentations = DiscoverPresentations();
+        var libraries = CoalesceLibraries(await LoadLibrariesAsync(maintenance).ConfigureAwait(false), maintenance);
+        var playlists = CoalescePlaylists(await LoadPlaylistsAsync(maintenance).ConfigureAwait(false), maintenance);
+
+        NormalizeLibraries(libraries, discoveredPresentations);
+        NormalizePlaylists(playlists, discoveredPresentations);
+
+        Catalog = new CatalogDto
+        {
+            Libraries = libraries,
+            Playlists = playlists,
+        };
+
+        _logger.LogDebug(
+            "Catalog reloaded from disk without persist: {LibraryCount} libraries, {PlaylistCount} playlists.",
+            Catalog.Libraries.Count,
+            Catalog.Playlists.Count);
     }
 
     // ── Loading ──────────────────────────────────────────────────────────────
@@ -182,6 +212,7 @@ public sealed partial class CatalogService(
             CreatedAt = m.CreatedAt,
             UpdatedAt = m.UpdatedAt,
             Items = m.Items.Select(ClonePresentationRef).ToList(),
+            IsTemplate = m.IsTemplate,
             ExternalSet = m.ExternalSet == null ? null : CloneExternalSet(m.ExternalSet),
             Sync = m.Sync == null ? null : CloneSyncMetadata(m.Sync),
         };

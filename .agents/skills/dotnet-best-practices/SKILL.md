@@ -42,13 +42,11 @@ Your task is to ensure .NET/C# code in ${selection} meets the best practices spe
 
 ## Testing Standards
 
-- Use **xUnit** (`xunit` / `xunit.runner.visualstudio`) as the test framework for this monorepo — not MSTest.
-- Use **FluentAssertions** for readable assertions in C# tests.
-- Use **Moq** for mocking dependencies where needed (for example `tests/ChurchPresenter.App.Tests/`).
-- `tests/ChurchPresenter.Core.Tests/` uses xUnit + FluentAssertions only unless Moq is added for a specific suite.
-- Follow AAA pattern (Arrange, Act, Assert).
-- Test both success and failure scenarios.
-- Include null parameter validation tests where applicable.
+- Use MSTest framework with FluentAssertions for assertions
+- Follow AAA pattern (Arrange, Act, Assert)
+- Use Moq for mocking dependencies
+- Test both success and failure scenarios
+- Include null parameter validation tests
 
 ## Configuration & Settings
 
@@ -73,7 +71,7 @@ Your task is to ensure .NET/C# code in ${selection} meets the best practices spe
 
 ## Performance & Security
 
-- Use C# 12+ features and current .NET optimizations where applicable
+- Use C# 12+ features and .NET 8 optimizations where applicable
 - Implement proper input validation and sanitization
 - Use parameterized queries for database operations
 - Follow secure coding practices for AI/ML operations

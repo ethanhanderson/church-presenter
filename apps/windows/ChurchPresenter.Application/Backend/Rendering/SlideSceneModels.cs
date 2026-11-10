@@ -39,20 +39,429 @@ public enum SlideSceneNodeKind
     /// <summary>Basic shape or custom shape node.</summary>
     Shape,
 
-    /// <summary>Image, video, or audio-backed media node.</summary>
+    /// <summary>Raster or vector media node.</summary>
     Media,
 
     /// <summary>Live video input node.</summary>
     LiveVideo,
 
-    /// <summary>Web or external content node.</summary>
+    /// <summary>Web content node.</summary>
     Web,
 
-    /// <summary>Vector geometry node.</summary>
+    /// <summary>Vector path node.</summary>
     Vector,
 
     /// <summary>Nested grouping node.</summary>
     Group,
+
+    /// <summary>Still image raster node.</summary>
+    RasterImage,
+
+    /// <summary>Runtime data-linked text node.</summary>
+    DynamicText,
+}
+
+/// <summary>Compiler classification for how a node is realized by the host.</summary>
+public enum ScenePaintClass
+{
+    StaticVector,
+    CachedRaster,
+    LiveSurface,
+    DynamicGlyphs,
+}
+
+/// <summary>Closed blend mode set.</summary>
+public enum BlendModeKind
+{
+    Normal, Multiply, Screen, Overlay, Darken, Lighten, PlusLighter,
+}
+
+/// <summary>Object fill kinds.</summary>
+public enum ObjectFillKind
+{
+    Solid, LinearGradient, RadialGradient, AngleGradient, DiamondGradient, Image, Video,
+    LiveInput, Web, ObjectRef, BackgroundBlur, BackgroundInvert,
+}
+
+/// <summary>Text scale behavior.</summary>
+public enum TextScaleBehavior { None, FitBoxToText, ShrinkToFit, GrowToFit, ShrinkOrGrowToFit }
+
+/// <summary>Glyph fill kinds.</summary>
+public enum GlyphFillKind { Solid, LinearGradient, RadialGradient, Media, CutOut }
+
+public static class BlendModeKindExtensions
+{
+    public static BlendModeKind Parse(string? value) => (value ?? "normal").Trim().ToLowerInvariant() switch
+    {
+        "multiply" => BlendModeKind.Multiply,
+        "screen" => BlendModeKind.Screen,
+        "overlay" => BlendModeKind.Overlay,
+        "darken" => BlendModeKind.Darken,
+        "lighten" => BlendModeKind.Lighten,
+        "pluslighter" or "plus-lighter" or "plus_lighter" => BlendModeKind.PlusLighter,
+        _ => BlendModeKind.Normal,
+    };
+}
+
+public static class ObjectFillKindExtensions
+{
+    public static ObjectFillKind Parse(string? value) => (value ?? "solid").Trim().ToLowerInvariant() switch
+    {
+        "lineargradient" or "linear-gradient" => ObjectFillKind.LinearGradient,
+        "radialgradient" or "radial-gradient" => ObjectFillKind.RadialGradient,
+        "anglegradient" or "angle-gradient" => ObjectFillKind.AngleGradient,
+        "diamondgradient" or "diamond-gradient" or "diamond" => ObjectFillKind.DiamondGradient,
+        "image" => ObjectFillKind.Image,
+        "video" => ObjectFillKind.Video,
+        "liveinput" or "live-input" => ObjectFillKind.LiveInput,
+        "web" => ObjectFillKind.Web,
+        "objectref" or "object-ref" => ObjectFillKind.ObjectRef,
+        "backgroundblur" or "background-blur" => ObjectFillKind.BackgroundBlur,
+        "backgroundinvert" or "background-invert" => ObjectFillKind.BackgroundInvert,
+        _ => ObjectFillKind.Solid,
+    };
+
+    public static bool IsGradient(ObjectFillKind kind) =>
+        kind is ObjectFillKind.LinearGradient
+            or ObjectFillKind.RadialGradient
+            or ObjectFillKind.AngleGradient
+            or ObjectFillKind.DiamondGradient;
+
+    public static string ToDocumentKind(ObjectFillKind kind) => kind switch
+    {
+        ObjectFillKind.LinearGradient => "linearGradient",
+        ObjectFillKind.RadialGradient => "radialGradient",
+        ObjectFillKind.AngleGradient => "angleGradient",
+        ObjectFillKind.DiamondGradient => "diamondGradient",
+        ObjectFillKind.Image => "image",
+        ObjectFillKind.Video => "video",
+        ObjectFillKind.LiveInput => "liveInput",
+        ObjectFillKind.Web => "web",
+        ObjectFillKind.ObjectRef => "objectRef",
+        ObjectFillKind.BackgroundBlur => "backgroundBlur",
+        ObjectFillKind.BackgroundInvert => "backgroundInvert",
+        _ => "solid",
+    };
+
+    public static ObjectFillKind ParseStrokePaint(string? value)
+    {
+        ObjectFillKind kind = Parse(value);
+        return IsGradient(kind) ? kind : ObjectFillKind.Solid;
+    }
+}
+
+public static class TextScaleBehaviorExtensions
+{
+    public static TextScaleBehavior Parse(string? value) => (value ?? "none").Trim().ToLowerInvariant() switch
+    {
+        "fitboxtotext" or "fit-box-to-text" => TextScaleBehavior.FitBoxToText,
+        "shrinktofit" or "shrink-to-fit" => TextScaleBehavior.ShrinkToFit,
+        "growtofit" or "grow-to-fit" => TextScaleBehavior.GrowToFit,
+        "shrinkorgrowtofit" or "shrink-or-grow-to-fit" => TextScaleBehavior.ShrinkOrGrowToFit,
+        _ => TextScaleBehavior.None,
+    };
+}
+
+public static class GlyphFillKindExtensions
+{
+    public static GlyphFillKind Parse(string? value) => (value ?? "solid").Trim().ToLowerInvariant() switch
+    {
+        "lineargradient" or "linear-gradient" => GlyphFillKind.LinearGradient,
+        "radialgradient" or "radial-gradient" => GlyphFillKind.RadialGradient,
+        "media" or "image" or "video" => GlyphFillKind.Media,
+        "cutout" or "cut-out" => GlyphFillKind.CutOut,
+        _ => GlyphFillKind.Solid,
+    };
+}
+
+public static class TextCapitalizationExtensions
+{
+    public static string Parse(string? value) => (value ?? "none").Trim().ToLowerInvariant() switch
+    {
+        "uppercase" or "allcaps" or "all-caps" => "uppercase",
+        "lowercase" => "lowercase",
+        "title" or "titlecase" or "title-case" => "title",
+        "smallcaps" or "small-caps" or "small_caps" => "smallCaps",
+        "smallcapsforced" or "small-caps-forced" or "forcedsmallcaps" => "smallCapsForced",
+        _ => "none",
+    };
+
+    public static string Apply(string text, string capitalization) => capitalization switch
+    {
+        "uppercase" => text.ToUpperInvariant(),
+        "lowercase" => text.ToLowerInvariant(),
+        "title" => System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(text.ToLowerInvariant()),
+        _ => text,
+    };
+}
+
+/// <summary>
+/// Layout-only type settings compiled from <see cref="TextStyleModel"/>.
+/// List markers, paragraph spacing, and wrap breaks do not rewrite document text.
+/// </summary>
+public sealed record SceneTextTypeSettings
+{
+    public bool Strikethrough { get; init; }
+
+    public bool Underline { get; init; }
+
+    public string UnderlineStyle { get; init; } = "solid";
+
+    public double UnderlineThickness { get; init; }
+
+    public double UnderlineOffset { get; init; }
+
+    public bool UnderlineSkipInk { get; init; } = true;
+
+    public string? UnderlineColor { get; init; }
+
+    public SceneFill? UnderlineFill { get; init; }
+
+    public string VerticalTrim { get; init; } = "none";
+
+    public string ListStyle { get; init; } = "none";
+
+    public double ParagraphSpacing { get; init; }
+
+    public bool TruncateText { get; init; }
+
+    public int MaxLines { get; init; }
+
+    public string WrapStyle { get; init; } = "auto";
+
+    public double ParagraphIndent { get; init; }
+
+    public bool HangingPunctuation { get; init; }
+
+    public bool HangingLists { get; init; }
+
+    public bool CaseSensitiveForms { get; init; }
+
+    public bool CapitalSpacing { get; init; }
+
+    public string FigureStyle { get; init; } = "default";
+
+    public string FigureSpacing { get; init; } = "default";
+
+    public string NumberPosition { get; init; } = "normal";
+
+    public bool Fractions { get; init; }
+
+    public bool SlashedZero { get; init; }
+
+    public bool Ligatures { get; init; } = true;
+
+    public bool DiscretionaryLigatures { get; init; }
+
+    public bool Ordinals { get; init; }
+
+    public bool Kerning { get; init; } = true;
+
+    public string StylisticSets { get; init; } = "";
+
+    public bool ContextualAlternates { get; init; } = true;
+
+    public bool RequiredContextualAlternates { get; init; }
+
+    public bool StylisticAlternates { get; init; }
+
+    public bool TerminalForms { get; init; }
+
+    public bool InitialForms { get; init; }
+
+    public bool IsolatedForms { get; init; }
+
+    public bool MedialForms { get; init; }
+
+    public bool UsesCustomUnderline =>
+        Underline
+        && (!string.Equals(UnderlineStyle, "solid", StringComparison.OrdinalIgnoreCase)
+            || UnderlineThickness > 0
+            || Math.Abs(UnderlineOffset) > 0.01
+            || !string.IsNullOrWhiteSpace(UnderlineColor)
+            || UnderlineFill is { Kind: not ObjectFillKind.Solid }
+            || !UnderlineSkipInk);
+
+    public string CacheKey() => string.Join(
+        '|',
+        Strikethrough,
+        Underline,
+        UnderlineStyle,
+        UnderlineThickness.ToString("G17"),
+        UnderlineOffset.ToString("G17"),
+        UnderlineSkipInk,
+        UnderlineColor,
+        UnderlineFillKey(UnderlineFill),
+        VerticalTrim,
+        ListStyle,
+        ParagraphSpacing.ToString("G17"),
+        TruncateText,
+        MaxLines,
+        WrapStyle,
+        ParagraphIndent.ToString("G17"),
+        HangingPunctuation,
+        HangingLists,
+        CaseSensitiveForms,
+        CapitalSpacing,
+        FigureStyle,
+        FigureSpacing,
+        NumberPosition,
+        Fractions,
+        SlashedZero,
+        Ligatures,
+        DiscretionaryLigatures,
+        Ordinals,
+        Kerning,
+        StylisticSets,
+        ContextualAlternates,
+        RequiredContextualAlternates,
+        StylisticAlternates,
+        TerminalForms,
+        InitialForms,
+        IsolatedForms,
+        MedialForms);
+
+    public SceneTextTypeSettings Scaled(double scale) => this with
+    {
+        ParagraphSpacing = ParagraphSpacing * scale,
+        ParagraphIndent = ParagraphIndent * scale,
+    };
+
+    public static SceneTextTypeSettings From(ChurchPresenter.Models.Documents.TextStyleModel style)
+    {
+        static string Token(string? value, string fallback) =>
+            string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+        static bool OpenType(ChurchPresenter.Models.Documents.TextStyleModel style, string tag, bool fallback) =>
+            style.OpenTypeFeatures is { } features && features.TryGetValue(tag, out bool value)
+                ? value
+                : fallback;
+
+        return new SceneTextTypeSettings
+        {
+            Strikethrough = style.Strikethrough,
+            Underline = style.Underline,
+            UnderlineStyle = Token(style.UnderlineStyle, "solid").ToLowerInvariant() switch
+            {
+                "dotted" or "dot" => "dotted",
+                "wavy" or "wave" => "wavy",
+                _ => "solid",
+            },
+            UnderlineThickness = style.UnderlineThickness,
+            UnderlineOffset = style.UnderlineOffset,
+            UnderlineSkipInk = style.UnderlineSkipInk != false,
+            UnderlineColor = style.UnderlineColor,
+            UnderlineFill = CompileUnderlineFill(style.UnderlineFill),
+            VerticalTrim = Token(style.VerticalTrim, "none").ToLowerInvariant() switch
+            {
+                "capheight" or "cap-height" or "cap_height" => "capHeight",
+                _ => "none",
+            },
+            ListStyle = Token(style.ListStyle, "none").ToLowerInvariant() switch
+            {
+                "bullet" or "bulleted" or "unordered" => "bullet",
+                "numbered" or "ordered" or "number" => "numbered",
+                _ => "none",
+            },
+            ParagraphSpacing = style.ParagraphSpacing,
+            TruncateText = style.TruncateText,
+            MaxLines = style.MaxLines,
+            WrapStyle = Token(style.WrapStyle, "auto").ToLowerInvariant() switch
+            {
+                "balance" => "balance",
+                "pretty" => "pretty",
+                _ => "auto",
+            },
+            ParagraphIndent = style.ParagraphIndent,
+            HangingPunctuation = style.HangingPunctuation,
+            HangingLists = style.HangingLists,
+            CaseSensitiveForms = style.CaseSensitiveForms,
+            CapitalSpacing = style.CapitalSpacing,
+            FigureStyle = Token(style.FigureStyle, "default").ToLowerInvariant() switch
+            {
+                "lining" => "lining",
+                "oldstyle" or "old-style" => "oldstyle",
+                _ => "default",
+            },
+            FigureSpacing = Token(style.FigureSpacing, "default").ToLowerInvariant() switch
+            {
+                "proportional" => "proportional",
+                "tabular" => "tabular",
+                _ => "default",
+            },
+            NumberPosition = Token(style.NumberPosition, "normal").ToLowerInvariant() switch
+            {
+                "subscript" or "sub" => "subscript",
+                "superscript" or "super" => "superscript",
+                _ => "normal",
+            },
+            Fractions = style.Fractions,
+            SlashedZero = style.SlashedZero,
+            Ligatures = style.Ligatures != false,
+            DiscretionaryLigatures = style.DiscretionaryLigatures,
+            Ordinals = style.Ordinals,
+            Kerning = style.Kerning != false,
+            StylisticSets = style.StylisticSets ?? "",
+            ContextualAlternates = OpenType(style, "calt", true),
+            RequiredContextualAlternates = OpenType(style, "rclt", false),
+            StylisticAlternates = OpenType(style, "salt", false),
+            TerminalForms = OpenType(style, "fina", false),
+            InitialForms = OpenType(style, "init", false),
+            IsolatedForms = OpenType(style, "isol", false),
+            MedialForms = OpenType(style, "medi", false),
+        };
+    }
+
+    private static string UnderlineFillKey(SceneFill? fill)
+    {
+        if (fill is null)
+            return string.Empty;
+
+        string stops = fill.Gradient is null
+            ? string.Empty
+            : string.Join(
+                ",",
+                fill.Gradient.Stops.Select(stop => $"{stop.Position:G17}:{stop.Color}:{stop.Opacity:G17}"));
+        return string.Join(
+            ":",
+            fill.Kind,
+            fill.Color,
+            fill.Opacity.ToString("G17"),
+            fill.MediaId,
+            fill.Fit,
+            fill.Gradient?.Angle?.ToString("G17"),
+            stops);
+    }
+
+    private static SceneFill? CompileUnderlineFill(ChurchPresenter.Models.Documents.TextGlyphFillModel? fill)
+    {
+        if (fill is null)
+            return null;
+
+        return new SceneFill
+        {
+            Kind = ObjectFillKindExtensions.Parse(fill.Kind),
+            Color = string.IsNullOrWhiteSpace(fill.Color) ? "#FFFFFF" : fill.Color,
+            Opacity = fill.Opacity,
+            Gradient = fill.Gradient is null
+                ? null
+                : new SceneGradient
+                {
+                    Angle = fill.Gradient.Angle,
+                    Stops = fill.Gradient.Stops
+                        .Select(stop => new SceneGradientStop
+                        {
+                            Color = stop.Color,
+                            Position = stop.Position,
+                            Opacity = Math.Clamp(stop.Opacity, 0d, 1d),
+                        })
+                        .ToArray(),
+                },
+            MediaId = fill.MediaId,
+            Fit = fill.Fit,
+            Enabled = true,
+        };
+    }
 }
 
 /// <summary>
@@ -98,6 +507,15 @@ public sealed record SceneCompileRequest
 
     /// <summary>Optional theme variant selected by an audience Look.</summary>
     public string? ThemeVariantId { get; init; }
+
+    /// <summary>Destination screen class for outputVisibility evaluation.</summary>
+    public string? DestinationScreenClass { get; init; }
+
+    /// <summary>Destination screen id for outputVisibility evaluation.</summary>
+    public string? DestinationScreenId { get; init; }
+
+    /// <summary>Active Look id for outputVisibility evaluation.</summary>
+    public string? LookId { get; init; }
 
     /// <summary>Current object build index; negative values mean all initially visible nodes are included.</summary>
     public int BuildIndex { get; init; } = -1;
@@ -186,6 +604,14 @@ public sealed record SceneBackground
     /// <summary>Default opaque black background.</summary>
     public static SceneBackground OpaqueBlack { get; } = new() { Color = "#000000", AlphaMode = RenderAlphaMode.Opaque };
 
+    /// <summary>No slide fill. Pixels behind the slide show through (AUTH-019).</summary>
+    public static SceneBackground Transparent { get; } = new()
+    {
+        Color = "transparent",
+        AlphaMode = RenderAlphaMode.StraightAlpha,
+        Opacity = 0,
+    };
+
     /// <summary>Background color, when available.</summary>
     public string? Color { get; init; }
 
@@ -221,6 +647,172 @@ public sealed record SceneGradientStop
 
     /// <summary>Stop position from 0 to 100.</summary>
     public double Position { get; init; }
+
+    /// <summary>Stop opacity from 0 to 1 (default 1).</summary>
+    public double Opacity { get; init; } = 1;
+}
+
+/// <summary>Gradient descriptor for scene fills.</summary>
+public sealed record SceneGradient
+{
+    public double? Angle { get; init; }
+    public IReadOnlyList<SceneGradientStop> Stops { get; init; } = Array.Empty<SceneGradientStop>();
+}
+
+/// <summary>Object drop shadow.</summary>
+public sealed record SceneShadow
+{
+    public bool Enabled { get; init; }
+    public string Color { get; init; } = "#000000";
+    public double Opacity { get; init; } = 0.5;
+    public double Angle { get; init; }
+    public double Offset { get; init; }
+    public double Radius { get; init; }
+
+    /// <summary>Shadow direction in degrees; alias of <see cref="Angle"/>.</summary>
+    public double AngleDegrees => Angle;
+}
+
+/// <summary>Object effect kind in the inspector stack (REQ-OBJ-014).</summary>
+public enum SceneEffectKind
+{
+    DropShadow,
+    InnerShadow,
+    LayerBlur,
+    BackgroundBlur,
+    Noise,
+    Texture,
+    Glass,
+}
+
+/// <summary>Uniform or top-to-bottom progressive blur.</summary>
+public enum SceneBlurStyle
+{
+    Uniform,
+    Progressive,
+}
+
+/// <summary>Noise color count.</summary>
+public enum SceneNoiseStyle
+{
+    Mono,
+    Duo,
+    Multi,
+}
+
+/// <summary>One row in the object effect stack. Index 0 is the top of the stack.</summary>
+public sealed record SceneLayerEffect
+{
+    public SceneEffectKind Kind { get; init; }
+
+    public bool Enabled { get; init; } = true;
+
+    public string Color { get; init; } = "#000000";
+
+    public double Opacity { get; init; } = 0.25;
+
+    public string SecondaryColor { get; init; } = "#FFFFFF";
+
+    public double SecondaryOpacity { get; init; } = 0.25;
+
+    public double OffsetX { get; init; }
+
+    public double OffsetY { get; init; }
+
+    public double Blur { get; init; }
+
+    public double Spread { get; init; }
+
+    public SceneBlurStyle BlurStyle { get; init; }
+
+    public double StartBlur { get; init; }
+
+    public double EndBlur { get; init; }
+
+    public SceneNoiseStyle NoiseStyle { get; init; }
+
+    public double SizeX { get; init; } = 0.5;
+
+    public double SizeY { get; init; } = 0.5;
+
+    public double Density { get; init; } = 1;
+
+    public double Radius { get; init; }
+
+    public bool ClipToShape { get; init; }
+
+    public double LightAngle { get; init; } = -45;
+
+    public double LightIntensity { get; init; } = 0.8;
+
+    public double Refraction { get; init; }
+
+    public double Depth { get; init; }
+
+    public double Dispersion { get; init; }
+
+    public double Frost { get; init; }
+
+    public double Splay { get; init; }
+}
+
+/// <summary>Object feather.</summary>
+public sealed record SceneFeather
+{
+    public bool Enabled { get; init; }
+    public double Radius { get; init; }
+    public string Style { get; init; } = "center";
+}
+
+/// <summary>Text glyph outline.</summary>
+public sealed record SceneTextOutline
+{
+    public bool Enabled { get; init; }
+    public string Color { get; init; } = "#000000";
+    public double Width { get; init; }
+}
+
+/// <summary>Line-behind-text mask.</summary>
+public sealed record SceneLineFillMask
+{
+    public bool Enabled { get; init; }
+    public double OffsetX { get; init; }
+    public double OffsetY { get; init; }
+    public string Style { get; init; } = "fullWidth";
+}
+
+/// <summary>Glyph fill descriptor.</summary>
+public sealed record SceneGlyphFill
+{
+    public GlyphFillKind Kind { get; init; } = GlyphFillKind.Solid;
+    public string? Color { get; init; }
+    public double Opacity { get; init; } = 1;
+    public SceneGradient? Gradient { get; init; }
+    public string? MediaId { get; init; }
+    public string? Fit { get; init; }
+}
+
+/// <summary>Runtime dynamic text binding.</summary>
+public sealed record DynamicTextBinding
+{
+    public string ProviderId { get; init; } = string.Empty;
+    public string? Kind { get; init; }
+    public string? Format { get; init; }
+    public string? Fallback { get; init; }
+}
+
+/// <summary>Visibility link stamp for runtime provider ticks.</summary>
+public sealed record SceneVisibilityLink
+{
+    public string ProviderId { get; init; } = string.Empty;
+    public bool Invert { get; init; }
+}
+
+/// <summary>Arrow control styles.</summary>
+public sealed record SceneArrowControl
+{
+    public string? StartStyle { get; init; }
+    public string? EndStyle { get; init; }
 }
 
 /// <summary>
@@ -252,8 +844,41 @@ public abstract record SlideSceneNode
     /// <summary>Whether the node is locked in editor surfaces.</summary>
     public bool IsLocked { get; init; }
 
-    /// <summary>Optional blend mode.</summary>
+    /// <summary>Whether the object is hidden in editor surfaces only.</summary>
+    public bool EditorHidden { get; init; }
+
+    /// <summary>Compiler paint classification.</summary>
+    public ScenePaintClass PaintClass { get; init; } = ScenePaintClass.StaticVector;
+
+    /// <summary>Object fills in document/inspector order (index 0 is the top of the stack).</summary>
+    public IReadOnlyList<SceneFill> Fills { get; init; } = Array.Empty<SceneFill>();
+
+    /// <summary>Object strokes in document/inspector order (index 0 is the top of the stack).</summary>
+    public IReadOnlyList<SceneStroke> Strokes { get; init; } = Array.Empty<SceneStroke>();
+
+    /// <summary>Object drop shadows in document/inspector order (index 0 is the top shadow).</summary>
+    public IReadOnlyList<SceneShadow> Shadows { get; init; } = Array.Empty<SceneShadow>();
+
+    /// <summary>Object effects in inspector order (index 0 is the top of the stack).</summary>
+    public IReadOnlyList<SceneLayerEffect> Effects { get; init; } = Array.Empty<SceneLayerEffect>();
+
+    /// <summary>First enabled object drop shadow (isolation / legacy callers).</summary>
+    public SceneShadow Shadow { get; init; } = new();
+
+    /// <summary>Object feather.</summary>
+    public SceneFeather Feather { get; init; } = new();
+
+    /// <summary>Closed blend mode.</summary>
+    public BlendModeKind Blend { get; init; } = BlendModeKind.Normal;
+
+    /// <summary>Legacy blend mode string for backward compatibility.</summary>
     public string? BlendMode { get; init; }
+
+    /// <summary>Whether this node is a missing-resource placeholder.</summary>
+    public bool IsPlaceholder { get; init; }
+
+    /// <summary>Visibility link evaluated on provider ticks.</summary>
+    public SceneVisibilityLink? VisibilityLink { get; init; }
 
     /// <summary>Node-level diagnostics.</summary>
     public IReadOnlyList<string> Diagnostics { get; init; } = Array.Empty<string>();
@@ -293,6 +918,18 @@ public sealed record SceneNodeTransform
 
     /// <summary>Optional uniform corner radius.</summary>
     public double? CornerRadius { get; init; }
+
+    /// <summary>Top-left corner radius.</summary>
+    public double? CornerRadiusTopLeft { get; init; }
+
+    /// <summary>Top-right corner radius.</summary>
+    public double? CornerRadiusTopRight { get; init; }
+
+    /// <summary>Bottom-right corner radius.</summary>
+    public double? CornerRadiusBottomRight { get; init; }
+
+    /// <summary>Bottom-left corner radius.</summary>
+    public double? CornerRadiusBottomLeft { get; init; }
 }
 
 /// <summary>
@@ -303,11 +940,35 @@ public sealed record SceneFill
     /// <summary>Fill id.</summary>
     public string Id { get; init; } = string.Empty;
 
+    /// <summary>Fill kind.</summary>
+    public ObjectFillKind Kind { get; init; } = ObjectFillKind.Solid;
+
+    /// <summary>Whether the fill paints.</summary>
+    public bool Enabled { get; init; } = true;
+
     /// <summary>Fill color.</summary>
     public string Color { get; init; } = "#FFFFFF";
 
     /// <summary>Fill opacity.</summary>
     public double Opacity { get; init; } = 1;
+
+    /// <summary>Gradient descriptor when kind is gradient.</summary>
+    public SceneGradient? Gradient { get; init; }
+
+    /// <summary>Media id for image/video fills.</summary>
+    public string? MediaId { get; init; }
+
+    /// <summary>Media fit policy.</summary>
+    public string? Fit { get; init; }
+
+    /// <summary>Web URL for web fills.</summary>
+    public string? Url { get; init; }
+
+    /// <summary>Live input source id.</summary>
+    public string? SourceId { get; init; }
+
+    /// <summary>Referenced object id for objectRef fills.</summary>
+    public string? ObjectId { get; init; }
 }
 
 /// <summary>
@@ -318,6 +979,9 @@ public sealed record SceneStroke
     /// <summary>Stroke id.</summary>
     public string Id { get; init; } = string.Empty;
 
+    /// <summary>Whether the stroke paints.</summary>
+    public bool Enabled { get; init; } = true;
+
     /// <summary>Stroke color.</summary>
     public string Color { get; init; } = "#000000";
 
@@ -326,6 +990,33 @@ public sealed record SceneStroke
 
     /// <summary>Stroke width.</summary>
     public double Width { get; init; } = 1;
+
+    /// <summary>Stroke dash style.</summary>
+    public string? Style { get; init; }
+
+    /// <summary>Stroke position (center, inside, outside).</summary>
+    public string? Position { get; init; }
+
+    /// <summary>Corner join (miter, round, bevel).</summary>
+    public string? Join { get; init; }
+
+    /// <summary>Miter angle in degrees when join is miter.</summary>
+    public double MiterAngle { get; init; } = StrokePaintOptions.DefaultMiterAngleDegrees;
+
+    /// <summary>Variable width profile along the path.</summary>
+    public string? WidthProfile { get; init; }
+
+    /// <summary>When true, sample the width profile from the end of the path.</summary>
+    public bool WidthProfileReversed { get; init; }
+
+    /// <summary>Custom dash pattern.</summary>
+    public IReadOnlyList<double> DashPattern { get; init; } = Array.Empty<double>();
+
+    /// <summary>Stroke paint kind (solid or gradient).</summary>
+    public ObjectFillKind Kind { get; init; } = ObjectFillKind.Solid;
+
+    /// <summary>Gradient descriptor when kind is gradient.</summary>
+    public SceneGradient? Gradient { get; init; }
 }
 
 /// <summary>
@@ -347,6 +1038,9 @@ public sealed record TextSceneNode : SlideSceneNode
 
     /// <summary>Font weight.</summary>
     public int FontWeight { get; init; } = 700;
+
+    /// <summary>Variable-font axis values, <c>tag=value</c> pairs in tag order.</summary>
+    public string FontAxes { get; init; } = "";
 
     /// <summary>Whether the text is italic.</summary>
     public bool IsItalic { get; init; }
@@ -371,6 +1065,93 @@ public sealed record TextSceneNode : SlideSceneNode
 
     /// <summary>Token keys resolved inside this text.</summary>
     public IReadOnlyList<string> TokenKeys { get; init; } = Array.Empty<string>();
+
+    /// <summary>Text scale behavior.</summary>
+    public TextScaleBehavior ScaleBehavior { get; init; } = TextScaleBehavior.None;
+
+    /// <summary>Capitalization mode.</summary>
+    public string Capitalization { get; init; } = "none";
+
+    /// <summary>Decoration, lists, wrap, truncation, and OpenType flags.</summary>
+    public SceneTextTypeSettings Type { get; init; } = new();
+
+    /// <summary>Glyph fill descriptor.</summary>
+    public SceneGlyphFill? GlyphFill { get; init; }
+
+    /// <summary>Glyph outline.</summary>
+    public SceneTextOutline Outline { get; init; } = new();
+
+    /// <summary>Text drop shadow.</summary>
+    public SceneShadow TextShadow { get; init; } = new();
+
+    /// <summary>Line-behind-text mask.</summary>
+    public SceneLineFillMask? LineFillMask { get; init; }
+}
+
+/// <summary>
+/// Runtime data-linked text scene node.
+/// </summary>
+public sealed record DynamicTextSceneNode : SlideSceneNode
+{
+    /// <inheritdoc />
+    public override SlideSceneNodeKind Kind => SlideSceneNodeKind.DynamicText;
+
+    /// <summary>Runtime binding.</summary>
+    public DynamicTextBinding Binding { get; init; } = new();
+
+    /// <summary>Font family.</summary>
+    public string FontFamily { get; init; } = "Segoe UI";
+
+    /// <summary>Font size.</summary>
+    public double FontSize { get; init; } = 72;
+
+    /// <summary>Font weight.</summary>
+    public int FontWeight { get; init; } = 700;
+
+    /// <summary>Variable-font axis values, <c>tag=value</c> pairs in tag order.</summary>
+    public string FontAxes { get; init; } = "";
+
+    /// <summary>Whether the text is italic.</summary>
+    public bool IsItalic { get; init; }
+
+    /// <summary>Horizontal alignment.</summary>
+    public string Alignment { get; init; } = "center";
+
+    /// <summary>Vertical alignment.</summary>
+    public string VerticalAlignment { get; init; } = "middle";
+
+    /// <summary>Optional line-height multiplier.</summary>
+    public double? LineHeight { get; init; }
+
+    /// <summary>Letter spacing.</summary>
+    public double LetterSpacing { get; init; }
+
+    /// <summary>Text color.</summary>
+    public string Color { get; init; } = "#FFFFFF";
+
+    /// <summary>Text padding.</summary>
+    public double Padding { get; init; }
+
+    /// <summary>Text scale behavior.</summary>
+    public TextScaleBehavior ScaleBehavior { get; init; } = TextScaleBehavior.None;
+
+    /// <summary>Capitalization mode.</summary>
+    public string Capitalization { get; init; } = "none";
+
+    /// <summary>Decoration, lists, wrap, truncation, and OpenType flags.</summary>
+    public SceneTextTypeSettings Type { get; init; } = new();
+
+    /// <summary>Glyph fill descriptor.</summary>
+    public SceneGlyphFill? GlyphFill { get; init; }
+
+    /// <summary>Glyph outline.</summary>
+    public SceneTextOutline Outline { get; init; } = new();
+
+    /// <summary>Text drop shadow.</summary>
+    public SceneShadow TextShadow { get; init; } = new();
+
+    /// <summary>Line-behind-text mask.</summary>
+    public SceneLineFillMask? LineFillMask { get; init; }
 }
 
 /// <summary>
@@ -384,11 +1165,20 @@ public sealed record ShapeSceneNode : SlideSceneNode
     /// <summary>Shape type.</summary>
     public string ShapeType { get; init; } = "rectangle";
 
-    /// <summary>Fills in paint order.</summary>
-    public IReadOnlyList<SceneFill> Fills { get; init; } = Array.Empty<SceneFill>();
+    /// <summary>Rounded-rectangle roundness.</summary>
+    public double? Roundness { get; init; }
 
-    /// <summary>Strokes in paint order.</summary>
-    public IReadOnlyList<SceneStroke> Strokes { get; init; } = Array.Empty<SceneStroke>();
+    /// <summary>Star point count.</summary>
+    public int? PointCount { get; init; }
+
+    /// <summary>Star inner radius ratio.</summary>
+    public double? InnerRadius { get; init; }
+
+    /// <summary>Polygon side count.</summary>
+    public int? SideCount { get; init; }
+
+    /// <summary>Arrow control styles.</summary>
+    public SceneArrowControl? ArrowControl { get; init; }
 }
 
 /// <summary>
@@ -419,6 +1209,21 @@ public sealed record MediaSceneNode : SlideSceneNode
 }
 
 /// <summary>
+/// Still image raster scene node.
+/// </summary>
+public sealed record RasterImageSceneNode : SlideSceneNode
+{
+    /// <inheritdoc />
+    public override SlideSceneNodeKind Kind => SlideSceneNodeKind.RasterImage;
+
+    /// <summary>Media asset id.</summary>
+    public string MediaId { get; init; } = string.Empty;
+
+    /// <summary>Fit/crop/stretch policy.</summary>
+    public string Fit { get; init; } = "contain";
+}
+
+/// <summary>
 /// Live video scene node.
 /// </summary>
 public sealed record LiveVideoSceneNode : SlideSceneNode
@@ -443,6 +1248,9 @@ public sealed record WebSceneNode : SlideSceneNode
 
     /// <summary>Web URL.</summary>
     public string Url { get; init; } = string.Empty;
+
+    /// <summary>Fit/crop/stretch policy.</summary>
+    public string Fit { get; init; } = "contain";
 
     /// <summary>Zoom factor.</summary>
     public double Zoom { get; init; } = 1;
@@ -470,12 +1278,6 @@ public sealed record VectorSceneNode : SlideSceneNode
 
     /// <summary>Optional fill rule.</summary>
     public string? FillRule { get; init; }
-
-    /// <summary>Fills in paint order.</summary>
-    public IReadOnlyList<SceneFill> Fills { get; init; } = Array.Empty<SceneFill>();
-
-    /// <summary>Strokes in paint order.</summary>
-    public IReadOnlyList<SceneStroke> Strokes { get; init; } = Array.Empty<SceneStroke>();
 }
 
 /// <summary>
@@ -608,6 +1410,34 @@ public sealed record PresentationRenderPayload : RenderPayloadDetail
 
     /// <summary>Active object build index.</summary>
     public int BuildIndex { get; init; } = -1;
+
+    /// <summary>Ordered build-step layer ids captured at prepare time.</summary>
+    public IReadOnlyList<string> BuildStepLayerIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>Direction for each <see cref="BuildStepLayerIds"/> entry (<c>in</c>, <c>out</c>, or <c>emphasis</c>).</summary>
+    public IReadOnlyList<string> BuildStepDirections { get; init; } = Array.Empty<string>();
+
+    /// <summary>Initially visible layer ids captured at prepare time.</summary>
+    public IReadOnlySet<string>? InitiallyVisibleLayerIds { get; init; }
+
+    /// <summary>Current visible layer ids for build and visibility-link state.</summary>
+    public IReadOnlySet<string>? VisibleLayerIds { get; init; }
+
+    /// <summary>Visibility bindings evaluated on provider ticks.</summary>
+    public IReadOnlyList<FrozenVisibilityBinding> VisibilityBindings { get; init; } = Array.Empty<FrozenVisibilityBinding>();
+
+    /// <summary>Whether the frozen scene contains dynamic glyph nodes.</summary>
+    public bool HasDynamicGlyphs { get; init; }
+
+    /// <summary>Whether the frozen scene contains visibility-link bindings.</summary>
+    public bool HasVisibilityLinks { get; init; }
+
+    /// <summary>
+    /// Provider display tokens captured on timer/clock ticks. Host applies these via glyph surfaces
+    /// without rebuilding static batches or rebinding in-slide players (REQ-OBJ-054).
+    /// </summary>
+    public IReadOnlyDictionary<string, string> GlyphTokens { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -673,4 +1503,19 @@ public sealed record LiveVideoRenderPayload : RenderPayloadDetail
 
     /// <summary>Whether the source includes audio.</summary>
     public bool HasAudio { get; init; }
+}
+
+/// <summary>
+/// Frozen visibility binding captured at prepare time for runtime provider ticks (REQ-OBJ-027).
+/// </summary>
+public sealed record FrozenVisibilityBinding
+{
+    /// <summary>Layer id controlled by the provider.</summary>
+    public string LayerId { get; init; } = string.Empty;
+
+    /// <summary>Provider id such as a generated timer id.</summary>
+    public string ProviderId { get; init; } = string.Empty;
+
+    /// <summary>Whether visibility is inverted relative to the provider signal.</summary>
+    public bool Invert { get; init; }
 }

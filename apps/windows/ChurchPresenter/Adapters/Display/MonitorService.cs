@@ -105,16 +105,15 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
         for (var i = 0; i < ordered.Count; i++)
         {
             ConfiguredMonitor monitor = ordered[i];
-            list.Add(
-                new MonitorInfoDto(
-                    i,
-                    string.IsNullOrWhiteSpace(monitor.Name) ? $"Display {i + 1}" : monitor.Name,
-                    monitor.Width,
-                    monitor.Height,
-                    monitor.X,
-                    monitor.Y,
-                    monitor.IsPrimary,
-                    monitor.RefreshRate));
+            list.Add(CreateMonitorDto(
+                i,
+                string.IsNullOrWhiteSpace(monitor.Name) ? $"Display {i + 1}" : monitor.Name,
+                monitor.Width,
+                monitor.Height,
+                monitor.X,
+                monitor.Y,
+                monitor.IsPrimary,
+                monitor.RefreshRate));
         }
 
         return list;
@@ -146,19 +145,66 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
             DisplayMonitorInterop.RECT w = ordered[i].Monitor;
             int width = w.Right - w.Left;
             int height = w.Bottom - w.Top;
-            list.Add(
-                new MonitorInfoDto(
-                    i,
-                    $"Display {i + 1}",
-                    width,
-                    height,
-                    w.Left,
-                    w.Top,
-                    ordered[i].Primary,
-                    RefreshRate: null));
+            list.Add(CreateMonitorDto(
+                i,
+                $"Display {i + 1}",
+                width,
+                height,
+                w.Left,
+                w.Top,
+                ordered[i].Primary,
+                null));
         }
 
         return list;
+    }
+
+    private static MonitorInfoDto CreateMonitorDto(
+        int index,
+        string name,
+        int width,
+        int height,
+        int x,
+        int y,
+        bool isPrimary,
+        uint? refreshRate)
+    {
+        (float dpiX, float dpiY) = ResolveMonitorDpi(x, y, width, height);
+        return new MonitorInfoDto(
+            index,
+            name,
+            width,
+            height,
+            x,
+            y,
+            isPrimary,
+            refreshRate,
+            dpiX,
+            dpiY);
+    }
+
+    private static (float DpiX, float DpiY) ResolveMonitorDpi(int x, int y, int width, int height)
+    {
+        var center = new DisplayMonitorInterop.POINT
+        {
+            X = x + Math.Max(0, width / 2),
+            Y = y + Math.Max(0, height / 2),
+        };
+
+        IntPtr monitor = DisplayMonitorInterop.MonitorFromPoint(
+            center,
+            DisplayMonitorInterop.MonitorDefaultToNull);
+        if (monitor == IntPtr.Zero)
+            return (96f, 96f);
+
+        int result = DisplayMonitorInterop.GetDpiForMonitor(
+            monitor,
+            DisplayMonitorInterop.MonitorDpiType.EffectiveDpi,
+            out uint dpiX,
+            out uint dpiY);
+        return result == 0
+            ? (dpiX, dpiY)
+            : (96f, 96f);
     }
 
     private static string GetFriendlyDisplayName(DisplayMonitorInterop.LUID adapterId, uint targetId)

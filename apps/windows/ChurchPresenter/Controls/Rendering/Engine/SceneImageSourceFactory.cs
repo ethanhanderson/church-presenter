@@ -6,8 +6,12 @@ using ChurchPresenter.Models.Documents;
 
 using Microsoft.Graphics.Canvas;
 
+using System.Runtime.InteropServices.WindowsRuntime;
+
+using Windows.Graphics.Imaging;
 using Windows.Media.Editing;
 using Windows.Storage;
+using Windows.Storage.Streams;
 
 namespace ChurchPresenter.Controls.Rendering.Engine;
 
@@ -27,13 +31,14 @@ public static class SceneImageSourceFactory
         IBundleAssetCacheService assets,
         PresentationProject? project,
         int targetSize = 512,
+        bool includeLiveVideoStills = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(assets);
 
         List<MediaReference> references = [];
-        CollectReferences(scene, references);
+        CollectReferences(scene, references, includeLiveVideoStills);
         if (references.Count == 0)
             return PreloadedSceneImageSource.Empty;
 
@@ -70,32 +75,49 @@ public static class SceneImageSourceFactory
             : PreloadedSceneImageSource.Create(byKey, ownsBitmaps: true);
     }
 
-    private static void CollectReferences(SlideScene scene, ICollection<MediaReference> references)
+    private static void CollectReferences(SlideScene scene, ICollection<MediaReference> references, bool includeLiveVideoStills)
     {
         SceneBackground background = scene.Background;
-        if (!string.IsNullOrWhiteSpace(background.MediaId))
+        if (!string.IsNullOrWhiteSpace(background.MediaId)
+            && (includeLiveVideoStills || !string.Equals(background.MediaType, "video", StringComparison.OrdinalIgnoreCase)))
+        {
             references.Add(new MediaReference(background.MediaId!, background.MediaId, background.MediaType));
+        }
 
         foreach (SlideSceneNode node in scene.Nodes)
-            CollectNodeReferences(node, references);
+            CollectNodeReferences(node, references, includeLiveVideoStills);
     }
 
-    private static void CollectNodeReferences(SlideSceneNode node, ICollection<MediaReference> references)
+    private static void CollectNodeReferences(SlideSceneNode node, ICollection<MediaReference> references, bool includeLiveVideoStills)
     {
         switch (node)
         {
             case MediaSceneNode media:
                 string key = string.IsNullOrWhiteSpace(media.MediaId) ? media.SourceReference ?? string.Empty : media.MediaId;
                 string? mediaId = string.IsNullOrWhiteSpace(media.MediaId) ? media.SourceReference : media.MediaId;
-                if (!string.IsNullOrWhiteSpace(key))
+                if (!string.IsNullOrWhiteSpace(key)
+                    && (includeLiveVideoStills || !string.Equals(media.MediaType, "video", StringComparison.OrdinalIgnoreCase)))
+                {
                     references.Add(new MediaReference(key, mediaId, media.MediaType));
+                }
                 break;
             case GroupSceneNode group:
                 foreach (SlideSceneNode child in group.Children)
-                    CollectNodeReferences(child, references);
+                    CollectNodeReferences(child, references, includeLiveVideoStills);
                 break;
         }
     }
+
+    private static void CollectReferences(SlideScene scene, ICollection<MediaReference> references) =>
+        CollectReferences(scene, references, includeLiveVideoStills: true);
+
+    /// <summary>Loads a still image decoded to the given maximum edge (longest side).</summary>
+    public static Task<CanvasBitmap?> LoadStillImageAtMaxEdgeAsync(
+        CanvasDevice device,
+        string path,
+        int maxEdge,
+        CancellationToken cancellationToken = default) =>
+        TryLoadImageBitmapAsync(device, path, maxEdge, cancellationToken);
 
     private static async Task<CanvasBitmap?> TryLoadBitmapAsync(
         CanvasDevice device,
@@ -111,12 +133,48 @@ public static class SceneImageSourceFactory
             if (isVideo)
                 return await TryLoadVideoFrameAsync(device, path, targetSize).ConfigureAwait(false);
 
-            return await CanvasBitmap.LoadAsync(device, path).AsTask(cancellationToken).ConfigureAwait(false);
+            return await TryLoadImageBitmapAsync(device, path, targetSize, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    private static async Task<CanvasBitmap?> TryLoadImageBitmapAsync(
+        CanvasDevice device,
+        string path,
+        int targetSize,
+        CancellationToken cancellationToken)
+    {
+        using var stream = File.OpenRead(path);
+        using IRandomAccessStream ras = stream.AsRandomAccessStream();
+        BitmapDecoder decoder = await BitmapDecoder.CreateAsync(ras).AsTask(cancellationToken).ConfigureAwait(false);
+
+        uint sourceWidth = decoder.OrientedPixelWidth;
+        uint sourceHeight = decoder.OrientedPixelHeight;
+        if (sourceWidth == 0 || sourceHeight == 0)
+            return null;
+
+        uint sourceEdge = Math.Max(sourceWidth, sourceHeight);
+        uint decodeEdge = (uint)Math.Clamp(targetSize, 1, (int)sourceEdge);
+        var transform = new BitmapTransform { InterpolationMode = BitmapInterpolationMode.Fant };
+        if (sourceWidth >= sourceHeight)
+            transform.ScaledWidth = decodeEdge;
+        else
+            transform.ScaledHeight = decodeEdge;
+
+        using SoftwareBitmap softwareBitmap = await decoder
+            .GetSoftwareBitmapAsync(
+                BitmapPixelFormat.Bgra8,
+                BitmapAlphaMode.Premultiplied,
+                transform,
+                ExifOrientationMode.RespectExifOrientation,
+                ColorManagementMode.DoNotColorManage)
+            .AsTask(cancellationToken)
+            .ConfigureAwait(false);
+
+        return CanvasBitmap.CreateFromSoftwareBitmap(device, softwareBitmap);
     }
 
     private static async Task<CanvasBitmap?> TryLoadVideoFrameAsync(CanvasDevice device, string path, int targetSize)

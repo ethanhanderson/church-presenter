@@ -77,7 +77,7 @@ public sealed class ThemeTemplateSlide : INotifyPropertyChanged
     public List<string> RoleAliases { get; set; } = new();
 
     [JsonPropertyName("background")]
-    public SlideBackground Background { get; set; } = new SolidSlideBackground();
+    public SlideBackground? Background { get; set; }
 
     [JsonPropertyName("layers")]
     public List<SlideLayer> Layers { get; set; } = new();

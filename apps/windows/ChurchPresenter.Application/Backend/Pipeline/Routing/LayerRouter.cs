@@ -28,6 +28,12 @@ public interface ILayerRouter
 
     /// <summary>Releases runtime clear overrides for the specified layers.</summary>
     LiveSessionSnapshot ReleaseClearedLayers(LiveSessionSnapshot snapshot, IEnumerable<OutputLayerKind> layers);
+
+    /// <summary>Advances build index on a frozen slide or announcements payload.</summary>
+    LiveSessionSnapshot ApplyNextBuild(LiveSessionSnapshot snapshot, OutputLayerKind layer, int delta = 1);
+
+    /// <summary>Re-evaluates provider-driven visibility on frozen slide payloads.</summary>
+    LiveSessionSnapshot TickSlidePayloads(LiveSessionSnapshot snapshot);
 }
 
 /// <summary>
@@ -134,6 +140,86 @@ public sealed class LayerRouter(
         }
 
         return snapshot with { LayerSlots = slots };
+    }
+
+    /// <inheritdoc />
+    public LiveSessionSnapshot ApplyNextBuild(LiveSessionSnapshot snapshot, OutputLayerKind layer, int delta = 1)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        if (!snapshot.LayerSlots.TryGetValue(layer, out LayerSlot? slot)
+            || slot.PreparedCue?.Payload.Detail is not PresentationRenderPayload presentation)
+        {
+            return snapshot;
+        }
+
+        if (!FrozenSlidePayloadMutation.TryAdvanceBuild(presentation, delta, out PresentationRenderPayload updatedPresentation))
+            return snapshot;
+
+        RenderPayloadDescriptor updatedPayload = slot.PreparedCue.Payload with { Detail = updatedPresentation };
+        return ApplyUpdatedPresentationPayload(snapshot, layer, slot, updatedPayload);
+    }
+
+    /// <inheritdoc />
+    public LiveSessionSnapshot TickSlidePayloads(LiveSessionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        LiveSessionSnapshot current = snapshot;
+        foreach (OutputLayerKind layer in new[] { OutputLayerKind.Slide, OutputLayerKind.Announcements })
+        {
+            if (!current.LayerSlots.TryGetValue(layer, out LayerSlot? slot)
+                || slot.PreparedCue?.Payload.Detail is not PresentationRenderPayload presentation)
+            {
+                continue;
+            }
+
+            if (!presentation.HasVisibilityLinks && !presentation.HasDynamicGlyphs)
+                continue;
+
+            if (!FrozenSlidePayloadMutation.TryApplyProviderTicks(
+                    presentation,
+                    current.SessionState.GeneratedState,
+                    out PresentationRenderPayload updatedPresentation))
+            {
+                continue;
+            }
+
+            RenderPayloadDescriptor updatedPayload = slot.PreparedCue.Payload with { Detail = updatedPresentation };
+            current = ApplyUpdatedPresentationPayload(current, layer, slot, updatedPayload);
+        }
+
+        return current;
+    }
+
+    private LiveSessionSnapshot ApplyUpdatedPresentationPayload(
+        LiveSessionSnapshot snapshot,
+        OutputLayerKind layer,
+        LayerSlot slot,
+        RenderPayloadDescriptor updatedPayload)
+    {
+        PreparedCueRecord updatedPreparedCue = slot.PreparedCue! with { Payload = updatedPayload };
+        Dictionary<OutputLayerKind, LayerSlot> slots = new(snapshot.LayerSlots)
+        {
+            [layer] = slot with { PreparedCue = updatedPreparedCue },
+        };
+
+        Dictionary<OutputLayerKind, LayerState> layers = new(snapshot.SessionState.Layers);
+        if (layers.TryGetValue(layer, out LayerState? layerState))
+            layers[layer] = layerState with { Payload = updatedPayload };
+
+        LiveRenderSessionState sessionState = snapshot.SessionState with
+        {
+            Layers = layers,
+            Version = snapshot.SessionState.Version + 1,
+        };
+
+        return snapshot with
+        {
+            SessionState = sessionState,
+            LayerSlots = slots,
+            Version = sessionState.Version,
+        };
     }
 
     private LiveSessionSnapshot ApplyCommand(

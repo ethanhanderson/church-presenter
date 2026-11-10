@@ -1,6 +1,5 @@
 using System;
 
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -24,7 +23,7 @@ public sealed partial class SettingsCategoryListPage : Page
         Loaded += OnPageLoaded;
     }
 
-    private void OnPageLoaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private void OnPageLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnPageLoaded;
         ViewModel.LoadAllFromSettings();
@@ -46,13 +45,13 @@ public sealed partial class SettingsCategoryListPage : Page
 
         string version = AppMetadata.GetVersionMajorMinor();
 
-        AboutStaticTitleText.Text = title;
-        AboutStaticSubtitleText.Text = subtitle;
-        AboutStaticVersionText.Text = version;
-
-        AboutExpanderTitleText.Text = title;
-        AboutExpanderSubtitleText.Text = subtitle;
+        AboutExpanderCard.Header = title;
+        AboutExpanderCard.Description = subtitle;
         AboutExpanderVersionText.Text = version;
+
+        AboutStaticCard.Header = title;
+        AboutStaticCard.Description = subtitle;
+        AboutStaticVersionText.Text = version;
 
         bool hasDetails = AboutExpandableDetails.HasExpandableDetails;
         AboutExpanderCard.Visibility = hasDetails ? Visibility.Visible : Visibility.Collapsed;
@@ -61,24 +60,29 @@ public sealed partial class SettingsCategoryListPage : Page
             AboutDependencyItems.ItemsSource = AboutExpandableDetails.DependencyLines;
     }
 
-    private void Output_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void Output_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsOutputPage));
 
-    private void Show_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void Show_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsShowDetailPage));
 
-    private void Editor_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void Editor_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsEditorDetailPage));
 
-    private void Reflow_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void Reflow_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsReflowDetailPage));
 
-    private void LibraryLocation_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void LibraryLocation_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsLibraryLocationPage));
 
-    private void Integrations_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void Integrations_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsIntegrationsDetailPage));
 
-    private void Appearance_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) =>
+    private void Appearance_Click(object sender, RoutedEventArgs e) =>
         SettingsNavigation.NavigateToDetail(Frame, typeof(SettingsAppearanceDetailPage));
+
+    private async void Privacy_Click(object sender, RoutedEventArgs e)
+    {
+        await Windows.System.Launcher.LaunchUriAsync(new Uri("https://privacy.microsoft.com/privacystatement"));
+    }
 }

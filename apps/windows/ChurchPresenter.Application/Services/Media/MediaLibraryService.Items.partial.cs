@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Media;
 using System.Text.Json;
 
 
@@ -156,6 +157,111 @@ public sealed partial class MediaLibraryService
         await WritePlaylistAsync(manifest, ct).ConfigureAwait(false);
         PublishMediaChange(ContentChangeKind.MediaAssetAdded, duplicatedItem);
         return CloneItem(duplicatedItem);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> RelinkItemPathAsync(
+        string itemId,
+        string newAbsolutePath,
+        bool copyIntoManagedStorage = false,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(newAbsolutePath);
+
+        var full = Path.GetFullPath(newAbsolutePath);
+        if (!File.Exists(full) || CloudStorageFolderInspector.IsOnlineOnlyPlaceholder(full))
+            return false;
+
+        var storedPath = copyIntoManagedStorage
+            ? await CopyImportedFileIntoManagedStorageAsync(full, itemId, ct).ConfigureAwait(false)
+            : full;
+
+        var index = await ReadIndexAsync(ct).ConfigureAwait(false);
+        var rootItem = index.Items.FirstOrDefault(item =>
+            string.Equals(item.Id, itemId, StringComparison.OrdinalIgnoreCase));
+        if (rootItem != null)
+        {
+            rootItem.Path = storedPath;
+            await WriteIndexAsync(index, ct).ConfigureAwait(false);
+            PublishMediaChange(ContentChangeKind.MediaAssetUpdated, rootItem);
+            return true;
+        }
+
+        foreach (var playlist in await GetPlaylistsAsync(ct).ConfigureAwait(false))
+        {
+            var playlistItem = playlist.Items.FirstOrDefault(item =>
+                string.Equals(item.Id, itemId, StringComparison.OrdinalIgnoreCase));
+            if (playlistItem is null)
+                continue;
+
+            playlistItem.Path = storedPath;
+            playlist.UpdatedAt = DateTime.UtcNow.ToString("o");
+            await WritePlaylistAsync(playlist, ct).ConfigureAwait(false);
+            PublishMediaChange(ContentChangeKind.MediaAssetUpdated, playlistItem);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RelinkMissingFromSearchRootsAsync(
+        IReadOnlyList<string> searchRoots,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(searchRoots);
+
+        var roots = searchRoots
+            .Where(static root => !string.IsNullOrWhiteSpace(root) && Directory.Exists(root))
+            .Select((root, index) => new MediaSearchRoot
+            {
+                RootId = $"search-{index}",
+                RootPath = Path.GetFullPath(root),
+                Priority = index,
+                IsEnabled = true,
+            })
+            .ToArray();
+        if (roots.Length == 0)
+            return 0;
+
+        List<string> discovered = new();
+        foreach (var root in roots)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(root.RootPath, "*", SearchOption.AllDirectories))
+                {
+                    if (CloudStorageFolderInspector.IsOnlineOnlyPlaceholder(file))
+                        continue;
+                    discovered.Add(file);
+                    if (discovered.Count >= 8000)
+                        break;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogDebug(ex, "Could not enumerate search root {Root}.", root.RootPath);
+            }
+        }
+
+        int relinked = 0;
+        foreach (var asset in await GetAssetsAsync(ct).ConfigureAwait(false))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (asset.Availability.Status != MediaAvailabilityStatus.Missing)
+                continue;
+
+            var result = MediaRelinker.TryRelink(asset, roots, discovered, DateTimeOffset.UtcNow);
+            if (!result.Success || string.IsNullOrWhiteSpace(result.ResolvedPath))
+                continue;
+
+            if (await RelinkItemPathAsync(asset.AssetId, result.ResolvedPath, copyIntoManagedStorage: false, ct).ConfigureAwait(false))
+                relinked++;
+        }
+
+        return relinked;
     }
 
     private void PublishMediaChange(ContentChangeKind kind, MediaLibraryItem item)

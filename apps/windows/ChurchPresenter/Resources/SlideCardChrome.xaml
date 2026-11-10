@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+      Both rings sit in the 6px gutter outside the card (WinUI Border strokes inward).
+      Card stays Margin 6 / CornerRadius 6.
+      Selection: 2px, Margin 4, CornerRadius 8 (card 6 + stroke 2).
+      Live: 5px (2.5× selection), Margin 1, CornerRadius 11, behind selection.
+      Live color: orange when audience output is off, green when it is on.
+      Selected+live uses indigo so selection stays readable on orange and green.
+    -->
+    <CornerRadius x:Key="SlideCardSelectionOutlineCornerRadius">8</CornerRadius>
+    <Thickness x:Key="SlideCardSelectionOutlineThickness">2</Thickness>
+    <Thickness x:Key="SlideCardSelectionOutlineMargin">4</Thickness>
+    <CornerRadius x:Key="SlideCardLiveOutlineCornerRadius">11</CornerRadius>
+    <Thickness x:Key="SlideCardLiveOutlineThickness">5</Thickness>
+    <Thickness x:Key="SlideCardLiveOutlineMargin">1</Thickness>
+    <CornerRadius x:Key="SlideCardListSelectionOutlineCornerRadius">7</CornerRadius>
+    <CornerRadius x:Key="SlideCardListLiveOutlineCornerRadius">10</CornerRadius>
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="SlideCardUngroupedFillBrush" Color="#FFE0E0E0" />
+            <SolidColorBrush x:Key="SlideCardUngroupedStrokeBrush" Color="#FFB8B8B8" />
+            <SolidColorBrush x:Key="SlideCardLiveOutlineBrush" Color="#FFF97316" />
+            <SolidColorBrush x:Key="SlideCardLiveOutlineAudienceActiveBrush" Color="#FF22C55E" />
+            <SolidColorBrush x:Key="SlideCardLiveSelectionOutlineBrush" Color="#FF4F46E5" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SlideCardUngroupedFillBrush" Color="#FFE0E0E0" />
+            <SolidColorBrush x:Key="SlideCardUngroupedStrokeBrush" Color="#FFB8B8B8" />
+            <SolidColorBrush x:Key="SlideCardLiveOutlineBrush" Color="#FFF97316" />
+            <SolidColorBrush x:Key="SlideCardLiveOutlineAudienceActiveBrush" Color="#FF22C55E" />
+            <SolidColorBrush x:Key="SlideCardLiveSelectionOutlineBrush" Color="#FF4F46E5" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SlideCardUngroupedFillBrush" Color="#FF3C3C3C" />
+            <SolidColorBrush x:Key="SlideCardUngroupedStrokeBrush" Color="#FF5A5A5A" />
+            <SolidColorBrush x:Key="SlideCardLiveOutlineBrush" Color="#FFF97316" />
+            <SolidColorBrush x:Key="SlideCardLiveOutlineAudienceActiveBrush" Color="#FF22C55E" />
+            <SolidColorBrush x:Key="SlideCardLiveSelectionOutlineBrush" Color="#FFA5B4FC" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

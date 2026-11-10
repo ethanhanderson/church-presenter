@@ -138,6 +138,9 @@ public sealed class PlaylistManifest
     [JsonPropertyName("items")]
     public List<PresentationRefDto> Items { get; set; } = new();
 
+    [JsonPropertyName("isTemplate")]
+    public bool IsTemplate { get; set; }
+
     [JsonPropertyName("externalSet")]
     public ExternalSetLinkDto? ExternalSet { get; set; }
 

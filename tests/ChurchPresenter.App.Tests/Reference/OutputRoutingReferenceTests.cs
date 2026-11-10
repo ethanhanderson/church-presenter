@@ -10,8 +10,8 @@ namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
 /// Audience/stage frame resolution, Looks, and layer clears from
-/// <c>docs/reference/propresenter/output-system/layers-and-looks.md</c> and
-/// <c>docs/architecture/backend-application.md</c>.
+/// <c>spec/spec-architecture-output.md</c> and
+/// <c>spec/spec-architecture-runtime.md</c>.
 /// </summary>
 [ReferenceArea(ReferenceAreas.OutputRouting)]
 public sealed class OutputRoutingReferenceTests
@@ -65,36 +65,6 @@ public sealed class OutputRoutingReferenceTests
         placeholder.NativeId.Should().BeNull();
         placeholder.Health.Should().Be(EndpointHealth.Placeholder);
         frames.AudienceFrames["main"].Diagnostics.EndpointIds.Should().Equal("placeholder-main");
-    }
-
-    [Fact]
-    public void Frame_store_replaces_stale_screen_snapshots()
-    {
-        InMemoryRenderFrameStore frameStore = new();
-        frameStore.Save(new RenderFrameSet
-        {
-            AudienceFrames = new Dictionary<string, AudienceRenderFrame>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["main"] = new AudienceRenderFrame { ScreenId = "main", Sequence = 1 },
-                ["lobby"] = new AudienceRenderFrame { ScreenId = "lobby", Sequence = 1 },
-            },
-            StageFrames = new Dictionary<string, StageRenderFrame>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["stage"] = new StageRenderFrame { ScreenId = "stage", Sequence = 1 },
-            },
-        });
-
-        frameStore.Save(new RenderFrameSet
-        {
-            AudienceFrames = new Dictionary<string, AudienceRenderFrame>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["main"] = new AudienceRenderFrame { ScreenId = "main", Sequence = 2 },
-            },
-        });
-
-        frameStore.GetAudienceFrame("main")!.Sequence.Should().Be(2);
-        frameStore.GetAudienceFrame("lobby").Should().BeNull();
-        frameStore.GetStageFrame("stage").Should().BeNull();
     }
 
     [Fact]
@@ -225,7 +195,7 @@ public sealed class OutputRoutingReferenceTests
         result.State.Layers[OutputLayerKind.Slide].Provenance.CorrelationId.Should().Be("corr-clear-slide");
         result.State.Layers[OutputLayerKind.Media].ClearState.Should().Be(LayerClearState.None);
         result.State.Layers[OutputLayerKind.Media].Payload.Should().NotBeNull();
-        result.Frames.AudienceFrames["main"].Layers.Should()
+        new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"].Layers.Should()
             .ContainSingle(layer => layer.Kind == OutputLayerKind.Media && layer.IsVisible);
         result.State.GeneratedState.RecoveryDiagnostics.Layers.Should().ContainSingle(layer =>
             layer.LayerKind == OutputLayerKind.Slide
@@ -308,7 +278,7 @@ public sealed class OutputRoutingReferenceTests
         layer.Transition.Type.Should().Be("fade");
         layer.Transition.Provenance.CommandId.Should().Be(command.Id);
 
-        AudienceRenderFrame frame = result.Frames.AudienceFrames["main"];
+        AudienceRenderFrame frame = new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"];
         frame.Provenance.CorrelationId.Should().Be("corr-slide-1");
         frame.Layers.Should().ContainSingle(renderLayer =>
             renderLayer.Kind == OutputLayerKind.Slide
@@ -360,7 +330,7 @@ public sealed class OutputRoutingReferenceTests
             error.LayerKind == OutputLayerKind.Media
             && error.Provenance.CorrelationId == "corr-invalid");
 
-        RenderDiagnostics diagnostics = result.Frames.AudienceFrames["main"].Diagnostics;
+        RenderDiagnostics diagnostics = new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"].Diagnostics;
         diagnostics.EndpointIds.Should().Equal("local-display:1", "capture:missing");
         diagnostics.Endpoints.Should().Contain(endpoint =>
             endpoint.EndpointId == "local-display:1"
@@ -409,8 +379,7 @@ public sealed class OutputRoutingReferenceTests
     [Fact]
     public void Action_batch_from_live_command_mutates_state_and_produces_new_frames()
     {
-        InMemoryRenderFrameStore frameStore = new();
-        BackendRenderEngine engine = CreateEngine(frameStore);
+        BackendRenderEngine engine = CreateEngine();
         LiveCommandExecutor executor = new(engine);
         LiveRenderSessionState state = CreateState(
             screens:
@@ -426,10 +395,10 @@ public sealed class OutputRoutingReferenceTests
         result.Succeeded.Should().BeTrue();
         result.Batch.SourceCommandId.Should().Be(command.Id);
         result.Batch.Actions.Should().ContainSingle(action => action.Kind == LiveActionKind.SetLayerPayload);
-        result.Frames.AudienceFrames["main"].Sequence.Should().Be(1);
-        result.Frames.AudienceFrames["main"].Layers.Should()
+        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(result.State);
+        frames.AudienceFrames["main"].Sequence.Should().Be(1);
+        frames.AudienceFrames["main"].Layers.Should()
             .ContainSingle(layer => layer.Kind == OutputLayerKind.Slide && layer.Payload.Id == "slide-2");
-        frameStore.GetAudienceFrame("main").Should().NotBeNull();
     }
 
     [Fact]
@@ -506,9 +475,71 @@ public sealed class OutputRoutingReferenceTests
         payload.Detail.As<PresentationRenderPayload>().ThemeVariantId.Should().Be("lower-third");
     }
 
-    private static BackendRenderEngine CreateEngine(IRenderFrameStore? frameStore = null)
+    [Fact]
+    public void Unresolved_slide_theme_variant_falls_back_to_base_scene_with_diagnostic()
     {
-        return new BackendRenderEngine(new BackendRenderFrameResolver(), frameStore);
+        SlideScene scene = new()
+        {
+            Id = "scene:presentation-1:slide-1:default",
+            Version = "v1",
+            SlideId = "slide-1",
+            Nodes =
+            [
+                new TextSceneNode
+                {
+                    Id = "text-1",
+                    Text = "Welcome",
+                    Transform = new SceneNodeTransform { Width = 800, Height = 100 },
+                },
+            ],
+        };
+        LiveRenderSessionState state = CreateState(
+            screens:
+            [
+                AudienceScreen("stream"),
+            ],
+            layers: ActiveLayers(new LayerState
+            {
+                Kind = OutputLayerKind.Slide,
+                IsVisible = true,
+                Payload = new RenderPayloadDescriptor
+                {
+                    Id = "slide-1",
+                    Kind = RenderPayloadKind.Presentation,
+                    DisplayName = "Slide 1",
+                    Detail = new PresentationRenderPayload
+                    {
+                        PresentationId = "presentation-1",
+                        SlideId = "slide-1",
+                        Scene = scene,
+                        VariantScenes = new Dictionary<string, SlideScene>(StringComparer.OrdinalIgnoreCase),
+                    },
+                },
+            }),
+            look: new LookPreset
+            {
+                Id = "stream-look",
+                Name = "Stream Look",
+                ScreenRoutes =
+                [
+                    Route("stream", Enabled(OutputLayerKind.Slide, themeVariantId: "missing-variant")),
+                ],
+            });
+
+        AudienceRenderFrame frame = new BackendRenderFrameResolver().Resolve(state).AudienceFrames["stream"];
+        RenderLayerDescriptor layer = frame.Layers.Single(layer => layer.Kind == OutputLayerKind.Slide);
+
+        layer.Payload.Detail.Should().BeOfType<PresentationRenderPayload>()
+            .Which.Scene.Nodes.Should().ContainSingle(node => node.Id == "text-1");
+        layer.Payload.Detail.As<PresentationRenderPayload>().ThemeVariantId.Should().Be("missing-variant");
+        layer.RenderErrors.Should().ContainSingle(error => error.Message.Contains("missing-variant"));
+        layer.RenderErrors.Single().Message.Should().Contain("Look theme variant");
+        layer.Diagnostics.Should().Contain("Look theme variant");
+    }
+
+    private static BackendRenderEngine CreateEngine()
+    {
+        return new BackendRenderEngine();
     }
 
     private static OutputScreen AudienceScreen(string id)

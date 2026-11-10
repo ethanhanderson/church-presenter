@@ -3,6 +3,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using ChurchPresenter.Services.Editor;
+
 
 namespace ChurchPresenter.Backend.Rendering;
 
@@ -14,8 +16,6 @@ public interface ISlideSceneCompiler
     /// <summary>
     /// Compiles the supplied request into an immutable slide scene.
     /// </summary>
-    /// <param name="request">Scene compile request.</param>
-    /// <returns>Compiled scene and diagnostics.</returns>
     SceneCompileResult Compile(SceneCompileRequest request);
 }
 
@@ -51,13 +51,25 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             request.Project?.Manifest.AspectRatio,
             request.Project?.Manifest.SlideSize);
         PixelSize renderSize = new(size.Width, size.Height);
-        SceneBackground background = CompileBackground(request.Slide.Background ?? request.ThemeSlide?.Background, dependencies);
+        SceneBackground background = CompileBackground(ResolveSceneBackground(request), dependencies);
         IReadOnlySet<string>? buildVisibleIds = ResolveBuildVisibleLayerIds(request.Slide, request.BuildIndex);
+        List<SlideLayer> sourceLayers = CollectSourceLayers(request);
         List<SlideSceneNode> nodes = [];
 
         foreach (CompiledLayerSource layerSource in EnumerateLayers(request))
         {
-            SlideSceneNode? node = CompileLayer(layerSource.Layer, layerSource.SourceReference, request, nodes.Count, buildVisibleIds, dependencies, warnings);
+            if (ShouldOmitForDestination(layerSource.Layer, request, renderSize))
+                continue;
+
+            SlideSceneNode? node = CompileLayer(
+                layerSource.Layer,
+                layerSource.SourceReference,
+                request,
+                sourceLayers,
+                nodes.Count,
+                buildVisibleIds,
+                dependencies,
+                warnings);
             if (node != null)
                 nodes.Add(node);
         }
@@ -94,13 +106,31 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         };
     }
 
+    private static List<SlideLayer> CollectSourceLayers(SceneCompileRequest request)
+    {
+        List<SlideLayer> layers = [];
+        if (request.ThemeSlide?.Layers != null)
+            layers.AddRange(request.ThemeSlide.Layers);
+        if (request.Slide?.Layers != null)
+            layers.AddRange(request.Slide.Layers);
+        return layers;
+    }
+
     private static IEnumerable<CompiledLayerSource> EnumerateLayers(SceneCompileRequest request)
     {
         if (request.ThemeSlide?.Layers != null)
         {
             foreach (SlideLayer layer in request.ThemeSlide.Layers)
             {
-                var resolvedLayer = ResolveThemeLayerContent(layer, request.Slide);
+                // Editor paints the slide text layer the operator selects. Other intents keep the theme text node.
+                if (request.Intent == RenderIntent.Editor
+                    && layer is TextLayer themeText
+                    && SlideOwnsThemeText(request.Slide, themeText))
+                {
+                    continue;
+                }
+
+                SlideLayer resolvedLayer = ResolveThemeLayerContent(layer, request.Slide);
                 yield return new CompiledLayerSource(resolvedLayer, $"themeLayer:{layer.Id}");
             }
         }
@@ -109,12 +139,72 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         {
             foreach (SlideLayer layer in request.Slide.Layers)
             {
-                if (request.ThemeSlide != null && layer is TextLayer textLayer && textLayer.TextBinding != null)
+                if (request.Intent != RenderIntent.Editor
+                    && request.ThemeSlide != null
+                    && layer is TextLayer textLayer
+                    && textLayer.TextBinding != null)
+                {
                     continue;
+                }
 
                 yield return new CompiledLayerSource(layer, $"slideLayer:{layer.Id}");
             }
         }
+    }
+
+    /// <summary>
+    /// True when a slide text layer resolves the same text block as this theme text layer (REQ-SEL-066).
+    /// </summary>
+    private static bool SlideOwnsThemeText(PresentationSlide? slide, TextLayer themeText)
+    {
+        if (slide == null || themeText.TextBinding == null)
+            return false;
+
+        foreach (TextLayer slideText in slide.Layers.OfType<TextLayer>())
+        {
+            if (slideText.TextBinding == null)
+                continue;
+
+            if (SameTextBlock(slide, themeText, slideText))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool SameTextBlock(PresentationSlide slide, TextLayer themeText, TextLayer slideText)
+    {
+        ThemeTextBinding? themeBinding = themeText.TextBinding;
+        ThemeTextBinding? slideBinding = slideText.TextBinding;
+        if (themeBinding == null || slideBinding == null)
+            return false;
+
+        if (!string.IsNullOrWhiteSpace(themeBinding.TextBlockId)
+            && string.Equals(themeBinding.TextBlockId, slideBinding.TextBlockId, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(themeBinding.Role)
+            && string.Equals(
+                PresentationModelUtilities.NormalizeRole(themeBinding.Role),
+                PresentationModelUtilities.NormalizeRole(slideBinding.Role),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        SlideTextBlock? themeBlock = PresentationModelUtilities.ResolveTextBlock(
+            slide,
+            themeBinding,
+            themeBinding.FallbackIndex ?? 0);
+        SlideTextBlock? slideBlock = PresentationModelUtilities.ResolveTextBlock(
+            slide,
+            slideBinding,
+            slideBinding.FallbackIndex ?? 0);
+        return themeBlock != null
+            && slideBlock != null
+            && string.Equals(themeBlock.Id, slideBlock.Id, StringComparison.OrdinalIgnoreCase);
     }
 
     private static SlideLayer ResolveThemeLayerContent(SlideLayer layer, PresentationSlide? slide)
@@ -123,15 +213,95 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             return layer;
 
         TextLayer resolvedText = PresentationModelUtilities.DeepClone(textLayer) ?? new TextLayer();
-        SlideTextBlock? textBlock = PresentationModelUtilities.ResolveTextBlock(slide, textLayer.TextBinding, textLayer.TextBinding?.FallbackIndex ?? 0);
-        resolvedText.Content = textBlock?.Text ?? textLayer.TextBinding?.PlaceholderText ?? textLayer.Content;
+        SlideTextBlock? textBlock = PresentationModelUtilities.ResolveTextBlock(
+            slide,
+            textLayer.TextBinding,
+            textLayer.TextBinding?.FallbackIndex ?? 0);
+        resolvedText.Content = textBlock?.Text
+            ?? textLayer.TextBinding?.PlaceholderText
+            ?? textLayer.Content;
         return resolvedText;
+    }
+
+    private static bool ShouldOmitForDestination(SlideLayer layer, SceneCompileRequest request, PixelSize renderSize)
+    {
+        if (request.Intent is RenderIntent.Editor or RenderIntent.Thumbnail)
+            return false;
+
+        if (request.Intent is RenderIntent.AudienceOutput or RenderIntent.StagePreview or RenderIntent.Export)
+        {
+            if (IsOffArtboard(layer.Transform, renderSize))
+                return true;
+
+            if (IsDeniedByOutputVisibility(layer.OutputVisibility, request))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsOffArtboard(LayerTransformModel transform, PixelSize renderSize)
+    {
+        if (transform.Width <= 0 || transform.Height <= 0)
+            return false;
+
+        double right = transform.X + transform.Width;
+        double bottom = transform.Y + transform.Height;
+        return right <= 0
+            || bottom <= 0
+            || transform.X >= renderSize.Width
+            || transform.Y >= renderSize.Height;
+    }
+
+    private static bool IsDeniedByOutputVisibility(OutputVisibilityModel? visibility, SceneCompileRequest request)
+    {
+        if (visibility == null)
+            return false;
+
+        if (visibility.DenyScreens is { Count: > 0 } denyScreens
+            && denyScreens.Any(screen => MatchesScreen(screen, request)))
+        {
+            return true;
+        }
+
+        if (visibility.AllowScreens is { Count: > 0 } allowScreens
+            && !allowScreens.Any(screen => MatchesScreen(screen, request)))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.LookId))
+        {
+            if (visibility.DenyLooks is { Count: > 0 } denyLooks
+                && denyLooks.Contains(request.LookId, StringComparer.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (visibility.AllowLooks is { Count: > 0 } allowLooks
+                && !allowLooks.Contains(request.LookId, StringComparer.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MatchesScreen(string screenToken, SceneCompileRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(screenToken))
+            return false;
+
+        return string.Equals(screenToken, request.DestinationScreenClass, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(screenToken, request.DestinationScreenId, StringComparison.OrdinalIgnoreCase);
     }
 
     private static SlideSceneNode? CompileLayer(
         SlideLayer layer,
         string sourceReference,
         SceneCompileRequest request,
+        IReadOnlyList<SlideLayer> sourceLayers,
         int zOrder,
         IReadOnlySet<string>? buildVisibleIds,
         ICollection<SceneDependency> dependencies,
@@ -142,35 +312,179 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
 
         bool isVisible = layer.Visible && (buildVisibleIds == null || buildVisibleIds.Contains(layer.Id));
         SceneNodeTransform transform = CompileTransform(layer.Transform);
+        CompiledPaintStack paint = CompilePaintStack(layer, request, sourceLayers, dependencies, warnings);
+        SceneVisibilityLink? visibilityLink = CompileVisibilityLink(layer.VisibilityLink);
 
-        return layer switch
+        SlideSceneNode? node = layer switch
         {
-            TextLayer textLayer => CompileTextLayer(textLayer, request, zOrder, transform, sourceReference, isVisible, dependencies),
-            ShapeLayer shapeLayer => CompileShapeLayer(shapeLayer, zOrder, transform, sourceReference, isVisible),
-            MediaLayer mediaLayer => CompileMediaLayer(mediaLayer, request, zOrder, transform, sourceReference, isVisible, dependencies),
-            WebLayer webLayer => CompileWebLayer(webLayer, zOrder, transform, sourceReference, isVisible),
-            VectorLayer vectorLayer => CompileVectorLayer(vectorLayer, zOrder, transform, sourceReference, isVisible, warnings),
+            TextLayer textLayer => CompileTextLayer(
+                textLayer,
+                request,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink,
+                dependencies),
+            ShapeLayer shapeLayer => CompileShapeLayer(
+                shapeLayer,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink,
+                sourceLayers),
+            MediaLayer mediaLayer => CompileMediaLayer(
+                mediaLayer,
+                request,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink,
+                dependencies,
+                warnings),
+            WebLayer webLayer => CompileWebLayer(
+                webLayer,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink),
+            VectorLayer vectorLayer => CompileVectorLayer(
+                vectorLayer,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink,
+                warnings),
+            LiveInputLayer liveInputLayer => CompileLiveInputLayer(
+                liveInputLayer,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink,
+                dependencies),
+            GroupLayer groupLayer => CompileGroupLayer(
+                groupLayer,
+                request,
+                sourceLayers,
+                zOrder,
+                transform,
+                sourceReference,
+                isVisible,
+                paint,
+                visibilityLink,
+                buildVisibleIds,
+                dependencies,
+                warnings),
             _ => null,
         };
+
+        return node;
     }
 
-    private static TextSceneNode CompileTextLayer(
+    private static SlideSceneNode CompileTextLayer(
         TextLayer layer,
         SceneCompileRequest request,
         int zOrder,
         SceneNodeTransform transform,
         string sourceReference,
         bool isVisible,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink,
         ICollection<SceneDependency> dependencies)
     {
         TextStyleModel style = layer.Style ?? PresentationModelUtilities.CreateDefaultTextStyle();
+        TextPaintFields textPaint = CompileTextPaintFields(layer, style, paint);
+        RuntimeTextBinding? runtimeBinding = ResolveRuntimeTextBinding(layer);
+        string content = layer.Content ?? string.Empty;
+        if (runtimeBinding == null && layer.TextBinding != null && request.Slide != null)
+        {
+            SlideTextBlock? textBlock = PresentationModelUtilities.ResolveTextBlock(
+                request.Slide,
+                layer.TextBinding,
+                layer.TextBinding.FallbackIndex ?? 0);
+            content = textBlock?.Text ?? layer.TextBinding.PlaceholderText ?? content;
+        }
+
+        if (runtimeBinding != null)
+        {
+            dependencies.Add(new SceneDependency
+            {
+                Kind = SceneDependencyKind.Token,
+                Id = runtimeBinding.ProviderId ?? string.Empty,
+                NodeId = layer.Id,
+                IsResolved = !string.IsNullOrWhiteSpace(runtimeBinding.ProviderId),
+                Message = string.IsNullOrWhiteSpace(runtimeBinding.ProviderId)
+                    ? "Dynamic text binding is missing providerId."
+                    : null,
+            });
+
+            return new DynamicTextSceneNode
+            {
+                Id = layer.Id,
+                Name = string.IsNullOrWhiteSpace(layer.Name) ? "Dynamic Text" : layer.Name,
+                SourceReference = sourceReference,
+                ZOrder = zOrder,
+                Transform = transform,
+                IsVisible = isVisible,
+                IsLocked = layer.Locked,
+                EditorHidden = layer.EditorHidden,
+                PaintClass = ScenePaintClass.DynamicGlyphs,
+                Fills = paint.Fills,
+                Strokes = paint.Strokes,
+                Shadows = paint.Shadows,
+                Shadow = paint.Shadow,
+                Effects = paint.Effects,
+                Feather = paint.Feather,
+                Blend = paint.Blend,
+                BlendMode = layer.BlendMode,
+                VisibilityLink = visibilityLink,
+                Binding = new DynamicTextBinding
+                {
+                    ProviderId = runtimeBinding.ProviderId ?? string.Empty,
+                    Kind = runtimeBinding.Kind,
+                    Format = runtimeBinding.Format,
+                    Fallback = runtimeBinding.Fallback,
+                },
+                FontFamily = style.Font.Family,
+                FontSize = style.Font.Size,
+                FontWeight = ResolvedFontWeight(style.Font),
+                FontAxes = FormatFontAxes(style.Font),
+                IsItalic = style.Font.Italic,
+                Alignment = style.Alignment,
+                VerticalAlignment = style.VerticalAlignment,
+                LineHeight = style.Font.LineHeight,
+                LetterSpacing = style.Font.LetterSpacing,
+                Color = textPaint.Color,
+                Padding = layer.Padding ?? 0,
+                ScaleBehavior = textPaint.ScaleBehavior,
+                Capitalization = textPaint.Capitalization,
+                GlyphFill = textPaint.GlyphFill,
+                Outline = textPaint.Outline,
+                TextShadow = textPaint.TextShadow,
+                LineFillMask = textPaint.LineFillMask,
+                Type = SceneTextTypeSettings.From(style),
+            };
+        }
+
         IReadOnlyList<string> tokenKeys = TokenPattern()
-            .Matches(layer.Content ?? string.Empty)
+            .Matches(content)
             .Select(static match => match.Groups["key"].Value)
             .Where(static key => !string.IsNullOrWhiteSpace(key))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
-        string resolvedText = ResolveTokens(layer.Content ?? string.Empty, request.RuntimeTokens, tokenKeys, dependencies, layer.Id);
+        string resolvedText = ResolveTokens(content, request.RuntimeTokens, tokenKeys, dependencies, layer.Id);
+        resolvedText = TextCapitalizationExtensions.Apply(resolvedText, textPaint.Capitalization);
 
         if (!string.IsNullOrWhiteSpace(style.Font.Family))
         {
@@ -182,6 +496,8 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             });
         }
 
+        ScenePaintClass paintClass = ClassifyTextPaintClass(textPaint.GlyphFill);
+
         return new TextSceneNode
         {
             Id = layer.Id,
@@ -191,19 +507,37 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             Transform = transform,
             IsVisible = isVisible,
             IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = paintClass,
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
             BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
             Text = resolvedText,
             FontFamily = style.Font.Family,
             FontSize = style.Font.Size,
-            FontWeight = style.Font.Weight,
+            FontWeight = ResolvedFontWeight(style.Font),
+            FontAxes = FormatFontAxes(style.Font),
             IsItalic = style.Font.Italic,
             Alignment = style.Alignment,
             VerticalAlignment = style.VerticalAlignment,
             LineHeight = style.Font.LineHeight,
             LetterSpacing = style.Font.LetterSpacing,
-            Color = layer.Fills?.FirstOrDefault(static fill => fill.Enabled is not false)?.Color ?? style.Color,
+            Color = textPaint.Color,
             Padding = layer.Padding ?? 0,
             TokenKeys = tokenKeys,
+            ScaleBehavior = textPaint.ScaleBehavior,
+            Capitalization = textPaint.Capitalization,
+            GlyphFill = textPaint.GlyphFill,
+            Outline = textPaint.Outline,
+            TextShadow = textPaint.TextShadow,
+            LineFillMask = textPaint.LineFillMask,
+            Type = SceneTextTypeSettings.From(style),
         };
     }
 
@@ -212,11 +546,12 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         int zOrder,
         SceneNodeTransform transform,
         string sourceReference,
-        bool isVisible)
+        bool isVisible,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink,
+        IReadOnlyList<SlideLayer> sourceLayers)
     {
-        ShapeStyleModel style = layer.Style ?? new ShapeStyleModel();
-        IReadOnlyList<SceneFill> fills = CompileFills(layer.Fills, style.Fill, style.FillOpacity);
-        IReadOnlyList<SceneStroke> strokes = CompileStrokes(layer.Strokes, style.Stroke, style.StrokeOpacity, style.StrokeWidth);
+        ScenePaintClass paintClass = ClassifyPaintClass(paint.Fills, ScenePaintClass.StaticVector, sourceLayers);
 
         return new ShapeSceneNode
         {
@@ -227,90 +562,187 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             Transform = transform,
             IsVisible = isVisible,
             IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = paintClass,
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
             BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
             ShapeType = layer.ShapeType,
-            Fills = fills,
-            Strokes = strokes,
+            Roundness = layer.Roundness,
+            PointCount = layer.PointCount,
+            InnerRadius = layer.InnerRadius,
+            SideCount = layer.SideCount,
+            ArrowControl = layer.ArrowControl == null
+                ? null
+                : new SceneArrowControl
+                {
+                    StartStyle = layer.ArrowControl.StartStyle,
+                    EndStyle = layer.ArrowControl.EndStyle,
+                },
         };
     }
 
-    private static MediaSceneNode CompileMediaLayer(
+    private static SlideSceneNode CompileMediaLayer(
         MediaLayer layer,
         SceneCompileRequest request,
         int zOrder,
         SceneNodeTransform transform,
         string sourceReference,
         bool isVisible,
-        ICollection<SceneDependency> dependencies)
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink,
+        ICollection<SceneDependency> dependencies,
+        ICollection<string> warnings)
     {
-        request.DependencyStamps.TryGetValue(layer.MediaId, out var stamp);
+        bool isResolved = !string.IsNullOrWhiteSpace(layer.MediaId)
+            && (!request.DependencyStamps.TryGetValue(layer.MediaId, out ContentResourceStamp? mediaStamp)
+                || (mediaStamp.Exists && mediaStamp.Failure == null));
+        request.DependencyStamps.TryGetValue(layer.MediaId, out ContentResourceStamp? resolvedStamp);
+        mediaStamp = resolvedStamp;
         dependencies.Add(new SceneDependency
         {
             Kind = SceneDependencyKind.Media,
             Id = layer.MediaId,
             NodeId = layer.Id,
-            IsResolved = !string.IsNullOrWhiteSpace(layer.MediaId) && stamp?.Failure == null,
-            Message = string.IsNullOrWhiteSpace(layer.MediaId) ? "Media layer has no media id." : null,
-            Stamp = stamp,
-            FailureKind = stamp?.Failure?.Kind,
+            IsResolved = isResolved,
+            Message = string.IsNullOrWhiteSpace(layer.MediaId) ? "Media layer has no media id." : mediaStamp?.Failure?.Message,
+            Stamp = mediaStamp,
+            FailureKind = mediaStamp?.Failure?.Kind,
         });
 
-        return new MediaSceneNode
+        if (!isResolved)
+        {
+            warnings.Add($"Media layer '{layer.Id}' references missing media '{layer.MediaId}'.");
+            return CreatePlaceholderNode(
+                layer.Id,
+                string.IsNullOrWhiteSpace(layer.Name) ? "Missing Media" : layer.Name,
+                sourceReference,
+                zOrder,
+                transform,
+                isVisible,
+                layer.Locked,
+                layer.EditorHidden,
+                paint,
+                visibilityLink);
+        }
+
+        bool isVideo = IsVideoMediaType(layer.MediaType);
+        ScenePaintClass paintClass = isVideo ? ScenePaintClass.LiveSurface : ScenePaintClass.CachedRaster;
+
+        if (isVideo)
+        {
+            return new MediaSceneNode
+            {
+                Id = layer.Id,
+                Name = string.IsNullOrWhiteSpace(layer.Name) ? "Media" : layer.Name,
+                SourceReference = sourceReference,
+                ZOrder = zOrder,
+                Transform = transform,
+                IsVisible = isVisible,
+                IsLocked = layer.Locked,
+                EditorHidden = layer.EditorHidden,
+                PaintClass = paintClass,
+                Fills = paint.Fills,
+                Strokes = paint.Strokes,
+                Shadows = paint.Shadows,
+                Shadow = paint.Shadow,
+                Effects = paint.Effects,
+                Feather = paint.Feather,
+                Blend = paint.Blend,
+                BlendMode = layer.BlendMode,
+                VisibilityLink = visibilityLink,
+                MediaId = layer.MediaId,
+                MediaType = layer.MediaType,
+                Fit = layer.Fit,
+                Loop = layer.Loop ?? false,
+                Muted = layer.Muted ?? false,
+                Autoplay = layer.Autoplay ?? false,
+            };
+        }
+
+        return new RasterImageSceneNode
         {
             Id = layer.Id,
-            Name = string.IsNullOrWhiteSpace(layer.Name) ? "Media" : layer.Name,
+            Name = string.IsNullOrWhiteSpace(layer.Name) ? "Image" : layer.Name,
             SourceReference = sourceReference,
             ZOrder = zOrder,
             Transform = transform,
             IsVisible = isVisible,
             IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = paintClass,
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
             BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
             MediaId = layer.MediaId,
-            MediaType = layer.MediaType,
             Fit = layer.Fit,
-            Loop = layer.Loop ?? false,
-            Muted = layer.Muted ?? false,
-            Autoplay = layer.Autoplay ?? false,
         };
     }
 
-    private static void AddPresentationDependency(SceneCompileRequest request, ICollection<SceneDependency> dependencies)
+    private static LiveVideoSceneNode CompileLiveInputLayer(
+        LiveInputLayer layer,
+        int zOrder,
+        SceneNodeTransform transform,
+        string sourceReference,
+        bool isVisible,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink,
+        ICollection<SceneDependency> dependencies)
     {
-        var presentationPath = request.Project?.SourcePath;
-        if (!string.IsNullOrWhiteSpace(presentationPath))
+        dependencies.Add(new SceneDependency
         {
-            request.DependencyStamps.TryGetValue(presentationPath, out var stamp);
-            dependencies.Add(new SceneDependency
-            {
-                Kind = SceneDependencyKind.Presentation,
-                Id = presentationPath,
-                IsResolved = stamp?.Exists != false,
-                Stamp = stamp,
-                FailureKind = stamp?.Failure?.Kind,
-                Message = stamp?.Failure?.Message,
-            });
-        }
+            Kind = SceneDependencyKind.Device,
+            Id = layer.SourceId,
+            NodeId = layer.Id,
+            IsResolved = !string.IsNullOrWhiteSpace(layer.SourceId),
+            Message = string.IsNullOrWhiteSpace(layer.SourceId) ? "Live input layer has no source id." : null,
+        });
 
-        var themeId = request.ThemeSlide?.Id ?? request.Project?.Manifest.ThemeBinding?.ThemeId ?? request.Project?.Manifest.ThemeId;
-        if (!string.IsNullOrWhiteSpace(themeId))
+        return new LiveVideoSceneNode
         {
-            dependencies.Add(new SceneDependency
-            {
-                Kind = SceneDependencyKind.Theme,
-                Id = themeId,
-                IsResolved = request.ThemeSlide != null,
-                Message = request.ThemeSlide == null ? "Theme binding did not resolve to a theme slide." : null,
-            });
-        }
+            Id = layer.Id,
+            Name = string.IsNullOrWhiteSpace(layer.Name) ? "Live Input" : layer.Name,
+            SourceReference = sourceReference,
+            ZOrder = zOrder,
+            Transform = transform,
+            IsVisible = isVisible,
+            IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = ScenePaintClass.LiveSurface,
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
+            BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
+            SourceId = layer.SourceId,
+            Fit = layer.Fit,
+        };
     }
-
 
     private static WebSceneNode CompileWebLayer(
         WebLayer layer,
         int zOrder,
         SceneNodeTransform transform,
         string sourceReference,
-        bool isVisible)
+        bool isVisible,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink)
     {
         return new WebSceneNode
         {
@@ -321,7 +753,17 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             Transform = transform,
             IsVisible = isVisible,
             IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = ScenePaintClass.LiveSurface,
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
             BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
             Url = layer.Url,
             Zoom = layer.Zoom,
             Interactive = layer.Interactive,
@@ -335,6 +777,8 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         SceneNodeTransform transform,
         string sourceReference,
         bool isVisible,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink,
         ICollection<string> warnings)
     {
         if (string.IsNullOrWhiteSpace(layer.Path))
@@ -349,25 +793,680 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             Transform = transform,
             IsVisible = isVisible,
             IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = ClassifyPaintClass(paint.Fills, ScenePaintClass.StaticVector),
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
             BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
             Path = layer.Path,
             ViewBox = layer.ViewBox,
             FillRule = layer.FillRule,
-            Fills = CompileFills(layer.Fills, "#FFFFFF", 1),
-            Strokes = CompileStrokes(layer.Strokes, "#000000", 1, 0),
         };
     }
+
+    private static GroupSceneNode CompileGroupLayer(
+        GroupLayer layer,
+        SceneCompileRequest request,
+        IReadOnlyList<SlideLayer> sourceLayers,
+        int zOrder,
+        SceneNodeTransform transform,
+        string sourceReference,
+        bool isVisible,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink,
+        IReadOnlySet<string>? buildVisibleIds,
+        ICollection<SceneDependency> dependencies,
+        ICollection<string> warnings)
+    {
+        List<SlideSceneNode> children = [];
+        int childZ = 0;
+        foreach (string childId in layer.ChildIds)
+        {
+            SlideLayer? childLayer = sourceLayers.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, childId, StringComparison.OrdinalIgnoreCase));
+            if (childLayer == null)
+                continue;
+
+            if (ShouldOmitForDestination(childLayer, request, GetRenderSize(request)))
+                continue;
+
+            SlideSceneNode? childNode = CompileLayer(
+                childLayer,
+                $"{sourceReference}/child:{childLayer.Id}",
+                request,
+                sourceLayers,
+                childZ++,
+                buildVisibleIds,
+                dependencies,
+                warnings);
+            if (childNode != null)
+                children.Add(childNode);
+        }
+
+        return new GroupSceneNode
+        {
+            Id = layer.Id,
+            Name = string.IsNullOrWhiteSpace(layer.Name) ? "Group" : layer.Name,
+            SourceReference = sourceReference,
+            ZOrder = zOrder,
+            Transform = transform,
+            IsVisible = isVisible,
+            IsLocked = layer.Locked,
+            EditorHidden = layer.EditorHidden,
+            PaintClass = ClassifyPaintClass(paint.Fills, ScenePaintClass.StaticVector),
+            Fills = paint.Fills,
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
+            BlendMode = layer.BlendMode,
+            VisibilityLink = visibilityLink,
+            Children = children,
+        };
+    }
+
+    private static ShapeSceneNode CreatePlaceholderNode(
+        string id,
+        string name,
+        string sourceReference,
+        int zOrder,
+        SceneNodeTransform transform,
+        bool isVisible,
+        bool isLocked,
+        bool editorHidden,
+        CompiledPaintStack paint,
+        SceneVisibilityLink? visibilityLink)
+    {
+        return new ShapeSceneNode
+        {
+            Id = id,
+            Name = name,
+            SourceReference = sourceReference,
+            ZOrder = zOrder,
+            Transform = transform,
+            IsVisible = isVisible,
+            IsLocked = isLocked,
+            EditorHidden = editorHidden,
+            IsPlaceholder = true,
+            PaintClass = ScenePaintClass.StaticVector,
+            Fills =
+            [
+                new SceneFill
+                {
+                    Id = "placeholder-fill",
+                    Kind = ObjectFillKind.Solid,
+                    Color = "#4B5563",
+                    Opacity = 0.65,
+                },
+            ],
+            Strokes = paint.Strokes,
+            Shadows = paint.Shadows,
+            Shadow = paint.Shadow,
+            Effects = paint.Effects,
+            Feather = paint.Feather,
+            Blend = paint.Blend,
+            VisibilityLink = visibilityLink,
+            ShapeType = "rectangle",
+        };
+    }
+
+    private static CompiledPaintStack CompilePaintStack(
+        SlideLayer layer,
+        SceneCompileRequest request,
+        IReadOnlyList<SlideLayer> sourceLayers,
+        ICollection<SceneDependency> dependencies,
+        ICollection<string> warnings)
+    {
+        ShapeStyleModel? shapeStyle = layer is ShapeLayer shapeLayer ? shapeLayer.Style : null;
+        IReadOnlyList<SceneFill> fills = CompileFills(layer.Fills, shapeStyle, request, sourceLayers, dependencies, warnings, layer.Id);
+        IReadOnlyList<SceneStroke> strokes = CompileStrokes(
+            layer.Strokes,
+            shapeStyle?.Stroke,
+            shapeStyle?.StrokeOpacity ?? 1,
+            shapeStyle?.StrokeWidth ?? 0);
+        IReadOnlyList<SceneLayerEffect> effects = CompileEffects(layer);
+        IReadOnlyList<SceneShadow> shadows = CompileShadowsFromEffects(effects);
+        SceneFeather feather = CompileFeather(layer.Feather);
+        BlendModeKind blend = BlendModeKindExtensions.Parse(layer.BlendMode);
+
+        return new CompiledPaintStack(fills, strokes, shadows, FirstEnabledShadow(shadows), effects, feather, blend);
+    }
+
+    private static IReadOnlyList<SceneFill> CompileFills(
+        IReadOnlyList<LayerFillModel>? fills,
+        ShapeStyleModel? shapeStyle,
+        SceneCompileRequest request,
+        IReadOnlyList<SlideLayer> sourceLayers,
+        ICollection<SceneDependency> dependencies,
+        ICollection<string> warnings,
+        string nodeId)
+    {
+        if (fills != null)
+        {
+            return fills
+                .Select(fill => CompileFill(fill, request, sourceLayers, dependencies, warnings, nodeId))
+                .ToArray();
+        }
+
+        if (shapeStyle == null)
+            return [];
+
+        return
+        [
+            new SceneFill
+            {
+                Id = "default-fill",
+                Kind = ObjectFillKind.Solid,
+                Color = shapeStyle.Fill,
+                Opacity = shapeStyle.FillOpacity,
+            },
+        ];
+    }
+
+    private static SceneFill CompileFill(
+        LayerFillModel fill,
+        SceneCompileRequest request,
+        IReadOnlyList<SlideLayer> sourceLayers,
+        ICollection<SceneDependency> dependencies,
+        ICollection<string> warnings,
+        string nodeId)
+    {
+        ObjectFillKind kind = ObjectFillKindExtensions.Parse(fill.Kind);
+        SceneFill compiled = new()
+        {
+            Id = fill.Id,
+            Kind = kind,
+            Enabled = fill.Enabled is not false,
+            Color = fill.Color,
+            Opacity = fill.Opacity,
+            Gradient = CompileGradient(fill.Gradient),
+            MediaId = fill.MediaId,
+            Fit = fill.Fit,
+            Url = fill.Url,
+            SourceId = fill.SourceId,
+            ObjectId = fill.ObjectId,
+        };
+
+        if (kind == ObjectFillKind.ObjectRef && !string.IsNullOrWhiteSpace(fill.ObjectId))
+        {
+            ScenePaintClass referencedClass = ResolveObjectRefPaint(fill.ObjectId, sourceLayers);
+            if (referencedClass == ScenePaintClass.LiveSurface)
+                compiled = compiled with { Kind = ObjectFillKind.ObjectRef };
+        }
+
+        if (kind is ObjectFillKind.Image or ObjectFillKind.Video && !string.IsNullOrWhiteSpace(fill.MediaId))
+        {
+            bool resolved = !request.DependencyStamps.TryGetValue(fill.MediaId, out ContentResourceStamp? stamp)
+                || (stamp.Exists && stamp.Failure == null);
+            dependencies.Add(new SceneDependency
+            {
+                Kind = SceneDependencyKind.Media,
+                Id = fill.MediaId,
+                NodeId = nodeId,
+                IsResolved = resolved,
+                Message = resolved ? null : $"Fill media '{fill.MediaId}' is missing.",
+                Stamp = stamp,
+                FailureKind = stamp?.Failure?.Kind,
+            });
+
+            if (!resolved)
+                warnings.Add($"Fill on layer '{nodeId}' references missing media '{fill.MediaId}'.");
+        }
+
+        return compiled;
+    }
+
+    private static ScenePaintClass ResolveObjectRefPaint(string objectId, IReadOnlyList<SlideLayer> sourceLayers)
+    {
+        SlideLayer? referenced = sourceLayers.FirstOrDefault(layer =>
+            string.Equals(layer.Id, objectId, StringComparison.OrdinalIgnoreCase));
+        if (referenced == null)
+            return ScenePaintClass.StaticVector;
+
+        return referenced switch
+        {
+            MediaLayer media when IsVideoMediaType(media.MediaType) => ScenePaintClass.LiveSurface,
+            LiveInputLayer => ScenePaintClass.LiveSurface,
+            WebLayer => ScenePaintClass.LiveSurface,
+            ShapeLayer shape => ClassifyPaintClass(
+                CompileFills(shape.Fills, shape.Style, new SceneCompileRequest(), sourceLayers, [], [], shape.Id),
+                ScenePaintClass.StaticVector,
+                sourceLayers),
+            VectorLayer vector => ClassifyPaintClass(
+                CompileFills(vector.Fills, null, new SceneCompileRequest(), sourceLayers, [], [], vector.Id),
+                ScenePaintClass.StaticVector,
+                sourceLayers),
+            _ => ScenePaintClass.StaticVector,
+        };
+    }
+
+    private static PixelSize GetRenderSize(SceneCompileRequest request)
+    {
+        SlideSizeDto size = PresentationModelUtilities.GetBaseSlideSize(
+            request.Project?.Manifest.AspectRatio,
+            request.Project?.Manifest.SlideSize);
+        return new PixelSize(size.Width, size.Height);
+    }
+
+    private static IReadOnlyList<SceneStroke> CompileStrokes(
+        IReadOnlyList<LayerStrokeModel>? strokes,
+        string? fallbackColor,
+        double fallbackOpacity,
+        double fallbackWidth)
+    {
+        if (strokes != null)
+        {
+            return strokes
+                .Where(static stroke => stroke.Enabled is not false)
+                .Select(stroke => new SceneStroke
+                {
+                    Id = stroke.Id,
+                    Enabled = stroke.Enabled is not false,
+                    Color = stroke.Color,
+                    Opacity = stroke.Opacity,
+                    Width = stroke.Width,
+                    Style = stroke.Style,
+                    Position = stroke.Position,
+                    Join = StrokePaintOptions.NormalizeJoin(stroke.Join),
+                    MiterAngle = StrokePaintOptions.NormalizeMiterAngle(stroke.MiterAngle),
+                    WidthProfile = StrokePaintOptions.NormalizeWidthProfile(stroke.WidthProfile),
+                    WidthProfileReversed = stroke.WidthProfileReversed is true,
+                    DashPattern = stroke.DashPattern?.ToArray() ?? Array.Empty<double>(),
+                    Kind = ObjectFillKindExtensions.ParseStrokePaint(stroke.Kind),
+                    Gradient = CompileGradient(stroke.Gradient),
+                })
+                .ToArray();
+        }
+
+        if (fallbackWidth <= 0)
+            return [];
+
+        return
+        [
+            new SceneStroke
+            {
+                Id = "default-stroke",
+                Color = fallbackColor ?? "#000000",
+                Opacity = fallbackOpacity,
+                Width = fallbackWidth,
+            },
+        ];
+    }
+
+    private static SceneGradient? CompileGradient(FillGradientModel? gradient)
+    {
+        if (gradient == null)
+            return null;
+
+        return new SceneGradient
+        {
+            Angle = gradient.Angle,
+            Stops = gradient.Stops
+                .OrderBy(static stop => stop.Position)
+                .Select(CompileGradientStop)
+                .ToArray(),
+        };
+    }
+
+    private static SceneGradientStop CompileGradientStop(GradientStop stop) =>
+        new()
+        {
+            Color = stop.Color,
+            Position = stop.Position,
+            Opacity = Math.Clamp(stop.Opacity, 0d, 1d),
+        };
+
+    private static IReadOnlyList<SceneLayerEffect> CompileEffects(SlideLayer layer)
+    {
+        var source = new List<LayerEffectModel>();
+        if (layer.Effects is { Count: > 0 })
+            source.AddRange(layer.Effects);
+
+        if (!source.Exists(static effect => effect is DropShadowEffectModel))
+        {
+            IReadOnlyList<LayerShadowModel> legacy = layer.Shadows is { Count: > 0 }
+                ? layer.Shadows
+                : layer.Shadow is { } one ? [one] : [];
+            foreach (LayerShadowModel shadow in legacy)
+                source.Add(LayerEffectStack.FromLegacyShadow(shadow));
+        }
+
+        if (source.Count == 0)
+            return [];
+
+        var compiled = new SceneLayerEffect[source.Count];
+        for (int i = 0; i < source.Count; i++)
+            compiled[i] = CompileEffect(source[i]);
+        return compiled;
+    }
+
+    private static SceneLayerEffect CompileEffect(LayerEffectModel effect)
+    {
+        bool enabled = effect.Enabled ?? true;
+        return effect switch
+        {
+            DropShadowEffectModel drop => CompileShadowEffect(SceneEffectKind.DropShadow, drop, enabled),
+            InnerShadowEffectModel inner => CompileShadowEffect(SceneEffectKind.InnerShadow, inner, enabled),
+            BlurEffectModel blur => new SceneLayerEffect
+            {
+                Kind = blur is BackgroundBlurEffectModel ? SceneEffectKind.BackgroundBlur : SceneEffectKind.LayerBlur,
+                Enabled = enabled,
+                BlurStyle = string.Equals(blur.BlurType, "progressive", StringComparison.OrdinalIgnoreCase)
+                    ? SceneBlurStyle.Progressive
+                    : SceneBlurStyle.Uniform,
+                EndBlur = Math.Max(0, blur.Radius),
+                StartBlur = Math.Max(0, blur.StartRadius),
+                Blur = Math.Max(0, blur.Radius),
+            },
+            NoiseEffectModel noise => new SceneLayerEffect
+            {
+                Kind = SceneEffectKind.Noise,
+                Enabled = enabled,
+                NoiseStyle = noise.NoiseType?.ToLowerInvariant() switch
+                {
+                    "duo" => SceneNoiseStyle.Duo,
+                    "multi" => SceneNoiseStyle.Multi,
+                    _ => SceneNoiseStyle.Mono,
+                },
+                SizeX = Math.Max(0.05, noise.SizeX),
+                SizeY = Math.Max(0.05, noise.SizeY),
+                Density = Math.Clamp(noise.Density, 0, 1),
+                Color = noise.Color,
+                Opacity = Math.Clamp(noise.Opacity, 0, 1),
+                SecondaryColor = noise.SecondaryColor,
+                SecondaryOpacity = Math.Clamp(noise.SecondaryOpacity, 0, 1),
+            },
+            TextureEffectModel texture => new SceneLayerEffect
+            {
+                Kind = SceneEffectKind.Texture,
+                Enabled = enabled,
+                SizeX = Math.Max(0.05, texture.SizeX),
+                SizeY = Math.Max(0.05, texture.SizeY),
+                Radius = Math.Max(0, texture.Radius),
+                ClipToShape = texture.ClipToShape,
+            },
+            GlassEffectModel glass => new SceneLayerEffect
+            {
+                Kind = SceneEffectKind.Glass,
+                Enabled = enabled,
+                LightAngle = glass.LightAngle,
+                LightIntensity = Math.Clamp(glass.LightIntensity, 0, 1),
+                Refraction = Math.Clamp(glass.Refraction, 0, 100),
+                Depth = Math.Clamp(glass.Depth, 0, 100),
+                Dispersion = Math.Clamp(glass.Dispersion, 0, 100),
+                Frost = Math.Clamp(glass.Frost, 0, 100),
+                Splay = Math.Clamp(glass.Splay, 0, 100),
+            },
+            _ => new SceneLayerEffect { Enabled = false },
+        };
+    }
+
+    private static SceneLayerEffect CompileShadowEffect(SceneEffectKind kind, ILayerShadowEffect shadow, bool enabled) =>
+        new()
+        {
+            Kind = kind,
+            Enabled = enabled,
+            Color = shadow.Color,
+            Opacity = Math.Clamp(shadow.Opacity, 0, 1),
+            OffsetX = shadow.OffsetX,
+            OffsetY = shadow.OffsetY,
+            Blur = Math.Max(0, shadow.Blur),
+            Spread = shadow.Spread,
+        };
+
+    private static IReadOnlyList<SceneShadow> CompileShadowsFromEffects(IReadOnlyList<SceneLayerEffect> effects)
+    {
+        var shadows = new List<SceneShadow>();
+        foreach (SceneLayerEffect effect in effects)
+        {
+            if (effect.Kind != SceneEffectKind.DropShadow)
+                continue;
+
+            double offset = Math.Sqrt((effect.OffsetX * effect.OffsetX) + (effect.OffsetY * effect.OffsetY));
+            double angle = offset <= double.Epsilon
+                ? 0
+                : Math.Atan2(effect.OffsetY, effect.OffsetX) * 180d / Math.PI;
+            shadows.Add(new SceneShadow
+            {
+                Enabled = effect.Enabled,
+                Color = effect.Color,
+                Opacity = effect.Opacity,
+                Angle = angle,
+                Offset = offset,
+                Radius = effect.Blur,
+            });
+        }
+
+        return shadows;
+    }
+
+    private static IReadOnlyList<SceneShadow> CompileShadows(SlideLayer layer)
+    {
+        IReadOnlyList<LayerShadowModel> source = layer.Shadows is { Count: > 0 }
+            ? layer.Shadows
+            : layer.Shadow is { } one ? [one] : [];
+
+        if (source.Count == 0)
+            return [];
+
+        var compiled = new SceneShadow[source.Count];
+        for (int i = 0; i < source.Count; i++)
+            compiled[i] = CompileShadow(source[i]);
+        return compiled;
+    }
+
+    private static SceneShadow FirstEnabledShadow(IReadOnlyList<SceneShadow> shadows)
+    {
+        foreach (SceneShadow shadow in shadows)
+        {
+            if (shadow.Enabled)
+                return shadow;
+        }
+
+        return new SceneShadow();
+    }
+
+    private static SceneShadow CompileShadow(LayerShadowModel? shadow)
+    {
+        if (shadow == null)
+            return new SceneShadow();
+
+        return new SceneShadow
+        {
+            Enabled = shadow.Enabled,
+            Color = shadow.Color,
+            Opacity = shadow.Opacity,
+            Angle = shadow.Angle,
+            Offset = shadow.Offset,
+            Radius = shadow.Radius,
+        };
+    }
+
+    private static SceneFeather CompileFeather(LayerFeatherModel? feather)
+    {
+        if (feather == null || !feather.Enabled)
+            return new SceneFeather();
+
+        return new SceneFeather
+        {
+            Enabled = true,
+            Radius = feather.Radius,
+            Style = feather.Style,
+        };
+    }
+
+    private static TextPaintFields CompileTextPaintFields(TextLayer layer, TextStyleModel style, CompiledPaintStack paint)
+    {
+        string color = layer.Fills?.FirstOrDefault(static fill => fill.Enabled is not false)?.Color ?? style.Color;
+        return new TextPaintFields(
+            color,
+            TextBoxSizingPolicy.Parse(layer.TextBoxSizing) == TextBoxSizing.Fixed
+                ? ResolveTextScaleBehavior(layer.TextFit)
+                : TextScaleBehavior.None,
+            TextCapitalizationExtensions.Parse(style.Capitalization),
+            CompileGlyphFill(style.GlyphFill),
+            new SceneTextOutline
+            {
+                Enabled = style.Outline.Enabled,
+                Color = style.Outline.Color,
+                Width = style.Outline.Width,
+            },
+            new SceneShadow
+            {
+                Enabled = style.Shadow.Enabled,
+                Color = style.Shadow.Color,
+                Opacity = 1,
+                Offset = Math.Sqrt(style.Shadow.OffsetX * style.Shadow.OffsetX + style.Shadow.OffsetY * style.Shadow.OffsetY),
+                Angle = Math.Atan2(style.Shadow.OffsetY, style.Shadow.OffsetX) * 180 / Math.PI,
+                Radius = style.Shadow.Blur,
+            },
+            layer.LineFillMask == null
+                ? null
+                : new SceneLineFillMask
+                {
+                    Enabled = layer.LineFillMask.Enabled,
+                    OffsetX = layer.LineFillMask.OffsetX,
+                    OffsetY = layer.LineFillMask.OffsetY,
+                    Style = layer.LineFillMask.Style,
+                });
+    }
+
+    private static SceneGlyphFill? CompileGlyphFill(TextGlyphFillModel? glyphFill)
+    {
+        if (glyphFill == null)
+            return null;
+
+        return new SceneGlyphFill
+        {
+            Kind = GlyphFillKindExtensions.Parse(glyphFill.Kind),
+            Color = glyphFill.Color,
+            Opacity = glyphFill.Opacity,
+            Gradient = glyphFill.Gradient == null
+                ? null
+                : new SceneGradient
+                {
+                    Angle = glyphFill.Gradient.Angle,
+                    Stops = glyphFill.Gradient.Stops
+                        .OrderBy(static stop => stop.Position)
+                        .Select(CompileGradientStop)
+                        .ToArray(),
+                },
+            MediaId = glyphFill.MediaId,
+            Fit = glyphFill.Fit,
+        };
+    }
+
+    private static TextScaleBehavior ResolveTextScaleBehavior(string? textFit) =>
+        TextScaleBehaviorExtensions.Parse(textFit);
+
+    private static ScenePaintClass ClassifyTextPaintClass(SceneGlyphFill? glyphFill)
+    {
+        if (glyphFill == null)
+            return ScenePaintClass.StaticVector;
+
+        return glyphFill.Kind switch
+        {
+            GlyphFillKind.Media or GlyphFillKind.CutOut => ScenePaintClass.LiveSurface,
+            _ => ScenePaintClass.StaticVector,
+        };
+    }
+
+    private static ScenePaintClass ClassifyPaintClass(
+        IReadOnlyList<SceneFill> fills,
+        ScenePaintClass fallback,
+        IReadOnlyList<SlideLayer>? sourceLayers = null)
+    {
+        foreach (SceneFill fill in fills.Where(static candidate => candidate.Enabled))
+        {
+            switch (fill.Kind)
+            {
+                case ObjectFillKind.Video:
+                case ObjectFillKind.LiveInput:
+                case ObjectFillKind.Web:
+                case ObjectFillKind.BackgroundBlur:
+                case ObjectFillKind.BackgroundInvert:
+                    return ScenePaintClass.LiveSurface;
+                case ObjectFillKind.Image:
+                    return ScenePaintClass.CachedRaster;
+                case ObjectFillKind.ObjectRef when !string.IsNullOrWhiteSpace(fill.ObjectId) && sourceLayers != null:
+                    return ResolveObjectRefPaint(fill.ObjectId, sourceLayers);
+            }
+        }
+
+        return fallback;
+    }
+
+    private static SceneVisibilityLink? CompileVisibilityLink(VisibilityLinkModel? link)
+    {
+        if (link == null || string.IsNullOrWhiteSpace(link.ProviderId))
+            return null;
+
+        return new SceneVisibilityLink
+        {
+            ProviderId = link.ProviderId,
+            Invert = link.Invert == true,
+        };
+    }
+
+    private static RuntimeTextBinding? ResolveRuntimeTextBinding(TextLayer layer)
+    {
+        if (layer.RuntimeTextBinding is { ProviderId: var providerId } && !string.IsNullOrWhiteSpace(providerId))
+            return layer.RuntimeTextBinding;
+
+        return null;
+    }
+
+    private static void AddPresentationDependency(SceneCompileRequest request, ICollection<SceneDependency> dependencies)
+    {
+        string? presentationPath = request.Project?.SourcePath;
+        if (!string.IsNullOrWhiteSpace(presentationPath))
+        {
+            request.DependencyStamps.TryGetValue(presentationPath, out ContentResourceStamp? stamp);
+            dependencies.Add(new SceneDependency
+            {
+                Kind = SceneDependencyKind.Presentation,
+                Id = presentationPath,
+                IsResolved = stamp?.Exists != false,
+                Stamp = stamp,
+                FailureKind = stamp?.Failure?.Kind,
+                Message = stamp?.Failure?.Message,
+            });
+        }
+
+        string? themeId = request.ThemeSlide?.Id
+            ?? request.Project?.Manifest.ThemeBinding?.ThemeId
+            ?? request.Project?.Manifest.ThemeId;
+        if (!string.IsNullOrWhiteSpace(themeId))
+        {
+            dependencies.Add(new SceneDependency
+            {
+                Kind = SceneDependencyKind.Theme,
+                Id = themeId,
+                IsResolved = request.ThemeSlide != null,
+                Message = request.ThemeSlide == null ? "Theme binding did not resolve to a theme slide." : null,
+            });
+        }
+    }
+
+    /// <summary>
+    /// AUTH-019: only this slide's background fill paints. Unset is transparent.
+    /// </summary>
+    private static SlideBackground? ResolveSceneBackground(SceneCompileRequest request) =>
+        request.Slide?.Background;
 
     private static SceneBackground CompileBackground(SlideBackground? background, ICollection<SceneDependency> dependencies)
     {
         return background switch
         {
-            TransparentSlideBackground => new SceneBackground
-            {
-                Color = "transparent",
-                AlphaMode = RenderAlphaMode.StraightAlpha,
-                Opacity = 0,
-            },
+            null or TransparentSlideBackground => SceneBackground.Transparent,
             SolidSlideBackground solid => new SceneBackground
             {
                 Color = solid.Color,
@@ -379,11 +1478,7 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
                 GradientAngle = gradient.Angle,
                 GradientStops = gradient.Stops
                     .OrderBy(static stop => stop.Position)
-                    .Select(static stop => new SceneGradientStop
-                    {
-                        Color = stop.Color,
-                        Position = stop.Position,
-                    })
+                    .Select(CompileGradientStop)
                     .ToArray(),
                 AlphaMode = RenderAlphaMode.Opaque,
             },
@@ -409,7 +1504,7 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
                     Opacity = video.Opacity,
                     AlphaMode = RenderAlphaMode.Opaque,
                 }),
-            _ => SceneBackground.OpaqueBlack,
+            _ => SceneBackground.Transparent,
         };
     }
 
@@ -443,85 +1538,51 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             FlipY = transform.FlipY == true,
             ClipContent = transform.ClipContent == true,
             CornerRadius = transform.CornerRadius,
+            CornerRadiusTopLeft = transform.CornerRadiusTopLeft,
+            CornerRadiusTopRight = transform.CornerRadiusTopRight,
+            CornerRadiusBottomRight = transform.CornerRadiusBottomRight,
+            CornerRadiusBottomLeft = transform.CornerRadiusBottomLeft,
         };
-    }
-
-    private static IReadOnlyList<SceneFill> CompileFills(
-        IReadOnlyList<LayerFillModel>? fills,
-        string fallbackColor,
-        double fallbackOpacity)
-    {
-        SceneFill[] compiled = fills?
-            .Where(static fill => fill.Enabled is not false)
-            .Select(fill => new SceneFill
-            {
-                Id = fill.Id,
-                Color = fill.Color,
-                Opacity = fill.Opacity,
-            })
-            .ToArray() ?? [];
-
-        return compiled.Length > 0
-            ? compiled
-            :
-            [
-                new SceneFill
-                {
-                    Id = "default-fill",
-                    Color = fallbackColor,
-                    Opacity = fallbackOpacity,
-                },
-            ];
-    }
-
-    private static IReadOnlyList<SceneStroke> CompileStrokes(
-        IReadOnlyList<LayerStrokeModel>? strokes,
-        string fallbackColor,
-        double fallbackOpacity,
-        double fallbackWidth)
-    {
-        SceneStroke[] compiled = strokes?
-            .Where(static stroke => stroke.Enabled is not false)
-            .Select(stroke => new SceneStroke
-            {
-                Id = stroke.Id,
-                Color = stroke.Color,
-                Opacity = stroke.Opacity,
-                Width = stroke.Width,
-            })
-            .ToArray() ?? [];
-
-        return compiled.Length > 0 || fallbackWidth <= 0
-            ? compiled
-            :
-            [
-                new SceneStroke
-                {
-                    Id = "default-stroke",
-                    Color = fallbackColor,
-                    Opacity = fallbackOpacity,
-                    Width = fallbackWidth,
-                },
-            ];
     }
 
     private static IReadOnlySet<string>? ResolveBuildVisibleLayerIds(PresentationSlide slide, int buildIndex)
     {
-        if (buildIndex < 0 || slide.Animations?.BuildIn.Count is not > 0)
+        List<SlideBuildStep> steps = slide.BuildSteps.Count > 0
+            ? slide.BuildSteps
+            : LegacyAnimationSteps(slide);
+
+        steps = steps
+            .Where(static step => !string.IsNullOrWhiteSpace(step.LayerId))
+            .ToList();
+
+        if (buildIndex < 0 || steps.Count == 0)
             return null;
 
-        HashSet<string> visibleIds = slide.Layers
+        HashSet<string> initiallyVisible = slide.Layers
             .Where(static layer => layer.Visible)
             .Select(static layer => layer.Id)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (BuildStep step in slide.Animations.BuildIn.Skip(buildIndex + 1))
-        {
-            if (!string.IsNullOrWhiteSpace(step.LayerId))
-                visibleIds.Remove(step.LayerId);
-        }
+        return BuildStepVisibility.VisibleLayerIds(
+            initiallyVisible,
+            steps.Select(static step => step.LayerId).ToArray(),
+            buildIndex,
+            steps.Select(static step => string.IsNullOrWhiteSpace(step.Direction) ? "in" : step.Direction).ToArray());
+    }
 
-        return visibleIds;
+    private static List<SlideBuildStep> LegacyAnimationSteps(PresentationSlide slide)
+    {
+        List<SlideBuildStep> steps = [];
+        if (slide.Animations == null)
+            return steps;
+
+        foreach (BuildStep step in slide.Animations.BuildIn ?? [])
+            steps.Add(new SlideBuildStep { LayerId = step.LayerId, Direction = "in" });
+
+        foreach (BuildStep step in slide.Animations.BuildOut ?? [])
+            steps.Add(new SlideBuildStep { LayerId = step.LayerId, Direction = "out" });
+
+        return steps;
     }
 
     private static string ResolveTokens(
@@ -596,6 +1657,9 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             .Append(request.Slide?.ThemeBinding?.ThemeId).Append('|')
             .Append(request.ThemeSlide?.Id).Append('|')
             .Append(request.ThemeVariantId).Append('|')
+            .Append(request.DestinationScreenClass).Append('|')
+            .Append(request.DestinationScreenId).Append('|')
+            .Append(request.LookId).Append('|')
             .Append(request.BuildIndex).Append('|')
             .Append(background.Color).Append('|')
             .Append(background.GradientAngle).Append('|')
@@ -621,13 +1685,52 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
                 .Append(node.Transform.Width)
                 .Append(',')
                 .Append(node.Transform.Height);
+            AppendPaintStamp(builder, node);
         }
 
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString()));
         return Convert.ToHexString(hash);
     }
 
-    private sealed record CompiledLayerSource(SlideLayer Layer, string SourceReference);
+    private static void AppendPaintStamp(StringBuilder builder, SlideSceneNode node)
+    {
+        foreach (SceneStroke stroke in node.Strokes)
+        {
+            builder.Append('|')
+                .Append(stroke.Enabled)
+                .Append(':')
+                .Append(stroke.Width)
+                .Append(':')
+                .Append(stroke.Opacity)
+                .Append(':')
+                .Append(stroke.Color)
+                .Append(':')
+                .Append(stroke.Position)
+                .Append(':')
+                .Append(stroke.Style)
+                .Append(':')
+                .Append(stroke.Join)
+                .Append(':')
+                .Append(stroke.Kind);
+        }
+
+        SceneTextTypeSettings? type = node switch
+        {
+            TextSceneNode text => text.Type,
+            DynamicTextSceneNode dynamic => dynamic.Type,
+            _ => null,
+        };
+        if (type is null)
+            return;
+
+        builder.Append('|')
+            .Append(type.Underline)
+            .Append(type.Strikethrough)
+            .Append(type.UnderlineStyle);
+    }
+
+    private static bool IsVideoMediaType(string? mediaType) =>
+        string.Equals(mediaType, "video", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsTransparentColor(string? color)
     {
@@ -639,6 +1742,26 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
             || string.Equals(normalized, "#00000000", StringComparison.OrdinalIgnoreCase)
             || string.Equals(normalized, "#00FFFFFF", StringComparison.OrdinalIgnoreCase);
     }
+
+    private sealed record CompiledLayerSource(SlideLayer Layer, string SourceReference);
+
+    private sealed record CompiledPaintStack(
+        IReadOnlyList<SceneFill> Fills,
+        IReadOnlyList<SceneStroke> Strokes,
+        IReadOnlyList<SceneShadow> Shadows,
+        SceneShadow Shadow,
+        IReadOnlyList<SceneLayerEffect> Effects,
+        SceneFeather Feather,
+        BlendModeKind Blend);
+
+    private sealed record TextPaintFields(
+        string Color,
+        TextScaleBehavior ScaleBehavior,
+        string Capitalization,
+        SceneGlyphFill? GlyphFill,
+        SceneTextOutline Outline,
+        SceneShadow TextShadow,
+        SceneLineFillMask? LineFillMask);
 
     [GeneratedRegex(@"\{\{(?<key>[A-Za-z0-9_.:-]+)\}\}", RegexOptions.Compiled)]
     private static partial Regex TokenPattern();
