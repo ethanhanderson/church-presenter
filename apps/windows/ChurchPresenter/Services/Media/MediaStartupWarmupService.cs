@@ -134,6 +134,7 @@ public sealed class MediaStartupWarmupService(
             if (playlist != null)
             {
                 List<string> paths = playlist.Items
+                    .Where(static item => !item.IsCatalogOnly)
                     .Select(item => item.Path)
                     .Where(static path => !string.IsNullOrWhiteSpace(path))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -647,9 +648,8 @@ public sealed class MediaStartupWarmupService(
 
         try
         {
-            StorageFile file = await StorageFile.GetFileFromPathAsync(resolvedPath).AsTask(cancellationToken)
+            MediaSource source = await ChurchPresenter.Adapters.Media.MediaSourceFactory.CreateAsync(resolvedPath, cancellationToken)
                 .ConfigureAwait(false);
-            MediaSource source = MediaSource.CreateFromStorageFile(file);
             playbackList.Items.Add(new MediaPlaybackItem(source));
             player.Source = playbackList;
             player.Play();

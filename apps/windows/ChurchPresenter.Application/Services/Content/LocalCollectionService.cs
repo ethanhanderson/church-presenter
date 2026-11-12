@@ -694,7 +694,7 @@ public sealed class LocalCollectionService(
         {
             if (string.IsNullOrWhiteSpace(presentationPath)
                 || PathsEqual(collection[index].Path, presentationPath)
-                || collection[index].IsStructural)
+                || collection[index].IsCatalogOnly)
             {
                 return index;
             }
@@ -743,6 +743,7 @@ public sealed class LocalCollectionService(
             UpdatedAt = playlist.UpdatedAt,
             Items = playlist.Items.Select(ClonePresentationRef).ToList(),
             IsTemplate = playlist.IsTemplate,
+            FolderId = playlist.FolderId,
             ExternalSet = playlist.ExternalSet,
             Sync = playlist.Sync,
         };

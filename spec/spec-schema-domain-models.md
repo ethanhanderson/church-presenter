@@ -36,7 +36,7 @@ This specification is the **shared in-memory/runtime contract** for ChurchPresen
 ## 3. Requirements, Constraints & Guidelines
 
 - **REQ-001**: Implement every enum in §4.1 with the **full value set** listed. Do not omit values because current code is smaller.
-- **REQ-002**: `PlaylistItemKind` MUST be `Presentation`, `Media`, `Header`, `Placeholder` only. **No** `ExternalPlan`. JSON: `presentation` \| `media` \| `header` \| `placeholder`.
+- **REQ-002**: `PlaylistItemKind` MUST be `Presentation`, `Media`, `Header`, `Placeholder`, `Cue`, `VideoStream`, `AudioStream` only. **No** `ExternalPlan`. JSON: `presentation` \| `media` \| `header` \| `placeholder` \| `cue` \| `videoStream` \| `audioStream`.
 - **REQ-003**: `ContentProvenanceKind` MUST be `Manual`, `BibleGeneration`, `TextImport`, `PresentationImport`, `ProPresenterImport`, `PackageImport`. Remove vendor-specific required kinds.
 - **REQ-004**: `ThemeBindingMode` MUST be `Linked` \| `Detached` (JSON `linked` \| `detached`).
 - **REQ-005**: `MediaCueRole` MUST be `Foreground` \| `Background`. `OutputScreenKind` MUST be `Audience` \| `Stage`. `StageAudienceCommandMode` MUST be `StageOnly` \| `StageAndAudience`.
@@ -64,7 +64,7 @@ This specification is the **shared in-memory/runtime contract** for ChurchPresen
 | `RenderAlphaMode` | `Opaque`, `StraightAlpha`, `PremultipliedAlpha` |
 | `RenderPayloadKind` | `None`, `Presentation`, `Image`, `Video`, `Audio`, `LiveVideo`, `Overlay`, `Mask` |
 | `LayerClearState` | `None`, `Clearing`, `Cleared` |
-| `PlaylistItemKind` | `Presentation`, `Media`, `Header`, `Placeholder` |
+| `PlaylistItemKind` | `Presentation`, `Media`, `Header`, `Placeholder`, `Cue`, `VideoStream`, `AudioStream` |
 | `ContentProvenanceKind` | `Manual`, `BibleGeneration`, `TextImport`, `PresentationImport`, `ProPresenterImport`, `PackageImport` |
 | `MediaCueRole` | `Foreground`, `Background` |
 | `OutputScreenKind` | `Audience`, `Stage` |
@@ -159,7 +159,7 @@ IReflowPreviewHostAdapter : IHostAdapter
 ## 5. Acceptance Criteria
 
 - **AC-001**: Given compilation of `LiveCommandSourceKind`, when inspected, then all thirteen target values exist and existing sources (`Operator`, `SlideAction`, `Macro`, `Automation`, `Remote`) remain.
-- **AC-002**: Given `PlaylistItemKind`, when serialized to playlist JSON, then `kind` is one of `presentation|media|header|placeholder` and `ExternalPlan` does not compile.
+- **AC-002**: Given `PlaylistItemKind`, when serialized to playlist JSON, then `kind` is one of `presentation|media|header|placeholder|cue|videoStream|audioStream` and `ExternalPlan` does not compile.
 - **AC-003**: Given `ContentProvenanceKind`, when a document is saved, then JSON `provenance.kind` is one of the six camelCase values in [spec-schema-cpres-v1.md](spec-schema-cpres-v1.md).
 - **AC-004**: Given `LiveSessionSnapshot.CreateEmpty()`, then `LayerSlots` contains every `OutputLayerKind`.
 - **AC-005**: Given a `LookPreset` with two audience screens, when `ResolveRoute` is called, then the matrix returns per-layer enablement without requiring `NativeId`.
@@ -215,7 +215,7 @@ public enum LiveCommandSourceKind
     SlideAction, Macro, Timer, Automation, Playlist, Capture, Stage,
 }
 
-public enum PlaylistItemKind { Presentation, Media, Header, Placeholder }
+public enum PlaylistItemKind { Presentation, Media, Header, Placeholder, Cue, VideoStream, AudioStream }
 
 public enum ContentProvenanceKind
 {

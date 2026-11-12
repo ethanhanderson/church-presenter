@@ -5,31 +5,30 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:controls="using:CommunityToolkit.WinUI.Controls"
     xmlns:showDeck="using:ChurchPresenter.Features.Show.Deck"
     xmlns:showSidebar="using:ChurchPresenter.Features.Show.Sidebar"
     xmlns:showOutput="using:ChurchPresenter.Features.Show.Output"
     xmlns:showMedia="using:ChurchPresenter.Features.Show.MediaDrawer"
+    xmlns:local="using:ChurchPresenter.Views"
     x:Name="RootPage"
     mc:Ignorable="d"
     Background="Transparent">
 
-    <!-- NavigationView pane flush to the window edge; no outer inset Border. MainWindow tab bar is unchanged. -->
+    <!-- One standard NavigationView (the Show sidebar) holds the sources pane on the left and the deck on the right (LIB-076).
+         The output column sits beside it. The media drawer sits under the deck, inside the NavigationView content. -->
     <Grid
         x:Name="LayoutRoot"
         Background="Transparent"
         PointerPressed="LayoutRoot_PointerPressed">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" MinWidth="320" />
+            <ColumnDefinition Width="*" MinWidth="640" />
             <ColumnDefinition
                 x:Name="OutputPanelColumn"
                 Width="460"
                 MinWidth="360"
                 MaxWidth="560" />
         </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition x:Name="MediaPanelContentRow" Height="0" />
-        </Grid.RowDefinitions>
         <Button
             x:Name="KeyboardFocusTarget"
             Grid.ColumnSpan="2"
@@ -47,26 +46,41 @@
         <showSidebar:ShowSidebarView
             x:Name="ShowSidebar"
             Grid.Column="0"
-            Grid.Row="0"
-            HorizontalAlignment="Stretch"
-            VerticalAlignment="Stretch"
-            ViewModel="{x:Bind ViewModel, Mode=OneWay}">
-            <showDeck:ShowDeckView
-                x:Name="ShowDeck"
-                KeyboardFocusTarget="{x:Bind KeyboardFocusTarget}"
-                ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
+            ViewModel="{x:Bind SidebarViewModel}">
+            <Grid x:Name="ShowContentRoot">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition x:Name="MediaPanelContentRow" Height="0" />
+                </Grid.RowDefinitions>
+                <showDeck:ShowDeckView
+                    x:Name="ShowDeck"
+                    Grid.Row="0"
+                    KeyboardFocusTarget="{x:Bind KeyboardFocusTarget}"
+                    ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
+                <showMedia:MediaDrawerView
+                    x:Name="MediaDrawer"
+                    Grid.Row="1"
+                    ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
+            </Grid>
         </showSidebar:ShowSidebarView>
-        <showMedia:MediaDrawerView
-            x:Name="MediaDrawer"
-            Grid.Column="0"
-            Grid.Row="1"
-            ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
 
+        <!-- Sizer on the pane edge. It sets OpenPaneLength through the view model, so the NavigationView template stays untouched (LIB-057). -->
+        <controls:PropertySizer
+            x:Name="PaneEdgeSizer"
+            Grid.Column="0"
+            HorizontalAlignment="Left"
+            Orientation="Vertical"
+            Minimum="{x:Bind local:ShowPage.PaneMinLength}"
+            Maximum="{x:Bind local:ShowPage.PaneMaxLength}"
+            Binding="{x:Bind SidebarViewModel.PaneLength, Mode=TwoWay}"
+            Margin="{x:Bind local:ShowPage.PaneEdgeMargin(SidebarViewModel.PaneLength), Mode=OneWay}"
+            Visibility="{x:Bind SidebarViewModel.IsPaneOpen, Mode=OneWay}"
+            AutomationProperties.AutomationId="ShowSidebarSplitter"
+            AutomationProperties.Name="Resize sidebar" />
         <showOutput:ShowOutputColumnView
             x:Name="OutputColumn"
             Grid.Column="1"
             Grid.Row="0"
-            Grid.RowSpan="2"
             ViewModel="{x:Bind ViewModel, Mode=OneWay}" />
 
         <Grid

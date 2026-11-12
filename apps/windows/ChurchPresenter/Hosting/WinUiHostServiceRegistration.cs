@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 
+using ChurchPresenter.Features.Show.Sidebar;
 using ChurchPresenter.Services.SlideCard;
 
 namespace ChurchPresenter.Hosting;
@@ -21,6 +22,8 @@ internal static class WinUiHostServiceRegistration
         services.AddSingleton<ISlideCardThumbnailService, SlideCardThumbnailService>();
         services.AddSingleton<IShowRenderSession, ShowRenderSession>();
         services.AddSingleton<IShowDeckThumbnailService, ShowDeckThumbnailService>();
+        services.AddSingleton<ISidebarDialogService, SidebarDialogService>();
+        services.AddSingleton<ISidebarPresentationHost, ChurchPresenter.Features.Show.Dialogs.SidebarPresentationHost>();
         services.AddSingleton<IMediaStartupWarmupService, MediaStartupWarmupService>();
         services.AddSingleton<IOutputWindowService, OutputWindowService>();
         services.AddSingleton<IAudienceWindowService, AudienceWindowService>();

@@ -22,6 +22,11 @@ public sealed class WinUiAudioRoutingAdapter : IAudioRoutingBinding
     public WinUiAudioRoutingAdapter()
     {
         PlayerId = "audio-route";
+        _player.MediaFailed += (_, args) =>
+        {
+            IsReady = false;
+            WinUiMediaSlotAdapter.RaiseSourceFailed(_boundSourcePath, $"{args.Error}: {args.ErrorMessage}");
+        };
     }
 
     /// <inheritdoc />
@@ -57,8 +62,7 @@ public sealed class WinUiAudioRoutingAdapter : IAudioRoutingBinding
             return;
         }
 
-        StorageFile file = await StorageFile.GetFileFromPathAsync(sourcePath).AsTask(cancellationToken).ConfigureAwait(false);
-        _player.Source = MediaSource.CreateFromStorageFile(file);
+        _player.Source = await MediaSourceFactory.CreateAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         _player.IsLoopingEnabled = loop;
         _player.Volume = Math.Clamp(volume, 0, 1);
         _boundSourcePath = sourcePath;

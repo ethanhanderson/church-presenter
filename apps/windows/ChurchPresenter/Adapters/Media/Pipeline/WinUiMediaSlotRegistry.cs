@@ -181,7 +181,9 @@ public sealed class WinUiMediaSlotRegistry
         string normalizedPath;
         try
         {
-            normalizedPath = Path.GetFullPath(sourcePath).Replace('\\', '/');
+            normalizedPath = ChurchPresenter.Adapters.Media.MediaSourceFactory.IsStreamUrl(sourcePath)
+                ? sourcePath.Trim()
+                : Path.GetFullPath(sourcePath).Replace('\\', '/');
         }
         catch
         {

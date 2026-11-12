@@ -23,6 +23,7 @@ param(
     [int] $WaitTimeoutSeconds = 10,
     [string] $Only,
     [switch] $Deep,
+    [switch] $Sidebar,
     [string] $JsonPath = ''
 )
 
@@ -214,6 +215,88 @@ if ($Deep) {
     }
     $sw.Stop()
     Add-Check 'deep-editor' $true $sw.Elapsed.TotalSeconds $deepText   # best-effort: never fails the smoke
+}
+
+# --- Sidebar (LIB-076): read-only checks on the real content root; only the filter text and pane toggle changes ------
+function Get-UiMatches {
+    param([string] $Query, [string] $Root, [int] $TargetPid)
+    $r = Invoke-UiCli @('ui', 'search', $Query, '-a', "$TargetPid", '--root', $Root, '--json', '--max', '200')
+    if ($r.ExitCode -ne 0) { return @() }
+    try { return @(($r.Text | ConvertFrom-Json).matches) } catch { return @() }
+}
+
+if ($Sidebar) {
+    $sidebarIds = @('ShowNavigationView', 'ShowItemsList', 'ShowOutlineAddButton', 'TogglePaneButton', 'ShowItemsAddButton', 'ShowItemsFilterBox')
+    $sw.Restart()
+    $missing = @($sidebarIds | Where-Object { -not (Wait-ForSelector -Selector $_ -TargetPid $TargetPid -TimeoutMs 5000) })
+    $sw.Stop()
+    Add-Check 'sidebar-ids' ($missing.Count -eq 0) $sw.Elapsed.TotalSeconds ("missing=" + ($missing -join ','))
+
+    # Select the first library and assert rows appear.
+    $sw.Restart()
+    $lib = Get-UiMatches -Query 'Library:' -Root 'ShowNavigationView' -TargetPid $TargetPid | Select-Object -First 1
+    $rowsOk = $false; $detail = 'no library in the content root'
+    if ($lib) {
+        Invoke-UiCli @('ui', 'click', $lib.selector, '-a', "$TargetPid") | Out-Null
+        Start-Sleep -Milliseconds 700
+        $rows = @(Get-UiMatches -Query 'PresentationReference:' -Root 'ShowItemsList' -TargetPid $TargetPid)
+        $header = (Invoke-UiCli @('ui', 'get-value', 'ShowItemsHeaderText', '-a', "$TargetPid")).Text
+        $rowsOk = ($rows.Count -gt 0) -and ($header -match '^\d+ ITEMS?')
+        $detail = "rows=$($rows.Count) header='$header'"
+    }
+    $sw.Stop()
+    Add-Check 'sidebar-library-rows' ($rowsOk -or -not $lib) $sw.Elapsed.TotalSeconds $detail
+
+    # Filter: rows fall, header reads "N OF M ITEMS", then clear.
+    $sw.Restart()
+    $filterOk = $true; $detail = 'skipped (no rows)'
+    if ($rowsOk) {
+        # The AutoSuggestBox is a Group in UIA and has no value pattern, so the filter is typed with real keystrokes.
+        Invoke-UiCli @('ui', 'send-keys', 'zz-no-such-row-zz', '--target', 'ShowItemsFilterBox', '--via', 'send-input', '-a', "$TargetPid") | Out-Null
+        Start-Sleep -Milliseconds 900
+        $after = @(Get-UiMatches -Query 'PresentationReference:' -Root 'ShowItemsList' -TargetPid $TargetPid)
+        $h2 = (Invoke-UiCli @('ui', 'get-value', 'ShowItemsHeaderText', '-a', "$TargetPid")).Text
+        Invoke-UiCli @('ui', 'send-keys', 'ctrl+a delete', '--target', 'ShowItemsFilterBox', '--via', 'send-input', '-a', "$TargetPid") | Out-Null
+        Start-Sleep -Milliseconds 900
+        $restored = @(Get-UiMatches -Query 'PresentationReference:' -Root 'ShowItemsList' -TargetPid $TargetPid)
+        $filterOk = ($after.Count -lt $rows.Count) -and ($h2 -match '^\d+ OF \d+ ITEMS?') -and ($restored.Count -eq $rows.Count)
+        $detail = "before=$($rows.Count) filtered=$($after.Count) header='$h2' restored=$($restored.Count)"
+    }
+    $sw.Stop()
+    Add-Check 'sidebar-filter' $filterOk $sw.Elapsed.TotalSeconds $detail
+
+    # Playlist header pattern, when a playlist exists.
+    $sw.Restart()
+    $pl = Get-UiMatches -Query 'Playlist:' -Root 'ShowNavigationView' -TargetPid $TargetPid | Select-Object -First 1
+    $plOk = $true; $detail = 'skipped (no playlist)'
+    if ($pl) {
+        Invoke-UiCli @('ui', 'click', $pl.selector, '-a', "$TargetPid") | Out-Null
+        Start-Sleep -Milliseconds 700
+        $h3 = (Invoke-UiCli @('ui', 'get-value', 'ShowItemsHeaderText', '-a', "$TargetPid")).Text
+        $plOk = $h3 -match '^\d+ ITEMS?( \S+ \d+ MINUTES?)?$'
+        $detail = "header='$h3'"
+    }
+    $sw.Stop()
+    Add-Check 'sidebar-playlist-header' $plOk $sw.Elapsed.TotalSeconds $detail
+
+    # Outline add menu items.
+    $sw.Restart()
+    Invoke-UiCli @('ui', 'invoke', 'ShowOutlineAddButton', '-a', "$TargetPid") | Out-Null
+    Start-Sleep -Milliseconds 600
+    $menuText = (Invoke-UiCli @('ui', 'search', 'New Playlist Folder', '-a', "$TargetPid", '--json')).Text
+    $menuOk = ($menuText -match 'New Playlist Folder') -and ((Invoke-UiCli @('ui', 'search', 'New Library', '-a', "$TargetPid", '--json')).Text -match 'New Library')
+    Invoke-UiCli @('ui', 'send-keys', 'escape', '-a', "$TargetPid") | Out-Null
+    $sw.Stop()
+    Add-Check 'sidebar-add-menu' $menuOk $sw.Elapsed.TotalSeconds 'New Library and New Playlist Folder found'
+
+    # Standard NavigationView pane toggle twice (closed rail, then open again).
+    $sw.Restart()
+    $t1 = Invoke-UiCli @('ui', 'invoke', 'TogglePaneButton', '-a', "$TargetPid")
+    Start-Sleep -Milliseconds 500
+    $t2 = Invoke-UiCli @('ui', 'invoke', 'TogglePaneButton', '-a', "$TargetPid")
+    Start-Sleep -Milliseconds 500
+    $sw.Stop()
+    Add-Check 'sidebar-pane-toggle-x2' (($t1.ExitCode -eq 0) -and ($t2.ExitCode -eq 0) -and ($null -ne (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue))) $sw.Elapsed.TotalSeconds "exit=$($t1.ExitCode)/$($t2.ExitCode)"
 }
 
 # --- final screenshot + alive ------------------------------------------------------------------

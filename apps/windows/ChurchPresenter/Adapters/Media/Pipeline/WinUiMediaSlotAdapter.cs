@@ -32,6 +32,14 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
     private DateTimeOffset? _loopBoundaryStartedAt;
     private TaskCompletionSource? _readyCompletion;
 
+    /// <summary>
+    /// Raised on any thread when a slot cannot open or play its source (LIB-009b). The first argument is the source path
+    /// or stream URL, the second is the failure text. The Show sidebar listens, so it can mark the row and tell the operator.
+    /// </summary>
+    public static event Action<string?, string>? SourceFailed;
+
+    /// <summary>Raises <see cref="SourceFailed"/> for the audio route too, which has its own player.</summary>
+    internal static void RaiseSourceFailed(string? source, string message) => SourceFailed?.Invoke(source, message);
     /// <summary>Most recent media failure message for this slot, or null when healthy.</summary>
     public string? LastError { get; private set; }
 
@@ -144,9 +152,7 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
         _boundLoop = loop;
         _boundVolume = normalizedVolume;
 
-        StorageFile file = await StorageFile.GetFileFromPathAsync(sourcePath).AsTask(cancellationToken)
-            .ConfigureAwait(false);
-        MediaSource source = MediaSource.CreateFromStorageFile(file);
+        MediaSource source = await MediaSourceFactory.CreateAsync(sourcePath, cancellationToken).ConfigureAwait(false);
         MediaPlaybackItem item = new(source);
 
         _playbackList.AutoRepeatEnabled = loop;
@@ -196,6 +202,8 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
             // or block the operator. Leave the slot un-ready (the video layer stays blank) and let
             // the rest of the frame apply; transport/diagnostics observe IsReady/LastError.
             LastError ??= "Media failed to reach first frame within the preload timeout.";
+            if (_boundSourcePath?.Contains("://", StringComparison.Ordinal) == true)
+                SourceFailed?.Invoke(_boundSourcePath, LastError);
         }
         finally
         {
@@ -282,6 +290,7 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
         // missing codec, or decode error degrades the slot gracefully instead of stalling the
         // take-live for the full ready timeout. The video layer simply will not paint.
         LastError = $"{args.Error}: {args.ErrorMessage}";
+        SourceFailed?.Invoke(_boundSourcePath, LastError);
         _openCompleted = false;
         IsReady = false;
         _readyCompletion?.TrySetResult();

@@ -38,6 +38,9 @@ public enum PlaylistItemKind
     Header,
     Placeholder,
     ExternalPlanReference,
+    Cue,
+    VideoStream,
+    AudioStream,
 }
 
 /// <summary>

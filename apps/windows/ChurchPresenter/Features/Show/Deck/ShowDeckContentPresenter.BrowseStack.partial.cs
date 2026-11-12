@@ -34,6 +34,20 @@ public sealed partial class ShowDeckContentPresenter
 
     private void ScrollBrowseStackToSelectedPresentation(int attempt)
     {
+        // A source change can ask for the scroll while this page is still being attached, before its ViewModel is set.
+        // Try again later instead of throwing on the UI thread.
+        if (ViewModel is null)
+        {
+            if (attempt < 10)
+            {
+                DispatcherQueue.TryEnqueue(
+                    Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    () => ScrollBrowseStackToSelectedPresentation(attempt + 1));
+            }
+
+            return;
+        }
+
         var path = Vm.SelectedPresentationPath;
         if (string.IsNullOrWhiteSpace(path))
             return;

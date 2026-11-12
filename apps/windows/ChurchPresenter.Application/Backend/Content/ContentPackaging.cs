@@ -60,6 +60,9 @@ public sealed record ContentPackageBoundaryDescriptor
             PlaylistItemKind.MediaReference => true,
             PlaylistItemKind.Header => true,
             PlaylistItemKind.Placeholder => true,
+            PlaylistItemKind.Cue => true,
+            PlaylistItemKind.VideoStream => true,
+            PlaylistItemKind.AudioStream => true,
             PlaylistItemKind.ExternalPlanReference => SupportsExternalPlanLinks,
             _ => false,
         };

@@ -282,7 +282,8 @@ public sealed class ShowSessionCache(
         var resolvedPaths = new List<string>(items.Count);
         foreach (var item in items)
         {
-            if (string.IsNullOrWhiteSpace(item.Path))
+            // Media, stream, cue, header, and placeholder rows are not presentations (LIB-009).
+            if (item.IsCatalogOnly || string.IsNullOrWhiteSpace(item.Path))
                 continue;
             try
             {

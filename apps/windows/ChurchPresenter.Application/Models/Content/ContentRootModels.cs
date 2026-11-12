@@ -80,6 +80,13 @@ public sealed class DomainIndex
 
     [JsonPropertyName("entries")]
     public List<DomainIndexEntry> Entries { get; set; } = new();
+
+    /// <summary>
+    /// Playlist folders (LIB-055). Used by <c>Playlists/Index.json</c> only. Null when there are none,
+    /// so a root without folders keeps the old file shape.
+    /// </summary>
+    [JsonPropertyName("folders")]
+    public List<PlaylistFolderDto>? Folders { get; set; }
 }
 
 /// <summary>
@@ -140,6 +147,10 @@ public sealed class PlaylistManifest
 
     [JsonPropertyName("isTemplate")]
     public bool IsTemplate { get; set; }
+
+    /// <summary>Owning playlist folder id (LIB-055). Null reads as the root. Omitted from JSON when null.</summary>
+    [JsonPropertyName("folderId")]
+    public string? FolderId { get; set; }
 
     [JsonPropertyName("externalSet")]
     public ExternalSetLinkDto? ExternalSet { get; set; }

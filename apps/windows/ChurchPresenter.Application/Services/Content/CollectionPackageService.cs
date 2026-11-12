@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using ChurchPresenter.Backend.Content;
 using ChurchPresenter.Core.Cpres;
 using ChurchPresenter.Services.Documents;
 
@@ -97,6 +98,8 @@ public sealed class CollectionPackageService(
 
         var packagedRefs = BuildPackagedRefs(playlist.Items);
         var packagedPlaylist = ClonePlaylist(playlist, packagedRefs.PackagedRefs);
+        packagedPlaylist.FolderPath = PlaylistPackageFolders.BuildFolderPath(_catalog.Catalog, playlist.FolderId);
+        StripStreamCredentials(packagedPlaylist.Items);
         var manifest = CreateManifest(PlaylistPackageType, playlist.Name, options);
 
         await WritePackageAsync(
@@ -189,6 +192,7 @@ public sealed class CollectionPackageService(
         ValidateManifest(manifest, PlaylistPackageType);
         var playlist = ReadRequiredEntry<PlaylistDto>(archive, "playlist.json");
         playlist.Items ??= new List<PresentationRefDto>();
+        ValidateStreamUrls(playlist.Items);
 
         var importedRefs = await ImportPackagePresentationsAsync(archive, playlist.Items, options, cancellationToken).ConfigureAwait(false);
         await _catalog.LoadAsync().ConfigureAwait(false);
@@ -198,6 +202,8 @@ public sealed class CollectionPackageService(
         importedPlaylist.Id = CreateUniqueCatalogId(_catalog.Catalog.Playlists.Select(candidate => candidate.Id), playlist.Id);
         importedPlaylist.CreatedAt ??= now;
         importedPlaylist.UpdatedAt = now;
+        importedPlaylist.FolderId = PlaylistPackageFolders.EnsureFolderPath(_catalog.Catalog, playlist.FolderPath);
+        importedPlaylist.FolderPath = null;
 
         _catalog.Catalog.Playlists.Add(importedPlaylist);
         await _catalog.SaveAsync().ConfigureAwait(false);
@@ -226,7 +232,7 @@ public sealed class CollectionPackageService(
 
         foreach (var presentation in refs)
         {
-            if (presentation.IsStructural)
+            if (presentation.IsCatalogOnly)
             {
                 packagedRefs.Add(presentation.Clone());
                 continue;
@@ -488,7 +494,7 @@ public sealed class CollectionPackageService(
         foreach (var presentation in refs)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (presentation.IsStructural)
+            if (presentation.IsCatalogOnly)
             {
                 remappedRefs.Add(presentation.Clone(newItemId: true));
                 continue;
@@ -680,9 +686,34 @@ public sealed class CollectionPackageService(
             ExtensionData = CloneExtensionData(library.ExtensionData),
         };
 
+    /// <summary>Removes credentials from stream URLs before they leave the machine (REQ-003a).</summary>
+    private static void StripStreamCredentials(IEnumerable<PresentationRefDto> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.ItemKind is PlaylistItemKind.VideoStream or PlaylistItemKind.AudioStream && item.Url != null)
+                item.Url = StreamUrlRules.StripUserInfo(item.Url);
+        }
+    }
+
+    /// <summary>A stream row with a scheme outside LIB-009b fails import validation (REQ-003a).</summary>
+    private static void ValidateStreamUrls(IEnumerable<PresentationRefDto> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.ItemKind is PlaylistItemKind.VideoStream or PlaylistItemKind.AudioStream
+                && !StreamUrlRules.TryValidate(item.Url, out _))
+            {
+                throw new InvalidOperationException(
+                    $"Playlist package has a stream item with an unsupported URL: '{item.Label ?? item.ItemId}'.");
+            }
+        }
+    }
+
     private static PlaylistDto ClonePlaylist(PlaylistDto playlist, IReadOnlyList<PresentationRefDto> items) =>
         new()
         {
+            FolderPath = playlist.FolderPath?.ToList(),
             Id = playlist.Id,
             Name = playlist.Name,
             Description = playlist.Description,

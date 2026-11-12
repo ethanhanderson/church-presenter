@@ -52,6 +52,8 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<IPresentationItemActionService, PresentationItemActionService>();
         services.AddSingleton<ISlideItemActionService, SlideItemActionService>();
         services.AddSingleton<ISidebarPresentationClipboardService, SidebarPresentationClipboardService>();
+        services.AddSingleton<ISidebarCatalogCommands, SidebarCatalogCommands>();
+        services.AddSingleton<IPlaylistItemActivationService, PlaylistItemActivationService>();
         services.AddSingleton<ISlideClipboardService, SlideClipboardService>();
         services.AddSingleton<ISlideTextStyleClipboardService, SlideTextStyleClipboardService>();
         services.AddSingleton<IEditorSessionService, EditorSessionService>();

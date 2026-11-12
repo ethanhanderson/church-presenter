@@ -19,7 +19,7 @@ This specification defines the **native** ChurchPresenter playlist package: a ZI
 
 **Out of scope:** `externalPlan` item kind; required external-set fields; transferring library ownership; media-bin export.
 
-**Assumption:** JSON property names are **camelCase**. Item `kind` literals are lowercase: `presentation` \| `media` \| `header` \| `placeholder`.
+**Assumption:** JSON property names are **camelCase**. Item `kind` literals are camelCase: `presentation` \| `media` \| `header` \| `placeholder` \| `cue` \| `videoStream` \| `audioStream`.
 
 ## 2. Definitions
 
@@ -36,7 +36,8 @@ This specification defines the **native** ChurchPresenter playlist package: a ZI
 
 - **REQ-001**: `packageType` MUST always be `"playlist"`.
 - **REQ-002**: Required entries: `manifest.json`, `playlist.json`. `presentations/` is required only when at least one item is `kind: "presentation"` with a path.
-- **REQ-003**: Every item MUST serialize `kind`: `presentation` \| `media` \| `header` \| `placeholder`. **No** `externalPlan` kind. Unknown kinds fail closed.
+- **REQ-003**: Every item MUST serialize `kind`: `presentation` \| `media` \| `header` \| `placeholder` \| `cue` \| `videoStream` \| `audioStream`. **No** `externalPlan` kind. Unknown kinds fail closed.
+- **REQ-003a**: Every item MAY serialize `hidden` (boolean, default `false`; writers omit `false`). `header` items MAY serialize `color` (`#RRGGBB`). Stream items MUST serialize `url` with scheme `http`, `https`, `rtsp`, `rtmp`, or `srt`; any other scheme fails validation. On export, the writer MUST strip user-info (credentials) from stream URLs.
 - **REQ-004**: Duplicate presentation occurrences MUST be preserved (order and count). Operations target a placement `id` unless the operator explicitly applies to all matching paths.
 - **REQ-005**: Per-item `arrangementId` and `destinationLayerId` MUST round-trip independently for each occurrence.
 - **REQ-006**: `includeMedia` / `includeFonts` default to **true** if omitted. `presentationBundleMode` is `document` \| `bundle`.
@@ -84,6 +85,7 @@ This specification defines the **native** ChurchPresenter playlist package: a ZI
 | `description` | string \| null | |
 | `createdAt` / `updatedAt` | string \| null | ISO-8601 |
 | `items` | array | Discriminated playlist items (ordered) |
+| `folderPath` | array of string \| null | Folder names from the root to the playlist's folder at export. Import recreates missing folders by name; `null` or empty means the root. Folder ids are not exported. |
 | `provenance` | object \| null | Optional |
 
 Do **not** require `externalSet` or vendor `sync` objects.
@@ -113,11 +115,17 @@ Shared fields: `id` (placement), `kind`, `label` (optional display).
 | `destinationLayerId` | string \| null | Typically `Media` or `Audio` |
 | `label` | string \| null | |
 
-**`kind: "header"`**: `label` (required), optional `notes`, optional `actions` (timer start/stop/reset/reconfigure and/or macro ids). Headers SHALL NOT require a `.cpres`.
+**`kind: "header"`**: `label` (required), optional `color` (`#RRGGBB`), optional `notes`, optional `actions` (timer start/stop/reset/reconfigure and/or macro ids). Headers SHALL NOT require a `.cpres`.
 
 **`kind: "placeholder"`**: `label` (required), optional `hint`, optional `expectedKind` (`presentation` \| `media` only).
 
-C# mapping: `PlaylistItemKind` = `Presentation` \| `Media` \| `Header` \| `Placeholder` (JSON camelCase/lowercase literals above). Do **not** implement `ExternalPlan`.
+**`kind: "cue"`**: `label` (required), `actions` (ordered array, MAY be empty; the same action records as header actions plus clear group, stage layout, Look, message, prop). A cue requires no `.cpres` and no asset.
+
+**`kind: "videoStream"`** / **`kind: "audioStream"`**: `label` (required), `url` (required), optional `durationMs` (known length of a finite stream), optional `destinationLayerId` (`Media` for video, `Audio` for audio; default by kind).
+
+Shared optional field on every kind: `hidden` (boolean).
+
+C# mapping: `PlaylistItemKind` = `Presentation` \| `Media` \| `Header` \| `Placeholder` \| `Cue` \| `VideoStream` \| `AudioStream` (JSON camelCase literals above). Do **not** implement `ExternalPlan`.
 
 ### 4.5 Export / import
 
@@ -147,7 +155,7 @@ C# mapping: `PlaylistItemKind` = `Presentation` \| `Media` \| `Header` \| `Place
 - **Frameworks**: xUnit + FluentAssertions.
 - **Test data**: inline `.cpres` via `CpresBundleWriter`; playlists with duplicate paths.
 - **CI**: `ChurchPresenter.App.Tests` collection-package playlist tests on every PR.
-- **Coverage**: all four kinds; duplicate occurrences; arrangement/destination round-trip; no library created; headers-only package; reject `externalPlan`; zip-slip; atomic write.
+- **Coverage**: all seven kinds; `hidden`, header `color`, stream URL scheme validation and credential strip; `folderPath` round-trip; duplicate occurrences; arrangement/destination round-trip; no library created; headers-only package; reject `externalPlan`; zip-slip; atomic write.
 - **Performance**: one zip entry per distinct presentation path.
 
 ## 7. Rationale & Context

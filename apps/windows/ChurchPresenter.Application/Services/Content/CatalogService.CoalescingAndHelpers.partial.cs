@@ -76,6 +76,7 @@ public sealed partial class CatalogService
             existing.CreatedAt ??= playlist.CreatedAt;
             existing.UpdatedAt = FirstNonEmpty(playlist.UpdatedAt, existing.UpdatedAt);
             existing.Items.AddRange((playlist.Items ?? []).Select(ClonePresentationRef));
+            existing.FolderId ??= playlist.FolderId;
             existing.ExtensionData = MergeExtensionData(existing.ExtensionData, playlist.ExtensionData);
         }
 
@@ -216,6 +217,7 @@ public sealed partial class CatalogService
             Sync = playlist.Sync == null ? null : CloneSyncMetadata(playlist.Sync),
             Items = playlist.Items.Select(ClonePresentationRef).ToList(),
             IsTemplate = playlist.IsTemplate,
+            FolderId = playlist.FolderId,
             ExtensionData = playlist.ExtensionData == null
                 ? null
                 : new Dictionary<string, JsonElement>(playlist.ExtensionData, StringComparer.OrdinalIgnoreCase),

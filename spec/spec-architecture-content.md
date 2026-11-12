@@ -101,7 +101,7 @@ public enum ContentProvenanceKind
 
 public enum PlaylistItemKind
 {
-    PresentationReference, MediaReference, Header, Placeholder
+    PresentationReference, MediaReference, Header, Placeholder, Cue, VideoStream, AudioStream
 }
 
 public enum PackageCopyRequirementKind
@@ -171,7 +171,8 @@ public abstract record PlaylistItem
     public required string OccurrenceId { get; init; }
     public abstract PlaylistItemKind Kind { get; }
     public bool IsStructural => Kind is PlaylistItemKind.Header or PlaylistItemKind.Placeholder;
-    public bool IsExecutable => Kind is PlaylistItemKind.PresentationReference or PlaylistItemKind.MediaReference;
+    public bool IsExecutable => Kind is PlaylistItemKind.PresentationReference or PlaylistItemKind.MediaReference
+        or PlaylistItemKind.Cue or PlaylistItemKind.VideoStream or PlaylistItemKind.AudioStream;
 }
 
 public sealed record PresentationReferenceItem : PlaylistItem

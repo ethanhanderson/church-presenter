@@ -89,6 +89,7 @@ public sealed partial class CatalogService(
             {
                 Libraries = libraries,
                 Playlists = playlists,
+                Folders = await LoadPlaylistFoldersAsync().ConfigureAwait(false),
             };
 
             await PersistToRegistriesAsync(Catalog).ConfigureAwait(false);
@@ -141,6 +142,7 @@ public sealed partial class CatalogService(
         {
             Libraries = libraries,
             Playlists = playlists,
+            Folders = await LoadPlaylistFoldersAsync().ConfigureAwait(false),
         };
 
         _logger.LogDebug(
@@ -213,8 +215,43 @@ public sealed partial class CatalogService(
             UpdatedAt = m.UpdatedAt,
             Items = m.Items.Select(ClonePresentationRef).ToList(),
             IsTemplate = m.IsTemplate,
+            FolderId = string.IsNullOrWhiteSpace(m.FolderId) ? null : m.FolderId,
             ExternalSet = m.ExternalSet == null ? null : CloneExternalSet(m.ExternalSet),
             Sync = m.Sync == null ? null : CloneSyncMetadata(m.Sync),
+        };
+
+    /// <summary>
+    /// Reads the folder list from <c>Playlists/Index.json</c> (LIB-055). Entries without an id are dropped and
+    /// duplicate ids keep the first entry. An index without <c>folders</c> reads as no folders.
+    /// </summary>
+    private async Task<List<PlaylistFolderDto>> LoadPlaylistFoldersAsync()
+    {
+        if (!_playlistRegistry.RegistryExists())
+            return new List<PlaylistFolderDto>();
+
+        var index = await _playlistRegistry.LoadIndexAsync().ConfigureAwait(false);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = new List<PlaylistFolderDto>();
+        foreach (var folder in index.Folders ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(folder.Id) || !seen.Add(folder.Id))
+                continue;
+
+            folders.Add(ClonePlaylistFolder(folder));
+        }
+
+        return folders;
+    }
+
+    private static PlaylistFolderDto ClonePlaylistFolder(PlaylistFolderDto folder) =>
+        new()
+        {
+            Id = folder.Id,
+            Name = folder.Name,
+            ParentFolderId = string.IsNullOrWhiteSpace(folder.ParentFolderId) ? null : folder.ParentFolderId,
+            ExtensionData = folder.ExtensionData == null
+                ? null
+                : new Dictionary<string, JsonElement>(folder.ExtensionData, StringComparer.OrdinalIgnoreCase),
         };
 
 }

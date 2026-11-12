@@ -57,6 +57,7 @@ public sealed partial class CatalogService
                 UpdatedAt = playlist.UpdatedAt,
                 Items = playlist.Items.Select(ClonePresentationRef).ToList(),
                 IsTemplate = playlist.IsTemplate,
+                FolderId = playlist.FolderId,
                 ExternalSet = playlist.ExternalSet == null ? null : CloneExternalSet(playlist.ExternalSet),
                 Sync = playlist.Sync == null ? null : CloneSyncMetadata(playlist.Sync),
             };
@@ -75,7 +76,7 @@ public sealed partial class CatalogService
         await PruneDeletedPlaylistManifestsAsync(playlists).ConfigureAwait(false);
 
         await SaveLibraryIndexOrderAsync(libraries).ConfigureAwait(false);
-        await SavePlaylistIndexOrderAsync(playlists).ConfigureAwait(false);
+        await SavePlaylistIndexOrderAsync(playlists, catalog.Folders).ConfigureAwait(false);
     }
 
     private async Task SaveLibraryIndexOrderAsync(IReadOnlyList<LibraryDto> libraries)
@@ -102,11 +103,15 @@ public sealed partial class CatalogService
         await _libraryRegistry.SaveIndexAsync(index).ConfigureAwait(false);
     }
 
-    private async Task SavePlaylistIndexOrderAsync(IReadOnlyList<PlaylistDto> playlists)
+    private async Task SavePlaylistIndexOrderAsync(IReadOnlyList<PlaylistDto> playlists, IReadOnlyList<PlaylistFolderDto>? folders)
     {
         var currentIndex = await _playlistRegistry.LoadIndexAsync().ConfigureAwait(false);
         var index = new DomainIndex
         {
+            // Null (not an empty list) when there are no folders, so old roots keep their file shape.
+            Folders = folders is { Count: > 0 }
+                ? folders.Where(static f => !string.IsNullOrWhiteSpace(f.Id)).Select(ClonePlaylistFolder).ToList()
+                : null,
             Entries = playlists.Select(playlist =>
             {
                 var existing = currentIndex.Entries.FirstOrDefault(entry =>
@@ -247,7 +252,7 @@ public sealed partial class CatalogService
         var remapped = new List<PresentationRefDto>();
         foreach (var presentation in refs ?? [])
         {
-            if (presentation.IsStructural)
+            if (presentation.IsCatalogOnly)
             {
                 remapped.Add(presentation.Clone());
                 continue;
@@ -313,7 +318,7 @@ public sealed partial class CatalogService
         IReadOnlyDictionary<string, PresentationRefDto> discoveredPresentations)
     {
         foreach (var library in libraries)
-            library.Presentations = NormalizePresentationRefs(library.Presentations, discoveredPresentations, preserveOrder: true, allowDuplicates: false);
+            library.Presentations = NormalizePresentationRefs(library.Presentations, discoveredPresentations, preserveOrder: true, allowDuplicates: false, keepMissing: false);
     }
 
     private void NormalizePlaylists(
@@ -321,40 +326,53 @@ public sealed partial class CatalogService
         IReadOnlyDictionary<string, PresentationRefDto> discoveredPresentations)
     {
         foreach (var playlist in playlists)
-            playlist.Items = NormalizePresentationRefs(playlist.Items, discoveredPresentations, preserveOrder: true, allowDuplicates: true);
+            playlist.Items = NormalizePresentationRefs(playlist.Items, discoveredPresentations, preserveOrder: true, allowDuplicates: true, keepMissing: true);
+    }
+
+    /// <summary>
+    /// Returns the normalized row, or null when the row is dropped. <paramref name="keepMissing"/> is true for
+    /// playlists: a playlist occurrence is operator data and is never pruned by load, repair, or save (I7, LIB-062a).
+    /// Library lists are derived from disk discovery, so a library row without a file is dropped.
+    /// </summary>
+    private PresentationRefDto? NormalizeOnePresentationRef(
+        PresentationRefDto presentation,
+        IReadOnlyDictionary<string, PresentationRefDto> discoveredPresentations,
+        bool allowDuplicates,
+        bool keepMissing,
+        HashSet<string> seen)
+    {
+        if (presentation.IsCatalogOnly)
+            return presentation.Clone();
+
+        var key = string.IsNullOrWhiteSpace(presentation.Path)
+            ? null
+            : NormalizePath(GetCanonicalStoredPresentationPath(presentation.Path));
+        if (key is null || !discoveredPresentations.TryGetValue(key, out var discovered))
+            return keepMissing ? presentation.Clone() : null;
+        if (!allowDuplicates && !seen.Add(key))
+            return null;
+
+        var merged = presentation.Clone();
+        merged.Path = discovered.Path;
+        merged.Title = string.IsNullOrWhiteSpace(merged.Title) ? discovered.Title : merged.Title;
+        merged.UpdatedAt = string.IsNullOrWhiteSpace(discovered.UpdatedAt) ? merged.UpdatedAt : discovered.UpdatedAt;
+        return merged;
     }
 
     private List<PresentationRefDto> NormalizePresentationRefs(
         IEnumerable<PresentationRefDto>? refs,
         IReadOnlyDictionary<string, PresentationRefDto> discoveredPresentations,
         bool preserveOrder,
-        bool allowDuplicates)
+        bool allowDuplicates,
+        bool keepMissing)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var normalized = new List<PresentationRefDto>();
         foreach (var presentation in refs ?? [])
         {
-            if (presentation.IsStructural)
-            {
-                normalized.Add(presentation.Clone());
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(presentation.Path))
-                continue;
-
-            var canonicalPath = GetCanonicalStoredPresentationPath(presentation.Path);
-            var key = NormalizePath(canonicalPath);
-            if (!discoveredPresentations.TryGetValue(key, out var discovered))
-                continue;
-            if (!allowDuplicates && !seen.Add(key))
-                continue;
-
-            var merged = presentation.Clone();
-            merged.Path = discovered.Path;
-            merged.Title = string.IsNullOrWhiteSpace(merged.Title) ? discovered.Title : merged.Title;
-            merged.UpdatedAt = string.IsNullOrWhiteSpace(discovered.UpdatedAt) ? merged.UpdatedAt : discovered.UpdatedAt;
-            normalized.Add(merged);
+            var row = NormalizeOnePresentationRef(presentation, discoveredPresentations, allowDuplicates, keepMissing, seen);
+            if (row is not null)
+                normalized.Add(row);
         }
 
         if (!preserveOrder)

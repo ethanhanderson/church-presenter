@@ -1,0 +1,16 @@
+# INVARIANTS (Show sidebar)
+
+- **I1**: Sidebar selection never dispatches a live command (LIB-058, LIB-067, AUTH).
+  Enforced by: `PlaylistItemActivationServiceTests.I1_only_the_activation_service_holds_the_cue_dispatcher_among_the_sidebar_services` and `I1_catalog_commands_and_selection_never_reach_the_dispatcher_even_when_a_row_is_added_or_moved`; I3 bars `CuePipelineRuntime` from sidebar host files.
+- **I2**: `ChurchPresenter.Application` has no `Microsoft.UI` reference.
+  Enforced by: `SidebarStructureTests.I2_application_project_does_not_reference_Microsoft_UI`.
+- **I3**: No file under `Features/Show/Sidebar` or `ViewModels/Show/Sidebar` uses `App.Services` or `CuePipelineRuntime`.
+  Enforced by: `SidebarStructureTests.I3_sidebar_sources_do_not_resolve_services_or_touch_the_pipeline_runtime` (detector proven by `I3_detector_reports_a_forbidden_token` and one deliberate break).
+- **I4**: Every catalog mutation from the sidebar goes through `ISidebarCatalogCommands`.
+  Enforced by: types (sidebar view models use `ICatalogService` read-only, in `ShowSidebarViewModel`) and the command tests in `SidebarCatalogCommandsTests` and `SidebarItemCommandsTests`, which prove every mutation goes through the service, saves, and publishes with `SidebarCatalogCommands.ChangeSource` (`Every_successful_command_publishes_one_change_with_the_sidebar_source_and_a_failure_publishes_none`). Host-side check: `SidebarStructureTests.I4_sidebar_sources_do_not_write_the_catalog_or_call_registry_services` (detector proven by `I4_detector_reports_a_direct_catalog_write`).
+- **I5**: A folder is never its own ancestor.
+  Enforced by: `SidebarCatalogCommandsTests.LIB_060_move_folder_into_itself_or_a_descendant_returns_CycleDetected` (command side, deep descendants, no write) and `SidebarProjectionTests.LIB_060_folder_cycles_in_bad_data_do_not_hang_and_every_folder_shows_once` (read side).
+- **I6**: Playlist item ids are unique within a playlist and stable across reorder, hide, and rename.
+  Enforced by: `SidebarItemCommandsTests.I6_item_ids_are_unique_and_stable_across_move_hide_rename_and_color_with_a_fixed_seed_loop`, `I6_a_single_row_keeps_its_id_through_every_in_place_edit`, `LIB_066_set_items_hidden_keeps_item_ids_stable`, and `SidebarCatalogCommandsTests.LIB_038_duplicate_playlist_copies_items_with_new_item_ids_and_the_same_refs_and_overrides` (duplicates get new ids).
+- **I7**: A playlist occurrence is never removed by load, repair, or save. Only an explicit delete command removes it (LIB-062a, LIB-019). A missing source stays as a row with missing chrome. Library lists are different: they come from disk discovery, so a library row without a file is dropped on load (LIB-006).
+  Enforced by: `SidebarMissingOccurrenceTests.I7_a_missing_presentation_occurrence_survives_reload_a_sidebar_command_and_a_second_reload_in_order`, `I7_only_an_explicit_remove_command_deletes_the_missing_occurrence`, `I7_a_missing_row_with_a_blank_path_is_kept_too`, and the library counterpart `LIB_006_a_library_row_without_a_file_is_dropped_because_library_lists_come_from_disk_discovery`. The projection side is `LIB_064_the_projection_marks_the_missing_occurrence_as_IsMissing_and_keeps_it_in_order`. The code is `CatalogService.NormalizeOnePresentationRef` (`keepMissing`).

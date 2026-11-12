@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Content;
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 
@@ -292,9 +293,32 @@ public sealed class PresentationRefDto : INotifyPropertyChanged
     [JsonPropertyName("hint")]
     public string? Hint { get; set; }
 
+    /// <summary>Playlist rows only: skipped by playlist advance, still visible (LIB-066). Omitted from JSON when false.</summary>
+    [JsonPropertyName("hidden")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hidden { get; set; }
+
+    /// <summary>Header rows only: <c>#RRGGBB</c> band color (LIB-065).</summary>
+    [JsonPropertyName("color")]
+    public string? Color { get; set; }
+
+    /// <summary>Stream rows only: network URL (LIB-009b).</summary>
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+
+    /// <summary>Stream rows only: known length of a finite stream.</summary>
+    [JsonPropertyName("durationMs")]
+    public long? DurationMs { get; set; }
+
+    /// <summary>Cue and header rows: ordered actions dispatched on activation (LIB-009a). Same record as slide actions.</summary>
+    [JsonPropertyName("actions")]
+    public List<SlideActionDefinition>? Actions { get; set; }
+
     [JsonIgnore]
-    public string ResolvedKind =>
-        string.IsNullOrWhiteSpace(Kind) ? PlaylistCatalogItemKinds.Presentation : Kind.Trim().ToLowerInvariant();
+    public PlaylistItemKind ItemKind => PlaylistItemKindLiterals.Parse(Kind);
+
+    [JsonIgnore]
+    public string ResolvedKind => PlaylistItemKindLiterals.ToLiteral(ItemKind);
 
     [JsonIgnore]
     public bool IsPresentationItem => ResolvedKind is PlaylistCatalogItemKinds.Presentation or PlaylistCatalogItemKinds.Media;
@@ -307,6 +331,13 @@ public sealed class PresentationRefDto : INotifyPropertyChanged
 
     [JsonIgnore]
     public bool IsStructural => IsHeader || IsPlaceholder;
+
+    /// <summary>
+    /// True for every row kind except a presentation occurrence. These rows carry no presentation file,
+    /// so catalog normalization and packaging must not look the path up or drop the row.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsCatalogOnly => ItemKind != PlaylistItemKind.PresentationReference;
 
     [JsonIgnore]
     public string DisplayTitle =>
@@ -332,6 +363,11 @@ public sealed class PresentationRefDto : INotifyPropertyChanged
             Label = Label,
             Notes = Notes,
             Hint = Hint,
+            Hidden = Hidden,
+            Color = Color,
+            Url = Url,
+            DurationMs = DurationMs,
+            Actions = Actions?.ToList(),
         };
 
     public static PresentationRefDto CreatePresentationOccurrence(string path, string title, string updatedAt) =>
@@ -373,4 +409,7 @@ public static class PlaylistCatalogItemKinds
     public const string Media = "media";
     public const string Header = "header";
     public const string Placeholder = "placeholder";
+    public const string Cue = "cue";
+    public const string VideoStream = "videoStream";
+    public const string AudioStream = "audioStream";
 }

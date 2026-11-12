@@ -8,9 +8,11 @@ namespace ChurchPresenter.ViewModels;
 
 public partial class ShowViewModel
 {
+    private int _externalCatalogRefreshQueued;
+
     private void ContentChanges_Changed(object? sender, ContentChangeEvent change)
     {
-        if (change.Source is nameof(PresentationCommitService) or nameof(CatalogService))
+        if (change.Source is nameof(PresentationCommitService) or nameof(CatalogService) or SidebarCatalogCommands.ChangeSource)
             return;
 
         RunOnUiThread(() => _ = HandleContentChangeSafeAsync(change), "content-change");
@@ -40,7 +42,7 @@ public partial class ShowViewModel
             case ContentChangeKind.PresentationAdded:
             case ContentChangeKind.PresentationDeleted:
             case ContentChangeKind.PresentationRenamed:
-                await RefreshCatalogAsync(ContentMaintenanceTrigger.ExternalSync).ConfigureAwait(true);
+                await RefreshCatalogCoalescedAsync().ConfigureAwait(true);
                 break;
 
             case ContentChangeKind.PresentationUpdated:
@@ -49,6 +51,17 @@ public partial class ShowViewModel
                     await RefreshOpenPresentationFromDiskAsync().ConfigureAwait(true);
                 break;
         }
+    }
+
+    // One catalog save rewrites every library and playlist file, and the watcher reports each file. Without this guard the
+    // deck rebuilt once per file (dozens of rebuilds in seconds, which crashed the app). A refresh that is already waiting
+    // for the reload gate covers every event that arrives before it starts.
+    private async Task RefreshCatalogCoalescedAsync()
+    {
+        if (Interlocked.Exchange(ref _externalCatalogRefreshQueued, 1) == 1)
+            return;
+
+        await RefreshCatalogAsync(ContentMaintenanceTrigger.ExternalSync).ConfigureAwait(true);
     }
 
     private bool IsOpenPresentationChange(ContentChangeEvent change)

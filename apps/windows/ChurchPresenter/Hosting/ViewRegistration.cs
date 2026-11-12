@@ -11,6 +11,12 @@ internal static class ViewRegistration
         services.AddSingleton<StageOutputViewModel>();
         services.AddSingleton<AppNavigationViewModel>();
         services.AddSingleton<ShowViewModel>();
+        services.AddSingleton<SidebarNotifier>();
+        services.AddSingleton<SidebarCommandRunner>();
+        services.AddSingleton<SidebarDragSession>();
+        services.AddSingleton<SourceOutlineViewModel>();
+        services.AddSingleton<SourceItemsViewModel>();
+        services.AddSingleton<ShowSidebarViewModel>();
         services.AddTransient<EditorWorkspaceViewModel>();
         services.AddTransient<ReflowViewModel>();
         services.AddTransient<ThemesViewModel>();

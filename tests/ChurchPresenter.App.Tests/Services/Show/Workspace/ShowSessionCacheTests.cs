@@ -219,6 +219,22 @@ public sealed class ShowSessionCacheTests
         docsMock.Verify(d => d.Open(It.IsAny<string>()), Times.Never);
     }
 
+    [Fact]
+    public async Task LIB_009_media_stream_and_structural_rows_are_never_opened_as_presentations()
+    {
+        var (cache, docsMock) = CreateCache((@"a.cpres", @"C:\a.cpres"), (@"clip.mp4", @"C:\clip.mp4"));
+
+        await cache.LoadSessionAsync(new[]
+        {
+            new PresentationRefDto { Path = @"clip.mp4", Kind = PlaylistCatalogItemKinds.Media },
+            new PresentationRefDto { Path = @"a.cpres" },
+            new PresentationRefDto { Url = "https://x.example/s", Kind = PlaylistCatalogItemKinds.VideoStream },
+        });
+
+        cache.SessionPaths.Should().Equal(@"C:\a.cpres");
+        docsMock.Verify(d => d.Open(@"C:\clip.mp4"), Times.Never);
+    }
+
     // ── LoadSessionAsync ─────────────────────────────────────────────────────
 
     [Fact]

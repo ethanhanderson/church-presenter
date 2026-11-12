@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -266,8 +266,6 @@ public partial class ShowViewModel : ObservableObject
         InitializeShowControlsCommands();
         Libraries = new ObservableCollection<LibraryDto>();
         Playlists = new ObservableCollection<PlaylistDto>();
-        LibraryTreeItems = new ObservableCollection<ShowLibraryTreeItem>();
-        PlaylistTreeItems = new ObservableCollection<ShowPlaylistTreeItem>();
         Slides = new BulkObservableCollection<PresentationSlide>();
         SlideDeckItems = new BulkObservableCollection<ShowSlideDeckItem>();
         BrowseStackSections = new ObservableCollection<ShowPresentationDeckSection>();
@@ -300,11 +298,8 @@ public partial class ShowViewModel : ObservableObject
 
     public ObservableCollection<PlaylistDto> Playlists { get; }
 
-    /// <summary>Sidebar tree: libraries with nested presentations.</summary>
-    public ObservableCollection<ShowLibraryTreeItem> LibraryTreeItems { get; }
-
-    /// <summary>Sidebar tree: playlists with nested presentations.</summary>
-    public ObservableCollection<ShowPlaylistTreeItem> PlaylistTreeItems { get; }
+    /// <summary>Raised after <see cref="Libraries"/> and <see cref="Playlists"/> reload from the catalog. The sidebar subscribes to diff its panes.</summary>
+    public event EventHandler? CatalogRefreshed;
 
     public BulkObservableCollection<PresentationSlide> Slides { get; }
 
@@ -811,6 +806,7 @@ public partial class ShowViewModel : ObservableObject
     public async Task RefreshCatalogAsync(ContentMaintenanceTrigger trigger = ContentMaintenanceTrigger.Default)
     {
         await _catalogReloadGate.WaitAsync().ConfigureAwait(true);
+        Volatile.Write(ref _externalCatalogRefreshQueued, 0);
         try
         {
             await _catalog.LoadAsync(trigger).ConfigureAwait(true);
@@ -822,6 +818,8 @@ public partial class ShowViewModel : ObservableObject
             CoerceSelectionToCatalog();
             NotifyCenterPanes();
             RefreshBrowseStackFromSelection();
+            // The refresh rebuilds the deck rows. New rows have no bitmap, so warm them or the cards stay blank.
+            SchedulePresentationDeckThumbnailRefresh("catalog.refresh");
         }
         finally
         {
@@ -1047,8 +1045,6 @@ public partial class ShowViewModel : ObservableObject
 
             EnsureDefaultSelection();
 
-            // Tree was first built before workspace selection was applied; recompute expand state for the selected source.
-            RebuildSidebarTree();
             NotifyCenterPanes();
             RefreshBrowseStackFromSelection();
 
@@ -1079,7 +1075,6 @@ public partial class ShowViewModel : ObservableObject
         OnPropertyChanged(nameof(OpenProject));
         OnPropertyChanged(nameof(ShowBrowseStackEmpty));
         NotifyDeckVisibilityChanged();
-        RefreshTreeItemHighlights();
         NotifyPreviewState();
     }
 
@@ -1140,7 +1135,7 @@ public partial class ShowViewModel : ObservableObject
                 if (playlist == null)
                     continue;
 
-                items.AddRange(playlist.Items);
+                items.AddRange(playlist.Items.Where(static i => !i.IsCatalogOnly));
                 foreach (var pref in playlist.Items)
                     TryAddBrowseStackSection(pref);
             }
@@ -1192,7 +1187,7 @@ public partial class ShowViewModel : ObservableObject
         }
         else
         {
-            var items = SelectedPlaylist!.Items;
+            var items = SelectedPlaylist!.Items.Where(static i => !i.IsCatalogOnly).ToList();
 
             foreach (var pref in items)
                 TryAddBrowseStackSection(pref);
@@ -1226,6 +1221,10 @@ public partial class ShowViewModel : ObservableObject
 
     private void TryAddBrowseStackSection(PresentationRefDto pref)
     {
+        // Only presentation rows have a deck. Media, stream, cue, header, and placeholder rows do not (LIB-009).
+        if (pref.IsCatalogOnly)
+            return;
+
         try
         {
             // GetOrLoad uses the session cache so subsequent calls to this method for the
@@ -1403,7 +1402,7 @@ public partial class ShowViewModel : ObservableObject
         Playlists.Clear();
         foreach (var p in _catalog.Catalog.Playlists)
             Playlists.Add(p);
-        RebuildSidebarTree();
+        CatalogRefreshed?.Invoke(this, EventArgs.Empty);
         OnPropertyChanged(nameof(HasPresentationSources));
         OnPropertyChanged(nameof(ShowPresentationSourcesEmpty));
         OnPropertyChanged(nameof(ShowPresentationHomePrompt));
