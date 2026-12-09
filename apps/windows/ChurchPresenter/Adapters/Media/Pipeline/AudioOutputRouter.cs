@@ -127,7 +127,8 @@ internal static class AudioOutputRouter
         try
         {
             ResolvedAudioRoute route = _routing?.Resolve(entry.Layer) ?? new ResolvedAudioRoute(AudioOutputId.Main, 1d);
-            player.Volume = route.Output is null ? 0d : entry.Cue * Math.Clamp(route.Gain, 0d, 1d);            if (route.Output is { } output)
+            player.Volume = route.Output is null ? 0d : entry.Cue * Math.Clamp(route.Gain, 0d, 1d);
+            if (route.Output is { } output)
                 _ = ApplyDeviceAsync(entry, player, output);
         }
         catch (Exception ex)
