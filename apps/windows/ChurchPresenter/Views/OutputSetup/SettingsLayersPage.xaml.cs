@@ -45,21 +45,6 @@ internal static class LayersPageIds
     public static string DefaultTargetRow(string pickerId) => pickerId + "Row";
 }
 
-/// <summary>Picks the audio lane template (enable switch only) or the full layer template.</summary>
-public sealed partial class LayerRowTemplateSelector : DataTemplateSelector
-{
-    public DataTemplate? LayerTemplate { get; set; }
-
-    public DataTemplate? AudioTemplate { get; set; }
-
-    protected override DataTemplate? SelectTemplateCore(object item) =>
-        item is LayerItem { IsAudio: true } ? AudioTemplate : LayerTemplate;
-
-    // ItemsControl calls this overload, and the base version does not forward to the one above.
-    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) =>
-        SelectTemplateCore(item);
-}
-
 /// <summary>
 /// Settings > Screens > Layers: manage the layer stack. The page only reads and writes <see cref="LayersSettingsViewModel"/>;
 /// every edit reaches the stack through <c>ILayerStackService</c>.

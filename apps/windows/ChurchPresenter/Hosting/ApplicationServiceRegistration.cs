@@ -1,3 +1,5 @@
+using ChurchPresenter.Services.Audio;
+
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ChurchPresenter.Hosting;
@@ -18,6 +20,7 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<IContentMaintenanceLogService, ContentMaintenanceLogService>();
         services.AddSingleton<IMachineStateService, MachineStateService>();
         services.AddSingleton<IAudioOutputSettingsService, AudioOutputSettingsService>();
+        services.AddSingleton<IAudioRoutingService, AudioRoutingService>();
         services.AddSingleton<IVideoInputSettingsService, VideoInputSettingsService>();
         services.AddSingleton<ILiveVideoInputCatalog, ConfiguredVideoInputCatalog>();
         services.AddSingleton<ISharedConfigService, SharedConfigService>();

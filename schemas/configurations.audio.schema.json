@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://churchpresenter.local/schemas/configurations.audio.schema.json",
+  "title": "Configurations/Audio.json (audio routing, I161)",
+  "$comment": "Portable audio routing: the outputs and which output each audio source plays on. Device ids are machine-local in MachineState/DeviceBindings.json (audioOutputDevices) and never appear here (I144). Cross-field rules (not expressible here; AudioRoutingDefinition.TryCreate checks them in code): outputs has 1 to 8 items; the first item is main and main appears once; ids are unique; names are unique (case ignored) after trimming and have 1 to 40 characters (the test validator has no array-count keywords); audioBin and every layerRoutes value is off or the id of a listed output; layerRoutes property names are layer ids (a built-in layer id other than audio, or ^custom-[a-z0-9-]{1,40}$; the test validator has no propertyNames keyword) and the audio lane is routed only by audioBin; a layer that is not listed plays on main, and a layer routed to main is not listed. A missing audioBin means main. Mute is session state and is never stored.",
+  "type": "object",
+  "required": ["version", "outputs"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "outputs": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/output" }
+    },
+    "audioBin": { "$ref": "#/$defs/route" },
+    "layerRoutes": {
+      "type": ["object", "null"],
+      "additionalProperties": { "$ref": "#/$defs/route" }
+    }
+  },
+  "$defs": {
+    "outputId": {
+      "type": "string",
+      "oneOf": [
+        { "const": "main" },
+        { "pattern": "^output-[a-z0-9-]{1,40}$" }
+      ]
+    },
+    "route": {
+      "type": "string",
+      "oneOf": [
+        { "const": "off" },
+        { "$ref": "#/$defs/outputId" }
+      ]
+    },
+    "output": {
+      "type": "object",
+      "required": ["id", "name", "volume"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/outputId" },
+        "name": { "type": "string", "minLength": 1 },
+        "volume": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}

@@ -38,7 +38,6 @@ public sealed class LayerStackEditorTests
         Assert.AreEqual("custom-lobby-slides-1", rows[1].Id.Value);
         Assert.AreEqual("Lobby Slides", rows[1].Layer.Name);
         Assert.IsTrue(LayerId.IsValidCustom(rows[1].Id.Value));
-        Assert.AreEqual(BuiltInLayerIds.Audio, rows[^1].Id.Value);
         Assert.AreEqual(2, service.Current.Version);
     }
 
@@ -86,7 +85,7 @@ public sealed class LayerStackEditorTests
     }
 
     [TestMethod]
-    public async Task C736_Mask_has_no_move_the_layer_below_it_cannot_move_up_and_the_audio_lane_has_only_the_toggle()
+    public async Task C736_Mask_has_no_move_the_layer_below_it_cannot_move_up_and_the_audio_lane_has_no_row()
     {
         var (editor, _) = await CreateAsync();
 
@@ -95,10 +94,8 @@ public sealed class LayerStackEditorTests
         Assert.IsFalse(rows[0].CanMoveUp || rows[0].CanMoveDown);
         Assert.IsFalse(rows[1].CanMoveUp);
         Assert.IsTrue(rows[1].CanMoveDown);
-        Assert.IsFalse(rows[^2].CanMoveDown);
-        LayerRow audio = rows[^1];
-        Assert.IsTrue(audio.IsAudio);
-        Assert.IsFalse(audio.CanDelete || audio.CanRename || audio.CanMoveUp || audio.CanMoveDown || audio.CanEditAppearance);
+        Assert.IsFalse(rows[^1].CanMoveDown);
+        Assert.IsFalse(rows.Any(static row => row.Id.Value == BuiltInLayerIds.Audio), "the audio lane has no row (I161)");
     }
 
     [TestMethod]
@@ -133,14 +130,14 @@ public sealed class LayerStackEditorTests
     }
 
     [TestMethod]
-    public async Task C736_the_audio_lane_can_be_turned_off()
+    public async Task I161_the_audio_lane_cannot_be_turned_off()
     {
         var (editor, service) = await CreateAsync();
 
         LayerStackResult result = await editor.SetEnabledAsync(service.Current.Audio.Id, enabled: false);
 
-        Assert.IsTrue(result.IsSuccess);
-        Assert.IsFalse(service.Current.Audio.IsEnabled);
+        Assert.AreEqual(LayerStackErrorCode.BuiltInChanged, result.Error!.Code);
+        Assert.IsTrue(service.Current.Audio.IsEnabled);
     }
 
     [TestMethod]

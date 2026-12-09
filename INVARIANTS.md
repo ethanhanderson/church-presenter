@@ -493,12 +493,12 @@ Enforced by: prose only (C536)
 
 ### I100 — One player identity per slot
 Only `Adapters/Media/Pipeline` constructs `MediaPlayer`; operator preview mirrors the audience slot surface and never builds a second muted player.
-Participants: `WinUiMediaSlotAdapter`, `WinUiAudioRoutingAdapter`, `WinUiPlaybackClockSurfaceHost`, `OperatorPreviewSession`, `ScreenMirrorBrush`
+Participants: `WinUiMediaSlotAdapter`, `WinUiPlaybackClockSurfaceHost`, `OperatorPreviewSession`, `ScreenMirrorBrush`
 Enforced by: test `MediaStructureTests.I100_only_media_slot_adapters_construct_a_MediaPlayer` (baseline: `MediaStartupWarmupService.cs`, C524); detector `I100_detector_reports_a_player_built_outside_the_adapters`
 
 ### I101 — Looks never route audio
-A Look change never changes audio device routing or linked-audio state.
-Participants: `LayerRouter`, `AudioRoutingMetadata`, `LinkedAudioPolicy`, `WinUiAudioRoutingAdapter`
+A Look change never changes audio device routing, audio routing (I161), or linked-audio state.
+Participants: `LayerRouter`, `AudioRoutingMetadata`, `LinkedAudioPolicy`, `AudioRouteResolver`, `AudioOutputRouter`
 Enforced by: prose only (C537); `OutputRoutingLayerIdTests` covers the model (Audio is not routable, `SetRoute(Media)` writes no audio route)
 
 ### I102 — Transport lanes are isolated
@@ -518,7 +518,7 @@ Enforced by: prose only (C538)
 
 ### I144 — Audio output and video input device choices live only in MachineState
 Audio output and video input device choices live only in `MachineState/DeviceBindings.json`; portable files carry logical input ids (`InputId`), never a device id. A Look change never reads or writes them (I101).
-Participants: `DeviceBindingsState`, `VideoInputBinding`, `IAudioOutputSettingsService`, `IVideoInputSettingsService`, `ConfiguredVideoInputCatalog`, `IAudioOutputDeviceCatalog`, `IVideoCaptureDeviceCatalog`, `WinUiMediaSlotAdapter`, `WinUiAudioRoutingAdapter`
+Participants: `DeviceBindingsState` (`AudioOutputDevices` keyed by audio output id), `VideoInputBinding`, `IAudioOutputSettingsService`, `IVideoInputSettingsService`, `ConfiguredVideoInputCatalog`, `IAudioOutputDeviceCatalog`, `IVideoCaptureDeviceCatalog`, `WinUiMediaSlotAdapter`, `AudioOutputRouter`
 Enforced by: `SettingsStorageContractTests` portability check (`DeviceBindingsState` is `MachineBinding`); `MachineStateServiceTests` round trip; tests to be written for `AudioOutputSettingsService`, `VideoInputSettingsService`, `ConfiguredVideoInputCatalog` (C726)
 
 ### I146 — Every Look is editable; one Look is always live
@@ -613,6 +613,11 @@ Enforced by: tests `SharedSurfaceTableTests.*` (one surface for N screens, the f
 Foreground media on a slide layer's linked media layer (`SlideMediaLayerId`) clears on the next take on that slide layer. Background media stays. If the linked layer is disabled, background media sent to it is not shown and the slide take still succeeds (I155). `ForegroundMediaRule.LayersToClearOnSlideTake` throws `ArgumentException` when the slide layer is not in the stack.
 Participants: `ForegroundMediaRule.LayersToClearOnSlideTake`, `LayerDefinition.SlideMediaLayerId`, `MediaCueRole`, `CuePipelineRuntime` (calls the rule in the same gate section as a take whose role is Slide, before the slide is applied; a rejected take clears nothing), `OutputLayerMedia.Role`
 Replace, refresh, and recovery (`ReplaceLayerPayloadAsync`) are not a new slide take and do not clear foreground media. Enforced by: `ForegroundMediaRuleTests`; the runtime calls it in the take step: `LayerRuntimePhase5Tests.A_slide_take_clears_foreground_media_*` (foreground cleared, background kept) and `A_rejected_slide_take_does_not_clear_foreground_media`. The media end action (`MediaEndPolicy.Decide`) runs on the same serial path: `LayerRuntimePhase5Tests.Media_end_*` and `A_late_end_event_of_a_released_player_does_nothing`. An end names its source (`MediaPlaybackEndedEventArgs.SourcePath`) and its take (`TakeId`), and only the live take of the layer ends (`C737_a_late_end_of_an_older_take_of_the_same_file_does_not_clear_the_retake`, `C737_an_end_without_a_take_id_still_checks_the_source`). PlayNext raises `MediaPlayNextRequested` outside the gate; a handler that has a next item sets `Handled` and takes it through `ICueDispatcher` (I9) (`C737_PlayNext_*` in `LayerRuntimePhase5Tests` and `PlaylistItemActivationServiceTests`). The source check alone: `A_late_end_of_media_A_after_a_retake_of_media_B_on_the_same_layer_does_not_clear_B`. A still image never takes the transport (`A_still_image_on_another_media_layer_does_not_take_the_transport_from_a_playing_video`).
+
+### I161 — Each audio source plays on one audio output
+Audio routing is separate from the visual layer stack and from Looks (I101). The audio lane (audio bin cues) plays on `AudioRoutingDefinition.AudioBin`; every other layer that plays media plays on its `LayerRoutes` value, or on Main when it has none; a route may be off (the take still happens; nothing is heard). `AudioRouteResolver.Resolve` is the only mapping rule. Main always exists and is first; at most 8 outputs. Portable `Configurations/Audio.json` holds outputs, names, volumes and routes; the Windows device of each output is machine-local (`DeviceBindings.json` `audioOutputDevices`, I144). Output volume, routes and devices apply live to playing players; output mute is session state (never stored); the cue volume freezes at take (I10). Routing is configuration, not a cue: takes still go only through `ICueDispatcher` (I9). The audio lane is always enabled (`LayerStackEdits.SetEnabled` on it gives `BuiltInChanged`). An old `layerStack.audioEnabled: false` migrates once to the audio bin off and is never written back; an old `mainAudioOutputDeviceId` migrates once to `audioOutputDevices["main"]`.
+Participants: `AudioOutputId`, `AudioRoutingDefinition`, `AudioRoutingEdits`, `AudioRoutingDocument`, `AudioRouteResolver`, `IAudioRoutingService`, `IAudioOutputSettingsService`, `ISharedConfigService.Audio`, `LayerStackDocument.LegacyAudioEnabled`, `AudioOutputRouter`, `WinUiMediaSlotAdapter`, `AudioSettingsViewModel`
+Enforced by: `tests/ChurchPresenter.App.Tests/Backend/Audio/` (definition rules, edits, resolver, document round trip), `Services/Audio/AudioRoutingServiceTests` (migration, save failure, mute), `Services/Media/AudioOutputSettingsServiceTests` (device migration), `Schemas/PackageSchemaTests` (`configurations.audio.schema.json`), `LayerStackDefinitionTests` (audio lane edit refused). The host part (`AudioOutputRouter`) is verified in the packaged app only (C744).
 
 ## Stage, Show operator, automation, and administration
 

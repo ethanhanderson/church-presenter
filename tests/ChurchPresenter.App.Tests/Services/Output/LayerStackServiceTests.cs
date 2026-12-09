@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Audio;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Layers;
 
@@ -338,6 +339,7 @@ public sealed class LayerStackServiceTests
         public AppearanceConfig Appearance => inner.Appearance;
         public LibraryManagementConfig LibraryManagement => inner.LibraryManagement;
         public SupportConfig Support => inner.Support;
+        public AudioRoutingDocument Audio => inner.Audio;
         public Task LoadAsync(CancellationToken cancellationToken = default) => inner.LoadAsync(cancellationToken);
         public Task SaveAsync(CancellationToken cancellationToken = default) => throw new IOException("disk full");
         public void UpdateOutput(Action<OutputConfig> mutator) => inner.UpdateOutput(mutator);
@@ -348,5 +350,6 @@ public sealed class LayerStackServiceTests
         public void UpdateAppearance(Action<AppearanceConfig> mutator) => inner.UpdateAppearance(mutator);
         public void UpdateLibraryManagement(Action<LibraryManagementConfig> mutator) => inner.UpdateLibraryManagement(mutator);
         public void UpdateSupport(Action<SupportConfig> mutator) => inner.UpdateSupport(mutator);
+        public void UpdateAudio(AudioRoutingDocument document) => inner.UpdateAudio(document);
     }
 }

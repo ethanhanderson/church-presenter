@@ -31,9 +31,12 @@ public sealed class PackageSchemaTests
         ("media.index.schema.json", """{"schemaVersion":1,"items":[{"id":"m1","name":"Intro","path":"Media/Files/intro.mp4","type":"video","mime":null,"duration":12.5,"width":1920,"height":1080,"addedAt":"2026-01-01T00:00:00Z","cueDefaults":{"target":"mediaUnderlay","fit":"cover","autoplay":true,"loop":false,"muted":false,"transition":null,"endBehavior":"clearAfterLastFrame","role":"foreground","playNext":true},"destinationLayerId":"custom-lobby-media"}],"playlists":[{"id":"p1","name":"Sunday","createdAt":"2026-01-01T00:00:00Z","updatedAt":null}]}"""),
         ("media.index.schema.json", """{"schemaVersion":1,"items":[{"id":"m2","path":"Media/Files/bg.png","type":"image","cueDefaults":{"loop":true}}],"playlists":[]}"""),
         ("media.playlist.schema.json", """{"schemaVersion":1,"id":"p1","name":"Sunday","items":[{"id":"m1","path":"Media/Files/a.mp3","type":"audio","cueDefaults":{"target":"audio","endBehavior":"fadeToClear"},"destinationLayerId":"audio"}]}"""),
-        ("output.layer-stack.schema.json", """{"version":2,"audioEnabled":true,"layers":[{"id":"media","name":"Media","builtInKind":"Media","accepts":["Media","Image"],"occupancy":"Single"},{"id":"slide","name":"Slide","builtInKind":"Slide","accepts":["Slide"],"occupancy":"Single","enabled":false},{"id":"custom-lower-third","name":"Lower third","accepts":["Slide","Image"],"occupancy":"Single","opacity":0.9,"blendMode":"Normal"},{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}"""),
+        ("output.layer-stack.schema.json", """{"version":2,"layers":[{"id":"media","name":"Media","builtInKind":"Media","accepts":["Media","Image"],"occupancy":"Single"},{"id":"slide","name":"Slide","builtInKind":"Slide","accepts":["Slide"],"occupancy":"Single","enabled":false},{"id":"custom-lower-third","name":"Lower third","accepts":["Slide","Image"],"occupancy":"Single","opacity":0.9,"blendMode":"Normal"},{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}"""),
         ("output.layer-stack.schema.json", """{"version":4,"defaultTargets":{"Slide":"custom-lobby-slides","Media":"custom-lobby-media"},"layers":[{"id":"custom-lobby-media","name":"Lobby media","accepts":["Media","Image"],"occupancy":"Single"},{"id":"custom-lobby-slides","name":"Lobby slides","accepts":["Slide"],"occupancy":"Single","enabled":false},{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}"""),
         ("output.layer-stack.schema.json", """{"version":3,"layers":[{"id":"custom-lobby-media","name":"Lobby media","accepts":["Media","Image"],"occupancy":"Single"},{"id":"custom-lobby-slides","name":"Lobby slides","accepts":["Slide"],"occupancy":"Single","slideMediaLayerId":"custom-lobby-media"},{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}"""),
+        ("output.layer-stack.schema.json", """{"version":2,"audioEnabled":false,"layers":[{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}"""),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"Main","volume":1}],"audioBin":"main"}"""),
+        ("configurations.audio.schema.json", """{"version":3,"outputs":[{"id":"main","name":"Main","volume":0.8},{"id":"output-stage","name":"Stage","volume":0.5}],"audioBin":"off","layerRoutes":{"media":"output-stage","custom-lobby":"off"}}"""),
     ];
 
     public static IEnumerable<(string Schema, string Json, string Because)> BadSamples =>
@@ -57,6 +60,14 @@ public sealed class PackageSchemaTests
         ("output.layer-stack.schema.json", """{"version":1,"layers":[{"id":"custom-a","name":"A","accepts":["Slide"],"occupancy":"Single","opacity":1.5}]}""", "opacity above 1"),
         ("output.layer-stack.schema.json", """{"version":1,"defaultTargets":{"Mask":"mask"},"layers":[{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}""", "Mask has no default layer setting"),
         ("output.layer-stack.schema.json", """{"version":1,"defaultTargets":{"Slide":"Lower Third"},"layers":[{"id":"mask","name":"Mask","builtInKind":"Mask","accepts":["Mask"],"occupancy":"Single"}]}""", "default target must be a layer slug"),
+        ("configurations.audio.schema.json", """{"version":0,"outputs":[{"id":"main","name":"Main","volume":1}]}""", "version is 1 or more"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"Output-Stage","name":"Stage","volume":1}]}""", "output id is lower case"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"","volume":1}]}""", "name is not empty"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"Main","volume":1.5}]}""", "volume is 0 to 1"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"Main","volume":1,"deviceId":"x"}]}""", "device ids are machine-local"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"Main","volume":1}],"audioBin":"speakers"}""", "audioBin is off or an output id"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"Main","volume":1}],"layerRoutes":{"media":"Stage"}}""", "route value is off or an output id"),
+        ("configurations.audio.schema.json", """{"version":1,"outputs":[{"id":"main","name":"Main","volume":1}],"muted":["main"]}""", "mute is never stored"),
     ];
 
     [TestMethod]
@@ -68,7 +79,7 @@ public sealed class PackageSchemaTests
                 "cpcollection.common.schema.json", "cplibrary.library.schema.json", "cplibrary.manifest.schema.json",
                 "cpplaylist.manifest.schema.json", "cpplaylist.playlist.schema.json", "cpres.arrangement.schema.json",
                 "cpres.manifest.schema.json", "cpres.slides.schema.json", "cpsupport.manifest.schema.json",
-                "configurations.macros.schema.json", "machinestate.control.schema.json", "machinestate.macropanel.schema.json", "media.index.schema.json", "media.playlist.schema.json", "output.layer-stack.schema.json",
+                "configurations.audio.schema.json", "configurations.macros.schema.json", "machinestate.control.schema.json", "machinestate.macropanel.schema.json", "media.index.schema.json", "media.playlist.schema.json", "output.layer-stack.schema.json",
             },
             SchemaSet.FileNames,
             SequenceOrder.InAnyOrder);

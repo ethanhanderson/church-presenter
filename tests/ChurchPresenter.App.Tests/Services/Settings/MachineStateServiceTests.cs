@@ -42,7 +42,7 @@ public sealed class MachineStateServiceTests
 
         service.UpdateDeviceBindings(bindings =>
         {
-            bindings.MainAudioOutputDeviceId = "speakers-1";
+            bindings.AudioOutputDevices["main"] = "speakers-1";
             bindings.InspectorAudioOutputDeviceId = "headphones-1";
             bindings.VideoInputs.Add(new VideoInputBinding { InputId = "input-" + new string('a', 32), Name = "Camera 1", DeviceId = "camera-1" });
             bindings.CommunicationDeviceBindings["atem"] = "usb-1";
@@ -68,7 +68,7 @@ public sealed class MachineStateServiceTests
 
         var loaded = new MachineStateService(paths, NullLogger<MachineStateService>.Instance);
         await loaded.LoadAsync();
-        Assert.AreEqual("speakers-1", loaded.DeviceBindings.MainAudioOutputDeviceId);
+        Assert.AreEqual("speakers-1", loaded.DeviceBindings.AudioOutputDevices["main"]);
         Assert.AreEqual("headphones-1", loaded.DeviceBindings.InspectorAudioOutputDeviceId);
         Assert.ContainsSingle(input => input.DeviceId == "camera-1" && input.Name == "Camera 1", loaded.DeviceBindings.VideoInputs);
         Assert.IsTrue(loaded.Credentials.CredentialRefsByIntegration.ContainsKey("planning-center"));

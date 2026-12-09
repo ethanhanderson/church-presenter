@@ -110,6 +110,7 @@ public partial class App : Application
         _window.Closed += (_, _) => Services.GetRequiredService<IDisplayTopologyWatcher>().Stop();
         _window.Closed += (_, _) => Services.GetRequiredService<Features.Cloud.CloudLaunchService>().StopAsync().GetAwaiter().GetResult();
 
+        InitializeAudioRouter();
         _ = StartLaunchAutomationAsync();
         _ = LoadDeviceSettingsAsync();
         _ = StartBackgroundContentMaintenanceAsync(mainWindow);
@@ -243,6 +244,7 @@ public partial class App : Application
             // The layer stack service reads only what is loaded when it is built, so reload it once after the shared config loads (C742).
             await Services.GetRequiredService<ChurchPresenter.Backend.Layers.ILayerStackService>()
                 .ReloadAsync(CancellationToken.None).ConfigureAwait(false);
+            await LoadAudioRoutingAsync().ConfigureAwait(false);
             await Services.GetRequiredService<ChurchPresenter.Services.Output.Screens.IScreenConfigurationService>()
                 .LoadAsync(CancellationToken.None).ConfigureAwait(false);
         }
@@ -253,19 +255,53 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Loads the machine-local audio and video input choices and hooks the Main audio device into the media players.
+    /// Hooks the audio router to the routing and device services before either loads (I161).
+    /// Ensures: a failure is logged and playback keeps the default routing; it never stops the launch.
+    /// </summary>
+    private void InitializeAudioRouter()
+    {
+        try
+        {
+            ChurchPresenter.Adapters.Media.Pipeline.AudioOutputRouter.Initialize(
+                Services.GetRequiredService<ChurchPresenter.Services.Audio.IAudioRoutingService>(),
+                Services.GetRequiredService<ChurchPresenter.Services.Media.IAudioOutputSettingsService>(),
+                (ILogger?)_logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Audio routing could not be hooked to the media players; playback uses the default routing.");
+        }
+    }
+
+    /// <summary>
+    /// Loads the audio routing once the shared config has loaded, then applies it to the live players.
+    /// Ensures: a failure is logged and the default routing runs; it never stops the launch.
+    /// </summary>
+    private async Task LoadAudioRoutingAsync()
+    {
+        try
+        {
+            await Services.GetRequiredService<ChurchPresenter.Services.Audio.IAudioRoutingService>()
+                .LoadAsync(CancellationToken.None).ConfigureAwait(false);
+            ChurchPresenter.Adapters.Media.Pipeline.AudioOutputRouter.ApplyToAll();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Audio routing could not be loaded; the default routing runs.");
+        }
+    }
+
+    /// <summary>
+    /// Loads the machine-local audio and video input choices.
     /// Ensures: a failure is logged and playback keeps the Windows default device; it never stops the launch (I144).
     /// </summary>
     private async Task LoadDeviceSettingsAsync()
     {
         try
         {
-            var audio = Services.GetRequiredService<ChurchPresenter.Services.Media.IAudioOutputSettingsService>();
-            if (_logger is not null)
-                ChurchPresenter.Adapters.Media.Pipeline.MainAudioDeviceRouter.Initialize(audio, _logger);
-
-            await audio.LoadAsync(CancellationToken.None).ConfigureAwait(false);
-            ChurchPresenter.Adapters.Media.Pipeline.MainAudioDeviceRouter.ApplyToAll();
+            await Services.GetRequiredService<ChurchPresenter.Services.Media.IAudioOutputSettingsService>()
+                .LoadAsync(CancellationToken.None).ConfigureAwait(false);
+            ChurchPresenter.Adapters.Media.Pipeline.AudioOutputRouter.ApplyToAll();
             await Services.GetRequiredService<ChurchPresenter.Services.Media.IVideoInputSettingsService>()
                 .LoadAsync(CancellationToken.None).ConfigureAwait(false);
         }

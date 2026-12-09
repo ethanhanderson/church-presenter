@@ -18,13 +18,11 @@ public sealed record LayerChoice(string? Id, string Label);
 /// <summary>Segoe Fluent Icons glyphs for the layers of a stack, shared by the Layers and Looks pages.</summary>
 internal static class LayerGlyphs
 {
-    private const string AudioGlyph = "";
-
     /// <summary>Ensures: a built-in layer uses its own glyph; a custom layer uses the glyph of the first content kind it accepts.</summary>
     public static string For(LayerDefinition layer)
     {
         if (layer.BuiltInKind is { } kind)
-            return kind == OutputLayerKind.Audio ? AudioGlyph : LookLayers.Glyph(kind);
+            return LookLayers.Glyph(kind);
 
         return LookLayers.Glyph(KindOf(layer.Accepts));
     }
@@ -63,9 +61,6 @@ public sealed partial class LayerItem : ObservableObject
 
     [ObservableProperty]
     public partial bool IsBuiltIn { get; set; }
-
-    [ObservableProperty]
-    public partial bool IsAudio { get; set; }
 
     [ObservableProperty]
     public partial bool CanDelete { get; set; }
@@ -256,7 +251,8 @@ public sealed partial class LayersSettingsViewModel : ObservableObject
     /// <summary>Ensures: <see cref="Layers"/> matches the stack in order, and an existing row keeps its object.</summary>
     public void Refresh()
     {
-        IReadOnlyList<LayerRow> rows = _editor.Rows();
+        // The audio lane belongs to Settings > Audio, so this page lists visual layers only (I161).
+        IReadOnlyList<LayerRow> rows = [.. _editor.Rows().Where(static row => row.Layer.IsVisual)];
         IsRefreshing = true;
         try
         {
@@ -315,7 +311,6 @@ public sealed partial class LayersSettingsViewModel : ObservableObject
         int at = IndexOf(row.Id);
         if (at < 0)
         {
-            // Fill before the insert: the row template selector reads IsAudio when the row is added.
             LayerItem added = new() { Id = row.Id };
             Fill(added, row);
             Layers.Insert(index, added);
@@ -347,7 +342,6 @@ public sealed partial class LayersSettingsViewModel : ObservableObject
         item.Summary = Describe(layer);
         item.IsEnabled = layer.IsEnabled;
         item.IsBuiltIn = layer.IsBuiltIn;
-        item.IsAudio = row.IsAudio;
         item.CanDelete = row.CanDelete;
         item.CanMoveUp = row.CanMoveUp;
         item.CanMoveDown = row.CanMoveDown;
@@ -399,9 +393,6 @@ public sealed partial class LayersSettingsViewModel : ObservableObject
 
     private static string Describe(LayerDefinition layer)
     {
-        if (!layer.IsVisual)
-            return "Audio lane. Looks never route it.";
-
         List<string> kinds = [];
         AddKind(kinds, layer.Accepts, LayerContentKinds.Slide, "Slides");
         AddKind(kinds, layer.Accepts, LayerContentKinds.Media | LayerContentKinds.Image, "Media and images");

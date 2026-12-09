@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Audio;
 using ChurchPresenter.Backend.Rendering;
 
 using Microsoft.Extensions.Logging.Abstractions;
@@ -367,6 +368,7 @@ public sealed class OutputRoutingServiceTests
         public LibraryManagementConfig LibraryManagement { get; } = new();
 
         public SupportConfig Support { get; } = new();
+        public AudioRoutingDocument Audio { get; private set; } = new();
 
         public int SaveCalls { get; private set; }
 
@@ -398,5 +400,6 @@ public sealed class OutputRoutingServiceTests
         public void UpdateLibraryManagement(Action<LibraryManagementConfig> mutator) => mutator(LibraryManagement);
 
         public void UpdateSupport(Action<SupportConfig> mutator) => mutator(Support);
+        public void UpdateAudio(AudioRoutingDocument document) => Audio = document;
     }
 }

@@ -18,9 +18,14 @@ public sealed class LayerStackDocument
     [JsonPropertyName("layers")]
     public List<LayerDocumentEntry> Layers { get; set; } = new();
 
-    /// <summary>Whether the Audio lane is enabled.</summary>
+    /// <summary>
+    /// The removed <c>audioEnabled</c> field, read only for the one-time migration to Configurations/Audio.json (I161):
+    /// <c>false</c> becomes the audio bin route off. Never written: <see cref="FromDefinition"/> leaves it null, and the
+    /// migration sets it to null before it saves.
+    /// </summary>
     [JsonPropertyName("audioEnabled")]
-    public bool AudioEnabled { get; set; } = true;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyAudioEnabled { get; set; }
 
     /// <summary>
     /// Default target layer per content kind: key is a content kind name (Slide, Media, LiveVideo, Prop, Message), value a layer id.
@@ -30,7 +35,7 @@ public sealed class LayerStackDocument
     public Dictionary<string, string>? DefaultTargets { get; set; }
 
     /// <summary>
-    /// Converts a document to a stack. The audio lane is fixed (the default Audio layer); only <c>audioEnabled</c> changes it.
+    /// Converts a document to a stack. The audio lane is fixed (the default Audio layer, always enabled); audio routing lives in Audio.json (I161).
     /// Ensures (I152): a stack only when <see cref="LayerStackDefinition.TryCreate"/> accepts it. Unknown enum text,
     /// an unknown content kind name in defaultTargets, or a missing builtInKind on a built-in id, gives InvalidDocument. A stack that fails validation also gives
     /// InvalidDocument; its message names the validation code.
@@ -50,7 +55,7 @@ public sealed class LayerStackDocument
             visual.Add(layer);
         }
 
-        LayerDefinition audio = LayerStackDefaults.CreateBuiltIn(OutputLayerKind.Audio) with { IsEnabled = doc.AudioEnabled };
+        LayerDefinition audio = LayerStackDefaults.CreateBuiltIn(OutputLayerKind.Audio);
         if (!TryParseTargets(doc.DefaultTargets, out Dictionary<LayerContentKinds, LayerId> targets))
             return Invalid("defaultTargets has an unknown content kind name, a duplicate kind, or an empty layer id.");
 
@@ -72,7 +77,6 @@ public sealed class LayerStackDocument
         return new LayerStackDocument
         {
             Version = stack.Version,
-            AudioEnabled = stack.Audio.IsEnabled,
             Layers = stack.VisualBottomToTop.Select(ToEntry).ToList(),
             DefaultTargets = stack.DefaultTargets.Count == 0
                 ? null

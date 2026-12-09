@@ -74,6 +74,9 @@ public sealed class SharedConfigService : ISharedConfigService
     public SupportConfig Support { get; private set; } = new();
 
     /// <inheritdoc />
+    public Backend.Audio.AudioRoutingDocument Audio { get; private set; } = new();
+
+    /// <inheritdoc />
     public string? OutputLoadError { get; private set; }
 
     /// <inheritdoc />
@@ -87,6 +90,7 @@ public sealed class SharedConfigService : ISharedConfigService
         Appearance = await LoadConfigAsync<AppearanceConfig>("Appearance", cancellationToken).ConfigureAwait(false);
         LibraryManagement = await LoadConfigAsync<LibraryManagementConfig>("LibraryManagement", cancellationToken).ConfigureAwait(false);
         Support = await LoadConfigAsync<SupportConfig>("Support", cancellationToken).ConfigureAwait(false);
+        Audio = await LoadConfigAsync<Backend.Audio.AudioRoutingDocument>("Audio", cancellationToken).ConfigureAwait(false);
 
         Normalize();
     }
@@ -110,6 +114,10 @@ public sealed class SharedConfigService : ISharedConfigService
         await SaveConfigAsync("Appearance", Appearance, failed, cancellationToken).ConfigureAwait(false);
         await SaveConfigAsync("LibraryManagement", LibraryManagement, failed, cancellationToken).ConfigureAwait(false);
         await SaveConfigAsync("Support", Support, failed, cancellationToken).ConfigureAwait(false);
+
+        // Version 0 means no routing was loaded or set; writing it would store an invalid file (I161).
+        if (Audio.Version > 0)
+            await SaveConfigAsync("Audio", Audio, failed, cancellationToken).ConfigureAwait(false);
 
         // The removed Music Manager integration left Integrations.json with a stored key; drop it so it never travels (I55).
         _contentStore.TryDeleteFile(_paths.GetSharedConfigPath("Integrations"));
@@ -149,6 +157,9 @@ public sealed class SharedConfigService : ISharedConfigService
 
     /// <inheritdoc />
     public void UpdateSupport(Action<SupportConfig> mutator) { ArgumentNullException.ThrowIfNull(mutator); mutator(Support); }
+
+    /// <inheritdoc />
+    public void UpdateAudio(Backend.Audio.AudioRoutingDocument document) { ArgumentNullException.ThrowIfNull(document); Audio = document; }
 
     // A missing Output.json is normal (defaults, no error). A file that exists but cannot be read or parsed gives defaults and an error text.
     private async Task<(OutputConfig Config, string? Error)> LoadOutputAsync(CancellationToken cancellationToken)

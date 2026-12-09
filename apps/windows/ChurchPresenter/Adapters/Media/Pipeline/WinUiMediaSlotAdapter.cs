@@ -13,8 +13,8 @@ namespace ChurchPresenter.Adapters.Media.Pipeline;
 /// <summary>
 /// WinUI media slot binding using gapless <see cref="MediaPlaybackList"/> looping.
 /// One retained player per layer slot; operator preview mirrors this player's surface and never builds a second muted player (REQ-WIN-007, I100).
-/// Ensures: the player AudioDevice is <c>IAudioOutputSettingsService.Current.MainDeviceId</c> (null or a missing device = Windows default)
-/// and follows <c>Changed</c> through <see cref="MainAudioDeviceRouter"/>. A Look change never changes the device (I101, I144).
+/// Ensures: the player follows audio routing (I161): <see cref="AudioOutputRouter"/> sets its device and its volume (cue volume × output gain)
+/// for this layer, and this adapter sets the cue volume only through <see cref="AudioOutputRouter.SetCueVolume"/>. A Look change never changes it (I101, I144).
 /// </summary>
 public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
 {
@@ -52,7 +52,7 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
         SlotId = slotId;
         PlayerId = playerId;
         _player.Source = _playbackList;
-        MainAudioDeviceRouter.Attach(_player);
+        AudioOutputRouter.Attach(_player, slotId.Layer);
         _player.MediaEnded += OnMediaEnded;
         _player.MediaFailed += OnMediaFailed;
         _player.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
@@ -145,7 +145,7 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
             && _boundLoop == loop)
         {
             _boundVolume = normalizedVolume;
-            _player.Volume = normalizedVolume;
+            AudioOutputRouter.SetCueVolume(_player, normalizedVolume);
             if (startPlayback)
             {
                 _player.Play();
@@ -175,7 +175,7 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
         _playbackList.ItemOpened += OnPlaybackListItemOpened;
         _playbackList.Items.Clear();
         _playbackList.Items.Add(item);
-        _player.Volume = normalizedVolume;
+        AudioOutputRouter.SetCueVolume(_player, normalizedVolume);
         _boundSourcePath = sourcePath;
         if (startPlayback)
         {

@@ -72,12 +72,9 @@ public sealed class LayerStackEditsTests
     }
 
     [TestMethod]
-    public void I152_SetEnabled_can_disable_the_audio_lane()
+    public void I161_SetEnabled_on_the_audio_lane_is_refused_because_the_lane_is_always_on()
     {
-        LayerStackResult result = LayerStackEdits.SetEnabled(Stack(), AudioId, false);
-
-        Assert.IsTrue(result.IsSuccess);
-        Assert.IsFalse(result.Stack!.Audio.IsEnabled);
+        AssertError(LayerStackEdits.SetEnabled(Stack(), AudioId, false), LayerStackErrorCode.BuiltInChanged);
     }
 
     [TestMethod]

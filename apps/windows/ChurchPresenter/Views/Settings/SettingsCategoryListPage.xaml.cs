@@ -114,7 +114,7 @@ public sealed partial class SettingsCategoryListPage : Page
     /// <summary>Looks up the name of the main audio device; the tile keeps "Windows default" when it cannot.</summary>
     private async Task ApplyAudioTileAsync()
     {
-        string? id = App.Services.GetService<IAudioOutputSettingsService>()?.Current.MainDeviceId;
+        string? id = App.Services.GetService<IAudioOutputSettingsService>()?.Current.DeviceFor(ChurchPresenter.Backend.Audio.AudioOutputId.Main);
         var catalog = App.Services.GetService<IAudioOutputDeviceCatalog>();
         if (string.IsNullOrEmpty(id) || catalog is null)
             return;

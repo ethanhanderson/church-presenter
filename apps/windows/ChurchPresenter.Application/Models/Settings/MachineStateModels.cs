@@ -127,11 +127,19 @@ public sealed class UpdatesState
 public sealed class DeviceBindingsState
 {
     /// <summary>
-    /// Windows audio render device id for the Main audio output; null means the Windows default device.
-    /// Machine-local: a device id means nothing on another computer (I144).
+    /// The removed Main device field, read only for the one-time move into <see cref="AudioOutputDevices"/>["main"] (I161).
+    /// Never written: <c>AudioOutputSettingsService.LoadAsync</c> moves it and sets it to null.
     /// </summary>
     [JsonPropertyName("mainAudioOutputDeviceId")]
-    public string? MainAudioOutputDeviceId { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LegacyMainAudioOutputDeviceId { get; set; }
+
+    /// <summary>
+    /// Windows audio render device id per audio output id (<c>main</c>, <c>output-…</c>). A missing key or a null value means
+    /// the Windows default device. Machine-local: a device id means nothing on another computer (I144, I161).
+    /// </summary>
+    [JsonPropertyName("audioOutputDevices")]
+    public Dictionary<string, string?> AudioOutputDevices { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>Windows audio render device id for operator inspector and preview audio; null means the Windows default device.</summary>
     [JsonPropertyName("inspectorAudioOutputDeviceId")]

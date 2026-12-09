@@ -22,9 +22,6 @@ public sealed record LayerRow(
 {
     /// <summary>Stable layer id.</summary>
     public LayerId Id => Layer.Id;
-
-    /// <summary>Whether this row is the non-visual audio lane.</summary>
-    public bool IsAudio => !Layer.IsVisual;
 }
 
 /// <summary>
@@ -103,8 +100,8 @@ public sealed class LayerStackEditor(ILayerStackService stack)
     }
 
     /// <summary>
-    /// The rows of the current stack, top of the output first, then the audio lane last.
-    /// Ensures: Mask has no move; the audio lane has only the enable toggle; only a custom layer can be deleted; a layer
+    /// The rows of the visual layers of the current stack, top of the output first. The audio lane has no row (its routing is I161).
+    /// Ensures: Mask has no move; only a custom layer can be deleted; a layer
     /// that accepts Slide shows the media link.
     /// </summary>
     public IReadOnlyList<LayerRow> Rows()
@@ -115,7 +112,6 @@ public sealed class LayerStackEditor(ILayerStackService stack)
         for (int z = top; z >= 0; z--)
             rows.Add(VisualRow(current.VisualBottomToTop[z], z, top));
 
-        rows.Add(new LayerRow(current.Audio, false, false, false, false, false, false));
         return rows;
     }
 

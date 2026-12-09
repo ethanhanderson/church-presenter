@@ -31,7 +31,6 @@ internal static class RenderingPipelineHostRegistration
         // SceneCanvasView on the shared rendering core rather than dedicated host adapters.
         services.AddSingleton<ThumbnailEngine>();
 
-        services.AddSingleton<WinUiAudioRoutingAdapter>();
         services.AddSingleton<WinUiLiveVideoAdapter>();
 
         return services;

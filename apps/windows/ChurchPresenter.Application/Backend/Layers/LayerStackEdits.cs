@@ -111,9 +111,9 @@ public static class LayerStackEdits
         return LayerStackDefinition.TryCreate(stack.Version + 1, visual, stack.Audio, stack.DefaultTargets);
     }
 
-    /// <summary>Enables or disables a layer. Built-in layers and the audio lane may be disabled, never removed.</summary>
+    /// <summary>Enables or disables a visual layer. Built-in layers may be disabled, never removed. The audio lane gives BuiltInChanged (I161).</summary>
     public static LayerStackResult SetEnabled(LayerStackDefinition stack, LayerId id, bool enabled) =>
-        Update(stack, id, allowAudio: true, layer => layer with { IsEnabled = enabled });
+        Update(stack, id, allowAudio: false, layer => layer with { IsEnabled = enabled });
 
     /// <summary>
     /// Renames a layer.

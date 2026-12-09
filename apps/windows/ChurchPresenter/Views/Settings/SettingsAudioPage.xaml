@@ -7,9 +7,112 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:ChurchPresenter.Views"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
     mc:Ignorable="d"
     AutomationProperties.AutomationId="SettingsAudioPage"
     Background="Transparent">
+
+    <Page.Resources>
+        <!-- One audio output: name and device on the header, mute and the More options menu on the right, device and volume in the body. -->
+        <DataTemplate x:Key="OutputTemplate" x:DataType="vm:AudioOutputItem">
+            <controls:SettingsExpander
+                AutomationProperties.AutomationId="{x:Bind local:SettingsAudioPage.Id('SettingsAudioOutput', IdText)}"
+                AutomationProperties.Name="{x:Bind Name, Mode=OneWay}"
+                Description="{x:Bind DeviceDescription, Mode=OneWay}"
+                Header="{x:Bind Name, Mode=OneWay}">
+                <controls:SettingsExpander.HeaderIcon>
+                    <FontIcon Glyph="&#xE767;" />
+                </controls:SettingsExpander.HeaderIcon>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ToggleButton
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="{x:Bind local:SettingsAudioPage.Id('SettingsAudioOutputMute', IdText)}"
+                        AutomationProperties.Name="{x:Bind local:SettingsAudioPage.Label('Mute', Name), Mode=OneWay}"
+                        IsChecked="{x:Bind IsMuted, Mode=TwoWay}">
+                        <FontIcon FontSize="14" Glyph="{x:Bind MuteGlyph, Mode=OneWay}" />
+                    </ToggleButton>
+                    <Button
+                        Width="32"
+                        Height="32"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="{x:Bind local:SettingsAudioPage.Label('More options', Name), Mode=OneWay}"
+                        Style="{ThemeResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="More options">
+                        <FontIcon FontSize="14" Glyph="&#xE712;" />
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuFlyoutItem
+                                    Click="RenameOutput_Click"
+                                    Tag="{x:Bind}"
+                                    Text="Rename">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE70F;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem
+                                    Click="RemoveOutput_Click"
+                                    Tag="{x:Bind}"
+                                    Text="Remove"
+                                    Visibility="{x:Bind local:SettingsAudioPage.ToVisibility(CanRemove), Mode=OneWay}">
+                                    <MenuFlyoutItem.Icon>
+                                        <FontIcon Glyph="&#xE74D;" />
+                                    </MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <controls:SettingsExpander.Items>
+                    <controls:SettingsCard Header="Device">
+                        <ComboBox
+                            MinWidth="260"
+                            AutomationProperties.AutomationId="{x:Bind local:SettingsAudioPage.Id('SettingsAudioOutputDevice', IdText)}"
+                            AutomationProperties.Name="{x:Bind local:SettingsAudioPage.Label('Device for', Name), Mode=OneWay}"
+                            DisplayMemberPath="Label"
+                            ItemsSource="{x:Bind DeviceChoices, Mode=OneWay}"
+                            SelectedItem="{x:Bind SelectedDevice, Mode=TwoWay}" />
+                    </controls:SettingsCard>
+                    <controls:SettingsCard Header="Volume">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <Slider
+                                Width="220"
+                                AutomationProperties.AutomationId="{x:Bind local:SettingsAudioPage.Id('SettingsAudioOutputVolume', IdText)}"
+                                AutomationProperties.Name="{x:Bind local:SettingsAudioPage.Label('Volume of', Name), Mode=OneWay}"
+                                Maximum="100"
+                                Minimum="0"
+                                StepFrequency="1"
+                                Value="{x:Bind VolumePercent, Mode=TwoWay}" />
+                            <TextBlock
+                                Width="44"
+                                VerticalAlignment="Center"
+                                Text="{x:Bind VolumeLabel, Mode=OneWay}"
+                                TextAlignment="Right" />
+                        </StackPanel>
+                    </controls:SettingsCard>
+                </controls:SettingsExpander.Items>
+            </controls:SettingsExpander>
+        </DataTemplate>
+
+        <!-- One audio source: the audio bin or a layer that plays media, and the output it plays on. -->
+        <DataTemplate x:Key="RouteTemplate" x:DataType="vm:AudioRouteItem">
+            <controls:SettingsCard Header="{x:Bind Name, Mode=OneWay}">
+                <controls:SettingsCard.HeaderIcon>
+                    <FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="{x:Bind Glyph, Mode=OneWay}" />
+                </controls:SettingsCard.HeaderIcon>
+                <ComboBox
+                    MinWidth="220"
+                    AutomationProperties.AutomationId="{x:Bind local:SettingsAudioPage.Id('SettingsAudioRoute', IdText)}"
+                    AutomationProperties.Name="{x:Bind local:SettingsAudioPage.Label('Output for', Name), Mode=OneWay}"
+                    DisplayMemberPath="Label"
+                    ItemsSource="{x:Bind Choices, Mode=OneWay}"
+                    SelectedItem="{x:Bind Selected, Mode=TwoWay}" />
+            </controls:SettingsCard>
+        </DataTemplate>
+    </Page.Resources>
 
     <Grid Padding="36,24,36,36">
         <Grid
@@ -32,32 +135,62 @@
                 </StackPanel.ChildrenTransitions>
 
                 <InfoBar
+                    AutomationProperties.AutomationId="SettingsAudioDiagnostic"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasDiagnostic, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.DiagnosticMessage, Mode=OneWay}"
+                    Severity="Warning" />
+                <InfoBar
                     AutomationProperties.AutomationId="SettingsAudioError"
                     IsClosable="False"
                     IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
                     Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                     Severity="Error" />
 
-                <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Main output" />
-                <controls:SettingsCard
-                    Description="The device that plays media and audio from the audience output"
-                    Header="Output device">
-                    <controls:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE767;" />
-                    </controls:SettingsCard.HeaderIcon>
-                    <ComboBox
-                        MinWidth="260"
-                        AutomationProperties.AutomationId="SettingsAudioMainDevice"
-                        AutomationProperties.Name="Output device"
-                        DisplayMemberPath="Label"
-                        ItemsSource="{x:Bind ViewModel.MainChoices, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedMain, Mode=TwoWay}" />
-                </controls:SettingsCard>
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource SettingsSectionHeaderStyle}"
+                        Text="Outputs" />
+                    <Button
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="SettingsAudioAddOutput"
+                        AutomationProperties.Name="Add output"
+                        Click="AddOutput_Click"
+                        IsEnabled="{x:Bind ViewModel.CanAddOutput, Mode=OneWay}"
+                        Style="{ThemeResource SubtleButtonStyle}"
+                        ToolTipService.ToolTip="Add output">
+                        <FontIcon FontSize="16" Glyph="&#xE710;" />
+                    </Button>
+                </Grid>
+                <ItemsControl
+                    AutomationProperties.AutomationId="SettingsAudioOutputs"
+                    IsTabStop="False"
+                    ItemTemplate="{StaticResource OutputTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Outputs}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="{StaticResource SettingsCardSpacing}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+
+                <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Routing" />
+                <ItemsControl
+                    AutomationProperties.AutomationId="SettingsAudioRoutes"
+                    IsTabStop="False"
+                    ItemTemplate="{StaticResource RouteTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Routes}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="{StaticResource SettingsCardSpacing}" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
 
                 <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Inspector" />
-                <controls:SettingsCard
-                    Description="The device for previewing audio"
-                    Header="Preview device">
+                <controls:SettingsCard Header="Preview device">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE7F6;" />
                     </controls:SettingsCard.HeaderIcon>
@@ -79,6 +212,16 @@
                     IsClickEnabled="True">
                     <controls:SettingsCard.HeaderIcon>
                         <FontIcon Glyph="&#xE714;" />
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
+                <controls:SettingsCard
+                    AutomationProperties.AutomationId="AudioLayersCard"
+                    Click="Layers_Click"
+                    Description="Add, order, and shape the output layers"
+                    Header="Layers"
+                    IsClickEnabled="True">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE8FD;" />
                     </controls:SettingsCard.HeaderIcon>
                 </controls:SettingsCard>
             </StackPanel>
