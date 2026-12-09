@@ -240,9 +240,17 @@ public sealed partial class AudioSettingsViewModel : ObservableObject
     public Task RenameAsync(AudioOutputItem item, string name) =>
         ApplyAsync(routing => AudioRoutingEdits.RenameOutput(routing, item.Id, name));
 
-    /// <summary>Ensures: removes the output; its sources move to Main. Main is refused.</summary>
-    public Task RemoveAsync(AudioOutputItem item) =>
-        ApplyAsync(routing => AudioRoutingEdits.RemoveOutput(routing, item.Id));
+    /// <summary>
+    /// Ensures: removes the output; its sources move to Main. Main is refused. On success the output's machine-local
+    /// device binding is removed too, so a later output that gets the same id starts on the Windows default.
+    /// </summary>
+    public async Task RemoveAsync(AudioOutputItem item)
+    {
+        if (!await ApplyAsync(routing => AudioRoutingEdits.RemoveOutput(routing, item.Id)))
+            return;
+
+        await SaveAsync(() => _settings.SetOutputDeviceAsync(item.Id, null, CancellationToken.None), "The audio device choice could not be saved.");
+    }
 
     internal void OnDeviceEdited(AudioOutputItem item, AudioDeviceChoice? choice)
     {
@@ -316,7 +324,7 @@ public sealed partial class AudioSettingsViewModel : ObservableObject
         }
     }
 
-    private async Task ApplyAsync(Func<AudioRoutingDefinition, AudioRoutingResult> edit)
+    private async Task<bool> ApplyAsync(Func<AudioRoutingDefinition, AudioRoutingResult> edit)
     {
         try
         {
@@ -324,17 +332,19 @@ public sealed partial class AudioSettingsViewModel : ObservableObject
             if (result.IsSuccess)
             {
                 ErrorMessage = string.Empty;
-                return;
+                return true;
             }
 
             ErrorMessage = result.Error?.Message ?? "The audio change could not be saved.";
             Refresh();
+            return false;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "The audio change could not be saved.");
             ErrorMessage = "The audio change could not be saved.";
             Refresh();
+            return false;
         }
     }
 

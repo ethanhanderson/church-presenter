@@ -120,6 +120,15 @@ public sealed class AudioRoutingService : IAudioRoutingService
     private async Task LoadLockedAsync()
     {
         AudioRoutingDocument stored = _sharedConfig.Audio;
+        if (_sharedConfig.AudioLoadError is { } loadError)
+        {
+            // A broken file is kept for the operator to repair: no migration, no save, edits refused.
+            _diagnostic = $"{AudioRoutingErrorCode.InvalidDocument}: {loadError}";
+            _logger.LogWarning("Audio.json could not be read ({Reason}). The default routing is in use.", loadError);
+            Publish(AudioRoutingDefinition.CreateDefault());
+            return;
+        }
+
         if (stored.Version == 0)
         {
             await MigrateLockedAsync().ConfigureAwait(false);
@@ -160,6 +169,14 @@ public sealed class AudioRoutingService : IAudioRoutingService
     // so the next start tries the migration again.
     private async Task SaveMigrationAsync(AudioRoutingDefinition routing, bool restoreOnFailure)
     {
+        // A save rewrites Output.json too. When Output.json did not load, that save would replace it with defaults (I152),
+        // so the migration stays in memory and runs again at the next start.
+        if (_sharedConfig.OutputLoadError is not null)
+        {
+            _logger.LogWarning("Output.json did not load, so the audio routing migration is not saved.");
+            return;
+        }
+
         AudioRoutingDocument previous = _sharedConfig.Audio;
         bool? legacy = _sharedConfig.Output.LayerStack?.LegacyAudioEnabled;
         try

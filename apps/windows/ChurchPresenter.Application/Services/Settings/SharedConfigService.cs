@@ -80,6 +80,9 @@ public sealed class SharedConfigService : ISharedConfigService
     public string? OutputLoadError { get; private set; }
 
     /// <inheritdoc />
+    public string? AudioLoadError { get; private set; }
+
+    /// <inheritdoc />
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         (Output, OutputLoadError) = await LoadOutputAsync(cancellationToken).ConfigureAwait(false);
@@ -90,7 +93,7 @@ public sealed class SharedConfigService : ISharedConfigService
         Appearance = await LoadConfigAsync<AppearanceConfig>("Appearance", cancellationToken).ConfigureAwait(false);
         LibraryManagement = await LoadConfigAsync<LibraryManagementConfig>("LibraryManagement", cancellationToken).ConfigureAwait(false);
         Support = await LoadConfigAsync<SupportConfig>("Support", cancellationToken).ConfigureAwait(false);
-        Audio = await LoadConfigAsync<Backend.Audio.AudioRoutingDocument>("Audio", cancellationToken).ConfigureAwait(false);
+        (Audio, AudioLoadError) = await LoadAudioAsync(cancellationToken).ConfigureAwait(false);
 
         Normalize();
     }
@@ -160,6 +163,20 @@ public sealed class SharedConfigService : ISharedConfigService
 
     /// <inheritdoc />
     public void UpdateAudio(Backend.Audio.AudioRoutingDocument document) { ArgumentNullException.ThrowIfNull(document); Audio = document; }
+
+    // Same rule as Output.json: a broken Audio.json gives Version 0 and an error text, so nothing overwrites it.
+    private async Task<(Backend.Audio.AudioRoutingDocument Document, string? Error)> LoadAudioAsync(CancellationToken cancellationToken)
+    {
+        ContentAccessResult<Backend.Audio.AudioRoutingDocument> read = await _contentStore
+            .TryReadJsonAsync<Backend.Audio.AudioRoutingDocument>(_paths.GetSharedConfigPath("Audio"), JsonOptions, cancellationToken)
+            .ConfigureAwait(false);
+        if (read.Succeeded && read.Value is not null)
+            return (read.Value, null);
+
+        return read.Failure?.Kind is null or ContentAccessFailureKind.Missing
+            ? (new Backend.Audio.AudioRoutingDocument(), null)
+            : (new Backend.Audio.AudioRoutingDocument(), read.Failure.Message);
+    }
 
     // A missing Output.json is normal (defaults, no error). A file that exists but cannot be read or parsed gives defaults and an error text.
     private async Task<(OutputConfig Config, string? Error)> LoadOutputAsync(CancellationToken cancellationToken)

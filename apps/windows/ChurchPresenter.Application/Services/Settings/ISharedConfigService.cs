@@ -43,6 +43,13 @@ public interface ISharedConfigService
     string? OutputLoadError => null;
 
     /// <summary>
+    /// Why the last <see cref="LoadAsync"/> could not use Configurations/Audio.json, or null. A missing file gives null (the
+    /// migration then builds it). A file that exists but is not valid JSON, or cannot be read, gives a reason and
+    /// <see cref="Audio"/> has Version 0; the audio routing service then never overwrites the file (I161).
+    /// </summary>
+    string? AudioLoadError => null;
+
+    /// <summary>
     /// Loads all portable configuration files from disk, falling back to defaults when missing or invalid.
     /// Ensures: reads <c>Configurations/{Name}.json</c> per record; a missing or invalid file gives that record's defaults and
     /// does not change the others; the Configurations folder takes no library parameter, so switching library never reloads it (I65).

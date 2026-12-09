@@ -45,6 +45,35 @@ public sealed class AudioRoutingServiceTests
             "{\"layerStack\":{\"version\":1,\"audioEnabled\":" + audioEnabled + ",\"layers\":[]}}");
 
     [TestMethod]
+    public async Task I161_an_Audio_json_that_is_not_JSON_is_kept_byte_identical_and_edits_are_refused()
+    {
+        string root = CreateRoot();
+        const string broken = "{ \"version\": 2, \"outputs\": [";
+        File.WriteAllText(AudioPath(root), broken);
+
+        (AudioRoutingService service, _) = await LoadedAsync(root);
+        AudioRoutingResult edit = await service.ApplyEditAsync(r => AudioRoutingEdits.AddOutput(r, "Stage"));
+
+        Assert.IsNotNull(service.Diagnostic);
+        Assert.IsFalse(edit.IsSuccess);
+        Assert.AreEqual(broken, File.ReadAllText(AudioPath(root)));
+    }
+
+    [TestMethod]
+    public async Task I161_the_migration_never_saves_over_an_Output_json_that_did_not_load()
+    {
+        string root = CreateRoot();
+        const string broken = "{ \"layerStack\": { \"audioEnabled\": false, ";
+        File.WriteAllText(OutputPath(root), broken);
+
+        (AudioRoutingService service, _) = await LoadedAsync(root);
+
+        Assert.AreEqual(AudioOutputId.Main, service.Current.AudioBin);
+        Assert.AreEqual(broken, File.ReadAllText(OutputPath(root)));
+        Assert.IsFalse(File.Exists(AudioPath(root)));
+    }
+
+    [TestMethod]
     public void I161_Current_is_the_default_before_LoadAsync()
     {
         AudioRoutingService service = CreateService(CreateConfig(CreateRoot()));
