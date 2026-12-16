@@ -120,7 +120,7 @@ public sealed partial class AudioRouteItem : ObservableObject
 }
 
 /// <summary>
-/// Settings > Audio: audio outputs (device, volume, mute), the route of each audio source, and the Inspector preview device (I144, I161).
+/// Settings > Audio: audio outputs (device, volume, mute), the route of each audio source, and the Inspector preview device (I144, I180).
 /// Ensures: every routing edit goes through <see cref="IAudioRoutingService.ApplyEditAsync"/>; a refused edit or a service failure
 /// becomes <see cref="ErrorMessage"/>, never an exception on the page. Ensures: a saved device that is not connected stays selectable,
 /// so opening the page never clears the choice. Ensures: the lists follow the routing, device and layer stack services until <see cref="Detach"/>.

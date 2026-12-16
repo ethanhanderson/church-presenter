@@ -5,7 +5,7 @@ namespace ChurchPresenter.Backend.Audio;
 /// <summary>
 /// Logical id of an audio output (ProPresenter: an audio destination). The fixed Main output is <c>main</c>; an added
 /// output is <c>output-[a-z0-9-]{1,40}</c>. Portable files carry this id only; the Windows device bound to it is
-/// machine-local in DeviceBindings.json (I144, I161).
+/// machine-local in DeviceBindings.json (I144, I180).
 /// </summary>
 public readonly partial record struct AudioOutputId(string Value)
 {

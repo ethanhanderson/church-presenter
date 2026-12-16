@@ -13,7 +13,7 @@ namespace ChurchPresenter.Adapters.Media.Pipeline;
 /// <summary>
 /// WinUI media slot binding using gapless <see cref="MediaPlaybackList"/> looping.
 /// One retained player per layer slot; operator preview mirrors this player's surface and never builds a second muted player (REQ-WIN-007, I100).
-/// Ensures: the player follows audio routing (I161): <see cref="AudioOutputRouter"/> sets its device and its volume (cue volume × output gain)
+/// Ensures: the player follows audio routing (I180): <see cref="AudioOutputRouter"/> sets its device and its volume (cue volume × output gain)
 /// for this layer, and this adapter sets the cue volume only through <see cref="AudioOutputRouter.SetCueVolume"/>. A Look change never changes it (I101, I144).
 /// </summary>
 public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding

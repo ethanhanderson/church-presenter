@@ -32,7 +32,7 @@ public interface ISharedConfigService
     /// <summary>Gets portable shared production support configuration.</summary>
     SupportConfig Support { get; }
 
-    /// <summary>Gets the audio routing document (Configurations/Audio.json). Version 0 means no file was loaded (I161).</summary>
+    /// <summary>Gets the audio routing document (Configurations/Audio.json). Version 0 means no file was loaded (I180).</summary>
     Backend.Audio.AudioRoutingDocument Audio { get; }
 
     /// <summary>
@@ -45,7 +45,7 @@ public interface ISharedConfigService
     /// <summary>
     /// Why the last <see cref="LoadAsync"/> could not use Configurations/Audio.json, or null. A missing file gives null (the
     /// migration then builds it). A file that exists but is not valid JSON, or cannot be read, gives a reason and
-    /// <see cref="Audio"/> has Version 0; the audio routing service then never overwrites the file (I161).
+    /// <see cref="Audio"/> has Version 0; the audio routing service then never overwrites the file (I180).
     /// </summary>
     string? AudioLoadError => null;
 
@@ -102,7 +102,7 @@ public interface ISharedConfigService
     /// <summary>Applies a mutator to the shared support configuration.</summary>
     void UpdateSupport(Action<SupportConfig> mutator);
 
-    /// <summary>Replaces the audio routing document. Only <c>IAudioRoutingService</c> calls this (I161).</summary>
+    /// <summary>Replaces the audio routing document. Only <c>IAudioRoutingService</c> calls this (I180).</summary>
     void UpdateAudio(Backend.Audio.AudioRoutingDocument document);
 }
 

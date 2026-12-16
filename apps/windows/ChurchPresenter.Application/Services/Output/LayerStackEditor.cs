@@ -100,7 +100,7 @@ public sealed class LayerStackEditor(ILayerStackService stack)
     }
 
     /// <summary>
-    /// The rows of the visual layers of the current stack, top of the output first. The audio lane has no row (its routing is I161).
+    /// The rows of the visual layers of the current stack, top of the output first. The audio lane has no row (its routing is I180).
     /// Ensures: Mask has no move; only a custom layer can be deleted; a layer
     /// that accepts Slide shows the media link.
     /// </summary>

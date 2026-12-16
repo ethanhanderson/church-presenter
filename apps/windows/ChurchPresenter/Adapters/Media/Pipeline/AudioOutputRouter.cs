@@ -13,7 +13,7 @@ using Windows.Media.Playback;
 namespace ChurchPresenter.Adapters.Media.Pipeline;
 
 /// <summary>
-/// Applies audio routing (I161) to every <see cref="MediaPlayer"/> the pipeline builds: the device of the layer's output
+/// Applies audio routing (I180) to every <see cref="MediaPlayer"/> the pipeline builds: the device of the layer's output
 /// (<see cref="IAudioOutputSettingsService"/>, machine-local, I144) and the volume cue volume × output gain
 /// (<see cref="IAudioRoutingService.Resolve"/>). The adapters are created by the slot registry, not by DI, so this static
 /// router holds the one shared reference to both services.

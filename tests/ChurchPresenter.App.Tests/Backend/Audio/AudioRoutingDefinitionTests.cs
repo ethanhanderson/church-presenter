@@ -3,7 +3,7 @@ using ChurchPresenter.Backend.Layers;
 
 namespace ChurchPresenter.App.Tests.Backend.Audio;
 
-/// <summary>Rules and edits of the audio routing definition (I161).</summary>
+/// <summary>Rules and edits of the audio routing definition (I180).</summary>
 [TestClass]
 public sealed class AudioRoutingDefinitionTests
 {
@@ -29,7 +29,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_the_default_is_Main_only_with_the_audio_bin_on_Main()
+    public void I180_the_default_is_Main_only_with_the_audio_bin_on_Main()
     {
         AudioRoutingDefinition routing = AudioRoutingDefinition.CreateDefault();
 
@@ -43,7 +43,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_TryCreate_accepts_a_valid_definition_and_trims_names()
+    public void I180_TryCreate_accepts_a_valid_definition_and_trims_names()
     {
         AudioRoutingResult result = AudioRoutingDefinition.TryCreate(
             3,
@@ -58,7 +58,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_TryCreate_copies_its_arguments()
+    public void I180_TryCreate_copies_its_arguments()
     {
         var outputs = new List<AudioOutputDefinition> { MainOut };
         var routes = new Dictionary<LayerId, AudioOutputId?>();
@@ -72,11 +72,11 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_a_version_below_1_gives_InvalidDocument() =>
+    public void I180_a_version_below_1_gives_InvalidDocument() =>
         AssertError(AudioRoutingDefinition.TryCreate(0, [MainOut], null), AudioRoutingErrorCode.InvalidDocument);
 
     [TestMethod]
-    public void I161_a_missing_or_late_Main_gives_MissingMain()
+    public void I180_a_missing_or_late_Main_gives_MissingMain()
     {
         AssertError(AudioRoutingDefinition.TryCreate(1, [], null), AudioRoutingErrorCode.MissingMain);
         AssertError(AudioRoutingDefinition.TryCreate(1, [Out("output-a", "A"), MainOut], null), AudioRoutingErrorCode.MissingMain);
@@ -87,17 +87,17 @@ public sealed class AudioRoutingDefinitionTests
     [DataRow("Output-a")]
     [DataRow("speakers")]
     [DataRow("output-a b")]
-    public void I161_a_bad_output_id_gives_InvalidId(string id) =>
+    public void I180_a_bad_output_id_gives_InvalidId(string id) =>
         AssertError(AudioRoutingDefinition.TryCreate(1, [MainOut, Out(id, "A")], null), AudioRoutingErrorCode.InvalidId);
 
     [TestMethod]
-    public void I161_a_repeated_id_gives_DuplicateId() =>
+    public void I180_a_repeated_id_gives_DuplicateId() =>
         AssertError(
             AudioRoutingDefinition.TryCreate(1, [MainOut, Out("output-a", "A"), Out("output-a", "B")], null),
             AudioRoutingErrorCode.DuplicateId);
 
     [TestMethod]
-    public void I161_more_than_eight_outputs_gives_TooManyOutputs()
+    public void I180_more_than_eight_outputs_gives_TooManyOutputs()
     {
         List<AudioOutputDefinition> outputs = [MainOut];
         for (int i = 1; i <= AudioRoutingDefinition.MaxOutputs; i++)
@@ -109,7 +109,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_name_rules_give_EmptyName_NameTooLong_and_DuplicateName()
+    public void I180_name_rules_give_EmptyName_NameTooLong_and_DuplicateName()
     {
         AssertError(AudioRoutingDefinition.TryCreate(1, [MainOut, Out("output-a", "   ")], null), AudioRoutingErrorCode.EmptyName);
         AssertError(AudioRoutingDefinition.TryCreate(1, [MainOut, Out("output-a", new string('x', 41))], null), AudioRoutingErrorCode.NameTooLong);
@@ -122,11 +122,11 @@ public sealed class AudioRoutingDefinitionTests
     [DataRow(1.01)]
     [DataRow(double.NaN)]
     [DataRow(double.PositiveInfinity)]
-    public void I161_a_bad_volume_gives_VolumeOutOfRange(double volume) =>
+    public void I180_a_bad_volume_gives_VolumeOutOfRange(double volume) =>
         AssertError(AudioRoutingDefinition.TryCreate(1, [Out("main", "Main", volume)], null), AudioRoutingErrorCode.VolumeOutOfRange);
 
     [TestMethod]
-    public void I161_a_route_to_an_unlisted_output_gives_UnknownOutput()
+    public void I180_a_route_to_an_unlisted_output_gives_UnknownOutput()
     {
         AssertError(AudioRoutingDefinition.TryCreate(1, [MainOut], Stage), AudioRoutingErrorCode.UnknownOutput);
         AssertError(
@@ -135,13 +135,13 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_a_layer_route_for_the_audio_lane_gives_InvalidLayerRoute() =>
+    public void I180_a_layer_route_for_the_audio_lane_gives_InvalidLayerRoute() =>
         AssertError(
             AudioRoutingDefinition.TryCreate(1, [MainOut], null, new Dictionary<LayerId, AudioOutputId?> { [new LayerId(BuiltInLayerIds.Audio)] = null }),
             AudioRoutingErrorCode.InvalidLayerRoute);
 
     [TestMethod]
-    public void I161_when_several_rules_fail_the_first_code_in_order_wins()
+    public void I180_when_several_rules_fail_the_first_code_in_order_wins()
     {
         // Empty name (6th) and bad volume (9th) and unknown route (10th) together: the empty name wins.
         AudioRoutingResult result = AudioRoutingDefinition.TryCreate(1, [Out("main", " ", 5d)], Stage);
@@ -170,7 +170,7 @@ public sealed class AudioRoutingDefinitionTests
     // ── Edits ────────────────────────────────────────────────────────────────
 
     [TestMethod]
-    public void I161_AddOutput_makes_an_id_from_the_name_and_raises_the_version()
+    public void I180_AddOutput_makes_an_id_from_the_name_and_raises_the_version()
     {
         AudioRoutingDefinition before = AudioRoutingDefinition.CreateDefault();
 
@@ -186,7 +186,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_AddOutput_keeps_ids_unique_with_a_number_suffix()
+    public void I180_AddOutput_keeps_ids_unique_with_a_number_suffix()
     {
         AudioRoutingDefinition routing = WithStage();
         routing = AudioRoutingEdits.RenameOutput(routing, Stage, "Hall").Routing!;
@@ -198,7 +198,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_AddOutput_with_a_name_that_has_no_slug_characters_uses_numbers()
+    public void I180_AddOutput_with_a_name_that_has_no_slug_characters_uses_numbers()
     {
         AudioRoutingDefinition routing = AudioRoutingDefinition.CreateDefault();
 
@@ -210,7 +210,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_AddOutput_does_not_repeat_the_output_prefix()
+    public void I180_AddOutput_does_not_repeat_the_output_prefix()
     {
         AudioRoutingDefinition routing = AudioRoutingDefinition.CreateDefault();
 
@@ -222,7 +222,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_AddOutput_with_a_long_name_keeps_a_valid_id()
+    public void I180_AddOutput_with_a_long_name_keeps_a_valid_id()
     {
         AudioRoutingResult result = AudioRoutingEdits.AddOutput(AudioRoutingDefinition.CreateDefault(), new string('a', 40));
 
@@ -231,7 +231,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_AddOutput_on_a_full_list_gives_TooManyOutputs_and_a_bad_name_gives_its_code()
+    public void I180_AddOutput_on_a_full_list_gives_TooManyOutputs_and_a_bad_name_gives_its_code()
     {
         AudioRoutingDefinition routing = AudioRoutingDefinition.CreateDefault();
         AssertError(AudioRoutingEdits.AddOutput(routing, " "), AudioRoutingErrorCode.EmptyName);
@@ -244,7 +244,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_RenameOutput_may_rename_Main_and_never_changes_its_id()
+    public void I180_RenameOutput_may_rename_Main_and_never_changes_its_id()
     {
         AudioRoutingResult result = AudioRoutingEdits.RenameOutput(AudioRoutingDefinition.CreateDefault(), AudioOutputId.Main, "House");
 
@@ -255,7 +255,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_edits_on_an_unknown_output_give_UnknownOutputEdit()
+    public void I180_edits_on_an_unknown_output_give_UnknownOutputEdit()
     {
         AudioRoutingDefinition routing = AudioRoutingDefinition.CreateDefault();
 
@@ -265,7 +265,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_SetVolume_sets_the_volume_and_refuses_a_value_outside_0_to_1()
+    public void I180_SetVolume_sets_the_volume_and_refuses_a_value_outside_0_to_1()
     {
         AudioRoutingDefinition routing = WithStage();
 
@@ -277,13 +277,13 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_RemoveOutput_refuses_Main()
+    public void I180_RemoveOutput_refuses_Main()
     {
         AssertError(AudioRoutingEdits.RemoveOutput(AudioRoutingDefinition.CreateDefault(), AudioOutputId.Main), AudioRoutingErrorCode.MainChanged);
     }
 
     [TestMethod]
-    public void I161_RemoveOutput_moves_the_audio_bin_and_layer_routes_to_Main_and_drops_their_keys()
+    public void I180_RemoveOutput_moves_the_audio_bin_and_layer_routes_to_Main_and_drops_their_keys()
     {
         AudioRoutingDefinition routing = WithStage();
         routing = AudioRoutingEdits.SetAudioBin(routing, Stage).Routing!;
@@ -301,7 +301,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_SetAudioBin_sets_an_output_or_off_and_refuses_an_unknown_output()
+    public void I180_SetAudioBin_sets_an_output_or_off_and_refuses_an_unknown_output()
     {
         AudioRoutingDefinition routing = WithStage();
 
@@ -311,7 +311,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_SetLayerRoute_to_Main_removes_the_key_and_to_off_stores_null()
+    public void I180_SetLayerRoute_to_Main_removes_the_key_and_to_off_stores_null()
     {
         AudioRoutingDefinition routing = WithStage();
         routing = AudioRoutingEdits.SetLayerRoute(routing, Media, Stage).Routing!;
@@ -326,7 +326,7 @@ public sealed class AudioRoutingDefinitionTests
     }
 
     [TestMethod]
-    public void I161_SetLayerRoute_refuses_the_audio_lane_and_an_unknown_output()
+    public void I180_SetLayerRoute_refuses_the_audio_lane_and_an_unknown_output()
     {
         AudioRoutingDefinition routing = AudioRoutingDefinition.CreateDefault();
 

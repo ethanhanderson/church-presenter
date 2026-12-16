@@ -251,7 +251,7 @@ public sealed partial class LayersSettingsViewModel : ObservableObject
     /// <summary>Ensures: <see cref="Layers"/> matches the stack in order, and an existing row keeps its object.</summary>
     public void Refresh()
     {
-        // The audio lane belongs to Settings > Audio, so this page lists visual layers only (I161).
+        // The audio lane belongs to Settings > Audio, so this page lists visual layers only (I180).
         IReadOnlyList<LayerRow> rows = [.. _editor.Rows().Where(static row => row.Layer.IsVisual)];
         IsRefreshing = true;
         try

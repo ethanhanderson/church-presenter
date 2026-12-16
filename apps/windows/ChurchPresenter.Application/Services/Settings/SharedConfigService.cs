@@ -118,7 +118,7 @@ public sealed class SharedConfigService : ISharedConfigService
         await SaveConfigAsync("LibraryManagement", LibraryManagement, failed, cancellationToken).ConfigureAwait(false);
         await SaveConfigAsync("Support", Support, failed, cancellationToken).ConfigureAwait(false);
 
-        // Version 0 means no routing was loaded or set; writing it would store an invalid file (I161).
+        // Version 0 means no routing was loaded or set; writing it would store an invalid file (I180).
         if (Audio.Version > 0)
             await SaveConfigAsync("Audio", Audio, failed, cancellationToken).ConfigureAwait(false);
 

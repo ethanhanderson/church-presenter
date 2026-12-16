@@ -255,7 +255,7 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// Hooks the audio router to the routing and device services before either loads (I161).
+    /// Hooks the audio router to the routing and device services before either loads (I180).
     /// Ensures: a failure is logged and playback keeps the default routing; it never stops the launch.
     /// </summary>
     private void InitializeAudioRouter()

@@ -19,7 +19,7 @@ public sealed class LayerStackDocument
     public List<LayerDocumentEntry> Layers { get; set; } = new();
 
     /// <summary>
-    /// The removed <c>audioEnabled</c> field, read only for the one-time migration to Configurations/Audio.json (I161):
+    /// The removed <c>audioEnabled</c> field, read only for the one-time migration to Configurations/Audio.json (I180):
     /// <c>false</c> becomes the audio bin route off. Never written: <see cref="FromDefinition"/> leaves it null, and the
     /// migration sets it to null before it saves.
     /// </summary>
@@ -35,7 +35,7 @@ public sealed class LayerStackDocument
     public Dictionary<string, string>? DefaultTargets { get; set; }
 
     /// <summary>
-    /// Converts a document to a stack. The audio lane is fixed (the default Audio layer, always enabled); audio routing lives in Audio.json (I161).
+    /// Converts a document to a stack. The audio lane is fixed (the default Audio layer, always enabled); audio routing lives in Audio.json (I180).
     /// Ensures (I152): a stack only when <see cref="LayerStackDefinition.TryCreate"/> accepts it. Unknown enum text,
     /// an unknown content kind name in defaultTargets, or a missing builtInKind on a built-in id, gives InvalidDocument. A stack that fails validation also gives
     /// InvalidDocument; its message names the validation code.

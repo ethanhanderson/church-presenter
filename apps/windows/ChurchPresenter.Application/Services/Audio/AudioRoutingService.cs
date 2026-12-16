@@ -151,7 +151,7 @@ public sealed class AudioRoutingService : IAudioRoutingService
             await SaveMigrationAsync(result.Routing!, restoreOnFailure: false).ConfigureAwait(false);
     }
 
-    // No Audio.json was loaded: build the routing from the old layer-stack field and save once (I161).
+    // No Audio.json was loaded: build the routing from the old layer-stack field and save once (I180).
     private async Task MigrateLockedAsync()
     {
         bool audioWasOff = _sharedConfig.Output.LayerStack?.LegacyAudioEnabled == false;

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Audio;
 
-/// <summary>Audio routing persistence, migration and mute (I161) over the real shared-config service and real files.</summary>
+/// <summary>Audio routing persistence, migration and mute (I180) over the real shared-config service and real files.</summary>
 [TestClass]
 public sealed class AudioRoutingServiceTests
 {
@@ -45,7 +45,7 @@ public sealed class AudioRoutingServiceTests
             "{\"layerStack\":{\"version\":1,\"audioEnabled\":" + audioEnabled + ",\"layers\":[]}}");
 
     [TestMethod]
-    public async Task I161_an_Audio_json_that_is_not_JSON_is_kept_byte_identical_and_edits_are_refused()
+    public async Task I180_an_Audio_json_that_is_not_JSON_is_kept_byte_identical_and_edits_are_refused()
     {
         string root = CreateRoot();
         const string broken = "{ \"version\": 2, \"outputs\": [";
@@ -60,7 +60,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_the_migration_never_saves_over_an_Output_json_that_did_not_load()
+    public async Task I180_the_migration_never_saves_over_an_Output_json_that_did_not_load()
     {
         string root = CreateRoot();
         const string broken = "{ \"layerStack\": { \"audioEnabled\": false, ";
@@ -74,7 +74,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public void I161_Current_is_the_default_before_LoadAsync()
+    public void I180_Current_is_the_default_before_LoadAsync()
     {
         AudioRoutingService service = CreateService(CreateConfig(CreateRoot()));
 
@@ -84,7 +84,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_with_no_file_and_no_legacy_field_the_default_is_saved_once()
+    public async Task I180_with_no_file_and_no_legacy_field_the_default_is_saved_once()
     {
         string root = CreateRoot();
 
@@ -98,7 +98,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_the_old_audioEnabled_false_becomes_audio_bin_off_and_the_old_field_is_removed_from_Output_json()
+    public async Task I180_the_old_audioEnabled_false_becomes_audio_bin_off_and_the_old_field_is_removed_from_Output_json()
     {
         string root = CreateRoot();
         WriteOutputWithLegacy(root, "false");
@@ -116,7 +116,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_the_old_audioEnabled_true_gives_the_default_and_the_old_field_is_removed()
+    public async Task I180_the_old_audioEnabled_true_gives_the_default_and_the_old_field_is_removed()
     {
         string root = CreateRoot();
         WriteOutputWithLegacy(root, "true");
@@ -128,7 +128,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_a_stored_Audio_json_wins_and_a_left_over_old_field_is_still_cleared()
+    public async Task I180_a_stored_Audio_json_wins_and_a_left_over_old_field_is_still_cleared()
     {
         string root = CreateRoot();
         (AudioRoutingService first, _) = await LoadedAsync(root);
@@ -142,7 +142,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_an_invalid_Audio_json_sets_the_Diagnostic_keeps_the_file_and_refuses_edits()
+    public async Task I180_an_invalid_Audio_json_sets_the_Diagnostic_keeps_the_file_and_refuses_edits()
     {
         string root = CreateRoot();
         const string bad = "{\"version\":1,\"outputs\":[{\"id\":\"speakers\",\"name\":\"X\",\"volume\":1}]}";
@@ -159,7 +159,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_an_edit_is_saved_raises_Changed_after_the_save_and_survives_a_new_instance()
+    public async Task I180_an_edit_is_saved_raises_Changed_after_the_save_and_survives_a_new_instance()
     {
         string root = CreateRoot();
         (AudioRoutingService service, _) = await LoadedAsync(root);
@@ -183,7 +183,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_a_refused_edit_changes_nothing_and_raises_no_event()
+    public async Task I180_a_refused_edit_changes_nothing_and_raises_no_event()
     {
         (AudioRoutingService service, _) = await LoadedAsync(CreateRoot());
         int raised = 0;
@@ -198,7 +198,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_a_failed_save_rolls_back_the_document_and_returns_an_error()
+    public async Task I180_a_failed_save_rolls_back_the_document_and_returns_an_error()
     {
         string root = CreateRoot();
         SharedConfigService inner = CreateConfig(root);
@@ -223,7 +223,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_mute_is_session_state_raises_Changed_and_is_never_stored()
+    public async Task I180_mute_is_session_state_raises_Changed_and_is_never_stored()
     {
         string root = CreateRoot();
         (AudioRoutingService service, _) = await LoadedAsync(root);
@@ -249,7 +249,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_SetMuted_on_an_unknown_output_is_ignored()
+    public async Task I180_SetMuted_on_an_unknown_output_is_ignored()
     {
         (AudioRoutingService service, _) = await LoadedAsync(CreateRoot());
         int raised = 0;
@@ -262,7 +262,7 @@ public sealed class AudioRoutingServiceTests
     }
 
     [TestMethod]
-    public async Task I161_removing_an_output_drops_its_mute_and_Resolve_uses_the_mute_set()
+    public async Task I180_removing_an_output_drops_its_mute_and_Resolve_uses_the_mute_set()
     {
         (AudioRoutingService service, _) = await LoadedAsync(CreateRoot());
         var media = new LayerId(BuiltInLayerIds.Media);

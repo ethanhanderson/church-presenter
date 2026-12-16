@@ -5,7 +5,7 @@ using ChurchPresenter.Backend.Layers;
 
 namespace ChurchPresenter.App.Tests.Backend.Audio;
 
-/// <summary>JSON shape of Configurations/Audio.json and its conversion (I161).</summary>
+/// <summary>JSON shape of Configurations/Audio.json and its conversion (I180).</summary>
 [TestClass]
 public sealed class AudioRoutingDocumentTests
 {
@@ -21,7 +21,7 @@ public sealed class AudioRoutingDocumentTests
     };
 
     [TestMethod]
-    public void I161_a_definition_round_trips_through_the_document_and_JSON()
+    public void I180_a_definition_round_trips_through_the_document_and_JSON()
     {
         AudioRoutingDefinition routing = AudioRoutingDocument.ToDefinition(Valid()).Routing!;
 
@@ -38,7 +38,7 @@ public sealed class AudioRoutingDocumentTests
     }
 
     [TestMethod]
-    public void I161_off_is_written_as_off_and_no_routes_is_null()
+    public void I180_off_is_written_as_off_and_no_routes_is_null()
     {
         AudioRoutingDefinition off = AudioRoutingEdits.SetAudioBin(AudioRoutingDefinition.CreateDefault(), null).Routing!;
 
@@ -50,7 +50,7 @@ public sealed class AudioRoutingDocumentTests
     }
 
     [TestMethod]
-    public void I161_a_missing_audioBin_is_Main()
+    public void I180_a_missing_audioBin_is_Main()
     {
         AudioRoutingDocument doc = Valid();
         doc.AudioBin = null;
@@ -59,7 +59,7 @@ public sealed class AudioRoutingDocumentTests
     }
 
     [TestMethod]
-    public void I161_the_JSON_uses_the_documented_property_names()
+    public void I180_the_JSON_uses_the_documented_property_names()
     {
         string json = JsonSerializer.Serialize(AudioRoutingDocument.FromDefinition(AudioRoutingDefinition.CreateDefault()));
 
@@ -69,7 +69,7 @@ public sealed class AudioRoutingDocumentTests
     }
 
     [TestMethod]
-    public void I161_a_bad_output_id_layer_id_or_route_gives_InvalidDocument()
+    public void I180_a_bad_output_id_layer_id_or_route_gives_InvalidDocument()
     {
         AudioRoutingDocument badOutput = Valid();
         badOutput.Outputs[1].Id = "speakers";
@@ -89,7 +89,7 @@ public sealed class AudioRoutingDocumentTests
     }
 
     [TestMethod]
-    public void I161_a_TryCreate_failure_is_InvalidDocument_and_names_its_code()
+    public void I180_a_TryCreate_failure_is_InvalidDocument_and_names_its_code()
     {
         AudioRoutingDocument version0 = Valid();
         version0.Version = 0;

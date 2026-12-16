@@ -3,7 +3,7 @@ using ChurchPresenter.Backend.Layers;
 
 namespace ChurchPresenter.App.Tests.Backend.Audio;
 
-/// <summary>The rule that maps a playing layer to its audio output (I161).</summary>
+/// <summary>The rule that maps a playing layer to its audio output (I180).</summary>
 [TestClass]
 public sealed class AudioRouteResolverTests
 {
@@ -19,7 +19,7 @@ public sealed class AudioRouteResolverTests
     }
 
     [TestMethod]
-    public void I161_the_audio_lane_uses_the_audio_bin()
+    public void I180_the_audio_lane_uses_the_audio_bin()
     {
         AudioRoutingDefinition routing = Routing(r => AudioRoutingEdits.SetAudioBin(r, Stage).Routing!);
 
@@ -30,7 +30,7 @@ public sealed class AudioRouteResolverTests
     }
 
     [TestMethod]
-    public void I161_a_layer_with_no_key_and_an_unknown_layer_play_on_Main()
+    public void I180_a_layer_with_no_key_and_an_unknown_layer_play_on_Main()
     {
         AudioRoutingDefinition routing = Routing(r => r);
 
@@ -39,7 +39,7 @@ public sealed class AudioRouteResolverTests
     }
 
     [TestMethod]
-    public void I161_a_layer_route_wins_over_Main_and_does_not_change_the_audio_bin()
+    public void I180_a_layer_route_wins_over_Main_and_does_not_change_the_audio_bin()
     {
         AudioRoutingDefinition routing = Routing(r => AudioRoutingEdits.SetLayerRoute(r, Media, Stage).Routing!);
 
@@ -48,7 +48,7 @@ public sealed class AudioRouteResolverTests
     }
 
     [TestMethod]
-    public void I161_off_gives_no_output_and_gain_0()
+    public void I180_off_gives_no_output_and_gain_0()
     {
         AudioRoutingDefinition routing = Routing(r =>
             AudioRoutingEdits.SetLayerRoute(AudioRoutingEdits.SetAudioBin(r, null).Routing!, Media, null).Routing!);
@@ -58,7 +58,7 @@ public sealed class AudioRouteResolverTests
     }
 
     [TestMethod]
-    public void I161_gain_is_the_output_volume_and_a_muted_output_gives_gain_0_with_its_output_kept()
+    public void I180_gain_is_the_output_volume_and_a_muted_output_gives_gain_0_with_its_output_kept()
     {
         AudioRoutingDefinition routing = Routing(r =>
             AudioRoutingEdits.SetLayerRoute(AudioRoutingEdits.SetVolume(r, Stage, 0.4).Routing!, Media, Stage).Routing!);

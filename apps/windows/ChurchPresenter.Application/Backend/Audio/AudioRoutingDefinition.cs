@@ -88,7 +88,7 @@ public sealed record AudioRoutingResult
 }
 
 /// <summary>
-/// Audio routing (I161): the audio outputs and which output each audio source plays on. ProPresenter routes channels
+/// Audio routing (I180): the audio outputs and which output each audio source plays on. ProPresenter routes channels
 /// through a matrix; Windows <c>MediaPlayer</c> plays to one device, so each source plays on exactly one output or is off.
 /// Gap: C744 (no channel matrix, no fan-out to several outputs, no output delay).
 /// Sources: the audio lane (audio bin cues) through <see cref="AudioBin"/>, and every other layer that plays media

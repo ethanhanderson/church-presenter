@@ -8,7 +8,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace ChurchPresenter.Views;
 
 /// <summary>
-/// Settings > Audio: audio outputs, the route of each audio source, and the Inspector preview device (I144, I161).
+/// Settings > Audio: audio outputs, the route of each audio source, and the Inspector preview device (I144, I180).
 /// The page only reads and writes <see cref="AudioSettingsViewModel"/>; every routing edit reaches the service through it.
 /// </summary>
 public sealed partial class SettingsAudioPage : Page

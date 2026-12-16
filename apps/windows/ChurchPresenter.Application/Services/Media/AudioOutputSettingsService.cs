@@ -17,7 +17,7 @@ public sealed record AudioOutputSelection(IReadOnlyDictionary<AudioOutputId, str
 }
 
 /// <summary>
-/// Machine-local device choice for each audio output and for the operator inspector (I144, I161). The portable routing
+/// Machine-local device choice for each audio output and for the operator inspector (I144, I180). The portable routing
 /// (outputs, volumes, routes) is <c>IAudioRoutingService</c>; this service holds only device ids.
 /// </summary>
 public interface IAudioOutputSettingsService

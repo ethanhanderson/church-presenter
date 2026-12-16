@@ -4,7 +4,7 @@ using ChurchPresenter.Backend.Layers;
 namespace ChurchPresenter.Services.Audio;
 
 /// <summary>
-/// Owns the audio routing (I161) and keeps it in Configurations/Audio.json through <see cref="Settings.ISharedConfigService"/>.
+/// Owns the audio routing (I180) and keeps it in Configurations/Audio.json through <see cref="Settings.ISharedConfigService"/>.
 /// Routing is configuration, not a cue: the host reads it when it builds or re-applies a player and never sends a take through
 /// it (takes go only through <c>ICueDispatcher</c>, I9). Output volume, mute and routes apply live to playing players; the cue
 /// volume of a player still freezes at take (I10). A Look change never calls this (I101).
@@ -38,7 +38,7 @@ public interface IAudioRoutingService
     /// </summary>
     Task<AudioRoutingResult> ApplyEditAsync(Func<AudioRoutingDefinition, AudioRoutingResult> edit, CancellationToken ct = default);
 
-    /// <summary>Ensures: true when the output is muted. Mute is session state: never stored, cleared at app start (I161).</summary>
+    /// <summary>Ensures: true when the output is muted. Mute is session state: never stored, cleared at app start (I180).</summary>
     bool IsMuted(AudioOutputId output);
 
     /// <summary>Ensures: sets the session mute of the output and raises <see cref="Changed"/> when the value changes; an unknown output is ignored.</summary>

@@ -125,7 +125,7 @@ public sealed class AudioOutputSettingsServiceTests
     }
 
     [TestMethod]
-    public async Task I161_the_old_main_device_field_moves_once_into_audioOutputDevices_main()
+    public async Task I180_the_old_main_device_field_moves_once_into_audioOutputDevices_main()
     {
         string root = DeviceSettingsTestSupport.NewRoot();
         IMachineStateService machine = DeviceSettingsTestSupport.CreateMachineState(root);
@@ -144,7 +144,7 @@ public sealed class AudioOutputSettingsServiceTests
     }
 
     [TestMethod]
-    public async Task I161_the_migration_keeps_a_main_device_that_is_already_set_and_ignores_invalid_keys()
+    public async Task I180_the_migration_keeps_a_main_device_that_is_already_set_and_ignores_invalid_keys()
     {
         string root = DeviceSettingsTestSupport.NewRoot();
         IMachineStateService machine = DeviceSettingsTestSupport.CreateMachineState(root);
@@ -166,7 +166,7 @@ public sealed class AudioOutputSettingsServiceTests
     }
 
     [TestMethod]
-    public async Task I161_a_second_output_keeps_its_own_device_and_null_removes_only_its_key()
+    public async Task I180_a_second_output_keeps_its_own_device_and_null_removes_only_its_key()
     {
         string root = DeviceSettingsTestSupport.NewRoot();
         var svc = new AudioOutputSettingsService(DeviceSettingsTestSupport.CreateMachineState(root));

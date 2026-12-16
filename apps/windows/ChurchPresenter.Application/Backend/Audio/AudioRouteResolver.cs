@@ -7,7 +7,7 @@ namespace ChurchPresenter.Backend.Audio;
 /// <param name="Gain">Output volume, or 0 when the output is muted or the source is off; 0 to 1. The host multiplies it with the cue volume.</param>
 public readonly record struct ResolvedAudioRoute(AudioOutputId? Output, double Gain);
 
-/// <summary>The one rule that maps a playing layer to its audio output (I161).</summary>
+/// <summary>The one rule that maps a playing layer to its audio output (I180).</summary>
 public static class AudioRouteResolver
 {
     /// <summary>

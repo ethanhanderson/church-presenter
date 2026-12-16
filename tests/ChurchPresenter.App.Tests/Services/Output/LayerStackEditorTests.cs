@@ -95,7 +95,7 @@ public sealed class LayerStackEditorTests
         Assert.IsFalse(rows[1].CanMoveUp);
         Assert.IsTrue(rows[1].CanMoveDown);
         Assert.IsFalse(rows[^1].CanMoveDown);
-        Assert.IsFalse(rows.Any(static row => row.Id.Value == BuiltInLayerIds.Audio), "the audio lane has no row (I161)");
+        Assert.IsFalse(rows.Any(static row => row.Id.Value == BuiltInLayerIds.Audio), "the audio lane has no row (I180)");
     }
 
     [TestMethod]
@@ -130,7 +130,7 @@ public sealed class LayerStackEditorTests
     }
 
     [TestMethod]
-    public async Task I161_the_audio_lane_cannot_be_turned_off()
+    public async Task I180_the_audio_lane_cannot_be_turned_off()
     {
         var (editor, service) = await CreateAsync();
 
