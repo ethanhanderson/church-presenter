@@ -1,7 +1,5 @@
 using ChurchPresenter.App.Tests.Reference;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Structure;
 
 /// <summary>
@@ -9,6 +7,7 @@ namespace ChurchPresenter.App.Tests.Structure;
 /// Enforces INVARIANTS.md I2 and I3.
 /// </summary>
 [ReferenceArea(ReferenceAreas.ContentManagement)]
+[TestClass]
 public sealed class SidebarStructureTests
 {
     private static readonly string[] SidebarFolders =
@@ -19,7 +18,7 @@ public sealed class SidebarStructureTests
 
     private static readonly string[] ForbiddenInSidebar = { "App.Services", "CuePipelineRuntime" };
 
-    [Fact]
+    [TestMethod]
     public void I3_sidebar_sources_do_not_resolve_services_or_touch_the_pipeline_runtime()
     {
         var files = SidebarFolders
@@ -29,19 +28,18 @@ public sealed class SidebarStructureTests
             .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".xaml", StringComparison.Ordinal))
             .ToList();
 
-        files.Should().NotBeEmpty("the sidebar folders must exist, or this check proves nothing");
-        FindViolations(files.ToDictionary(file => file, File.ReadAllText), ForbiddenInSidebar)
-            .Should().BeEmpty("sidebar views and view models get services by constructor injection (LIB-077, I3)");
+        Assert.IsNotEmpty(files, "the sidebar folders must exist, or this check proves nothing");
+        Assert.IsEmpty(FindViolations(files.ToDictionary(file => file, File.ReadAllText), ForbiddenInSidebar), "sidebar views and view models get services by constructor injection (LIB-077, I3)");
     }
 
-    [Fact]
+    [TestMethod]
     public void I3_detector_reports_a_forbidden_token()
     {
         var sources = new Dictionary<string, string> { ["Fake.cs"] = "var x = App.Services.GetService<object>();" };
-        FindViolations(sources, ForbiddenInSidebar).Should().ContainSingle().Which.Should().Contain("Fake.cs");
+        Assert.Contains("Fake.cs", Assert.ContainsSingle(FindViolations(sources, ForbiddenInSidebar)));
     }
 
-    [Fact]
+    [TestMethod]
     public void I2_application_project_does_not_reference_Microsoft_UI()
     {
         var appDir = Path.Combine(RepoLocator.Root, "apps", "windows", "ChurchPresenter.Application");
@@ -51,8 +49,7 @@ public sealed class SidebarStructureTests
             .Where(file => file.EndsWith(".cs", StringComparison.Ordinal) || file.EndsWith(".csproj", StringComparison.Ordinal))
             .ToList();
 
-        FindViolations(files.ToDictionary(file => file, File.ReadAllText), new[] { "Microsoft.UI", "Microsoft.WindowsAppSDK" })
-            .Should().BeEmpty("ChurchPresenter.Application must not reference WinUI (I2, REQ-WIN-018)");
+        Assert.IsEmpty(FindViolations(files.ToDictionary(file => file, File.ReadAllText), new[] { "Microsoft.UI", "Microsoft.WindowsAppSDK" }), "ChurchPresenter.Application must not reference WinUI (I2, REQ-WIN-018)");
     }
 
 
@@ -63,7 +60,7 @@ public sealed class SidebarStructureTests
         "ILocalCollectionService", "ICollectionPackageService", "Registry",
     };
 
-    [Fact]
+    [TestMethod]
     public void I4_sidebar_sources_do_not_write_the_catalog_or_call_registry_services()
     {
         var files = SidebarFolders
@@ -72,16 +69,15 @@ public sealed class SidebarStructureTests
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             .ToList();
 
-        files.Should().NotBeEmpty();
-        FindViolations(files.ToDictionary(file => file, File.ReadAllText), ForbiddenWrites)
-            .Should().BeEmpty("every sidebar catalog change goes through ISidebarCatalogCommands (I4)");
+        Assert.IsNotEmpty(files);
+        Assert.IsEmpty(FindViolations(files.ToDictionary(file => file, File.ReadAllText), ForbiddenWrites), "every sidebar catalog change goes through ISidebarCatalogCommands (I4)");
     }
 
-    [Fact]
+    [TestMethod]
     public void I4_detector_reports_a_direct_catalog_write()
     {
         var sources = new Dictionary<string, string> { ["Fake.cs"] = "await _catalog.SaveAsync();" };
-        FindViolations(sources, ForbiddenWrites).Should().ContainSingle();
+        Assert.ContainsSingle(FindViolations(sources, ForbiddenWrites));
     }
 
     private static List<string> FindViolations(IReadOnlyDictionary<string, string> sources, IReadOnlyList<string> tokens) =>

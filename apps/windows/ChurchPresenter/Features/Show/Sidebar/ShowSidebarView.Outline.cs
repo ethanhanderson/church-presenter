@@ -122,13 +122,13 @@ public sealed partial class ShowSidebarView
                 container.IsExpanded = folder.IsExpanded;
         }
     }
-    private void OutlineAddButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel is not { } vm)
-            return;
 
-        var menu = SidebarMenuFactory.CreateOutlineCreateMenu(vm.Outline, SelectedItem as OutlineNodeViewModel);
-        menu.ShowAt(OutlineAddButton);
+    // The create menu depends on the selected node, so the flyout items are rebuilt each time it opens.
+    private void OutlineAddMenu_Opening(object? sender, object e)
+    {
+        OutlineAddMenu.Items.Clear();
+        if (ViewModel is { } vm)
+            SidebarMenuFactory.FillOutlineCreateMenu(OutlineAddMenu, vm.Outline, SelectedItem as OutlineNodeViewModel);
     }
 
     private void OutlineNav_ContextRequested(UIElement sender, ContextRequestedEventArgs args)

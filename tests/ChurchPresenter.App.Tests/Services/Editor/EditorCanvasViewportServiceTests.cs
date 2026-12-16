@@ -1,13 +1,12 @@
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-architecture-editor")]
+[TestCategory("spec-architecture-editor")]
+[TestClass]
 public sealed class EditorCanvasViewportServiceTests
 {
-    [Fact]
+    [TestMethod]
     public void CreateLayout_ArtboardScreenSize_MatchesSlideAspect_REQ_RND_038()
     {
         var service = new EditorCanvasViewportService();
@@ -20,12 +19,12 @@ public sealed class EditorCanvasViewportServiceTests
             viewOffsetX: 0,
             viewOffsetY: 0);
 
-        layout.ArtboardScreenWidth.Should().Be(960);
-        layout.ArtboardScreenHeight.Should().Be(540);
-        (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight).Should().BeApproximately(16.0 / 9.0, 0.0001);
+        Assert.AreEqual<double>(960, layout.ArtboardScreenWidth);
+        Assert.AreEqual<double>(540, layout.ArtboardScreenHeight);
+        Assert.AreEqual(16.0 / 9.0, (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight), 0.0001);
     }
 
-    [Fact]
+    [TestMethod]
     public void ComputeFitZoomPercent_UsesUniformFit_NotWidthOnly()
     {
         var service = new EditorCanvasViewportService();
@@ -37,11 +36,11 @@ public sealed class EditorCanvasViewportServiceTests
 
         double widthFit = (2400 - 64) / 1920.0 * 100;
         double heightFit = (900 - 64) / 1080.0 * 100;
-        zoom.Should().BeApproximately(Math.Min(widthFit, heightFit), 0.01);
-        zoom.Should().BeLessThan(widthFit);
+        Assert.AreEqual(Math.Min(widthFit, heightFit), zoom, 0.01);
+        Assert.IsLessThan(widthFit, zoom);
     }
 
-    [Fact]
+    [TestMethod]
     public void ComputeFitZoomPercent_TallViewport_KeepsSlideAspect_REQ_RND_038()
     {
         var service = new EditorCanvasViewportService();
@@ -59,12 +58,12 @@ public sealed class EditorCanvasViewportServiceTests
             viewOffsetX: 0,
             viewOffsetY: 0);
 
-        (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight).Should().BeApproximately(16.0 / 9.0, 0.0001);
-        layout.ArtboardScreenWidth.Should().BeLessThan(1200);
-        layout.ArtboardScreenHeight.Should().BeLessThan(900);
+        Assert.AreEqual(16.0 / 9.0, (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight), 0.0001);
+        Assert.IsLessThan(1200, layout.ArtboardScreenWidth);
+        Assert.IsLessThan(900, layout.ArtboardScreenHeight);
     }
 
-    [Fact]
+    [TestMethod]
     public void MapArtboardOrigin_ContentViewport_UsesSlideTimesZoomNotHostSize()
     {
         var service = new EditorCanvasViewportService();
@@ -80,12 +79,12 @@ public sealed class EditorCanvasViewportServiceTests
             layout,
             EditorCanvasSurfaceKind.ContentViewport);
 
-        (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight).Should().BeApproximately(16.0 / 9.0, 0.0001);
-        x.Should().Be(layout.ArtboardScreenX);
-        y.Should().Be(layout.ArtboardScreenY);
+        Assert.AreEqual(16.0 / 9.0, (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight), 0.0001);
+        Assert.AreEqual(layout.ArtboardScreenX, x);
+        Assert.AreEqual(layout.ArtboardScreenY, y);
     }
 
-    [Fact]
+    [TestMethod]
     public void FitSlide_AtMaxZoom_ArtboardIntersectsViewport_REQ_RND_037()
     {
         var service = new EditorCanvasViewportService();
@@ -106,10 +105,10 @@ public sealed class EditorCanvasViewportServiceTests
             viewOffsetX: offsetX,
             viewOffsetY: offsetY);
 
-        layout.ArtboardScreenX.Should().BeLessThan(viewportWidth);
-        (layout.ArtboardScreenX + layout.ArtboardScreenWidth).Should().BeGreaterThan(0);
-        layout.ArtboardScreenY.Should().BeLessThan(viewportHeight);
-        (layout.ArtboardScreenY + layout.ArtboardScreenHeight).Should().BeGreaterThan(0);
-        (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight).Should().BeApproximately(16.0 / 9.0, 0.0001);
+        Assert.IsLessThan(viewportWidth, layout.ArtboardScreenX);
+        Assert.IsGreaterThan(0, (layout.ArtboardScreenX + layout.ArtboardScreenWidth));
+        Assert.IsLessThan(viewportHeight, layout.ArtboardScreenY);
+        Assert.IsGreaterThan(0, (layout.ArtboardScreenY + layout.ArtboardScreenHeight));
+        Assert.AreEqual(16.0 / 9.0, (layout.ArtboardScreenWidth / layout.ArtboardScreenHeight), 0.0001);
     }
 }

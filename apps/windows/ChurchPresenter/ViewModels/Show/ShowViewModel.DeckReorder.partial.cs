@@ -110,7 +110,7 @@ public partial class ShowViewModel
         if (_selectedSlideKeys.Count <= 1
             || !_selectedSlideKeys.Any(key => SelectionKeysEqual(key, draggedKey)))
         {
-            return [draggedKey];
+            return (SlideDeckSelectionKey[])[draggedKey];
         }
 
         var keys = new List<SlideDeckSelectionKey>();
@@ -272,7 +272,7 @@ public partial class ShowViewModel
         string? anchorInstanceKey = null)
         => await ReorderSlidesInMasterAsync(
             presentationPath,
-            [sourceSlideId],
+            (string[])[sourceSlideId],
             anchorSlideId,
             position,
             targetGroup,

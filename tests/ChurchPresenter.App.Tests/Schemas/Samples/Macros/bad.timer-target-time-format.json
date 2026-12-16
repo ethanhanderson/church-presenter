@@ -1,0 +1,1 @@
+{ "macros": [ { "schemaVersion": 2, "id": "m", "actions": [ { "kind": "timer", "id": "a", "timerId": "t1", "verb": "reset", "override": { "kind": "countdownToTime", "targetTime": "10:30 AM" } } ] } ] }

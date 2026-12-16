@@ -10,11 +10,24 @@ namespace ChurchPresenter.Backend.Rendering;
 
 /// <summary>
 /// Compiles typed presentation slides into host-neutral scene snapshots.
+/// The one scene compiler for every intent (editor, thumbnail, preview, audience, stage, export).
+/// The intent changes the profile and the omission rules, not the compiler. See I30.
 /// </summary>
 public interface ISlideSceneCompiler
 {
     /// <summary>
     /// Compiles the supplied request into an immutable slide scene.
+    /// Requires: <c>request</c> non-null. A null <c>request.Slide</c> gives <see cref="SlideScene.Empty"/> and one error, not a throw.
+    /// Ensures: the scene is at document slide size; intent, zoom, and DPI never change node coordinates (I39). Fitting is the caller's job (<see cref="SlideSceneFitter"/>).
+    /// Ensures: theme layers compile first (back), then slide layers; <c>ZOrder</c> is the compiled order, 0 = back.
+    /// Ensures: every stored fill, stroke, effect, shadow, feather, blend, text outline, text shadow, and scale behavior is on the node (REQ-RND-029).
+    /// Ensures: <c>editorHidden</c> never omits a node; <c>outputVisibility</c> and off-artboard bounds omit only for AudienceOutput, StagePreview, Export (I43).
+    /// Ensures: a <see cref="DynamicTextSceneNode"/> only for a runtime text binding, never for theme-resolved text (REQ-OBJ-002).
+    /// Ensures: missing media gives a placeholder node and <c>SceneDependency.IsResolved == false</c> (REQ-OBJ-062). Gap: C228 (fonts, devices).
+    /// Ensures: a group compiles its <c>childIds</c> in order into one <see cref="GroupSceneNode"/>; a layer listed as a child compiles once, inside the group (REQ-OBJ-032). Gap: C234.
+    /// Ensures: unchanged inputs give the same <c>Version</c>.
+    /// Ensures: terminates on any input; an objectRef cycle adds one warning and falls back to solid (SEC-OBJ-001, I42). Gap: C200.
+    /// Ensures: an unknown blend mode paints Normal and an unknown shape type paints a rectangle, each with one warning (REQ-OBJ-016, REQ-OBJ-030). Gap: C201, C202.
     /// </summary>
     SceneCompileResult Compile(SceneCompileRequest request);
 }
@@ -223,6 +236,10 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         return resolvedText;
     }
 
+    /// <summary>
+    /// Ensures: false for Editor, Thumbnail, Preview, and Benchmark (Preview: C220). For AudienceOutput, StagePreview, and Export,
+    /// true only when the layer is fully off the artboard or denied by <c>outputVisibility</c>. <c>editorHidden</c> never counts (I43).
+    /// </summary>
     private static bool ShouldOmitForDestination(SlideLayer layer, SceneCompileRequest request, PixelSize renderSize)
     {
         if (request.Intent is RenderIntent.Editor or RenderIntent.Thumbnail)
@@ -1024,6 +1041,14 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         return compiled;
     }
 
+    /// <summary>
+    /// Snapshots the paint class of the object that an objectRef fill points at (REQ-OBJ-011).
+    /// Requires (target, C200): the caller passes the set of ids already on the current resolution path.
+    /// Ensures: a video, live-input, or web target gives LiveSurface (shared frame server, no second player); a missing target gives StaticVector.
+    /// Ensures: an id already on the path (A to B to A, or A to A) adds one cycle warning and gives StaticVector; depth never exceeds the layer count (I42).
+    /// Gap: C200. HIGH PRIORITY DEFECT: no visited set exists, so a self or mutual objectRef recurses through
+    /// <see cref="ClassifyPaintClass"/> without bound and overflows the stack (the process stops; no catch is possible).
+    /// </summary>
     private static ScenePaintClass ResolveObjectRefPaint(string objectId, IReadOnlyList<SlideLayer> sourceLayers)
     {
         SlideLayer? referenced = sourceLayers.FirstOrDefault(layer =>
@@ -1379,6 +1404,12 @@ public sealed partial class SlideSceneCompiler : ISlideSceneCompiler
         };
     }
 
+    /// <summary>
+    /// Paint class of a node from its fill stack (REQ-OBJ-050).
+    /// Ensures: the first enabled live or image fill, from index 0 (top), decides: video, liveInput, web, backgroundBlur,
+    /// backgroundInvert give LiveSurface; image gives CachedRaster; objectRef inherits its target (C217).
+    /// Ensures: with no enabled live or image fill, returns <paramref name="fallback"/>. Gap: C200 (objectRef cycle recursion).
+    /// </summary>
     private static ScenePaintClass ClassifyPaintClass(
         IReadOnlyList<SceneFill> fills,
         ScenePaintClass fallback,

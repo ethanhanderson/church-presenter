@@ -51,6 +51,25 @@ public sealed partial class MediaTransportPresenter : ObservableObject
 
     public bool IsScrubbing => _isScrubbing;
 
+    /// <summary>
+    /// The live media layers (built-in and custom) a transport picker lists, newest take first (C737).
+    /// The Media lane acts on the layer marked active; the picker sets <see cref="SelectedMediaLayer"/>.
+    /// </summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<LiveMediaLayerOption> LiveMediaLayers { get; set; } = [];
+
+    /// <summary>The media layer the operator chose for the Media lane, or null to follow the most recent live media layer.</summary>
+    public ChurchPresenter.Backend.Layers.LayerId? SelectedMediaLayer
+    {
+        get => _transport.SelectedMediaLayer;
+        set
+        {
+            _transport.SelectedMediaLayer = value;
+            OnPropertyChanged();
+            Refresh();
+        }
+    }
+
     [ObservableProperty]
     public partial bool HasActiveCue { get; set; }
 
@@ -88,7 +107,12 @@ public sealed partial class MediaTransportPresenter : ObservableObject
 
     private void RefreshCore()
     {
-        TransportDisplaySnapshot display = _transport.GetDisplay(SelectedTransportTarget);
+        // One transport read for each tick: the display and the picker list come from the same layer (C737).
+        TransportSnapshot snapshot = _transport.GetSnapshot(SelectedTransportTarget);
+        if (!snapshot.LiveMediaLayers.SequenceEqual(LiveMediaLayers))
+            LiveMediaLayers = snapshot.LiveMediaLayers;
+
+        TransportDisplaySnapshot display = snapshot.Display;
         HasActiveCue = display.HasActiveCue;
         CanControlTransport = display.IsEnabled;
         IsPlaying = display.IsPlaying;

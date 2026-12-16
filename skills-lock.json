@@ -1,41 +1,17 @@
 {
   "version": 1,
   "skills": {
-    "acquire-codebase-knowledge": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/acquire-codebase-knowledge/SKILL.md",
-      "computedHash": "06b7a3d0bb44b70b470247aacc2ffffe37c8ce64cc3f9178be6f392c81cb6d22"
-    },
     "analyzing-dotnet-performance": {
       "source": "dotnet/skills",
       "sourceType": "github",
       "skillPath": "plugins/dotnet-diag/skills/analyzing-dotnet-performance/SKILL.md",
       "computedHash": "455c653913449f6fc71807fd9824dbb610d4f2e716ec0b0e4ae5c5c442ddb09b"
     },
-    "architecture-blueprint-generator": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/architecture-blueprint-generator/SKILL.md",
-      "computedHash": "9b20f13d1d96ba1c2550e1ce535f932e943c42939d3fae906a9e0d6c1bfb471a"
-    },
-    "code-tour": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/code-tour/SKILL.md",
-      "computedHash": "c391096df126d817ca65c817f8e9673a6f1514db1e3e944c48f8c2f9aeaf1fbe"
-    },
     "commit-message-storyteller": {
       "source": "github/awesome-copilot",
       "sourceType": "github",
       "skillPath": "skills/commit-message-storyteller/SKILL.md",
       "computedHash": "ca0d63ccdfeb488294209fd40b8ce122e809931a6d5c22a105627624e4e2dece"
-    },
-    "context-map": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/context-map/SKILL.md",
-      "computedHash": "cca0523289057f0f6fbff2c3ead5063359dd2482a451bf8694eac0f282185786"
     },
     "conventional-branch": {
       "source": "github/awesome-copilot",
@@ -48,66 +24,6 @@
       "sourceType": "github",
       "skillPath": "skills/conventional-commit/SKILL.md",
       "computedHash": "f29c9486cede6c7b2df0cfb0a2e4aa67446552b991bcf17d1b309e903171f03d"
-    },
-    "create-agentsmd": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-agentsmd/SKILL.md",
-      "computedHash": "bfbdbb76b17cca970d1d624e36ce72b6847860d740581c8865da796c1fef8552"
-    },
-    "create-architectural-decision-record": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-architectural-decision-record/SKILL.md",
-      "computedHash": "5c99e32293271aef0270c279c2af8b62301e29257bf85f2ebf7e810c740b4404"
-    },
-    "create-github-action-workflow-specification": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-github-action-workflow-specification/SKILL.md",
-      "computedHash": "527e6c77d921d58a9d0059aa95d0d14b441d2166f9c20518263048a56ca8fbbb"
-    },
-    "create-github-issue-feature-from-specification": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-github-issue-feature-from-specification/SKILL.md",
-      "computedHash": "e4d8019e1a7e43b4ab7023117ec9d3332063fdb923a5cc9f2d42159b69cceb04"
-    },
-    "create-github-issues-feature-from-implementation-plan": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-github-issues-feature-from-implementation-plan/SKILL.md",
-      "computedHash": "ff0083bd824eaa94c6e4097abe27f1441694a44feb8d6ea43b51bf3f00b883e1"
-    },
-    "create-github-issues-for-unmet-specification-requirements": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-github-issues-for-unmet-specification-requirements/SKILL.md",
-      "computedHash": "f44956e909348a20a808bcc2aa56a1b063ff1cc2ae1a1659de6193cff45f59ac"
-    },
-    "create-implementation-plan": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-implementation-plan/SKILL.md",
-      "computedHash": "4764bacd34af8e5c27a85ca01a90197afcf1f1ed1785975ba91d9b80dff60e2d"
-    },
-    "create-readme": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-readme/SKILL.md",
-      "computedHash": "d0ece1b2164ce1376e4ab6e98d6ac079df3a2a94f5f02224362b6a1ce2516ae9"
-    },
-    "create-specification": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-specification/SKILL.md",
-      "computedHash": "45b9ef98b0fb82ba0e1aee65dfb464fa1f8494a14a557b9788d73aae87e9e618"
-    },
-    "create-technical-spike": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/create-technical-spike/SKILL.md",
-      "computedHash": "e711706b4aebacac01bcc025e19bcf0e88bf784cbe6419ddf07c2be67c501f33"
     },
     "csharp-async": {
       "source": "github/awesome-copilot",
@@ -126,12 +42,6 @@
       "sourceType": "github",
       "skillPath": "skills/csharp-xunit/SKILL.md",
       "computedHash": "3c224e79f92ec027de3d5f44d0ca3077f076cb1e1bfff6b0db5b09c34c3aecd2"
-    },
-    "documentation-writer": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/documentation-writer/SKILL.md",
-      "computedHash": "ee53d65b163cd7eb953a930c95841cfe398cc2c0bd24c06508bbaa07c432be35"
     },
     "dotnet-backend-patterns": {
       "source": "wshobson/agents",
@@ -168,18 +78,6 @@
       "sourceType": "github",
       "skillPath": "skills/dotnet-upgrade/SKILL.md",
       "computedHash": "2cea79257527663b336e3a48f70a70bbede80695ac56ce96deae76a59a69142a"
-    },
-    "folder-structure-blueprint-generator": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/folder-structure-blueprint-generator/SKILL.md",
-      "computedHash": "418d532c42d0714986e90466e087f6fd8c975e7dc8afddafd1f37558968b639b"
-    },
-    "gen-specs-as-issues": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/gen-specs-as-issues/SKILL.md",
-      "computedHash": "7c33068d277612faf02cd360c1045b738ee0cd9ff6caa943048387bf08a46101"
     },
     "git-commit": {
       "source": "github/awesome-copilot",
@@ -241,18 +139,6 @@
       "skillPath": "skills/nuget-manager/SKILL.md",
       "computedHash": "9081279ef0313a18766c8f03422de9ef31765212d31b13a513e66f39427b4e38"
     },
-    "oo-component-documentation": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/oo-component-documentation/SKILL.md",
-      "computedHash": "5d92d232f6cd4bab9177811da0b7b8ee5bc3fa92d707f943835541d9959d7e78"
-    },
-    "project-workflow-analysis-blueprint-generator": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/project-workflow-analysis-blueprint-generator/SKILL.md",
-      "computedHash": "3d55c341daf416e131919657ef92616619bfa52b6caea81029b79a64e4f958a3"
-    },
     "refactor": {
       "source": "github/awesome-copilot",
       "sourceType": "github",
@@ -276,30 +162,6 @@
       "sourceType": "github",
       "skillPath": "skills/review-and-refactor/SKILL.md",
       "computedHash": "9236d06a1500089ddb46975b866e9a63478e502afe7095b1980c618678a7c7fe"
-    },
-    "technology-stack-blueprint-generator": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/technology-stack-blueprint-generator/SKILL.md",
-      "computedHash": "3819bfa893ce2aa75acb219991818e5daf75ce5d2b4cc6006f61c4e6dae085e4"
-    },
-    "update-implementation-plan": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/update-implementation-plan/SKILL.md",
-      "computedHash": "b2f2a6bf2544b416b9145e805c0f534ad078e7135c1ce26e73af1b0cd99cb692"
-    },
-    "update-markdown-file-index": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/update-markdown-file-index/SKILL.md",
-      "computedHash": "35de8831a898abe88c0ddd092be44e2ef1c13a404a21af9eb10ddf14a406fef4"
-    },
-    "update-specification": {
-      "source": "github/awesome-copilot",
-      "sourceType": "github",
-      "skillPath": "skills/update-specification/SKILL.md",
-      "computedHash": "56832dcff10483e3b9755c73d8d88286e5ae4274b3ae75092b9a6aa245a943cb"
     },
     "what-context-needed": {
       "source": "github/awesome-copilot",

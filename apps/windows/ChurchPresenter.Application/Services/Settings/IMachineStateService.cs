@@ -33,10 +33,19 @@ public interface IMachineStateService
     /// <summary>Gets the last-written settings health snapshot.</summary>
     SettingsHealthSnapshot? SettingsHealth { get; }
 
-    /// <summary>Loads all machine-state files from disk.</summary>
+    /// <summary>
+    /// Loads all machine-state files from disk.
+    /// Ensures: reads <c>%LocalAppData%/ChurchPresenter/MachineState/{Name}.json</c>; a missing or invalid file gives defaults.
+    /// </summary>
     Task LoadAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Persists all machine-state files to disk.</summary>
+    /// <summary>
+    /// Persists all machine-state files to disk.
+    /// Ensures: writes only under <see cref="IContentDirectoryService.GetMachineStateDirectory"/>, never under the content root (I50);
+    /// the next <see cref="LoadAsync"/> by a fresh instance returns equal values (I67).
+    /// Ensures (target): no service-credential family (REQ-ADM-006): <see cref="Credentials"/> holds only generic machine secrets
+    /// such as RTMP keys. Each write is atomic. Gap: C304, C331.
+    /// </summary>
     Task SaveAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Applies a mutator to the output binding.</summary>

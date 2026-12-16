@@ -270,7 +270,7 @@ public sealed partial class ShowDeckContentPresenter
 
         if (choices.Count == 0)
         {
-            Vm.StatusMessage = "No themes are available for this slide.";
+            Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.ActionNeeded("No themes are available for this slide. Create a theme in the Theme Library first."));
             return null;
         }
 
@@ -718,7 +718,7 @@ public sealed partial class ShowDeckContentPresenter
         {
             if (backgroundMedia.SelectedItem is not MediaChoice backgroundMediaChoice)
             {
-                Vm.StatusMessage = "Choose background media before saving.";
+                Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.ActionNeeded("Choose background media before saving."));
                 return null;
             }
 
@@ -733,7 +733,7 @@ public sealed partial class ShowDeckContentPresenter
         {
             if (backgroundMedia.SelectedItem is not MediaChoice backgroundMediaChoice)
             {
-                Vm.StatusMessage = "Choose background media before saving.";
+                Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.ActionNeeded("Choose background media before saving."));
                 return null;
             }
 
@@ -1248,25 +1248,25 @@ public sealed partial class ShowDeckContentPresenter
         var item = scope.Primary;
         addActionMenu.Items.Clear();
         addActionMenu.Items.Add(CreateAddActionCategory("Clear",
-        [
+        (MenuFlyoutItemBase[])[
             CreateMenuItem("Clear Presentation", async () => await AddSlideActionAsync(scope, "clearPresentation", "Clear Presentation")),
             CreateMenuItem("Clear Media", async () => await AddSlideActionAsync(scope, "clearMedia", "Clear Media")),
             CreateMenuItem("Clear All", async () => await AddSlideActionAsync(scope, "clearAll", "Clear All")),
         ]));
         addActionMenu.Items.Add(CreateAddActionCategory("Audience Look",
-        [
+        (MenuFlyoutItemBase[])[
             CreateMenuItem("Blackout On", async () => await AddSlideActionAsync(scope, "blackoutOn", "Blackout On")),
             CreateMenuItem("Blackout Off", async () => await AddSlideActionAsync(scope, "blackoutOff", "Blackout Off")),
         ]));
         addActionMenu.Items.Add(CreateAddActionCategory("Timer",
-        [
+        (MenuFlyoutItemBase[])[
             CreateDisabledWhenMultiSelectMenuItem(
                 scope,
                 "Go to Next Timer...",
                 async () => await EditTimerActionAsync(item)),
         ]));
         addActionMenu.Items.Add(CreateAddActionCategory("Video Input",
-        [
+        (MenuFlyoutItemBase[])[
             CreateDisabledWhenMultiSelectMenuItem(
                 scope,
                 "Media Action...",
@@ -1365,7 +1365,7 @@ public sealed partial class ShowDeckContentPresenter
             }
             catch (Exception ex)
             {
-                Vm.StatusMessage = $"Could not complete \"{text}\": {ex.Message}";
+                Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"Could not complete \"{text}\": {ex.Message}"));
             }
         };
         return item;
@@ -1382,7 +1382,7 @@ public sealed partial class ShowDeckContentPresenter
             }
             catch (Exception ex)
             {
-                Vm.StatusMessage = $"Could not complete \"{text}\": {ex.Message}";
+                Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"Could not complete \"{text}\": {ex.Message}"));
             }
         };
         return item;
@@ -1403,7 +1403,7 @@ public sealed partial class ShowDeckContentPresenter
             }
             catch (Exception ex)
             {
-                Vm.StatusMessage = $"Could not complete \"{text}\": {ex.Message}";
+                Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"Could not complete \"{text}\": {ex.Message}"));
             }
         };
         return item;
@@ -2058,7 +2058,7 @@ public sealed partial class ShowDeckContentPresenter
         catch (Exception ex)
         {
             _logger.LogError(ex, "{FailureMessage}", failureMessage);
-            Vm.StatusMessage = $"{failureMessage} {ex.Message}";
+            Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"{failureMessage} {ex.Message}"));
         }
     }
 
@@ -2086,7 +2086,7 @@ public sealed partial class ShowDeckContentPresenter
             var resolvedPath = _assetCache.ResolveMediaPath(project, cue.MediaId);
             if (string.IsNullOrWhiteSpace(resolvedPath) || !File.Exists(resolvedPath))
             {
-                Vm.StatusMessage = "Could not resolve the media file location.";
+                Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure("Could not find the media file on disk."));
                 return;
             }
 
@@ -2099,7 +2099,7 @@ public sealed partial class ShowDeckContentPresenter
         }
         catch (Exception ex)
         {
-            Vm.StatusMessage = $"Could not open media file location: {ex.Message}";
+            Vm.ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"Could not open media file location: {ex.Message}"));
         }
     }
 

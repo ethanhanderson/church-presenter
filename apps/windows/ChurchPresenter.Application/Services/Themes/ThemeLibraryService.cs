@@ -8,6 +8,9 @@ namespace ChurchPresenter.Services.Themes;
 
 /// <summary>
 /// Loads and saves the global theme library stored under the content directory.
+/// Ensures (REQ-EDT-019, INF-001): saves write <c>Themes/{themeId}.json</c> and <c>Themes/Index.json</c> and lead to one
+/// <c>ThemeChanged</c> event; they never write a presentation or a live slot. Applying a theme to a presentation goes through
+/// the presentation commit path and does not dirty the theme library.
 /// </summary>
 public interface IThemeLibraryService
 {
@@ -24,16 +27,26 @@ public interface IThemeLibraryService
     Task SaveAsync(IReadOnlyCollection<ThemeTemplate> themes, CancellationToken cancellationToken = default);
 
     Task SaveThemeAsync(ThemeTemplate theme, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Requires: <paramref name="themeId"/> is not blank.
+    /// Ensures: removes the theme file and its index entry; other themes are untouched; a missing theme is a no-op.
+    /// Ensures: throws <see cref="IOException"/> and leaves the index unchanged when an existing file cannot be deleted.
+    /// Ensures: writes no presentation and no live slot.
+    /// </summary>
+    Task DeleteThemeAsync(string themeId, CancellationToken cancellationToken = default);
 }
 
 /// <inheritdoc />
 public sealed class ThemeLibraryService : IThemeLibraryService
 {
     private static readonly JsonSerializerOptions JsonOptions = PresentationJsonSerialization.CreateOptions();
+    private static readonly TimeSpan WatcherSuppressionWindow = TimeSpan.FromSeconds(2);
 
     private readonly IContentDirectoryService _contentDirectories;
     private readonly IContentStore _contentStore;
     private readonly ILogger<ThemeLibraryService> _logger;
+    private readonly IContentWriteSuppressor? _writeSuppressor;
 
     /// <summary>
     /// Creates the theme library service with the shared content store abstraction.
@@ -41,8 +54,10 @@ public sealed class ThemeLibraryService : IThemeLibraryService
     public ThemeLibraryService(
         IContentDirectoryService contentDirectories,
         IContentStore contentStore,
-        ILogger<ThemeLibraryService> logger)
+        ILogger<ThemeLibraryService> logger,
+        IContentWriteSuppressor? writeSuppressor = null)
     {
+        _writeSuppressor = writeSuppressor;
         _contentDirectories = contentDirectories ?? throw new ArgumentNullException(nameof(contentDirectories));
         _contentStore = contentStore ?? throw new ArgumentNullException(nameof(contentStore));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -133,6 +148,7 @@ public sealed class ThemeLibraryService : IThemeLibraryService
             PresentationModelUtilities.NormalizeTheme(theme);
         }
 
+        SuppressWatcher(materialized.Select(static theme => theme.Id));
         foreach (var theme in materialized)
         {
             await _contentStore.WriteJsonAsync(
@@ -188,6 +204,49 @@ public sealed class ThemeLibraryService : IThemeLibraryService
             themes.Add(theme);
 
         await SaveAsync(themes, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteThemeAsync(string themeId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(themeId);
+        string id = themeId.Trim();
+        string path = _contentDirectories.GetThemeFilePath(id);
+        SuppressWatcher([id]);
+        // Keep the index entry when the file cannot be removed, so the theme stays visible and the user can retry.
+        if (File.Exists(path) && !_contentStore.TryDeleteFile(path))
+            throw new IOException($"Could not delete the theme file for '{id}'.");
+
+        ThemeIndex? index = await _contentStore.ReadJsonAsync<ThemeIndex>(
+                _contentDirectories.GetThemesIndexPath(),
+                JsonOptions,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (index == null)
+            return;
+
+        int removed = index.Entries.RemoveAll(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (removed == 0)
+            return;
+
+        await _contentStore.WriteJsonAsync(_contentDirectories.GetThemesIndexPath(), index, JsonOptions, cancellationToken)
+            .ConfigureAwait(false);
+        _logger.LogInformation("Deleted theme {ThemeId} from the library.", id);
+    }
+
+    /// <summary>
+    /// Ensures: the content watcher ignores the files this call writes (the theme files and the index), so an in-app save never reloads
+    /// the open theme (C456). Other writers, such as a person who edits the JSON by hand, still reach the watcher.
+    /// </summary>
+    private void SuppressWatcher(IEnumerable<string> themeIds)
+    {
+        if (_writeSuppressor == null)
+            return;
+
+        foreach (string id in themeIds)
+            _writeSuppressor.Suppress(_contentDirectories.GetThemeFilePath(id), WatcherSuppressionWindow);
+
+        _writeSuppressor.Suppress(_contentDirectories.GetThemesIndexPath(), WatcherSuppressionWindow);
     }
 
     private async Task PruneDeletedThemesAsync(IReadOnlyCollection<ThemeTemplate> activeThemes, CancellationToken cancellationToken)

@@ -18,7 +18,10 @@ public sealed class SceneTextLayoutCache : IDisposable
     private readonly Dictionary<CanvasTextLayout, CanvasGeometry> _glyphOutlines = new();
     private bool _disposed;
 
-    /// <summary>Gets or creates a text layout for the given text paint descriptor.</summary>
+    /// <summary>
+    /// Gets or creates a text layout for the given text paint descriptor.
+    /// Ensures: unchanged text, format, box, and DPI return the same layout instance; no layout is rebuilt per draw call (REQ-RND-030).
+    /// </summary>
     public CanvasTextLayout GetOrCreate(CanvasTextLayoutSource source)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

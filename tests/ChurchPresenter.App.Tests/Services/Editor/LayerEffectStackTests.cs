@@ -2,26 +2,25 @@ using System.Text.Json;
 
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
+[TestClass]
 public sealed class LayerEffectStackTests
 {
-    [Fact]
+    [TestMethod]
     public void CanAdd_rejects_a_ninth_drop_shadow_AC_OBJ_016()
     {
         List<LayerEffectModel> effects = [];
         for (int i = 0; i < 8; i++)
             effects.Add(LayerEffectStack.CreateDefault(LayerEffectStack.DropShadow));
 
-        LayerEffectStack.CanAdd(effects, LayerEffectStack.DropShadow).Should().BeFalse();
-        LayerEffectStack.CanAdd(effects, LayerEffectStack.InnerShadow).Should().BeTrue();
-        LayerEffectStack.CanChangeKind(effects, 0, LayerEffectStack.DropShadow).Should().BeTrue();
-        LayerEffectStack.CanChangeKind(effects, 0, LayerEffectStack.LayerBlur).Should().BeTrue();
+        Assert.IsFalse(LayerEffectStack.CanAdd(effects, LayerEffectStack.DropShadow));
+        Assert.IsTrue(LayerEffectStack.CanAdd(effects, LayerEffectStack.InnerShadow));
+        Assert.IsTrue(LayerEffectStack.CanChangeKind(effects, 0, LayerEffectStack.DropShadow));
+        Assert.IsTrue(LayerEffectStack.CanChangeKind(effects, 0, LayerEffectStack.LayerBlur));
     }
 
-    [Fact]
+    [TestMethod]
     public void FromLegacyShadow_converts_angle_and_offset()
     {
         DropShadowEffectModel drop = LayerEffectStack.FromLegacyShadow(new LayerShadowModel
@@ -35,15 +34,15 @@ public sealed class LayerEffectStackTests
             Radius = 6,
         });
 
-        drop.Id.Should().Be("legacy");
-        drop.OffsetX.Should().BeApproximately(10, 1e-6);
-        drop.OffsetY.Should().BeApproximately(0, 1e-6);
-        drop.Blur.Should().Be(6);
-        drop.Spread.Should().Be(0);
-        drop.Color.Should().Be("#112233");
+        Assert.AreEqual("legacy", drop.Id);
+        Assert.AreEqual(10, drop.OffsetX, 1e-6);
+        Assert.AreEqual(0, drop.OffsetY, 1e-6);
+        Assert.AreEqual<double>(6, drop.Blur);
+        Assert.AreEqual<double>(0, drop.Spread);
+        Assert.AreEqual("#112233", drop.Color);
     }
 
-    [Fact]
+    [TestMethod]
     public void ChangeKind_carries_shared_fields()
     {
         var shadow = new DropShadowEffectModel
@@ -59,25 +58,25 @@ public sealed class LayerEffectStackTests
         };
 
         var inner = (InnerShadowEffectModel)LayerEffectStack.ChangeKind(shadow, LayerEffectStack.InnerShadow);
-        inner.Id.Should().Be("keep");
-        inner.Enabled.Should().BeFalse();
-        inner.OffsetX.Should().Be(3);
-        inner.OffsetY.Should().Be(8);
-        inner.Blur.Should().Be(5);
-        inner.Spread.Should().Be(1);
+        Assert.AreEqual("keep", inner.Id);
+        Assert.IsFalse(inner.Enabled);
+        Assert.AreEqual<double>(3, inner.OffsetX);
+        Assert.AreEqual<double>(8, inner.OffsetY);
+        Assert.AreEqual<double>(5, inner.Blur);
+        Assert.AreEqual<double>(1, inner.Spread);
 
         var noise = new NoiseEffectModel { SizeX = 1.5, SizeY = 2.5 };
         var texture = (TextureEffectModel)LayerEffectStack.ChangeKind(noise, LayerEffectStack.Texture);
-        texture.SizeX.Should().Be(1.5);
-        texture.SizeY.Should().Be(2.5);
+        Assert.AreEqual(1.5, texture.SizeX);
+        Assert.AreEqual(2.5, texture.SizeY);
 
         var glass = (GlassEffectModel)LayerEffectStack.ChangeKind(
             new TextureEffectModel { Radius = 18.4 },
             LayerEffectStack.Glass);
-        glass.Frost.Should().Be(18.4);
+        Assert.AreEqual(18.4, glass.Frost);
     }
 
-    [Fact]
+    [TestMethod]
     public void EnsureObjectEffects_appends_legacy_shadows_when_no_drop_shadow_exists()
     {
         var layer = new ShapeLayer
@@ -99,16 +98,16 @@ public sealed class LayerEffectStackTests
 
         List<LayerEffectModel> effects = PresentationModelUtilities.EnsureObjectEffects(layer);
 
-        DropShadowEffectModel drop = effects.Should().ContainSingle().Which.Should().BeOfType<DropShadowEffectModel>().Subject;
-        drop.OffsetX.Should().BeApproximately(0, 1e-6);
-        drop.OffsetY.Should().BeApproximately(4, 1e-6);
-        drop.Blur.Should().Be(2);
+        DropShadowEffectModel drop = Assert.IsExactInstanceOfType<DropShadowEffectModel>(Assert.ContainsSingle(effects));
+        Assert.AreEqual(0, drop.OffsetX, 1e-6);
+        Assert.AreEqual(4, drop.OffsetY, 1e-6);
+        Assert.AreEqual<double>(2, drop.Blur);
 
         layer.Effects!.Insert(0, new LayerBlurEffectModel { Id = "blur", Enabled = true });
-        PresentationModelUtilities.EnsureObjectEffects(layer).Should().HaveCount(2);
+        Assert.HasCount(2, PresentationModelUtilities.EnsureObjectEffects(layer));
     }
 
-    [Fact]
+    [TestMethod]
     public void ProjectDropShadows_writes_angle_offset_radius()
     {
         var layer = new ShapeLayer
@@ -131,14 +130,14 @@ public sealed class LayerEffectStackTests
 
         LayerEffectStack.ProjectDropShadows(layer);
 
-        layer.Shadows.Should().ContainSingle();
-        layer.Shadows![0].Offset.Should().BeApproximately(4, 1e-6);
-        layer.Shadows[0].Angle.Should().BeApproximately(90, 1e-6);
-        layer.Shadows[0].Radius.Should().Be(4);
-        layer.Shadow.Should().BeSameAs(layer.Shadows[0]);
+        Assert.ContainsSingle(layer.Shadows!);
+        Assert.AreEqual(4, layer.Shadows![0].Offset, 1e-6);
+        Assert.AreEqual(90, layer.Shadows[0].Angle, 1e-6);
+        Assert.AreEqual<double>(4, layer.Shadows[0].Radius);
+        Assert.AreSame(layer.Shadows[0], layer.Shadow);
     }
 
-    [Fact]
+    [TestMethod]
     public void Effect_json_round_trips_every_kind()
     {
         JsonSerializerOptions options = PresentationJsonSerialization.CreateOptions();
@@ -157,14 +156,14 @@ public sealed class LayerEffectStackTests
         {
             string json = JsonSerializer.Serialize(effect, options);
             LayerEffectModel? clone = JsonSerializer.Deserialize<LayerEffectModel>(json, options);
-            clone.Should().BeOfType(effect.GetType());
-            clone!.Id.Should().Be(effect.Id);
+            Assert.IsExactInstanceOfType(clone, effect.GetType());
+            Assert.AreEqual(effect.Id, clone!.Id);
         }
 
         string glassJson = JsonSerializer.Serialize(effects[6], options);
-        var glass = JsonSerializer.Deserialize<LayerEffectModel>(glassJson, options).Should().BeOfType<GlassEffectModel>().Subject;
-        glass.Splay.Should().Be(88);
-        glass.Frost.Should().Be(18.4);
-        glass.LightAngle.Should().Be(-45);
+        var glass = Assert.IsExactInstanceOfType<GlassEffectModel>(JsonSerializer.Deserialize<LayerEffectModel>(glassJson, options));
+        Assert.AreEqual<double>(88, glass.Splay);
+        Assert.AreEqual(18.4, glass.Frost);
+        Assert.AreEqual<double>(-45, glass.LightAngle);
     }
 }

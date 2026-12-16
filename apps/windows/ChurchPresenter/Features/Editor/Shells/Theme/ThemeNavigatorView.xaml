@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Editor.Shells.ThemeNavigatorView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:navigator="using:ChurchPresenter.Features.Editor.Navigator"
+    xmlns:slidecard="using:ChurchPresenter.Controls.SlideCard"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
+    Background="Transparent">
+    <UserControl.Resources>
+        <DataTemplate x:Key="SourceSlideTemplate" x:DataType="vm:WorkspaceSlideCardItem">
+            <slidecard:SlideCardControl Item="{x:Bind}" />
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border
+            Grid.Row="0"
+            Margin="12,12,12,4"
+            Style="{StaticResource EditorNavigatorHeaderCardStyle}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                <Button
+                    x:Name="ThemePickerButton"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.AutomationId="ThemeNavigatorPicker"
+                    AutomationProperties.Name="Theme"
+                    Click="ThemePickerButton_Click"
+                    Style="{StaticResource EditorNavigatorTitleButtonStyle}"
+                    ToolTipService.ToolTip="Choose a theme">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                        <TextBlock
+                            x:Name="ThemePickerLabel"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Text="No theme"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
+                        <FontIcon
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                            FontSize="10"
+                            Glyph="&#xE70D;" />
+                    </Grid>
+                </Button>
+                <Button
+                    x:Name="ThemeMoreButton"
+                    Grid.Column="1"
+                    MinWidth="32"
+                    MinHeight="32"
+                    Padding="8"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="ThemeNavigatorMore"
+                    AutomationProperties.Name="Theme actions"
+                    Style="{ThemeResource DefaultButtonStyle}"
+                    ToolTipService.ToolTip="Theme actions">
+                    <FontIcon
+                        FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                        FontSize="14"
+                        Glyph="&#xE712;" />
+                    <Button.Flyout>
+                        <MenuFlyout Opening="ThemeMoreFlyout_Opening">
+                            <MenuFlyoutItem
+                                AutomationProperties.AutomationId="ThemeNavDuplicate"
+                                Command="{x:Bind DuplicateCommand}"
+                                Text="Duplicate" />
+                            <MenuFlyoutItem
+                                AutomationProperties.AutomationId="ThemeNavRename"
+                                Command="{x:Bind RenameCommand}"
+                                Text="Rename..." />
+                            <MenuFlyoutSubItem AutomationProperties.AutomationId="ThemeNavAspectRatio" Text="Aspect ratio">
+                                <RadioMenuFlyoutItem
+                                    x:Name="Aspect16x9"
+                                    AutomationProperties.AutomationId="ThemeNavAspect_16_9"
+                                    Command="{x:Bind AspectCommand}"
+                                    CommandParameter="16:9"
+                                    GroupName="ThemeAspectRatio"
+                                    Text="16:9" />
+                                <RadioMenuFlyoutItem
+                                    x:Name="Aspect4x3"
+                                    AutomationProperties.AutomationId="ThemeNavAspect_4_3"
+                                    Command="{x:Bind AspectCommand}"
+                                    CommandParameter="4:3"
+                                    GroupName="ThemeAspectRatio"
+                                    Text="4:3" />
+                                <RadioMenuFlyoutItem
+                                    x:Name="Aspect16x10"
+                                    AutomationProperties.AutomationId="ThemeNavAspect_16_10"
+                                    Command="{x:Bind AspectCommand}"
+                                    CommandParameter="16:10"
+                                    GroupName="ThemeAspectRatio"
+                                    Text="16:10" />
+                            </MenuFlyoutSubItem>
+                            <MenuFlyoutItem
+                                AutomationProperties.AutomationId="ThemeNavApply"
+                                Command="{x:Bind ApplyCommand}"
+                                Text="Apply to open presentation" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
+                                AutomationProperties.AutomationId="ThemeNavDelete"
+                                Command="{x:Bind DeleteCommand}"
+                                Text="Delete..." />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" Padding="12,8,12,8" VerticalScrollBarVisibility="Auto">
+            <ItemsRepeater x:Name="GroupRepeater" ItemsSource="{Binding SlideGroups}">
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:EditorSlideGroupItem">
+                        <navigator:EditorSlideGroupExpander Margin="0,0,0,12" Group="{x:Bind}" />
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+
+        <Button
+            Grid.Row="2"
+            Margin="12,8,12,12"
+            HorizontalAlignment="Stretch"
+            AutomationProperties.AutomationId="ThemeNavigatorAddSlide"
+            Content="+ Add theme slide"
+            Style="{StaticResource AccentButtonStyle}">
+            <Button.Flyout>
+                <MenuFlyout Opening="AddSlideFlyout_Opening">
+                    <MenuFlyoutItem
+                        AutomationProperties.AutomationId="ThemeNavAddBlankSlide"
+                        Command="{x:Bind AddBlankCommand}"
+                        Text="Blank slide" />
+                    <MenuFlyoutItem
+                        AutomationProperties.AutomationId="ThemeNavAddFromPresentation"
+                        Command="{x:Bind AddFromPresentationCommand}"
+                        Text="From presentation slide..." />
+                </MenuFlyout>
+            </Button.Flyout>
+        </Button>
+    </Grid>
+</UserControl>

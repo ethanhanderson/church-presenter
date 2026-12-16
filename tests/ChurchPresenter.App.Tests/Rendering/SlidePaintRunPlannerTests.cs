@@ -1,14 +1,13 @@
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Rendering;
 
 [ReferenceArea(ReferenceAreas.Rendering)]
+[TestClass]
 public sealed class SlidePaintRunPlannerTests
 {
-    [Fact]
+    [TestMethod]
     public void StaticLyricSlide_IsSingleDestinationPixelBatch()
     {
         var scene = new SlideScene
@@ -34,15 +33,15 @@ public sealed class SlidePaintRunPlannerTests
             ],
         };
 
-        SlidePaintRunPlanner.RequiresLayeredComposition(scene).Should().BeFalse();
+        Assert.IsFalse(SlidePaintRunPlanner.RequiresLayeredComposition(scene));
         IReadOnlyList<SlidePaintRun> runs = SlidePaintRunPlanner.Plan(scene);
-        runs.Should().ContainSingle();
-        runs[0].Kind.Should().Be(SlidePaintRunKind.StaticRaster);
-        runs[0].NodeIds.Should().BeEquivalentTo("verse", "bar");
-        runs[0].DrawSlideBackground.Should().BeTrue();
+        Assert.ContainsSingle(runs);
+        Assert.AreEqual(SlidePaintRunKind.StaticRaster, runs[0].Kind);
+        Assert.AreSequenceEqual(new[] { "verse", "bar" }, runs[0].NodeIds, SequenceOrder.InAnyOrder);
+        Assert.IsTrue(runs[0].DrawSlideBackground);
     }
 
-    [Fact]
+    [TestMethod]
     public void TimerBetweenLyrics_SplitsStaticBatches_AC_RND_017()
     {
         var scene = new SlideScene
@@ -65,17 +64,17 @@ public sealed class SlidePaintRunPlannerTests
         };
 
         IReadOnlyList<SlidePaintRun> runs = SlidePaintRunPlanner.Plan(scene);
-        runs.Should().HaveCount(3);
-        runs[0].Kind.Should().Be(SlidePaintRunKind.StaticRaster);
-        runs[0].NodeIds.Should().Contain("before");
-        runs[1].Kind.Should().Be(SlidePaintRunKind.DynamicGlyphs);
-        runs[1].DynamicNodeId.Should().Be("timer");
-        runs[2].Kind.Should().Be(SlidePaintRunKind.StaticRaster);
-        runs[2].NodeIds.Should().Contain("after");
-        SlidePaintRunPlanner.RequiresLayeredComposition(scene).Should().BeTrue();
+        Assert.HasCount(3, runs);
+        Assert.AreEqual(SlidePaintRunKind.StaticRaster, runs[0].Kind);
+        Assert.Contains("before", runs[0].NodeIds);
+        Assert.AreEqual(SlidePaintRunKind.DynamicGlyphs, runs[1].Kind);
+        Assert.AreEqual("timer", runs[1].DynamicNodeId);
+        Assert.AreEqual(SlidePaintRunKind.StaticRaster, runs[2].Kind);
+        Assert.Contains("after", runs[2].NodeIds);
+        Assert.IsTrue(SlidePaintRunPlanner.RequiresLayeredComposition(scene));
     }
 
-    [Fact]
+    [TestMethod]
     public void UnboundVideoFill_StaysInStaticRaster()
     {
         var scene = new SlideScene
@@ -93,7 +92,7 @@ public sealed class SlidePaintRunPlannerTests
             ],
         };
 
-        SlidePaintRunPlanner.HasLiveSurfaceBindingTarget(scene.Nodes[0], scene).Should().BeFalse();
-        SlidePaintRunPlanner.Plan(scene).Should().ContainSingle(run => run.Kind == SlidePaintRunKind.StaticRaster);
+        Assert.IsFalse(SlidePaintRunPlanner.HasLiveSurfaceBindingTarget(scene.Nodes[0], scene));
+        Assert.ContainsSingle(run => run.Kind == SlidePaintRunKind.StaticRaster, SlidePaintRunPlanner.Plan(scene));
     }
 }

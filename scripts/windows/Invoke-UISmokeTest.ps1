@@ -7,7 +7,9 @@
 #   3. Presence of shell AutomationIds               (winapp ui wait-for)
 #   4. Settings -> Show invoke round-trip            (winapp ui invoke; SelectionItem pattern)
 #   5. Media-panel toggle round-trip                 (winapp ui invoke x2 + app alive)
-#   6. Final screenshot via Capture-ChurchPresenterScreenshot.ps1 (WGC), then Read the PNG
+#   6. -Layers: Layers, Looks, and Clear groups settings pages open with their key controls (C736)
+#   7. Settings › Control opens, shows its status and MIDI inputs, and the app stays alive (C822)
+#   8. Final screenshot via Capture-ChurchPresenterScreenshot.ps1 (WGC), then Read the PNG
 #
 # Output: per-check pass/fail JSON -> .agent-logs/ui-smoke-last.json  (default -JsonPath)
 # Exit:   0 all checks passed; 1 a check failed; 2 target app not found.
@@ -24,6 +26,7 @@ param(
     [string] $Only,
     [switch] $Deep,
     [switch] $Sidebar,
+    [switch] $Layers,
     [string] $JsonPath = ''
 )
 
@@ -298,6 +301,58 @@ if ($Sidebar) {
     $sw.Stop()
     Add-Check 'sidebar-pane-toggle-x2' (($t1.ExitCode -eq 0) -and ($t2.ExitCode -eq 0) -and ($null -ne (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue))) $sw.Elapsed.TotalSeconds "exit=$($t1.ExitCode)/$($t2.ExitCode)"
 }
+
+# --- Layers (C736): read-only checks of the Layers, Looks, and Clear groups settings pages -------
+function Open-SettingsCard {
+    param([string] $Card, [int] $TargetPid)
+    # Show first, so Settings opens on its category list and not on the last page it showed.
+    Invoke-UiCli @('ui', 'invoke', 'ShowSelectorItem', '-a', "$TargetPid") | Out-Null
+    Wait-ForSelector -Selector 'MediaPanelToggleButton' -TargetPid $TargetPid -TimeoutMs 8000 | Out-Null
+    Invoke-UiCli @('ui', 'invoke', 'SettingsSelectorItem', '-a', "$TargetPid") | Out-Null
+    if (-not (Wait-ForSelector -Selector $Card -TargetPid $TargetPid -TimeoutMs 5000)) { return $false }
+    return (Invoke-UiCli @('ui', 'invoke', $Card, '-a', "$TargetPid")).ExitCode -eq 0
+}
+
+if ($Layers) {
+    $layerPages = @(
+        @{ Name = 'layers-page'; Card = 'SettingsLayersCard'; Ids = @('LayersAddButton', 'LayersEnabled_slide', 'LayersResetButton') },
+        @{ Name = 'looks-page'; Card = 'SettingsLooksCard'; Ids = @('LooksTabs', 'LooksNewButton') },
+        @{ Name = 'clear-groups-page'; Card = 'SettingsClearGroupsCard'; Ids = @('AddClearGroupButton') }
+    )
+    foreach ($page in $layerPages) {
+        $sw.Restart()
+        $opened = Open-SettingsCard -Card $page.Card -TargetPid $TargetPid
+        $missing = @()
+        if ($opened) { $missing = @($page.Ids | Where-Object { -not (Wait-ForSelector -Selector $_ -TargetPid $TargetPid -TimeoutMs 5000) }) }
+        $alive = $null -ne (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue)
+        $sw.Stop()
+        Add-Check $page.Name ($opened -and $missing.Count -eq 0 -and $alive) $sw.Elapsed.TotalSeconds ("opened=$opened missing=" + ($missing -join ','))
+    }
+
+    # Return to Show so later checks and the operator start from the normal view.
+    $sw.Restart()
+    Invoke-UiCli @('ui', 'invoke', 'ShowSelectorItem', '-a', "$TargetPid") | Out-Null
+    $backOk = Wait-ForSelector -Selector 'MediaPanelToggleButton' -TargetPid $TargetPid -TimeoutMs 8000
+    $sw.Stop()
+    Add-Check 'layers-return-show' $backOk $sw.Elapsed.TotalSeconds
+}
+
+# --- Settings › Control (C822): the page opens and lays out with the machine's MIDI devices ----------
+# Regression: an empty SettingsCard description on a MIDI input row failed layout (0x80070057, fail-fast 0xC000027B).
+$sw.Restart()
+$controlOpened = Open-SettingsCard -Card 'SettingsControlCard' -TargetPid $TargetPid
+$controlMissing = @()
+if ($controlOpened) {
+    $controlMissing = @(@('SettingsControlApiStatus', 'SettingsControlMidiRefresh') | Where-Object { -not (Wait-ForSelector -Selector $_ -TargetPid $TargetPid -TimeoutMs 5000) })
+    Start-Sleep -Milliseconds 1500
+}
+$controlAlive = $null -ne (Get-Process -Id $TargetPid -ErrorAction SilentlyContinue)
+if ($controlAlive) {
+    Invoke-UiCli @('ui', 'invoke', 'ShowSelectorItem', '-a', "$TargetPid") | Out-Null
+    Wait-ForSelector -Selector 'MediaPanelToggleButton' -TargetPid $TargetPid -TimeoutMs 8000 | Out-Null
+}
+$sw.Stop()
+Add-Check 'settings-control-page' ($controlOpened -and $controlMissing.Count -eq 0 -and $controlAlive) $sw.Elapsed.TotalSeconds ("opened=$controlOpened alive=$controlAlive missing=" + ($controlMissing -join ','))
 
 # --- final screenshot + alive ------------------------------------------------------------------
 if (-not $SkipScreenshot) {

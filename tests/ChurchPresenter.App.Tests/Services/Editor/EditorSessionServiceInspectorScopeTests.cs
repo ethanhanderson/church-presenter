@@ -2,33 +2,32 @@ using ChurchPresenter.Models.Documents;
 using ChurchPresenter.Models.Editor;
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-architecture-editor")]
+[TestCategory("spec-architecture-editor")]
+[TestClass]
 public sealed class EditorSessionServiceInspectorScopeTests
 {
-    [Fact]
+    [TestMethod]
     public void InspectorScope_is_Slide_when_no_layers_are_selected_REQ_EDT_003()
     {
         EditorSessionService session = CreateSession();
 
-        session.InspectorScope.Should().Be(EditorInspectorScope.Slide);
+        Assert.AreEqual(EditorInspectorScope.Slide, session.InspectorScope);
     }
 
-    [Fact]
+    [TestMethod]
     public void InspectorScope_is_SlideObject_when_layers_are_selected_REQ_EDT_003()
     {
         EditorSessionService session = CreateSession();
 
         session.SetSelectedLayerIds(["layer-1"]);
 
-        session.InspectorScope.Should().Be(EditorInspectorScope.SlideObject);
-        session.SelectedLayerIds.Should().Equal("layer-1");
+        Assert.AreEqual(EditorInspectorScope.SlideObject, session.InspectorScope);
+        Assert.AreSequenceEqual(new string[] { "layer-1" }, session.SelectedLayerIds);
     }
 
-    [Fact]
+    [TestMethod]
     public void InspectorScope_returns_to_Slide_when_layer_selection_clears_REQ_EDT_003()
     {
         EditorSessionService session = CreateSession();
@@ -36,8 +35,8 @@ public sealed class EditorSessionServiceInspectorScopeTests
 
         session.ClearLayerSelection();
 
-        session.InspectorScope.Should().Be(EditorInspectorScope.Slide);
-        session.SelectedLayerIds.Should().BeEmpty();
+        Assert.AreEqual(EditorInspectorScope.Slide, session.InspectorScope);
+        Assert.IsEmpty(session.SelectedLayerIds);
     }
 
     private static EditorSessionService CreateSession()

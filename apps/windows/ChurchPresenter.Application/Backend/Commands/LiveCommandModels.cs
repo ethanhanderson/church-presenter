@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
 using ChurchPresenter.Backend.Rendering;
@@ -7,6 +8,8 @@ namespace ChurchPresenter.Backend.Commands;
 
 /// <summary>
 /// Live command categories accepted by the backend executor.
+/// Ensures: every kind has one executor route; an undefined kind is rejected before any state change.
+/// Gap: C102 (no <c>TransportControl</c> kind; media transport bypasses the command path).
 /// </summary>
 public enum LiveCommandKind
 {
@@ -36,7 +39,8 @@ public enum LiveCommandKind
 }
 
 /// <summary>
-/// Source category for live commands.
+/// Source category for live commands. Every source converges on the one executor (see I11).
+/// Gap: C101 (five values; the target set is in C101).
 /// </summary>
 public enum LiveCommandSourceKind
 {
@@ -106,6 +110,8 @@ public enum LiveActionKind
 
 /// <summary>
 /// Metadata describing who or what issued a command.
+/// Ensures: copied unchanged onto every <see cref="LiveAction"/>, batch, and receipt that the command produces. See I13.
+/// Gap: C100 (no <c>Detail</c> or <c>RemoteAddress</c>).
 /// </summary>
 public sealed record LiveCommandSource
 {
@@ -130,18 +136,26 @@ public sealed record LiveCommandTarget
     /// <summary>Optional target id such as screen or endpoint id.</summary>
     public string? Id { get; init; }
 
-    /// <summary>Optional target layer.</summary>
-    public OutputLayerKind? LayerKind { get; init; }
+    /// <summary>Optional target layer id.</summary>
+    public LayerId? Layer { get; init; }
 
-    /// <summary>Creates a layer target.</summary>
-    public static LiveCommandTarget Layer(OutputLayerKind layerKind)
+    /// <summary>Behavior role of the target layer. Set with <see cref="Layer"/>.</summary>
+    public OutputLayerKind? Role { get; init; }
+
+    /// <summary>Creates a layer target. Requires: <paramref name="role"/> is the role of <paramref name="layer"/> (<c>LayerRoles.RoleOf</c>).</summary>
+    public static LiveCommandTarget ForLayer(LayerId layer, OutputLayerKind role)
     {
         return new LiveCommandTarget
         {
             Kind = LiveCommandTargetKind.Layer,
-            LayerKind = layerKind,
+            Layer = layer,
+            Role = role,
         };
     }
+
+    /// <summary>Creates a target for a built-in layer.</summary>
+    public static LiveCommandTarget ForLayer(OutputLayerKind layerKind) =>
+        ForLayer(BuiltInLayerIds.For(layerKind), layerKind);
 
     /// <summary>Creates a screen target.</summary>
     public static LiveCommandTarget Screen(string screenId)
@@ -155,7 +169,11 @@ public sealed record LiveCommandTarget
 }
 
 /// <summary>
-/// Public/internal boundary for a requested live output operation.
+/// Public/internal boundary for a requested live output operation (the LiveCommand envelope).
+/// Requires: the caller sets <see cref="Kind"/>, <see cref="Source"/>, and the payload field that the kind reads.
+/// Ensures: the executor validates the command against the current runtime snapshot, never against UI-only state.
+/// Ensures: a command with <see cref="DeliveryMode"/> StageOnly never writes an audience layer slot. See I17.
+/// Gap: C100 (no IntentTimestamp, EnqueueTimestamp, Sequence, ValidateOnly, or Transport; CorrelationId is optional).
 /// </summary>
 public sealed record LiveCommand
 {
@@ -258,6 +276,8 @@ public sealed record LiveAction
 
 /// <summary>
 /// Atomic set of actions derived from one live command or macro expansion.
+/// Ensures: the batch applies against one snapshot; every action carries the batch <see cref="CorrelationId"/>.
+/// Gap: C104 (a batch from more than one command has a null CorrelationId).
 /// </summary>
 public sealed record ActionBatch
 {

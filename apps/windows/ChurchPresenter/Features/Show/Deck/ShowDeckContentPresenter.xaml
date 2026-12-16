@@ -182,33 +182,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <CollectionViewSource
-            x:Key="SlideDeckGroupedSource"
-            IsSourceGrouped="True"
-            ItemsPath="SlideRows"
-            Source="{x:Bind ViewModel.SlideDeckGroupedSections, Mode=OneWay}" />
-        <DataTemplate x:Key="ShowSlideDeckGroupHeaderTemplate">
-            <TextBlock
-                Margin="0,18,0,10"
-                FontSize="16"
-                FontWeight="SemiBold"
-                Foreground="{ThemeResource TextFillColorPrimaryBrush}"
-                Text="{Binding Title}" />
-        </DataTemplate>
-        <Style
-            x:Key="ShowGroupedDeckGridItemContainerStyle"
-            BasedOn="{StaticResource DefaultGridViewItemStyle}"
-            TargetType="GridViewItem">
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
-        <Style
-            x:Key="ShowGroupedDeckListItemContainerStyle"
-            BasedOn="{StaticResource DefaultListViewItemStyle}"
-            TargetType="ListViewItem">
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="0" />
-        </Style>
         <!-- Swatch: default Button template layers theme chrome over Background; this template paints Background on the root Border. -->
         <Style x:Key="ShowDeckColorSwatchButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
@@ -737,6 +710,41 @@
                                                                     Text="{x:Bind Title, Mode=OneTime}"
                                                                     TextTrimming="CharacterEllipsis"
                                                                     TextWrapping="NoWrap" />
+                                                                <Border
+                                                                    Padding="6,1"
+                                                                    VerticalAlignment="Center"
+                                                                    Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                                                                    CornerRadius="4"
+                                                                    AutomationProperties.AutomationId="ShowDeckDestinationChip"
+                                                                    AutomationProperties.Name="{x:Bind DestinationLabel, Mode=OneWay}"
+                                                                    Visibility="{x:Bind HasDestinationLabel, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
+                                                                    <TextBlock
+                                                                        FontSize="11"
+                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                                        Text="{x:Bind DestinationLabel, Mode=OneWay}" />
+                                                                </Border>
+                                                                <Border
+                                                                    Padding="6,1"
+                                                                    VerticalAlignment="Center"
+                                                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}"
+                                                                    CornerRadius="4"
+                                                                    AutomationProperties.AutomationId="ShowDeckDestinationChip"
+                                                                    AutomationProperties.Name="{x:Bind DestinationReason, Mode=OneWay}"
+                                                                    ToolTipService.ToolTip="{x:Bind DestinationReason, Mode=OneWay}"
+                                                                    Visibility="{x:Bind HasDestinationWarning, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                        <FontIcon
+                                                                            VerticalAlignment="Center"
+                                                                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                                            FontSize="11"
+                                                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                                            Glyph="&#xE7BA;" />
+                                                                        <TextBlock
+                                                                            FontSize="11"
+                                                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                                            Text="{x:Bind DestinationLabel, Mode=OneWay}" />
+                                                                    </StackPanel>
+                                                                </Border>
                                                                 <StackPanel
                                                                     VerticalAlignment="Center"
                                                                     Orientation="Horizontal"
@@ -942,7 +950,7 @@
                                                                     ItemsSource="{x:Bind SlideRows, Mode=OneWay}">
                                                                     <ItemsRepeater.Layout>
                                                                         <UniformGridLayout
-                                                                            MinItemWidth="{Binding ElementName=ShowDeckRoot, Path=ViewModel.DeckMinItemWidth}"
+                                                                            MinItemWidth="{x:Bind DeckMinItemWidth, Mode=OneWay}"
                                                                             MinColumnSpacing="8"
                                                                             MinRowSpacing="8"
                                                                             ItemsStretch="Fill" />
@@ -974,7 +982,7 @@
                                                                     ItemsSource="{x:Bind SlideRows, Mode=OneWay}">
                                                                     <ItemsRepeater.Layout>
                                                                         <UniformGridLayout
-                                                                            MinItemWidth="{Binding ElementName=ShowDeckRoot, Path=ViewModel.DeckMinItemWidth}"
+                                                                            MinItemWidth="{x:Bind DeckMinItemWidth, Mode=OneWay}"
                                                                             MinItemHeight="100"
                                                                             MinColumnSpacing="8"
                                                                             MinRowSpacing="8"
@@ -1029,6 +1037,8 @@
 
                         <!-- Single-deck: thumbnail grid -->
                         <ScrollViewer
+                            x:Name="SingleDeckStandardThumbnailSurface"
+                            x:Load="{x:Bind LoadSingleDeckStandardThumbnail, Mode=OneWay}"
                             Padding="0"
                             HorizontalScrollMode="Disabled"
                             VerticalScrollBarVisibility="Auto"
@@ -1199,6 +1209,8 @@
                         </ScrollViewer>
                         <!-- Single-deck: text-only grid -->
                         <ScrollViewer
+                            x:Name="SingleDeckStandardTextSurface"
+                            x:Load="{x:Bind LoadSingleDeckStandardText, Mode=OneWay}"
                             Padding="0"
                             HorizontalScrollMode="Disabled"
                             VerticalScrollBarVisibility="Auto"
@@ -1370,6 +1382,8 @@
                         </ScrollViewer>
                         <!-- Single-deck: list view -->
                         <ScrollViewer
+                            x:Name="SingleDeckStandardListSurface"
+                            x:Load="{x:Bind LoadSingleDeckStandardList, Mode=OneWay}"
                             Padding="0"
                             HorizontalScrollMode="Disabled"
                             VerticalScrollBarVisibility="Auto"
@@ -1536,6 +1550,8 @@
                         </ScrollViewer>
                         <!-- Single-deck grouped: CollectionViewSource + GridView/ListView with GroupStyle headers (ProPresenter-style section rows). -->
                         <ScrollViewer
+                            x:Name="SingleDeckLyricGroupHeaderThumbnailSurface"
+                            x:Load="{x:Bind LoadSingleDeckLyricGroupHeaderThumbnail, Mode=OneWay}"
                             Padding="0"
                             HorizontalScrollMode="Disabled"
                             VerticalScrollBarVisibility="Auto"
@@ -1689,34 +1705,38 @@
                                         </Button>
                                     </Grid>
                                 </Border>
-                                <GridView
-                                    Margin="12,0,12,12"
-                                    HorizontalAlignment="Stretch"
-                                    IsItemClickEnabled="False"
-                                    IsTabStop="False"
-                                    ItemTemplate="{StaticResource ShowSlideDeckCardTemplate}"
-                                    ItemsSource="{Binding Source={StaticResource SlideDeckGroupedSource}}"
-                                    ScrollViewer.HorizontalScrollMode="Disabled"
-                                    ScrollViewer.VerticalScrollMode="Disabled"
-                                    SelectionMode="None">
-                                    <GridView.GroupStyle>
-                                        <GroupStyle HeaderTemplate="{StaticResource ShowSlideDeckGroupHeaderTemplate}" />
-                                    </GridView.GroupStyle>
-                                    <GridView.ItemContainerStyle>
-                                        <StaticResource ResourceKey="ShowGroupedDeckGridItemContainerStyle" />
-                                    </GridView.ItemContainerStyle>
-                                    <GridView.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <ItemsWrapGrid
-                                                HorizontalAlignment="Stretch"
-                                                ItemWidth="{Binding ElementName=ShowDeckRoot, Path=ViewModel.DeckMinItemWidth}"
-                                                Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </GridView.ItemsPanel>
-                                </GridView>
+                                <!-- Lyric groups: nested ItemsRepeaters virtualize inside the outer ScrollViewer; a GridView with scrolling disabled builds every card. -->
+                                <ItemsRepeater Margin="12,0,12,12" ItemsSource="{x:Bind ViewModel.SlideDeckGroupedSections, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ShowPresentationDeckSection">
+                                            <StackPanel>
+                                                <TextBlock
+                                                    Margin="0,18,0,10"
+                                                    FontSize="16"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    Text="{x:Bind Title, Mode=OneWay}" />
+                                                <ItemsRepeater ItemTemplate="{StaticResource ShowSlideDeckCardTemplate}" ItemsSource="{x:Bind SlideRows, Mode=OneWay}">
+                                                    <ItemsRepeater.Layout>
+                                                        <UniformGridLayout
+                                                            MinItemWidth="{x:Bind DeckMinItemWidth, Mode=OneWay}"
+                                                            MinColumnSpacing="8"
+                                                            MinRowSpacing="8"
+                                                            ItemsStretch="Fill" />
+                                                    </ItemsRepeater.Layout>
+                                                </ItemsRepeater>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
                             </StackPanel>
                         </ScrollViewer>
                         <ScrollViewer
+                            x:Name="SingleDeckLyricGroupHeaderTextSurface"
+                            x:Load="{x:Bind LoadSingleDeckLyricGroupHeaderText, Mode=OneWay}"
                             Padding="0"
                             HorizontalScrollMode="Disabled"
                             VerticalScrollBarVisibility="Auto"
@@ -1870,34 +1890,39 @@
                                         </Button>
                                     </Grid>
                                 </Border>
-                                <GridView
-                                    Margin="12,0,12,12"
-                                    HorizontalAlignment="Stretch"
-                                    IsItemClickEnabled="False"
-                                    IsTabStop="False"
-                                    ItemTemplate="{StaticResource ShowSlideDeckTextCardTemplate}"
-                                    ItemsSource="{Binding Source={StaticResource SlideDeckGroupedSource}}"
-                                    ScrollViewer.HorizontalScrollMode="Disabled"
-                                    ScrollViewer.VerticalScrollMode="Disabled"
-                                    SelectionMode="None">
-                                    <GridView.GroupStyle>
-                                        <GroupStyle HeaderTemplate="{StaticResource ShowSlideDeckGroupHeaderTemplate}" />
-                                    </GridView.GroupStyle>
-                                    <GridView.ItemContainerStyle>
-                                        <StaticResource ResourceKey="ShowGroupedDeckGridItemContainerStyle" />
-                                    </GridView.ItemContainerStyle>
-                                    <GridView.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <ItemsWrapGrid
-                                                HorizontalAlignment="Stretch"
-                                                ItemWidth="{Binding ElementName=ShowDeckRoot, Path=ViewModel.DeckMinItemWidth}"
-                                                Orientation="Horizontal" />
-                                        </ItemsPanelTemplate>
-                                    </GridView.ItemsPanel>
-                                </GridView>
+                                <!-- Lyric groups: nested ItemsRepeaters virtualize inside the outer ScrollViewer; a GridView with scrolling disabled builds every card. -->
+                                <ItemsRepeater Margin="12,0,12,12" ItemsSource="{x:Bind ViewModel.SlideDeckGroupedSections, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ShowPresentationDeckSection">
+                                            <StackPanel>
+                                                <TextBlock
+                                                    Margin="0,18,0,10"
+                                                    FontSize="16"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    Text="{x:Bind Title, Mode=OneWay}" />
+                                                <ItemsRepeater ItemTemplate="{StaticResource ShowSlideDeckTextCardTemplate}" ItemsSource="{x:Bind SlideRows, Mode=OneWay}">
+                                                    <ItemsRepeater.Layout>
+                                                        <UniformGridLayout
+                                                            MinItemWidth="{x:Bind DeckMinItemWidth, Mode=OneWay}"
+                                                            MinItemHeight="100"
+                                                            MinColumnSpacing="8"
+                                                            MinRowSpacing="8"
+                                                            ItemsStretch="Fill" />
+                                                    </ItemsRepeater.Layout>
+                                                </ItemsRepeater>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
                             </StackPanel>
                         </ScrollViewer>
                         <ScrollViewer
+                            x:Name="SingleDeckLyricGroupHeaderListSurface"
+                            x:Load="{x:Bind LoadSingleDeckLyricGroupHeaderList, Mode=OneWay}"
                             Padding="0"
                             HorizontalScrollMode="Disabled"
                             VerticalScrollBarVisibility="Auto"
@@ -2051,23 +2076,29 @@
                                         </Button>
                                     </Grid>
                                 </Border>
-                                <ListView
-                                    Margin="12,0,12,12"
-                                    HorizontalAlignment="Stretch"
-                                    IsItemClickEnabled="False"
-                                    IsTabStop="False"
-                                    ItemTemplate="{StaticResource ShowSlideDeckListItemTemplate}"
-                                    ItemsSource="{Binding Source={StaticResource SlideDeckGroupedSource}}"
-                                    ScrollViewer.HorizontalScrollMode="Disabled"
-                                    ScrollViewer.VerticalScrollMode="Disabled"
-                                    SelectionMode="None">
-                                    <ListView.GroupStyle>
-                                        <GroupStyle HeaderTemplate="{StaticResource ShowSlideDeckGroupHeaderTemplate}" />
-                                    </ListView.GroupStyle>
-                                    <ListView.ItemContainerStyle>
-                                        <StaticResource ResourceKey="ShowGroupedDeckListItemContainerStyle" />
-                                    </ListView.ItemContainerStyle>
-                                </ListView>
+                                <!-- Lyric groups: nested ItemsRepeaters virtualize inside the outer ScrollViewer; a GridView with scrolling disabled builds every card. -->
+                                <ItemsRepeater Margin="12,0,12,12" ItemsSource="{x:Bind ViewModel.SlideDeckGroupedSections, Mode=OneWay}">
+                                    <ItemsRepeater.Layout>
+                                        <StackLayout />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ShowPresentationDeckSection">
+                                            <StackPanel>
+                                                <TextBlock
+                                                    Margin="0,18,0,10"
+                                                    FontSize="16"
+                                                    FontWeight="SemiBold"
+                                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                                    Text="{x:Bind Title, Mode=OneWay}" />
+                                                <ItemsRepeater ItemTemplate="{StaticResource ShowSlideDeckListItemTemplate}" ItemsSource="{x:Bind SlideRows, Mode=OneWay}">
+                                                    <ItemsRepeater.Layout>
+                                                        <StackLayout Spacing="2" />
+                                                    </ItemsRepeater.Layout>
+                                                </ItemsRepeater>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
                             </StackPanel>
                         </ScrollViewer>
                         </Grid>

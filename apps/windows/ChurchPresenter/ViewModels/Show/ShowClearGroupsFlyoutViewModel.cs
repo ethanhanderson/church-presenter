@@ -27,7 +27,7 @@ public sealed partial class ShowClearGroupsFlyoutViewModel(IOutputRoutingService
 
     /// <summary>Built-in icon choices shown in the flyout picker.</summary>
     public IReadOnlyList<ClearGroupIconOption> IconOptions { get; } =
-    [
+    (ClearGroupIconOption[])[
         new("Clear", "\uE894"),
         new("Slide", "\uE8B9"),
         new("Media", "\uE91B"),
@@ -41,7 +41,7 @@ public sealed partial class ShowClearGroupsFlyoutViewModel(IOutputRoutingService
 
     /// <summary>Simple tint choices shown in the flyout picker.</summary>
     public IReadOnlyList<ClearGroupTintOption> TintOptions { get; } =
-    [
+    (ClearGroupTintOption[])[
         new("No tint", string.Empty),
         new("Red", "#C42B1C"),
         new("Orange", "#F7630C"),

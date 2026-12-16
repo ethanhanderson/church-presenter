@@ -12,6 +12,9 @@ namespace ChurchPresenter.Adapters.Media.Pipeline;
 
 /// <summary>
 /// WinUI media slot binding using gapless <see cref="MediaPlaybackList"/> looping.
+/// One retained player per layer slot; operator preview mirrors this player's surface and never builds a second muted player (REQ-WIN-007, I100).
+/// Ensures: the player AudioDevice is <c>IAudioOutputSettingsService.Current.MainDeviceId</c> (null or a missing device = Windows default)
+/// and follows <c>Changed</c> through <see cref="MainAudioDeviceRouter"/>. A Look change never changes the device (I101, I144).
 /// </summary>
 public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
 {
@@ -49,6 +52,7 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
         SlotId = slotId;
         PlayerId = playerId;
         _player.Source = _playbackList;
+        MainAudioDeviceRouter.Attach(_player);
         _player.MediaEnded += OnMediaEnded;
         _player.MediaFailed += OnMediaFailed;
         _player.PlaybackSession.PlaybackStateChanged += OnPlaybackStateChanged;
@@ -59,8 +63,17 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
     /// <summary>Layer slot owned by this binding.</summary>
     public LayerSlotId SlotId { get; }
 
+    /// <summary>
+    /// The take this player was created or adopted for (<c>RenderPayloadDescriptor.TakeId</c>). Zero means no take yet (a warm-up player).
+    /// <see cref="PlaybackEnded"/> names it, so the runtime ignores the end of an older take (I159, C737).
+    /// </summary>
+    public long TakeId { get; internal set; }
+
     /// <inheritdoc />
     public event EventHandler? StateChanged;
+
+    /// <inheritdoc />
+    public event EventHandler<MediaPlaybackEndedEventArgs>? PlaybackEnded;
 
     /// <inheritdoc />
     public string PlayerId { get; }
@@ -113,6 +126,8 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
     /// Prepares playback. <paramref name="enableVideoFrameServer"/> must match the host surface:
     /// true for composition <c>CopyFrameToVideoSurface</c>, false for a hidden MediaPlayerElement clock.
     /// The flag is applied before the source is opened (Windows Media contract).
+    /// Ensures: loop uses <c>MediaPlaybackList.AutoRepeatEnabled</c> with <c>MaxPlayedItemsToKeepOpen</c> &gt; 0; a loop never seeks to zero (REQ-WIN-010).
+    /// Ensures: the same source and loop flag reuses the open item (no reopen); only volume and play state change.
     /// </summary>
     public async Task BindAsync(
         string sourcePath,
@@ -174,7 +189,12 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
         RaiseStateChanged();
     }
 
-    /// <summary>Preloads the requested source into this retained slot without leaving playback running.</summary>
+    /// <summary>
+    /// Preloads the requested source into this retained slot without leaving playback running.
+    /// Ensures: on first-frame timeout sets <see cref="LastError"/>, raises <see cref="SourceFailed"/> for stream URLs, never throws to the caller.
+    /// Ensures: the prior payload stays visible until the new item opened and reached Playing (REQ-WIN-010). Gap: C521 (layer goes blank on timeout).
+    /// Ensures: same-media retrigger reuses the player but waits the first-frame gate again when the source stamp changed (W §9). Gap: C522 (keyed on path only).
+    /// </summary>
     public async Task PreloadAsync(
         string sourcePath,
         bool loop,
@@ -299,12 +319,29 @@ public sealed class WinUiMediaSlotAdapter : IMediaSlotBinding
 
     private void OnMediaEnded(MediaPlayer sender, object args)
     {
-        if (_loopBoundaryStartedAt == null)
+        // The loop flag and the source are read together, before any bookkeeping can change them (C737).
+        string? endedSource = _boundSourcePath;
+        bool wasLooping = _boundLoop;
+
+        if (_loopBoundaryStartedAt != null)
+        {
+            LoopGapMs = (DateTimeOffset.UtcNow - _loopBoundaryStartedAt.Value).TotalMilliseconds;
+            _loopBoundaryStartedAt = DateTimeOffset.UtcNow;
+            RaiseStateChanged();
+        }
+
+        // A looping player restarts itself and never reports an end. A subscriber that throws must not break the player thread.
+        if (wasLooping)
             return;
 
-        LoopGapMs = (DateTimeOffset.UtcNow - _loopBoundaryStartedAt.Value).TotalMilliseconds;
-        _loopBoundaryStartedAt = DateTimeOffset.UtcNow;
-        RaiseStateChanged();
+        try
+        {
+            PlaybackEnded?.Invoke(this, new MediaPlaybackEndedEventArgs(endedSource, TakeId > 0 ? TakeId : null));
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"PlaybackEnded handler failed: {ex.Message}");
+        }
     }
 
     private void TryMarkReady()

@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
 using ChurchPresenter.Backend.Rendering;
@@ -11,18 +12,34 @@ namespace ChurchPresenter.Backend.Commands;
 public interface ILiveCommandExecutor
 {
     /// <summary>Expands a command into deterministic actions.</summary>
+    /// <remarks>
+    /// Requires: <c>command.Kind</c> is a defined <see cref="LiveCommandKind"/>.
+    /// Ensures: pure (no state change); one action; the batch and the action copy Id, CorrelationId, and Source.
+    /// Throws: NotSupportedException for an undefined kind, before any change.
+    /// </remarks>
     ActionBatch Expand(LiveCommand command);
 
     /// <summary>Expands multiple commands into one deterministic action batch.</summary>
     ActionBatch Expand(IEnumerable<LiveCommand> commands, LiveCommandSource? source = null, string? macroId = null);
 
     /// <summary>Expands a macro into one deterministic action batch.</summary>
+    /// <remarks>
+    /// Ensures: one batch with <c>MacroId = macro.Id</c>, actions in macro order; a supplied source replaces each action source.
+    /// Ensures (target): every action shares one non-empty CorrelationId; a nested macro expands on the same
+    /// executor; a cycle (A to B to A) is a validation error. Gap: C104.
+    /// </remarks>
     ActionBatch ExpandMacro(LiveMacroDefinition macro, LiveCommandSource? source = null);
 
     /// <summary>Executes a command against the supplied live render state.</summary>
     ActionResult Execute(LiveRenderSessionState state, LiveCommand command);
 
     /// <summary>Executes a pre-expanded action batch against the supplied live render state.</summary>
+    /// <remarks>
+    /// Requires: <paramref name="state"/> is the current runtime state (the caller holds the runtime gate).
+    /// Ensures: <c>Succeeded</c> is false when any diagnostic is raised; the input state is not mutated.
+    /// Ensures (target): validation and authorization run here for every source and return a typed
+    /// <see cref="LiveCommandErrorCode"/>. Gap: C103.
+    /// </remarks>
     ActionResult Execute(LiveRenderSessionState state, ActionBatch batch);
 }
 
@@ -171,7 +188,8 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
 
     /// <summary>Creates a command that sets a layer payload.</summary>
     public static LiveCommand SetLayerPayload(
-        OutputLayerKind layerKind,
+        LayerId layer,
+        OutputLayerKind role,
         RenderPayloadDescriptor payload,
         LiveCommandSource? source = null,
         LayerTransitionState? transition = null)
@@ -182,7 +200,7 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
         {
             Kind = LiveCommandKind.SetLayerPayload,
             Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
-            Target = LiveCommandTarget.Layer(layerKind),
+            Target = LiveCommandTarget.ForLayer(layer, role),
             Payload = payload,
             Transition = transition,
         };
@@ -190,7 +208,7 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
 
     /// <summary>Creates a command that clears specific layers.</summary>
     public static LiveCommand ClearLayers(
-        IEnumerable<OutputLayerKind> layers,
+        IEnumerable<LayerId> layers,
         LiveCommandSource? source = null)
     {
         ArgumentNullException.ThrowIfNull(layers);
@@ -200,6 +218,30 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
             Kind = LiveCommandKind.Clear,
             Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
             Clear = new ClearCommand { Layers = layers.ToHashSet() },
+        };
+    }
+
+    /// <summary>Creates a command that clears every layer a set of scopes reaches. The runtime resolves them against the stack (I158).</summary>
+    public static LiveCommand ClearScopes(IEnumerable<ChurchPresenter.Models.Output.OutputClearScope> scopes, LiveCommandSource? source = null)
+    {
+        ArgumentNullException.ThrowIfNull(scopes);
+
+        return new LiveCommand
+        {
+            Kind = LiveCommandKind.Clear,
+            Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
+            Clear = new ClearCommand { Scopes = scopes.ToArray() },
+        };
+    }
+
+    /// <summary>Creates a command that clears every layer of the stack except Mask. The runtime resolves the list under its gate (I158).</summary>
+    public static LiveCommand ClearAll(LiveCommandSource? source = null)
+    {
+        return new LiveCommand
+        {
+            Kind = LiveCommandKind.Clear,
+            Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
+            Clear = new ClearCommand { ClearAll = true },
         };
     }
 
@@ -293,7 +335,8 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
 
     /// <summary>Creates a command that advances build index on a frozen slide payload.</summary>
     public static LiveCommand NextBuild(
-        OutputLayerKind layerKind = OutputLayerKind.Slide,
+        LayerId layer,
+        OutputLayerKind role,
         int delta = 1,
         LiveCommandSource? source = null)
     {
@@ -301,7 +344,7 @@ public sealed class LiveCommandExecutor(IBackendRenderEngine renderEngine) : ILi
         {
             Kind = LiveCommandKind.NextBuild,
             Source = source ?? new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
-            Target = LiveCommandTarget.Layer(layerKind),
+            Target = LiveCommandTarget.ForLayer(layer, role),
             Delta = delta,
         };
     }

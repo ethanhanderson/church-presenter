@@ -1,0 +1,1 @@
+{ "macros": [ { "id": "m", "name": "No version", "actions": [ { "kind": "clearAll", "id": "a1" } ] }, { "id": "bare", "name": "Only id and name" } ] }

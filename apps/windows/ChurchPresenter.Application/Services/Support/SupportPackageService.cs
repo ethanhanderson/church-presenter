@@ -61,6 +61,7 @@ public sealed class SupportPackageService(
                 .ToList(),
         };
 
+        // Gap C302 (HIGH): in-place write; a failed export leaves a truncated file. Target (I63): AtomicZipFile.WriteAsync.
         using var fileStream = new FileStream(fullPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
         using var archive = new ZipArchive(fileStream, ZipArchiveMode.Create, leaveOpen: false);
         WriteStringEntry(archive, "manifest.json", JsonSerializer.Serialize(manifest, JsonOptions));
@@ -142,6 +143,8 @@ public sealed class SupportPackageService(
         return preview;
     }
 
+    // Gap C301 (HIGH): the manifest files[].sha256 is never compared with the entry bytes, so a tampered entry applies.
+    // Target (cpsupport SEC-001): a mismatch previews as Conflict and is never written.
     private List<SupportPackagePreviewChange> BuildPreviewChanges(
         ZipArchive archive,
         SupportPackageManifest manifest,

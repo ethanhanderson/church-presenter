@@ -1,26 +1,25 @@
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Media;
 
+[TestClass]
 public sealed class MediaInferenceTests
 {
-    [Fact]
+    [TestMethod]
     public void ResolveEffectiveMediaType_prefers_extension_when_catalogued_as_image_but_file_is_video()
     {
-        MediaInference.ResolveEffectiveMediaType("image", @"C:\Media\clip.mp4").Should().Be("video");
-        MediaInference.ResolveEffectiveMediaType("image", "Media/Files/abc123.mp4").Should().Be("video");
+        Assert.AreEqual("video", MediaInference.ResolveEffectiveMediaType("image", @"C:\Media\clip.mp4"));
+        Assert.AreEqual("video", MediaInference.ResolveEffectiveMediaType("image", "Media/Files/abc123.mp4"));
     }
 
-    [Fact]
+    [TestMethod]
     public void ResolveEffectiveMediaType_keeps_catalogued_video_when_extension_is_ambiguous()
     {
-        MediaInference.ResolveEffectiveMediaType("video", "Media/Files/unknown.bin").Should().Be("video");
+        Assert.AreEqual("video", MediaInference.ResolveEffectiveMediaType("video", "Media/Files/unknown.bin"));
     }
 
-    [Fact]
+    [TestMethod]
     public void InferMediaTypeFromPath_detects_audio_extensions()
     {
-        MediaInference.InferMediaTypeFromPath(@"D:\sounds\track.m4a").Should().Be("audio");
+        Assert.AreEqual("audio", MediaInference.InferMediaTypeFromPath(@"D:\sounds\track.m4a"));
     }
 }

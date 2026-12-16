@@ -1,5 +1,6 @@
 #nullable enable
 using ChurchPresenter.Adapters.Media.Pipeline;
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Rendering;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Composition;
@@ -16,6 +17,7 @@ internal sealed class SlideLayerComposition : IDisposable
 {
     private readonly Compositor _compositor;
     private readonly CompositionSurfacePool _surfacePool;
+    private readonly SharedSurfaceCache _sharedSurfaces;
     private readonly Panel? _webAnchor;
     private readonly Func<Vector2, CanvasBitmap?>? _captureBelowSlide;
     private ContainerVisual? _root;
@@ -27,11 +29,13 @@ internal sealed class SlideLayerComposition : IDisposable
     public SlideLayerComposition(
         Compositor compositor,
         CompositionSurfacePool surfacePool,
+        SharedSurfaceCache sharedSurfaces,
         Panel? webAnchor = null,
         Func<Vector2, CanvasBitmap?>? captureBelowSlide = null)
     {
         _compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
         _surfacePool = surfacePool ?? throw new ArgumentNullException(nameof(surfacePool));
+        _sharedSurfaces = sharedSurfaces ?? throw new ArgumentNullException(nameof(sharedSurfaces));
         _webAnchor = webAnchor;
         _captureBelowSlide = captureBelowSlide;
     }
@@ -49,6 +53,27 @@ internal sealed class SlideLayerComposition : IDisposable
         }
         return _staticRuns[runIndex].Visual;
     }
+    /// <summary>
+    /// Draws one static z-run into a surface shared with the other screens (I159), and puts the brush on the run visual.
+    /// Ensures: the run's earlier hold is released on a later turn, after the new brush replaced the old one.
+    /// </summary>
+    public void RenderStaticRun(
+        SceneSurfaceRenderer renderer,
+        LayerId layer,
+        SceneRasterIdentity identity,
+        int runIndex,
+        SlideScene scene,
+        Vector2 displaySize,
+        RenderProfile profile,
+        ISceneImageSource? images,
+        SceneDrawOptions options)
+    {
+        SpriteVisual visual = GetStaticRunVisual(runIndex);
+        SurfaceHold hold = _sharedSurfaces.Acquire(layer, identity, "run:" + runIndex, profile.TargetPixelSize);
+        renderer.RenderLiveToSharedSurface(_sharedSurfaces, hold, scene, visual, displaySize, profile, images, options);
+        _sharedSurfaces.ReleaseDeferred(_staticRuns[runIndex].ReplaceHold(hold));
+    }
+
     /// <summary>Creates or reuses the composition tree for one slot size.</summary>
     public void EnsureStructure(Vector2 slotSize)
     {
@@ -75,6 +100,7 @@ internal sealed class SlideLayerComposition : IDisposable
         {
             StaticRunSlot stale = _staticRuns[^1];
             stale.Visual.Brush = null;
+            _sharedSurfaces.ReleaseDeferred(stale.TakeHold());
             _staticRuns.RemoveAt(_staticRuns.Count - 1);
         }
         for (int i = 0; i < requiredStaticRuns; i++)
@@ -199,7 +225,10 @@ internal sealed class SlideLayerComposition : IDisposable
     public void Clear()
     {
         foreach (StaticRunSlot run in _staticRuns)
+        {
             run.Visual.Brush = null;
+            _sharedSurfaces.ReleaseDeferred(run.TakeHold());
+        }
         foreach (LiveNodeSlot live in _liveNodes)
             live.Dispose();
         _liveNodes.Clear();
@@ -391,7 +420,18 @@ internal sealed class SlideLayerComposition : IDisposable
     }
     private sealed class StaticRunSlot(SpriteVisual visual)
     {
+        private SurfaceHold? _hold;
+
         public SpriteVisual Visual { get; } = visual;
+
+        public SurfaceHold? ReplaceHold(SurfaceHold? next)
+        {
+            SurfaceHold? previous = _hold;
+            _hold = next;
+            return previous;
+        }
+
+        public SurfaceHold? TakeHold() => ReplaceHold(null);
     }
     private sealed class LiveNodeSlot : IDisposable
     {

@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using System.Text.Json.Serialization;
 
 using ChurchPresenter.Backend.Stage;
@@ -8,6 +9,7 @@ namespace ChurchPresenter.Models.Settings;
 /// Portable output configuration stored as <c>Configurations/Output.json</c> under the content root.
 /// Monitor selection (machine-specific) lives in <c>MachineState/OutputBinding.json</c> instead.
 /// </summary>
+[Portability(PortabilityClass.PortableShow)]
 public sealed class OutputConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -24,6 +26,10 @@ public sealed class OutputConfig
     /// <summary>Reusable output masks that Looks can assign per audience screen.</summary>
     [JsonPropertyName("masks")]
     public List<OutputMaskDefinition> Masks { get; set; } = new();
+
+    /// <summary>Output layer stack. Null means the default stack. Schema: schemas/output.layer-stack.schema.json.</summary>
+    [JsonPropertyName("layerStack")]
+    public LayerStackDocument? LayerStack { get; set; }
 }
 
 /// <summary>
@@ -57,16 +63,36 @@ public sealed class LogicalScreenDefinition
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = "audience";
 
+    /// <summary>Width in pixels of ONE output cell; the screen canvas size comes from <c>ScreenViewportCalculator.CanvasSize</c>.</summary>
     [JsonPropertyName("width")]
     public int Width { get; set; } = 1920;
 
+    /// <summary>Height in pixels of ONE output cell.</summary>
     [JsonPropertyName("height")]
     public int Height { get; set; } = 1080;
+
+    /// <summary><c>single</c>, <c>mirror</c>, <c>grouped</c>, or <c>edgeBlend</c> (see <c>ScreenArrangementType</c>).</summary>
+    /// <remarks>Requires: one of the four values; an unknown value loads as <c>single</c>. Stage screens use <c>single</c> or <c>mirror</c> only (I149).</remarks>
+    [JsonPropertyName("arrangement")]
+    public string Arrangement { get; set; } = "single";
+
+    /// <summary>Grid rows of a <c>grouped</c> screen; 1 for every other arrangement.</summary>
+    [JsonPropertyName("rows")]
+    public int Rows { get; set; } = 1;
+
+    /// <summary>Grid columns of a <c>grouped</c> or <c>edgeBlend</c> screen; 1 for every other arrangement.</summary>
+    [JsonPropertyName("columns")]
+    public int Columns { get; set; } = 1;
+
+    /// <summary>Overlap in pixels between neighbouring cells of an <c>edgeBlend</c> screen; 0 otherwise.</summary>
+    [JsonPropertyName("edgeBlendOverlapPx")]
+    public int EdgeBlendOverlapPx { get; set; }
 }
 
 /// <summary>
 /// Portable show operation settings stored as <c>Configurations/Show.json</c>.
 /// </summary>
+[Portability(PortabilityClass.PortableShow)]
 public sealed class ShowConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -162,13 +188,20 @@ public sealed class ShowConfig
     [JsonPropertyName("propCollections")]
     public List<ShowControlCollectionDefinition> PropCollections { get; set; } = new();
 
-    /// <summary>Reusable macro definitions stored as portable production setup.</summary>
+    /// <summary>
+    /// Reusable macro definitions stored as portable production setup, as raw JSON objects.
+    /// Ensures: a save of <c>Show.json</c> by any service writes each element back with its values unchanged (version 2 fields, unknown fields, and
+    /// unreadable macros are kept). Only <c>MacroLibraryService</c> parses or edits an element (I167). Gap: C801.
+    /// </summary>
     [JsonPropertyName("macros")]
-    public List<ShowMacroDefinition> Macros { get; set; } = new();
+    public List<System.Text.Json.Nodes.JsonObject> Macros { get; set; } = new();
 
-    /// <summary>Portable collections used to organize Macros in Show Controls.</summary>
+    /// <summary>
+    /// Portable collections used to organize Macros in Show Controls, as raw JSON objects.
+    /// Ensures: kept unchanged by a save from any other service. Only <c>MacroLibraryService</c> parses or edits an element (I167). Gap: C801.
+    /// </summary>
     [JsonPropertyName("macroCollections")]
-    public List<ShowControlCollectionDefinition> MacroCollections { get; set; } = new();
+    public List<System.Text.Json.Nodes.JsonObject> MacroCollections { get; set; } = new();
 
     /// <summary>Reusable audio playlists and folders for the Audio Bin.</summary>
     [JsonPropertyName("audioPlaylists")]
@@ -307,7 +340,8 @@ public sealed class ShowPropDefinition
 }
 
 /// <summary>
-/// Portable macro definition; command payloads remain JSON-compatible and application-layer owned.
+/// Legacy macro read shape (schema version 1: <c>commandIds</c> and <c>commands</c>); never written.
+/// Used only by <c>MacroLegacyUpgrade.Upgrade</c> to read an old stored macro in memory.
 /// </summary>
 public sealed class ShowMacroDefinition
 {
@@ -334,7 +368,7 @@ public sealed class ShowMacroDefinition
 }
 
 /// <summary>
-/// Portable macro command reference or inline live command payload.
+/// Legacy macro command read shape (schema version 1); never written. See <see cref="ShowMacroDefinition"/>.
 /// </summary>
 public sealed class ShowMacroCommandDefinition
 {
@@ -356,6 +390,7 @@ public sealed class ShowMacroCommandDefinition
 /// Portable stage-screen settings stored as <c>Configurations/Stage.json</c>.
 /// Machine-local monitor bindings remain in <c>MachineState/OutputBinding.json</c>.
 /// </summary>
+[Portability(PortabilityClass.PortableShow)]
 public sealed class StageConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -374,6 +409,7 @@ public sealed class StageConfig
 /// <summary>
 /// Portable editor settings stored as <c>Configurations/Editor.json</c>.
 /// </summary>
+[Portability(PortabilityClass.UserUi)]
 public sealed class EditorConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -401,6 +437,7 @@ public sealed class EditorConfig
 /// <summary>
 /// Portable reflow settings stored as <c>Configurations/Reflow.json</c>.
 /// </summary>
+[Portability(PortabilityClass.PortableShow)]
 public sealed class ReflowConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -417,21 +454,9 @@ public sealed class ReflowConfig
 }
 
 /// <summary>
-/// Portable integrations settings stored as <c>Configurations/Integrations.json</c>.
-/// Credentials (API keys) should still be treated as sensitive; omit from shared copies if needed.
-/// </summary>
-public sealed class IntegrationsConfig
-{
-    [JsonPropertyName("schemaVersion")]
-    public int SchemaVersion { get; set; } = 1;
-
-    [JsonPropertyName("musicManager")]
-    public MusicManagerIntegrationDto MusicManager { get; set; } = new();
-}
-
-/// <summary>
 /// Portable appearance settings stored as <c>Configurations/Appearance.json</c>.
 /// </summary>
+[Portability(PortabilityClass.UserUi)]
 public sealed class AppearanceConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -447,6 +472,7 @@ public sealed class AppearanceConfig
 /// <summary>
 /// Portable library management settings stored as <c>Configurations/LibraryManagement.json</c>.
 /// </summary>
+[Portability(PortabilityClass.PortableShow)]
 public sealed class LibraryManagementConfig
 {
     [JsonPropertyName("schemaVersion")]
@@ -463,6 +489,7 @@ public sealed class LibraryManagementConfig
 /// <summary>
 /// Portable shared support-file manifest stored as <c>Configurations/Support.json</c>.
 /// </summary>
+[Portability(PortabilityClass.PortableShow)]
 public sealed class SupportConfig
 {
     [JsonPropertyName("schemaVersion")]

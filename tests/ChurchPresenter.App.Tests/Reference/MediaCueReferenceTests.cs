@@ -1,17 +1,16 @@
 using ChurchPresenter.Backend.Media;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
-/// Media cue and asset semantics from <c>spec/spec-design-media-audio.md</c>
-/// and <c>spec/spec-architecture-content.md</c> invalidation examples.
+/// Media cue and asset semantics from the media area of <c>REPO_MAP.md</c>
+/// and the content area of <c>REPO_MAP.md</c> invalidation examples.
 /// </summary>
 [ReferenceArea(ReferenceAreas.MediaCues)]
+[TestClass]
 public sealed class MediaCueReferenceTests
 {
-    [Fact]
+    [TestMethod]
     public void Missing_asset_can_be_relinked_without_changing_stable_identity()
     {
         MediaAsset asset = new()
@@ -51,14 +50,14 @@ public sealed class MediaCueReferenceTests
 
         MediaAsset relinked = missing.ApplyRelink(relink);
 
-        relinked.AssetId.Should().Be("walk-in-loop");
-        relinked.ResolvedPath.Should().Be(@"E:\MediaBackup\WalkIn\Announcements\loop.mp4");
-        relinked.Availability.Status.Should().Be(MediaAvailabilityStatus.Relinked);
-        relinked.Availability.RelinkedFromPath.Should().Be(@"D:\Media\WalkIn\Announcements\loop.mp4");
-        relinked.Availability.SearchRootId.Should().Be("media-backup");
+        Assert.AreEqual("walk-in-loop", relinked.AssetId);
+        Assert.AreEqual(@"E:\MediaBackup\WalkIn\Announcements\loop.mp4", relinked.ResolvedPath);
+        Assert.AreEqual(MediaAvailabilityStatus.Relinked, relinked.Availability.Status);
+        Assert.AreEqual(@"D:\Media\WalkIn\Announcements\loop.mp4", relinked.Availability.RelinkedFromPath);
+        Assert.AreEqual("media-backup", relinked.Availability.SearchRootId);
     }
 
-    [Fact]
+    [TestMethod]
     public void Cue_overrides_resolve_without_mutating_asset_defaults()
     {
         MediaAsset asset = new()
@@ -117,24 +116,24 @@ public sealed class MediaCueReferenceTests
 
         ResolvedMediaCue resolved = cue.Resolve(asset);
 
-        asset.DefaultCue.Role.Should().Be(MediaCueRole.Background);
-        asset.DefaultCue.Delay.Should().BeNull();
-        asset.DefaultCue.Transition?.TransitionId.Should().Be("dissolve");
-        asset.DefaultCue.AudioRouting.TargetInternalChannels.Should().Equal(1, 2);
+        Assert.AreEqual(MediaCueRole.Background, asset.DefaultCue.Role);
+        Assert.IsNull(asset.DefaultCue.Delay);
+        Assert.AreEqual("dissolve", asset.DefaultCue.Transition?.TransitionId);
+        Assert.AreSequenceEqual(new int[] { 1, 2 }, asset.DefaultCue.AudioRouting.TargetInternalChannels);
 
-        resolved.EffectiveCue.Role.Should().Be(MediaCueRole.Foreground);
-        resolved.EffectiveCue.Scaling.Should().Be(MediaScalingMode.ScaleAndBlur);
-        resolved.EffectiveCue.Delay.Should().Be(TimeSpan.FromSeconds(2));
-        resolved.EffectiveCue.Transition?.TransitionId.Should().Be("cut");
-        resolved.EffectiveCue.AudioRouting.TargetInternalChannels.Should().Equal(1, 2);
-        resolved.EffectiveCue.Crop.Should().NotBeNull();
-        resolved.EffectiveCue.Crop!.Left.Should().Be(0.1);
-        resolved.EffectiveCue.Effects.Opacity.Should().Be(0.75);
-        resolved.EffectiveCue.Volume.Should().Be(0.65);
-        resolved.RetriggersOnTake.Should().BeTrue();
+        Assert.AreEqual(MediaCueRole.Foreground, resolved.EffectiveCue.Role);
+        Assert.AreEqual(MediaScalingMode.ScaleAndBlur, resolved.EffectiveCue.Scaling);
+        Assert.AreEqual<TimeSpan?>(TimeSpan.FromSeconds(2), resolved.EffectiveCue.Delay);
+        Assert.AreEqual("cut", resolved.EffectiveCue.Transition?.TransitionId);
+        Assert.AreSequenceEqual(new int[] { 1, 2 }, resolved.EffectiveCue.AudioRouting.TargetInternalChannels);
+        Assert.IsNotNull(resolved.EffectiveCue.Crop);
+        Assert.AreEqual(0.1, resolved.EffectiveCue.Crop!.Left);
+        Assert.AreEqual(0.75, resolved.EffectiveCue.Effects.Opacity);
+        Assert.AreEqual(0.65, resolved.EffectiveCue.Volume);
+        Assert.IsTrue(resolved.RetriggersOnTake);
     }
 
-    [Fact]
+    [TestMethod]
     public void Asset_reference_resolves_identity_case_insensitively_and_checks_expected_kind()
     {
         MediaAsset asset = new()
@@ -155,12 +154,12 @@ public sealed class MediaCueReferenceTests
 
         AssetReference wrongKind = reference with { ExpectedKind = MediaAssetKind.Audio };
 
-        reference.Resolve([asset]).Should().BeSameAs(asset);
-        wrongKind.Resolve([asset]).Should().BeNull();
-        asset.OwnsManagedPayload.Should().BeTrue();
+        Assert.AreSame(asset, reference.Resolve([asset]));
+        Assert.IsNull(wrongKind.Resolve([asset]));
+        Assert.IsTrue(asset.OwnsManagedPayload);
     }
 
-    [Fact]
+    [TestMethod]
     public void Audio_cue_resolves_volume_routing_and_audio_playback_request()
     {
         MediaAsset asset = new()
@@ -197,15 +196,15 @@ public sealed class MediaCueReferenceTests
         ResolvedAudioCue resolved = cue.Resolve(asset);
         MediaPlaybackRequest request = MediaPlaybackRequest.FromResolvedAudioCue(resolved);
 
-        resolved.IsPlayable.Should().BeTrue();
-        resolved.EffectiveCue.Volume.Should().Be(0.5);
-        resolved.EffectiveCue.AudioRouting.TargetInternalChannels.Should().Equal(3, 4);
-        request.LayerTarget.Should().Be(MediaPlaybackLayerTarget.Audio);
-        request.LayerName.Should().Be(MediaPlaybackLayerTargetNames.Audio);
-        request.IsPlayable.Should().BeTrue();
+        Assert.IsTrue(resolved.IsPlayable);
+        Assert.AreEqual(0.5, resolved.EffectiveCue.Volume);
+        Assert.AreSequenceEqual(new int[] { 3, 4 }, resolved.EffectiveCue.AudioRouting.TargetInternalChannels);
+        Assert.AreEqual(MediaPlaybackLayerTarget.Audio, request.LayerTarget);
+        Assert.AreEqual(MediaPlaybackLayerTargetNames.Audio, request.LayerName);
+        Assert.IsTrue(request.IsPlayable);
     }
 
-    [Fact]
+    [TestMethod]
     public void Missing_audio_cue_flows_into_unplayable_playback_request()
     {
         MediaAsset asset = new()
@@ -225,12 +224,12 @@ public sealed class MediaCueReferenceTests
 
         MediaPlaybackRequest request = MediaPlaybackRequest.FromResolvedAudioCue(resolved);
 
-        resolved.IsPlayable.Should().BeFalse();
-        request.IsPlayable.Should().BeFalse();
-        request.Availability.Status.Should().Be(MediaAvailabilityStatus.Missing);
+        Assert.IsFalse(resolved.IsPlayable);
+        Assert.IsFalse(request.IsPlayable);
+        Assert.AreEqual(MediaAvailabilityStatus.Missing, request.Availability.Status);
     }
 
-    [Fact]
+    [TestMethod]
     public void Media_playlist_loops_when_configured()
     {
         MediaPlaylist playlist = new()
@@ -249,13 +248,13 @@ public sealed class MediaCueReferenceTests
         PlaylistPlaybackSelection<MediaPlaylistEntry> next = playlist.Advance(start.Index!.Value);
         PlaylistPlaybackSelection<MediaPlaylistEntry> wrapped = playlist.Advance(next.Index!.Value);
 
-        start.Entry?.CueId.Should().Be("cue-1");
-        next.Entry?.CueId.Should().Be("cue-2");
-        wrapped.Entry?.CueId.Should().Be("cue-1");
-        wrapped.Wrapped.Should().BeTrue();
+        Assert.AreEqual("cue-1", start.Entry?.CueId);
+        Assert.AreEqual("cue-2", next.Entry?.CueId);
+        Assert.AreEqual("cue-1", wrapped.Entry?.CueId);
+        Assert.IsTrue(wrapped.Wrapped);
     }
 
-    [Fact]
+    [TestMethod]
     public void Audio_playlist_stops_at_end_when_not_looping()
     {
         AudioPlaylist playlist = new()
@@ -271,11 +270,11 @@ public sealed class MediaCueReferenceTests
 
         PlaylistPlaybackSelection<AudioPlaylistEntry> last = playlist.Advance(1);
 
-        last.HasSelection.Should().BeFalse();
-        last.ReachedEnd.Should().BeTrue();
+        Assert.IsFalse(last.HasSelection);
+        Assert.IsTrue(last.ReachedEnd);
     }
 
-    [Fact]
+    [TestMethod]
     public void Cleanup_graph_only_marks_unowned_or_unreferenced_assets_as_safe_candidates()
     {
         MediaAsset managedReferenced = new()
@@ -317,19 +316,19 @@ public sealed class MediaCueReferenceTests
             [managedReferenced, managedOrphan, externalReference],
             pinnedAssetIds: ["asset-pinned"]);
 
-        analysis.Should().ContainSingle(candidate =>
+        Assert.ContainsSingle(candidate =>
             candidate.AssetId == "asset-live"
             && !candidate.EligibleForCleanup
-            && candidate.IsReferenced);
+            && candidate.IsReferenced, analysis);
 
-        analysis.Should().ContainSingle(candidate =>
+        Assert.ContainsSingle(candidate =>
             candidate.AssetId == "asset-orphan"
             && candidate.EligibleForCleanup
-            && !candidate.IsReferenced);
+            && !candidate.IsReferenced, analysis);
 
-        analysis.Should().ContainSingle(candidate =>
+        Assert.ContainsSingle(candidate =>
             candidate.AssetId == "asset-external"
             && !candidate.EligibleForCleanup
-            && candidate.Reason.Contains("Externally referenced assets", StringComparison.Ordinal));
+            && candidate.Reason.Contains("Externally referenced assets", StringComparison.Ordinal), analysis);
     }
 }

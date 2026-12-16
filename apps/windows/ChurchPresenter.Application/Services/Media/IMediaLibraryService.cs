@@ -4,6 +4,8 @@ namespace ChurchPresenter.Services.Media;
 
 /// <summary>
 /// Manages the global media library: media playlists, items, and per-asset cue defaults.
+/// Media Bin holds image, video, live-input items and playlists; Audio Bin holds audio cues; bins are not a file browser (MED-002).
+/// Target member shape: C509.
 /// </summary>
 public interface IMediaLibraryService
 {
@@ -17,6 +19,7 @@ public interface IMediaLibraryService
 
     /// <summary>
     /// Returns the media library as stable graph assets, deduplicated by asset identity.
+    /// Ensures: a missing file stays in the result as Missing with a failure kind; it is never dropped (MED-034, I107).
     /// </summary>
     Task<IReadOnlyList<MediaAsset>> GetAssetsAsync(CancellationToken ct = default);
 
@@ -35,6 +38,9 @@ public interface IMediaLibraryService
 
     /// <summary>
     /// Builds a cleanup reference graph from media/audio playlists, presentations, and optional support graph nodes.
+    /// Ensures: walks presentations, slide objects and actions, bin playlists, service playlists, themes, props, messages, macros,
+    /// masks, announcements, and packages; an asset in any of them is never a cleanup candidate (MED-038, I98). Gap: C518.
+    /// Ensures: writes nothing; deletion is a separate, confirmed, non-undoable step.
     /// </summary>
     Task<MediaCleanupReferenceGraph> BuildCleanupReferenceGraphAsync(
         IEnumerable<PresentationProject> presentations,
@@ -51,10 +57,18 @@ public interface IMediaLibraryService
     /// </summary>
     Task<MediaMigrationResult> MigrateExternalMediaToManagedStorageAsync(CancellationToken ct = default);
 
-    /// <summary>Points a library item at a new file path (relink). Does not copy unless <paramref name="copyIntoManagedStorage"/> is true.</summary>
+    /// <summary>
+    /// Points a library item at a new file path (relink). Does not copy unless <paramref name="copyIntoManagedStorage"/> is true.
+    /// Requires: <paramref name="newAbsolutePath"/> was picked by the operator or lies under a search root (MED-SEC-001).
+    /// Ensures: live players keep their opened file until retrigger or clear (I105).
+    /// </summary>
     Task<bool> RelinkItemPathAsync(string itemId, string newAbsolutePath, bool copyIntoManagedStorage = false, CancellationToken ct = default);
 
-    /// <summary>Attempts to relink missing items by file name under the given search folders (REQ-FIL-008).</summary>
+    /// <summary>
+    /// Attempts to relink missing items by file name under the given search folders (REQ-FIL-008, MED-035).
+    /// Ensures: returns the count relinked; an ambiguous match is never auto-picked (MED-050). Gap: C507.
+    /// Ensures: publishes one asset-changed notice per relinked asset and refreshes only cues of that asset. Gap: C520.
+    /// </summary>
     Task<int> RelinkMissingFromSearchRootsAsync(IReadOnlyList<string> searchRoots, CancellationToken ct = default);
 
     /// <summary>Counts managed vs. external references and missing files for audits.</summary>
@@ -118,6 +132,17 @@ public interface IMediaLibraryService
         string? playlistId,
         string itemId,
         MediaCueDefaults defaults,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Persists the stored destination layer of a media item (C743). A null or white-space id clears it.
+    /// Returns <c>false</c> when the item was not found.
+    /// Ensures: only <c>destinationLayerId</c> changes; the id is stored as given, and the take checks it against the layer stack (I153).
+    /// </summary>
+    Task<bool> UpdateItemDestinationAsync(
+        string? playlistId,
+        string itemId,
+        string? destinationLayerId,
         CancellationToken ct = default);
 
     /// <summary>

@@ -29,9 +29,12 @@ internal sealed class SidebarPresentationHost(
     IThemeApplicationService themeApplier,
     IOutputTopologyService topology,
     ICatalogService catalog,
+    ChurchPresenter.Backend.Layers.ILayerStackService layerStack,
     ThumbnailEngine thumbnails,
     ILogger<SidebarPresentationHost> logger) : ISidebarPresentationHost
 {
+    public ChurchPresenter.Backend.Layers.LayerStackDefinition LayerStack => layerStack.Current;
+
     public async Task<SidebarHostResult?> CreatePresentationAsync(string? libraryId, string? playlistId, CancellationToken cancellationToken)
     {
         var libraries = catalog.Catalog.Libraries.ToList();
@@ -47,7 +50,7 @@ internal sealed class SidebarPresentationHost(
         if (request.Theme != null)
             ApplyTheme(created.LocalPath, request.Theme);
 
-        return new SidebarHostResult($"Created \"{created.Title}\".", created.LibraryId, created.PlaylistId, created.LocalPath);
+        return new SidebarHostResult(created.LibraryId, created.PlaylistId, created.LocalPath);
     }
 
     public async Task<SidebarHostResult?> ImportPresentationsAsync(
@@ -63,8 +66,7 @@ internal sealed class SidebarPresentationHost(
         foreach (var path in paths)
             last = await localCollection.ImportPresentationAsync(path, libraryId, playlistId, null, null, cancellationToken).ConfigureAwait(true);
 
-        var message = paths.Count == 1 ? $"Imported \"{last!.Title}\"." : $"Imported {paths.Count} presentations.";
-        return new SidebarHostResult(message, last!.LibraryId, last.PlaylistId, last.LocalPath);
+        return new SidebarHostResult(last!.LibraryId, last.PlaylistId, last.LocalPath);
     }
 
     public async Task<SidebarHostResult?> ImportLibraryFolderAsync(CancellationToken cancellationToken)
@@ -74,7 +76,7 @@ internal sealed class SidebarPresentationHost(
             return null;
 
         var result = await localCollection.ImportLibraryAsync(folder, null, cancellationToken).ConfigureAwait(true);
-        return new SidebarHostResult($"Imported {result.ImportedPresentationPaths.Count} presentation(s) into the library.", result.LibraryId);
+        return new SidebarHostResult(result.LibraryId);
     }
 
     public async Task<SidebarHostResult?> ImportLibraryPackageAsync(CancellationToken cancellationToken)
@@ -84,7 +86,7 @@ internal sealed class SidebarPresentationHost(
             return null;
 
         var imported = await packages.ImportLibraryAsync(files[0], cancellationToken).ConfigureAwait(true);
-        return new SidebarHostResult($"Imported library package with {imported.ImportedPresentationPaths.Count} presentation(s).", imported.LibraryId);
+        return new SidebarHostResult(imported.LibraryId);
     }
 
     public async Task<SidebarHostResult?> ImportPlaylistPackageAsync(CancellationToken cancellationToken)
@@ -94,7 +96,7 @@ internal sealed class SidebarPresentationHost(
             return null;
 
         var imported = await packages.ImportPlaylistAsync(files[0], cancellationToken).ConfigureAwait(true);
-        return new SidebarHostResult($"Imported playlist package with {imported.ImportedPresentationPaths.Count} presentation(s).", null, imported.PlaylistId);
+        return new SidebarHostResult(null, imported.PlaylistId);
     }
 
     public async Task<SidebarHostResult?> ExportLibraryAsync(string libraryId, string name, CancellationToken cancellationToken)
@@ -104,7 +106,7 @@ internal sealed class SidebarPresentationHost(
             return null;
 
         await packages.ExportLibraryAsync(libraryId, path, cancellationToken).ConfigureAwait(true);
-        return new SidebarHostResult($"Exported library \"{name}\".");
+        return new SidebarHostResult();
     }
 
     public async Task<SidebarHostResult?> ExportPlaylistAsync(string playlistId, string name, CancellationToken cancellationToken)
@@ -125,7 +127,7 @@ internal sealed class SidebarPresentationHost(
 
         var options = new CollectionPackageExportOptions { IncludeMedia = includeMedia, IncludeFonts = includeMedia };
         await packages.ExportPlaylistAsync(playlistId, path, options, cancellationToken).ConfigureAwait(true);
-        return new SidebarHostResult($"Exported playlist \"{name}\".");
+        return new SidebarHostResult();
     }
 
     public async Task<bool> ShowPresentationInfoAsync(string presentationPath, CancellationToken cancellationToken)
@@ -191,9 +193,9 @@ internal sealed class SidebarPresentationHost(
         if (exported == 0 && failed > 0)
             throw new InvalidOperationException($"All {failed} slide(s) failed to render. No images were exported.");
 
-        return new SidebarHostResult(failed == 0
-            ? $"Exported {exported} slide image(s) for \"{title}\"."
-            : $"Exported {exported} slide(s), {failed} failed for \"{title}\".");
+        return failed == 0
+            ? new SidebarHostResult()
+            : new SidebarHostResult(Alert: OperatorAlert.Failure($"Exported {exported} slide image(s) for \"{title}\". {failed} slide(s) did not render. Check those slides and export again."));
     }
 
     public void OpenFileLocation(string path)

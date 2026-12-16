@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8' />
+<title>ChurchPresenter.Rendering.Benchmarks.InteractivePaintPreviewBenchmarks-20260918-000753</title>
+
+<style type="text/css">
+	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
+	td, th { padding: 6px 13px; border: 1px solid #ddd; text-align: right; }
+	tr { background-color: #fff; border-top: 1px solid #ccc; }
+	tr:nth-child(even) { background: #f8f8f8; }
+</style>
+</head>
+<body>
+<pre><code>
+BenchmarkDotNet v0.15.8, Windows 11 (10.0.26340.9482)
+AMD Ryzen 9 9950X3D 4.30GHz, 1 CPU, 32 logical and 16 physical cores
+.NET SDK 10.0.302
+  [Host]     : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v4
+  Job-KZAPPQ : .NET 10.0.10 (10.0.10, 10.0.1026.32716), X64 RyuJIT x86-64-v4
+</code></pre>
+<pre><code>IterationCount=5  LaunchCount=1  WarmupCount=1  
+</code></pre>
+
+<table>
+<thead><tr><th>Method              </th><th>Mean  </th><th>Error</th><th>StdDev</th><th>Gen0</th><th>Allocated</th>
+</tr>
+</thead><tbody><tr><td>FormatRgbHotPath</td><td>5.129 ns</td><td>1.226 ns</td><td>0.3184 ns</td><td>0.0008</td><td>40 B</td>
+</tr><tr><td>MutateFillAndCompileEditor</td><td>971.325 ns</td><td>70.200 ns</td><td>18.2306 ns</td><td>0.0839</td><td>4256 B</td>
+</tr><tr><td>CoalescedFillPreviewFrames</td><td>1,289.418 ns</td><td>178.378 ns</td><td>46.3243 ns</td><td>0.1078</td><td>5512 B</td>
+</tr></tbody></table>
+</body>
+</html>

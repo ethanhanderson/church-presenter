@@ -1,11 +1,10 @@
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Show.Browse;
 
+[TestClass]
 public sealed class StartupWorkspaceSelectorTests
 {
-    [Fact]
+    [TestMethod]
     public void TrySelectInitial_picks_newest_library_presentation()
     {
         var catalog = new CatalogDto
@@ -36,8 +35,8 @@ public sealed class StartupWorkspaceSelectorTests
         };
         var settings = new AppSettingsDto();
         var result = StartupWorkspaceSelector.TrySelectInitial(catalog, settings);
-        result.Should().NotBeNull();
-        result!.SelectedPresentationPath.Should().Be(@"C:\b.cpres");
-        result.SelectedLibraryId.Should().Be("L1");
+        Assert.IsNotNull(result);
+        Assert.AreEqual(@"C:\b.cpres", result!.SelectedPresentationPath);
+        Assert.AreEqual("L1", result.SelectedLibraryId);
     }
 }

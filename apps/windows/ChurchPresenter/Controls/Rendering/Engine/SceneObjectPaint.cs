@@ -50,7 +50,7 @@ internal static class SceneObjectPaint
 
         IReadOnlyList<SceneShadow> shadows = node.Shadows.Count > 0
             ? node.Shadows
-            : node.Shadow.Enabled ? [node.Shadow] : [];
+            : node.Shadow.Enabled ? (SceneShadow[])[node.Shadow] : [];
         foreach (SceneShadow shadow in PaintStackOrder.BottomToTop(shadows))
         {
             if (shadow.Enabled)

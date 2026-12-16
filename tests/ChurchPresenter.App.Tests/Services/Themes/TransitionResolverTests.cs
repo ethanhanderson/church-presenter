@@ -2,70 +2,69 @@ using ChurchPresenter.App.Tests.Reference;
 
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Themes;
 
 /// <summary>
 /// Verifies transition precedence, normalization, and round-trip persistence.
 /// </summary>
 [ReferenceArea(ReferenceAreas.ShowWorkflow)]
+[TestClass]
 public sealed class TransitionResolverTests
 {
     // ── Normalize ────────────────────────────────────────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void Normalize_returns_null_for_null_input()
     {
-        TransitionResolver.Normalize(null).Should().BeNull();
+        Assert.IsNull(TransitionResolver.Normalize(null));
     }
 
-    [Fact]
+    [TestMethod]
     public void Normalize_returns_null_for_empty_type()
     {
         var t = new SlideTransition { Type = "   ", Duration = 300 };
-        TransitionResolver.Normalize(t).Should().BeNull();
+        Assert.IsNull(TransitionResolver.Normalize(t));
     }
 
-    [Fact]
+    [TestMethod]
     public void Normalize_passes_cut_through_regardless_of_duration()
     {
         var t = new SlideTransition { Type = "cut", Duration = 0 };
-        TransitionResolver.Normalize(t).Should().BeSameAs(t);
+        Assert.AreSame(t, TransitionResolver.Normalize(t));
     }
 
-    [Fact]
+    [TestMethod]
     public void Normalize_returns_null_for_non_cut_with_zero_duration()
     {
         var t = new SlideTransition { Type = "fade", Duration = 0 };
-        TransitionResolver.Normalize(t).Should().BeNull();
+        Assert.IsNull(TransitionResolver.Normalize(t));
     }
 
-    [Fact]
+    [TestMethod]
     public void Normalize_returns_transition_for_non_cut_with_positive_duration()
     {
         var t = new SlideTransition { Type = "fade", Duration = 400 };
-        TransitionResolver.Normalize(t).Should().BeSameAs(t);
+        Assert.AreSame(t, TransitionResolver.Normalize(t));
     }
 
     // ── Resolve – null propagation ───────────────────────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void Resolve_returns_null_when_slide_and_arrangement_are_null()
     {
-        TransitionResolver.Resolve(null, null).Should().BeNull();
+        Assert.IsNull(TransitionResolver.Resolve(null, null));
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_returns_null_when_arrangement_has_no_default()
     {
         var arrangement = new PresentationArrangement();
-        TransitionResolver.Resolve(null, arrangement).Should().BeNull();
+        Assert.IsNull(TransitionResolver.Resolve(null, arrangement));
     }
 
     // ── Resolve – presentation default ──────────────────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void Resolve_uses_presentation_default_when_slide_has_no_override()
     {
         var defaultTransition = new SlideTransition { Type = "fade", Duration = 500 };
@@ -73,11 +72,11 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(null, arrangement);
 
-        result.Should().NotBeNull();
-        result!.Type.Should().Be("fade");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("fade", result!.Type);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_uses_presentation_default_when_slide_animations_is_null()
     {
         var defaultTransition = new SlideTransition { Type = "wipe", Duration = 600 };
@@ -86,11 +85,11 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(slide, arrangement);
 
-        result.Should().NotBeNull();
-        result!.Type.Should().Be("wipe");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("wipe", result!.Type);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_uses_presentation_default_when_slide_has_null_transition()
     {
         var defaultTransition = new SlideTransition { Type = "slide", Duration = 300 };
@@ -103,13 +102,13 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(slide, arrangement);
 
-        result.Should().NotBeNull();
-        result!.Type.Should().Be("slide");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("slide", result!.Type);
     }
 
     // ── Resolve – slide override takes precedence ─────────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void Resolve_prefers_slide_override_over_presentation_default()
     {
         var presentationDefault = new SlideTransition { Type = "fade", Duration = 400 };
@@ -123,11 +122,11 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(slide, arrangement);
 
-        result.Should().NotBeNull();
-        result!.Type.Should().Be("zoom-in");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("zoom-in", result!.Type);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_slide_override_wins_even_when_presentation_default_exists()
     {
         var presentationDefault = new SlideTransition { Type = "wipe", Duration = 500 };
@@ -141,13 +140,13 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(slide, arrangement);
 
-        result.Should().NotBeNull();
-        result!.Type.Should().Be("cut");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("cut", result!.Type);
     }
 
     // ── Resolve – cut behaviour ───────────────────────────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void Resolve_returns_cut_when_presentation_default_is_cut()
     {
         var cutTransition = new SlideTransition { Type = "cut", Duration = 0 };
@@ -155,13 +154,13 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(null, arrangement);
 
-        result.Should().NotBeNull();
-        result!.Type.Should().Be("cut");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("cut", result!.Type);
     }
 
     // ── Resolve – easing and parameters pass through ─────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void Resolve_preserves_easing_from_slide_override()
     {
         var slideOverride = new SlideTransition { Type = "fade", Duration = 400, Easing = "ease-out" };
@@ -173,11 +172,11 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(slide, null);
 
-        result.Should().NotBeNull();
-        result!.Easing.Should().Be("ease-out");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("ease-out", result!.Easing);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_preserves_direction_parameter_from_presentation_default()
     {
         var defaultTransition = new SlideTransition
@@ -190,11 +189,11 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(null, arrangement);
 
-        result.Should().NotBeNull();
-        result!.GetParameter("direction").Should().Be("fromRight");
+        Assert.IsNotNull(result);
+        Assert.AreEqual("fromRight", result!.GetParameter("direction"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_uses_global_fallback_when_slide_and_arrangement_have_no_transition()
     {
         var global = new SlideTransition { Type = "fade", Duration = 222 };
@@ -203,11 +202,11 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.Resolve(slide, arrangement, global);
 
-        result.Should().NotBeNull();
-        result!.Duration.Should().Be(222);
+        Assert.IsNotNull(result);
+        Assert.AreEqual(222, result!.Duration);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_global_fallback_does_not_override_slide_or_arrangement()
     {
         var global = new SlideTransition { Type = "zoom-in", Duration = 900 };
@@ -221,14 +220,14 @@ public sealed class TransitionResolverTests
             Animations = new SlideAnimations { Transition = new SlideTransition { Type = "cut", Duration = 0 } },
         };
 
-        TransitionResolver.Resolve(slide, arrangement, global)!.Type.Should().Be("cut");
-        TransitionResolver.Resolve(
+        Assert.AreEqual("cut", TransitionResolver.Resolve(slide, arrangement, global)!.Type);
+        Assert.AreEqual("fade", TransitionResolver.Resolve(
             new PresentationSlide { Id = "s2", Animations = new SlideAnimations { Transition = null } },
             arrangement,
-            global)!.Type.Should().Be("fade");
+            global)!.Type);
     }
 
-    [Fact]
+    [TestMethod]
     public void ToLayerTransition_preserves_transition_metadata_for_host_diffing()
     {
         var transition = new SlideTransition
@@ -241,16 +240,17 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.ToLayerTransition(transition);
 
-        result.Type.Should().Be("wipe");
-        result.Duration.Should().Be(TimeSpan.FromMilliseconds(450));
-        result.Easing.Should().Be("ease-out");
-        result.Parameters.Should().Contain("direction", "fromRight");
-        result.Phase.Should().Be(LayerTransitionPhase.Pending);
+        Assert.AreEqual("wipe", result.Type);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(450), result.Duration);
+        Assert.AreEqual("ease-out", result.Easing);
+        Assert.IsTrue(result.Parameters.TryGetValue("direction", out var direction));
+        Assert.AreEqual("fromRight", direction);
+        Assert.AreEqual(LayerTransitionPhase.Pending, result.Phase);
     }
 
     // ── Typed transition descriptor ───────────────────────────────────────────
 
-    [Fact]
+    [TestMethod]
     public void ToLayerTransition_populates_typed_kind_and_direction()
     {
         var transition = new SlideTransition
@@ -262,49 +262,49 @@ public sealed class TransitionResolverTests
 
         var result = TransitionResolver.ToLayerTransition(transition);
 
-        result.Kind.Should().Be(TransitionKind.Slide);
-        result.Direction.Should().Be(TransitionDirection.FromBottom);
+        Assert.AreEqual(TransitionKind.Slide, result.Kind);
+        Assert.AreEqual(TransitionDirection.FromBottom, result.Direction);
     }
 
-    [Fact]
+    [TestMethod]
     public void ToLayerTransition_maps_zoom_keys_to_distinct_kinds()
     {
-        TransitionResolver.ToLayerTransition(new SlideTransition { Type = "zoom-in", Duration = 300 })
-            .Kind.Should().Be(TransitionKind.ZoomIn);
-        TransitionResolver.ToLayerTransition(new SlideTransition { Type = "zoom-out", Duration = 300 })
-            .Kind.Should().Be(TransitionKind.ZoomOut);
+        Assert.AreEqual(TransitionKind.ZoomIn, TransitionResolver.ToLayerTransition(new SlideTransition { Type = "zoom-in", Duration = 300 })
+            .Kind);
+        Assert.AreEqual(TransitionKind.ZoomOut, TransitionResolver.ToLayerTransition(new SlideTransition { Type = "zoom-out", Duration = 300 })
+            .Kind);
     }
 
-    [Fact]
+    [TestMethod]
     public void None_transition_has_no_typed_kind_or_direction()
     {
-        LayerTransitionState.None.Kind.Should().Be(TransitionKind.None);
-        LayerTransitionState.None.Direction.Should().Be(TransitionDirection.None);
+        Assert.AreEqual(TransitionKind.None, LayerTransitionState.None.Kind);
+        Assert.AreEqual(TransitionDirection.None, LayerTransitionState.None.Direction);
     }
 
-    [Theory]
-    [InlineData("cut", TransitionKind.Cut)]
-    [InlineData("fade", TransitionKind.Fade)]
-    [InlineData("wipe", TransitionKind.Wipe)]
-    [InlineData("slide", TransitionKind.Slide)]
-    [InlineData("push", TransitionKind.Slide)]
-    [InlineData("zoom-in", TransitionKind.ZoomIn)]
-    [InlineData("zoom-out", TransitionKind.ZoomOut)]
-    [InlineData("", TransitionKind.None)]
-    [InlineData("unknown", TransitionKind.Fade)]
+    [TestMethod]
+    [DataRow("cut", TransitionKind.Cut)]
+    [DataRow("fade", TransitionKind.Fade)]
+    [DataRow("wipe", TransitionKind.Wipe)]
+    [DataRow("slide", TransitionKind.Slide)]
+    [DataRow("push", TransitionKind.Slide)]
+    [DataRow("zoom-in", TransitionKind.ZoomIn)]
+    [DataRow("zoom-out", TransitionKind.ZoomOut)]
+    [DataRow("", TransitionKind.None)]
+    [DataRow("unknown", TransitionKind.Fade)]
     public void TransitionContract_parses_kind(string type, TransitionKind expected)
     {
-        TransitionContract.ParseKind(type).Should().Be(expected);
+        Assert.AreEqual(expected, TransitionContract.ParseKind(type));
     }
 
-    [Theory]
-    [InlineData("fromLeft", TransitionDirection.FromLeft)]
-    [InlineData("fromRight", TransitionDirection.FromRight)]
-    [InlineData("fromTop", TransitionDirection.FromTop)]
-    [InlineData("fromBottom", TransitionDirection.FromBottom)]
-    [InlineData("", TransitionDirection.None)]
+    [TestMethod]
+    [DataRow("fromLeft", TransitionDirection.FromLeft)]
+    [DataRow("fromRight", TransitionDirection.FromRight)]
+    [DataRow("fromTop", TransitionDirection.FromTop)]
+    [DataRow("fromBottom", TransitionDirection.FromBottom)]
+    [DataRow("", TransitionDirection.None)]
     public void TransitionContract_parses_direction(string direction, TransitionDirection expected)
     {
-        TransitionContract.ParseDirection(direction).Should().Be(expected);
+        Assert.AreEqual(expected, TransitionContract.ParseDirection(direction));
     }
 }

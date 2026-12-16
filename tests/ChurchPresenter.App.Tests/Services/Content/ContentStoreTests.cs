@@ -1,12 +1,10 @@
 using System.Text.Json;
 
-
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class ContentStoreTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -15,7 +13,7 @@ public sealed class ContentStoreTests
         WriteIndented = true,
     };
 
-    [Fact]
+    [TestMethod]
     public void GetStamp_returns_missing_failure_for_absent_file()
     {
         var store = new ContentStore(NullLogger<ContentStore>.Instance);
@@ -23,14 +21,14 @@ public sealed class ContentStoreTests
 
         var result = store.GetStamp(path);
 
-        result.Succeeded.Should().BeFalse();
-        result.Failure.Should().NotBeNull();
-        result.Failure!.Kind.Should().Be(ContentAccessFailureKind.Missing);
-        result.Stamp.Should().NotBeNull();
-        result.Stamp!.Exists.Should().BeFalse();
+        Assert.IsFalse(result.Succeeded);
+        Assert.IsNotNull(result.Failure);
+        Assert.AreEqual(ContentAccessFailureKind.Missing, result.Failure!.Kind);
+        Assert.IsNotNull(result.Stamp);
+        Assert.IsFalse(result.Stamp!.Exists);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TryReadJsonAsync_classifies_corrupt_json()
     {
         var root = CreateTempRoot();
@@ -40,14 +38,14 @@ public sealed class ContentStoreTests
 
         var result = await store.TryReadJsonAsync<TestRecord>(path, JsonOptions);
 
-        result.Succeeded.Should().BeFalse();
-        result.Failure.Should().NotBeNull();
-        result.Failure!.Kind.Should().Be(ContentAccessFailureKind.Corrupt);
-        result.Stamp.Should().NotBeNull();
-        result.Stamp!.Exists.Should().BeTrue();
+        Assert.IsFalse(result.Succeeded);
+        Assert.IsNotNull(result.Failure);
+        Assert.AreEqual(ContentAccessFailureKind.Corrupt, result.Failure!.Kind);
+        Assert.IsNotNull(result.Stamp);
+        Assert.IsTrue(result.Stamp!.Exists);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task TryWriteJsonAsync_writes_atomically_and_returns_stamp()
     {
         var root = CreateTempRoot();
@@ -56,17 +54,17 @@ public sealed class ContentStoreTests
 
         var result = await store.TryWriteJsonAsync(path, new TestRecord { Name = "Alpha" }, JsonOptions);
 
-        result.Succeeded.Should().BeTrue();
-        result.Value.Should().NotBeNull();
-        result.Value!.Exists.Should().BeTrue();
-        File.Exists(path).Should().BeTrue();
+        Assert.IsTrue(result.Succeeded);
+        Assert.IsNotNull(result.Value);
+        Assert.IsTrue(result.Value!.Exists);
+        Assert.IsTrue(File.Exists(path));
 
         var loaded = await store.TryReadJsonAsync<TestRecord>(path, JsonOptions);
-        loaded.Succeeded.Should().BeTrue();
-        loaded.Value!.Name.Should().Be("Alpha");
+        Assert.IsTrue(loaded.Succeeded);
+        Assert.AreEqual("Alpha", loaded.Value!.Name);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryCopyFile_returns_destination_stamp()
     {
         var root = CreateTempRoot();
@@ -77,13 +75,13 @@ public sealed class ContentStoreTests
 
         var result = store.TryCopyFile(source, destination);
 
-        result.Succeeded.Should().BeTrue();
-        result.Value.Should().NotBeNull();
-        result.Value!.Path.Should().Be(Path.GetFullPath(destination));
-        result.Value.Length.Should().Be(7);
+        Assert.IsTrue(result.Succeeded);
+        Assert.IsNotNull(result.Value);
+        Assert.AreEqual(Path.GetFullPath(destination), result.Value!.Path);
+        Assert.AreEqual<long?>(7, result.Value.Length);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryEnumerateFiles_reports_missing_directory()
     {
         var store = new ContentStore(NullLogger<ContentStore>.Instance);
@@ -91,8 +89,8 @@ public sealed class ContentStoreTests
 
         var result = store.TryEnumerateFiles(path, "*.json", SearchOption.TopDirectoryOnly);
 
-        result.Succeeded.Should().BeFalse();
-        result.Failure!.Kind.Should().Be(ContentAccessFailureKind.Missing);
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual(ContentAccessFailureKind.Missing, result.Failure!.Kind);
     }
 
     private static string CreateTempRoot()

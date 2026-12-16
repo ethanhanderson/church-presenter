@@ -53,7 +53,6 @@ internal sealed class ShowNavigationLifecycle
         App.Services?.GetService<ISlideDeckThumbnailCache>()?.CancelInflight();
         App.Services?.GetService<IShowDeckThumbnailService>()?.PrepareForNavigationThumbnails(_host.ViewModel);
         App.Services?.GetService<IShowDeckThumbnailService>()?.CancelWarm();
-        App.Services?.GetService<IShowDeckThumbnailService>()?.ScheduleFinalizeAfterLeave(_host.ViewModel);
         _host.ProgramOutputSurfaceHost?.TeardownForNavigation();
     }
 
@@ -112,7 +111,7 @@ internal sealed class ShowNavigationLifecycle
         }
         catch (Exception ex)
         {
-            _host.ViewModel.StatusMessage = $"Show startup failed: {ex.Message}";
+            _host.ViewModel.ReportAlert(OperatorAlertArea.ShowSidebar, OperatorAlert.Failure($"Show startup failed: {ex.Message}"));
         }
     }
 
@@ -126,11 +125,11 @@ internal sealed class ShowNavigationLifecycle
     {
         try
         {
-            await _host.ViewModel.RefreshOpenPresentationFromDiskAsync().ConfigureAwait(true);
+            await _host.ViewModel.RefreshOpenPresentationOnShowReturnAsync().ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            _host.ViewModel.StatusMessage = $"Show reload failed: {ex.Message}";
+            _host.ViewModel.ReportAlert(OperatorAlertArea.ShowSidebar, OperatorAlert.Failure($"Show reload failed: {ex.Message}"));
             ShowNavigationDiagnostics.Log("ReloadFailed", ex.Message, _host.DiagnosticsInstanceId);
         }
 
@@ -175,7 +174,7 @@ internal sealed class ShowNavigationLifecycle
             }
             catch (Exception ex)
             {
-                _host.ViewModel.StatusMessage = $"Show reload failed: {ex.Message}";
+                _host.ViewModel.ReportAlert(OperatorAlertArea.ShowSidebar, OperatorAlert.Failure($"Show reload failed: {ex.Message}"));
                 ShowNavigationDiagnostics.Log("ReloadFailed", ex.Message, _host.DiagnosticsInstanceId);
             }
         }

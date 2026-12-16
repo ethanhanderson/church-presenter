@@ -30,11 +30,11 @@ internal static class ShellNavigation
         public static readonly Route Show = new("Show", typeof(ShowPage));
         public static readonly Route Editor = new("EditorPage", typeof(Features.Editor.EditorWorkspacePage));
         public static readonly Route Reflow = new("Reflow", typeof(ReflowPage));
-        public static readonly Route ThemeLibrary = new("ThemeLibraryPage", typeof(ThemesPage));
+        public static readonly Route ThemeLibrary = new("ThemeLibraryPage", typeof(Features.Editor.Shells.ThemeEditorPage));
         public static readonly Route Settings = new("Settings", typeof(SettingsPage));
 
         public static IReadOnlyList<Route> TopLevel { get; } =
-        [
+        (Route[])[
             Show,
             Editor,
             Reflow,
@@ -43,20 +43,25 @@ internal static class ShellNavigation
         ];
 
         public static IReadOnlyList<Type> ActivePageTypes { get; } =
-        [
+        (Type[])[
             typeof(ShowPage),
             typeof(Features.Editor.EditorWorkspacePage),
             typeof(ReflowPage),
-            typeof(ThemesPage),
+            typeof(Features.Editor.Shells.ThemeEditorPage),
             typeof(SettingsPage),
             typeof(SettingsCategoryListPage),
-            typeof(SettingsOutputPage),
-            typeof(SettingsShowDetailPage),
-            typeof(SettingsEditorDetailPage),
-            typeof(SettingsReflowDetailPage),
-            typeof(SettingsLibraryLocationPage),
-            typeof(SettingsIntegrationsDetailPage),
-            typeof(SettingsAppearanceDetailPage),
+            typeof(SettingsScreensPage),
+            typeof(SettingsLooksPage),
+            typeof(SettingsClearGroupsPage),
+            typeof(SettingsLayersPage),
+            typeof(SettingsGeneralPage),
+            typeof(SettingsIntegrationsPage),
+            typeof(SettingsAudioPage),
+            typeof(SettingsInputsPage),
+            typeof(SettingsMediaPage),
+            typeof(SettingsControlPage),
+            typeof(Features.Cloud.Settings.CloudWorkspacesPage),
+            typeof(Features.Cloud.SetLists.SundayManagerSettingsPage),
             typeof(OutputPage),
             typeof(StageOutputPage),
         ];
@@ -146,9 +151,15 @@ internal static class ShellNavigation
                     continue;
 
                 if (ReferenceEquals(frame, shellRootFrame))
+                {
                     shellRootFrame.GoBack();
+                }
                 else
-                    frame.GoBack();
+                {
+                    // A nested frame sits in a kept page: suppress, then slide, so nothing replays on a return (I178).
+                    frame.GoBack(FrameSlideTransition.FrameInfo);
+                    FrameSlideTransition.Play(frame, new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromLeft });
+                }
 
                 return true;
             }

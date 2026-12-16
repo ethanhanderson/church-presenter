@@ -8,7 +8,11 @@ public partial class ShowViewModel
     /// Reloads the open presentation from disk when another workspace may have saved changes
     /// while Show was cached off-screen (for example after Editor slide reorder).
     /// </summary>
-    public async Task RefreshOpenPresentationFromDiskAsync()
+    /// <param name="redrawAll">
+    /// <c>true</c> re-renders every open slide; use it when the change may not stamp <c>UpdatedAt</c> (files edited outside
+    /// the app). <c>false</c> re-renders only slides whose <c>UpdatedAt</c> changed.
+    /// </param>
+    public async Task RefreshOpenPresentationFromDiskAsync(bool redrawAll = true)
     {
         string? path = GetCurrentOpenPresentationPath();
         if (string.IsNullOrWhiteSpace(path))
@@ -36,7 +40,7 @@ public partial class ShowViewModel
 
         if (OpenProject != null
             && document.Project != null
-            && TryApplyCommittedSlidesInPlace(document))
+            && TryApplyCommittedSlidesInPlace(document, redrawAll))
         {
             return;
         }
@@ -65,7 +69,7 @@ public partial class ShowViewModel
         PresentationDocument? document = _sessionCache.GetOrLoad(presentationPath)
             ?? _presentationDocs.Open(presentationPath);
         _sessionCache.UpdateEntry(presentationPath, document);
-        if (document.Project is null || !TryApplyCommittedSlidesInPlace(document))
+        if (document.Project is null || !TryApplyCommittedSlidesInPlace(document, forceRefresh: true))
             await SetFocusedDocumentAsync(document, clearSelection: false).ConfigureAwait(true);
 
         if (restoreSelectionKeys is { Count: > 1 })
@@ -146,7 +150,7 @@ public partial class ShowViewModel
         return fallback;
     }
 
-    private bool TryApplyCommittedSlidesInPlace(PresentationDocument document)
+    private bool TryApplyCommittedSlidesInPlace(PresentationDocument document, bool forceRefresh)
     {
         if (document.Project is null || OpenDocument?.Project is null)
             return false;
@@ -157,7 +161,7 @@ public partial class ShowViewModel
         OpenDocument = document;
         Slides.ReplaceAll(document.Project.Slides);
         _activePresentation.SetCurrentPresentation(document.Project, document.SourcePath);
-        ApplyCommittedSlidesToDeckItems(document.Project, document.SourcePath);
+        ApplyCommittedSlidesToDeckItems(document.Project, document.SourcePath, forceRefresh);
         FinishInPlaceSlideMutation();
         return true;
     }

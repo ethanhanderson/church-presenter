@@ -1,6 +1,5 @@
 using ChurchPresenter.Models.Content;
 using ChurchPresenter.Services.Content;
-using ChurchPresenter.Services.Documents;
 
 using Microsoft.Extensions.Logging;
 
@@ -10,16 +9,25 @@ public partial class EditorWorkspaceViewModel
 {
     private void ContentChanges_Changed(object? sender, ContentChangeEvent change)
     {
-        if (change.Source == nameof(PresentationCommitService))
+        // The content watcher raises this on a file-system thread. A reload raises PropertyChanged, which WinUI accepts only on the UI thread.
+        // Without a window there is no UI thread to reload on, so the change is skipped instead of reloading on the file-system thread.
+        if (_detached)
             return;
 
-        if (change.Kind is not (ContentChangeKind.PresentationUpdated or ContentChangeKind.PresentationChanged))
+        Microsoft.UI.Dispatching.DispatcherQueue? dispatcher = App.MainWindow?.DispatcherQueue;
+        if (dispatcher == null)
             return;
 
-        if (IsDirty || string.IsNullOrWhiteSpace(_currentPath))
+        if (!dispatcher.HasThreadAccess)
+        {
+            dispatcher.TryEnqueue(() => ContentChanges_Changed(sender, change));
+            return;
+        }
+
+        if (_shell == null || Project == null || IsDirty || string.IsNullOrWhiteSpace(_currentPath))
             return;
 
-        if (!IsCurrentPresentationChange(change))
+        if (!_shell.IsExternalChangeOf(CurrentDocument(), change))
             return;
 
         _ = ReloadSafeAsync();
@@ -35,15 +43,5 @@ public partial class EditorWorkspaceViewModel
         {
             _logger.LogWarning(ex, "Editor failed to reload presentation from external content change.");
         }
-    }
-
-    private bool IsCurrentPresentationChange(ContentChangeEvent change)
-    {
-        if (string.IsNullOrWhiteSpace(change.SubjectId))
-            return false;
-
-        var resolvedCurrent = _contentDirectories.ResolvePresentationPath(_currentPath!);
-        var resolvedChange = _contentDirectories.ResolvePresentationPath(change.SubjectId);
-        return string.Equals(resolvedCurrent, resolvedChange, StringComparison.OrdinalIgnoreCase);
     }
 }

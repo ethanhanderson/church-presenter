@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Pipeline.HostAdapter;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Services.Media;
@@ -6,39 +7,60 @@ namespace ChurchPresenter.Services.Pipeline;
 
 /// <summary>
 /// Delegates media transport commands to the active pipeline media slot binding.
+/// Ensures: the Media lane acts on one <see cref="LayerId"/> (the operator-selected live media layer, else the most recently taken live media-role layer),
+/// and display, commands, and <c>SelectedTransportTarget</c> all read that layer; the Audio and Announcements lanes keep their built-in layers.
+/// Never changes the Look, clears a layer, or changes the slide selection.
+/// Gap: C102 (target: Play, Pause, Seek, Restart, and marker jump are <c>LiveCommand</c> values through <c>ICueDispatcher</c>).
 /// </summary>
 public sealed class MediaTransportService(CuePipelineRuntime runtime) : IMediaTransportService
 {
     private const int DefaultSeekSeconds = 5;
     private readonly CuePipelineRuntime _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
     private double? _scrubPositionSeconds;
+    private LayerId? _selectedMediaLayer;
 
     /// <inheritdoc />
-    public string? SelectedTransportTarget => _runtime.ActiveMediaBinding?.PlayerId;
+    public string? SelectedTransportTarget =>
+        Read(MediaPlaybackTarget.MediaFiles) is { ActiveLayer: not null } read ? read.LaneBindings.FirstOrDefault()?.PlayerId : null;
+
+    /// <inheritdoc />
+    public LayerId? SelectedMediaLayer
+    {
+        get => _selectedMediaLayer;
+        set
+        {
+            if (_selectedMediaLayer == value)
+                return;
+
+            _selectedMediaLayer = value;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    /// <inheritdoc />
+    public LayerId? ActiveMediaLayer => Read(MediaPlaybackTarget.MediaFiles).ActiveLayer;
+
+    /// <inheritdoc />
+    public IReadOnlyList<LiveMediaLayerOption> LiveMediaLayers => GetSnapshot(MediaPlaybackTarget.MediaFiles).LiveMediaLayers;
 
     /// <inheritdoc />
     public event EventHandler? Changed;
 
     /// <inheritdoc />
-    public TransportDisplaySnapshot GetDisplay(MediaPlaybackTarget target)
+    public event EventHandler<MediaPlayNextRequestedEventArgs>? MediaPlayNextRequested
     {
-        OutputLayerKind layerKind = ResolveLayerKind(target);
-        LayerState? layerState = TryGetLayerState(layerKind);
-        if (layerState is not { Payload: not null }
-            || !layerState.IsVisible
-            || layerState.IsSuppressed
-            || layerState.IsCleared)
-        {
-            return new TransportDisplaySnapshot
-            {
-                HasActiveCue = false,
-                IsEnabled = false,
-                Name = string.Empty,
-            };
-        }
+        add => _runtime.MediaPlayNextRequested += value;
+        remove => _runtime.MediaPlayNextRequested -= value;
+    }
 
-        IMediaSlotBinding? binding = GetPrimaryBinding(target);
-        return BuildDisplay(binding, ResolvePayloadDisplayName(layerState.Payload, target), hasActiveCue: true);
+    /// <inheritdoc />
+    public TransportDisplaySnapshot GetDisplay(MediaPlaybackTarget target) => BuildDisplay(Read(target), target);
+
+    /// <inheritdoc />
+    public TransportSnapshot GetSnapshot(MediaPlaybackTarget target)
+    {
+        CuePipelineRuntime.TransportRead read = Read(target);
+        return new TransportSnapshot(BuildDisplay(read, target), BuildOptions(read));
     }
 
     /// <inheritdoc />
@@ -128,24 +150,56 @@ public sealed class MediaTransportService(CuePipelineRuntime runtime) : IMediaTr
     }
 
     private IMediaSlotBinding? GetPrimaryBinding(MediaPlaybackTarget target) =>
-        _runtime.GetActiveMediaBinding(ResolveLayerKind(target));
+        Read(target).LaneBindings.FirstOrDefault();
 
     private IReadOnlyList<IMediaSlotBinding> GetBindings(MediaPlaybackTarget target) =>
-        _runtime.GetActiveMediaBindings(ResolveLayerKind(target));
+        Read(target).LaneBindings;
 
-    private LayerState? TryGetLayerState(OutputLayerKind layerKind)
+    // One read for one tick. A chosen layer that is no longer live is forgotten, so the lane follows the most recent live layer again.
+    private CuePipelineRuntime.TransportRead Read(MediaPlaybackTarget target)
     {
-        LiveRenderSessionState state = _runtime.Snapshot.SessionState;
-        return state.Layers.TryGetValue(layerKind, out LayerState? layerState) ? layerState : null;
+        CuePipelineRuntime.TransportRead read = _runtime.ReadTransport(_selectedMediaLayer, FixedLane(target));
+        if (_selectedMediaLayer is { } chosen && read.LiveMediaLayers.All(item => item.Layer != chosen))
+            _selectedMediaLayer = null;
+
+        return read;
     }
 
-    private static OutputLayerKind ResolveLayerKind(MediaPlaybackTarget target) =>
-        target switch
+    // The Audio and Announcements lanes keep their built-in layers; the Media lane follows the active media layer (built-in or custom).
+    private static LayerId? FixedLane(MediaPlaybackTarget target) => target switch
+    {
+        MediaPlaybackTarget.AudioFiles => BuiltInLayerIds.For(OutputLayerKind.Audio),
+        MediaPlaybackTarget.Announcements => BuiltInLayerIds.For(OutputLayerKind.Announcements),
+        _ => null,
+    };
+
+    private static LiveMediaLayerOption[] BuildOptions(CuePipelineRuntime.TransportRead read) =>
+        read.LiveMediaLayers
+            .Select(item => new LiveMediaLayerOption(
+                item.Layer,
+                read.Stack.Find(item.Layer)?.Name ?? item.Layer.Value,
+                item.State.Payload is { } payload ? ResolvePayloadDisplayName(payload, MediaPlaybackTarget.MediaFiles) : string.Empty,
+                item.Layer == read.ActiveLayer))
+            .ToArray();
+
+    private static TransportDisplaySnapshot BuildDisplay(CuePipelineRuntime.TransportRead read, MediaPlaybackTarget target)
+    {
+        LayerState? layerState = read.LaneState;
+        if (layerState is not { Payload: not null }
+            || !layerState.IsVisible
+            || layerState.IsSuppressed
+            || layerState.IsCleared)
         {
-            MediaPlaybackTarget.AudioFiles => OutputLayerKind.Audio,
-            MediaPlaybackTarget.Announcements => OutputLayerKind.Announcements,
-            _ => OutputLayerKind.Media,
-        };
+            return new TransportDisplaySnapshot
+            {
+                HasActiveCue = false,
+                IsEnabled = false,
+                Name = string.Empty,
+            };
+        }
+
+        return BuildDisplay(read.LaneBindings.FirstOrDefault(), ResolvePayloadDisplayName(layerState.Payload, target), hasActiveCue: true);
+    }
 
     private static TransportDisplaySnapshot BuildDisplay(IMediaSlotBinding? binding, string displayName, bool hasActiveCue)
     {

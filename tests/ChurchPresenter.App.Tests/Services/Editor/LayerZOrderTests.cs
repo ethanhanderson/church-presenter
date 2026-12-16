@@ -3,95 +3,91 @@ using ChurchPresenter.Models.Editor;
 using ChurchPresenter.Services.Documents;
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
-using Moq;
 
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
+[TestClass]
 public sealed class LayerZOrderTests
 {
-    [Fact]
+    [TestMethod]
     public void ToDocumentOrder_reverses_display_list()
     {
-        LayerZOrder.ToDocumentOrder(["front", "mid", "back"])
-            .Should().Equal("back", "mid", "front");
+        Assert.AreSequenceEqual(new string[] { "back", "mid", "front" }, LayerZOrder.ToDocumentOrder(["front", "mid", "back"]));
     }
 
-    [Fact]
+    [TestMethod]
     public void ToDisplayOrder_reverses_document_list()
     {
-        LayerZOrder.ToDisplayOrder(["back", "mid", "front"])
-            .Should().Equal("front", "mid", "back");
+        Assert.AreSequenceEqual(new string[] { "front", "mid", "back" }, LayerZOrder.ToDisplayOrder(["back", "mid", "front"]));
     }
 
-    [Fact]
+    [TestMethod]
     public void TryBringForward_moves_toward_front()
     {
         var ids = new List<string> { "back", "mid", "front" };
 
-        LayerZOrder.TryBringForward(ids, "mid").Should().BeTrue();
+        Assert.IsTrue(LayerZOrder.TryBringForward(ids, "mid"));
 
-        ids.Should().Equal("back", "front", "mid");
+        Assert.AreSequenceEqual(new string[] { "back", "front", "mid" }, ids);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryBringForward_noops_when_already_front()
     {
         var ids = new List<string> { "back", "front" };
 
-        LayerZOrder.TryBringForward(ids, "front").Should().BeFalse();
+        Assert.IsFalse(LayerZOrder.TryBringForward(ids, "front"));
 
-        ids.Should().Equal("back", "front");
+        Assert.AreSequenceEqual(new string[] { "back", "front" }, ids);
     }
 
-    [Fact]
+    [TestMethod]
     public void TrySendBackward_noops_when_already_back()
     {
         var ids = new List<string> { "back", "front" };
 
-        LayerZOrder.TrySendBackward(ids, "back").Should().BeFalse();
+        Assert.IsFalse(LayerZOrder.TrySendBackward(ids, "back"));
 
-        ids.Should().Equal("back", "front");
+        Assert.AreSequenceEqual(new string[] { "back", "front" }, ids);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryBringToFront_and_SendToBack_move_to_ends()
     {
         var ids = new List<string> { "a", "b", "c" };
 
-        LayerZOrder.TryBringToFront(ids, "a").Should().BeTrue();
-        ids.Should().Equal("b", "c", "a");
+        Assert.IsTrue(LayerZOrder.TryBringToFront(ids, "a"));
+        Assert.AreSequenceEqual(new string[] { "b", "c", "a" }, ids);
 
-        LayerZOrder.TrySendToBack(ids, "c").Should().BeTrue();
-        ids.Should().Equal("c", "b", "a");
+        Assert.IsTrue(LayerZOrder.TrySendToBack(ids, "c"));
+        Assert.AreSequenceEqual(new string[] { "c", "b", "a" }, ids);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryMoveToDocumentIndex_clamps_and_rejects_missing_ids()
     {
         var ids = new List<string> { "a", "b" };
 
-        LayerZOrder.TryMoveToDocumentIndex(ids, "missing", 0).Should().BeFalse();
-        LayerZOrder.TryMoveToDocumentIndex(ids, "a", 0).Should().BeFalse();
-        LayerZOrder.TryMoveToDocumentIndex(ids, "a", 99).Should().BeTrue();
-        ids.Should().Equal("b", "a");
+        Assert.IsFalse(LayerZOrder.TryMoveToDocumentIndex(ids, "missing", 0));
+        Assert.IsFalse(LayerZOrder.TryMoveToDocumentIndex(ids, "a", 0));
+        Assert.IsTrue(LayerZOrder.TryMoveToDocumentIndex(ids, "a", 99));
+        Assert.AreSequenceEqual(new string[] { "b", "a" }, ids);
     }
 
-    [Fact]
+    [TestMethod]
     public void SequenceEqual_is_ordinal_ignore_case()
     {
-        LayerZOrder.SequenceEqual(["A", "b"], ["a", "B"]).Should().BeTrue();
-        LayerZOrder.SequenceEqual(["a"], ["a", "b"]).Should().BeFalse();
+        Assert.IsTrue(LayerZOrder.SequenceEqual(["A", "b"], ["a", "B"]));
+        Assert.IsFalse(LayerZOrder.SequenceEqual(["a"], ["a", "b"]));
     }
 }
 
+[TestClass]
 public sealed class EditorMutationServiceLayerReorderTests
 {
-    [Fact]
-    [Trait("Spec", "spec-architecture-editor")]
+    [TestMethod]
+    [TestCategory("spec-architecture-editor")]
     public void ReorderLayers_REQ_EDT_004_commits_z_order_and_keeps_selection()
     {
         (EditorMutationService mutation, EditorSessionService session, PresentationSlide slide, TextLayer back, ShapeLayer front) = CreateSession();
@@ -99,17 +95,17 @@ public sealed class EditorMutationServiceLayerReorderTests
 
         EditorMutationResult? result = mutation.ReorderLayers([front.Id, back.Id]);
 
-        result.Should().NotBeNull();
-        result!.Changed.Should().BeTrue();
-        session.ActiveSlide!.Layers.Select(layer => layer.Id).Should().Equal(front.Id, back.Id);
-        result.SelectedLayerIds.Should().Equal(front.Id);
-        session.SelectedLayerIds.Should().Equal(front.Id);
-        session.IsDirty.Should().BeTrue();
-        slide.Should().NotBeSameAs(session.ActiveSlide);
+        Assert.IsNotNull(result);
+        Assert.IsTrue(result!.Changed);
+        Assert.AreSequenceEqual(new string[] { front.Id, back.Id }, session.ActiveSlide!.Layers.Select(layer => layer.Id));
+        Assert.AreSequenceEqual(new string[] { front.Id }, result.SelectedLayerIds);
+        Assert.AreSequenceEqual(new string[] { front.Id }, session.SelectedLayerIds);
+        Assert.IsTrue(session.IsDirty);
+        Assert.AreNotSame(session.ActiveSlide, slide);
     }
 
-    [Fact]
-    [Trait("Spec", "spec-architecture-editor")]
+    [TestMethod]
+    [TestCategory("spec-architecture-editor")]
     public void CommitActiveSlideMutation_keeps_all_selected_layer_ids()
     {
         (EditorMutationService mutation, EditorSessionService session, _, TextLayer back, ShapeLayer front) = CreateSession();
@@ -121,45 +117,45 @@ public sealed class EditorMutationServiceLayerReorderTests
                 layer.Transform.X += 12;
         });
 
-        result.Should().NotBeNull();
-        result!.Changed.Should().BeTrue();
-        result.SelectedLayerIds.Should().Equal(back.Id, front.Id);
-        session.SelectedLayerIds.Should().Equal(back.Id, front.Id);
+        Assert.IsNotNull(result);
+        Assert.IsTrue(result!.Changed);
+        Assert.AreSequenceEqual(new string[] { back.Id, front.Id }, result.SelectedLayerIds);
+        Assert.AreSequenceEqual(new string[] { back.Id, front.Id }, session.SelectedLayerIds);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReorderLayers_same_order_is_unchanged()
     {
         (EditorMutationService mutation, EditorSessionService session, _, TextLayer back, ShapeLayer front) = CreateSession();
 
         EditorMutationResult? result = mutation.ReorderLayers([back.Id, front.Id]);
 
-        result.Should().NotBeNull();
-        result!.Changed.Should().BeFalse();
-        session.IsDirty.Should().BeFalse();
-        session.ActiveSlide!.Layers.Select(layer => layer.Id).Should().Equal(back.Id, front.Id);
+        Assert.IsNotNull(result);
+        Assert.IsFalse(result!.Changed);
+        Assert.IsFalse(session.IsDirty);
+        Assert.AreSequenceEqual(new string[] { back.Id, front.Id }, session.ActiveSlide!.Layers.Select(layer => layer.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public void ReorderLayers_appends_layers_missing_from_the_payload()
     {
         (EditorMutationService mutation, EditorSessionService session, _, TextLayer back, ShapeLayer front) = CreateSession();
 
         EditorMutationResult? result = mutation.ReorderLayers([front.Id]);
 
-        result!.Changed.Should().BeTrue();
-        session.ActiveSlide!.Layers.Select(layer => layer.Id).Should().Equal(front.Id, back.Id);
+        Assert.IsTrue(result!.Changed);
+        Assert.AreSequenceEqual(new string[] { front.Id, back.Id }, session.ActiveSlide!.Layers.Select(layer => layer.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public void ReorderLayers_returns_null_without_a_session()
     {
         var mutation = new EditorMutationService(
-            new Mock<IPresentationCommitService>().Object,
+            new FakePresentationCommitService(),
             new EditorSessionService(),
             NullLogger<EditorMutationService>.Instance);
 
-        mutation.ReorderLayers(["a"]).Should().BeNull();
+        Assert.IsNull(mutation.ReorderLayers(["a"]));
     }
 
     private static (EditorMutationService Mutation, EditorSessionService Session, PresentationSlide Slide, TextLayer Back, ShapeLayer Front) CreateSession()
@@ -179,7 +175,7 @@ public sealed class EditorMutationServiceLayerReorderTests
         session.Load(project, @"C:\tmp\layer-z-order.cpres", slide.Id);
 
         var mutation = new EditorMutationService(
-            new Mock<IPresentationCommitService>().Object,
+            new FakePresentationCommitService(),
             session,
             NullLogger<EditorMutationService>.Instance);
 

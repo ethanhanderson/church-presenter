@@ -1,6 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
+using ChurchPresenter.Features.Cloud;
+using ChurchPresenter.Features.Onboarding;
+
 namespace ChurchPresenter.Hosting;
 
 /// <summary>
@@ -24,8 +27,12 @@ public static class AppServices
             .AddAppLogging()
             .AddApplicationServices()
             .AddPipelineServices()
+            .AddMacroServices()
+            .AddControlServices()
             .AddRenderingPipelineHost()
             .AddWinUiHostServices()
+            .AddCloudWorkspaces()
+            .AddOnboarding()
             .AddAppViewModels()
             .AddAppPages();
 

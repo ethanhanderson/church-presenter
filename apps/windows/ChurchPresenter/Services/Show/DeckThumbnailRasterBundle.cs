@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml.Media;
 
 namespace ChurchPresenter.Services.Show;
 
-/// <summary>Offscreen raster result: ephemeral display source plus reusable BGRA8 pixel buffer for the app cache.</summary>
+/// <summary>Offscreen raster result: the display source (the cache keeps and shares it) plus the BGRA8 pixel buffer.</summary>
 public sealed class DeckThumbnailRasterBundle
 {
     public DeckThumbnailRasterBundle(ImageSource source, byte[] pixels, int width, int height)

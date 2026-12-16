@@ -47,7 +47,7 @@ public partial class EditorWorkspaceViewModel
         });
     }
 
-    public IReadOnlyList<string> UnderlineStyleOptions { get; } = ["Solid", "Dotted", "Wavy"];
+    public IReadOnlyList<string> UnderlineStyleOptions { get; } = (string[])["Solid", "Dotted", "Wavy"];
 
     public double SelectedUnderlineThickness
     {
@@ -302,7 +302,7 @@ public partial class EditorWorkspaceViewModel
         });
     }
 
-    public IReadOnlyList<string> WrapStyleOptions { get; } = ["Auto", "Balance", "Pretty"];
+    public IReadOnlyList<string> WrapStyleOptions { get; } = (string[])["Auto", "Balance", "Pretty"];
 
     public double SelectedParagraphIndent
     {
@@ -370,7 +370,7 @@ public partial class EditorWorkspaceViewModel
         });
     }
 
-    public IReadOnlyList<string> FigureStyleOptions { get; } = ["Default", "Lining", "Old style"];
+    public IReadOnlyList<string> FigureStyleOptions { get; } = (string[])["Default", "Lining", "Old style"];
 
     public string SelectedFigureSpacing
     {
@@ -383,7 +383,7 @@ public partial class EditorWorkspaceViewModel
         });
     }
 
-    public IReadOnlyList<string> FigureSpacingOptions { get; } = ["Default", "Proportional", "Tabular"];
+    public IReadOnlyList<string> FigureSpacingOptions { get; } = (string[])["Default", "Proportional", "Tabular"];
 
     public bool IsFigureStyleDefault
     {

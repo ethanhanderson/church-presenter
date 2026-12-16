@@ -1,7 +1,7 @@
 using System.Text.Json;
 
-using ChurchPresenter.Backend.Pipeline.Commands;
-using ChurchPresenter.Services.Runtime;
+using ChurchPresenter.Backend.Commands;
+using ChurchPresenter.Services.Show.Take;
 
 using Microsoft.Extensions.Logging;
 
@@ -13,9 +13,7 @@ public sealed class ShowContentBrowseService(
     IWorkspaceService workspace,
     IShowSessionCache sessionCache,
     IPresentationDocumentService presentationDocuments,
-    ICuePreparationService cuePreparation,
-    ICueDispatcher cueDispatcher,
-    ISlideActionExecutionService slideActions,
+    IPresentationTakeService presentationTake,
     ILogger<ShowContentBrowseService> logger) : IShowContentBrowseService
 {
     private const string LibraryPrefix = "library:";
@@ -25,9 +23,7 @@ public sealed class ShowContentBrowseService(
     private readonly IWorkspaceService _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
     private readonly IShowSessionCache _sessionCache = sessionCache ?? throw new ArgumentNullException(nameof(sessionCache));
     private readonly IPresentationDocumentService _presentationDocuments = presentationDocuments ?? throw new ArgumentNullException(nameof(presentationDocuments));
-    private readonly ICuePreparationService _cuePreparation = cuePreparation ?? throw new ArgumentNullException(nameof(cuePreparation));
-    private readonly ICueDispatcher _cueDispatcher = cueDispatcher ?? throw new ArgumentNullException(nameof(cueDispatcher));
-    private readonly ISlideActionExecutionService _slideActions = slideActions ?? throw new ArgumentNullException(nameof(slideActions));
+    private readonly IPresentationTakeService _presentationTake = presentationTake ?? throw new ArgumentNullException(nameof(presentationTake));
     private readonly ILogger<ShowContentBrowseService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
     private bool _initialized;
@@ -193,24 +189,22 @@ public sealed class ShowContentBrowseService(
             return false;
         }
 
-        PreparedSlideCue? preparedCue = _cuePreparation.GetPreparedSlideCue(presentationPath, slideId, instanceKey)
-            ?? await _cuePreparation.PrepareSlideCueAsync(presentationPath, slideId, instanceKey, document, cancellationToken)
-                .ConfigureAwait(false);
-        if (preparedCue == null)
+        // The take port does the take (C803) with the canonical document path. This path has no library or playlist context, so it names no
+        // target and no playlist: the port uses the first library reference destination, then the live override, then the default slide layer (I153).
+        var request = new SlideTakeRequest(document.SourcePath, slideId, instanceKey, null, new LiveCommandSource { Kind = LiveCommandSourceKind.Operator });
+        SlideTakeResult result = await _presentationTake.TakeSlideAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!result.Succeeded)
         {
-            _logger.LogWarning("Cannot take slide {SlideId} live because no prepared cue was available.", slideId);
+            _logger.LogWarning("Slide {SlideId} was not taken live: {Error} {Message}", slideId, result.Error, result.Message);
             return false;
         }
 
-        _ = await _cueDispatcher.DispatchSlideCueAsync(preparedCue, cancellationToken: cancellationToken).ConfigureAwait(false);
-        _ = await _cueDispatcher.ReleaseClearedLayersAsync([preparedCue.LayerKind], cancellationToken).ConfigureAwait(false);
-        _slideActions.ExecuteForSlide(preparedCue.Slide);
-        _sessionCache.SchedulePrefetch(preparedCue.PresentationPath);
+        _sessionCache.SchedulePrefetch(document.SourcePath);
 
         _workspace.Update(state =>
         {
             state.ActivePage = "show";
-            state.SelectedPresentationPath = preparedCue.PresentationPath;
+            state.SelectedPresentationPath = document.SourcePath;
         });
         await _workspace.SaveAsync().ConfigureAwait(false);
 

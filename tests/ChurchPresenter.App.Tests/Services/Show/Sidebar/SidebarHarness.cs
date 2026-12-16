@@ -3,8 +3,6 @@ using ChurchPresenter.Core.Cpres;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-using Moq;
-
 namespace ChurchPresenter.App.Tests.Services.Show.Sidebar;
 
 /// <summary>
@@ -13,7 +11,7 @@ namespace ChurchPresenter.App.Tests.Services.Show.Sidebar;
 /// </summary>
 internal sealed class SidebarHarness
 {
-    private SidebarHarness(string root, Mock<IContentDirectoryService> paths)
+    private SidebarHarness(string root, FakeContentDirectoryService paths)
     {
         Root = root;
         Paths = paths;
@@ -21,7 +19,7 @@ internal sealed class SidebarHarness
 
     public string Root { get; }
 
-    public Mock<IContentDirectoryService> Paths { get; }
+    public FakeContentDirectoryService Paths { get; }
 
     public CatalogService Catalog { get; private set; } = null!;
 
@@ -29,7 +27,7 @@ internal sealed class SidebarHarness
 
     public List<ContentChangeEvent> Events { get; } = new();
 
-    public Mock<IMediaLibraryService> Media { get; } = new();
+    public FakeMediaLibraryService Media { get; } = new();
 
     public SidebarCatalogCommands Commands { get; private set; } = null!;
 
@@ -37,10 +35,11 @@ internal sealed class SidebarHarness
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var harness = new SidebarHarness(root, paths);
-        harness.Media.Setup(m => m.GetRootItemsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(Array.Empty<MediaLibraryItem>());
+        var getRootItemsAsyncResult = Array.Empty<MediaLibraryItem>();
+        harness.Media.GetRootItemsAsyncHandler = _ => Task.FromResult<IReadOnlyList<MediaLibraryItem>>(getRootItemsAsyncResult);
         harness.Bus = new ContentChangeBus(NullLogger<ContentChangeBus>.Instance);
         harness.Bus.Changed += (_, change) => harness.Events.Add(change);
         harness.Catalog = harness.NewCatalog();
@@ -54,11 +53,11 @@ internal sealed class SidebarHarness
     {
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         return new CatalogService(
-            Paths.Object,
-            new LibraryRegistryService(Paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(Paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            Paths,
+            new LibraryRegistryService(Paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(Paths, NullLogger<PlaylistRegistryService>.Instance),
             cpres,
-            new ContentMaintenanceLogService(Paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(Paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance,
             Bus);
     }
@@ -66,23 +65,23 @@ internal sealed class SidebarHarness
     public SidebarCatalogCommands NewCommands(CatalogService catalog)
     {
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        var projects = new PresentationProjectService(Paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
-        var documents = new PresentationDocumentService(Paths.Object, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
+        var projects = new PresentationProjectService(Paths, cpres, NullLogger<PresentationProjectService>.Instance);
+        var documents = new PresentationDocumentService(Paths, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
         var actions = new PresentationItemActionService(
-            Paths.Object,
+            Paths,
             catalog,
-            new WorkspaceService(Paths.Object, NullLogger<WorkspaceService>.Instance),
+            new WorkspaceService(Paths, NullLogger<WorkspaceService>.Instance),
             new SettingsService(
-                Paths.Object,
-                new SharedConfigService(Paths.Object, NullLogger<SharedConfigService>.Instance),
-                new MachineStateService(Paths.Object, NullLogger<MachineStateService>.Instance),
+                Paths,
+                new SharedConfigService(Paths, NullLogger<SharedConfigService>.Instance),
+                new MachineStateService(Paths, NullLogger<MachineStateService>.Instance),
                 NullLogger<SettingsService>.Instance),
             projects,
             documents,
             cpres,
             NullLogger<PresentationItemActionService>.Instance,
             Bus);
-        return new SidebarCatalogCommands(catalog, Bus, actions, Media.Object, null, Paths.Object);
+        return new SidebarCatalogCommands(catalog, Bus, actions, Media, null, Paths);
     }
 
     /// <summary>Loads the files with a fresh service instance and no write-back (the external-refresh path).</summary>
@@ -93,13 +92,13 @@ internal sealed class SidebarHarness
         return fresh.Catalog;
     }
 
-    public string PlaylistsIndexPath => Paths.Object.GetPlaylistsIndexPath();
+    public string PlaylistsIndexPath => Paths.GetPlaylistsIndexPath();
 
     /// <summary>Writes a presentation bundle under the content root and returns its content-relative path.</summary>
     public string WritePresentation(string title)
     {
-        var absolute = TestPresentationBundles.WriteBundle(Paths.Object.GetPresentationsDirectory(), title + ".cpres", title, Guid.NewGuid().ToString("N"));
-        return Paths.Object.ToContentRelativePath(absolute);
+        var absolute = TestPresentationBundles.WriteBundle(Paths.GetPresentationsDirectory(), title + ".cpres", title, Guid.NewGuid().ToString("N"));
+        return Paths.ToContentRelativePath(absolute);
     }
 
     /// <summary>Adds a library that lists the given presentation paths and saves the catalog.</summary>

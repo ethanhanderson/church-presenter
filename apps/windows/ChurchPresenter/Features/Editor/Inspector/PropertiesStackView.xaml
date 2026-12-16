@@ -26,7 +26,7 @@
             <sections:FillStrokeSectionView DataContext="{Binding}" />
             <sections:ShadowFeatherSectionView DataContext="{Binding}" />
             <sections:TextPaintSectionView DataContext="{Binding}" />
-            <sections:BuildSectionView DataContext="{Binding}" />
+            <sections:BuildSectionView DataContext="{Binding}" Visibility="{Binding SupportsBuild, Converter={StaticResource BoolToVisibilityConverter}}" />
 
             <sections:SlideSectionView
                 DataContext="{Binding}"

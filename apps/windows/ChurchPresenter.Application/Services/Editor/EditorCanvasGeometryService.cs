@@ -34,7 +34,11 @@ public enum EditorTransformHandle
     Rotate,
 }
 
-/// <summary>Presentation/viewport coordinate transforms and hit-testing for the editor canvas.</summary>
+/// <summary>
+/// Presentation/viewport coordinate transforms and hit-testing for the editor canvas (SEL §4.2).
+/// Pure math: no member changes a document, the session, or the viewport (I77). Selection chrome is the OBB of the
+/// local box rotated about its center; flip affects only rendered content, never the OBB (REQ-SEL-011, SEL §9).
+/// </summary>
 public interface IEditorCanvasGeometryService
 {
     (double X, double Y) ViewportToPresentation(double viewportX, double viewportY, EditorCanvasTransform transform);
@@ -43,6 +47,11 @@ public interface IEditorCanvasGeometryService
 
     bool HitTestLayer(LayerBounds bounds, double presentationX, double presentationY);
 
+    /// <summary>
+    /// Axis-aligned envelope of the rotated local box (REQ-SEL-017, AC-SEL-017).
+    /// Ensures: contains all four OBB corners; equals the local box at 0°.
+    /// Use only for union bounds, rulers, snap peers, and output intersection; never for handle layout or body hit-test.
+    /// </summary>
     LayerBounds GetLayerBounds(double x, double y, double width, double height, double rotationDegrees);
 
     LayerBounds GetUnionBounds(IReadOnlyList<LayerBounds> bounds);
@@ -68,6 +77,10 @@ public interface IEditorCanvasGeometryService
     IReadOnlyList<(string LayerId, double X, double Y)> TidyUpLayers(
         IReadOnlyList<(string LayerId, double X, double Y, double Width, double Height)> layers);
 
+    /// <summary>
+    /// Legacy axis-aligned resize. REQ-SEL-013 forbids AABB resize of a rotated layer; use <see cref="ApplyOrientedResize"/>.
+    /// Gap: C411 (target removes this member).
+    /// </summary>
     (double X, double Y, double Width, double Height) ApplyResize(
         double x,
         double y,
@@ -87,6 +100,11 @@ public interface IEditorCanvasGeometryService
         double slideWidth,
         double slideHeight);
 
+    /// <summary>
+    /// Arrow nudge: 1 px, Shift 10 px (REQ-SEL-060).
+    /// Ensures: X and Y move by the deltas; W and H unchanged; no clamp to the artboard even when a slide size is passed
+    /// (REQ-SEL-020). Gap: C442 (the slide size parameters are unused and misleading).
+    /// </summary>
     LayerBounds NudgeBounds(LayerBounds bounds, double deltaX, double deltaY, double? slideWidth = null, double? slideHeight = null);
 
     /// <summary>Builds OBB corners from local x,y,w,h,rotation about local center.</summary>
@@ -114,7 +132,13 @@ public interface IEditorCanvasGeometryService
     /// <summary>Inflates an OBB outward along edge normals (utility; hover chrome does not inflate).</summary>
     OrientedBox InflateOrientedBox(OrientedBox box, double dip);
 
-    /// <summary>Handle positions (resize, rotate, line endpoints) in artboard-local DIPs.</summary>
+    /// <summary>
+    /// Handle positions (resize, rotate, line endpoints) in artboard-local DIPs.
+    /// Ensures: four corner <c>ResizeHandles</c> (TL, TR, BR, BL; no midpoints) or two <c>LineEndpoints</c> for a line;
+    /// <c>RotationHandle</c> is null (REQ-SEL-012, REQ-SEL-030, REQ-SEL-037); multi-select uses <paramref name="unionAabb"/>
+    /// corners and the union badge (REQ-SEL-031); <c>DimensionBadge</c> follows <see cref="ComputeDimensionBadgePlacement"/>.
+    /// Ensures: points scale with zoom; handle size and stroke stay screen-constant in the host (REQ-EDT-021).
+    /// </summary>
     EditorHandleLayout ComputeHandleLayout(
         EditorLayerTransform transform,
         EditorCanvasTransform viewport,
@@ -122,16 +146,33 @@ public interface IEditorCanvasGeometryService
         bool isLineShape,
         LayerBounds? unionAabb = null);
 
-    /// <summary>Dimension badge edge on the most readable OBB side (REQ-SEL-045).</summary>
+    /// <summary>
+    /// Dimension badge edge on the most readable OBB side (REQ-SEL-045).
+    /// Ensures: the chosen edge has effective rotation in (−90°, 90°] closest to 0°; ties go to the edge nearer the artboard
+    /// bottom; the anchor is the edge midpoint with the outward unit normal (badge sits outside the OBB).
+    /// </summary>
     EditorDimensionBadgePlacement ComputeDimensionBadgePlacement(OrientedBox artboardObb);
 
-    /// <summary>Oriented body hit-test in presentation space.</summary>
+    /// <summary>
+    /// Oriented body hit-test in presentation space (REQ-SEL-018).
+    /// Ensures: true iff the point is inside or on the OBB; an AABB is only a broad-phase reject.
+    /// The caller filters locked and <c>editorHidden</c> layers first (I82).
+    /// </summary>
     bool HitTestOrientedLayer(EditorLayerTransform transform, double presentationX, double presentationY);
 
-    /// <summary>Marquee intersection test between a layer OBB and a presentation-space AABB.</summary>
+    /// <summary>
+    /// Marquee intersection test between a layer OBB and a presentation-space AABB (REQ-SEL-019).
+    /// Ensures: touch-inclusive intersection, not containment. Shift+marquee adding is the caller's rule.
+    /// </summary>
     bool OrientedBoxIntersectsAabb(EditorLayerTransform transform, LayerBounds presentationAabb);
 
-    /// <summary>Maps pointer delta through inverse rotation; returns new local transform.</summary>
+    /// <summary>
+    /// Maps pointer delta through inverse rotation; returns new local transform (REQ-SEL-013, REQ-SEL-016, REQ-SEL-056, REQ-SEL-057).
+    /// Requires: start W and H &gt; 0.
+    /// Ensures: <c>RotationDegrees</c> unchanged; W and H ≥ 8 (drag past the opposite edge clamps, never flips or goes negative);
+    /// the opposite edge or corner stays fixed in presentation space unless <paramref name="fromCenter"/>, then the center stays;
+    /// <paramref name="maintainAspect"/> keeps W/H.
+    /// </summary>
     EditorLayerTransform ApplyOrientedResize(
         EditorLayerTransform start,
         EditorTransformHandle handle,
@@ -140,17 +181,27 @@ public interface IEditorCanvasGeometryService
         bool maintainAspect,
         bool fromCenter);
 
-    /// <summary>Rotates about local center; updates rotationDegrees only.</summary>
+    /// <summary>
+    /// Rotates about local center; updates rotationDegrees only (REQ-SEL-014, REQ-SEL-059).
+    /// Ensures: X, Y, W, H unchanged; with <paramref name="snap15"/> the result is a multiple of 15°.
+    /// </summary>
     EditorLayerTransform ApplyRotation(
         EditorLayerTransform start,
         double startPointerAngleDegrees,
         double currentPointerAngleDegrees,
         bool snap15);
 
-    /// <summary>Shift axis-lock for move deltas in presentation space.</summary>
+    /// <summary>
+    /// Shift axis-lock for move deltas in presentation space (REQ-SEL-051).
+    /// Ensures: without Shift returns the deltas; with Shift zeroes the smaller-magnitude axis.
+    /// </summary>
     (double DeltaX, double DeltaY) ConstrainAxisMove(double deltaX, double deltaY, bool shiftHeld);
 
-    /// <summary>Scales each layer relative to union origin (multi-select bulk resize).</summary>
+    /// <summary>
+    /// Scales each layer relative to union origin (multi-select bulk resize, REQ-SEL-032).
+    /// Ensures: same ids in the same order; each position and local size scales from the union origin of the handle
+    /// (center with <paramref name="fromCenter"/>); rotations unchanged.
+    /// </summary>
     IReadOnlyList<(string LayerId, EditorLayerTransform Transform)> ApplyUnionScale(
         IReadOnlyList<(string LayerId, EditorLayerTransform Transform)> layers,
         LayerBounds unionAabb,
@@ -159,7 +210,10 @@ public interface IEditorCanvasGeometryService
         double scaleY,
         bool fromCenter);
 
-    /// <summary>Rotates each layer around union center by deltaDegrees.</summary>
+    /// <summary>
+    /// Rotates each layer around union center by deltaDegrees (REQ-SEL-033).
+    /// Ensures: same ids; each layer center rotates about the union center and its rotation grows by the delta; W, H unchanged.
+    /// </summary>
     IReadOnlyList<(string LayerId, EditorLayerTransform Transform)> ApplyUnionRotate(
         IReadOnlyList<(string LayerId, EditorLayerTransform Transform)> layers,
         LayerBounds unionAabb,
@@ -169,6 +223,10 @@ public interface IEditorCanvasGeometryService
     /// <summary>
     /// Hit-tests selection chrome in artboard-local DIPs.
     /// Corner handles first, then corner rotation zone, then outline sides, then body move.
+    /// Ensures: priority corner handle → rotation zone (outside the handle, within <paramref name="rotationZoneOuterDip"/>) →
+    /// outline side (corridor excludes corners) → body <see cref="EditorTransformHandle.Move"/> → <see cref="EditorTransformHandle.None"/>
+    /// (REQ-SEL-038, REQ-SEL-044, REQ-SEL-055). Alt is never needed to rotate.
+    /// Gap: C412 (the <paramref name="altHeld"/> parameter is obsolete).
     /// </summary>
     EditorTransformHandle HitTestHandleLayout(
         EditorHandleLayout layout,

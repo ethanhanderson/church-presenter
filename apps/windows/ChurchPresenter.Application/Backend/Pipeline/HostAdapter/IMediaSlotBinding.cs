@@ -11,6 +11,13 @@ public interface IMediaSlotBinding : IAsyncDisposable
     /// <summary>Raised when playback position, duration, readiness, or play state changes.</summary>
     event EventHandler? StateChanged;
 
+    /// <summary>
+    /// Raised when a non-looping player reaches the end of the media. A looping player never raises it.
+    /// The event names the source that ended (<see cref="MediaPlaybackEndedEventArgs.SourcePath"/>).
+    /// The runtime decides the end action with <c>MediaEndPolicy</c> on its serial path (C737). Handlers can run on any thread.
+    /// </summary>
+    event EventHandler<MediaPlaybackEndedEventArgs>? PlaybackEnded;
+
     /// <summary>Player id used for diagnostics.</summary>
     string PlayerId { get; }
 

@@ -13,6 +13,12 @@ public static class CpresBundleReader
 {
     /// <summary>
     /// Opens a bundle from disk and parses required JSON entries and theme files.
+    /// Requires: <paramref name="path"/> names an existing <c>.cpres</c> ZIP. The archive is untrusted.
+    /// Ensures: returns <c>manifest.json</c>, <c>slides.json</c>, <c>arrangement.json</c> and every <c>themes/**/*.json</c> entry;
+    /// throws <see cref="CpresException"/> when a required entry is missing or the manifest lacks <c>formatVersion</c>/<c>presentationId</c>.
+    /// Ensures (target): every entry name passes <see cref="CpresPathGuard.NormalizeEntryPath"/> (no <c>..</c>, rooted, drive, or
+    /// backslash names); an unsupported <c>formatVersion</c> major or an empty <c>presentationId</c> fails closed; in bundle mode a
+    /// missing inventory entry fails open (<see cref="CpresInventoryVerifier"/>). See I64. Gap: C300, C305, C306, C307.
     /// </summary>
     /// <param name="path">Absolute or relative path to the <c>.cpres</c> file.</param>
     /// <returns>Parsed manifest, slides, arrangement, and theme file contents.</returns>

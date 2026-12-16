@@ -78,9 +78,11 @@ internal static class PipelineServiceRegistration
             sp.GetRequiredService<IPipelineDiagnostics>(),
 
             sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<CuePipelineRuntime>>(),
-            audienceAdapters: [sp.GetRequiredService<ProgramRenderService>()],
 
-            stageAdapters: [sp.GetRequiredService<ProgramRenderService>()]));
+            sp.GetRequiredService<Backend.Layers.ILayerStackService>(),
+            audienceAdapters: (Backend.Pipeline.HostAdapter.IAudienceHostAdapter[])[sp.GetRequiredService<ProgramRenderService>()],
+
+            stageAdapters: (Backend.Pipeline.HostAdapter.IStageHostAdapter[])[sp.GetRequiredService<ProgramRenderService>()]));
 
 
 
@@ -89,12 +91,11 @@ internal static class PipelineServiceRegistration
         services.AddSingleton<ILiveSessionQueryService, LiveSessionQueryService>();
 
         services.AddSingleton<IMediaTransportService, MediaTransportService>();
+        services.AddSingleton<IMediaPlayNextSource>(static provider => provider.GetRequiredService<IMediaTransportService>());
 
         services.AddSingleton<IOperatorSelectionService, OperatorSelectionService>();
 
         services.AddSingleton<IOutputTargetService, OutputTargetService>();
-
-        services.AddSingleton<LayerInvalidationCoordinator>();
 
         services.AddSingleton<IRapidSeekCoordinator, RapidSeekCoordinator>();
 
@@ -106,17 +107,19 @@ internal static class PipelineServiceRegistration
 
         services.AddSingleton<ILiveCommandExecutor, LiveCommandExecutor>();
 
+        services.AddSingleton<ChurchPresenter.Services.Output.Screens.IScreenConfigurationService, ChurchPresenter.Services.Output.Screens.ScreenConfigurationService>();
+
         services.AddSingleton<IOutputTopologyService, OutputTopologyService>();
 
         services.AddSingleton<IOutputRoutingService, OutputRoutingService>();
+
+        services.AddSingleton<ChurchPresenter.Backend.Layers.ILayerStackService, LayerStackService>();
 
         services.AddSingleton<IShowTimerService, ShowTimerService>();
 
         services.AddSingleton<ISlideActionExecutionService, SlideActionExecutionService>();
 
         services.AddSingleton<IShowContentBrowseService, ShowContentBrowseService>();
-
-        services.AddSingleton<IShowMediaDrawerService, ShowMediaDrawerService>();
 
         services.AddSingleton<IShowControlsService, ShowControlsService>();
 

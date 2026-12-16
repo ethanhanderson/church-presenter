@@ -1,25 +1,24 @@
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
 /// <summary>Content root and layout folders under LocalAppData (see <see cref="ContentDirectoryService"/>).</summary>
+[TestClass]
 public sealed class ContentDirectoryServiceTests
 {
-    [Fact]
+    [TestMethod]
     public void GetAppDataDirectory_ends_with_ChurchPresenter_under_LocalAppData()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
         var dir = svc.GetAppDataDirectory();
 
-        dir.Should().Contain("ChurchPresenter");
+        Assert.Contains("ChurchPresenter", dir);
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        dir.Should().StartWith(local);
+        Assert.StartsWith(local, dir);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EnsureDocumentsLayoutAsync_creates_library_playlist_and_presentation_trees()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
@@ -27,25 +26,25 @@ public sealed class ContentDirectoryServiceTests
 
         await svc.EnsureDocumentsLayoutAsync();
 
-        Directory.Exists(Path.Combine(root, "Libraries")).Should().BeTrue();
-        Directory.Exists(Path.Combine(root, "Playlists")).Should().BeTrue();
-        Directory.Exists(Path.Combine(root, "Presentations")).Should().BeTrue();
-        Directory.Exists(Path.Combine(root, "Presentations", "songs")).Should().BeTrue();
-        Directory.Exists(Path.Combine(root, "Themes")).Should().BeTrue();
-        Directory.Exists(Path.Combine(root, "Media", "Files")).Should().BeTrue();
+        Assert.IsTrue(Directory.Exists(Path.Combine(root, "Libraries")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(root, "Playlists")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(root, "Presentations")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(root, "Presentations", "songs")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(root, "Themes")));
+        Assert.IsTrue(Directory.Exists(Path.Combine(root, "Media", "Files")));
     }
 
-    [Fact]
+    [TestMethod]
     public void ResolvePresentationPath_combines_relative_paths_with_documents_root()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
 
         var resolved = svc.ResolvePresentationPath(Path.Combine("Presentations", "songs", "demo.cpres"));
 
-        resolved.Should().Be(Path.Combine(svc.GetDocumentsDataDirectory(), "Presentations", "songs", "demo.cpres"));
+        Assert.AreEqual(Path.Combine(svc.GetDocumentsDataDirectory(), "Presentations", "songs", "demo.cpres"), resolved);
     }
 
-    [Fact]
+    [TestMethod]
     public void ResolvePresentationPath_preserves_absolute_paths()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
@@ -53,10 +52,10 @@ public sealed class ContentDirectoryServiceTests
 
         var resolved = svc.ResolvePresentationPath(absolute);
 
-        resolved.Should().Be(Path.GetFullPath(absolute));
+        Assert.AreEqual(Path.GetFullPath(absolute), resolved);
     }
 
-    [Fact]
+    [TestMethod]
     public void ToContentRelativePath_returns_relative_path_for_local_content_file()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
@@ -64,26 +63,26 @@ public sealed class ContentDirectoryServiceTests
 
         var relative = svc.ToContentRelativePath(localFile);
 
-        relative.Should().Be("Presentations/demo.cpres");
+        Assert.AreEqual("Presentations/demo.cpres", relative);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetLibraryMetadataPath_builds_per_library_file_path()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
 
         var path = svc.GetLibraryMetadataPath("main");
 
-        path.Should().Be(Path.Combine(svc.GetDocumentsDataDirectory(), "libraries", "main", "library.json"));
+        Assert.AreEqual(Path.Combine(svc.GetDocumentsDataDirectory(), "libraries", "main", "library.json"), path);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetThemeFilePath_builds_canonical_theme_manifest_path()
     {
         var svc = new ContentDirectoryService(NullLogger<ContentDirectoryService>.Instance);
 
         var path = svc.GetThemeFilePath("theme-1");
 
-        path.Should().Be(Path.Combine(svc.GetDocumentsDataDirectory(), "Themes", "theme-1.json"));
+        Assert.AreEqual(Path.Combine(svc.GetDocumentsDataDirectory(), "Themes", "theme-1.json"), path);
     }
 }

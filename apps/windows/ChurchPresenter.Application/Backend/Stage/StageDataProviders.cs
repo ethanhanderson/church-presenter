@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Overlays;
 using ChurchPresenter.Backend.Rendering;
 
@@ -76,7 +77,7 @@ public sealed class StagePresentationDataProvider : IStageDataProvider
         OutputLayerKind layerKind,
         string stageRole)
     {
-        if (!state.Layers.TryGetValue(layerKind, out LayerState? layerState) || layerState.Payload == null)
+        if (!state.Layers.TryGetValue(BuiltInLayerIds.For(layerKind), out LayerState? layerState) || layerState.Payload == null)
         {
             return null;
         }
@@ -121,6 +122,8 @@ public sealed class StagePresentationDataProvider : IStageDataProvider
 
 /// <summary>
 /// Resolves audience and stage screen preview placeholders for stage layouts.
+/// Ensures (target): previews mirror <c>IScreenFramePublisher</c> surfaces and never create a second host or player;
+/// a missing screen shows its last frame or branded chrome with health (REQ-STG-060). Gap: C623.
 /// </summary>
 public sealed class StagePreviewDataProvider : IStageDataProvider
 {
@@ -156,6 +159,8 @@ public sealed class StagePreviewDataProvider : IStageDataProvider
 
 /// <summary>
 /// Resolves generated stage content such as messages, timers, video countdowns, clocks, and capture status.
+/// Ensures: a Timer element reads the timer named by <c>SourceId</c>; a VideoCountdown with <c>VisibleWhenActive</c> and no countdown resolves null (hidden).
+/// Gap: C625 (SystemClock reads a <c>TimerSnapshot</c> that no producer publishes; no 12/24-hour format).
 /// </summary>
 public sealed class StageGeneratedDataProvider : IStageDataProvider
 {

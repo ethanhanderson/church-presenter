@@ -23,9 +23,6 @@ public interface ISharedConfigService
     /// <summary>Gets the current reflow configuration.</summary>
     ReflowConfig Reflow { get; }
 
-    /// <summary>Gets the current integrations configuration.</summary>
-    IntegrationsConfig Integrations { get; }
-
     /// <summary>Gets the current appearance configuration.</summary>
     AppearanceConfig Appearance { get; }
 
@@ -35,11 +32,41 @@ public interface ISharedConfigService
     /// <summary>Gets portable shared production support configuration.</summary>
     SupportConfig Support { get; }
 
-    /// <summary>Loads all portable configuration files from disk, falling back to defaults when missing or invalid.</summary>
+    /// <summary>
+    /// Why the last <see cref="LoadAsync"/> could not use Configurations/Output.json, or null. A missing file gives null
+    /// (defaults are normal). A file that exists but is not valid JSON, or cannot be read, gives a reason and <see cref="Output"/>
+    /// holds defaults. Other records load as before.
+    /// </summary>
+    string? OutputLoadError => null;
+
+    /// <summary>
+    /// Loads all portable configuration files from disk, falling back to defaults when missing or invalid.
+    /// Ensures: reads <c>Configurations/{Name}.json</c> per record; a missing or invalid file gives that record's defaults and
+    /// does not change the others; the Configurations folder takes no library parameter, so switching library never reloads it (I65).
+    /// </summary>
     Task LoadAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Persists all portable configuration files to disk.</summary>
+    /// <summary>
+    /// Persists all portable configuration files to disk.
+    /// Ensures: writes every record to <c>Configurations/{Name}.json</c> and the Configurations manifest; the next
+    /// <see cref="LoadAsync"/> by a fresh instance returns equal values (I67); never writes MachineState (I50).
+    /// Ensures (target): only <see cref="PortabilityClass.PortableShow"/> records live here; Appearance and Editor (UserUi)
+    /// move out (I66). Each write is atomic. Gap: C304, C329.
+    /// </summary>
     Task SaveAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Persists like <see cref="SaveAsync"/> and reports which files could not be written.
+    /// Ensures: every record is attempted even after one fails; a write failure is logged and listed in
+    /// <see cref="ConfigSaveResult.FailedFiles"/> (names without the .json suffix, for example "Output"), never thrown.
+    /// A directory failure still throws. The default body calls <see cref="SaveAsync"/> and reports success when it does not throw. <see cref="SaveAsync"/> keeps its old behavior (it ignores the result).
+    /// </summary>
+    async Task<ConfigSaveResult> TrySaveAsync(CancellationToken cancellationToken = default)
+    {
+        // Default for an implementation that has no per-file result: a throw from SaveAsync is the only failure it can report.
+        await SaveAsync(cancellationToken).ConfigureAwait(false);
+        return new ConfigSaveResult([]);
+    }
 
     /// <summary>Applies a mutator to the output configuration.</summary>
     void UpdateOutput(Action<OutputConfig> mutator);
@@ -56,9 +83,6 @@ public interface ISharedConfigService
     /// <summary>Applies a mutator to the reflow configuration.</summary>
     void UpdateReflow(Action<ReflowConfig> mutator);
 
-    /// <summary>Applies a mutator to the integrations configuration.</summary>
-    void UpdateIntegrations(Action<IntegrationsConfig> mutator);
-
     /// <summary>Applies a mutator to the appearance configuration.</summary>
     void UpdateAppearance(Action<AppearanceConfig> mutator);
 
@@ -67,4 +91,15 @@ public interface ISharedConfigService
 
     /// <summary>Applies a mutator to the shared support configuration.</summary>
     void UpdateSupport(Action<SupportConfig> mutator);
+}
+
+/// <summary>Result of <see cref="ISharedConfigService.TrySaveAsync"/>.</summary>
+/// <param name="FailedFiles">Names of the config files that could not be written (for example "Output"). Empty on success.</param>
+public sealed record ConfigSaveResult(IReadOnlyList<string> FailedFiles)
+{
+    /// <summary>Whether every file was written.</summary>
+    public bool Succeeded => FailedFiles.Count == 0;
+
+    /// <summary>Whether Output.json, the file that holds the layer stack, could not be written.</summary>
+    public bool OutputFailed => FailedFiles.Contains("Output", StringComparer.Ordinal);
 }

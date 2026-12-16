@@ -48,6 +48,41 @@ public sealed partial class MediaLibraryService
     }
 
     /// <inheritdoc />
+    public async Task<bool> UpdateItemDestinationAsync(
+        string? playlistId,
+        string itemId,
+        string? destinationLayerId,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(itemId);
+        string? stored = string.IsNullOrWhiteSpace(destinationLayerId) ? null : destinationLayerId.Trim();
+
+        if (string.IsNullOrWhiteSpace(playlistId))
+        {
+            var index = await ReadIndexAsync(ct).ConfigureAwait(false);
+            var rootItem = index.Items.FirstOrDefault(i =>
+                string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
+            if (rootItem == null)
+                return false;
+
+            rootItem.DestinationLayerId = stored;
+            await WriteIndexAsync(index, ct).ConfigureAwait(false);
+            return true;
+        }
+
+        var manifest = await GetPlaylistAsync(playlistId, ct).ConfigureAwait(false);
+        var item = manifest?.Items.FirstOrDefault(i =>
+            string.Equals(i.Id, itemId, StringComparison.OrdinalIgnoreCase));
+        if (manifest == null || item == null)
+            return false;
+
+        item.DestinationLayerId = stored;
+        manifest.UpdatedAt = DateTime.UtcNow.ToString("o");
+        await WritePlaylistAsync(manifest, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task<bool> UpdateMediaItemFileMetadataAsync(
         string itemId,
         double? durationSeconds,

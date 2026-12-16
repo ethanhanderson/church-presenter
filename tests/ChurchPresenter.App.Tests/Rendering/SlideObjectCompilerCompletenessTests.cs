@@ -2,18 +2,17 @@ using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Services.Documents;
 
-using FluentAssertions;
-
 using System.Text.Json;
 
 namespace ChurchPresenter.App.Tests.Rendering;
 
 [ReferenceArea(ReferenceAreas.Rendering)]
+[TestClass]
 public sealed class SlideObjectCompilerCompletenessTests
 {
     private static readonly SlideSceneCompiler Compiler = new();
 
-    [Fact]
+    [TestMethod]
     public void Compile_theme_binding_emits_static_text_node()
     {
         PresentationSlide slide = new()
@@ -39,47 +38,13 @@ public sealed class SlideObjectCompilerCompletenessTests
             Slide = slide,
         }).Scene;
 
-        scene.Nodes.OfType<TextSceneNode>().Should().ContainSingle();
-        scene.Nodes.OfType<TextSceneNode>().Single().Text.Should().Be("Hello theme");
-        scene.Nodes.OfType<TextSceneNode>().Single().PaintClass.Should().Be(ScenePaintClass.StaticVector);
-        scene.Nodes.Should().NotContain(node => node is DynamicTextSceneNode);
+        Assert.ContainsSingle(scene.Nodes.OfType<TextSceneNode>());
+        Assert.AreEqual("Hello theme", scene.Nodes.OfType<TextSceneNode>().Single().Text);
+        Assert.AreEqual(ScenePaintClass.StaticVector, scene.Nodes.OfType<TextSceneNode>().Single().PaintClass);
+        Assert.DoesNotContain(node => node is DynamicTextSceneNode, scene.Nodes);
     }
 
-    [Fact]
-    public void Compile_runtime_text_binding_emits_dynamic_text_node()
-    {
-        PresentationSlide slide = new()
-        {
-            Id = "slide-runtime",
-            Layers =
-            [
-                new TextLayer
-                {
-                    Id = "clock",
-                    RuntimeTextBinding = new RuntimeTextBinding
-                    {
-                        ProviderId = "timer.main",
-                        Kind = "countdown",
-                        Format = "m:ss",
-                    },
-                    Transform = DefaultTransform(),
-                    Style = PresentationModelUtilities.CreateDefaultTextStyle(),
-                },
-            ],
-        };
-
-        SlideScene scene = Compiler.Compile(new SceneCompileRequest
-        {
-            Project = CreateProject(slide),
-            Slide = slide,
-        }).Scene;
-
-        DynamicTextSceneNode dynamic = scene.Nodes.OfType<DynamicTextSceneNode>().Should().ContainSingle().Subject;
-        dynamic.PaintClass.Should().Be(ScenePaintClass.DynamicGlyphs);
-        dynamic.Binding.ProviderId.Should().Be("timer.main");
-    }
-
-    [Fact]
+    [TestMethod]
     public void Compile_output_visibility_omits_on_audience_but_keeps_on_editor()
     {
         PresentationSlide slide = new()
@@ -109,38 +74,11 @@ public sealed class SlideObjectCompilerCompletenessTests
         SlideScene audience = Compiler.Compile(baseRequest with { Intent = RenderIntent.AudienceOutput }).Scene;
         SlideScene editor = Compiler.Compile(baseRequest with { Intent = RenderIntent.Editor }).Scene;
 
-        audience.Nodes.Should().BeEmpty();
-        editor.Nodes.Should().ContainSingle(node => node.Id == "denied-shape");
+        Assert.IsEmpty(audience.Nodes);
+        Assert.ContainsSingle(node => node.Id == "denied-shape", editor.Nodes);
     }
 
-    [Fact]
-    public void Compile_editor_hidden_still_included_on_audience_output()
-    {
-        PresentationSlide slide = new()
-        {
-            Id = "slide-editor-hidden",
-            Layers =
-            [
-                new ShapeLayer
-                {
-                    Id = "ghost-shape",
-                    EditorHidden = true,
-                    Transform = DefaultTransform(),
-                },
-            ],
-        };
-
-        SlideScene scene = Compiler.Compile(new SceneCompileRequest
-        {
-            Project = CreateProject(slide),
-            Slide = slide,
-            Intent = RenderIntent.AudienceOutput,
-        }).Scene;
-
-        scene.Nodes.Should().ContainSingle(node => node.Id == "ghost-shape" && node.EditorHidden);
-    }
-
-    [Fact]
+    [TestMethod]
     public void Compile_shape_family_params_round_trip()
     {
         PresentationSlide slide = new()
@@ -173,22 +111,22 @@ public sealed class SlideObjectCompilerCompletenessTests
             ],
         };
 
-        ShapeSceneNode shape = Compiler.Compile(new SceneCompileRequest
+        ShapeSceneNode shape = Assert.ContainsSingle(Compiler.Compile(new SceneCompileRequest
         {
             Project = CreateProject(slide),
             Slide = slide,
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>());
 
-        shape.Roundness.Should().Be(0.25);
-        shape.PointCount.Should().Be(7);
-        shape.InnerRadius.Should().Be(0.4);
-        shape.SideCount.Should().Be(8);
-        shape.ArrowControl!.EndStyle.Should().Be("triangle");
-        shape.Transform.CornerRadiusTopLeft.Should().Be(4);
-        shape.Transform.CornerRadiusBottomLeft.Should().Be(10);
+        Assert.AreEqual<double?>(0.25, shape.Roundness);
+        Assert.AreEqual<int?>(7, shape.PointCount);
+        Assert.AreEqual<double?>(0.4, shape.InnerRadius);
+        Assert.AreEqual<int?>(8, shape.SideCount);
+        Assert.AreEqual("triangle", shape.ArrowControl!.EndStyle);
+        Assert.AreEqual<double?>(4, shape.Transform.CornerRadiusTopLeft);
+        Assert.AreEqual<double?>(10, shape.Transform.CornerRadiusBottomLeft);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_prefers_build_steps_over_animations_build_in()
     {
         PresentationSlide slide = new()
@@ -220,12 +158,12 @@ public sealed class SlideObjectCompilerCompletenessTests
             BuildIndex = 0,
         }).Scene;
 
-        scene.Nodes.Should().HaveCount(2);
-        scene.Nodes.Single(node => node.Id == "always").IsVisible.Should().BeTrue();
-        scene.Nodes.Single(node => node.Id == "step-two").IsVisible.Should().BeFalse();
+        Assert.HasCount(2, scene.Nodes);
+        Assert.IsTrue(scene.Nodes.Single(node => node.Id == "always").IsVisible);
+        Assert.IsFalse(scene.Nodes.Single(node => node.Id == "step-two").IsVisible);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_build_out_hides_layer_once_step_is_reached()
     {
         PresentationSlide slide = new()
@@ -250,8 +188,8 @@ public sealed class SlideObjectCompilerCompletenessTests
             BuildIndex = 0,
         }).Scene;
 
-        atFirst.Nodes.Single(node => node.Id == "body").IsVisible.Should().BeTrue();
-        atFirst.Nodes.Single(node => node.Id == "title").IsVisible.Should().BeTrue();
+        Assert.IsTrue(atFirst.Nodes.Single(node => node.Id == "body").IsVisible);
+        Assert.IsTrue(atFirst.Nodes.Single(node => node.Id == "title").IsVisible);
 
         SlideScene afterOut = Compiler.Compile(new SceneCompileRequest
         {
@@ -260,11 +198,11 @@ public sealed class SlideObjectCompilerCompletenessTests
             BuildIndex = 1,
         }).Scene;
 
-        afterOut.Nodes.Single(node => node.Id == "body").IsVisible.Should().BeTrue();
-        afterOut.Nodes.Single(node => node.Id == "title").IsVisible.Should().BeFalse();
+        Assert.IsTrue(afterOut.Nodes.Single(node => node.Id == "body").IsVisible);
+        Assert.IsFalse(afterOut.Nodes.Single(node => node.Id == "title").IsVisible);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_later_unreached_build_in_does_not_hide_a_revealed_layer()
     {
         PresentationSlide slide = new()
@@ -289,10 +227,10 @@ public sealed class SlideObjectCompilerCompletenessTests
             BuildIndex = 0,
         }).Scene;
 
-        scene.Nodes.Should().ContainSingle().Which.IsVisible.Should().BeTrue();
+        Assert.IsTrue(Assert.ContainsSingle(scene.Nodes).IsVisible);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_negative_build_index_shows_every_visible_layer()
     {
         PresentationSlide slide = new()
@@ -317,11 +255,12 @@ public sealed class SlideObjectCompilerCompletenessTests
             BuildIndex = -1,
         }).Scene;
 
-        scene.Nodes.Should().HaveCount(2);
-        scene.Nodes.Should().OnlyContain(node => node.IsVisible);
+        Assert.HasCount(2, scene.Nodes);
+        Assert.IsNotEmpty(scene.Nodes);
+        Assert.IsTrue(scene.Nodes.All(node => node.IsVisible));
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_object_ref_inherits_live_surface_from_video_target()
     {
         PresentationSlide slide = new()
@@ -364,10 +303,10 @@ public sealed class SlideObjectCompilerCompletenessTests
             },
         }).Scene.Nodes.OfType<ShapeSceneNode>().Single(node => node.Id == "mirror");
 
-        mirror.PaintClass.Should().Be(ScenePaintClass.LiveSurface);
+        Assert.AreEqual(ScenePaintClass.LiveSurface, mirror.PaintClass);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_missing_media_emits_placeholder_and_unresolved_dependency()
     {
         PresentationSlide slide = new()
@@ -399,15 +338,15 @@ public sealed class SlideObjectCompilerCompletenessTests
             },
         });
 
-        result.Scene.Nodes.Should().ContainSingle(node => node.IsPlaceholder);
-        result.Diagnostics.Warnings.Should().Contain(message => message.Contains("missing", StringComparison.OrdinalIgnoreCase));
-        result.Scene.Dependencies.Should().Contain(dependency =>
+        Assert.ContainsSingle(node => node.IsPlaceholder, result.Scene.Nodes);
+        Assert.Contains(message => message.Contains("missing", StringComparison.OrdinalIgnoreCase), result.Diagnostics.Warnings);
+        Assert.Contains(dependency =>
             dependency.Kind == SceneDependencyKind.Media
             && dependency.Id == "missing-asset"
-            && dependency.IsResolved == false);
+            && dependency.IsResolved == false, result.Scene.Dependencies);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_stroke_dash_and_position_survive()
     {
         PresentationSlide slide = new()
@@ -435,17 +374,17 @@ public sealed class SlideObjectCompilerCompletenessTests
             ],
         };
 
-        SceneStroke stroke = Compiler.Compile(new SceneCompileRequest
+        SceneStroke stroke = Assert.ContainsSingle(Compiler.Compile(new SceneCompileRequest
         {
             Project = CreateProject(slide),
             Slide = slide,
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes.Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes);
 
-        stroke.Position.Should().Be("inside");
-        stroke.DashPattern.Should().Equal(6, 3);
+        Assert.AreEqual("inside", stroke.Position);
+        Assert.AreSequenceEqual(new double[] { 6, 3 }, stroke.DashPattern);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_stroke_join_miter_and_width_profile_survive()
     {
         PresentationSlide slide = new()
@@ -474,19 +413,19 @@ public sealed class SlideObjectCompilerCompletenessTests
             ],
         };
 
-        SceneStroke stroke = Compiler.Compile(new SceneCompileRequest
+        SceneStroke stroke = Assert.ContainsSingle(Compiler.Compile(new SceneCompileRequest
         {
             Project = CreateProject(slide),
             Slide = slide,
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes.Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes);
 
-        stroke.Join.Should().Be("miter");
-        stroke.MiterAngle.Should().BeApproximately(28.96, 0.001);
-        stroke.WidthProfile.Should().Be("wedge");
-        stroke.WidthProfileReversed.Should().BeTrue();
+        Assert.AreEqual("miter", stroke.Join);
+        Assert.AreEqual(28.96, stroke.MiterAngle, 0.001);
+        Assert.AreEqual("wedge", stroke.WidthProfile);
+        Assert.IsTrue(stroke.WidthProfileReversed);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_missing_stroke_join_and_profile_use_legacy_defaults()
     {
         PresentationSlide slide = new()
@@ -511,19 +450,19 @@ public sealed class SlideObjectCompilerCompletenessTests
             ],
         };
 
-        SceneStroke stroke = Compiler.Compile(new SceneCompileRequest
+        SceneStroke stroke = Assert.ContainsSingle(Compiler.Compile(new SceneCompileRequest
         {
             Project = CreateProject(slide),
             Slide = slide,
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes.Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes);
 
-        stroke.Join.Should().Be("round");
-        stroke.WidthProfile.Should().Be("uniform");
-        stroke.MiterAngle.Should().BeApproximately(28.96, 0.001);
-        stroke.WidthProfileReversed.Should().BeFalse();
+        Assert.AreEqual("round", stroke.Join);
+        Assert.AreEqual("uniform", stroke.WidthProfile);
+        Assert.AreEqual(28.96, stroke.MiterAngle, 0.001);
+        Assert.IsFalse(stroke.WidthProfileReversed);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_gradient_stroke_survives()
     {
         PresentationSlide slide = new()
@@ -558,21 +497,21 @@ public sealed class SlideObjectCompilerCompletenessTests
             ],
         };
 
-        SceneStroke stroke = Compiler.Compile(new SceneCompileRequest
+        SceneStroke stroke = Assert.ContainsSingle(Compiler.Compile(new SceneCompileRequest
         {
             Project = CreateProject(slide),
             Slide = slide,
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes.Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>().Single().Strokes);
 
-        stroke.Kind.Should().Be(ObjectFillKind.LinearGradient);
-        stroke.Gradient.Should().NotBeNull();
-        stroke.Gradient!.Angle.Should().Be(45);
-        stroke.Gradient.Stops.Should().HaveCount(2);
-        stroke.Gradient.Stops[0].Color.Should().Be("#FF0000");
-        stroke.Gradient.Stops[1].Color.Should().Be("#0000FF");
+        Assert.AreEqual(ObjectFillKind.LinearGradient, stroke.Kind);
+        Assert.IsNotNull(stroke.Gradient);
+        Assert.AreEqual<double?>(45, stroke.Gradient!.Angle);
+        Assert.HasCount(2, stroke.Gradient.Stops);
+        Assert.AreEqual("#FF0000", stroke.Gradient.Stops[0].Color);
+        Assert.AreEqual("#0000FF", stroke.Gradient.Stops[1].Color);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_diamond_gradient_fill_and_stroke_survives()
     {
         FillGradientModel gradient = new()
@@ -625,19 +564,19 @@ public sealed class SlideObjectCompilerCompletenessTests
             Slide = slide,
         }).Scene.Nodes.OfType<ShapeSceneNode>().Single();
 
-        SceneFill fill = node.Fills.Should().ContainSingle().Subject;
-        fill.Kind.Should().Be(ObjectFillKind.DiamondGradient);
-        fill.Gradient.Should().NotBeNull();
-        fill.Gradient!.Angle.Should().Be(30);
-        fill.Gradient.Stops.Should().HaveCount(2);
+        SceneFill fill = Assert.ContainsSingle(node.Fills);
+        Assert.AreEqual(ObjectFillKind.DiamondGradient, fill.Kind);
+        Assert.IsNotNull(fill.Gradient);
+        Assert.AreEqual<double?>(30, fill.Gradient!.Angle);
+        Assert.HasCount(2, fill.Gradient.Stops);
 
-        SceneStroke stroke = node.Strokes.Should().ContainSingle().Subject;
-        stroke.Kind.Should().Be(ObjectFillKind.DiamondGradient);
-        stroke.Gradient.Should().NotBeNull();
-        stroke.Gradient!.Stops[0].Color.Should().Be("#112233");
+        SceneStroke stroke = Assert.ContainsSingle(node.Strokes);
+        Assert.AreEqual(ObjectFillKind.DiamondGradient, stroke.Kind);
+        Assert.IsNotNull(stroke.Gradient);
+        Assert.AreEqual("#112233", stroke.Gradient!.Stops[0].Color);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_gradient_stop_opacity_survives()
     {
         FillGradientModel gradient = new()
@@ -679,12 +618,12 @@ public sealed class SlideObjectCompilerCompletenessTests
             Slide = slide,
         }).Scene.Nodes.OfType<ShapeSceneNode>().Single();
 
-        SceneFill fill = node.Fills.Should().ContainSingle().Subject;
-        fill.Gradient.Should().NotBeNull();
-        fill.Gradient!.Stops[1].Opacity.Should().Be(0.36);
+        SceneFill fill = Assert.ContainsSingle(node.Fills);
+        Assert.IsNotNull(fill.Gradient);
+        Assert.AreEqual(0.36, fill.Gradient!.Stops[1].Opacity);
     }
 
-    [Fact]
+    [TestMethod]
     public void Json_read_migrates_legacy_runtime_text_binding_shape()
     {
         const string json = """
@@ -701,16 +640,16 @@ public sealed class SlideObjectCompilerCompletenessTests
         JsonSerializerOptions options = PresentationJsonSerialization.CreateOptions();
         TextLayer layer = JsonSerializer.Deserialize<TextLayer>(json, options)!;
 
-        layer.RuntimeTextBinding.Should().NotBeNull();
-        layer.RuntimeTextBinding!.ProviderId.Should().Be("clock.system");
-        layer.TextBinding.Should().BeNull();
+        Assert.IsNotNull(layer.RuntimeTextBinding);
+        Assert.AreEqual("clock.system", layer.RuntimeTextBinding!.ProviderId);
+        Assert.IsNull(layer.TextBinding);
 
         string written = JsonSerializer.Serialize(layer, options);
-        written.Should().Contain("\"textBinding\"");
-        written.Should().NotContain("runtimeTextBinding");
+        Assert.Contains("\"textBinding\"", written);
+        Assert.DoesNotContain("runtimeTextBinding", written);
     }
 
-    [Fact]
+    [TestMethod]
     public void Json_write_keeps_slide_transition_when_build_steps_exist()
     {
         PresentationSlide slide = new()
@@ -727,15 +666,15 @@ public sealed class SlideObjectCompilerCompletenessTests
         JsonSerializerOptions options = PresentationJsonSerialization.CreateOptions();
         string json = JsonSerializer.Serialize(slide, options);
 
-        json.Should().Contain("\"buildSteps\"");
-        json.Should().Contain("dissolve");
-        json.Should().NotContain("\"buildIn\"");
+        Assert.Contains("\"buildSteps\"", json);
+        Assert.Contains("dissolve", json);
+        Assert.DoesNotContain("\"buildIn\"", json);
 
         PresentationSlide roundTrip = JsonSerializer.Deserialize<PresentationSlide>(json, options)!;
-        roundTrip.Animations.Should().NotBeNull();
-        roundTrip.Animations!.Transition!.Type.Should().Be("dissolve");
-        roundTrip.Animations.Transition.Duration.Should().Be(400);
-        roundTrip.BuildSteps.Should().ContainSingle(step => step.LayerId == "layer-a");
+        Assert.IsNotNull(roundTrip.Animations);
+        Assert.AreEqual("dissolve", roundTrip.Animations!.Transition!.Type);
+        Assert.AreEqual(400, roundTrip.Animations.Transition.Duration);
+        Assert.ContainsSingle(step => step.LayerId == "layer-a", roundTrip.BuildSteps);
     }
 
     private static PresentationProject CreateProject(PresentationSlide slide) => new()

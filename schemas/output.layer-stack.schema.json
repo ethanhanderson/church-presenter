@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://churchpresenter.local/schemas/output.layer-stack.schema.json",
+  "title": "Configurations/Output.json layerStack section (TARGET shape, v1)",
+  "$comment": "Visual layers bottom to top. Cross-file rules (not expressible here): every built-in visual layer appears once; mask is the last layer; ids are unique; custom layers number 16 or fewer (7 built-in visual + 16 custom = at most 23 layers); Multi occupancy only for Prop or Message content; slideMediaLayerId only on a layer that accepts Slide; accepts is non-empty with unique items (the test validator has no array-count keywords; I152 checks these in code). slideMediaLayerId, when set, names another layer in this list that accepts Media or Image (I152, I160). The audio lane is separate and not in layers. defaultTargets (C741) maps a content kind to the layer that receives it when a take names no layer; each value must name a layer in this list that accepts the kind (Media needs Media and Image); a disabled layer is valid (I152, I153); absent or empty means the built-in layers.",
+  "type": "object",
+  "required": ["version", "layers"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "audioEnabled": { "type": "boolean", "default": true },
+    "defaultTargets": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "Slide": { "$ref": "#/$defs/layerId" },
+        "Media": { "$ref": "#/$defs/layerId" },
+        "LiveVideo": { "$ref": "#/$defs/layerId" },
+        "Prop": { "$ref": "#/$defs/layerId" },
+        "Message": { "$ref": "#/$defs/layerId" }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/layer" }
+    }
+  },
+  "$defs": {
+    "layerId": {
+      "type": "string",
+      "oneOf": [
+        { "enum": ["live-video", "media", "slide", "announcements", "props", "messages", "mask"] },
+        { "pattern": "^custom-[a-z0-9-]{1,40}$" }
+      ]
+    },
+    "layer": {
+      "type": "object",
+      "required": ["id", "name", "accepts", "occupancy"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "oneOf": [
+            { "enum": ["live-video", "media", "slide", "announcements", "props", "messages", "mask"] },
+            { "pattern": "^custom-[a-z0-9-]{1,40}$" }
+          ]
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "builtInKind": {
+          "type": ["string", "null"],
+          "enum": ["LiveVideo", "Media", "Slide", "Announcements", "Props", "Messages", "Mask", null]
+        },
+        "accepts": {
+          "type": "array",
+          "items": { "enum": ["Slide", "Media", "Image", "LiveVideo", "Prop", "Message", "Mask", "Audio"] }
+        },
+        "occupancy": { "enum": ["Single", "Multi"] },
+        "enabled": { "type": "boolean", "default": true },
+        "visibleByDefaultInLooks": { "type": "boolean", "default": true },
+        "opacity": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "blendMode": { "enum": ["Normal", "Add", "Multiply", "Screen"], "default": "Normal" },
+        "defaultTransitionId": { "type": ["string", "null"] },
+        "slideMediaLayerId": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

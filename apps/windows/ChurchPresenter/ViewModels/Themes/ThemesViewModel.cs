@@ -14,6 +14,11 @@ using Microsoft.Extensions.Logging;
 
 namespace ChurchPresenter.ViewModels;
 
+/// <summary>
+/// Theme Library workspace. Create, duplicate, and delete always schedule autosave when enabled (REQ-EDT-014).
+/// Applying a theme to a presentation commits the presentation at once and does not dirty the library (REQ-EDT-019).
+/// Gap: C430 (target folder is <c>Features/Themes</c>).
+/// </summary>
 public partial class ThemesViewModel : ObservableObject
 {
     private static readonly JsonSerializerOptions JsonOptions = PresentationJsonSerialization.CreateOptions();
@@ -80,7 +85,7 @@ public partial class ThemesViewModel : ObservableObject
     public IReadOnlyList<string> ShapeTypeOptions { get; }
 
     public IReadOnlyList<SlideSectionChoice> ThemeSlideGroupChoices { get; } =
-    [
+    (SlideSectionChoice[])[
         new SlideSectionChoice(string.Empty, "Default (fallback)"),
         .. PresentationModelUtilities.SongSections
             .Select(value => new SlideSectionChoice(value, PresentationModelUtilities.FormatSectionLabel(value))),

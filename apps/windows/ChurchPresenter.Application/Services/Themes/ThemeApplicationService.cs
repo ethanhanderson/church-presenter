@@ -3,6 +3,10 @@ namespace ChurchPresenter.Services.Themes;
 
 /// <summary>
 /// Applies theme template slides to presentation slides, including optional scale-to-fit behavior.
+/// Ensures (AUTH-032, AC-003): apply keeps slide text, notes, groups, arrangements, actions, and media cues unless the
+/// caller asks to replace them; the slide background is the theme slide background or none (AUTH-019).
+/// Gap: C427 (target is <c>IThemeApplyService.ApplyAsync(ThemeApplyRequest, CancellationToken)</c> with replace flags and
+/// <c>IncludeThemeMediaActions</c>; preservation is not tested).
 /// </summary>
 public interface IThemeApplicationService
 {

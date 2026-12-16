@@ -21,7 +21,7 @@ public interface IShowContentBrowseService
     /// <summary>Selects a presentation from the current source and returns the refreshed browse projection.</summary>
     Task<ShowContentBrowseSnapshot> SelectPresentationAsync(string presentationPath, CancellationToken cancellationToken = default);
 
-    /// <summary>Sends a slide to live output through cue preparation, playback, and slide actions.</summary>
+    /// <summary>Sends a slide to live output through the take port (<c>IPresentationTakeService</c>, C803); returns whether it went live.</summary>
     Task<bool> TakeSlideLiveAsync(
         string presentationPath,
         string slideId,

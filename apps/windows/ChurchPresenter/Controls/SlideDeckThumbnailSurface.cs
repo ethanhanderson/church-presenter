@@ -38,6 +38,13 @@ public sealed class SlideDeckThumbnailSurface : Grid
     private readonly Image _imageB;
     private bool _frontIsA = true;
     private int _crossfadeGeneration;
+
+    // The running crossfade. A later image must stop it: a finished fade flips to its own target, which is wrong once the
+    // card shows another image.
+    private Storyboard? _crossfade;
+
+    // The data item that owned the last image. A recycled card gets a new item and swaps at once instead of fading.
+    private object? _imageOwner;
     private string _lastFitSignature = string.Empty;
 
     public SlideDeckThumbnailSurface()
@@ -392,22 +399,17 @@ public sealed class SlideDeckThumbnailSurface : Grid
         Viewbox frontHost = _frontIsA ? _imageHostA : _imageHostB;
         Viewbox backHost = _frontIsA ? _imageHostB : _imageHostA;
 
+        bool sameOwner = ReferenceEquals(_imageOwner, DataContext);
+        _imageOwner = DataContext;
+
         ApplyImageCanvasSize();
-        if (newSource is not null && (SlidePixelWidth <= 0 || SlidePixelHeight <= 0))
-        {
-            DispatcherQueue.GetForCurrentThread()?.TryEnqueue(
-                DispatcherQueuePriority.Low,
-                () =>
-                {
-                    ApplyImageCanvasSize();
-                    InvalidateMeasure();
-                    InvalidateArrange();
-                });
-        }
+        if (newSource is not null)
+            RetryCanvasSizeWhenUnknown();
 
         if (newSource is null)
         {
             _crossfadeGeneration++;
+            StopCrossfade();
             front.Source = null;
             back.Source = null;
             front.Opacity = 1;
@@ -428,7 +430,10 @@ public sealed class SlideDeckThumbnailSurface : Grid
         }
 
         if (ReferenceEquals(front.Source, newSource))
+        {
+            SwapInstant(newSource);
             return;
+        }
 
         if (ReferenceEquals(back.Source, newSource) && backHost.Opacity > 0.99)
         {
@@ -436,7 +441,7 @@ public sealed class SlideDeckThumbnailSurface : Grid
             return;
         }
 
-        if (UseInstantImageSwap)
+        if (UseInstantImageSwap || !sameOwner)
         {
             SwapInstant(newSource);
             return;
@@ -445,9 +450,26 @@ public sealed class SlideDeckThumbnailSurface : Grid
         _ = CrossfadeAsync(newSource);
     }
 
+    // The pixel size binding can arrive after the image; apply the canvas size again once it has.
+    private void RetryCanvasSizeWhenUnknown()
+    {
+        if (SlidePixelWidth > 0 && SlidePixelHeight > 0)
+            return;
+
+        DispatcherQueue.GetForCurrentThread()?.TryEnqueue(
+            DispatcherQueuePriority.Low,
+            () =>
+            {
+                ApplyImageCanvasSize();
+                InvalidateMeasure();
+                InvalidateArrange();
+            });
+    }
+
     private void SwapInstant(ImageSource newSource)
     {
         _crossfadeGeneration++;
+        StopCrossfade();
         Image front = _frontIsA ? _imageA : _imageB;
         Image back = _frontIsA ? _imageB : _imageA;
         Viewbox frontHost = _frontIsA ? _imageHostA : _imageHostB;
@@ -458,6 +480,13 @@ public sealed class SlideDeckThumbnailSurface : Grid
         front.Source = newSource;
         front.Opacity = 1;
         frontHost.Opacity = 1;
+    }
+
+    // Stop holds the animated opacity; the callers set the final opacity values right after.
+    private void StopCrossfade()
+    {
+        _crossfade?.Stop();
+        _crossfade = null;
     }
 
     private async Task CrossfadeAsync(ImageSource newSource)
@@ -497,6 +526,8 @@ public sealed class SlideDeckThumbnailSurface : Grid
 
         var tcs = new TaskCompletionSource<bool>();
         storyboard.Completed += (_, _) => tcs.TrySetResult(true);
+        StopCrossfade();
+        _crossfade = storyboard;
         storyboard.Begin();
 
         try
@@ -511,6 +542,7 @@ public sealed class SlideDeckThumbnailSurface : Grid
         if (generation != _crossfadeGeneration)
             return;
 
+        _crossfade = null;
         _frontIsA = !_frontIsA;
         front.Source = null;
         front.Opacity = 0;

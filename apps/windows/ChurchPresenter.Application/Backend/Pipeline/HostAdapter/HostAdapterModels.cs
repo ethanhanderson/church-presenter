@@ -1,19 +1,24 @@
 #nullable enable
 
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Rendering;
 
 namespace ChurchPresenter.Backend.Pipeline.HostAdapter;
 
 /// <summary>
-/// Stable identity for one persistent layer surface on one logical screen.
+/// Stable identity for one persistent layer surface on one logical screen. The layer is keyed by <see cref="LayerId"/>,
+/// so a custom layer and the built-in layer of the same role are two slots (I159).
 /// </summary>
-public readonly record struct LayerSlotId(string ScreenId, OutputLayerKind LayerKind)
+public readonly record struct LayerSlotId(string ScreenId, LayerId Layer)
 {
-    /// <summary>Creates a layer slot id.</summary>
-    public static LayerSlotId For(string screenId, OutputLayerKind layerKind) => new(screenId, layerKind);
+    /// <summary>Creates a layer slot id for a layer.</summary>
+    public static LayerSlotId For(string screenId, LayerId layer) => new(screenId, layer);
+
+    /// <summary>Creates the slot id of the built-in layer of <paramref name="layerKind"/>. A custom layer uses <see cref="For(string, LayerId)"/>.</summary>
+    public static LayerSlotId For(string screenId, OutputLayerKind layerKind) => new(screenId, BuiltInLayerIds.For(layerKind));
 
     /// <inheritdoc />
-    public override string ToString() => $"{ScreenId}:{LayerKind}";
+    public override string ToString() => $"{ScreenId}:{Layer}";
 }
 
 /// <summary>

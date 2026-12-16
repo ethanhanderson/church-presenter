@@ -258,15 +258,8 @@ public sealed partial class MediaLibraryService
         Width = item.Width,
         Height = item.Height,
         AddedAt = item.AddedAt,
-        CueDefaults = new MediaCueDefaults
-        {
-            Target = item.CueDefaults.Target,
-            Fit = item.CueDefaults.Fit,
-            Autoplay = item.CueDefaults.Autoplay,
-            Loop = item.CueDefaults.Loop,
-            Muted = item.CueDefaults.Muted,
-            Transition = CloneSlideTransition(item.CueDefaults.Transition),
-        },
+        CueDefaults = item.CueDefaults.Clone(),
+        DestinationLayerId = item.DestinationLayerId,
     };
 
     private static SlideTransition? CloneSlideTransition(SlideTransition? source)

@@ -1,14 +1,13 @@
 using ChurchPresenter.Services.Content;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class FolderRepositorySyncServiceTests
 {
     private readonly FolderRepositorySyncService _sync = new();
 
-    [Fact]
+    [TestMethod]
     public void AC_ADM_012_Preview_BlocksWhenMailboxIsContentRoot()
     {
         string root = Path.Combine(Path.GetTempPath(), "church-presenter-mailbox-" + Guid.NewGuid().ToString("N"));
@@ -22,8 +21,8 @@ public sealed class FolderRepositorySyncServiceTests
                 [FolderRepositoryCategory.Libraries],
                 ReplaceFiles: false));
 
-            preview.IsBlocked.Should().BeTrue();
-            preview.BlockReason.Should().Contain("library");
+            Assert.IsTrue(preview.IsBlocked);
+            Assert.Contains("library", preview.BlockReason!);
         }
         finally
         {
@@ -31,7 +30,7 @@ public sealed class FolderRepositorySyncServiceTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Preview_AddsAndReplacesWithoutDeletingWhenReplaceIsOff()
     {
         string temp = Path.Combine(Path.GetTempPath(), "church-presenter-copy-" + Guid.NewGuid().ToString("N"));
@@ -51,11 +50,11 @@ public sealed class FolderRepositorySyncServiceTests
                 [FolderRepositoryCategory.Libraries],
                 ReplaceFiles: false));
 
-            preview.IsBlocked.Should().BeFalse();
-            preview.Actions.Should().Contain(a => a.Op == "Replace" && a.RelativePath.Contains("Songs"));
-            preview.Actions.Should().Contain(a => a.Op == "Add" && a.RelativePath.Contains("song1.cpres"));
-            preview.Actions.Should().NotContain(a => a.Op == "Delete");
-            preview.DeleteCount.Should().Be(0);
+            Assert.IsFalse(preview.IsBlocked);
+            Assert.Contains(a => a.Op == "Replace" && a.RelativePath.Contains("Songs"), preview.Actions);
+            Assert.Contains(a => a.Op == "Add" && a.RelativePath.Contains("song1.cpres"), preview.Actions);
+            Assert.DoesNotContain(a => a.Op == "Delete", preview.Actions);
+            Assert.AreEqual(0, preview.DeleteCount);
         }
         finally
         {
@@ -64,7 +63,7 @@ public sealed class FolderRepositorySyncServiceTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void AC_ADM_010_Execute_ReplaceDeletesDestinationOnlyFilesWhenConfirmed()
     {
         string temp = Path.Combine(Path.GetTempPath(), "church-presenter-replace-" + Guid.NewGuid().ToString("N"));
@@ -82,8 +81,8 @@ public sealed class FolderRepositorySyncServiceTests
                 FolderRepositoryDirection.CopyIntoLibrary,
                 [FolderRepositoryCategory.Playlists],
                 ReplaceFiles: true));
-            preview.DeleteCount.Should().Be(1);
-            preview.Actions.Should().Contain(a => a.Op == "Delete" && a.RequiresConfirm);
+            Assert.AreEqual(1, preview.DeleteCount);
+            Assert.Contains(a => a.Op == "Delete" && a.RequiresConfirm, preview.Actions);
 
             FolderRepositoryPreview executed = _sync.Execute(new FolderRepositoryCopyRequest(
                 mailbox,
@@ -92,9 +91,9 @@ public sealed class FolderRepositorySyncServiceTests
                 [FolderRepositoryCategory.Playlists],
                 ReplaceFiles: true));
 
-            executed.IsBlocked.Should().BeFalse();
-            File.ReadAllText(Path.Combine(library, "Playlists", "Sunday", "playlist.json")).Should().Be("usb");
-            File.Exists(Path.Combine(library, "Playlists", "Kids", "playlist.json")).Should().BeFalse();
+            Assert.IsFalse(executed.IsBlocked);
+            Assert.AreEqual("usb", File.ReadAllText(Path.Combine(library, "Playlists", "Sunday", "playlist.json")));
+            Assert.IsFalse(File.Exists(Path.Combine(library, "Playlists", "Kids", "playlist.json")));
         }
         finally
         {
@@ -103,7 +102,7 @@ public sealed class FolderRepositorySyncServiceTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void Execute_CopyFromLibraryWritesMailbox()
     {
         string temp = Path.Combine(Path.GetTempPath(), "church-presenter-from-" + Guid.NewGuid().ToString("N"));
@@ -121,8 +120,8 @@ public sealed class FolderRepositorySyncServiceTests
                 [FolderRepositoryCategory.Themes],
                 ReplaceFiles: false));
 
-            executed.IsBlocked.Should().BeFalse();
-            File.ReadAllText(Path.Combine(mailbox, "Themes", "Index.json")).Should().Contain("entries");
+            Assert.IsFalse(executed.IsBlocked);
+            Assert.Contains("entries", File.ReadAllText(Path.Combine(mailbox, "Themes", "Index.json")));
         }
         finally
         {

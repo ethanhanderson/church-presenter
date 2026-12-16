@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
+    <Platforms>x64;AnyCPU;x86;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">$(Platform)</PlatformTarget>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ChurchPresenter.Onboarding</RootNamespace>
+    <AssemblyName>ChurchPresenter.Onboarding</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591;CS1573</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Microsoft MVVM template package: the setup view model is tested without a UI thread (I142). -->
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ChurchPresenter.Core\ChurchPresenter.Core.csproj" />
+    <ProjectReference Include="..\ChurchPresenter.Application\ChurchPresenter.Application.csproj" />
+    <ProjectReference Include="..\ChurchPresenter.Cloud\ChurchPresenter.Cloud.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChurchPresenter.App.Tests" />
+  </ItemGroup>
+</Project>

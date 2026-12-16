@@ -401,27 +401,15 @@ public sealed class SceneCanvasView : UserControl
     }
 
     /// <summary>
-    /// Cancels in-flight raster work and releases the rendered image before another page (for example the
-    /// Show page) attaches its own GPU surfaces on the shared Win2D device. Called from the owning page's
-    /// <c>OnNavigatedFrom</c> so editor/theme/reflow GPU work stops before Show output composition starts.
+    /// Stops in-flight raster work and the preview pump before another page attaches its own GPU surfaces on the shared Win2D
+    /// device, so no editor, theme, or reflow GPU work runs while Show output composition starts.
+    /// Ensures: the rendered image and its compositor stay, because the owning page is kept between visits (I178); the outgoing
+    /// page shows its last frame through the tab slide and the next visit draws no blank frame.
     /// </summary>
     public void TeardownForNavigation()
     {
         CancelRender();
         StopPreviewPump();
-        _image.Source = null;
-        _compositor?.Detach();
-        _device?.Dispose();
-        _device = null;
-        _compositor = null;
-        _preparedImages?.Dispose();
-        _preparedImages = null;
-        _lastScene = null;
-        _interactionCompileKey = null;
-        _previewStartTransforms.Clear();
-        _previewSlideLayer = null;
-        _lastPreviewApplied = null;
-        _cachedPreviewLayerIds = [];
     }
 
     private void CancelRender()

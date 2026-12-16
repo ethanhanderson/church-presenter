@@ -12,6 +12,13 @@ public static class CpresBundleWriter
 {
     /// <summary>
     /// Atomically saves a bundle: writes a temporary zip in the target directory, then replaces the destination file.
+    /// Requires: non-empty path; every media/font <c>BundlePath</c> is archive-relative with forward slashes.
+    /// Ensures: the temp file <c>.{name}.{guid}.tmp</c> is in the destination directory (same volume); a throw while the temp
+    /// is written leaves the old destination byte-identical and removes the temp; entry names use forward slashes; JSON is
+    /// UTF-8 without BOM. See I63.
+    /// Ensures (target): the swap is one <c>File.Replace</c>/<c>File.Move(overwrite)</c> so no moment exists with no file;
+    /// an unresolved binary source fails the save (never a 0-byte entry); inventory rows get <c>sha256</c> and <c>byteSize</c>.
+    /// Gap: C303, C307.
     /// </summary>
     /// <param name="path">Destination path for the <c>.cpres</c> file.</param>
     /// <param name="state">JSON fragments and binary references to embed.</param>
@@ -71,6 +78,10 @@ public static class CpresBundleWriter
         }
     }
 
+    /// <summary>
+    /// Ensures: <c>bundle:</c> reads from the existing archive, <c>folder:</c> from the existing folder, else the bundle path inside
+    /// the existing storage, else the disk path. Today it returns an empty array when nothing resolves. Gap: C307.
+    /// </summary>
     internal static byte[] ResolveSourceBytes(string? existingStoragePath, string sourcePath, string? bundlePath = null)
     {
         if (sourcePath.StartsWith(CpresStoragePaths.BundlePrefix, StringComparison.Ordinal))

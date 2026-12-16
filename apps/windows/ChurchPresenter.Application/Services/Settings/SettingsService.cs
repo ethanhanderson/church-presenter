@@ -77,7 +77,17 @@ public sealed class SettingsService(
 
     // ── Assembly / Disassembly ────────────────────────────────────────────────
 
-    private AppSettingsDto Assemble() =>
+    /// <summary>
+    /// Ensures: applies <see cref="HiddenSettingDefaults.Apply"/> to the assembled settings, so a setting without a UI loads as its fixed default (I145).
+    /// </summary>
+    private AppSettingsDto Assemble()
+    {
+        AppSettingsDto assembled = AssembleFromStores();
+        HiddenSettingDefaults.Apply(assembled);
+        return assembled;
+    }
+
+    private AppSettingsDto AssembleFromStores() =>
         new()
         {
             Output = new OutputSettingsDto
@@ -125,16 +135,6 @@ public sealed class SettingsService(
                 TextSize = _sharedConfig.Reflow.TextSize,
                 PreviewDensity = _sharedConfig.Reflow.PreviewDensity,
                 ShowSlideLabels = _sharedConfig.Reflow.ShowSlideLabels,
-            },
-            Integrations = new IntegrationsSettingsDto
-            {
-                MusicManager = new MusicManagerIntegrationDto
-                {
-                    SupabaseUrl = _sharedConfig.Integrations.MusicManager.SupabaseUrl,
-                    PublishableKey = _sharedConfig.Integrations.MusicManager.PublishableKey,
-                    DefaultSongAction = _sharedConfig.Integrations.MusicManager.DefaultSongAction,
-                    PreferSetImportView = _sharedConfig.Integrations.MusicManager.PreferSetImportView,
-                },
             },
             Theme = _sharedConfig.Appearance.Theme,
             MaxRecentFiles = _sharedConfig.Appearance.MaxRecentFiles,
@@ -210,17 +210,6 @@ public sealed class SettingsService(
             rc.ShowSlideLabels = s.Reflow?.ShowSlideLabels ?? rc.ShowSlideLabels;
         });
 
-        _sharedConfig.UpdateIntegrations(ic =>
-        {
-            if (s.Integrations?.MusicManager != null)
-            {
-                ic.MusicManager.SupabaseUrl = s.Integrations.MusicManager.SupabaseUrl;
-                ic.MusicManager.PublishableKey = s.Integrations.MusicManager.PublishableKey;
-                ic.MusicManager.DefaultSongAction = s.Integrations.MusicManager.DefaultSongAction;
-                ic.MusicManager.PreferSetImportView = s.Integrations.MusicManager.PreferSetImportView;
-            }
-        });
-
         _sharedConfig.UpdateAppearance(ac =>
         {
             ac.Theme = s.Theme ?? ac.Theme;
@@ -291,8 +280,6 @@ public sealed class SettingsService(
         s.Show.Timers ??= new List<ShowTimerDefinition>();
         s.Show.SavedTransitions ??= new List<SavedTransitionPreset>();
         s.Reflow ??= new ReflowSettingsDto();
-        s.Integrations ??= new IntegrationsSettingsDto();
-        s.Integrations.MusicManager ??= new MusicManagerIntegrationDto();
         s.RecentFiles ??= new List<PresentationRefDto>();
         s.Updates ??= new UpdatesSettingsDto();
         return s;

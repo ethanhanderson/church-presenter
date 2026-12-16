@@ -187,6 +187,66 @@ public sealed class SceneSurfaceRenderer
     }
 
     /// <summary>
+    /// Live-output raster into a surface of the shared cache (I159): draws into <paramref name="hold"/> only when no other screen drew it, then makes this screen's
+    /// brush over it and sets the brush on <paramref name="targetVisual"/>. The brush is stored in <see cref="SurfaceHold.Brush"/>.
+    /// Requires: <paramref name="hold"/> was acquired at <c>profile.TargetPixelSize</c>.
+    /// Ensures: when drawing throws, the hold is released (the exception is rethrown), so the next holder draws again.
+    /// </summary>
+    internal CompositionSurfaceBrush RenderLiveToSharedSurface(
+        SharedSurfaceCache cache,
+        SurfaceHold hold,
+        SlideScene scene,
+        SpriteVisual targetVisual,
+        Vector2 displayVisualSizeDip,
+        RenderProfile profile,
+        ISceneImageSource? images,
+        SceneDrawOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(hold);
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(targetVisual);
+        SceneDrawOptions resolved = NormalizeOptions(options ?? SceneDrawOptionsFactory.ForLiveOutput(profile, scene.RenderSize));
+        LastMileRasterBudget.EnsureOffscreenWithinDestination(
+            profile.Intent,
+            resolved.VectorOutputSize ?? profile.ContentPixelSize,
+            profile.ContentPixelSize,
+            resolved.UseVectorSupersamplePass);
+        PixelSize rasterSize = profile.TargetPixelSize;
+        try
+        {
+            if (hold.NeedsDraw)
+            {
+                using (CanvasDrawingSession session = CanvasComposition.CreateDrawingSession(hold.Surface))
+                {
+                    ConfigureDrawingSession(session, resolved);
+                    DrawPresentationFitSceneCore(
+                        session,
+                        scene,
+                        rasterSize,
+                        images,
+                        resolved,
+                        LastMileRasterBudget.ForcesDestinationPixelRaster(profile.Intent) ? _displayLists : null);
+                }
+
+                cache.MarkDrawn(hold);
+            }
+
+            CompositionSurfaceBrush brush = _device.Compositor.CreateSurfaceBrush(hold.Surface);
+            ConfigureCompositionSurfaceBrush(brush, rasterSize, displayVisualSizeDip, rasterizationScale: 1.0);
+            targetVisual.Brush = brush;
+            targetVisual.Size = displayVisualSizeDip;
+            hold.Brush = brush;
+            return brush;
+        }
+        catch
+        {
+            cache.ReleaseDeferred(hold);
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Profile-driven native-slide-canvas raster. When <paramref name="tile"/> is supplied, the
     /// surface is the visible Figma-style crop (viewport × DPI) and session DPI is zoom × DPI so
     /// vectors tessellate at the pixels the operator is looking at (REQ-RND-037).
@@ -482,8 +542,8 @@ public sealed class SceneSurfaceRenderer
             supersamplePass: false);
 
         Matrix3x2 previous = session.Transform;
-        session.Transform = Matrix3x2.CreateTranslation((float)offsetX, (float)offsetY)
-            * Matrix3x2.CreateScale((float)scale, (float)scale)
+        session.Transform = Matrix3x2.CreateScale((float)scale, (float)scale)
+            * Matrix3x2.CreateTranslation((float)offsetX, (float)offsetY)
             * previous;
         try
         {
@@ -537,8 +597,8 @@ public sealed class SceneSurfaceRenderer
             supersamplePass: false);
 
         Matrix3x2 previous = session.Transform;
-        session.Transform = Matrix3x2.CreateTranslation((float)offsetX, (float)offsetY)
-            * Matrix3x2.CreateScale((float)scale, (float)scale)
+        session.Transform = Matrix3x2.CreateScale((float)scale, (float)scale)
+            * Matrix3x2.CreateTranslation((float)offsetX, (float)offsetY)
             * previous;
         try
         {
@@ -666,8 +726,8 @@ public sealed class SceneSurfaceRenderer
             (double scale, double offsetX, double offsetY) =
                 SlideSceneFitter.ResolvePresentationFitTransform(scene.RenderSize, vectorRasterSize);
             Matrix3x2 previous = supersampleSession.Transform;
-            supersampleSession.Transform = Matrix3x2.CreateTranslation((float)offsetX, (float)offsetY)
-                * Matrix3x2.CreateScale((float)scale, (float)scale)
+            supersampleSession.Transform = Matrix3x2.CreateScale((float)scale, (float)scale)
+                * Matrix3x2.CreateTranslation((float)offsetX, (float)offsetY)
                 * previous;
             try
             {

@@ -3,18 +3,17 @@ using System.Text.Json;
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Content;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Show.Sidebar;
 
 /// <summary>Catalog schema for the sidebar rebuild: folders, folderId, hidden, and the seven item kinds (LIB-009, LIB-055, LIB-066).</summary>
 [ReferenceArea(ReferenceAreas.ContentManagement)]
+[TestClass]
 public sealed class SidebarSchemaTests
 {
     private static readonly string[] KindLiterals =
         { "presentation", "media", "header", "placeholder", "cue", "videoStream", "audioStream" };
 
-    [Fact]
+    [TestMethod]
     public void Old_catalog_without_folders_folderId_or_hidden_loads()
     {
         const string json = """
@@ -26,19 +25,19 @@ public sealed class SidebarSchemaTests
 
         var catalog = JsonSerializer.Deserialize<CatalogDto>(json)!;
 
-        catalog.Folders.Should().BeEmpty();
-        catalog.Playlists.Single().FolderId.Should().BeNull();
-        catalog.Playlists.Single().Items.Single().Hidden.Should().BeFalse();
+        Assert.IsEmpty(catalog.Folders);
+        Assert.IsNull(catalog.Playlists.Single().FolderId);
+        Assert.IsFalse(catalog.Playlists.Single().Items.Single().Hidden);
     }
 
-    [Theory]
-    [InlineData("presentation", PlaylistItemKind.PresentationReference)]
-    [InlineData("media", PlaylistItemKind.MediaReference)]
-    [InlineData("header", PlaylistItemKind.Header)]
-    [InlineData("placeholder", PlaylistItemKind.Placeholder)]
-    [InlineData("cue", PlaylistItemKind.Cue)]
-    [InlineData("videoStream", PlaylistItemKind.VideoStream)]
-    [InlineData("audioStream", PlaylistItemKind.AudioStream)]
+    [TestMethod]
+    [DataRow("presentation", PlaylistItemKind.PresentationReference)]
+    [DataRow("media", PlaylistItemKind.MediaReference)]
+    [DataRow("header", PlaylistItemKind.Header)]
+    [DataRow("placeholder", PlaylistItemKind.Placeholder)]
+    [DataRow("cue", PlaylistItemKind.Cue)]
+    [DataRow("videoStream", PlaylistItemKind.VideoStream)]
+    [DataRow("audioStream", PlaylistItemKind.AudioStream)]
     public void Kind_literal_round_trips_through_json(string literal, PlaylistItemKind expected)
     {
         var playlist = new PlaylistDto { Id = "pl1", Items = { new PresentationRefDto { ItemId = "i1", Kind = literal } } };
@@ -46,37 +45,35 @@ public sealed class SidebarSchemaTests
         var json = JsonSerializer.Serialize(new CatalogDto { Playlists = { playlist } });
         var item = JsonSerializer.Deserialize<CatalogDto>(json)!.Playlists.Single().Items.Single();
 
-        item.ItemKind.Should().Be(expected);
-        item.ResolvedKind.Should().Be(literal);
-        PlaylistItemKindLiterals.ToLiteral(expected).Should().Be(literal);
+        Assert.AreEqual(expected, item.ItemKind);
+        Assert.AreEqual(literal, item.ResolvedKind);
+        Assert.AreEqual(literal, PlaylistItemKindLiterals.ToLiteral(expected));
     }
 
-    [Fact]
+    [TestMethod]
     public void Seven_kinds_have_literals_and_ExternalPlan_has_none()
     {
-        PlaylistItemKindLiterals.PersistedKinds.Select(PlaylistItemKindLiterals.ToLiteral)
-            .Should().Equal(KindLiterals);
-        FluentActions.Invoking(() => PlaylistItemKindLiterals.ToLiteral(PlaylistItemKind.ExternalPlanReference))
-            .Should().Throw<ArgumentOutOfRangeException>();
+        Assert.AreSequenceEqual(KindLiterals, PlaylistItemKindLiterals.PersistedKinds.Select(PlaylistItemKindLiterals.ToLiteral));
+        Assert.Throws<ArgumentOutOfRangeException>(() => PlaylistItemKindLiterals.ToLiteral(PlaylistItemKind.ExternalPlanReference));
     }
 
-    [Fact]
+    [TestMethod]
     public void Missing_kind_reads_as_presentation()
     {
         var item = JsonSerializer.Deserialize<PresentationRefDto>("""{ "path": "a.cpres" }""")!;
 
-        item.ItemKind.Should().Be(PlaylistItemKind.PresentationReference);
-        item.ResolvedKind.Should().Be("presentation");
+        Assert.AreEqual(PlaylistItemKind.PresentationReference, item.ItemKind);
+        Assert.AreEqual("presentation", item.ResolvedKind);
     }
 
-    [Fact]
+    [TestMethod]
     public void Hidden_is_omitted_when_false_and_written_when_true()
     {
-        JsonSerializer.Serialize(new PresentationRefDto { Kind = "cue" }).Should().NotContain("\"hidden\"");
-        JsonSerializer.Serialize(new PresentationRefDto { Kind = "cue", Hidden = true }).Should().Contain("\"hidden\":true");
+        Assert.DoesNotContain("\"hidden\"", JsonSerializer.Serialize(new PresentationRefDto { Kind = "cue" }));
+        Assert.Contains("\"hidden\":true", JsonSerializer.Serialize(new PresentationRefDto { Kind = "cue", Hidden = true }));
     }
 
-    [Fact]
+    [TestMethod]
     public void Folders_and_folderId_round_trip()
     {
         var catalog = new CatalogDto
@@ -87,7 +84,7 @@ public sealed class SidebarSchemaTests
 
         var back = JsonSerializer.Deserialize<CatalogDto>(JsonSerializer.Serialize(catalog))!;
 
-        back.Folders.Select(folder => folder.ParentFolderId).Should().Equal(null, "f1");
-        back.Playlists.Single().FolderId.Should().Be("f2");
+        Assert.AreSequenceEqual(new string?[] { null, "f1" }, back.Folders.Select(folder => folder.ParentFolderId));
+        Assert.AreEqual("f2", back.Playlists.Single().FolderId);
     }
 }

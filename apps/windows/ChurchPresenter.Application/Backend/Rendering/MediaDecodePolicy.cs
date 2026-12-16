@@ -8,6 +8,8 @@ public static class MediaDecodePolicy
 {
     /// <summary>
     /// Resolves the longest decode edge for raster media given the render profile and scene.
+    /// Ensures: result = max(target edge, content edge, scene native edge, source natural edge when known) (REQ-RND-017); never an extra 4096 clamp.
+    /// Gap: C206 (an extra fifth term <c>referenceMonitorMaxEdge</c> and a <c>MinRasterEdge</c> floor exist).
     /// </summary>
     /// <param name="profile">Active render profile for the surface.</param>
     /// <param name="sceneNativeSize">Compiled scene native dimensions.</param>

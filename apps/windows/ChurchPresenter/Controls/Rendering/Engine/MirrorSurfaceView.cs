@@ -1,6 +1,7 @@
 #nullable enable
 
 using ChurchPresenter.Adapters.Rendering.Pipeline;
+using ChurchPresenter.Services.Output.Screens;
 
 using Microsoft.UI;
 using Microsoft.UI.Composition;
@@ -28,6 +29,7 @@ public sealed class MirrorSurfaceView : Grid
     private ScreenMirrorBrush? _brush;
     private bool _usesExternalBrush;
     private RectangleClip? _surfaceBoundsClip;
+    private ScreenViewport _viewport = ScreenViewport.Full;
 
     /// <summary>Initializes the mirror surface view.</summary>
     public MirrorSurfaceView()
@@ -114,6 +116,14 @@ public sealed class MirrorSurfaceView : Grid
         _surface.Fill = brush;
     }
 
+    /// <summary>Shows only one viewport of the screen surface (I151); survives later <see cref="Bind"/> calls.</summary>
+    public void SetViewport(ScreenViewport viewport)
+    {
+        ArgumentNullException.ThrowIfNull(viewport);
+        _viewport = viewport;
+        _brush?.SetViewport(viewport);
+    }
+
     /// <summary>Points this mirror at a logical screen's canonical render (instant brush swap).</summary>
     public void Bind(IScreenFramePublisher publisher, string screenId)
     {
@@ -125,6 +135,7 @@ public sealed class MirrorSurfaceView : Grid
         if (_brush is null)
         {
             _brush = new ScreenMirrorBrush(publisher, screenId);
+            _brush.SetViewport(_viewport);
             _surface.Fill = _brush;
         }
         else

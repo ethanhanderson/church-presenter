@@ -1,11 +1,10 @@
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Documents;
 
+[TestClass]
 public sealed class QuickEditTextLayerServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task BuildDraftAsync_uses_resolved_theme_text_layer_when_slide_has_no_text()
     {
         ThemeTemplate theme = CreateTheme();
@@ -15,18 +14,18 @@ public sealed class QuickEditTextLayerServiceTests
 
         QuickEditTextLayerDraft draft = await service.BuildDraftAsync(project, slide);
 
-        draft.CreatedDraftLayer.Should().BeTrue();
-        TextLayer layer = draft.TextLayers.Should().ContainSingle().Subject;
-        layer.Id.Should().NotBe("theme-text");
-        layer.Name.Should().Be("Theme Body");
-        layer.Transform.X.Should().Be(100);
-        layer.Transform.Y.Should().Be(200);
-        layer.Style!.Font.Family.Should().Be("Aptos");
-        layer.Content.Should().BeEmpty();
-        layer.TextBinding!.PlaceholderText.Should().Be("Theme placeholder");
+        Assert.IsTrue(draft.CreatedDraftLayer);
+        TextLayer layer = Assert.ContainsSingle(draft.TextLayers);
+        Assert.AreNotEqual("theme-text", layer.Id);
+        Assert.AreEqual("Theme Body", layer.Name);
+        Assert.AreEqual<double>(100, layer.Transform.X);
+        Assert.AreEqual<double>(200, layer.Transform.Y);
+        Assert.AreEqual("Aptos", layer.Style!.Font.Family);
+        Assert.IsEmpty(layer.Content);
+        Assert.AreEqual("Theme placeholder", layer.TextBinding!.PlaceholderText);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ApplyEdits_adds_draft_layer_and_text_block()
     {
         ThemeTemplate theme = CreateTheme();
@@ -41,16 +40,16 @@ public sealed class QuickEditTextLayerServiceTests
             [draftLayer.Id] = "New lyrics",
         });
 
-        TextLayer layer = slide.Layers.OfType<TextLayer>().Should().ContainSingle().Subject;
-        layer.Content.Should().Be("New lyrics");
-        layer.TextBinding!.TextBlockId.Should().NotBeNullOrWhiteSpace();
-        SlideTextBlock block = slide.TextBlocks.Should().ContainSingle().Subject;
-        block.Text.Should().Be("New lyrics");
-        block.SourceLayerId.Should().Be(layer.Id);
-        block.Id.Should().Be(layer.TextBinding.TextBlockId);
+        TextLayer layer = Assert.ContainsSingle(slide.Layers.OfType<TextLayer>());
+        Assert.AreEqual("New lyrics", layer.Content);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(layer.TextBinding!.TextBlockId));
+        SlideTextBlock block = Assert.ContainsSingle(slide.TextBlocks);
+        Assert.AreEqual("New lyrics", block.Text);
+        Assert.AreEqual(layer.Id, block.SourceLayerId);
+        Assert.AreEqual(layer.TextBinding.TextBlockId, block.Id);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ApplyEdits_updates_existing_layer_and_text_block()
     {
         PresentationProject project = new()
@@ -72,8 +71,8 @@ public sealed class QuickEditTextLayerServiceTests
         });
 
         TextLayer updatedLayer = slide.Layers.OfType<TextLayer>().Single();
-        updatedLayer.Content.Should().Be("Updated");
-        PresentationModelUtilities.ResolveTextBlock(slide, updatedLayer.TextBinding)!.Text.Should().Be("Updated");
+        Assert.AreEqual("Updated", updatedLayer.Content);
+        Assert.AreEqual("Updated", PresentationModelUtilities.ResolveTextBlock(slide, updatedLayer.TextBinding)!.Text);
     }
 
     private static QuickEditTextLayerService CreateService() =>
@@ -164,6 +163,9 @@ public sealed class QuickEditTextLayerServiceTests
             Task.CompletedTask;
 
         public Task SaveThemeAsync(ThemeTemplate theme, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        public Task DeleteThemeAsync(string themeId, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }
 }

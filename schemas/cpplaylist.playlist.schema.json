@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://churchpresenter.local/schemas/cpplaylist.playlist.schema.json",
+  "title": ".cpplaylist playlist.json (TARGET shape, v1)",
+  "$comment": "Ordered show flow; duplicate occurrences are valid and keep distinct ids. Unknown or externalPlan kinds fail closed on import (C314). Writers omit externalSet and vendor sync (C317). folderPath = folder names from the root; folder ids are never exported.",
+  "type": "object",
+  "required": ["id", "name", "items"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "isTemplate": { "type": "boolean" },
+    "folderPath": { "type": ["array", "null"], "items": { "type": "string" } },
+    "provenance": { "$ref": "cpres.manifest.schema.json#/$defs/provenance" },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } }
+  },
+  "not": { "anyOf": [{ "required": ["externalSet"] }, { "required": ["sync"] }, { "required": ["folderId"] }] },
+  "$defs": {
+    "item": {
+      "allOf": [{ "$ref": "cpcollection.common.schema.json#/$defs/playlistItem" }],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "presentation" },
+            "path": { "$ref": "cpcollection.common.schema.json#/$defs/packagePresentationPath" },
+            "presentationId": { "type": "string" },
+            "arrangementId": { "type": "string" },
+            "destinationLayerId": { "enum": ["Slide", "Announcements"] }
+          },
+          "required": ["path"]
+        },
+        {
+          "properties": { "kind": { "const": "media" }, "assetId": { "type": "string" }, "cueId": { "type": "string" } },
+          "anyOf": [{ "required": ["assetId"] }, { "required": ["cueId"] }]
+        },
+        { "properties": { "kind": { "const": "header" }, "color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" } }, "required": ["label"] },
+        { "properties": { "kind": { "const": "placeholder" }, "hint": { "type": "string" }, "expectedKind": { "enum": ["presentation", "media"] } }, "required": ["label"] },
+        { "properties": { "kind": { "const": "cue" } }, "required": ["label"] },
+        {
+          "properties": {
+            "kind": { "enum": ["videoStream", "audioStream"] },
+            "url": { "type": "string", "pattern": "^(https?|HTTPS?|rtsp|RTSP|rtmp|RTMP|srt|SRT)://[^@/]+(/.*)?$", "description": "No user-info after export (I55)." },
+            "durationMs": { "type": "integer", "minimum": 0 },
+            "destinationLayerId": { "type": "string" }
+          },
+          "required": ["label", "url"]
+        }
+      ]
+    }
+  },
+  "x-gaps": ["C312", "C313", "C314", "C317", "C318"]
+}

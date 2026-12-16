@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Controls;
 
 using Windows.Storage.Pickers;
 
+using ChurchPresenter.Features.Editor.Shells;
 using ChurchPresenter.Features.Show.Transitions;
 using ChurchPresenter.Models.Documents;
 using ChurchPresenter.Models.Editor;
@@ -40,16 +41,14 @@ public partial class EditorWorkspaceViewModel : ObservableObject
     private readonly ISettingsService _settings;
     private readonly IEditorSessionService _editorSession;
     private readonly IEditorMutationService _editorMutation;
-    private readonly IPresentationCommitService _presentationCommit;
     private readonly IEditorCanvasGeometryService _canvasGeometry;
     private readonly IEditorCanvasViewportService _viewportService;
     private readonly IEditorCanvasSnapService _snapService;
     private readonly IEditorCanvasGuideStore _guideStore;
-    private readonly IShowContentBrowseService _contentBrowse;
     private readonly ISlideTextStyleClipboardService _textStyleClipboard;
-    private readonly IContentDirectoryService _contentDirectories;
     private readonly ILogger<EditorWorkspaceViewModel> _logger;
 
+    private readonly IContentChangeBus _contentChanges;
     private string? _currentPath;
     private PresentationProject? _project;
     private PresentationSlide? _selectedSlide;
@@ -77,15 +76,12 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         ISettingsService settings,
         IEditorSessionService editorSession,
         IEditorMutationService editorMutation,
-        IPresentationCommitService presentationCommit,
         IEditorCanvasGeometryService canvasGeometry,
         IEditorCanvasViewportService viewportService,
         IEditorCanvasSnapService snapService,
         IEditorCanvasGuideStore guideStore,
-        IShowContentBrowseService contentBrowse,
         ISlideTextStyleClipboardService textStyleClipboard,
         IContentChangeBus contentChanges,
-        IContentDirectoryService contentDirectories,
         ILogger<EditorWorkspaceViewModel> logger)
     {
         _projects = projects ?? throw new ArgumentNullException(nameof(projects));
@@ -98,15 +94,13 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _editorSession = editorSession ?? throw new ArgumentNullException(nameof(editorSession));
         _editorMutation = editorMutation ?? throw new ArgumentNullException(nameof(editorMutation));
-        _presentationCommit = presentationCommit ?? throw new ArgumentNullException(nameof(presentationCommit));
         _canvasGeometry = canvasGeometry ?? throw new ArgumentNullException(nameof(canvasGeometry));
         _viewportService = viewportService ?? throw new ArgumentNullException(nameof(viewportService));
         _snapService = snapService ?? throw new ArgumentNullException(nameof(snapService));
         _guideStore = guideStore ?? throw new ArgumentNullException(nameof(guideStore));
-        _contentBrowse = contentBrowse ?? throw new ArgumentNullException(nameof(contentBrowse));
         _textStyleClipboard = textStyleClipboard ?? throw new ArgumentNullException(nameof(textStyleClipboard));
-        _contentDirectories = contentDirectories ?? throw new ArgumentNullException(nameof(contentDirectories));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _contentChanges = contentChanges;
         contentChanges.Changed += ContentChanges_Changed;
 
         Slides = new ObservableCollection<WorkspaceSlideCardItem>();
@@ -118,7 +112,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
             .Select(value => new SlideSectionChoice(value, PresentationModelUtilities.FormatSectionLabel(value)))
             .ToList();
         ShapeTypeOptions =
-        [
+        (string[])[
             "rectangle",
             "roundedRectangle",
             "ellipse",
@@ -146,7 +140,6 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         NavigatorModel = new EditorSlideNavigatorViewModel(this);
         LayersModel = new EditorLayersViewModel(this);
         PropertiesModel = new EditorPropertiesViewModel(this);
-        StatusModel = new EditorStatusViewModel(this);
         LoadCanvasSettings();
     }
 
@@ -155,8 +148,6 @@ public partial class EditorWorkspaceViewModel : ObservableObject
     public EditorLayersViewModel LayersModel { get; }
 
     public EditorPropertiesViewModel PropertiesModel { get; }
-
-    public EditorStatusViewModel StatusModel { get; }
 
     public bool HasLayerSelection => SelectedLayer != null;
 
@@ -209,7 +200,8 @@ public partial class EditorWorkspaceViewModel : ObservableObject
 
     public IReadOnlyList<string> SectionOptions { get; }
 
-    public IReadOnlyList<SlideSectionChoice> SlideSectionChoices { get; }
+    /// <summary>Ensures: the section choices; they start with the plugin empty choice when <c>Labels.SectionEmptyChoice</c> is set. Rebuilt once by <c>AttachShell</c>.</summary>
+    public IReadOnlyList<SlideSectionChoice> SlideSectionChoices { get; private set; }
 
     public IReadOnlyList<string> ShapeTypeOptions { get; }
 
@@ -368,7 +360,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
     public IReadOnlyList<string> CanvasInteractionLayerIds =>
         _editorSession.SelectedLayerIds.Count > 0
             ? _editorSession.SelectedLayerIds
-            : SelectedLayer == null ? [] : [SelectedLayer.Id];
+            : SelectedLayer == null ? [] : (string[])[SelectedLayer.Id];
 
     public bool HasSelectedTextLayer => SelectedLayer is TextLayer;
 
@@ -421,9 +413,8 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         set => CommitSlideMutation(slide =>
         {
             slide.Section = string.IsNullOrWhiteSpace(value) ? null : value;
-            slide.SectionLabel = string.IsNullOrWhiteSpace(slide.Section)
-                ? slide.SectionLabel
-                : PresentationModelUtilities.FormatSectionLabel(slide.Section, slide.SectionIndex);
+            if (SupportsSectionSetsSlideLabel && !string.IsNullOrWhiteSpace(slide.Section))
+                slide.SectionLabel = PresentationModelUtilities.FormatSectionLabel(slide.Section, slide.SectionIndex);
         });
     }
 
@@ -779,7 +770,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
                     return installed;
             }
 
-            return [current, ..installed];
+            return (string[])[current, ..installed];
         }
     }
 
@@ -802,7 +793,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<string> TextStyleOptions { get; } = ["Regular", "Italic", "Bold", "Bold italic"];
+    public IReadOnlyList<string> TextStyleOptions { get; } = (string[])["Regular", "Italic", "Bold", "Bold italic"];
 
     public string SelectedTextStyle
     {
@@ -886,7 +877,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         });
     }
 
-    public IReadOnlyList<string> TextCaseOptions { get; } = ["None", "Uppercase", "Lowercase", "Title"];
+    public IReadOnlyList<string> TextCaseOptions { get; } = (string[])["None", "Uppercase", "Lowercase", "Title"];
 
     public string SelectedTextCase
     {
@@ -1147,37 +1138,43 @@ public partial class EditorWorkspaceViewModel : ObservableObject
     public async Task FlushPendingSaveAsync()
     {
         _autosaveCoordinator?.Cancel();
-        if (!IsDirty || Project == null || string.IsNullOrWhiteSpace(_currentPath))
+        if (_shell == null || !IsDirty || Project == null || string.IsNullOrWhiteSpace(_currentPath))
             return;
 
         try
         {
-            Project.Manifest.UpdatedAt = DateTime.UtcNow.ToString("O");
-            PresentationCommitResult commitResult = await _presentationCommit
-                .CommitAsync(Project, _currentPath, SelectedSlide?.Id)
-                .ConfigureAwait(true);
-            Project = commitResult.Project;
+            EditorShellDocument committed = await _shell.CommitAsync(CurrentDocument(), CancellationToken.None).ConfigureAwait(true);
+            Project = committed.Project;
             _editorSession.SetDirty(false);
             IsDirty = false;
+            ClearSaveFailure();
         }
         catch (Exception ex)
         {
+            // The document stays dirty, so a leave prompt follows; the alert says why the save did not happen (I175).
             _logger.LogError(ex, "Editor flush-on-navigation failed.");
+            ReportSaveFailure($"Could not save: {ex.Message}");
         }
     }
 
-    public async Task InitializeAsync()
+    /// <summary>
+    /// Ensures: loads the document the plugin names. <paramref name="preferredSlideId"/> (a reload passes the current selection) wins over
+    /// the plugin's selection when that slide still exists in the loaded document.
+    /// </summary>
+    public async Task InitializeAsync(string? requestedKey = null, string? preferredSlideId = null)
     {
         try
         {
             await _workspace.LoadAsync().ConfigureAwait(true);
             await LoadThemesAsync().ConfigureAwait(true);
 
-            var activeProject = _activePresentation.CurrentProject;
-            var activePath = _activePresentation.CurrentPath ?? activeProject?.SourcePath;
-            if (activeProject != null && !string.IsNullOrWhiteSpace(activePath))
+            IEditorShellPlugin shell = RequireShell();
+            EditorShellDocument? document = await shell.LoadAsync(requestedKey, CancellationToken.None).ConfigureAwait(true);
+            if (document != null)
             {
-                LoadProject(PresentationModelUtilities.CloneProject(activeProject), activePath);
+                _documentKey = document.Key;
+                string? selected = ContainsSlide(document.Project, preferredSlideId) ? preferredSlideId : document.SelectedSlideId;
+                LoadProject(document.Project, document.Path, selected);
                 return;
             }
 
@@ -1186,7 +1183,9 @@ public partial class EditorWorkspaceViewModel : ObservableObject
             Layers.Clear();
             SelectedSlide = null;
             SelectedLayer = null;
-            StatusMessage = "Open a presentation from Show to edit it here.";
+            _autosaveCoordinator?.Cancel();
+            IsDirty = false;
+            StatusMessage = shell.EmptyMessage;
         }
         catch (Exception ex)
         {
@@ -1199,7 +1198,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
             SelectedSlide = null;
             SelectedLayer = null;
             IsDirty = false;
-            StatusMessage = $"Editor could not load the presentation: {ex.Message}";
+            ReportFailure($"Editor could not load the presentation: {ex.Message}");
         }
     }
 
@@ -1213,12 +1212,13 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         if (root?.XamlRoot == null)
             return true;
 
+        EditorLeavePrompt prompt = RequireShell().LeavePrompt;
         var dialog = new ContentDialog
         {
-            Title = "Unsaved changes",
-            Content = "Save your presentation changes before leaving the editor?",
-            PrimaryButtonText = "Save",
-            SecondaryButtonText = "Discard",
+            Title = prompt.Title,
+            Content = prompt.Message,
+            PrimaryButtonText = prompt.SaveText,
+            SecondaryButtonText = prompt.DiscardText,
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
             XamlRoot = root.XamlRoot,
@@ -1239,7 +1239,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         {
             SelectedSlide = null;
             SelectedLayer = null;
-            _activePresentation.SetSelectedSlideId(null);
+            _shell?.OnSlideSelectionChanged(null);
             return;
         }
 
@@ -1263,7 +1263,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
             SelectedLayer = null;
 
         _editorSession.SetActiveSlideId(SelectedSlide?.Id, clearLayerSelection: preservedLayerIds.Count == 0);
-        _activePresentation.SetSelectedSlideId(SelectedSlide?.Id);
+        _shell?.OnSlideSelectionChanged(SelectedSlide?.Id);
     }
 
     public async Task PromptSlideTransitionAsync(Microsoft.UI.Xaml.XamlRoot xamlRoot)
@@ -1576,72 +1576,68 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         RefreshThemeState();
     }
 
+    // Add slide at the end. The attached plugin builds the slide (section rules differ by document); the core never branches on shell.
     [RelayCommand]
-    private void AddSlide()
-    {
-        if (Project == null)
-            return;
+    private Task AddSlide() => AddSlideAfterSlideAsync(null);
 
-        InsertSlide(Project.Slides.Count, sectionTemplate: null);
-    }
-
-    public void AddSlideAfterSlide(string afterSlideId)
-    {
-        if (Project == null || string.IsNullOrWhiteSpace(afterSlideId))
-            return;
-
-        int anchorIndex = Project.Slides.FindIndex(slide =>
-            string.Equals(slide.Id, afterSlideId, StringComparison.OrdinalIgnoreCase));
-        if (anchorIndex < 0)
-            return;
-
-        PresentationSlide anchorSlide = Project.Slides[anchorIndex];
-        InsertSlide(anchorIndex + 1, anchorSlide);
-    }
-
-    private void InsertSlide(int insertIndex, PresentationSlide? sectionTemplate)
-    {
-        if (Project == null)
-            return;
-
-        var newSlide = PresentationModelUtilities.CreateSlide("blank", slideSize: Project.Manifest.SlideSize);
-        if (sectionTemplate != null)
-        {
-            newSlide.Section = sectionTemplate.Section;
-            newSlide.SectionLabel = sectionTemplate.SectionLabel;
-            newSlide.SectionIndex = sectionTemplate.SectionIndex;
-        }
-
-        insertIndex = Math.Clamp(insertIndex, 0, Project.Slides.Count);
-        Project.Slides.Insert(insertIndex, newSlide);
-        PresentationModelUtilities.ReconcileArrangement(Project);
-        RefreshSlidesCollection();
-        SelectSlideById(newSlide.Id);
-        MarkDirty("Added slide", createdChange: true);
-    }
+    /// <summary>
+    /// Requires: <paramref name="afterSlideId"/> is a slide id, or null to append.
+    /// Ensures: the plugin adds a blank slide after it and the view model adopts the result (dirty, autosave scheduled); a failure reports
+    /// a failure alert (<see cref="ReportAlert"/>, I175) and never throws (C446).
+    /// </summary>
+    public Task AddSlideAfterSlideAsync(string? afterSlideId) =>
+        ApplySlideStructureAsync(
+            (shell, document) => shell.AddSlideAsync(document, afterSlideId, CancellationToken.None),
+            "Added slide",
+            createdChange: true);
 
     [RelayCommand]
     private async Task DuplicateSlide()
     {
-        if (Project == null || SelectedSlide == null || !await PersistBeforeSharedSlideMutationAsync().ConfigureAwait(true) || string.IsNullOrWhiteSpace(_currentPath))
+        string? slideId = SelectedSlide?.Id;
+        if (slideId == null)
             return;
 
-        var result = await _slideActions.DuplicateSlideAsync(_currentPath!, SelectedSlide.Id).ConfigureAwait(true);
-        LoadProject(result.Project, result.PresentationPath);
-        SelectSlideById(result.SelectedSlideId);
-        StatusMessage = "Duplicated slide";
+        await ApplySlideStructureAsync((shell, document) => shell.DuplicateSlideAsync(document, slideId, CancellationToken.None), "Duplicated slide").ConfigureAwait(true);
+    }
+
+    // Runs one plugin slide-structure operation (the plugin persists first where its document needs it) and adopts the result.
+    // A dirty result (a theme edits in memory) makes the view model dirty; a failure keeps the document as it was and says so.
+    private async Task ApplySlideStructureAsync(
+        Func<IEditorShellPlugin, EditorShellDocument, Task<EditorShellDocument>> operation,
+        string status,
+        bool createdChange = false)
+    {
+        if (Project == null)
+            return;
+
+        EditorShellDocument result;
+        try
+        {
+            result = await operation(RequireShell(), CurrentDocument()).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Editor slide structure change failed.");
+            ReportFailure($"Could not change the slides: {ex.Message}");
+            return;
+        }
+
+        AdoptDocument(result, status, createdChange);
     }
 
     [RelayCommand]
     private async Task DeleteSlide()
     {
-        if (Project == null || SelectedSlide == null || !await PersistBeforeSharedSlideMutationAsync().ConfigureAwait(true) || string.IsNullOrWhiteSpace(_currentPath))
+        string? slideId = SelectedSlide?.Id;
+        if (slideId == null)
             return;
 
-        var result = await _slideActions.DeleteSlideAsync(_currentPath!, SelectedSlide.Id).ConfigureAwait(true);
-        LoadProject(result.Project, result.PresentationPath);
-        SelectSlideById(result.SelectedSlideId);
-        StatusMessage = "Deleted slide";
+        await ApplySlideStructureAsync((shell, document) => shell.DeleteSlideAsync(document, slideId, CancellationToken.None), "Deleted slide").ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1707,15 +1703,34 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         SetZoomToPreset(_lastViewportWidth, _lastViewportHeight, zoomPercent);
     }
 
-    [RelayCommand]
+    // Editor Show (REQ-EDT-013, AUTH-028, AC-EDT-011). Requires: a selected slide id, else no-op.
+    // Ensures (target): save first through SaveCoreAsync (Save As when there is no path); take only after the save
+    // succeeds, with the same take command and effective destination as a Show card primary click. Gap: C403.
+    [RelayCommand(CanExecute = nameof(CanShowLive))]
     private async Task ShowLive()
     {
         if (Project == null || SelectedSlide == null || string.IsNullOrWhiteSpace(_currentPath))
             return;
 
-        await SaveCoreAsync().ConfigureAwait(true);
-        bool taken = await _contentBrowse.TakeSlideLiveAsync(_currentPath, SelectedSlide.Id).ConfigureAwait(true);
-        StatusMessage = taken ? "Slide is live" : "Could not take slide live";
+        // Save first through the shared save path so the working copy, dirty flag, and session reflect the commit;
+        // the plugin then takes the slide and commits nothing more (the document is clean).
+        string slideId = SelectedSlide.Id;
+        if (!await SaveCoreAsync().ConfigureAwait(true))
+            return;
+
+        try
+        {
+            bool taken = await RequireShell().ShowLiveAsync(CurrentDocument(), slideId, CancellationToken.None).ConfigureAwait(true);
+            if (taken)
+                StatusMessage = "Slide is live";
+            else
+                ReportFailure("Could not take slide live.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Editor could not take the slide live.");
+            ReportFailure($"Could not take slide live: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -1740,7 +1755,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         _editorSession.SetSelectedLayerIds(Array.Empty<string>());
 
         SyncSessionForMutation();
-        if (ApplyMutationResult(_editorMutation.DeleteSelectedLayers([layerId]), "Deleted layer"))
+        if (ApplyMutationResult(_editorMutation.DeleteSelectedLayers((string[])[layerId]), "Deleted layer"))
             return;
 
         CommitSlideMutation(slide =>
@@ -1754,7 +1769,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         await SaveCoreAsync().ConfigureAwait(true);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanSaveAs))]
     private async Task SaveAs()
     {
         await SaveCoreAsync(forceSaveAs: true).ConfigureAwait(true);
@@ -1763,18 +1778,22 @@ public partial class EditorWorkspaceViewModel : ObservableObject
     [RelayCommand]
     private async Task ReloadAsync()
     {
-        await InitializeAsync().ConfigureAwait(true);
+        await InitializeAsync(requestedKey: null, preferredSlideId: SelectedSlide?.Id).ConfigureAwait(true);
     }
 
-    private void LoadProject(PresentationProject project, string? path)
+    private static bool ContainsSlide(PresentationProject project, string? slideId) =>
+        !string.IsNullOrWhiteSpace(slideId)
+        && project.Slides.Any(slide => string.Equals(slide.Id, slideId, StringComparison.OrdinalIgnoreCase));
+
+    private void LoadProject(PresentationProject project, string? path, string? selectedSlideId)
     {
         _currentPath = string.IsNullOrWhiteSpace(path) ? project.SourcePath : path;
         _autosaveCoordinator?.Cancel();
         ResetCanvasViewportForProject();
         Project = project;
-        _editorSession.Load(project, _currentPath ?? project.SourcePath, _activePresentation.SelectedSlideId);
+        _editorSession.Load(project, _currentPath ?? project.SourcePath, selectedSlideId);
         RefreshSlidesCollection();
-        SelectSlideById(_activePresentation.SelectedSlideId ?? Slides.FirstOrDefault()?.Slide.Id);
+        SelectSlideById(selectedSlideId ?? Slides.FirstOrDefault()?.Slide.Id);
         IsDirty = false;
         StatusMessage = $"Editing {Project?.Manifest.Title}";
         RefreshThemeState();
@@ -1790,13 +1809,11 @@ public partial class EditorWorkspaceViewModel : ObservableObject
 
     private async Task MoveSelectedSlideAsync(int delta)
     {
-        if (Project == null || SelectedSlide == null || !await PersistBeforeSharedSlideMutationAsync().ConfigureAwait(true) || string.IsNullOrWhiteSpace(_currentPath))
+        string? slideId = SelectedSlide?.Id;
+        if (slideId == null)
             return;
 
-        var result = await _slideActions.MoveSlideAsync(_currentPath!, SelectedSlide.Id, delta).ConfigureAwait(true);
-        LoadProject(result.Project, result.PresentationPath);
-        SelectSlideById(result.SelectedSlideId);
-        StatusMessage = "Reordered slides";
+        await ApplySlideStructureAsync((shell, document) => shell.MoveSlideAsync(document, slideId, delta, CancellationToken.None), "Reordered slides").ConfigureAwait(true);
     }
 
     private void RefreshSlidesCollection()
@@ -1818,16 +1835,7 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         }
         else
         {
-            Slides.Clear();
-            for (var index = 0; index < Project.Slides.Count; index++)
-            {
-                Slides.Add(new WorkspaceSlideCardItem(
-                    Project.Slides[index],
-                    index + 1,
-                    Project,
-                    SlideCardThumbnailScope.EditorPane));
-            }
-
+            RebuildSlideCardsReusingExisting();
             _ = WarmSlideCardsSafeAsync();
         }
 
@@ -1835,6 +1843,41 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         RefreshSlideGroups();
         OnPropertyChanged(nameof(PresentationTitle));
         OnPropertyChanged(nameof(PresentationAspectRatio));
+    }
+
+    private string? _slideCardsDocumentKey;
+
+    // A structure change (add, duplicate, delete, reorder) keeps the card of every slide that still exists,
+    // so its bound thumbnail stays on screen instead of starting empty in a new card.
+    private void RebuildSlideCardsReusingExisting()
+    {
+        Dictionary<string, WorkspaceSlideCardItem> existing = new(StringComparer.OrdinalIgnoreCase);
+        // Cards of another document never carry over, even when slide ids match.
+        if (string.Equals(_slideCardsDocumentKey, _documentKey, StringComparison.Ordinal))
+        {
+            foreach (WorkspaceSlideCardItem card in Slides)
+                existing.TryAdd(card.Slide.Id, card);
+        }
+
+        _slideCardsDocumentKey = _documentKey;
+
+        Slides.Clear();
+        for (var index = 0; index < Project!.Slides.Count; index++)
+        {
+            PresentationSlide slide = Project.Slides[index];
+            if (existing.Remove(slide.Id, out WorkspaceSlideCardItem? card))
+            {
+                card.SyncThumbnailProject(Project);
+                card.ApplySlideModel(slide);
+                card.UpdateOrdinal(index + 1);
+            }
+            else
+            {
+                card = new WorkspaceSlideCardItem(slide, index + 1, Project, SlideCardThumbnailScope.EditorPane);
+            }
+
+            Slides.Add(card);
+        }
     }
 
     internal void SyncSlideCardSelection()
@@ -2079,51 +2122,51 @@ public partial class EditorWorkspaceViewModel : ObservableObject
         return _autosaveCoordinator;
     }
 
+    // The one save path for Ctrl+S, Save As, autosave, the leave prompt, and Show. Ensures: never throws; a failed commit keeps the
+    // document dirty, reports a failure alert (I175), and returns false (C446).
     private async Task<bool> SaveCoreAsync(bool forceSaveAs = false)
+    {
+        try
+        {
+            return await CommitWorkingCopyAsync(forceSaveAs).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Editor save failed.");
+            ReportSaveFailure($"Could not save: {ex.Message}");
+            return false;
+        }
+    }
+
+    private async Task<bool> CommitWorkingCopyAsync(bool forceSaveAs)
     {
         if (Project == null)
             return false;
 
-        string? targetPath = _currentPath;
-        if (forceSaveAs || string.IsNullOrWhiteSpace(targetPath))
-        {
-            targetPath = await PromptForSavePathAsync().ConfigureAwait(true);
-            if (string.IsNullOrWhiteSpace(targetPath))
-                return false;
-        }
+        IEditorShellPlugin shell = RequireShell();
+        EditorShellDocument document = CurrentDocument();
+        EditorShellDocument? saved = forceSaveAs || string.IsNullOrWhiteSpace(_currentPath)
+            ? await shell.SaveAsAsync(document, CancellationToken.None).ConfigureAwait(true)
+            : await shell.CommitAsync(document, CancellationToken.None).ConfigureAwait(true);
+        if (saved == null)
+            return false;
 
-        Project.Manifest.UpdatedAt = DateTime.UtcNow.ToString("O");
-        EditorMutationResult? saveResult = await _editorMutation
-            .SaveProjectAsync(Project, targetPath, SelectedSlide?.Id)
-            .ConfigureAwait(true);
-        if (saveResult?.Project != null)
-            Project = saveResult.Project;
-
-        _currentPath = targetPath;
+        _editorSession.Load(saved.Project, saved.Path ?? saved.Key, SelectedSlide?.Id);
+        _editorSession.SetDirty(false);
+        Project = saved.Project;
+        _documentKey = saved.Key;
+        _currentPath = saved.Path;
         _autosaveCoordinator?.Cancel();
         IsDirty = false;
+        ClearSaveFailure();
         StatusMessage = forceSaveAs ? $"Saved a copy of {Project.Manifest.Title}" : $"Saved {Project.Manifest.Title}";
         RefreshSlidesCollection();
         SelectSlideById(SelectedSlide?.Id ?? Slides.FirstOrDefault()?.Slide.Id);
         return true;
-    }
-
-    private async Task<string?> PromptForSavePathAsync()
-    {
-        var picker = new FileSavePicker
-        {
-            SuggestedFileName = string.IsNullOrWhiteSpace(Project?.Manifest.Title) ? "Presentation" : Project.Manifest.Title,
-        };
-        picker.FileTypeChoices.Add("Church Presenter Presentation", new List<string> { ".cpres" });
-
-        if (App.MainWindow != null)
-        {
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.MainWindow);
-            WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
-        }
-
-        var file = await picker.PickSaveFileAsync();
-        return file?.Path;
     }
 
     private async Task<bool> PersistBeforeSharedSlideMutationAsync()

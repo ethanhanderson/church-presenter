@@ -26,6 +26,8 @@ public sealed class CompositionSurfacePool
     /// <summary>
     /// Returns an existing surface for <paramref name="owner"/> and <paramref name="pixelSize"/>,
     /// or creates and caches a new one.
+    /// Ensures: the same owner, pixel size, and device give the same surface; no allocation per Render call or glyph tick (REQ-OBJ-055, I36).
+    /// Ensures: after device-lost recovery, surfaces are made again and the frozen PreparedCue stays live.
     /// </summary>
     public CompositionDrawingSurface Acquire(object owner, Size pixelSize)
     {

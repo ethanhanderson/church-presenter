@@ -24,6 +24,18 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
                 <controls:MirrorSurfaceView x:Name="MirrorView" IsHitTestVisible="False" />
+                <Rectangle
+                    x:Name="BlendLeftOverlay"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Stretch"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+                <Rectangle
+                    x:Name="BlendRightOverlay"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Stretch"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
             </Grid>
         </Grid>
 

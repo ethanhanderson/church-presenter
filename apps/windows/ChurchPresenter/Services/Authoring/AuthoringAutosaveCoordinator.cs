@@ -36,6 +36,12 @@ public sealed class AuthoringAutosaveCoordinator : IDisposable
         _respectCreateGate = respectCreateGate;
     }
 
+    /// <summary>
+    /// Ensures: at most one pending timer per coordinator; each call cancels the pending one and restarts
+    /// (continuous edits give one save after a pause). Gate and delay come from <see cref="AuthoringAutosavePolicy"/>.
+    /// Ensures (target, AUTH-074, REQ-EDT-012): a failed save keeps the document dirty, logs, and shows a non-modal error;
+    /// live output does not change. Gap: C404 (failure is only logged).
+    /// </summary>
     public void Schedule(bool createdChange = false)
     {
         CancelTimer();
@@ -52,6 +58,10 @@ public sealed class AuthoringAutosaveCoordinator : IDisposable
 
     public void Cancel() => CancelTimer();
 
+    /// <summary>
+    /// Manual Save, Ctrl+S, Editor Show, leave, and app close use this path (AUTH-003, GUD-EDT-002b).
+    /// Ensures: the pending timer is cancelled; returns true when clean or saved; a failed save returns false and leaves dirty.
+    /// </summary>
     public async Task<bool> FlushAsync()
     {
         CancelTimer();

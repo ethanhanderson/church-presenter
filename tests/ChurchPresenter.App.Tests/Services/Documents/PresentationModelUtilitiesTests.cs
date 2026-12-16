@@ -1,21 +1,20 @@
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Documents;
 
+[TestClass]
 public sealed class PresentationModelUtilitiesTests
 {
-    [Fact]
+    [TestMethod]
     public void CreateSlide_creates_transparent_blank_slide_without_content()
     {
         var slide = PresentationModelUtilities.CreateSlide("blank");
 
-        slide.Background.Should().BeOfType<TransparentSlideBackground>();
-        slide.Layers.Should().BeEmpty();
-        slide.TextBlocks.Should().BeEmpty();
+        Assert.IsExactInstanceOfType<TransparentSlideBackground>(slide.Background);
+        Assert.IsEmpty(slide.Layers);
+        Assert.IsEmpty(slide.TextBlocks);
     }
 
-    [Fact]
+    [TestMethod]
     public void ReconcileArrangement_allows_presentation_without_slides()
     {
         var project = new PresentationProject
@@ -39,14 +38,13 @@ public sealed class PresentationModelUtilitiesTests
 
         PresentationModelUtilities.ReconcileArrangement(project);
 
-        project.Slides.Should().BeEmpty();
-        project.Arrangement.Order.Should().BeEmpty();
-        project.Arrangement.Sections.Should().BeEmpty();
-        project.Arrangement.Arrangements.Should().ContainSingle(arrangement => arrangement.IsNatural)
-            .Which.Groups.Should().BeEmpty();
+        Assert.IsEmpty(project.Slides);
+        Assert.IsEmpty(project.Arrangement.Order);
+        Assert.IsEmpty(project.Arrangement.Sections);
+        Assert.IsEmpty(Assert.ContainsSingle(arrangement => arrangement.IsNatural, project.Arrangement.Arrangements).Groups);
     }
 
-    [Fact]
+    [TestMethod]
     public void BuildPlaybackSequence_falls_back_to_natural_sequence_when_section_group_ids_are_duplicated()
     {
         var project = new PresentationProject
@@ -110,12 +108,12 @@ public sealed class PresentationModelUtilitiesTests
 
         var sequence = PresentationModelUtilities.BuildPlaybackSequence(project);
 
-        sequence.ActiveArrangementId.Should().BeNull();
-        sequence.Instances.Select(instance => instance.SlideId).Should().Equal("slide-intro", "slide-verse-1", "slide-verse-2");
-        sequence.Instances.Select(instance => instance.InstanceKey).Should().Equal("slide-intro", "slide-verse-1", "slide-verse-2");
+        Assert.IsNull(sequence.ActiveArrangementId);
+        Assert.AreSequenceEqual(new string[] { "slide-intro", "slide-verse-1", "slide-verse-2" }, sequence.Instances.Select(instance => instance.SlideId));
+        Assert.AreSequenceEqual(new string[] { "slide-intro", "slide-verse-1", "slide-verse-2" }, sequence.Instances.Select(instance => instance.InstanceKey));
     }
 
-    [Fact]
+    [TestMethod]
     public void NormalizeSlide_trims_media_cue_display_names_and_normalizes_transitions()
     {
         var slide = new PresentationSlide
@@ -140,14 +138,14 @@ public sealed class PresentationModelUtilitiesTests
 
         PresentationModelUtilities.NormalizeSlide(slide, slideSize: null);
 
-        slide.MediaCues.Should().ContainSingle();
-        slide.MediaCues[0].DisplayName.Should().Be("Walk In");
-        slide.MediaCues[0].Transition.Should().NotBeNull();
-        slide.MediaCues[0].Transition!.Type.Should().Be("fade");
-        slide.MediaCues[0].Transition!.Duration.Should().Be(250);
+        Assert.ContainsSingle(slide.MediaCues);
+        Assert.AreEqual("Walk In", slide.MediaCues[0].DisplayName);
+        Assert.IsNotNull(slide.MediaCues[0].Transition);
+        Assert.AreEqual("fade", slide.MediaCues[0].Transition!.Type);
+        Assert.AreEqual(250, slide.MediaCues[0].Transition!.Duration);
     }
 
-    [Fact]
+    [TestMethod]
     public void GetObjectShadows_reads_legacy_shadow_without_creating_shadows_array()
     {
         var layer = new ShapeLayer
@@ -155,11 +153,11 @@ public sealed class PresentationModelUtilitiesTests
             Shadow = new LayerShadowModel { Color = "#010101", Enabled = true },
         };
 
-        PresentationModelUtilities.GetObjectShadows(layer).Should().ContainSingle().Which.Color.Should().Be("#010101");
-        layer.Shadows.Should().BeNull();
+        Assert.AreEqual("#010101", Assert.ContainsSingle(PresentationModelUtilities.GetObjectShadows(layer)).Color);
+        Assert.IsNull(layer.Shadows);
     }
 
-    [Fact]
+    [TestMethod]
     public void EnsureObjectShadows_promotes_legacy_shadow_and_assigns_id_REQ_OBJ_014()
     {
         var layer = new ShapeLayer
@@ -169,9 +167,9 @@ public sealed class PresentationModelUtilitiesTests
 
         List<LayerShadowModel> shadows = PresentationModelUtilities.EnsureObjectShadows(layer);
 
-        shadows.Should().ContainSingle();
-        shadows[0].Id.Should().NotBeNullOrWhiteSpace();
-        layer.Shadows.Should().BeSameAs(shadows);
-        layer.Shadow.Should().BeSameAs(shadows[0]);
+        Assert.ContainsSingle(shadows);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(shadows[0].Id));
+        Assert.AreSame(shadows, layer.Shadows);
+        Assert.AreSame(shadows[0], layer.Shadow);
     }
 }

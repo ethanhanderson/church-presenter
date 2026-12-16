@@ -429,6 +429,7 @@
                         Unloaded="ShowControlsCardContainer_Unloaded">
                         <Grid RowDefinitions="Auto,*">
                             <Border Grid.Row="0" Style="{StaticResource ShowPanelSelectorBarHostStyle}">
+                                <Grid>
                                 <SelectorBar
                                     x:Name="ShowControlsSelectorBar"
                                     HorizontalAlignment="Center"
@@ -453,6 +454,13 @@
                                         <SelectorBarItem.Icon><FontIcon FontFamily="{ThemeResource SymbolThemeFontFamily}" Glyph="&#xE756;" /></SelectorBarItem.Icon>
                                     </SelectorBarItem>
                                 </SelectorBar>
+                                    <!-- Show controls status icon (I175), for example a macro editor that failed to open. It overlays the free right
+                                         end of the centered tab bar, so showing it moves no tab. -->
+                                    <controls:OperatorAlertIndicator
+                                        HorizontalAlignment="Right"
+                                        AutomationProperties.AutomationId="ShowControlsAlert"
+                                        Slot="{x:Bind ViewModel.Alerts.ShowControls, Mode=OneWay}" />
+                                </Grid>
                             </Border>
 
                             <Border

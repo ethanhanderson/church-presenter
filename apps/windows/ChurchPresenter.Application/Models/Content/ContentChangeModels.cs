@@ -2,6 +2,8 @@ namespace ChurchPresenter.Models.Content;
 
 /// <summary>
 /// Identifies the type of content mutation or refresh that can invalidate caches.
+/// A handler of any kind never replaces a live layer payload (see the runtime area's invariant; REQ-CNT-007).
+/// Target: one <c>MediaAssetChanged</c> kind for asset add/update/relink and a <c>Scope</c> on the event. Gap: C341.
 /// </summary>
 public enum ContentChangeKind
 {

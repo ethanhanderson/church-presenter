@@ -45,6 +45,7 @@ public sealed partial class ShowDeckContentPresenter : UserControl
 
     private bool _navigationFrozen;
     private string _lastSurfaceBindingSignature = string.Empty;
+    private SingleDeckSurface _loadedSingleDeckSurfaces;
 
     public static readonly DependencyProperty ViewModelProperty = DependencyProperty.Register(
         nameof(ViewModel),
@@ -153,6 +154,41 @@ public sealed partial class ShowDeckContentPresenter : UserControl
 
     public bool ShowSingleDeckLyricGroupHeaderList =>
         IsPresentationSurface && ViewModel?.ShowSingleDeckLyricGroupHeaderList == true;
+
+    // x:Load flags for the six single-deck surfaces. A surface loads the first time it is shown and is never unloaded, because an
+    // unload discards its realized cards and scroll position; a hidden surface stays collapsed. Only the view the operator uses is built.
+    public bool LoadSingleDeckStandardThumbnail => LatchSurface(SingleDeckSurface.StandardThumbnail, ShowSingleDeckStandardThumbnail);
+
+    public bool LoadSingleDeckStandardText => LatchSurface(SingleDeckSurface.StandardText, ShowSingleDeckStandardText);
+
+    public bool LoadSingleDeckStandardList => LatchSurface(SingleDeckSurface.StandardList, ShowSingleDeckStandardList);
+
+    public bool LoadSingleDeckLyricGroupHeaderThumbnail =>
+        LatchSurface(SingleDeckSurface.LyricGroupThumbnail, ShowSingleDeckLyricGroupHeaderThumbnail);
+
+    public bool LoadSingleDeckLyricGroupHeaderText => LatchSurface(SingleDeckSurface.LyricGroupText, ShowSingleDeckLyricGroupHeaderText);
+
+    public bool LoadSingleDeckLyricGroupHeaderList => LatchSurface(SingleDeckSurface.LyricGroupList, ShowSingleDeckLyricGroupHeaderList);
+
+    private bool LatchSurface(SingleDeckSurface surface, bool shown)
+    {
+        if (shown)
+            _loadedSingleDeckSurfaces |= surface;
+
+        return (_loadedSingleDeckSurfaces & surface) != 0;
+    }
+
+    [Flags]
+    private enum SingleDeckSurface
+    {
+        None = 0,
+        StandardThumbnail = 1,
+        StandardText = 2,
+        StandardList = 4,
+        LyricGroupThumbnail = 8,
+        LyricGroupText = 16,
+        LyricGroupList = 32,
+    }
 
     public async Task<bool> TryHandlePreviewKeyDownAsync(KeyRoutedEventArgs e)
     {

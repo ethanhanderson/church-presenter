@@ -30,6 +30,14 @@ using Windows.System;
 
 namespace ChurchPresenter.Features.Show.MediaDrawer;
 
+/// <summary>
+/// Show media drawer (MED-040..042, MED-054, REQ-WIN-014).
+/// Ensures: cards exist before any thumbnail loads; thumbnails are progressive; a click takes the cue (Media, or Live Video for inputs)
+/// through the command bus while thumbnails load. Closing the drawer keeps hot cues, players, and thumbnails.
+/// Ensures: filters and folders are queries over the cue library; missing items are shown by default (I107).
+/// Ensures: a drag to a slide attaches a media-layer action by default; a modifier or menu places slide-element media. Gap: C525.
+/// Ensures: off-screen cards stay metadata-only; thumbnail work is budgeted and cancels on filter change. Gap: C517.
+/// </summary>
 public sealed partial class MediaDrawerView : UserControl
 {
     public const string MediaItemDragFormat = "application/x-churchpresenter-media-item-id";
@@ -57,9 +65,41 @@ public sealed partial class MediaDrawerView : UserControl
     public MediaDrawerView()
     {
         InitializeComponent();
+        ApplySidebarWidth(SidebarWidth);
         _mediaLibrary = App.Services.GetRequiredService<IMediaLibraryService>();
         _logger = App.Services.GetRequiredService<ILogger<MediaDrawerView>>();
         ActualThemeChanged += (_, _) => ApplyPanelChromeState();
+    }
+
+    /// <summary>
+    /// Width of the left playlist column. The Show page binds it to the Show sidebar pane width.
+    /// Ensures: the playlist column has the same width as the Show sidebar pane.
+    /// Ensures: a value that is not finite or not above zero leaves the column width unchanged.
+    /// </summary>
+    public double SidebarWidth
+    {
+        get => (double)GetValue(SidebarWidthProperty);
+        set => SetValue(SidebarWidthProperty, value);
+    }
+
+    /// <summary>Identifies the <see cref="SidebarWidth"/> property.</summary>
+    public static readonly DependencyProperty SidebarWidthProperty =
+        DependencyProperty.Register(
+            nameof(SidebarWidth),
+            typeof(double),
+            typeof(MediaDrawerView),
+            new PropertyMetadata(282d, OnSidebarWidthChanged));
+
+    private static void OnSidebarWidthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is MediaDrawerView view)
+            view.ApplySidebarWidth((double)e.NewValue);
+    }
+
+    private void ApplySidebarWidth(double width)
+    {
+        if (double.IsFinite(width) && width > 0)
+            MediaSidebarColumn.Width = new GridLength(width);
     }
 
     public ShowViewModel ViewModel
@@ -307,9 +347,8 @@ public sealed partial class MediaDrawerView : UserControl
 
         picker.ViewMode = PickerViewMode.Thumbnail;
         picker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
-        foreach (var ext in new[] { ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp",
-                                     ".mp4", ".mov", ".avi", ".mkv", ".webm", ".wmv",
-                                     ".mp3", ".wav", ".aac", ".m4a", ".flac" })
+        // One list with the Macros panel's Add Media Action, so both pickers offer the same types.
+        foreach (var ext in ChurchPresenter.Services.Automation.MacroPanelChoices.MediaFileTypes)
             picker.FileTypeFilter.Add(ext);
 
         var files = await picker.PickMultipleFilesAsync();
@@ -827,7 +866,25 @@ public sealed partial class MediaDrawerView : UserControl
 
         SetMenuItemEnabled(flyout, "Open File Location", CanResolveMediaItemPath(item.MediaItem.Path));
         SyncMediaContextMenuToDefaults(flyout, item.CueDefaults);
+        PopulatePlayOnLayerMenu(flyout, item.MediaItem);
         return true;
+    }
+
+    // Lists "Default layer" and the enabled layers that accept this item. The list is read from the layer stack each time the menu opens,
+    // so a layer added, turned off, or renamed in Settings shows at once (I153). The check marks the stored destination. A click plays
+    // the item on that layer and stores the choice; "Default layer" clears it (C743).
+    private void PopulatePlayOnLayerMenu(MenuFlyout flyout, MediaLibraryItem media)
+    {
+        var sub = flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(s => s.Text == PlayOnLayerMenu.Title);
+        if (sub == null)
+            return;
+
+        var isAudio = string.Equals(media.Type, "audio", StringComparison.OrdinalIgnoreCase);
+        var isImage = string.Equals(media.Type, "image", StringComparison.OrdinalIgnoreCase);
+        var stack = App.Services.GetRequiredService<ChurchPresenter.Backend.Layers.ILayerStackService>().Current;
+        var choices = ChurchPresenter.Models.Output.MediaDestinationResolver.Choices(stack, isImage, isAudio, media.DestinationLayerId);
+        var playlistId = _contextMenuMediaPlaylistId;
+        PlayOnLayerMenu.Fill(sub, choices, "MediaDrawerPlayOnLayer", layerId => _ = ViewModel.PlayMediaItemOnLayerAsync(media, playlistId, layerId));
     }
 
     private bool TryGetMediaPanelItem(object sender, out MediaLibraryItem item)
@@ -988,7 +1045,7 @@ public sealed partial class MediaDrawerView : UserControl
             var resolved = _mediaLibrary.ResolveStoredMediaPath(_contextMenuMediaItem.Path);
             if (!CanResolveMediaItemPath(_contextMenuMediaItem.Path))
             {
-                ViewModel.StatusMessage = "Could not resolve the media file location.";
+                ViewModel.ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure("Could not find the media file on disk."));
                 return;
             }
 
@@ -1001,7 +1058,7 @@ public sealed partial class MediaDrawerView : UserControl
         }
         catch (Exception ex)
         {
-            ViewModel.StatusMessage = $"Could not open media file location: {ex.Message}";
+            ViewModel.ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure($"Could not open media file location: {ex.Message}"));
         }
     }
 

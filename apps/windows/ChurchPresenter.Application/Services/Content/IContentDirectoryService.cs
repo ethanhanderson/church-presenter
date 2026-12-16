@@ -132,7 +132,10 @@ public interface IContentDirectoryService
 
     // ── Machine-local state (under %LocalAppData%/ChurchPresenter/) ──────────
 
-    /// <summary>Absolute path to <c>%LocalAppData%/ChurchPresenter/MachineState/</c>.</summary>
+    /// <summary>
+    /// Absolute path to <c>%LocalAppData%/ChurchPresenter/MachineState/</c>.
+    /// Ensures: never under the content root. Package writers never call it (I50).
+    /// </summary>
     string GetMachineStateDirectory();
 
     /// <summary>Absolute path to a named machine-state file: <c>MachineState/&lt;name&gt;.json</c>.</summary>
@@ -172,6 +175,12 @@ public interface IContentDirectoryService
 
     // ── Layout management ────────────────────────────────────────────────────
 
-    /// <summary>Creates the full managed content layout (TitleCase folders + legacy folders) under the content root.</summary>
+    /// <summary>
+    /// Creates the full managed content layout (TitleCase folders + legacy folders) under the content root.
+    /// Ensures: <c>Libraries/</c>, <c>Playlists/</c>, <c>Presentations/</c>, <c>Themes/</c>, <c>Media/</c>, <c>Configurations/</c>,
+    /// <c>Audits/</c> exist; existing files are not changed; nothing is created under MachineState from here.
+    /// Target layout (REQ-CNT-002) also names <c>Support/</c> and <c>Packages/</c>; the current split keeps support JSON in
+    /// <c>Configurations/</c> and MachineState under LocalAppData. Gap: C335.
+    /// </summary>
     Task EnsureDocumentsLayoutAsync();
 }

@@ -80,7 +80,7 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
             int height = checked((int)sourceMode.height);
             int x = sourceMode.position.x;
             int y = sourceMode.position.y;
-            string name = GetFriendlyDisplayName(path.targetInfo.adapterId, path.targetInfo.id);
+            (string name, string devicePath) = GetTargetNames(path.targetInfo.adapterId, path.targetInfo.id);
 
             rows.Add(
                 new ConfiguredMonitor(
@@ -90,7 +90,8 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
                     X: x,
                     Y: y,
                     IsPrimary: x == 0 && y == 0,
-                    RefreshRate: ToRefreshRate(path.targetInfo.refreshRate)));
+                    RefreshRate: ToRefreshRate(path.targetInfo.refreshRate),
+                    DeviceKey: devicePath));
         }
 
         if (rows.Count == 0)
@@ -113,7 +114,8 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
                 monitor.X,
                 monitor.Y,
                 monitor.IsPrimary,
-                monitor.RefreshRate));
+                monitor.RefreshRate,
+                monitor.DeviceKey));
         }
 
         return list;
@@ -167,7 +169,8 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
         int x,
         int y,
         bool isPrimary,
-        uint? refreshRate)
+        uint? refreshRate,
+        string deviceKey = "")
     {
         (float dpiX, float dpiY) = ResolveMonitorDpi(x, y, width, height);
         return new MonitorInfoDto(
@@ -180,7 +183,8 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
             isPrimary,
             refreshRate,
             dpiX,
-            dpiY);
+            dpiY,
+            deviceKey);
     }
 
     private static (float DpiX, float DpiY) ResolveMonitorDpi(int x, int y, int width, int height)
@@ -207,7 +211,7 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
             : (96f, 96f);
     }
 
-    private static string GetFriendlyDisplayName(DisplayMonitorInterop.LUID adapterId, uint targetId)
+    private static (string Name, string DevicePath) GetTargetNames(DisplayMonitorInterop.LUID adapterId, uint targetId)
     {
         var targetName = new DisplayMonitorInterop.DISPLAYCONFIG_TARGET_DEVICE_NAME
         {
@@ -224,8 +228,8 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
 
         int result = DisplayMonitorInterop.DisplayConfigGetDeviceInfo(ref targetName);
         return result == 0
-            ? targetName.monitorFriendlyDeviceName?.Trim() ?? string.Empty
-            : string.Empty;
+            ? (targetName.monitorFriendlyDeviceName?.Trim() ?? string.Empty, targetName.monitorDevicePath?.Trim() ?? string.Empty)
+            : (string.Empty, string.Empty);
     }
 
     private static uint? ToRefreshRate(DisplayMonitorInterop.DISPLAYCONFIG_RATIONAL refreshRate)
@@ -243,5 +247,6 @@ public sealed class MonitorService(ILogger<MonitorService> logger) : IMonitorSer
         int X,
         int Y,
         bool IsPrimary,
-        uint? RefreshRate);
+        uint? RefreshRate,
+        string DeviceKey);
 }

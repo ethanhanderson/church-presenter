@@ -1,0 +1,1 @@
+{ "schemaVersion": 1, "midiBindings": [ { "kind": "controlChange", "channel": 17, "number": 7, "macroId": "m" } ] }

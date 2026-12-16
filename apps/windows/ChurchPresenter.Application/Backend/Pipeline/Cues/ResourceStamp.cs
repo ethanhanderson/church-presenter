@@ -18,6 +18,7 @@ public sealed record ResourceStamp
     public string? OverridesHash { get; init; }
 
     /// <summary>Builds a stable cache key for this stamp.</summary>
+    /// <remarks>Ensures: equal stamps give equal keys; a change to any one field changes the key.</remarks>
     public string ToCacheKey()
     {
         return string.Join(

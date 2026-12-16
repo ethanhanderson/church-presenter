@@ -86,8 +86,6 @@ public sealed partial class SourceOutlineViewModel
         {
             foreach (var path in paths)
                 await ApplyRowDropAsync(source, path, target, decision).ConfigureAwait(true);
-
-            _runner.Notifier.Show($"{decision.Caption}: {paths.Count} presentation(s).", SidebarNoticeSeverity.Success);
         }, "Could not drop the presentations").ConfigureAwait(true);
     }
 

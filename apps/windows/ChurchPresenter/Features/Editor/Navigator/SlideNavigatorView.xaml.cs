@@ -10,7 +10,7 @@ using Windows.System;
 
 namespace ChurchPresenter.Features.Editor.Navigator;
 
-public sealed partial class SlideNavigatorView : UserControl
+public sealed partial class SlideNavigatorView : UserControl, IEditorNavigatorHost
 {
     private FrameworkElement? _activeSlideDropTarget;
     private bool _isRenamingTitle;
@@ -25,6 +25,27 @@ public sealed partial class SlideNavigatorView : UserControl
     public EditorWorkspaceViewModel? ViewModel => DataContext as EditorWorkspaceViewModel;
 
     internal FrameworkElement? ActiveSlideDropTarget => _activeSlideDropTarget;
+
+    FrameworkElement? IEditorNavigatorHost.ActiveSlideDropTarget => _activeSlideDropTarget;
+
+    string? IEditorNavigatorHost.ActiveDragSlideId => ActiveDragSlideId;
+
+    string IEditorNavigatorHost.GroupMenuText => "Group";
+
+    string IEditorNavigatorHost.ClearGroupText => "Clear Group";
+
+    void IEditorNavigatorHost.SyncSelection() => SyncSelection();
+
+    void IEditorNavigatorHost.BeginSlideDrag(string slideId) => BeginSlideDrag(slideId);
+
+    void IEditorNavigatorHost.EndSlideDrag() => EndSlideDrag();
+
+    void IEditorNavigatorHost.SetActiveSlideDropIndicator(FrameworkElement target, EditorSlideDropIndicator indicator) =>
+        SetActiveSlideDropIndicator(target, indicator);
+
+    void IEditorNavigatorHost.ClearActiveSlideDropIndicator() => ClearActiveSlideDropIndicator();
+
+    void IEditorNavigatorHost.AssignSlideGroup(string slideId, string? section) => ViewModel?.AssignSlideGroup(slideId, section);
 
     internal string? ActiveDragSlideId { get; set; }
 
@@ -188,23 +209,22 @@ public sealed partial class SlideNavigatorView : UserControl
             return menu;
         }
 
-        var current = ResolveCurrentDestination(scope.Value.Reference);
-        AddDestinationItem(menu, scope.Value, PresentationDestination.Slide, current, "Slide");
-        AddDestinationItem(menu, scope.Value, PresentationDestination.Announcements, current, "Announcements");
-        AddDestinationItem(menu, scope.Value, PresentationDestination.StageOnly, current, "Stage only");
+        var stack = App.Services.GetRequiredService<ChurchPresenter.Backend.Layers.ILayerStackService>().Current;
+        foreach (var choice in PresentationDestinationResolver.SlideChoices(stack, scope.Value.Reference.DestinationLayerId))
+            AddDestinationItem(menu, scope.Value, choice);
+
         return menu;
     }
 
     private void AddDestinationItem(
         MenuFlyoutSubItem menu,
         (string? LibraryId, string? PlaylistId, PresentationRefDto Reference) scope,
-        PresentationDestination destination,
-        PresentationDestination current,
-        string label)
+        LayerDestinationChoice choice)
     {
-        var item = new MenuFlyoutItem { Text = label };
-        if (destination == current)
+        var item = new MenuFlyoutItem { Text = choice.Label };
+        if (choice.IsChecked)
             item.Icon = new FontIcon { Glyph = "\uE73E" };
+        AutomationProperties.SetAutomationId(item, $"EditorDestinationMenu.{choice.Id}");
         item.Click += async (_, _) =>
         {
             var actions = App.Services.GetRequiredService<IPresentationItemActionService>();
@@ -212,7 +232,7 @@ public sealed partial class SlideNavigatorView : UserControl
                 scope.LibraryId,
                 scope.PlaylistId,
                 scope.Reference.Path,
-                PresentationDestinationResolver.ToLayerId(destination));
+                choice.Id);
         };
         menu.Items.Add(item);
     }
@@ -250,9 +270,6 @@ public sealed partial class SlideNavigatorView : UserControl
 
         return null;
     }
-
-    private static PresentationDestination ResolveCurrentDestination(PresentationRefDto reference) =>
-        PresentationDestinationResolver.Resolve(reference.DestinationLayerId);
 
     private static bool PathsEqual(string? left, string? right)
     {

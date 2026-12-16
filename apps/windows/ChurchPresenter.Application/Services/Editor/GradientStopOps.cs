@@ -5,6 +5,10 @@ namespace ChurchPresenter.Services.Editor;
 /// <summary>
 /// Document gradient-stop mutations for the Inspector Gradient family (AUTH-083).
 /// </summary>
+/// <remarks>
+/// Ensures for every operation: stop positions stay in 0–100 (2 decimals) and a list keeps at least
+/// <see cref="MinStopCount"/> stops. Flip = <c>100 − position</c>; Rotate = <c>(angle + 90) mod 360</c>.
+/// </remarks>
 public static class GradientStopOps
 {
     public const int MinStopCount = 2;

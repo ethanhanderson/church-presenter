@@ -10,12 +10,29 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <ResourceDictionary Source="ms-appx:///Resources/EditorStyles.xaml" />
                 <ResourceDictionary Source="ms-appx:///Resources/SlideCardChrome.xaml" />
+                <ResourceDictionary Source="ms-appx:///Controls/Settings/SettingsControls.xaml" />
+                <ResourceDictionary Source="ms-appx:///Controls/Common/PaneSizerStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!--
               Page chrome: transparent so Mica (Window.SystemBackdrop) shows through the shell Frame.
               Use LayerFillColorDefaultBrush / CardBackgroundFillColorDefaultBrush on panels for contrast.
             -->
+
+            <!--
+              Lists show their items in place (I176). The default ListView/GridView item transitions include an entrance and an
+              add/delete animation, which replay each time a page is rebuilt or a list reloads. The page's first-open entrance
+              (ContentEntrance) is the only entrance; drag reorder keeps its motion.
+            -->
+            <TransitionCollection x:Key="ListItemContainerTransitions">
+                <ReorderThemeTransition />
+            </TransitionCollection>
+            <Style TargetType="ListView">
+                <Setter Property="ItemContainerTransitions" Value="{StaticResource ListItemContainerTransitions}" />
+            </Style>
+            <Style TargetType="GridView">
+                <Setter Property="ItemContainerTransitions" Value="{StaticResource ListItemContainerTransitions}" />
+            </Style>
 
             <!-- Settings hub: Windows 11–style navigation rows -->
             <Style x:Key="SettingsIconButtonStyle" TargetType="Button">

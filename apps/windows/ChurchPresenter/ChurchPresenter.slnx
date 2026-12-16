@@ -12,6 +12,8 @@
   </Project>
   <Project Path="..\ChurchPresenter.Core\ChurchPresenter.Core.csproj" />
   <Project Path="..\ChurchPresenter.Application\ChurchPresenter.Application.csproj" />
+  <Project Path="..\ChurchPresenter.Cloud\ChurchPresenter.Cloud.csproj" />
+  <Project Path="..\ChurchPresenter.Onboarding\ChurchPresenter.Onboarding.csproj" />
   <Project Path="..\..\..\tests\ChurchPresenter.Core.Tests\ChurchPresenter.Core.Tests.csproj" />
   <Project Path="..\..\..\tests\ChurchPresenter.App.Tests\ChurchPresenter.App.Tests.csproj" />
   <Project Path="..\..\..\tests\ChurchPresenter.Rendering.Benchmarks\ChurchPresenter.Rendering.Benchmarks.csproj" />

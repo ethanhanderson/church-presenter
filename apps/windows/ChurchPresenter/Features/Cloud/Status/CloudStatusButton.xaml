@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Cloud.Status.CloudStatusButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:ChurchPresenter.Features.Cloud.Status"
+    mc:Ignorable="d"
+    Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.IsVisible), Mode=OneWay}">
+
+    <Button
+        x:Name="StatusButton"
+        MinHeight="44"
+        MinWidth="0"
+        Padding="10,0"
+        VerticalAlignment="Center"
+        AutomationProperties.AutomationId="CloudStatusButton"
+        AutomationProperties.Name="Cloud sync status"
+        Style="{ThemeResource SubtleButtonStyle}"
+        ToolTipService.ToolTip="{x:Bind Vm.StatusText, Mode=OneWay}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <FontIcon
+                VerticalAlignment="Center"
+                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                FontSize="16"
+                Glyph="{x:Bind Vm.Glyph, Mode=OneWay}"
+                Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.ShowIcon), Mode=OneWay}" />
+            <ProgressRing
+                Width="16"
+                Height="16"
+                VerticalAlignment="Center"
+                IsActive="{x:Bind Vm.IsSyncing, Mode=OneWay}"
+                Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.IsSyncing), Mode=OneWay}" />
+            <TextBlock
+                VerticalAlignment="Center"
+                Text="{x:Bind Vm.Label, Mode=OneWay}"
+                Visibility="{x:Bind local:CloudStatusButton.HasText(Vm.Label), Mode=OneWay}" />
+        </StackPanel>
+
+        <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel
+                    Width="340"
+                    AutomationProperties.AutomationId="CloudStatusFlyout"
+                    Spacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock
+                            Style="{ThemeResource BodyStrongTextBlockStyle}"
+                            Text="{x:Bind Vm.WorkspaceName, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            AutomationProperties.AutomationId="CloudSyncStatusText"
+                            Text="{x:Bind Vm.StatusText, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            Text="{x:Bind Vm.LastSyncText, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            AutomationProperties.AutomationId="CloudSyncNowButton"
+                            Command="{x:Bind Vm.SyncNowCommand, Mode=OneTime}"
+                            Content="Sync now"
+                            IsEnabled="{x:Bind local:CloudStatusButton.Not(Vm.IsPaused), Mode=OneWay}" />
+                        <DropDownButton
+                            AutomationProperties.AutomationId="CloudPauseButton"
+                            Content="Pause"
+                            Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.CanPause), Mode=OneWay}">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="CloudPauseOneHour"
+                                        Command="{x:Bind Vm.PauseOneHourCommand, Mode=OneTime}"
+                                        Text="Pause for 1 hour" />
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="CloudPauseEndOfDay"
+                                        Command="{x:Bind Vm.PauseUntilEndOfDayCommand, Mode=OneTime}"
+                                        Text="Pause until end of day" />
+                                    <MenuFlyoutItem
+                                        AutomationProperties.AutomationId="CloudPause24Hours"
+                                        Command="{x:Bind Vm.PauseTwentyFourHoursCommand, Mode=OneTime}"
+                                        Text="Pause for 24 hours" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <Button
+                            AutomationProperties.AutomationId="CloudResumeButton"
+                            Command="{x:Bind Vm.ResumeCommand, Mode=OneTime}"
+                            Content="Resume"
+                            Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.IsPaused), Mode=OneWay}" />
+                    </StackPanel>
+
+                    <TextBlock
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Text="Pausing keeps what is on screen. Edits stay on this PC until you resume."
+                        TextWrapping="Wrap" />
+
+                    <StackPanel Spacing="4" Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.HasConflicts), Mode=OneWay}">
+                        <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Conflicts" />
+                        <ListView
+                            MaxHeight="160"
+                            AutomationProperties.AutomationId="CloudConflictList"
+                            ItemsSource="{x:Bind Vm.Conflicts, Mode=OneWay}"
+                            SelectionMode="None">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="local:ConflictRow">
+                                    <Grid Padding="0,4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <StackPanel>
+                                            <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Text="{x:Bind Detail}" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.AutomationId="CloudConflictDismissButton"
+                                            Click="DismissConflict_Click"
+                                            Content="Dismiss"
+                                            Tag="{x:Bind}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            Text="Both copies are kept. Dismiss only clears this list."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="4" Visibility="{x:Bind local:CloudStatusButton.BoolToVisibility(Vm.HasUnableToSync), Mode=OneWay}">
+                        <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="Files unable to sync" />
+                        <ListView
+                            MaxHeight="120"
+                            AutomationProperties.AutomationId="CloudUnableToSyncList"
+                            ItemsSource="{x:Bind Vm.UnableToSync, Mode=OneWay}"
+                            SelectionMode="None" />
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            Text="These files are larger than the storage limit. They stay on this PC."
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <HyperlinkButton
+                        Padding="0"
+                        AutomationProperties.AutomationId="CloudStatusSettingsLink"
+                        Click="SettingsLink_Click"
+                        Content="Cloud workspace settings" />
+                </StackPanel>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

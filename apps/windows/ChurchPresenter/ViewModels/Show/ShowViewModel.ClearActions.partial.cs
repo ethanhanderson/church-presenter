@@ -1,6 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using System.Globalization;
 
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Services.Pipeline;
 
@@ -35,43 +36,26 @@ public partial class ShowViewModel
         _ = LoadShowControlsAsync();
     }
 
+    /// <summary>
+    /// Rebuilds the clear buttons from the live snapshot.
+    /// Ensures: a button is active iff one of its target layers is live; when only activity changes, the existing
+    /// view-model instances are updated in place and the collections are not replaced (REQ-STG-074).
+    /// Gap: C607 (no built-in Mask clear). Gap: C611 (no red active chrome; no unit test for in-place reuse).
+    /// </summary>
     private void RefreshOutputClearActions(LiveSessionQuerySnapshot snapshot)
     {
-        HashSet<OutputLayerKind> liveLayers = snapshot.ActiveLayers
-            .Where(static layer => layer.IsLive)
-            .Select(static layer => layer.Kind)
-            .ToHashSet();
-
-        ShowClearActionViewModel[] primaryActions = OutputRoutingDefaults.Layers
-            .Where(static layer => layer.IsClearable)
-            .Select(layer => new ShowClearActionViewModel
-            {
-                Id = $"clear-layer-{layer.Id}",
-                Label = layer.DisplayName,
-                IconGlyph = ResolveLayerIconGlyph(layer.Kind),
-                Layers = [layer.Kind],
-                IsActive = liveLayers.Contains(layer.Kind),
-                ExecuteRequested = ClearOutputAction,
-                CanExecuteRequested = CanClearOutputAction,
-            })
+        // The projection decides rows and IsActive in Application; the host only binds them.
+        LayerStackDefinition stack = snapshot.LayerStack;
+        ShowClearActionViewModel[] actions = ClearActionProjection.Project(snapshot)
+            .Select(row => CreateClearAction(row, snapshot, stack))
             .ToArray();
 
-        LiveClearGroupQuery[] configuredGroups = snapshot.ClearGroups.ToArray();
+        ShowClearActionViewModel[] primaryActions = actions
+            .Where(static action => action.ClearGroupId is null)
+            .ToArray();
 
-        ShowClearActionViewModel[] secondaryActions = configuredGroups
-            .Select(group => new ShowClearActionViewModel
-            {
-                Id = group.Id,
-                Label = group.Name,
-                IconGlyph = ResolveClearActionIconGlyph(group.Id, group.Name, group.Icon, group.Layers),
-                ClearGroupId = group.Id,
-                Layers = group.Layers.ToArray(),
-                IsActive = group.Layers.Any(liveLayers.Contains),
-                TintEnabled = group.TintEnabled,
-                TintColor = group.TintColor,
-                ExecuteRequested = ClearOutputAction,
-                CanExecuteRequested = CanClearOutputAction,
-            })
+        ShowClearActionViewModel[] secondaryActions = actions
+            .Where(static action => action.ClearGroupId is not null)
             .OrderBy(static action => GetClearActionSortRank(action))
             .ToArray();
 
@@ -87,6 +71,31 @@ public partial class ShowViewModel
 
         if (previousSecondaryCount != SecondaryOutputClearActions.Count)
             OnPropertyChanged(nameof(HasSecondaryOutputClearActions));
+    }
+
+    private ShowClearActionViewModel CreateClearAction(ClearActionQuery row, LiveSessionQuerySnapshot snapshot, LayerStackDefinition stack)
+    {
+        OutputLayerKind[] roles = row.Layers
+            .Select(layer => LayerRoles.RoleOf(stack, layer) ?? OutputLayerKind.Slide)
+            .ToArray();
+        LiveClearGroupQuery? group = snapshot.ClearGroups.FirstOrDefault(candidate => candidate.Id == row.ClearGroupId);
+
+        return new ShowClearActionViewModel
+        {
+            Id = row.Id,
+            Label = row.Name,
+            IconGlyph = group is null
+                ? ResolveLayerIconGlyph(roles[0])
+                : ResolveClearActionIconGlyph(group.Id, group.Name, group.Icon, roles),
+            ClearGroupId = row.ClearGroupId,
+            Layers = row.Layers,
+            Roles = roles,
+            IsActive = row.IsActive,
+            TintEnabled = group?.TintEnabled ?? false,
+            TintColor = group?.TintColor,
+            ExecuteRequested = ClearOutputAction,
+            CanExecuteRequested = CanClearOutputAction,
+        };
     }
 
     /// <summary>Whether the secondary custom clear-groups bar has any visible saved groups.</summary>
@@ -140,6 +149,10 @@ public partial class ShowViewModel
         if (action == null)
             return;
 
+        // An operator Clear All cancels macro runs and pending prop auto-clears first; a batch already handed to the pipeline may land before or after the clear (I163).
+        if (IsClearAllAction(action.Id, action.Roles.ToHashSet()))
+            _macroAutomation.CancelAll();
+
         if (!string.IsNullOrWhiteSpace(action.ClearGroupId))
         {
             _ = _cueDispatcher.ClearGroupAsync(action.ClearGroupId);
@@ -155,12 +168,12 @@ public partial class ShowViewModel
 
     private static int GetClearActionSortRank(ShowClearActionViewModel action)
     {
-        HashSet<OutputLayerKind> layers = action.Layers.ToHashSet();
+        HashSet<OutputLayerKind> layers = action.Roles.ToHashSet();
 
-        if (layers.SetEquals([OutputLayerKind.Slide]))
+        if (layers.SetEquals((OutputLayerKind[])[OutputLayerKind.Slide]))
             return 0;
 
-        if (layers.SetEquals([OutputLayerKind.Media, OutputLayerKind.Audio]))
+        if (layers.SetEquals((OutputLayerKind[])[OutputLayerKind.Media, OutputLayerKind.Audio]))
             return 1;
 
         if (IsClearAllAction(action.Id, layers))
@@ -190,13 +203,13 @@ public partial class ShowViewModel
         if (IsClearAllAction(id, layerSet))
             return "\uE894";
 
-        if (layerSet.SetEquals([OutputLayerKind.Slide]))
+        if (layerSet.SetEquals((OutputLayerKind[])[OutputLayerKind.Slide]))
             return ResolveLayerIconGlyph(OutputLayerKind.Slide);
 
-        if (layerSet.SetEquals([OutputLayerKind.Media, OutputLayerKind.Audio]) || layerSet.Contains(OutputLayerKind.Media))
+        if (layerSet.SetEquals((OutputLayerKind[])[OutputLayerKind.Media, OutputLayerKind.Audio]) || layerSet.Contains(OutputLayerKind.Media))
             return ResolveLayerIconGlyph(OutputLayerKind.Media);
 
-        if (layerSet.SetEquals([OutputLayerKind.Audio]))
+        if (layerSet.SetEquals((OutputLayerKind[])[OutputLayerKind.Audio]))
             return ResolveLayerIconGlyph(OutputLayerKind.Audio);
 
         if (layerSet.Contains(OutputLayerKind.Messages) || layerSet.Contains(OutputLayerKind.Props))
@@ -261,8 +274,11 @@ public sealed partial class ShowClearActionViewModel : ObservableObject
     /// <summary>Optional configured clear group id.</summary>
     public string? ClearGroupId { get; init; }
 
-    /// <summary>Backend layers affected by the clear action.</summary>
-    public IReadOnlyList<OutputLayerKind> Layers { get; init; } = Array.Empty<OutputLayerKind>();
+    /// <summary>Layers the clear action clears, sent to <c>ICueDispatcher.ClearLayersAsync</c>.</summary>
+    public IReadOnlyList<LayerId> Layers { get; init; } = Array.Empty<LayerId>();
+
+    /// <summary>Behavior role of each layer in <see cref="Layers"/>, for icons and button order.</summary>
+    public IReadOnlyList<OutputLayerKind> Roles { get; init; } = Array.Empty<OutputLayerKind>();
 
     /// <summary>Whether any target layer currently contributes output.</summary>
     [ObservableProperty]

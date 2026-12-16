@@ -46,7 +46,7 @@ internal sealed class SlideCardThumbnailService : ISlideCardThumbnailService
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentException.ThrowIfNullOrWhiteSpace(moment);
-        _ = RefreshItemsAsync([item], moment);
+        _ = RefreshItemsAsync((WorkspaceSlideCardItem[])[item], moment);
     }
 
     /// <inheritdoc />

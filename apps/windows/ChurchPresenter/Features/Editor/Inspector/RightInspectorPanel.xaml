@@ -12,6 +12,8 @@
 
     xmlns:inspector="using:ChurchPresenter.Features.Editor.Inspector"
 
+    xmlns:editorControls="using:ChurchPresenter.Controls.Editor"
+
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
 
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -33,29 +35,12 @@
                 DataContext="{Binding DataContext, ElementName=RightInspectorRoot}" />
         </Border>
 
-        <Border
+        <editorControls:PanelGapSplitter
             x:Name="SplitThumb"
             Grid.Row="1"
-            Height="10"
-            Margin="0,2"
-            HorizontalAlignment="Stretch"
-            VerticalAlignment="Center"
-            Background="Transparent"
-            AutomationProperties.Name="Resize layers and properties panels"
-            DoubleTapped="SplitThumb_DoubleTapped">
-            <Border
-                x:Name="SplitThumbLine"
-                Width="100"
-                Height="2"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Background="{ThemeResource DividerStrokeColorDefaultBrush}"
-                Opacity="0.35">
-                <Border.OpacityTransition>
-                    <ScalarTransition Duration="0:0:0.12" />
-                </Border.OpacityTransition>
-            </Border>
-        </Border>
+            Height="8"
+            Orientation="Horizontal"
+            AutomationProperties.Name="Resize layers and properties panels" />
 
         <Border
             Grid.Row="2"

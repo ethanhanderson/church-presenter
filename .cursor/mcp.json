@@ -24,27 +24,6 @@
         "-y",
         "mcp-video-analyzer@latest"
       ]
-    },
-    "motion": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "https://api.motion.dev/registry.tgz?package=motion-studio-mcp&version=latest"
-      ]
-    },
-    "shadcn": {
-      "command": "npx",
-      "args": [
-        "shadcn@latest",
-        "mcp"
-      ]
-    },
-    "next-devtools": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "next-devtools-mcp@latest"
-      ]
     }
   }
 }

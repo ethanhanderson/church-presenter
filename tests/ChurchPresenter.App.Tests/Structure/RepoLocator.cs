@@ -10,12 +10,12 @@ internal static class RepoLocator
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "AGENTS.md")))
+            if (File.Exists(Path.Combine(dir.FullName, "REPO_MAP.md")))
                 return dir.FullName;
 
             dir = dir.Parent;
         }
 
-        throw new DirectoryNotFoundException("Could not find the repo root (the folder with AGENTS.md) from the test output directory.");
+        throw new DirectoryNotFoundException("Could not find the repo root (the folder with REPO_MAP.md) from the test output directory.");
     }
 }

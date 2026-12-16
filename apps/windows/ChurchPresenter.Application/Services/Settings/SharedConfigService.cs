@@ -64,8 +64,6 @@ public sealed class SharedConfigService : ISharedConfigService
     public ReflowConfig Reflow { get; private set; } = new();
 
     /// <inheritdoc />
-    public IntegrationsConfig Integrations { get; private set; } = new();
-
     /// <inheritdoc />
     public AppearanceConfig Appearance { get; private set; } = new();
 
@@ -76,14 +74,16 @@ public sealed class SharedConfigService : ISharedConfigService
     public SupportConfig Support { get; private set; } = new();
 
     /// <inheritdoc />
+    public string? OutputLoadError { get; private set; }
+
+    /// <inheritdoc />
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
-        Output = await LoadConfigAsync<OutputConfig>("Output", cancellationToken).ConfigureAwait(false);
+        (Output, OutputLoadError) = await LoadOutputAsync(cancellationToken).ConfigureAwait(false);
         Show = await LoadConfigAsync<ShowConfig>("Show", cancellationToken).ConfigureAwait(false);
         Stage = await LoadConfigAsync<StageConfig>("Stage", cancellationToken).ConfigureAwait(false);
         Editor = await LoadConfigAsync<EditorConfig>("Editor", cancellationToken).ConfigureAwait(false);
         Reflow = await LoadConfigAsync<ReflowConfig>("Reflow", cancellationToken).ConfigureAwait(false);
-        Integrations = await LoadConfigAsync<IntegrationsConfig>("Integrations", cancellationToken).ConfigureAwait(false);
         Appearance = await LoadConfigAsync<AppearanceConfig>("Appearance", cancellationToken).ConfigureAwait(false);
         LibraryManagement = await LoadConfigAsync<LibraryManagementConfig>("LibraryManagement", cancellationToken).ConfigureAwait(false);
         Support = await LoadConfigAsync<SupportConfig>("Support", cancellationToken).ConfigureAwait(false);
@@ -92,20 +92,27 @@ public sealed class SharedConfigService : ISharedConfigService
     }
 
     /// <inheritdoc />
-    public async Task SaveAsync(CancellationToken cancellationToken = default)
+    public async Task SaveAsync(CancellationToken cancellationToken = default) =>
+        _ = await TrySaveAsync(cancellationToken).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    public async Task<ConfigSaveResult> TrySaveAsync(CancellationToken cancellationToken = default)
     {
+        List<string> failed = [];
         var configDir = _paths.GetConfigurationsDirectory();
         _contentStore.EnsureDirectory(configDir);
 
-        await SaveConfigAsync("Output", Output, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Show", Show, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Stage", Stage, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Editor", Editor, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Reflow", Reflow, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Integrations", Integrations, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Appearance", Appearance, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("LibraryManagement", LibraryManagement, cancellationToken).ConfigureAwait(false);
-        await SaveConfigAsync("Support", Support, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Output", Output, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Show", Show, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Stage", Stage, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Editor", Editor, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Reflow", Reflow, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Appearance", Appearance, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("LibraryManagement", LibraryManagement, failed, cancellationToken).ConfigureAwait(false);
+        await SaveConfigAsync("Support", Support, failed, cancellationToken).ConfigureAwait(false);
+
+        // The removed Music Manager integration left Integrations.json with a stored key; drop it so it never travels (I55).
+        _contentStore.TryDeleteFile(_paths.GetSharedConfigPath("Integrations"));
 
         await EnsureConfigurationsManifestAsync(cancellationToken).ConfigureAwait(false);
         _contentChanges?.Publish(new ContentChangeEvent
@@ -114,6 +121,7 @@ public sealed class SharedConfigService : ISharedConfigService
             SubjectId = _paths.GetConfigurationsDirectory(),
             Source = nameof(SharedConfigService),
         });
+        return new ConfigSaveResult(failed);
     }
 
     /// <inheritdoc />
@@ -132,7 +140,6 @@ public sealed class SharedConfigService : ISharedConfigService
     public void UpdateReflow(Action<ReflowConfig> mutator) { ArgumentNullException.ThrowIfNull(mutator); mutator(Reflow); }
 
     /// <inheritdoc />
-    public void UpdateIntegrations(Action<IntegrationsConfig> mutator) { ArgumentNullException.ThrowIfNull(mutator); mutator(Integrations); }
 
     /// <inheritdoc />
     public void UpdateAppearance(Action<AppearanceConfig> mutator) { ArgumentNullException.ThrowIfNull(mutator); mutator(Appearance); }
@@ -143,13 +150,27 @@ public sealed class SharedConfigService : ISharedConfigService
     /// <inheritdoc />
     public void UpdateSupport(Action<SupportConfig> mutator) { ArgumentNullException.ThrowIfNull(mutator); mutator(Support); }
 
+    // A missing Output.json is normal (defaults, no error). A file that exists but cannot be read or parsed gives defaults and an error text.
+    private async Task<(OutputConfig Config, string? Error)> LoadOutputAsync(CancellationToken cancellationToken)
+    {
+        ContentAccessResult<OutputConfig> read = await _contentStore
+            .TryReadJsonAsync<OutputConfig>(_paths.GetSharedConfigPath("Output"), JsonOptions, cancellationToken)
+            .ConfigureAwait(false);
+        if (read.Succeeded && read.Value is not null)
+            return (read.Value, null);
+
+        return read.Failure?.Kind is null or ContentAccessFailureKind.Missing
+            ? (new OutputConfig(), null)
+            : (new OutputConfig(), read.Failure.Message);
+    }
+
     private async Task<T> LoadConfigAsync<T>(string name, CancellationToken cancellationToken) where T : class, new()
     {
         var path = _paths.GetSharedConfigPath(name);
         return await _contentStore.ReadJsonAsync<T>(path, JsonOptions, cancellationToken).ConfigureAwait(false) ?? new T();
     }
 
-    private async Task SaveConfigAsync<T>(string name, T config, CancellationToken cancellationToken)
+    private async Task SaveConfigAsync<T>(string name, T config, List<string> failed, CancellationToken cancellationToken)
     {
         var path = _paths.GetSharedConfigPath(name);
         try
@@ -159,6 +180,7 @@ public sealed class SharedConfigService : ISharedConfigService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not save shared config {Name}.json.", name);
+            failed.Add(name);
         }
     }
 
@@ -191,19 +213,13 @@ public sealed class SharedConfigService : ISharedConfigService
         Show.Messages ??= new List<ShowMessageDefinition>();
         Show.Props ??= new List<ShowPropDefinition>();
         Show.PropCollections ??= new List<ShowControlCollectionDefinition>();
-        Show.Macros ??= new List<ShowMacroDefinition>();
-        Show.MacroCollections ??= new List<ShowControlCollectionDefinition>();
+        Show.Macros ??= new List<System.Text.Json.Nodes.JsonObject>();
+        Show.MacroCollections ??= new List<System.Text.Json.Nodes.JsonObject>();
         Show.AudioPlaylists ??= new List<ShowAudioPlaylistDefinition>();
         foreach (ShowMessageDefinition message in Show.Messages)
         {
             message.Tokens ??= new List<ShowMessageTokenDefinition>();
             message.Dismiss ??= new ShowMessageDismissDefinition();
-        }
-
-        foreach (ShowMacroDefinition macro in Show.Macros)
-        {
-            macro.CommandIds ??= new List<string>();
-            macro.Commands ??= new List<ShowMacroCommandDefinition>();
         }
 
         foreach (ShowAudioPlaylistDefinition playlist in Show.AudioPlaylists)
@@ -221,7 +237,6 @@ public sealed class SharedConfigService : ISharedConfigService
         Show.GlobalMediaTransition ??= new ShowToolbarTransitionDto();
         Stage.Layouts ??= new List<StageLayout>();
         Stage.DefaultLayoutIdsByScreenId ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        Integrations.MusicManager ??= new MusicManagerIntegrationDto();
         Support.ThemeBindings ??= new List<ThemeBindingDefinition>();
         Support.Labels ??= new List<SupportLabelDefinition>();
         Support.Notes ??= new List<string>();

@@ -13,7 +13,7 @@ public interface ISettingsHealthService
     SettingsHealthSnapshot CurrentHealth { get; }
 
     /// <summary>
-    /// Validates machine-specific settings (monitor binding, integrations, content root accessibility, etc.)
+    /// Validates machine-specific settings (monitor binding, content root accessibility, etc.)
     /// and persists the result to <c>MachineState/SettingsHealth.json</c>.
     /// </summary>
     Task<SettingsHealthSnapshot> ValidateAsync(CancellationToken cancellationToken = default);

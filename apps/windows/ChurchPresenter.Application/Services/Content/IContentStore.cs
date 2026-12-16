@@ -31,6 +31,9 @@ public interface IContentStore
 
     /// <summary>
     /// Writes a JSON file, creating parent directories when needed.
+    /// Ensures: the next <see cref="ReadJsonAsync{T}"/> of the same path returns the written value (I67).
+    /// Ensures (target): atomic like <see cref="TryWriteJsonAsync{T}"/> (temp in the same directory, then replace), so a crash never
+    /// leaves a truncated registry, Configurations, or MachineState file. Today it writes in place. Gap: C304.
     /// </summary>
     Task WriteJsonAsync<T>(string path, T value, JsonSerializerOptions options, CancellationToken cancellationToken = default);
 
@@ -47,6 +50,8 @@ public interface IContentStore
 
     /// <summary>
     /// Writes a JSON file atomically when possible and returns the new resource stamp.
+    /// Ensures: writes a temp <c>.{name}.{guid}.tmp</c> in the destination directory, then <c>File.Replace</c> (or move when the
+    /// destination is new); a failure returns a classified failure and leaves the old file unchanged. See I63, I67.
     /// </summary>
     Task<ContentAccessResult<ContentResourceStamp>> TryWriteJsonAsync<T>(string path, T value, JsonSerializerOptions options, CancellationToken cancellationToken = default);
 

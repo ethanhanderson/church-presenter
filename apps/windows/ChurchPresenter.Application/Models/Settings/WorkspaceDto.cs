@@ -5,6 +5,7 @@ namespace ChurchPresenter.Models.Settings;
 /// <summary>
 /// Persisted shell and content selection for the Windows desktop app.
 /// </summary>
+[Portability(PortabilityClass.UserUi)]
 public sealed class WorkspaceDto
 {
     /// <summary>Historical default width; reused as minimum resizable output preview width.</summary>

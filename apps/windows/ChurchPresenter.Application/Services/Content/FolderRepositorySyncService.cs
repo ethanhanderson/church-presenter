@@ -6,10 +6,18 @@ namespace ChurchPresenter.Services.Content;
 /// </summary>
 public interface IFolderRepositorySyncService
 {
-    /// <summary>Builds a dry-run of files that would be added, replaced, skipped, or deleted.</summary>
+    /// <summary>
+    /// Builds a dry-run of files that would be added, replaced, skipped, or deleted.
+    /// Ensures: writes nothing; blocked when the mailbox is the content root; online-only cloud placeholders are skipped;
+    /// the Libraries category includes <c>Presentations/</c>; MachineState is never a row (I50).
+    /// </summary>
     FolderRepositoryPreview Preview(FolderRepositoryCopyRequest request);
 
-    /// <summary>Applies a previously previewed copy. Callers must confirm deletions when <see cref="FolderRepositoryPreview.DeleteCount"/> is greater than zero.</summary>
+    /// <summary>
+    /// Applies a previously previewed copy. Callers must confirm deletions when <see cref="FolderRepositoryPreview.DeleteCount"/> is greater than zero.
+    /// Ensures: deletes destination-only files only when <c>ReplaceFiles</c> is set (Replace My Files); no merge and no
+    /// last-write-wins preview exist yet (see <see cref="IContentSyncService"/>). Gap: C345.
+    /// </summary>
     FolderRepositoryPreview Execute(FolderRepositoryCopyRequest request);
 }
 

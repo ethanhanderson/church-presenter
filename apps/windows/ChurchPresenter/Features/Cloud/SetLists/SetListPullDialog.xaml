@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ContentDialog
+    x:Class="ChurchPresenter.Features.Cloud.SetLists.SetListPullDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:cp="using:ChurchPresenter.Cloud.SetLists"
+    xmlns:local="using:ChurchPresenter.Features.Cloud.SetLists"
+    xmlns:onboarding="using:ChurchPresenter.Features.Onboarding"
+    Title="Import from Sunday Manager"
+    AutomationProperties.AutomationId="SetListPullDialog"
+    CloseButtonText="{x:Bind Vm.CloseText, Mode=OneWay}"
+    DefaultButton="Primary"
+    IsPrimaryButtonEnabled="{x:Bind Vm.CanPull, Mode=OneWay}"
+    PrimaryButtonClick="Dialog_PrimaryButtonClick"
+    PrimaryButtonText="{x:Bind local:SetListPullDialog.ImportText(Vm.IsSignedIn), Mode=OneWay}"
+    mc:Ignorable="d">
+
+    <StackPanel
+        Width="480"
+        HorizontalAlignment="Stretch"
+        Spacing="12">
+        <!-- Signed out: the shared sign-in card, compact -->
+        <onboarding:SignInCard
+            x:Name="SignInCard"
+            Caption="Use your Sunday Manager account."
+            Email="{x:Bind Vm.Email, Mode=TwoWay}"
+            BadgeGlyph="&#xEC4F;"
+            Glyph="&#xE787;"
+            IdPrefix="SetListPull"
+            IsBusy="{x:Bind Vm.IsBusy, Mode=OneWay}"
+            Message="{x:Bind Vm.ErrorMessage, Mode=OneWay}"
+            Title="Sign in"
+            Visibility="{x:Bind local:SetListPullDialog.BoolToVisibility(Vm.IsSignedOut), Mode=OneWay}" />
+
+        <!-- Signed in -->
+        <StackPanel Spacing="12" Visibility="{x:Bind local:SetListPullDialog.BoolToVisibility(Vm.IsSignedIn), Mode=OneWay}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <PersonPicture
+                    Width="24"
+                    Height="24"
+                    AutomationProperties.AccessibilityView="Raw"
+                    DisplayName="{x:Bind Vm.Email, Mode=OneWay}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Text="{x:Bind Vm.Email, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <InfoBar
+                AutomationProperties.AutomationId="SetListPullError"
+                IsClosable="False"
+                IsOpen="{x:Bind Vm.HasSignedInError, Mode=OneWay}"
+                Message="{x:Bind Vm.ErrorMessage, Mode=OneWay}"
+                Severity="Warning" />
+
+            <ComboBox
+                HorizontalAlignment="Stretch"
+                AutomationProperties.AutomationId="SetListPullGroup"
+                Header="Group"
+                ItemsSource="{x:Bind Vm.Groups, Mode=OneTime}"
+                SelectedItem="{x:Bind Vm.SelectedGroup, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="cp:ExternalSetGroup">
+                        <TextBlock Text="{x:Bind Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <StackPanel Spacing="4">
+                <TextBlock Text="Set list" />
+                <ListView
+                    Height="200"
+                    AutomationProperties.AutomationId="SetListPullSetList"
+                    AutomationProperties.Name="Set list"
+                    ItemsSource="{x:Bind Vm.Sets, Mode=OneTime}"
+                    SelectedItem="{x:Bind Vm.SelectedSet, Mode=TwoWay}"
+                    SelectionMode="Single">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:SetRow">
+                            <StackPanel Padding="0,4">
+                                <TextBlock Style="{ThemeResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" />
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Text="{x:Bind Subtitle}"
+                                    TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="No upcoming set lists."
+                    Visibility="{x:Bind local:SetListPullDialog.EmptyVisibility(Vm.Sets.Count, Vm.IsBusy), Mode=OneWay}" />
+            </StackPanel>
+
+            <ComboBox
+                HorizontalAlignment="Stretch"
+                AutomationProperties.AutomationId="SetListPullLibrary"
+                Header="Add new songs to"
+                ItemsSource="{x:Bind Vm.Libraries, Mode=OneTime}"
+                SelectedItem="{x:Bind Vm.SelectedLibrary, Mode=TwoWay}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:LibraryChoice">
+                        <TextBlock Text="{x:Bind Name}" />
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </StackPanel>
+
+        <ProgressBar
+            IsIndeterminate="True"
+            Visibility="{x:Bind local:SetListPullDialog.BoolToVisibility(Vm.IsBusy), Mode=OneWay}" />
+
+        <InfoBar
+            AutomationProperties.AutomationId="SetListPullResult"
+            IsClosable="False"
+            IsOpen="{x:Bind Vm.HasResult, Mode=OneWay}"
+            Message="{x:Bind Vm.ResultMessage, Mode=OneWay}"
+            Severity="Success" />
+    </StackPanel>
+</ContentDialog>

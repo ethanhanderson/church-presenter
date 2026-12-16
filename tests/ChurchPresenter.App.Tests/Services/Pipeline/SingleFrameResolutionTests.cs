@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Pipeline.Cues;
 using ChurchPresenter.Backend.Rendering;
@@ -6,25 +7,21 @@ using ChurchPresenter.Models.Media;
 using ChurchPresenter.Services.Content;
 using ChurchPresenter.Services.Pipeline;
 
-using FluentAssertions;
-
-using Moq;
-
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
 
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
+[TestClass]
 public sealed class SingleFrameResolutionTests
 {
-    [Fact]
+    [TestMethod]
     public async Task Take_live_resolves_composed_frames_exactly_once()
     {
         CountingRenderFrameResolver counting = new(new BackendRenderFrameResolver());
 
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateSlidePreparedCue("slide-1"));
+        FakeCuePreparationCoordinator preparation = new();
+        var prepareSlideAsyncResult = CreateSlidePreparedCue("slide-1");
+        preparation.PrepareSlideAsyncHandler = (_, _) => Task.FromResult<PreparedCueRecord?>(prepareSlideAsyncResult);
 
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(
             preparation: preparation,
@@ -32,13 +29,13 @@ public sealed class SingleFrameResolutionTests
 
         await runtime.DispatchSlideCueAsync(new PreparedSlideCue { SlideId = "slide-1" });
 
-        counting.ResolveCount.Should().Be(1);
+        Assert.AreEqual(1, counting.ResolveCount);
     }
 
     private static PreparedCueRecord CreateSlidePreparedCue(string slideId) =>
         new()
         {
-            Layer = BackendOutputLayerKind.Slide,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Slide), Role = BackendOutputLayerKind.Slide,
             ContentRef = new ContentRef
             {
                 Kind = ContentRefKind.Slide,

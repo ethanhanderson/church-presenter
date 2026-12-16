@@ -1,0 +1,1 @@
+{ "macros": [ { "schemaVersion": 2, "id": "m", "actions": [ { "kind": "audioInput", "id": "x1", "inputId": "mic-1", "gain": 0.5 } ] } ] }

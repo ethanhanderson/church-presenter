@@ -2,14 +2,11 @@ using System.Text.Json;
 
 using ChurchPresenter.App.Tests.TestSupport;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
-using Moq;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class ContentDiagnosticsQueryServiceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -18,46 +15,46 @@ public sealed class ContentDiagnosticsQueryServiceTests
         WriteIndented = true,
     };
 
-    [Fact]
+    [TestMethod]
     public async Task GetSnapshotAsync_projects_pruned_presentation_cache_entries()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var catalog = new Mock<ICatalogService>();
-        catalog.SetupGet(service => service.Catalog).Returns(new CatalogDto
+        var catalog = new FakeCatalogService();
+        catalog.Catalog = new CatalogDto
         {
             Libraries = [new LibraryDto { Id = "library", Name = "Library" }],
-        });
-        var sessionCache = new Mock<IShowSessionCache>();
-        sessionCache.Setup(cache => cache.PruneMissingFiles()).Returns(["missing.cpres"]);
+        };
+        var sessionCache = new FakeShowSessionCache();
+        sessionCache.PruneMissingFilesHandler = () => ["missing.cpres"];
 
         var service = new ContentDiagnosticsQueryService(
-            paths.Object,
+            paths,
             new ContentStore(NullLogger<ContentStore>.Instance),
-            catalog.Object,
-            new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance),
-            sessionCache.Object);
+            catalog,
+            new MediaLibraryService(paths, NullLogger<MediaLibraryService>.Instance),
+            sessionCache);
 
         var snapshot = await service.GetSnapshotAsync();
 
-        snapshot.Diagnostics.Should().ContainSingle(item =>
+        Assert.ContainsSingle(item =>
             item.Id == "presentation-cache-pruned:missing.cpres" &&
-            item.FailureKind == ContentAccessFailureKind.Outdated);
-        snapshot.RecoveryActions.Should().ContainSingle(action =>
+            item.FailureKind == ContentAccessFailureKind.Outdated, snapshot.Diagnostics);
+        Assert.ContainsSingle(action =>
             action.Id == "clear-affected-caches" &&
-            action.ActionType == "clear-affected-caches");
+            action.ActionType == "clear-affected-caches", snapshot.RecoveryActions);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GetSnapshotAsync_projects_missing_media_and_relink_action()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
         await File.WriteAllTextAsync(
-            paths.Object.GetMediaIndexPath(),
+            paths.GetMediaIndexPath(),
             JsonSerializer.Serialize(
                 new MediaLibraryIndex
                 {
@@ -74,28 +71,29 @@ public sealed class ContentDiagnosticsQueryServiceTests
                 },
                 JsonOptions));
 
-        var catalog = new Mock<ICatalogService>();
-        catalog.SetupGet(service => service.Catalog).Returns(new CatalogDto
+        var catalog = new FakeCatalogService();
+        catalog.Catalog = new CatalogDto
         {
             Libraries = [new LibraryDto { Id = "library", Name = "Library" }],
-        });
-        var sessionCache = new Mock<IShowSessionCache>();
-        sessionCache.Setup(cache => cache.PruneMissingFiles()).Returns(Array.Empty<string>());
+        };
+        var sessionCache = new FakeShowSessionCache();
+        var pruneMissingFilesResult = Array.Empty<string>();
+        sessionCache.PruneMissingFilesHandler = () => pruneMissingFilesResult;
 
         var service = new ContentDiagnosticsQueryService(
-            paths.Object,
+            paths,
             new ContentStore(NullLogger<ContentStore>.Instance),
-            catalog.Object,
-            new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance),
-            sessionCache.Object);
+            catalog,
+            new MediaLibraryService(paths, NullLogger<MediaLibraryService>.Instance),
+            sessionCache);
 
         var snapshot = await service.GetSnapshotAsync();
 
-        snapshot.Diagnostics.Should().ContainSingle(item =>
+        Assert.ContainsSingle(item =>
             item.Id == "media-missing:missing-asset" &&
-            item.FailureKind == ContentAccessFailureKind.Missing);
-        snapshot.RecoveryActions.Should().ContainSingle(action =>
+            item.FailureKind == ContentAccessFailureKind.Missing, snapshot.Diagnostics);
+        Assert.ContainsSingle(action =>
             action.Id == "relink-media:missing-asset" &&
-            action.ActionType == "relink-media");
+            action.ActionType == "relink-media", snapshot.RecoveryActions);
     }
 }

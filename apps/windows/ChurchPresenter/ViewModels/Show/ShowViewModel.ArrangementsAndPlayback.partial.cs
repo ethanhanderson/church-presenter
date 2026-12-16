@@ -138,6 +138,8 @@ public partial class ShowViewModel
         if (string.IsNullOrEmpty(path))
             return;
 
+        ApplyDestinationChip(section);
+
         PresentationProject? project = null;
         try
         {
@@ -600,6 +602,8 @@ public partial class ShowViewModel
             _projects.Save(OpenDocument.Project, OpenDocument.SourcePath);
             // Keep the cache consistent so subsequent navigation reads the updated data.
             _sessionCache.UpdateEntry(OpenDocument.SourcePath, OpenDocument);
+            // The project changed in place, so the next open rebuilds the browse stack instead of keeping it.
+            _browseStackDocuments.Clear();
         }
         catch { /* non-critical */ }
     }

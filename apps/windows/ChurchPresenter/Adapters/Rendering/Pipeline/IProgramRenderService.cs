@@ -28,6 +28,8 @@ public interface IProgramRenderService : IScreenFramePublisher
     /// <summary>
     /// Applies runtime token values to dynamic glyph surfaces without rebuilding static batches or
     /// rebinding in-slide players (REQ-OBJ-054).
+    /// Ensures: changes only DynamicGlyphs visuals; no static batch is rebuilt, no drawing surface is allocated at an unchanged size,
+    /// and no player is rebound (I36). The frozen payload identity does not change.
     /// </summary>
-    void ApplyDynamicGlyphs(string screenId, OutputLayerKind layerKind, IReadOnlyDictionary<string, string> tokens);
+    void ApplyDynamicGlyphs(string screenId, Backend.Layers.LayerId layer, IReadOnlyDictionary<string, string> tokens);
 }

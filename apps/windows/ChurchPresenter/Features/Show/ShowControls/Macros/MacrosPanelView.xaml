@@ -1,0 +1,567 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The Show page Macros panel (C825, I173): the main place to run and change macros.
+    A click on a row runs the stored macro; a click on an action chip opens its popover; the context menu holds every quick edit.
+    It reuses the Editor page styles (EditorStyles.xaml) so the panel matches the rest of the app.
+-->
+<UserControl
+    x:Class="ChurchPresenter.Features.Show.ShowControls.Macros.MacrosPanelView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Features.Show.ShowControls.Macros"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
+    xmlns:automation="using:ChurchPresenter.Services.Automation"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    AutomationProperties.AutomationId="MacrosPanel"
+    AutomationProperties.Name="Macros">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- The same field template as the macro editor, so a popover field works the same way. -->
+                <local:MacroFieldTemplates />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- The context menus (C825), attached with ContextFlyout so WinUI shows, places, animates, and cancels them; each is
+                 filled in Opening from the stored state. The macro and collection menus sit on the item containers, so a right-click
+                 and Shift+F10 on an item open the item's menu; anywhere else the event reaches Root and opens the background menu. -->
+            <MenuFlyout x:Key="MacrosPanelMacroMenu" AutomationProperties.AutomationId="MacrosPanelMenu" Opening="MacroMenu_Opening" />
+            <MenuFlyout x:Key="MacrosPanelCollectionMenu" AutomationProperties.AutomationId="MacrosPanelCollectionMenu" Opening="CollectionMenu_Opening" />
+            <MenuFlyout x:Key="MacrosPanelBackgroundMenu" AutomationProperties.AutomationId="MacrosPanelBackgroundMenu" Opening="BackgroundMenu_Opening" />
+
+            <Style x:Key="MacrosPanelRowItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource EditorLayerListItemStyle}">
+                <Setter Property="ContextFlyout" Value="{StaticResource MacrosPanelMacroMenu}" />
+            </Style>
+
+            <Style x:Key="MacrosPanelCollectionItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="ContextFlyout" Value="{StaticResource MacrosPanelCollectionMenu}" />
+            </Style>
+
+            <Style x:Key="MacrosPanelChipItemStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                <Setter Property="MinWidth" Value="24" />
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="Margin" Value="0,0,2,2" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            </Style>
+
+            <Style x:Key="MacrosPanelTileItemStyle" TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                <Setter Property="VerticalContentAlignment" Value="Top" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="ContextFlyout" Value="{StaticResource MacrosPanelMacroMenu}" />
+            </Style>
+
+            <Style x:Key="MacrosPanelBadgeStyle" TargetType="FontIcon">
+                <Setter Property="FontFamily" Value="{ThemeResource SymbolThemeFontFamily}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <DataTemplate x:Key="MacrosPanelRowTemplate" x:DataType="vm:MacroPanelRowViewModel">
+                <Grid
+                    Padding="4,6"
+                    AllowDrop="True"
+                    AutomationProperties.Name="{x:Bind Row.AutomationName, Mode=OneWay}"
+                    Background="Transparent"
+                    ColumnDefinitions="Auto,*,Auto"
+                    ColumnSpacing="12"
+                    DragOver="Row_DragOver"
+                    Drop="Row_Drop">
+                    <!-- The accent outline shows while the macro runs, and for a short minimum after each run starts (ShowsRunHighlight). -->
+                    <!-- The margin reaches out over the item padding, so the outline traces the row's selection fill instead of hugging the icon. -->
+                    <Border
+                        Grid.ColumnSpan="3"
+                        Margin="-16,-12,-10,-12"
+                        BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                        BorderThickness="2"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Visibility="{x:Bind local:MacroEditorView.Visible(ShowsRunHighlight), Mode=OneWay}" />
+                    <Border
+                        Width="40"
+                        Height="40"
+                        VerticalAlignment="Top"
+                        Background="{x:Bind local:MacroEditorView.Swatch(Row.Color), Mode=OneWay}"
+                        CornerRadius="6">
+                        <Grid>
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontFamily="{x:Bind local:MacrosPanelView.IconFont(Row.IconGlyph), Mode=OneWay}"
+                                FontSize="18"
+                                Foreground="White"
+                                Text="{x:Bind Row.IconGlyph, Mode=OneWay}"
+                                Visibility="{x:Bind local:MacrosPanelView.IconGlyphVisibility(Row.IconImagePath, Row.IconNucleo), Mode=OneWay}" />
+                            <editor:NucleoOutlineIcon
+                                PreserveStyleForeground="True"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Foreground="White"
+                                IconSize="20"
+                                Kind="{x:Bind local:MacrosPanelView.NucleoKind(Row.IconNucleo), Mode=OneWay}"
+                                StrokeWidth="1.5"
+                                Visibility="{x:Bind local:MacrosPanelView.NucleoVisibility(Row.IconNucleo), Mode=OneWay}" />
+                            <Image
+                                AutomationProperties.AutomationId="MacrosPanelRowIconImage"
+                                AutomationProperties.Name="Macro icon"
+                                ImageFailed="IconImage_ImageFailed"
+                                Source="{x:Bind local:MacrosPanelView.IconImage(Row.IconImagePath), Mode=OneWay}"
+                                Stretch="UniformToFill"
+                                Tag="{x:Bind Row.IconImagePath, Mode=OneWay}"
+                                Visibility="{x:Bind local:MacrosPanelView.IconImageVisibility(Row.IconImagePath), Mode=OneWay}" />
+                        </Grid>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                        <TextBlock
+                            MaxLines="1"
+                            Style="{StaticResource EditorLayerRowNameStyle}"
+                            Text="{x:Bind Row.Name, Mode=OneWay}"
+                            TextWrapping="NoWrap"
+                            ToolTipService.ToolTip="{x:Bind Row.Name, Mode=OneWay}"
+                            Visibility="{x:Bind local:MacroEditorView.Collapsed(IsRenaming), Mode=OneWay}" />
+                        <TextBox
+                            x:Name="RenameBox"
+                            x:Load="{x:Bind IsRenaming, Mode=OneWay}"
+                            AutomationProperties.AutomationId="MacrosPanelRenameBox"
+                            AutomationProperties.Name="Macro name"
+                            KeyDown="RenameBox_KeyDown"
+                            Loaded="RenameBox_Loaded"
+                            LostFocus="RenameBox_LostFocus"
+                            Style="{StaticResource EditorLayerRenameBoxStyle}"
+                            Text="{x:Bind RenameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <!--
+                            The action chips. A click opens the chip's popover; a drag onto another chip of the same macro moves the action there.
+                            A ListView (not buttons) so the drag starts from the chip and does not reach the row.
+                        -->
+                        <ListView
+                            AutomationProperties.Name="Actions"
+                            CanDragItems="True"
+                            DragItemsCompleted="Chips_DragItemsCompleted"
+                            DragItemsStarting="Chips_DragItemsStarting"
+                            IsItemClickEnabled="True"
+                            ItemClick="Chip_ItemClick"
+                            ItemContainerStyle="{StaticResource MacrosPanelChipItemStyle}"
+                            ItemsSource="{x:Bind Chips}"
+                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            ScrollViewer.HorizontalScrollMode="Disabled"
+                            ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                            ScrollViewer.VerticalScrollMode="Disabled"
+                            SelectionMode="None">
+                            <ListView.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ItemsWrapGrid Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ListView.ItemsPanel>
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MacroPanelChipViewModel">
+                                    <Grid
+                                        AllowDrop="True"
+                                        AutomationProperties.AutomationId="MacrosPanelChip"
+                                        AutomationProperties.Name="{x:Bind Chip.Title, Mode=OneWay}"
+                                        Background="Transparent"
+                                        DragOver="Chip_DragOver"
+                                        Drop="Chip_Drop"
+                                        Opacity="{x:Bind local:MacrosPanelView.ChipOpacity(Chip), Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind local:MacrosPanelView.ChipTip(Chip), Mode=OneWay}">
+                                        <FontIcon
+                                            FontSize="13"
+                                            Foreground="{x:Bind local:MacrosPanelView.ChipForeground(Chip), Mode=OneWay}"
+                                            Glyph="{x:Bind Chip.Glyph, Mode=OneWay}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Top" Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            AutomationProperties.Name="{x:Bind Row.WarningText, Mode=OneWay}"
+                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                            Glyph="&#xE7BA;"
+                            Style="{StaticResource MacrosPanelBadgeStyle}"
+                            ToolTipService.ToolTip="{x:Bind Row.WarningText, Mode=OneWay}"
+                            Visibility="{x:Bind local:MacroEditorView.Visible(Row.HasWarning), Mode=OneWay}" />
+                        <FontIcon
+                            AutomationProperties.Name="Runs at startup"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Glyph="&#xE7E8;"
+                            Style="{StaticResource MacrosPanelBadgeStyle}"
+                            ToolTipService.ToolTip="Runs at startup"
+                            Visibility="{x:Bind local:MacroEditorView.Visible(Row.RunOnStartup), Mode=OneWay}" />
+                        <FontIcon
+                            AutomationProperties.Name="Has event triggers"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Glyph="&#xE945;"
+                            Style="{StaticResource MacrosPanelBadgeStyle}"
+                            ToolTipService.ToolTip="Has event triggers"
+                            Visibility="{x:Bind local:MacroEditorView.Visible(Row.HasEventTriggers), Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="MacrosPanelTileTemplate" x:DataType="vm:MacroPanelRowViewModel">
+                <!-- The top padding keeps the icon clear of the selection fill and the run outline at the top of the tile. -->
+                <Grid
+                    Width="92"
+                    Padding="4,10,4,6"
+                    AllowDrop="True"
+                    AutomationProperties.Name="{x:Bind Row.AutomationName, Mode=OneWay}"
+                    Background="Transparent"
+                    DragOver="Row_DragOver"
+                    Drop="Row_Drop"
+                    RowDefinitions="Auto,Auto"
+                    RowSpacing="4">
+                    <Grid Width="64" Height="64" HorizontalAlignment="Center">
+                        <Border Background="{x:Bind local:MacroEditorView.Swatch(Row.Color), Mode=OneWay}" CornerRadius="8">
+                            <Grid>
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{x:Bind local:MacrosPanelView.IconFont(Row.IconGlyph), Mode=OneWay}"
+                                    FontSize="26"
+                                    Foreground="White"
+                                    Text="{x:Bind Row.IconGlyph, Mode=OneWay}"
+                                    Visibility="{x:Bind local:MacrosPanelView.IconGlyphVisibility(Row.IconImagePath, Row.IconNucleo), Mode=OneWay}" />
+                                <editor:NucleoOutlineIcon
+                                    PreserveStyleForeground="True"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Foreground="White"
+                                    IconSize="28"
+                                    Kind="{x:Bind local:MacrosPanelView.NucleoKind(Row.IconNucleo), Mode=OneWay}"
+                                    StrokeWidth="1.5"
+                                    Visibility="{x:Bind local:MacrosPanelView.NucleoVisibility(Row.IconNucleo), Mode=OneWay}" />
+                                <Image
+                                    AutomationProperties.AutomationId="MacrosPanelTileIconImage"
+                                    AutomationProperties.Name="Macro icon"
+                                    ImageFailed="IconImage_ImageFailed"
+                                    Source="{x:Bind local:MacrosPanelView.IconImage(Row.IconImagePath), Mode=OneWay}"
+                                    Stretch="UniformToFill"
+                                    Tag="{x:Bind Row.IconImagePath, Mode=OneWay}"
+                                    Visibility="{x:Bind local:MacrosPanelView.IconImageVisibility(Row.IconImagePath), Mode=OneWay}" />
+                            </Grid>
+                        </Border>
+                        <Border
+                            Margin="-3"
+                            BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                            BorderThickness="2"
+                            CornerRadius="10"
+                            Visibility="{x:Bind local:MacroEditorView.Visible(ShowsRunHighlight), Mode=OneWay}" />
+                        <Border
+                            Margin="3"
+                            Padding="3,2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Background="#99000000"
+                            CornerRadius="4"
+                            Visibility="{x:Bind local:MacrosPanelView.AnyBadge(Row.HasWarning, Row.RunOnStartup, Row.HasEventTriggers), Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <FontIcon
+                                FontSize="12"
+                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                Glyph="&#xE7BA;"
+                                ToolTipService.ToolTip="{x:Bind Row.WarningText, Mode=OneWay}"
+                                Visibility="{x:Bind local:MacroEditorView.Visible(Row.HasWarning), Mode=OneWay}" />
+                            <FontIcon FontSize="12" Foreground="White" Glyph="&#xE7E8;" ToolTipService.ToolTip="Runs at startup" Visibility="{x:Bind local:MacroEditorView.Visible(Row.RunOnStartup), Mode=OneWay}" />
+                            <FontIcon FontSize="12" Foreground="White" Glyph="&#xE945;" ToolTipService.ToolTip="Has event triggers" Visibility="{x:Bind local:MacroEditorView.Visible(Row.HasEventTriggers), Mode=OneWay}" />
+                        </StackPanel>
+                        </Border>
+                    </Grid>
+                    <TextBlock
+                        Grid.Row="1"
+                        HorizontalAlignment="Center"
+                        MaxLines="2"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="{x:Bind Row.Name, Mode=OneWay}"
+                        TextAlignment="Center"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="Wrap"
+                        Visibility="{x:Bind local:MacroEditorView.Collapsed(IsRenaming), Mode=OneWay}" />
+                    <TextBox
+                        x:Name="TileRenameBox"
+                        Grid.Row="1"
+                        x:Load="{x:Bind IsRenaming, Mode=OneWay}"
+                        AutomationProperties.AutomationId="MacrosPanelRenameBox"
+                        AutomationProperties.Name="Macro name"
+                        KeyDown="RenameBox_KeyDown"
+                        Loaded="RenameBox_Loaded"
+                        LostFocus="RenameBox_LostFocus"
+                        Text="{x:Bind RenameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                </Grid>
+            </DataTemplate>
+
+            <DataTemplate x:Key="MacrosPanelPaletteGroupTemplate" x:DataType="automation:MacroPanelActionGroup">
+                <StackPanel Spacing="4">
+                    <TextBlock Style="{StaticResource EditorPropertySectionHeaderStyle}" Text="{x:Bind Title}" />
+                    <GridView
+                        AutomationProperties.Name="{x:Bind Title}"
+                        CanDragItems="True"
+                        DragItemsStarting="PaletteTiles_DragItemsStarting"
+                        IsItemClickEnabled="True"
+                        ItemClick="PaletteTile_ItemClick"
+                        ItemsSource="{x:Bind Entries}"
+                        ScrollViewer.VerticalScrollMode="Disabled"
+                        SelectionMode="None">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="automation:MacroPaletteEntry">
+                                <StackPanel
+                                    Width="76"
+                                    Padding="4"
+                                    AutomationProperties.Name="{x:Bind Name}"
+                                    Spacing="4"
+                                    ToolTipService.ToolTip="{x:Bind Name}">
+                                    <FontIcon HorizontalAlignment="Center" FontSize="18" Glyph="{x:Bind local:MacrosPanelView.PaletteGlyph(Glyph)}" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        MaxLines="2"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        Text="{x:Bind Name}"
+                                        TextAlignment="Center"
+                                        TextTrimming="CharacterEllipsis"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Background="Transparent" ContextFlyout="{StaticResource MacrosPanelBackgroundMenu}" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="6">
+        <!-- The action popover, the color picker, and the icon picker show beside a row; they hang off the root so x:Bind can reach them. -->
+        <FlyoutBase.AttachedFlyout>
+            <Flyout x:Name="ActionPopover" Closed="ActionPopover_Closed" Placement="Left">
+                <StackPanel Width="300" AutomationProperties.AutomationId="MacrosPanelActionPopover" Spacing="8">
+                    <TextBlock Style="{StaticResource EditorInspectorPanelTitleStyle}" Text="{x:Bind Panel.Popover.Title, Mode=OneWay}" />
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="{x:Bind Panel.Popover.HasIssue, Mode=OneWay}"
+                        Message="{x:Bind Panel.Popover.Issue, Mode=OneWay}"
+                        Severity="Warning" />
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="{x:Bind Panel.Popover.HasStatus, Mode=OneWay}"
+                        Message="{x:Bind Panel.Popover.StatusMessage, Mode=OneWay}"
+                        Severity="Error" />
+                    <ItemsControl IsTabStop="False" ItemTemplate="{StaticResource MacroFieldTemplate}" ItemsSource="{x:Bind Panel.Popover.Fields, Mode=OneWay}" />
+                    <HyperlinkButton
+                        Padding="0"
+                        AutomationProperties.AutomationId="MacrosPanelPopoverOpenEditor"
+                        Click="PopoverOpenEditor_Click"
+                        Content="Open in Macro Editor" />
+                </StackPanel>
+            </Flyout>
+        </FlyoutBase.AttachedFlyout>
+
+        <!-- Header: the collection selector and the new macro button. -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+            <DropDownButton
+                x:Name="CollectionButton"
+                MaxWidth="260"
+                HorizontalAlignment="Left"
+                AutomationProperties.AutomationId="MacrosPanelCollectionButton"
+                AutomationProperties.Name="Macro collection"
+                Style="{StaticResource DefaultButtonStyle}"
+                ToolTipService.ToolTip="Choose a collection">
+                <TextBlock FontWeight="SemiBold" Text="{x:Bind Panel.CollectionName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                <DropDownButton.Flyout>
+                    <Flyout x:Name="CollectionFlyout" Placement="BottomEdgeAlignedLeft">
+                        <StackPanel Width="260" Spacing="4">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock VerticalAlignment="Center" Style="{StaticResource EditorPropertySectionHeaderStyle}" Text="Collections" />
+                                <Button
+                                    Grid.Column="1"
+                                    AutomationProperties.AutomationId="MacrosPanelNewCollectionButton"
+                                    AutomationProperties.Name="New collection"
+                                    Click="NewCollection_Click"
+                                    Style="{StaticResource EditorInspectorSubtleIconButtonStyle}"
+                                    ToolTipService.ToolTip="New collection">
+                                    <FontIcon FontSize="14" Glyph="&#xE710;" />
+                                </Button>
+                            </Grid>
+                            <ListView
+                                MaxHeight="320"
+                                AutomationProperties.AutomationId="MacrosPanelCollectionList"
+                                AutomationProperties.Name="Collections"
+                                IsItemClickEnabled="True"
+                                ItemContainerStyle="{StaticResource MacrosPanelCollectionItemStyle}"
+                                ItemClick="CollectionList_ItemClick"
+                                ItemsSource="{x:Bind Panel.Collections, Mode=OneWay}"
+                                SelectionMode="None">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MacroPanelCollectionViewModel">
+                                        <Grid AutomationProperties.Name="{x:Bind Collection.Name, Mode=OneWay}" ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
+                                            <FontIcon FontSize="12" Glyph="&#xE73E;" Visibility="{x:Bind local:MacroEditorView.Visible(IsSelected), Mode=OneWay}" />
+                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind Collection.Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:MacroEditorView.Collapsed(IsRenaming), Mode=OneWay}" />
+                                            <TextBox
+                                                x:Name="CollectionRenameBox"
+                                                Grid.Column="1"
+                                                x:Load="{x:Bind IsRenaming, Mode=OneWay}"
+                                                AutomationProperties.AutomationId="MacrosPanelCollectionRenameBox"
+                                                AutomationProperties.Name="Collection name"
+                                                KeyDown="CollectionRenameBox_KeyDown"
+                                                Loaded="RenameBox_Loaded"
+                                                LostFocus="CollectionRenameBox_LostFocus"
+                                                Text="{x:Bind Collection.Name, Mode=OneTime}" />
+                                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{x:Bind Collection.Count, Mode=OneWay}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </Flyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <Button
+                Grid.Column="1"
+                AutomationProperties.AutomationId="MacrosPanelNewMacroButton"
+                AutomationProperties.Name="New macro"
+                Command="{x:Bind Panel.CreateCommand, Mode=OneWay}"
+                Style="{StaticResource EditorLayerAddButtonStyle}"
+                ToolTipService.ToolTip="New macro">
+                <FontIcon FontSize="16" Glyph="&#xE710;" />
+            </Button>
+        </Grid>
+
+        <InfoBar
+            Grid.Row="1"
+            AutomationProperties.AutomationId="MacrosPanelStatus"
+            CloseButtonClick="Status_CloseButtonClick"
+            IsOpen="{x:Bind Panel.HasStatus, Mode=OneWay}"
+            Message="{x:Bind Panel.StatusMessage, Mode=OneWay}"
+            Severity="Warning" />
+
+        <!-- Body: the list (default) or the grid of tiles. Both share the row view models, so a switch keeps selection and renames. -->
+        <ListView
+            x:Name="MacroList"
+            CanDragItems="{x:Bind Panel.IsStoredCollection, Mode=OneWay}"
+            DragItemsCompleted="Rows_DragItemsCompleted"
+            DragItemsStarting="Rows_DragItemsStarting"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="MacrosPanelList"
+            AutomationProperties.Name="Macros"
+            IsItemClickEnabled="True"
+            ItemClick="Macros_ItemClick"
+            ItemContainerStyle="{StaticResource MacrosPanelRowItemStyle}"
+            ItemTemplate="{StaticResource MacrosPanelRowTemplate}"
+            ItemsSource="{x:Bind Panel.Rows, Mode=OneWay}"
+            SelectedItem="{x:Bind Panel.SelectedRow, Mode=TwoWay}"
+            SelectionMode="Single"
+            Visibility="{x:Bind local:MacroEditorView.Visible(Panel.IsListView), Mode=OneWay}" />
+        <GridView
+            x:Name="MacroGrid"
+            CanDragItems="{x:Bind Panel.IsStoredCollection, Mode=OneWay}"
+            DragItemsCompleted="Rows_DragItemsCompleted"
+            DragItemsStarting="Rows_DragItemsStarting"
+            Grid.Row="2"
+            AutomationProperties.AutomationId="MacrosPanelGrid"
+            AutomationProperties.Name="Macros"
+            IsItemClickEnabled="True"
+            ItemClick="Macros_ItemClick"
+            ItemContainerStyle="{StaticResource MacrosPanelTileItemStyle}"
+            ItemTemplate="{StaticResource MacrosPanelTileTemplate}"
+            ItemsSource="{x:Bind Panel.Rows, Mode=OneWay}"
+            SelectedItem="{x:Bind Panel.SelectedRow, Mode=TwoWay}"
+            SelectionMode="Single"
+            Visibility="{x:Bind local:MacroEditorView.Visible(Panel.IsGridView), Mode=OneWay}">
+            <GridView.Resources>
+                <Thickness x:Key="GridViewItemSelectedBorderThickness">0</Thickness>
+                <StaticResource x:Key="GridViewItemBackgroundSelected" ResourceKey="SubtleFillColorSecondaryBrush" />
+                <StaticResource x:Key="GridViewItemBackgroundSelectedPointerOver" ResourceKey="SubtleFillColorTertiaryBrush" />
+                <StaticResource x:Key="GridViewItemBackgroundSelectedPressed" ResourceKey="SubtleFillColorSecondaryBrush" />
+            </GridView.Resources>
+        </GridView>
+        <local:MacroEmptyState
+            Grid.Row="2"
+            AutomationProperties.AutomationId="MacrosPanelEmptyState"
+            CircleSize="40"
+            Glyph="&#xE945;"
+            IconSize="16"
+            Message="{x:Bind Panel.EmptyMessage, Mode=OneWay}"
+            TextWidth="220"
+            Title="{x:Bind Panel.EmptyTitle, Mode=OneWay}"
+            Visibility="{x:Bind local:MacroEditorView.Visible(Panel.IsEmpty), Mode=OneWay}">
+            <local:MacroEmptyState.Action>
+                <Grid>
+                    <Button AutomationProperties.AutomationId="MacrosPanelEmptyNewMacroButton" Command="{x:Bind Panel.CreateCommand}" Content="New macro" Visibility="{x:Bind local:MacroEditorView.Visible(Panel.OffersNewMacro), Mode=OneWay}" />
+                    <Button AutomationProperties.AutomationId="MacrosPanelEmptyClearFilterButton" Command="{x:Bind Panel.ClearFilterCommand}" Content="Clear filter" Visibility="{x:Bind local:MacroEditorView.Visible(Panel.HasFilter), Mode=OneWay}" />
+                </Grid>
+            </local:MacroEmptyState.Action>
+        </local:MacroEmptyState>
+
+        <!--
+            The Action Palette (ProPresenter's floating "Drag Action To Cue" window). A non-modal popup sits to the left of the panel, over the
+            slide area, so the whole macro list stays visible and every row can take a drop. It has no light dismiss, so a drag does not close it.
+            The code-behind sets its offsets and height from the panel size when it opens.
+        -->
+        <Popup x:Name="PalettePopup" IsLightDismissEnabled="False">
+            <Border
+                x:Name="PaletteCard"
+                Width="{x:Bind PaletteWidth}"
+                Padding="12"
+                AutomationProperties.AutomationId="MacrosPanelActionPalette"
+                AutomationProperties.Name="Action palette"
+                Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="4">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock VerticalAlignment="Center" Style="{StaticResource EditorInspectorPanelTitleStyle}" Text="Action Palette" />
+                        <Button
+                            Grid.Column="1"
+                            AutomationProperties.AutomationId="MacrosPanelActionPaletteClose"
+                            AutomationProperties.Name="Close the action palette"
+                            Click="ClosePalette_Click"
+                            Style="{StaticResource EditorInspectorSubtleIconButtonStyle}">
+                            <FontIcon FontSize="12" Glyph="&#xE711;" />
+                        </Button>
+                    </Grid>
+                    <TextBlock
+                        Grid.Row="1"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Drag an action onto a macro, or click it to add it to the selected macro."
+                        TextWrapping="Wrap" />
+                    <ScrollViewer Grid.Row="2" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl IsTabStop="False" ItemTemplate="{StaticResource MacrosPanelPaletteGroupTemplate}" ItemsSource="{x:Bind Panel.ActionGroups, Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Popup>
+
+        <!-- Footer: the filter and the list or grid switch. -->
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox
+                AutomationProperties.AutomationId="MacrosPanelFilter"
+                AutomationProperties.Name="Filter macros"
+                PlaceholderText="Filter by name"
+                Text="{x:Bind Panel.Filter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+                <ToggleButton
+                    AutomationProperties.AutomationId="MacrosPanelGridViewToggle"
+                    AutomationProperties.Name="Grid view"
+                    IsChecked="{x:Bind Panel.IsGridView, Mode=TwoWay}"
+                    Style="{StaticResource EditorInspectorSubtleIconToggleButtonStyle}"
+                    ToolTipService.ToolTip="Grid view">
+                    <FontIcon FontSize="14" Glyph="&#xF0E2;" />
+                </ToggleButton>
+                <ToggleButton
+                    AutomationProperties.AutomationId="MacrosPanelListViewToggle"
+                    AutomationProperties.Name="List view"
+                    IsChecked="{x:Bind Panel.IsListView, Mode=TwoWay}"
+                    Style="{StaticResource EditorInspectorSubtleIconToggleButtonStyle}"
+                    ToolTipService.ToolTip="List view">
+                    <FontIcon FontSize="14" Glyph="&#xE8FD;" />
+                </ToggleButton>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

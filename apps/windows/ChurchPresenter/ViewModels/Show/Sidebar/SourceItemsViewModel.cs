@@ -4,6 +4,7 @@ using ChurchPresenter.Backend.Content;
 using ChurchPresenter.Features.Show.Sidebar;
 using ChurchPresenter.Models.Show.Sidebar;
 using ChurchPresenter.Services.Media;
+using ChurchPresenter.Services.Show.Take;
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -26,6 +27,7 @@ public sealed partial class SourceItemsViewModel : ObservableObject
 {
     private readonly ISidebarCatalogCommands _commands;
     private readonly IPlaylistItemActivationService _activation;
+    private readonly IPlaylistLiveRowCursor _liveRows;
     private readonly ISidebarDialogService _dialogs;
     private readonly ISidebarPresentationHost _host;
     private readonly IPresentationItemActionService _presentationActions;
@@ -49,6 +51,7 @@ public sealed partial class SourceItemsViewModel : ObservableObject
     public SourceItemsViewModel(
         ISidebarCatalogCommands commands,
         IPlaylistItemActivationService activation,
+        IPlaylistLiveRowCursor liveRows,
         ISidebarDialogService dialogs,
         ISidebarPresentationHost host,
         IPresentationItemActionService presentationActions,
@@ -61,19 +64,20 @@ public sealed partial class SourceItemsViewModel : ObservableObject
         SidebarCommandRunner runner,
         SidebarDragSession drag)
     {
-        _commands = commands ?? throw new ArgumentNullException(nameof(commands));
-        _activation = activation ?? throw new ArgumentNullException(nameof(activation));
-        _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
-        _host = host ?? throw new ArgumentNullException(nameof(host));
-        _presentationActions = presentationActions ?? throw new ArgumentNullException(nameof(presentationActions));
-        _presentationClipboard = presentationClipboard ?? throw new ArgumentNullException(nameof(presentationClipboard));
-        _projects = projects ?? throw new ArgumentNullException(nameof(projects));
-        _showControls = showControls ?? throw new ArgumentNullException(nameof(showControls));
-        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
-        _content = content ?? throw new ArgumentNullException(nameof(content));
-        _mediaLibrary = mediaLibrary ?? throw new ArgumentNullException(nameof(mediaLibrary));
-        _runner = runner ?? throw new ArgumentNullException(nameof(runner));
-        _drag = drag ?? throw new ArgumentNullException(nameof(drag));
+        _commands = ConstructorGuard.Required(commands);
+        _activation = ConstructorGuard.Required(activation);
+        _liveRows = ConstructorGuard.Required(liveRows);
+        _dialogs = ConstructorGuard.Required(dialogs);
+        _host = ConstructorGuard.Required(host);
+        _presentationActions = ConstructorGuard.Required(presentationActions);
+        _presentationClipboard = ConstructorGuard.Required(presentationClipboard);
+        _projects = ConstructorGuard.Required(projects);
+        _showControls = ConstructorGuard.Required(showControls);
+        _catalog = ConstructorGuard.Required(catalog);
+        _content = ConstructorGuard.Required(content);
+        _mediaLibrary = ConstructorGuard.Required(mediaLibrary);
+        _runner = ConstructorGuard.Required(runner);
+        _drag = ConstructorGuard.Required(drag);
     }
 
     public ObservableCollection<SourceItemRowViewModel> Rows { get; } = new();
@@ -272,6 +276,9 @@ public sealed partial class SourceItemsViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedRows));
         RefreshSelectedRowActions();
         NotifyRowCommandStates();
+        if (rows is [{ Kind: PlaylistItemKind.MediaReference }])
+            _ = RefreshMediaBinAsync();
+
         if (changed && rows.Count == 1 && rows[0].Kind == PlaylistItemKind.PresentationReference)
             PresentationRowSelected?.Invoke(rows[0]);
     }
@@ -327,6 +334,15 @@ public sealed partial class SourceItemsViewModel : ObservableObject
                 taken = result;
                 return result;
             }, $"Could not take \"{row.Label}\"").ConfigureAwait(true);
+        ApplyActivationResult(source.Id, row, taken, failuresBefore);
+    }
+
+    // A good take records the playlist's live row, so a macro Next or Previous step moves from it (C816), and clears the failure mark.
+    private void ApplyActivationResult(string playlistId, SourceItemRowViewModel row, SidebarCommandResult? taken, int failuresBefore)
+    {
+        if (taken is { Success: true })
+            _liveRows.RecordLiveRow(playlistId, row.RowId);
+
         if (taken is { Success: false, Error: SidebarCommandError.SourceMissing or SidebarCommandError.DispatchFailed })
             SetSessionMissing(row, true);
         else if (taken is { Success: true } && failuresBefore == _sourceFailureCount)

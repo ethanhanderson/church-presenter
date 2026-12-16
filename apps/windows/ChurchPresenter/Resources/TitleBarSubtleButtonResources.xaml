@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Flat title-bar buttons: maps the Button and ToggleButton brushes to the Subtle button brushes.
+    Merge this into one button's Resources. The aliases sit in theme dictionaries, so each one resolves in the theme
+    that the window root requests. A StaticResource alias outside a theme dictionary resolves once, in the application
+    theme, and keeps dark-theme text when the window is set to light.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <StaticResource x:Key="ButtonBackground" ResourceKey="SubtleButtonBackground" />
+            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleButtonBackgroundPointerOver" />
+            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SubtleButtonBackgroundPressed" />
+            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleButtonBackgroundDisabled" />
+            <StaticResource x:Key="ButtonForeground" ResourceKey="SubtleButtonForeground" />
+            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="SubtleButtonForegroundPointerOver" />
+            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="SubtleButtonForegroundPressed" />
+            <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="SubtleButtonForegroundDisabled" />
+            <StaticResource x:Key="ButtonBorderBrush" ResourceKey="SubtleButtonBorderBrush" />
+            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="SubtleButtonBorderBrushPointerOver" />
+            <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="SubtleButtonBorderBrushPressed" />
+            <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleButtonBorderBrushDisabled" />
+            <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleButtonBackground" />
+            <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleButtonBackgroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleButtonBackgroundPressed" />
+            <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SubtleButtonBackgroundDisabled" />
+            <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SubtleButtonForeground" />
+            <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SubtleButtonForegroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SubtleButtonForegroundPressed" />
+            <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SubtleButtonForegroundDisabled" />
+            <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleButtonBorderBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleButtonBorderBrushPointerOver" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleButtonBorderBrushPressed" />
+            <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SubtleButtonBorderBrushDisabled" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <StaticResource x:Key="ButtonBackground" ResourceKey="SubtleButtonBackground" />
+            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="SubtleButtonBackgroundPointerOver" />
+            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="SubtleButtonBackgroundPressed" />
+            <StaticResource x:Key="ButtonBackgroundDisabled" ResourceKey="SubtleButtonBackgroundDisabled" />
+            <StaticResource x:Key="ButtonForeground" ResourceKey="SubtleButtonForeground" />
+            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="SubtleButtonForegroundPointerOver" />
+            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="SubtleButtonForegroundPressed" />
+            <StaticResource x:Key="ButtonForegroundDisabled" ResourceKey="SubtleButtonForegroundDisabled" />
+            <StaticResource x:Key="ButtonBorderBrush" ResourceKey="SubtleButtonBorderBrush" />
+            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="SubtleButtonBorderBrushPointerOver" />
+            <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="SubtleButtonBorderBrushPressed" />
+            <StaticResource x:Key="ButtonBorderBrushDisabled" ResourceKey="SubtleButtonBorderBrushDisabled" />
+            <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleButtonBackground" />
+            <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleButtonBackgroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleButtonBackgroundPressed" />
+            <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SubtleButtonBackgroundDisabled" />
+            <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SubtleButtonForeground" />
+            <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SubtleButtonForegroundPointerOver" />
+            <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SubtleButtonForegroundPressed" />
+            <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SubtleButtonForegroundDisabled" />
+            <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleButtonBorderBrush" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleButtonBorderBrushPointerOver" />
+            <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleButtonBorderBrushPressed" />
+            <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SubtleButtonBorderBrushDisabled" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

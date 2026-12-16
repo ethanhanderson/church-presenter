@@ -11,7 +11,12 @@ using Windows.Foundation;
 
 namespace ChurchPresenter.Controls.Editor;
 
-/// <summary>Visual-only selection chrome. Pointer input is handled by <see cref="EditorCanvasGestureCoordinator"/>.</summary>
+/// <summary>
+/// Visual-only selection chrome. Pointer input is handled by <see cref="EditorCanvasGestureCoordinator"/>.
+/// Draws only Application-computed points and never calls geometry mutators (INF-SEL-002); never serialized (I75).
+/// During canvas text edit, handles and badge hide and the outline stays (REQ-SEL-065).
+/// Gap: C413 (target: <c>ContentControl</c> with <c>UpdateChrome(EditorSelectionChromeModel model, double strokeDip, double handleSizeDip)</c>).
+/// </summary>
 public sealed partial class EditorSelectionAdorner : UserControl
 {
     private const double HandleSize = 8;

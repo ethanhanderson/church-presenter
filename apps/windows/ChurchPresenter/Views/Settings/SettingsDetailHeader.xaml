@@ -50,8 +50,12 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid ColumnSpacing="10">
+    <!-- No ColumnSpacing: spacing would also surround the collapsed middle columns on two-level pages and widen the gap.
+         The chevrons carry the spacing as margins instead, which collapsed elements do not take. -->
+    <Grid>
         <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
@@ -69,6 +73,7 @@
         <!-- ChevronRight (Segoe Fluent Icons): compact; Semibold reads slightly heavier than default. -->
         <FontIcon
             Grid.Column="1"
+            Margin="10,0"
             VerticalAlignment="Center"
             FontFamily="{ThemeResource SymbolThemeFontFamily}"
             FontSize="14"
@@ -78,8 +83,33 @@
             IsHitTestVisible="False"
             AutomationProperties.AccessibilityView="Raw" />
 
-        <TextBlock
+        <!-- Middle segment for third-level pages (Settings › Screens › Looks); collapsed on second-level pages. -->
+        <HyperlinkButton
+            x:Name="MiddleLink"
             Grid.Column="2"
+            VerticalAlignment="Center"
+            AutomationProperties.Name="{x:Bind MiddleSegmentText, Mode=OneWay}"
+            Click="MiddleLink_Click"
+            Content="{x:Bind MiddleSegmentText, Mode=OneWay}"
+            Style="{StaticResource SettingsHeaderParentLinkStyle}"
+            Visibility="Collapsed" />
+
+        <FontIcon
+            x:Name="MiddleChevron"
+            Grid.Column="3"
+            Margin="10,0"
+            VerticalAlignment="Center"
+            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+            FontSize="14"
+            FontWeight="SemiBold"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            Glyph="&#xE76C;"
+            IsHitTestVisible="False"
+            Visibility="Collapsed"
+            AutomationProperties.AccessibilityView="Raw" />
+
+        <TextBlock
+            Grid.Column="4"
             VerticalAlignment="Center"
             Foreground="{ThemeResource TextFillColorPrimaryBrush}"
             Style="{StaticResource TitleTextBlockStyle}"

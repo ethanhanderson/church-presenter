@@ -3,12 +3,11 @@ using System.Text.Json;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Media;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Media;
 
+[TestClass]
 public sealed class MediaLibraryServiceResilienceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -17,15 +16,15 @@ public sealed class MediaLibraryServiceResilienceTests
         WriteIndented = true,
     };
 
-    [Fact]
+    [TestMethod]
     public async Task GetAssetsAsync_classifies_missing_media_with_failure_kind()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
-        Directory.CreateDirectory(paths.Object.GetMediaRootDirectory());
+        await paths.EnsureDocumentsLayoutAsync();
+        Directory.CreateDirectory(paths.GetMediaRootDirectory());
         await File.WriteAllTextAsync(
-            paths.Object.GetMediaIndexPath(),
+            paths.GetMediaIndexPath(),
             JsonSerializer.Serialize(
                 new MediaLibraryIndex
                 {
@@ -42,33 +41,33 @@ public sealed class MediaLibraryServiceResilienceTests
                 },
                 JsonOptions));
 
-        var service = new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance);
+        var service = new MediaLibraryService(paths, NullLogger<MediaLibraryService>.Instance);
 
-        var asset = (await service.GetAssetsAsync()).Should().ContainSingle().Subject;
+        var asset = Assert.ContainsSingle((await service.GetAssetsAsync()));
 
-        asset.Availability.Status.Should().Be(MediaAvailabilityStatus.Missing);
-        asset.Availability.FailureKind.Should().Be(ContentAccessFailureKind.Missing);
-        asset.ResolvedPath.Should().BeNull();
+        Assert.AreEqual(MediaAvailabilityStatus.Missing, asset.Availability.Status);
+        Assert.AreEqual<ContentAccessFailureKind?>(ContentAccessFailureKind.Missing, asset.Availability.FailureKind);
+        Assert.IsNull(asset.ResolvedPath);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AddRootItemAsync_publishes_media_added_event()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
         var source = Path.Combine(root, "source.mp4");
         await File.WriteAllTextAsync(source, "media");
 
         var bus = new ContentChangeBus(NullLogger<ContentChangeBus>.Instance);
         var changes = new List<ContentChangeEvent>();
         bus.Changed += (_, change) => changes.Add(change);
-        var service = new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance, sharedConfig: null, contentChanges: bus);
+        var service = new MediaLibraryService(paths, NullLogger<MediaLibraryService>.Instance, sharedConfig: null, contentChanges: bus);
 
         var item = await service.AddRootItemAsync(source);
 
-        changes.Should().ContainSingle(change =>
+        Assert.ContainsSingle(change =>
             change.Kind == ContentChangeKind.MediaAssetAdded &&
-            change.SubjectId == item.Id);
+            change.SubjectId == item.Id, changes);
     }
 }

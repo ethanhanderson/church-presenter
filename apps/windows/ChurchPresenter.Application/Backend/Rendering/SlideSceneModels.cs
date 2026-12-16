@@ -801,7 +801,11 @@ public sealed record DynamicTextBinding
     public string? Fallback { get; init; }
 }
 
-/// <summary>Visibility link stamp for runtime provider ticks.</summary>
+/// <summary>
+/// Visibility link stamp for runtime provider ticks (REQ-OBJ-027).
+/// Ensures: evaluation at prepare and on provider ticks toggles runtime visibility only; it never changes frozen scene identity.
+/// Gap: C211 (target adds <see cref="SceneVisibilityConditionKind"/> Condition; today only provider id and invert exist).
+/// </summary>
 public sealed record SceneVisibilityLink
 {
     public string ProviderId { get; init; } = string.Empty;
@@ -871,7 +875,10 @@ public abstract record SlideSceneNode
     /// <summary>Closed blend mode.</summary>
     public BlendModeKind Blend { get; init; } = BlendModeKind.Normal;
 
-    /// <summary>Legacy blend mode string for backward compatibility.</summary>
+    /// <summary>
+    /// Legacy blend mode string for backward compatibility.
+    /// Gap: C201. REQ-OBJ-016 prohibits a stringly-typed blend mode on nodes; the target removes this property and readers use <see cref="Blend"/> only.
+    /// </summary>
     public string? BlendMode { get; init; }
 
     /// <summary>Whether this node is a missing-resource placeholder.</summary>
@@ -934,6 +941,7 @@ public sealed record SceneNodeTransform
 
 /// <summary>
 /// Host-neutral fill descriptor.
+/// Gap: C224 (backgroundBlur / backgroundInvert fills carry no sample-source option; the host always samples below the Slide layer).
 /// </summary>
 public sealed record SceneFill
 {

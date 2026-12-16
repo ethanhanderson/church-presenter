@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Rendering;
 
 namespace ChurchPresenter.Backend.Output;
@@ -16,6 +17,8 @@ public enum OutputScreenKind
 
 /// <summary>
 /// Delivery endpoint category for a logical screen.
+/// Value set follows the domain-model contract. RTMP is a <c>Capture</c> endpoint with an RTMP destination
+/// (<c>CaptureDestinationKind.Rtmp</c>); Mirror duplicates one composed frame. No macOS-only transport value may exist (I26).
 /// </summary>
 public enum OutputEndpointKind
 {
@@ -40,6 +43,8 @@ public enum OutputEndpointKind
 
 /// <summary>
 /// Endpoint capabilities that do not share one generic enabled flag.
+/// Ensures: transparency, key/fill, HDR, and bit depth are used only when the endpoint declares them.
+/// Gap: C115 (no Grouping, EdgeBlend, Hdr, HighBitDepth flags).
 /// </summary>
 [Flags]
 public enum EndpointCapability
@@ -101,6 +106,11 @@ public enum EndpointHealth
 
 /// <summary>
 /// Logical render target independent from monitor, window, or transport.
+/// Ensures: <see cref="Id"/> never derives from a monitor index, HWND, display-area id, or device name and outlives cables (I20).
+/// Ensures: a screen composes at <see cref="RenderSize"/> with zero, one, or many endpoints (placeholders included).
+/// Ensures: <see cref="Grid"/> is set iff <see cref="ScreenType"/> is Grouped and <see cref="EdgeBlend"/> iff it is EdgeBlend (I150);
+/// <see cref="RenderSize"/> is the canvas size of the whole arrangement (<c>ScreenViewportCalculator.CanvasSize</c>).
+/// Gap: C116 (no FallbackColor; target <c>public string FallbackColor { get; init; } = "#FF000000";</c>).
 /// </summary>
 public sealed record OutputScreen
 {
@@ -118,6 +128,15 @@ public sealed record OutputScreen
 
     /// <summary>Alpha mode reserved for future broadcast/keyed outputs.</summary>
     public RenderAlphaMode AlphaMode { get; init; } = RenderAlphaMode.Opaque;
+
+    /// <summary>How the screen maps to its endpoint slots.</summary>
+    public OutputScreenType ScreenType { get; init; } = OutputScreenType.Single;
+
+    /// <summary>Grid of a Grouped screen; null otherwise.</summary>
+    public ScreenGridSpec? Grid { get; init; }
+
+    /// <summary>Overlap and blend of an EdgeBlend screen; null otherwise.</summary>
+    public EdgeBlendSpec? EdgeBlend { get; init; }
 }
 
 /// <summary>
@@ -141,6 +160,7 @@ public sealed record OutputEndpoint
     public EndpointHealth Health { get; init; } = EndpointHealth.Unknown;
 
     /// <summary>Optional native monitor/window/device identity.</summary>
+    /// <remarks>Runtime and machine-binding only; null is valid (placeholder); never written to portable packages.</remarks>
     public string? NativeId { get; init; }
 
     /// <summary>Creates a placeholder endpoint with no monitor or window.</summary>
@@ -169,6 +189,7 @@ public sealed record ScreenMapping
     public IReadOnlyList<string> EndpointIds { get; init; } = Array.Empty<string>();
 
     /// <summary>Returns mapped endpoints that are known in the supplied catalog.</summary>
+    /// <remarks>Ensures: keeps mapping order; unknown endpoint ids are skipped; an empty mapping is valid.</remarks>
     public IReadOnlyList<OutputEndpoint> ResolveEndpoints(IReadOnlyDictionary<string, OutputEndpoint> endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -186,8 +207,8 @@ public sealed record ScreenMapping
 /// </summary>
 public sealed record LayerRoute
 {
-    /// <summary>Layer included in the route.</summary>
-    public OutputLayerKind LayerKind { get; init; }
+    /// <summary>The layer of the stack this route is for, built-in or custom. The only key of a route (C743).</summary>
+    public required LayerId Layer { get; init; }
 
     /// <summary>Whether the layer is enabled on this screen.</summary>
     public bool IsEnabled { get; init; } = true;
@@ -195,7 +216,7 @@ public sealed record LayerRoute
     /// <summary>Optional theme or layout variant for this screen and layer.</summary>
     public string? ThemeVariantId { get; init; }
 
-    /// <summary>Optional mask definition applied when this route targets the mask layer.</summary>
+    /// <summary>Optional mask definition for this layer on this screen. Any layer may carry one (C743).</summary>
     public string? MaskId { get; init; }
 }
 
@@ -210,24 +231,11 @@ public sealed record ScreenLayerRouting
     /// <summary>Per-layer routing rules.</summary>
     public IReadOnlyList<LayerRoute> Layers { get; init; } = Array.Empty<LayerRoute>();
 
-    /// <summary>Returns whether the layer is enabled for this screen.</summary>
-    public bool Routes(OutputLayerKind layerKind)
-    {
-        LayerRoute? route = Layers.FirstOrDefault(layer => layer.LayerKind == layerKind);
-        return route?.IsEnabled ?? true;
-    }
+    /// <summary>Returns whether the layer is enabled for this screen. A layer with no route is enabled.</summary>
+    public bool Routes(LayerId layer) => Find(layer)?.IsEnabled ?? true;
 
-    /// <summary>Returns the theme variant for a layer, if one is configured.</summary>
-    public string? ResolveThemeVariant(OutputLayerKind layerKind)
-    {
-        return Layers.FirstOrDefault(layer => layer.LayerKind == layerKind)?.ThemeVariantId;
-    }
-
-    /// <summary>Returns the configured mask id for this screen, if one is assigned.</summary>
-    public string? ResolveMaskId()
-    {
-        return Layers.FirstOrDefault(layer => layer.LayerKind == OutputLayerKind.Mask)?.MaskId;
-    }
+    /// <summary>Returns the route of one layer, matched by <see cref="LayerRoute.Layer"/> only. The first match wins.</summary>
+    public LayerRoute? Find(LayerId layer) => Layers.FirstOrDefault(route => route.Layer == layer);
 }
 
 /// <summary>
@@ -242,7 +250,7 @@ public sealed record ClearGroup
     public string Name { get; init; } = string.Empty;
 
     /// <summary>Layers included in the clear group.</summary>
-    public IReadOnlySet<OutputLayerKind> Layers { get; init; } = new HashSet<OutputLayerKind>();
+    public IReadOnlySet<LayerId> Layers { get; init; } = new HashSet<LayerId>();
 }
 
 /// <summary>
@@ -251,10 +259,19 @@ public sealed record ClearGroup
 public sealed record ClearCommand
 {
     /// <summary>Specific layers to clear.</summary>
-    public IReadOnlySet<OutputLayerKind> Layers { get; init; } = new HashSet<OutputLayerKind>();
+    public IReadOnlySet<LayerId> Layers { get; init; } = new HashSet<LayerId>();
 
     /// <summary>Optional clear group id used to derive layers.</summary>
     public string? ClearGroupId { get; init; }
+
+    /// <summary>
+    /// Clear scopes. The runtime resolves them against the stack under its gate with <c>ClearGroupResolver</c> (I158), so a role-wide clear reaches custom layers.
+    /// A command executed outside the runtime does not expand them.
+    /// </summary>
+    public IReadOnlyList<ChurchPresenter.Models.Output.OutputClearScope> Scopes { get; init; } = [];
+
+    /// <summary>When true the runtime clears every layer of the stack except Mask (<c>ClearGroupResolver.ClearAll</c>, I158).</summary>
+    public bool ClearAll { get; init; }
 }
 
 /// <summary>
@@ -275,6 +292,10 @@ public sealed record LookPreset
     public IReadOnlyList<ClearGroup> ClearGroups { get; init; } = Array.Empty<ClearGroup>();
 
     /// <summary>Resolves the route for an audience screen, defaulting to all layers enabled.</summary>
+    /// <remarks>
+    /// Ensures: an unknown screen or empty routes means every layer is enabled; never reads <c>NativeId</c>;
+    /// never changes payloads, documents, or screen mappings (I15, I18).
+    /// </remarks>
     public ScreenLayerRouting ResolveRoute(string screenId)
     {
         return ScreenRoutes.FirstOrDefault(route =>

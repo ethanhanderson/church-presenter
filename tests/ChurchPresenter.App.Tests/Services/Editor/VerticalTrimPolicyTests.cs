@@ -1,13 +1,12 @@
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-architecture-slide-objects")]
+[TestCategory("spec-architecture-slide-objects")]
+[TestClass]
 public sealed class VerticalTrimPolicyTests
 {
-    [Fact]
+    [TestMethod]
     public void CapHeight_RunsFromCapHeightToBaseline_REQ_OBJ_024()
     {
         VerticalTrimPolicy.Edges edges = VerticalTrimPolicy.CapHeight(
@@ -16,22 +15,22 @@ public sealed class VerticalTrimPolicyTests
             lastBaseline: 18,
             blockHeight: 24);
 
-        edges.Top.Should().Be(4);
-        edges.Bottom.Should().Be(6);
-        edges.BlockHeight.Should().Be(14);
+        Assert.AreEqual<double>(4, edges.Top);
+        Assert.AreEqual<double>(6, edges.Bottom);
+        Assert.AreEqual<double>(14, edges.BlockHeight);
     }
 
-    [Fact]
+    [TestMethod]
     public void PlacedTop_FixedBox_UsesVerticalAlignment_REQ_OBJ_024()
     {
         var edges = new VerticalTrimPolicy.Edges(4, 2, 18);
 
-        VerticalTrimPolicy.PlacedTop(10, 40, "top", edges).Should().Be(6);
-        VerticalTrimPolicy.PlacedTop(10, 40, "middle", edges).Should().Be(17);
-        VerticalTrimPolicy.PlacedTop(10, 40, "bottom", edges).Should().Be(28);
+        Assert.AreEqual<double>(6, VerticalTrimPolicy.PlacedTop(10, 40, "top", edges));
+        Assert.AreEqual<double>(17, VerticalTrimPolicy.PlacedTop(10, 40, "middle", edges));
+        Assert.AreEqual<double>(28, VerticalTrimPolicy.PlacedTop(10, 40, "bottom", edges));
     }
 
-    [Fact]
+    [TestMethod]
     public void PlacedTop_BottomAlignment_PutsBaselineOnTheBottomEdge_REQ_OBJ_024()
     {
         VerticalTrimPolicy.Edges edges = VerticalTrimPolicy.CapHeight(
@@ -41,14 +40,14 @@ public sealed class VerticalTrimPolicyTests
             blockHeight: 24);
 
         double drawTop = VerticalTrimPolicy.PlacedTop(10, 40, "bottom", edges);
-        (drawTop + 18).Should().Be(50);
+        Assert.AreEqual<double>(50, (drawTop + 18));
     }
 
-    [Fact]
+    [TestMethod]
     public void PlacedTop_HugBox_PinsCapToTheTopEdge_REQ_OBJ_024()
     {
         var edges = new VerticalTrimPolicy.Edges(4, 2, 18);
 
-        VerticalTrimPolicy.PlacedTop(10, 18, "top", edges).Should().Be(6);
+        Assert.AreEqual<double>(6, VerticalTrimPolicy.PlacedTop(10, 18, "top", edges));
     }
 }

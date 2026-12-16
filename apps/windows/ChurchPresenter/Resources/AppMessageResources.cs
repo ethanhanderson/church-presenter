@@ -5,6 +5,7 @@ namespace ChurchPresenter.Resources;
 
 /// <summary>
 /// User-visible strings from <c>ErrorMessages.resx</c> (including captions that are not strictly errors).
+/// Target: operator strings live in <c>Strings/en-US/Resources.resw</c> (REQ-WIN-021). Gap: C542 (inline XAML/C# strings and <c>.resx</c>).
 /// </summary>
 internal static class AppErrorMessages
 {

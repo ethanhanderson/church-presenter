@@ -7,26 +7,14 @@ namespace ChurchPresenter.Backend.Rendering;
 /// </summary>
 public static class LastMileRasterBudget
 {
-    /// <summary>Uncompressed BGRA bytes per pixel.</summary>
-    public const int BgraBytesPerPixel = 4;
-
     /// <summary>Canonical 16:9 4K audience slot used by AC-RND-001 / AC-RND-018.</summary>
     public static PixelSize FourK { get; } = new(3840, 2160);
 
     /// <summary>Prohibited 2× supersample of <see cref="FourK"/> (7680×4320).</summary>
     public static PixelSize FourKSupersample2x { get; } = new(7680, 4320);
 
-    /// <summary>BGRA bytes for a 3840×2160 destination surface (33,177,600).</summary>
-    public const long FourKBgraBytes = 3840L * 2160L * BgraBytesPerPixel;
-
-    /// <summary>BGRA bytes for a prohibited 7680×4320 supersample (132,710,400 = 4× destination).</summary>
-    public const long FourKSupersample2xBgraBytes = 7680L * 4320L * BgraBytesPerPixel;
-
     /// <summary>Pixel-count ratio of 2× full-frame SSAA versus destination (always 4 for uniform scale).</summary>
     public const int UniformSupersample2xPixelRatio = 4;
-
-    /// <summary>Uncompressed BGRA bytes for <paramref name="size"/>.</summary>
-    public static long BgraBytes(PixelSize size) => size.PixelCount * BgraBytesPerPixel;
 
     /// <summary>True when <paramref name="intent"/> must raster at destination pixels (no full-frame SSAA).</summary>
     public static bool ForcesDestinationPixelRaster(RenderIntent intent) =>
@@ -94,21 +82,6 @@ public static class LastMileRasterBudget
     }
 
     /// <summary>
-    /// Uniform-fitted artboard plus the offsets that center it in the host (Figma/Sketch pasteboard
-    /// letterbox). Hosts position the composition visual with these offsets instead of a Viewbox.
-    /// </summary>
-    public static (double WidthDip, double HeightDip, double OffsetX, double OffsetY) ResolveDisplayedArtboardLetterbox(
-        PixelSize sceneNativeSize,
-        double viewWidthDip,
-        double viewHeightDip)
-    {
-        (double width, double height) = ResolveDisplayedArtboardSize(sceneNativeSize, viewWidthDip, viewHeightDip);
-        double viewW = Math.Max(1, viewWidthDip);
-        double viewH = Math.Max(1, viewHeightDip);
-        return (width, height, (viewW - width) / 2.0, (viewH - height) / 2.0);
-    }
-
-    /// <summary>
     /// Snaps a Uniform-fitted artboard to whole DIPs without changing aspect by more than one pixel
     /// so selection outlines and the raster share one origin (REQ-EDT-021).
     /// </summary>
@@ -136,16 +109,6 @@ public static class LastMileRasterBudget
         int width = Math.Max(1, (int)Math.Round(widthDip * scale));
         int height = Math.Max(1, (int)Math.Round(width * (heightDip / widthDip)));
         return ClampMaxEdge(new PixelSize(width, height), MaxEditorRasterEdge);
-    }
-
-    /// <summary>
-    /// Uniform DIP scale that maps a surface sized in pixels onto the on-screen artboard.
-    /// Combined with monitor DPI this is 1.0 physical (square pixels) whenever the surface is 1:1.
-    /// </summary>
-    public static float ResolveLayoutToSurfaceScale(double layoutWidthDip, int surfaceWidthPx)
-    {
-        float surfaceW = Math.Max(1, surfaceWidthPx);
-        return (float)(Math.Max(1, layoutWidthDip) / surfaceW);
     }
 
     /// <summary>
@@ -220,6 +183,8 @@ public static class LastMileRasterBudget
     /// <summary>
     /// Visible Figma-style editor tile: raster = visible DIP × DPI (square pixels), session DPI =
     /// zoom × DPI so vectors tessellate at the pixels the operator is looking at (REQ-RND-037).
+    /// Ensures: tile = artboard ∩ viewport (DIP) × rasterization scale, clamped to <c>MaxEditorRasterEdge</c>; session DPI = 96 × zoom × scale.
+    /// Ensures: zoom and pan change raster density only, never <c>SlideScene</c> coordinates or document size (I39).
     /// </summary>
     public static EditorCanvasTile ResolveEditorCanvasTile(
         double artboardWidthDip,
@@ -264,16 +229,6 @@ public static class LastMileRasterBudget
         return (
             rasterSize.Width * DefaultCompositionDpi / dpi,
             rasterSize.Height * DefaultCompositionDpi / dpi);
-    }
-
-    /// <summary>
-    /// Screen-space hairline in DIPs (Figma/Sketch selection chrome): one physical pixel.
-    /// Object strokes stay in document units; adorners must not thicken with zoom.
-    /// </summary>
-    public static double ResolveScreenSpaceHairlineDip(double rasterizationScale)
-    {
-        double scale = rasterizationScale > 0 ? rasterizationScale : 1.0;
-        return 1.0 / scale;
     }
 
     /// <summary>
@@ -337,6 +292,8 @@ public static class LastMileRasterBudget
     /// <summary>
     /// Throws when a live intent would allocate an offscreen target larger than destination content
     /// (AC-RND-018). Thumbnails with supersample enabled skip the check.
+    /// Ensures: throws <see cref="InvalidOperationException"/> for AudienceOutput, StagePreview, and Preview when the allocated size
+    /// exceeds the content size on either axis (I31). Never throws for Thumbnail, Editor, Export, or Benchmark.
     /// </summary>
     public static void EnsureOffscreenWithinDestination(
         RenderIntent intent,

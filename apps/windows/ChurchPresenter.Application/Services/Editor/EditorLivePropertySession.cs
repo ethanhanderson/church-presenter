@@ -18,7 +18,10 @@ public enum EditorLivePropertyKind
 /// UI-free session for Inspector and canvas live layer-property preview (REQ-EDT-026).
 /// The host mutates the in-memory document object; this type only tracks which kinds
 /// changed so one vsync can update the overlay and inspector displayed digits without
-/// cloning the slide.
+/// cloning the slide. One session type serves every Inspector value gesture (geometry, paint, effects, typography,
+/// type-settings and effect flyouts). Begin on scrub past threshold, first typed font-size change, or opening a color,
+/// Stroke settings, effect settings, or type-settings flyout; End on pointer-up, flyout close, or Escape restore.
+/// After <see cref="End"/> the host normalizes, calls <c>MarkDirty</c>, and refreshes navigator thumbnails. See I83.
 /// </summary>
 public sealed class EditorLivePropertySession
 {
@@ -35,6 +38,10 @@ public sealed class EditorLivePropertySession
         _pending = EditorLivePropertyKind.None;
     }
 
+    /// <summary>
+    /// Requires: <see cref="IsActive"/>; otherwise a no-op.
+    /// Ensures: for a kind other than None, <see cref="HasMutated"/> is true and the kind is OR-ed into the pending set.
+    /// </summary>
     public void Note(EditorLivePropertyKind kind)
     {
         if (!IsActive || kind == EditorLivePropertyKind.None)
@@ -47,6 +54,7 @@ public sealed class EditorLivePropertySession
     /// <summary>
     /// Consumes pending kinds for one display frame. Returns false when nothing changed.
     /// Paint-only samples (no transform delta) still return true so inspector digits sync.
+    /// Ensures: returns the pending kinds and clears them; true iff they are not None (REQ-EDT-026, AC-EDT-024).
     /// </summary>
     public bool TryConsumeFrame(out EditorLivePropertyKind kinds)
     {
@@ -81,6 +89,7 @@ public sealed class EditorLivePropertySession
             _ => EditorLivePropertyKind.Paint,
         };
 
+    /// <summary>Ensures: not active; <see cref="HasMutated"/> false; pending kinds cleared.</summary>
     public void End()
     {
         IsActive = false;

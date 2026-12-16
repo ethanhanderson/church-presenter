@@ -29,6 +29,13 @@ internal static partial class SidebarMenuFactory
     public static MenuFlyout CreateOutlineCreateMenu(SourceOutlineViewModel vm, OutlineNodeViewModel? context)
     {
         var menu = new MenuFlyout();
+        FillOutlineCreateMenu(menu, vm, context);
+        return menu;
+    }
+
+    /// <summary>Adds the outline create menu items (LIB-056) to an existing flyout, such as the one on the header add button.</summary>
+    public static void FillOutlineCreateMenu(MenuFlyout menu, SourceOutlineViewModel vm, OutlineNodeViewModel? context)
+    {
         menu.Items.Add(Item("New Library", () => vm.NewLibraryCommand.Execute(null)));
         menu.Items.Add(Item("New Presentation", () => vm.NewPresentationCommand.Execute(null), accelerator: "Ctrl+N"));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -39,7 +46,7 @@ internal static partial class SidebarMenuFactory
         menu.Items.Add(Item("Import Library Folder…", () => vm.ImportLibraryFolderCommand.Execute(null)));
         menu.Items.Add(Item("Import Library Package…", () => vm.ImportLibraryPackageCommand.Execute(null)));
         menu.Items.Add(Item("Import Playlist Package…", () => vm.ImportPlaylistPackageCommand.Execute(null)));
-        return menu;
+        Features.Cloud.SetLists.SetListPullMenuItem.AddTo(menu);
     }
 
     /// <summary>The context menu for one outline node (LIB-059). Returns null for a section label.</summary>
@@ -127,7 +134,23 @@ internal static partial class SidebarMenuFactory
         }
 
         AddRelinkForMissingPresentation(menu, vm, source, rows);
+        AddPlayOnLayerForMedia(menu, vm);
         return menu;
+    }
+
+    // A single playlist media row offers Play on layer (C743). It is not in the LIB-070 table, so it is conditional. The entries and the check
+    // come from the same builder as the Media drawer.
+    private static void AddPlayOnLayerForMedia(MenuFlyout menu, SourceItemsViewModel vm)
+    {
+        if (!vm.CanPlayOnLayer)
+            return;
+
+        var sub = new MenuFlyoutSubItem { Text = PlayOnLayerMenu.Title };
+        PlayOnLayerMenu.Fill(sub, vm.GetMediaDestinationChoices(), "SidebarPlayOnLayer", layerId => vm.PlayOnLayerCommand.Execute(layerId));
+        AutomationProperties.SetName(sub, PlayOnLayerMenu.Title);
+        AutomationProperties.SetAutomationId(sub, "SidebarPlayOnLayerMenu");
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(sub);
     }
 
     // A playlist occurrence whose presentation cannot be found offers Relink (LIB-062a). Not in the LIB-070 table, so it is conditional.
@@ -266,6 +289,7 @@ internal static partial class SidebarMenuFactory
                 var item = new RadioMenuFlyoutItem { Text = choice.Label, GroupName = text, IsChecked = choice.IsChecked };
                 item.Click += (_, _) => command.Execute(choice);
                 AutomationProperties.SetName(item, choice.Label);
+                AutomationProperties.SetAutomationId(item, $"SidebarMenu.{text}.{choice.Id}");
                 sub.Items.Add(item);
             }
             else

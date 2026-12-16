@@ -13,7 +13,9 @@ public enum MediaAssetKind
 }
 
 /// <summary>
-/// Determines how ChurchPresenter owns and resolves the underlying media payload.
+/// Determines how ChurchPresenter owns and resolves the underlying media payload (MED-033).
+/// Managed copies into app storage (Manage Media Automatically); Referenced keeps the external path.
+/// Gap: C501 (target names and the Missing state).
 /// </summary>
 public enum MediaStoragePolicy
 {
@@ -43,7 +45,9 @@ public enum MediaCueRole
 }
 
 /// <summary>
-/// Scaling modes sourced from the ProPresenter media inspector/import model.
+/// Scaling modes sourced from the ProPresenter media inspector/import model (MED-017).
+/// Ensures: every value is usable with no license or entitlement check (MED-018, I106). Target names: C502.
+/// Scale applies to cue or object bounds; Looks only route the layer and never change scale math (MED-019).
 /// </summary>
 public enum MediaScalingMode
 {
@@ -64,7 +68,8 @@ public enum MediaPlaybackMode
 }
 
 /// <summary>
-/// Crop region normalized to the source media bounds.
+/// Crop region normalized to the source media bounds: insets 0..1 per edge (MED-048).
+/// Invalid insets clamp in <see cref="MediaCueValidation.Validate"/>. Gap: C504 (no rotation field yet).
 /// </summary>
 public sealed record MediaCropRegion
 {
@@ -105,7 +110,8 @@ public enum LiveVideoInputHealth
 }
 
 /// <summary>
-/// Source technology for a live video input.
+/// Source technology for a live video input (MED-024).
+/// Gap: C503 (Syphon is out of scope and must not be offered).
 /// </summary>
 public enum LiveVideoTransportKind
 {
@@ -181,7 +187,9 @@ public sealed record MediaAvailability
 }
 
 /// <summary>
-/// Placeholder metadata for future audio-channel and output-device routing.
+/// Audio routing for a cue or input: file channels map to internal channels; output settings map internal channels to devices (MED-031).
+/// Routing is independent of Looks; a Look change never remaps devices (I101). Capture and stream audio are separate consumers.
+/// Gap: C505 (no master volume or per-channel levels).
 /// </summary>
 public sealed record AudioRoutingMetadata
 {
@@ -203,7 +211,9 @@ public sealed record AudioRoutingMetadata
 }
 
 /// <summary>
-/// Stable asset identity decoupled from its current path or live input location.
+/// Stable asset identity decoupled from its current path or live input location (MED-001).
+/// <see cref="SourceFingerprint"/> is the file stamp: a new stamp never changes a live player until retrigger or clear (MED-051, I105).
+/// A missing asset stays in bins and drawer and stays relinkable (MED-034, I107).
 /// </summary>
 public sealed record MediaAsset
 {
@@ -321,6 +331,9 @@ public sealed record MediaRelinkResult
 
 /// <summary>
 /// Testable relink behavior over a discovered file catalog rather than direct file I/O.
+/// TryRelink: Requires: candidates come from enabled search roots. Ensures: a result path is under one root after normalization (MED-SEC-001);
+/// no match gives Missing. Target: exact name, then case-insensitive, then hash; never auto-pick among several equal matches (MED-050).
+/// Gap: C507 (case-insensitive only; auto-picks by tail depth; <see cref="MediaRelinkPlanner.Plan"/> is the target).
 /// </summary>
 public static class MediaRelinker
 {
@@ -463,7 +476,11 @@ public static class MediaRelinker
 }
 
 /// <summary>
-/// Live video input modeled as a media-like contract with device health and optional audio linkage.
+/// Live video input modeled as a media-like contract with device health and optional audio linkage (MED-024).
+/// <see cref="InputId"/> is the logical identity in portable documents; <see cref="SourceIdentifier"/> is machine-local (MED-SEC-002, I103).
+/// One InputId serves bin cue, slide live-video action, and editor scene node (MED-025, I104).
+/// A missing device keeps the cue visible with Missing health; a take never throws (MED-028).
+/// Gap: C511 (no <see cref="LinkedAudioMode"/> field).
 /// </summary>
 public sealed record LiveVideoInput
 {

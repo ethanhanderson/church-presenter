@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>ChurchPresenter.Rendering.Benchmarks</RootNamespace>
@@ -12,8 +12,5 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\apps\windows\ChurchPresenter.Application\ChurchPresenter.Application.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
 </Project>

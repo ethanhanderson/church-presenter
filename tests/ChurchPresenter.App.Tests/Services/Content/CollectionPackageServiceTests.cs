@@ -3,26 +3,23 @@ using System.IO.Compression;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Core.Cpres;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
-using Moq;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class CollectionPackageServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task ExportLibraryAsync_and_ImportLibraryAsync_roundtrip_presentations()
     {
         var sourceRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var packagePath = Path.Combine(Path.GetTempPath(), "church-presenter-tests", $"{Guid.NewGuid():N}.cplibrary");
         var sourcePaths = TestContentPaths.Create(sourceRoot);
-        await sourcePaths.Object.EnsureDocumentsLayoutAsync();
+        await sourcePaths.EnsureDocumentsLayoutAsync();
 
-        var alphaPath = TestPresentationBundles.WriteBundle(sourcePaths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
-        var betaPath = TestPresentationBundles.WriteBundle(sourcePaths.Object.GetPresentationsDirectory(), "beta.cpres", "Beta");
+        var alphaPath = TestPresentationBundles.WriteBundle(sourcePaths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var betaPath = TestPresentationBundles.WriteBundle(sourcePaths.GetPresentationsDirectory(), "beta.cpres", "Beta");
         var sourceCatalog = CreateCatalog(sourcePaths);
         await sourceCatalog.LoadAsync();
         sourceCatalog.Catalog.Libraries.Add(new LibraryDto
@@ -31,8 +28,8 @@ public sealed class CollectionPackageServiceTests
             Name = "Seasonal",
             Presentations = new List<PresentationRefDto>
             {
-                new() { Path = sourcePaths.Object.ToContentRelativePath(alphaPath), Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
-                new() { Path = sourcePaths.Object.ToContentRelativePath(betaPath), Title = "Beta", UpdatedAt = "2026-01-01T00:00:00.000Z" },
+                new() { Path = sourcePaths.ToContentRelativePath(alphaPath), Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
+                new() { Path = sourcePaths.ToContentRelativePath(betaPath), Title = "Beta", UpdatedAt = "2026-01-01T00:00:00.000Z" },
             },
         });
         await sourceCatalog.SaveAsync();
@@ -42,35 +39,36 @@ public sealed class CollectionPackageServiceTests
 
         using (var archive = ZipFile.OpenRead(packagePath))
         {
-            archive.GetEntry("manifest.json").Should().NotBeNull();
-            archive.GetEntry("library.json").Should().NotBeNull();
-            archive.Entries.Should().Contain(entry => entry.FullName == "Presentations/Alpha.cpres");
-            archive.Entries.Should().Contain(entry => entry.FullName == "Presentations/Beta.cpres");
+            Assert.IsNotNull(archive.GetEntry("manifest.json"));
+            Assert.IsNotNull(archive.GetEntry("library.json"));
+            Assert.Contains(entry => entry.FullName == "Presentations/Alpha.cpres", archive.Entries);
+            Assert.Contains(entry => entry.FullName == "Presentations/Beta.cpres", archive.Entries);
         }
 
         var importRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var importPaths = TestContentPaths.Create(importRoot);
-        await importPaths.Object.EnsureDocumentsLayoutAsync();
+        await importPaths.EnsureDocumentsLayoutAsync();
         var importCatalog = CreateCatalog(importPaths);
         var importer = CreatePackageService(importPaths, importCatalog);
 
         var imported = await importer.ImportLibraryAsync(packagePath);
         await importCatalog.LoadAsync();
 
-        var library = importCatalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == imported.LibraryId).Subject;
-        library.Presentations.Should().HaveCount(2);
-        imported.ImportedPresentationPaths.Should().OnlyContain(path => PresentationStorageUtilities.Exists(importPaths.Object.ResolvePresentationPath(path)));
+        var library = Assert.ContainsSingle(item => item.Id == imported.LibraryId, importCatalog.Catalog.Libraries);
+        Assert.HasCount(2, library.Presentations);
+        Assert.IsNotEmpty(imported.ImportedPresentationPaths);
+        Assert.IsTrue(imported.ImportedPresentationPaths.All(path => PresentationStorageUtilities.Exists(importPaths.ResolvePresentationPath(path))));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportPlaylistAsync_and_ImportPlaylistAsync_preserve_external_metadata_and_order()
     {
         var sourceRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var packagePath = Path.Combine(Path.GetTempPath(), "church-presenter-tests", $"{Guid.NewGuid():N}.cpplaylist");
         var sourcePaths = TestContentPaths.Create(sourceRoot);
-        await sourcePaths.Object.EnsureDocumentsLayoutAsync();
+        await sourcePaths.EnsureDocumentsLayoutAsync();
 
-        var alphaPath = TestPresentationBundles.WriteBundle(sourcePaths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var alphaPath = TestPresentationBundles.WriteBundle(sourcePaths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
         var sourceCatalog = CreateCatalog(sourcePaths);
         await sourceCatalog.LoadAsync();
         sourceCatalog.Catalog.Playlists.Add(new PlaylistDto
@@ -91,8 +89,8 @@ public sealed class CollectionPackageServiceTests
             },
             Items = new List<PresentationRefDto>
             {
-                new() { Path = sourcePaths.Object.ToContentRelativePath(alphaPath), Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
-                new() { Path = sourcePaths.Object.ToContentRelativePath(alphaPath), Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
+                new() { Path = sourcePaths.ToContentRelativePath(alphaPath), Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
+                new() { Path = sourcePaths.ToContentRelativePath(alphaPath), Title = "Alpha", UpdatedAt = "2026-01-01T00:00:00.000Z" },
             },
         });
         await sourceCatalog.SaveAsync();
@@ -102,33 +100,33 @@ public sealed class CollectionPackageServiceTests
 
         var importRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var importPaths = TestContentPaths.Create(importRoot);
-        await importPaths.Object.EnsureDocumentsLayoutAsync();
+        await importPaths.EnsureDocumentsLayoutAsync();
         var importCatalog = CreateCatalog(importPaths);
         var importer = CreatePackageService(importPaths, importCatalog);
 
         var imported = await importer.ImportPlaylistAsync(packagePath);
         await importCatalog.LoadAsync();
 
-        var playlist = importCatalog.Catalog.Playlists.Should().ContainSingle(item => item.Id == imported.PlaylistId).Subject;
-        playlist.ExternalSet.Should().NotBeNull();
-        playlist.ExternalSet!.GroupId.Should().Be("group-1");
-        playlist.ExternalSet.ServiceDate.Should().Be("2026-04-05");
-        playlist.Sync.Should().NotBeNull();
-        playlist.Sync!.Status.Should().Be("synced");
-        playlist.Items.Should().HaveCount(2);
-        playlist.Items[0].Path.Should().Be(playlist.Items[1].Path);
+        var playlist = Assert.ContainsSingle(item => item.Id == imported.PlaylistId, importCatalog.Catalog.Playlists);
+        Assert.IsNotNull(playlist.ExternalSet);
+        Assert.AreEqual("group-1", playlist.ExternalSet!.GroupId);
+        Assert.AreEqual("2026-04-05", playlist.ExternalSet.ServiceDate);
+        Assert.IsNotNull(playlist.Sync);
+        Assert.AreEqual("synced", playlist.Sync!.Status);
+        Assert.HasCount(2, playlist.Items);
+        Assert.AreEqual(playlist.Items[1].Path, playlist.Items[0].Path);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PreviewLibraryImportAsync_reports_media_copy_requirements_and_conflicts_before_import()
     {
         var sourceRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var packagePath = Path.Combine(Path.GetTempPath(), "church-presenter-tests", $"{Guid.NewGuid():N}.cplibrary");
         var sourcePaths = TestContentPaths.Create(sourceRoot);
-        await sourcePaths.Object.EnsureDocumentsLayoutAsync();
+        await sourcePaths.EnsureDocumentsLayoutAsync();
 
         var alphaPath = TestPresentationBundles.WriteBundle(
-            sourcePaths.Object.GetPresentationsDirectory(),
+            sourcePaths.GetPresentationsDirectory(),
             "alpha.cpres",
             "Alpha",
             presentationId: "alpha-id",
@@ -141,7 +139,7 @@ public sealed class CollectionPackageServiceTests
             Name = "Seasonal",
             Presentations =
             [
-                new() { Path = sourcePaths.Object.ToContentRelativePath(alphaPath), Title = "Alpha" },
+                new() { Path = sourcePaths.ToContentRelativePath(alphaPath), Title = "Alpha" },
             ],
         });
         await sourceCatalog.SaveAsync();
@@ -149,9 +147,9 @@ public sealed class CollectionPackageServiceTests
 
         var importRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var importPaths = TestContentPaths.Create(importRoot);
-        await importPaths.Object.EnsureDocumentsLayoutAsync();
+        await importPaths.EnsureDocumentsLayoutAsync();
         TestPresentationBundles.WriteBundle(
-            importPaths.Object.GetPresentationsDirectory(),
+            importPaths.GetPresentationsDirectory(),
             "Alpha",
             "Existing Alpha",
             presentationId: "different-id");
@@ -160,29 +158,29 @@ public sealed class CollectionPackageServiceTests
 
         CollectionPackagePreview preview = await importer.PreviewLibraryImportAsync(packagePath);
 
-        preview.Changes.Should().Contain(change =>
+        Assert.Contains(change =>
             change.Kind == SupportPackageChangeKind.Conflict &&
             change.Path == "Presentations/Alpha" &&
             change.RequiresConfirmation &&
-            !change.IsDestructive);
-        preview.CopyRequirements.Should().Contain(requirement =>
+            !change.IsDestructive, preview.Changes);
+        Assert.Contains(requirement =>
             requirement.Kind == PackageCopyRequirementKind.CopyPresentationBundle &&
-            requirement.DestinationPath == "Presentations/Alpha");
-        preview.CopyRequirements.Should().Contain(requirement =>
+            requirement.DestinationPath == "Presentations/Alpha", preview.CopyRequirements);
+        Assert.Contains(requirement =>
             requirement.Kind == PackageCopyRequirementKind.CopyEmbeddedMediaPayload &&
-            requirement.SourcePath == "media/background.mp4");
+            requirement.SourcePath == "media/background.mp4", preview.CopyRequirements);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportLibraryAsync_document_mode_writes_manifest_flags_and_strips_media()
     {
         var sourceRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var packagePath = Path.Combine(Path.GetTempPath(), "church-presenter-tests", $"{Guid.NewGuid():N}.cplibrary");
         var sourcePaths = TestContentPaths.Create(sourceRoot);
-        await sourcePaths.Object.EnsureDocumentsLayoutAsync();
+        await sourcePaths.EnsureDocumentsLayoutAsync();
 
         var alphaPath = TestPresentationBundles.WriteBundle(
-            sourcePaths.Object.GetPresentationsDirectory(),
+            sourcePaths.GetPresentationsDirectory(),
             "alpha.cpres",
             "Alpha",
             presentationId: null,
@@ -195,7 +193,7 @@ public sealed class CollectionPackageServiceTests
             Name = "Seasonal",
             Presentations =
             [
-                new() { Path = sourcePaths.Object.ToContentRelativePath(alphaPath), Title = "Alpha" },
+                new() { Path = sourcePaths.ToContentRelativePath(alphaPath), Title = "Alpha" },
             ],
         });
         await sourceCatalog.SaveAsync();
@@ -214,31 +212,31 @@ public sealed class CollectionPackageServiceTests
         using var manifestStream = archive.GetEntry("manifest.json")!.Open();
         using var reader = new StreamReader(manifestStream);
         var manifestJson = await reader.ReadToEndAsync();
-        manifestJson.Should().Contain("\"includeMedia\": false");
-        manifestJson.Should().Contain("\"presentationBundleMode\": \"document\"");
+        Assert.Contains("\"includeMedia\": false", manifestJson);
+        Assert.Contains("\"presentationBundleMode\": \"document\"", manifestJson);
 
         var presentationEntry = archive.GetEntry("Presentations/Alpha.cpres");
-        presentationEntry.Should().NotBeNull();
+        Assert.IsNotNull(presentationEntry);
         var tempPresentation = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.cpres");
         presentationEntry!.ExtractToFile(tempPresentation, overwrite: true);
         using (var presentationArchive = ZipFile.OpenRead(tempPresentation))
         {
-            presentationArchive.GetEntry("media/background.mp4").Should().BeNull();
+            Assert.IsNull(presentationArchive.GetEntry("media/background.mp4"));
         }
 
         File.Delete(tempPresentation);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportPlaylistAsync_without_media_uses_document_mode_presentations()
     {
         var sourceRoot = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var packagePath = Path.Combine(Path.GetTempPath(), "church-presenter-tests", $"{Guid.NewGuid():N}.cpplaylist");
         var sourcePaths = TestContentPaths.Create(sourceRoot);
-        await sourcePaths.Object.EnsureDocumentsLayoutAsync();
+        await sourcePaths.EnsureDocumentsLayoutAsync();
 
         var alphaPath = TestPresentationBundles.WriteBundle(
-            sourcePaths.Object.GetPresentationsDirectory(),
+            sourcePaths.GetPresentationsDirectory(),
             "alpha.cpres",
             "Alpha",
             presentationId: null,
@@ -251,7 +249,7 @@ public sealed class CollectionPackageServiceTests
             Name = "Sunday Set",
             Items =
             [
-                new() { Path = sourcePaths.Object.ToContentRelativePath(alphaPath), Title = "Alpha" },
+                new() { Path = sourcePaths.ToContentRelativePath(alphaPath), Title = "Alpha" },
             ],
         });
         await sourceCatalog.SaveAsync();
@@ -266,20 +264,20 @@ public sealed class CollectionPackageServiceTests
         using var manifestStream = archive.GetEntry("manifest.json")!.Open();
         using var reader = new StreamReader(manifestStream);
         var manifestJson = await reader.ReadToEndAsync();
-        manifestJson.Should().Contain("\"includeMedia\": false");
+        Assert.Contains("\"includeMedia\": false", manifestJson);
     }
 
-    private static CatalogService CreateCatalog(Mock<IContentDirectoryService> paths)
+    private static CatalogService CreateCatalog(FakeContentDirectoryService paths)
     {
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        return new CatalogService(paths.Object, new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance), new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance), cpres, new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance), NullLogger<CatalogService>.Instance);
+        return new CatalogService(paths, new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance), new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance), cpres, new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance), NullLogger<CatalogService>.Instance);
     }
 
-    private static CollectionPackageService CreatePackageService(Mock<IContentDirectoryService> paths, CatalogService catalog)
+    private static CollectionPackageService CreatePackageService(FakeContentDirectoryService paths, CatalogService catalog)
     {
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        var projects = new PresentationProjectService(paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
-        var presentations = new PresentationDocumentService(paths.Object, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
-        return new CollectionPackageService(paths.Object, catalog, presentations, cpres, NullLogger<CollectionPackageService>.Instance);
+        var projects = new PresentationProjectService(paths, cpres, NullLogger<PresentationProjectService>.Instance);
+        var presentations = new PresentationDocumentService(paths, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
+        return new CollectionPackageService(paths, catalog, presentations, cpres, NullLogger<CollectionPackageService>.Instance);
     }
 }

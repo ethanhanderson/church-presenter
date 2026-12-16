@@ -1,18 +1,14 @@
 using System.Text.Json;
 
-
-using FluentAssertions;
-
-using Moq;
-
 namespace ChurchPresenter.App.Tests.Services.Media;
 
 /// <summary>
 /// Regression tests for <see cref="CuePreparationService"/>.
 /// </summary>
+[TestClass]
 public sealed class CuePreparationServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task PrepareSlideCueAsync_caches_the_prepared_slide_and_precomputes_slide_media_layers()
     {
         var path = @"C:\content\presentation.cpres";
@@ -41,28 +37,28 @@ public sealed class CuePreparationServiceTests
             ],
         };
 
-        var cache = new Mock<IShowSessionCache>();
-        cache.Setup(x => x.TryGet(path)).Returns(document);
-        cache.Setup(x => x.GetOrLoad(path)).Returns(document);
+        var cache = new FakeShowSessionCache();
+        cache.TryGetHandler = pathArg => Equals(pathArg, path) ? document : null;
+        cache.GetOrLoadHandler = pathArg => Equals(pathArg, path) ? document : null;
 
         var service = new CuePreparationService(
-            cache.Object,
-            Mock.Of<IPresentationDocumentService>(),
-            Mock.Of<IMediaLibraryService>());
+            cache,
+            new FakePresentationDocumentService(),
+            new FakeMediaLibraryService());
 
         var prepared = await service.PrepareSlideCueAsync(path, "s1");
         var cached = service.GetPreparedSlideCue(path, "s1");
 
-        prepared.Should().NotBeNull();
-        prepared!.Presentation.Should().BeSameAs(document);
-        prepared.SlideId.Should().Be("s1");
-        prepared.SlideIndex.Should().Be(0);
-        prepared.MediaLayers.MediaUnderlay.Should().NotBeNull();
-        prepared.MediaLayers.MediaUnderlay!.MediaId.Should().Be("bg.png");
-        cached.Should().BeSameAs(prepared);
+        Assert.IsNotNull(prepared);
+        Assert.AreSame(document, prepared!.Presentation);
+        Assert.AreEqual("s1", prepared.SlideId);
+        Assert.AreEqual(0, prepared.SlideIndex);
+        Assert.IsNotNull(prepared.MediaLayers.MediaUnderlay);
+        Assert.AreEqual("bg.png", prepared.MediaLayers.MediaUnderlay!.MediaId);
+        Assert.AreSame(prepared, cached);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task GetPreparedSlideCue_returns_null_when_the_cached_document_has_been_replaced()
     {
         var path = @"C:\content\presentation.cpres";
@@ -70,24 +66,24 @@ public sealed class CuePreparationServiceTests
         var documentB = CreateDocument(path, "bg-b.png");
         var currentDocument = documentA;
 
-        var cache = new Mock<IShowSessionCache>();
-        cache.Setup(x => x.TryGet(path)).Returns(() => currentDocument);
-        cache.Setup(x => x.GetOrLoad(path)).Returns(() => currentDocument);
+        var cache = new FakeShowSessionCache();
+        cache.TryGetHandler = pathArg => Equals(pathArg, path) ? currentDocument : null;
+        cache.GetOrLoadHandler = pathArg => Equals(pathArg, path) ? currentDocument : null;
 
         var service = new CuePreparationService(
-            cache.Object,
-            Mock.Of<IPresentationDocumentService>(),
-            Mock.Of<IMediaLibraryService>());
+            cache,
+            new FakePresentationDocumentService(),
+            new FakeMediaLibraryService());
 
         var first = await service.PrepareSlideCueAsync(path, "s1");
-        first.Should().NotBeNull();
+        Assert.IsNotNull(first);
 
         currentDocument = documentB;
 
-        service.GetPreparedSlideCue(path, "s1").Should().BeNull("cached cue must be discarded when the backing document changes");
+        Assert.IsNull(service.GetPreparedSlideCue(path, "s1"), "cached cue must be discarded when the backing document changes");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PrepareSlideCueAsync_rebuilds_the_cached_cue_after_document_refresh()
     {
         var path = @"C:\content\presentation.cpres";
@@ -95,50 +91,50 @@ public sealed class CuePreparationServiceTests
         var documentB = CreateDocument(path, "bg-b.png");
         var currentDocument = documentA;
 
-        var cache = new Mock<IShowSessionCache>();
-        cache.Setup(x => x.TryGet(path)).Returns(() => currentDocument);
-        cache.Setup(x => x.GetOrLoad(path)).Returns(() => currentDocument);
+        var cache = new FakeShowSessionCache();
+        cache.TryGetHandler = pathArg => Equals(pathArg, path) ? currentDocument : null;
+        cache.GetOrLoadHandler = pathArg => Equals(pathArg, path) ? currentDocument : null;
 
         var service = new CuePreparationService(
-            cache.Object,
-            Mock.Of<IPresentationDocumentService>(),
-            Mock.Of<IMediaLibraryService>());
+            cache,
+            new FakePresentationDocumentService(),
+            new FakeMediaLibraryService());
 
         var first = await service.PrepareSlideCueAsync(path, "s1");
         currentDocument = documentB;
 
         var second = await service.PrepareSlideCueAsync(path, "s1");
 
-        second.Should().NotBeNull();
-        second.Should().NotBeSameAs(first);
-        second!.Presentation.Should().BeSameAs(documentB);
-        second.MediaLayers.MediaUnderlay.Should().NotBeNull();
-        second.MediaLayers.MediaUnderlay!.MediaId.Should().Be("bg-b.png");
+        Assert.IsNotNull(second);
+        Assert.AreNotSame(first, second);
+        Assert.AreSame(documentB, second!.Presentation);
+        Assert.IsNotNull(second.MediaLayers.MediaUnderlay);
+        Assert.AreEqual("bg-b.png", second.MediaLayers.MediaUnderlay!.MediaId);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task InvalidatePresentationCues_removes_cached_slide_entries_for_the_presentation()
     {
         var path = @"C:\content\presentation.cpres";
         var document = CreateDocument(path, "bg-a.png");
 
-        var cache = new Mock<IShowSessionCache>();
-        cache.Setup(x => x.TryGet(path)).Returns(document);
-        cache.Setup(x => x.GetOrLoad(path)).Returns(document);
+        var cache = new FakeShowSessionCache();
+        cache.TryGetHandler = pathArg => Equals(pathArg, path) ? document : null;
+        cache.GetOrLoadHandler = pathArg => Equals(pathArg, path) ? document : null;
 
         var service = new CuePreparationService(
-            cache.Object,
-            Mock.Of<IPresentationDocumentService>(),
-            Mock.Of<IMediaLibraryService>());
+            cache,
+            new FakePresentationDocumentService(),
+            new FakeMediaLibraryService());
 
         await service.PrepareSlideCueAsync(path, "s1");
 
         service.InvalidatePresentationCues(path);
 
-        service.GetPreparedSlideCue(path, "s1").Should().BeNull();
+        Assert.IsNull(service.GetPreparedSlideCue(path, "s1"));
     }
 
-    [Fact]
+    [TestMethod]
     public void PrepareMediaCue_resolves_the_source_path_and_preserves_media_defaults()
     {
         var tempPath = Path.GetTempFileName();
@@ -162,26 +158,26 @@ public sealed class CuePreparationServiceTests
                 },
             };
 
-            var mediaLibrary = new Mock<IMediaLibraryService>();
-            mediaLibrary.Setup(x => x.ResolveStoredMediaPath(item.Path)).Returns(tempPath);
+            var mediaLibrary = new FakeMediaLibraryService();
+            mediaLibrary.ResolveStoredMediaPathHandler = storedPathArg => Equals(storedPathArg, item.Path) ? tempPath : default!;
 
             var service = new CuePreparationService(
-                Mock.Of<IShowSessionCache>(),
-                Mock.Of<IPresentationDocumentService>(),
-                mediaLibrary.Object);
+                new FakeShowSessionCache(),
+                new FakePresentationDocumentService(),
+                mediaLibrary);
 
             var prepared = service.PrepareMediaCue(item);
 
-            prepared.Should().NotBeNull();
-            prepared!.Target.Should().Be("mediaOverlay");
-            prepared.Media.ResolvedSourcePath.Should().Be(tempPath);
-            prepared.Media.DisplayName.Should().Be("Walk In");
-            prepared.Media.Fit.Should().Be("contain");
-            prepared.Media.Autoplay.Should().BeTrue();
-            prepared.Media.Loop.Should().BeFalse();
-            prepared.Media.Muted.Should().BeTrue();
-            prepared.Media.Transition.Should().NotBeNull();
-            prepared.Media.Transition!.Type.Should().Be("fade");
+            Assert.IsNotNull(prepared);
+            Assert.AreEqual("mediaOverlay", prepared!.Target);
+            Assert.AreEqual(tempPath, prepared.Media.ResolvedSourcePath);
+            Assert.AreEqual("Walk In", prepared.Media.DisplayName);
+            Assert.AreEqual("contain", prepared.Media.Fit);
+            Assert.IsTrue(prepared.Media.Autoplay);
+            Assert.IsFalse(prepared.Media.Loop);
+            Assert.IsTrue(prepared.Media.Muted);
+            Assert.IsNotNull(prepared.Media.Transition);
+            Assert.AreEqual("fade", prepared.Media.Transition!.Type);
         }
         finally
         {

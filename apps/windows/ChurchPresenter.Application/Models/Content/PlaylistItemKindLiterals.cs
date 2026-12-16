@@ -39,6 +39,9 @@ public static class PlaylistItemKindLiterals
     /// <summary>
     /// Parses a JSON literal, ignoring case and surrounding white space.
     /// A missing or unknown literal reads as <see cref="PlaylistItemKind.PresentationReference"/> so old catalogs load.
+    /// Ensures (target, package import path): an unknown literal or <c>externalPlan</c> fails closed before any write; a missing
+    /// literal migrates to presentation only when the row has a <c>path</c> (cpplaylist REQ-003, REQ-013). The lenient rule
+    /// stays for the local catalog. See I54. Gap: C314.
     /// </summary>
     public static PlaylistItemKind Parse(string? literal)
     {

@@ -6,8 +6,6 @@ using ChurchPresenter.Core.Cpres;
 using ChurchPresenter.Models.Content;
 using ChurchPresenter.Models.Settings;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
@@ -17,68 +15,69 @@ namespace ChurchPresenter.App.Tests.Services.Content;
 /// legacy aggregate JSON is migration-only and is not written by <see cref="CatalogService.SaveAsync"/>.
 /// </summary>
 [ReferenceArea(ReferenceAreas.ContentManagement)]
+[TestClass]
 public sealed class CatalogServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_discovers_presentations_and_assigns_untracked_files_to_auto_library()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "fixture.cpres", "Fixture");
+        TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "fixture.cpres", "Fixture");
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        svc.Catalog.Libraries.Should().ContainSingle();
-        svc.Catalog.Libraries[0].Id.Should().Be("local-library");
-        svc.Catalog.Libraries[0].Presentations.Should().ContainSingle(p => p.Title == "Fixture");
-        File.Exists(paths.Object.GetLibrariesIndexPath()).Should().BeTrue();
-        File.Exists(paths.Object.GetLibraryManifestPath("Library")).Should().BeTrue();
-        File.Exists(paths.Object.GetLibrariesJsonPath()).Should().BeFalse("legacy aggregate is not written after registry migration");
-        Directory.Exists(paths.Object.GetLibraryRootDirectory("Library")).Should().BeTrue();
+        Assert.ContainsSingle(svc.Catalog.Libraries);
+        Assert.AreEqual("local-library", svc.Catalog.Libraries[0].Id);
+        Assert.ContainsSingle(p => p.Title == "Fixture", svc.Catalog.Libraries[0].Presentations);
+        Assert.IsTrue(File.Exists(paths.GetLibrariesIndexPath()));
+        Assert.IsTrue(File.Exists(paths.GetLibraryManifestPath("Library")));
+        Assert.IsFalse(File.Exists(paths.GetLibrariesJsonPath()), "legacy aggregate is not written after registry migration");
+        Assert.IsTrue(Directory.Exists(paths.GetLibraryRootDirectory("Library")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_preserves_library_directories_without_legacy_metadata()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var retainedDirectory = paths.Object.GetLibraryDirectory("cache-folder");
+        var retainedDirectory = paths.GetLibraryDirectory("cache-folder");
         Directory.CreateDirectory(retainedDirectory);
         await File.WriteAllTextAsync(Path.Combine(retainedDirectory, "marker.txt"), "keep");
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        Directory.Exists(retainedDirectory).Should().BeTrue();
-        File.Exists(Path.Combine(retainedDirectory, "marker.txt")).Should().BeTrue();
+        Assert.IsTrue(Directory.Exists(retainedDirectory));
+        Assert.IsTrue(File.Exists(Path.Combine(retainedDirectory, "marker.txt")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_reads_canonical_registry_manifest()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var libraryRegistry = new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance);
+        var libraryRegistry = new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance);
         await libraryRegistry.SaveAsync(new LibraryManifest
         {
             Id = "library-1",
@@ -88,52 +87,52 @@ public sealed class CatalogServiceTests
         });
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        svc.Catalog.Libraries.Should().ContainSingle(library => library.Id == "library-1");
-        File.Exists(paths.Object.GetLibrariesIndexPath()).Should().BeTrue();
-        File.Exists(paths.Object.GetLibraryManifestPath("Songs")).Should().BeTrue();
+        Assert.ContainsSingle(library => library.Id == "library-1", svc.Catalog.Libraries);
+        Assert.IsTrue(File.Exists(paths.GetLibrariesIndexPath()));
+        Assert.IsTrue(File.Exists(paths.GetLibraryManifestPath("Songs")));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_recreates_missing_layout_and_repairs_invalid_catalog_files()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
 
         Directory.CreateDirectory(root);
-        Directory.CreateDirectory(paths.Object.GetLibrariesDirectory());
-        Directory.CreateDirectory(paths.Object.GetPlaylistsDirectory());
-        await File.WriteAllTextAsync(paths.Object.GetLibrariesJsonPath(), "{not-json");
-        await File.WriteAllTextAsync(paths.Object.GetPlaylistsJsonPath(), "{still-not-json");
+        Directory.CreateDirectory(paths.GetLibrariesDirectory());
+        Directory.CreateDirectory(paths.GetPlaylistsDirectory());
+        await File.WriteAllTextAsync(paths.GetLibrariesJsonPath(), "{not-json");
+        await File.WriteAllTextAsync(paths.GetPlaylistsJsonPath(), "{still-not-json");
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        Directory.Exists(paths.Object.GetPresentationsRootDirectory()).Should().BeTrue();
-        Directory.Exists(Path.Combine(paths.Object.GetPresentationsRootDirectory(), "songs")).Should().BeTrue();
+        Assert.IsTrue(Directory.Exists(paths.GetPresentationsRootDirectory()));
+        Assert.IsTrue(Directory.Exists(Path.Combine(paths.GetPresentationsRootDirectory(), "songs")));
         // Invalid legacy aggregate files are ignored; runtime now reads only canonical registries.
-        File.ReadAllText(paths.Object.GetLibrariesJsonPath()).Should().Be("{not-json");
-        File.ReadAllText(paths.Object.GetPlaylistsJsonPath()).Should().Be("{still-not-json");
-        svc.Catalog.Libraries.Should().BeEmpty();
-        svc.Catalog.Playlists.Should().BeEmpty();
+        Assert.AreEqual("{not-json", File.ReadAllText(paths.GetLibrariesJsonPath()));
+        Assert.AreEqual("{still-not-json", File.ReadAllText(paths.GetPlaylistsJsonPath()));
+        Assert.IsEmpty(svc.Catalog.Libraries);
+        Assert.IsEmpty(svc.Catalog.Playlists);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_creates_missing_content_directory_and_bootstraps_empty_catalog()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
@@ -141,63 +140,63 @@ public sealed class CatalogServiceTests
         Directory.Delete(root, recursive: true);
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        Directory.Exists(paths.Object.GetLibrariesRootDirectory()).Should().BeTrue();
-        Directory.Exists(paths.Object.GetPlaylistsRootDirectory()).Should().BeTrue();
-        Directory.Exists(paths.Object.GetPresentationsRootDirectory()).Should().BeTrue();
-        File.Exists(paths.Object.GetLibrariesJsonPath()).Should().BeFalse();
-        File.Exists(paths.Object.GetPlaylistsJsonPath()).Should().BeFalse();
-        svc.Catalog.Libraries.Should().BeEmpty();
-        svc.Catalog.Playlists.Should().BeEmpty();
+        Assert.IsTrue(Directory.Exists(paths.GetLibrariesRootDirectory()));
+        Assert.IsTrue(Directory.Exists(paths.GetPlaylistsRootDirectory()));
+        Assert.IsTrue(Directory.Exists(paths.GetPresentationsRootDirectory()));
+        Assert.IsFalse(File.Exists(paths.GetLibrariesJsonPath()));
+        Assert.IsFalse(File.Exists(paths.GetPlaylistsJsonPath()));
+        Assert.IsEmpty(svc.Catalog.Libraries);
+        Assert.IsEmpty(svc.Catalog.Playlists);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_moves_orphan_bundles_into_managed_presentations_directory()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var orphanPath = TestPresentationBundles.WriteBundle(root, "orphan.cpres", "Recovered Song", "song-001");
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        Directory.Exists(orphanPath).Should().BeFalse();
+        Assert.IsFalse(Directory.Exists(orphanPath));
         var managedPresentations = Directory
-            .EnumerateDirectories(paths.Object.GetPresentationsRootDirectory(), "*", SearchOption.AllDirectories)
+            .EnumerateDirectories(paths.GetPresentationsRootDirectory(), "*", SearchOption.AllDirectories)
             .Where(ChurchPresenter.Core.Cpres.CpresStoragePaths.IsFolderDocument)
             .ToList();
-        managedPresentations.Should().ContainSingle();
-        svc.Catalog.Libraries.Should().ContainSingle(library => library.Id == "local-library");
-        svc.Catalog.Libraries[0].Presentations.Should().ContainSingle();
-        svc.Catalog.Libraries[0].Presentations[0].Path.Should().Be(paths.Object.ToContentRelativePath(managedPresentations[0]));
+        Assert.ContainsSingle(managedPresentations);
+        Assert.ContainsSingle(library => library.Id == "local-library", svc.Catalog.Libraries);
+        Assert.ContainsSingle(svc.Catalog.Libraries[0].Presentations);
+        Assert.AreEqual(paths.ToContentRelativePath(managedPresentations[0]), svc.Catalog.Libraries[0].Presentations[0].Path);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_external_sync_reloads_without_publishing_or_rewriting_index()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var folder = TestPresentationBundles.WriteBundle(
-            paths.Object.GetPresentationsDirectory(),
+            paths.GetPresentationsDirectory(),
             "welcome.cpres",
             "Welcome",
             "welcome-id");
@@ -207,43 +206,41 @@ public sealed class CatalogServiceTests
         bus.Changed += (_, change) => published.Add(change);
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance,
             bus);
 
         await svc.LoadAsync();
         published.Clear();
-        var indexPath = paths.Object.GetLibrariesIndexPath();
+        var indexPath = paths.GetLibrariesIndexPath();
         var indexBefore = File.ReadAllText(indexPath);
 
         await svc.LoadAsync(ContentMaintenanceTrigger.ExternalSync);
 
-        published.Should().BeEmpty();
-        File.ReadAllText(indexPath).Should().Be(indexBefore);
-        svc.Catalog.Libraries.Should().NotBeEmpty();
-        svc.Catalog.Libraries.SelectMany(library => library.Presentations)
-            .Should()
-            .Contain(presentation => presentation.Path == paths.Object.ToContentRelativePath(folder));
+        Assert.IsEmpty(published);
+        Assert.AreEqual(indexBefore, File.ReadAllText(indexPath));
+        Assert.IsNotEmpty(svc.Catalog.Libraries);
+        Assert.Contains(presentation => presentation.Path == paths.ToContentRelativePath(folder), svc.Catalog.Libraries.SelectMany(library => library.Presentations));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_migrates_legacy_cpres_archives_to_folders_and_rewrites_catalog_paths()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var archivePath = TestPresentationBundles.WriteArchive(
-            paths.Object.GetPresentationsDirectory(),
+            paths.GetPresentationsDirectory(),
             "Legacy.cpres",
             "Legacy",
             "legacy-id");
 
-        var libraryRegistry = new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance);
+        var libraryRegistry = new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance);
         await libraryRegistry.SaveAsync(new LibraryManifest
         {
             Id = "library-1",
@@ -254,44 +251,44 @@ public sealed class CatalogServiceTests
                 new PresentationRefDto
                 {
                     Title = "Legacy",
-                    Path = paths.Object.ToContentRelativePath(archivePath),
+                    Path = paths.ToContentRelativePath(archivePath),
                 },
             ],
         });
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        File.Exists(archivePath).Should().BeFalse();
+        Assert.IsFalse(File.Exists(archivePath));
         var folderPath = Directory
-            .EnumerateDirectories(paths.Object.GetPresentationsDirectory(), "*", SearchOption.TopDirectoryOnly)
+            .EnumerateDirectories(paths.GetPresentationsDirectory(), "*", SearchOption.TopDirectoryOnly)
             .Single(CpresStoragePaths.IsFolderDocument);
-        CpresStoragePaths.IsFolderDocument(folderPath).Should().BeTrue();
-        svc.Catalog.Libraries.Should().ContainSingle(library => library.Id == "library-1");
-        svc.Catalog.Libraries[0].Presentations.Should().ContainSingle();
-        svc.Catalog.Libraries[0].Presentations[0].Path.Should().Be(paths.Object.ToContentRelativePath(folderPath));
+        Assert.IsTrue(CpresStoragePaths.IsFolderDocument(folderPath));
+        Assert.ContainsSingle(library => library.Id == "library-1", svc.Catalog.Libraries);
+        Assert.ContainsSingle(svc.Catalog.Libraries[0].Presentations);
+        Assert.AreEqual(paths.ToContentRelativePath(folderPath), svc.Catalog.Libraries[0].Presentations[0].Path);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_with_manual_scan_trigger_writes_maintenance_log_entries()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         TestPresentationBundles.WriteBundle(root, "orphan.cpres", "Recovered Song", "song-002");
-        var logService = new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance);
+        var logService = new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance);
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
             logService,
             NullLogger<CatalogService>.Instance);
@@ -299,18 +296,18 @@ public sealed class CatalogServiceTests
         await svc.LoadAsync(ContentMaintenanceTrigger.ManualScan);
 
         var entries = await logService.ReadRecentEntriesAsync();
-        entries.Should().Contain(entry => entry.Trigger == ContentMaintenanceTrigger.ManualScan.ToString() && entry.EventType == "orphan-bundle-moved");
-        entries.Should().Contain(entry => entry.Trigger == ContentMaintenanceTrigger.ManualScan.ToString() && entry.EventType == "scan-complete");
+        Assert.Contains(entry => entry.Trigger == ContentMaintenanceTrigger.ManualScan.ToString() && entry.EventType == "orphan-bundle-moved", entries);
+        Assert.Contains(entry => entry.Trigger == ContentMaintenanceTrigger.ManualScan.ToString() && entry.EventType == "scan-complete", entries);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_merges_duplicate_library_and_playlist_ids()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
+        TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
 
         var jsonOptions = new JsonSerializerOptions
         {
@@ -319,7 +316,7 @@ public sealed class CatalogServiceTests
         };
 
         await File.WriteAllTextAsync(
-            paths.Object.GetLibrariesIndexPath(),
+            paths.GetLibrariesIndexPath(),
             JsonSerializer.Serialize(
                 new DomainIndex
                 {
@@ -330,9 +327,9 @@ public sealed class CatalogServiceTests
                     ],
                 },
                 jsonOptions));
-        Directory.CreateDirectory(paths.Object.GetLibraryRootDirectory("songs"));
+        Directory.CreateDirectory(paths.GetLibraryRootDirectory("songs"));
         await File.WriteAllTextAsync(
-            paths.Object.GetLibraryManifestPath("songs"),
+            paths.GetLibraryManifestPath("songs"),
             JsonSerializer.Serialize(
                 new LibraryManifest
                 {
@@ -348,7 +345,7 @@ public sealed class CatalogServiceTests
                 jsonOptions));
 
         await File.WriteAllTextAsync(
-            paths.Object.GetPlaylistsIndexPath(),
+            paths.GetPlaylistsIndexPath(),
             JsonSerializer.Serialize(
                 new DomainIndex
                 {
@@ -359,9 +356,9 @@ public sealed class CatalogServiceTests
                     ],
                 },
                 jsonOptions));
-        Directory.CreateDirectory(paths.Object.GetPlaylistRootDirectory("set-1"));
+        Directory.CreateDirectory(paths.GetPlaylistRootDirectory("set-1"));
         await File.WriteAllTextAsync(
-            paths.Object.GetPlaylistManifestPath("set-1"),
+            paths.GetPlaylistManifestPath("set-1"),
             JsonSerializer.Serialize(
                 new PlaylistManifest
                 {
@@ -376,35 +373,35 @@ public sealed class CatalogServiceTests
                 jsonOptions));
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
 
         await svc.LoadAsync();
 
-        svc.Catalog.Libraries.Should().ContainSingle(library => library.Id == "songs");
-        svc.Catalog.Libraries[0].Description.Should().Be("merged");
-        svc.Catalog.Libraries[0].Presentations.Should().ContainSingle();
-        svc.Catalog.Playlists.Should().ContainSingle(playlist => playlist.Id == "set-1");
-        svc.Catalog.Playlists[0].Items.Should().HaveCount(2);
+        Assert.ContainsSingle(library => library.Id == "songs", svc.Catalog.Libraries);
+        Assert.AreEqual("merged", svc.Catalog.Libraries[0].Description);
+        Assert.ContainsSingle(svc.Catalog.Libraries[0].Presentations);
+        Assert.ContainsSingle(playlist => playlist.Id == "set-1", svc.Catalog.Playlists);
+        Assert.HasCount(2, svc.Catalog.Playlists[0].Items);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SaveAsync_persists_library_and_playlist_registry_manifests()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var svc = new CatalogService(
-            paths.Object,
-            new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance),
-            new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance),
+            paths,
+            new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance),
+            new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance),
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<CatalogService>.Instance);
         await svc.LoadAsync();
 
@@ -431,9 +428,9 @@ public sealed class CatalogServiceTests
 
         await svc.SaveAsync();
 
-        File.Exists(paths.Object.GetLibrariesIndexPath()).Should().BeTrue();
-        File.Exists(paths.Object.GetPlaylistsIndexPath()).Should().BeTrue();
-        File.ReadAllText(paths.Object.GetLibraryManifestPath("Main")).Should().Contain("\"name\": \"Main\"");
-        File.ReadAllText(paths.Object.GetPlaylistManifestPath("Sunday")).Should().Contain("\"name\": \"Sunday\"");
+        Assert.IsTrue(File.Exists(paths.GetLibrariesIndexPath()));
+        Assert.IsTrue(File.Exists(paths.GetPlaylistsIndexPath()));
+        Assert.Contains("\"name\": \"Main\"", File.ReadAllText(paths.GetLibraryManifestPath("Main")));
+        Assert.Contains("\"name\": \"Sunday\"", File.ReadAllText(paths.GetPlaylistManifestPath("Sunday")));
     }
 }

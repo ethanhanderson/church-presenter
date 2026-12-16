@@ -66,7 +66,13 @@ public sealed class EditorViewportLayout
     };
 }
 
-/// <summary>Pasteboard viewport math for the editor canvas (zoom, pan, fit, scroll).</summary>
+/// <summary>
+/// Pasteboard viewport math for the editor canvas (zoom, pan, fit, scroll). Two-level canvas: pasteboard + artboard
+/// (document px, origin top-left); uniform letterbox, never stretch (REQ-EDT-005, AUTH-030).
+/// <c>screenX = (pasteboardX − ViewOffsetX) × Zoom</c>; <c>pasteboardX = presentationX + SlideOriginX</c>.
+/// Ensures: no member takes or changes a document, slide, layer, or transform (I77).
+/// Gap: C409 (target member names: <c>ComputeLayout</c>, <c>ZoomAtPoint</c>, <c>Pan</c>, <c>ComputeFitZoomPercent</c>).
+/// </summary>
 public interface IEditorCanvasViewportService
 {
     double PasteboardPaddingFactor { get; }

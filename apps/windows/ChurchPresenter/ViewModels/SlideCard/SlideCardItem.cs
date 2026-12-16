@@ -1,5 +1,4 @@
 ﻿using System.Globalization;
-using System.Text;
 
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Controls.Rendering.Engine;
@@ -43,6 +42,10 @@ public abstract partial class SlideCardItem : ObservableObject
     private int _thumbnailRequestGeneration = -1;
     private bool _suppressThumbnailRefresh;
     private bool _thumbnailContentRefreshPending;
+
+    // True while an outdated image stays bound during a re-render. The image is only a placeholder:
+    // cache and warm checks must not treat it as current.
+    private bool _thumbnailIsPlaceholder;
     private int _thumbnailContentRevision;
     private bool _thumbnailPreviewInstantSwap;
     private bool _previewRefreshEnqueuePending;
@@ -230,25 +233,25 @@ public abstract partial class SlideCardItem : ObservableObject
 
     internal bool TryBindCachedPixels(string moment)
     {
-        if (_thumbnail is not null && !NeedsThumbnailRasterRefresh())
+        if (_thumbnail is not null && !_thumbnailIsPlaceholder && !NeedsThumbnailRasterRefresh())
             return true;
 
         if (App.Services?.GetService<ISlideDeckThumbnailCache>() is not { } cache)
             return false;
 
         string cacheKey = BuildThumbnailCacheKey();
-        if (!cache.HasPixels(cacheKey))
+        if (!cache.HasImage(cacheKey))
             return false;
 
         if (!TryGetExpectedCardRasterSize(out PixelSize expected)
-            || !cache.TryGetPixelSize(cacheKey, out int width, out int height)
+            || !cache.TryGetImageSize(cacheKey, out int width, out int height)
             || width != expected.Width
             || height != expected.Height)
         {
             return false;
         }
 
-        _ = BindCachedPixelsAsync(cache, cacheKey, moment);
+        BindCachedImage(cache, cacheKey, moment);
         return true;
     }
 
@@ -257,6 +260,7 @@ public abstract partial class SlideCardItem : ObservableObject
         ArgumentNullException.ThrowIfNull(source);
         _thumbnailRequested = false;
         _thumbnailRequestGeneration = -1;
+        _thumbnailIsPlaceholder = false;
         _thumbnailContentRefreshPending = false;
         if (rasterWidth > 0)
             _thumbnailRasterWidth = rasterWidth;
@@ -288,6 +292,7 @@ public abstract partial class SlideCardItem : ObservableObject
         bool hadPublished = _thumbnail is not null;
         _thumbnailRequested = false;
         _thumbnailRequestGeneration = -1;
+        _thumbnailIsPlaceholder = false;
         _thumbnail = null;
         _thumbnailRasterWidth = 0;
         _thumbnailRasterHeight = 0;
@@ -303,24 +308,15 @@ public abstract partial class SlideCardItem : ObservableObject
     internal async Task WarmThumbnailCacheAsync(CancellationToken cancellationToken)
     {
         bool needsRefresh = _thumbnailContentRefreshPending || NeedsThumbnailRasterRefresh();
-
-        if (_thumbnailRequested && !needsRefresh)
+        if (IsWarmUnneeded(needsRefresh)
+            || ShowRenderBisect.SuppressSlideDeckThumbnails
+            || !TryGetThumbnailRasterLayout(out _))
+        {
             return;
-
-        if (_thumbnail is not null && !needsRefresh)
-            return;
-
-        if (ShowRenderBisect.SuppressSlideDeckThumbnails)
-            return;
-
-        if (!TryGetThumbnailRasterLayout(out _))
-            return;
+        }
 
         if (needsRefresh && _thumbnail is not null)
-        {
-            App.Services?.GetService<ISlideDeckThumbnailCache>()?.InvalidatePrefix(GetThumbnailCacheKeyPrefix());
-            ReleasePublishedThumbnail("raster.refresh");
-        }
+            KeepPublishedThumbnailAsPlaceholder();
 
         if (!needsRefresh && ApplyCachedThumbnail())
             return;
@@ -331,6 +327,27 @@ public abstract partial class SlideCardItem : ObservableObject
         _thumbnailRequested = true;
         _thumbnailRequestGeneration = requestGeneration;
         await LoadThumbnailAsync(requestGeneration, cancellationToken).ConfigureAwait(true);
+    }
+
+    private bool IsWarmUnneeded(bool needsRefresh)
+    {
+        if (!needsRefresh)
+            return _thumbnailRequested || (_thumbnail is not null && !_thumbnailIsPlaceholder);
+
+        // A placeholder keeps the refresh "needed" until the in-flight render binds; do not stack another render on it.
+        return _thumbnailRequested
+            && _thumbnailIsPlaceholder
+            && _thumbnailRequestGeneration == GetThumbnailRequestGeneration();
+    }
+
+    // Keep the published image on screen until the new raster binds, so an edit swaps the
+    // thumbnail in place instead of blanking it while the render runs.
+    private void KeepPublishedThumbnailAsPlaceholder()
+    {
+        App.Services?.GetService<ISlideDeckThumbnailCache>()?.InvalidatePrefix(GetThumbnailCacheKeyPrefix());
+        _thumbnailIsPlaceholder = true;
+        _thumbnailRequested = false;
+        _thumbnailRequestGeneration = -1;
     }
 
     internal void InvalidateForThumbnailRerender() => MarkThumbnailContentStale();
@@ -537,29 +554,13 @@ public abstract partial class SlideCardItem : ObservableObject
             App.Services?.GetService<ISlideCardThumbnailService>()?.RefreshItem(workspace, moment);
     }
 
-    private async Task BindCachedPixelsAsync(ISlideDeckThumbnailCache cache, string cacheKey, string moment)
+    private void BindCachedImage(ISlideDeckThumbnailCache cache, string cacheKey, string moment)
     {
-        try
-        {
-            ImageSource? display = await cache
-                .CreateDisplaySourceAsync(
-                    cacheKey,
-                    diagnosticSlideId: Slide.Id,
-                    cancellationToken: CancellationToken.None)
-                .ConfigureAwait(true);
-            if (display is null || _thumbnail is not null)
-                return;
+        if (cache.GetDisplaySource(cacheKey) is not { } display || (_thumbnail is not null && !_thumbnailIsPlaceholder))
+            return;
 
-            cache.TryGetPixelSize(cacheKey, out int width, out int height);
-            BindThumbnail(display, moment, width, height);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception)
-        {
-            // Cached thumbnail bind is best-effort; faults must not become unobserved tasks.
-        }
+        cache.TryGetImageSize(cacheKey, out int width, out int height);
+        BindThumbnail(display, moment, width, height);
     }
 
     private async Task LoadThumbnailAsync(int requestGeneration, CancellationToken cancellationToken)
@@ -597,7 +598,7 @@ public abstract partial class SlideCardItem : ObservableObject
                 if (!IsThumbnailRequestCurrent(requestGeneration, contentRevision))
                     return;
 
-                cache.StorePixels(cacheKey, bundle);
+                cache.StoreImage(cacheKey, bundle);
 
                 if (!ShouldPublishThumbnailBinding())
                 {
@@ -607,16 +608,7 @@ public abstract partial class SlideCardItem : ObservableObject
                     return;
                 }
 
-                ImageSource? display = await cache
-                    .CreateDisplaySourceAsync(
-                        cacheKey,
-                        diagnosticSlideId: Slide.Id,
-                        cancellationToken: linked.Token)
-                    .ConfigureAwait(true);
-                if (display is null)
-                    return;
-
-                BindThumbnail(display, "content.refresh", bundle.Width, bundle.Height);
+                BindThumbnail(bundle.Source, "content.refresh", bundle.Width, bundle.Height);
                 return;
             }
 
@@ -649,7 +641,7 @@ public abstract partial class SlideCardItem : ObservableObject
 
             if (ShouldPublishThumbnailBinding())
             {
-                cache.TryGetPixelSize(cacheKey, out int width, out int height);
+                cache.TryGetImageSize(cacheKey, out int width, out int height);
                 BindThumbnail(rendered, "warm.bind", width, height);
                 return;
             }
@@ -881,20 +873,5 @@ public abstract partial class SlideCardItem : ObservableObject
         return lum > 0.55 ? Color.FromArgb(255, 15, 23, 42) : Color.FromArgb(255, 255, 255, 255);
     }
 
-    public static string BuildRawText(PresentationSlide slide)
-    {
-        var sb = new StringBuilder();
-        foreach (var layer in slide.Layers)
-        {
-            if (!layer.Visible || layer is not TextLayer textLayer)
-                continue;
-            if (string.IsNullOrWhiteSpace(textLayer.Content))
-                continue;
-            if (sb.Length > 0)
-                sb.Append('\n');
-            sb.Append(textLayer.Content.Trim());
-        }
-
-        return sb.ToString();
-    }
+    public static string BuildRawText(PresentationSlide slide) => PresentationModelUtilities.ReadSlideText(slide);
 }

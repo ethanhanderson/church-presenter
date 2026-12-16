@@ -1,17 +1,14 @@
 using ChurchPresenter.Core.Cpres;
 
-using FluentAssertions;
-
-using Xunit;
-
 namespace ChurchPresenter.Core.Tests;
 
 /// <summary>
 /// Validates <c>.cpres</c> bundle round-trip and error handling (inline/temp paths only).
 /// </summary>
+[TestClass]
 public class CpresRoundTripTests
 {
-    [Fact]
+    [TestMethod]
     public void Save_and_open_round_trip_preserves_json_entries()
     {
         var dir = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
@@ -31,19 +28,19 @@ public class CpresRoundTripTests
         CpresBundleWriter.Save(path, state);
         var parsed = CpresBundleReader.Open(path);
 
-        parsed.ManifestJson.Should().Be(state.ManifestJson);
-        parsed.SlidesJson.Should().Be(state.SlidesJson);
-        parsed.ArrangementJson.Should().Be(state.ArrangementJson);
+        Assert.AreEqual(state.ManifestJson, parsed.ManifestJson);
+        Assert.AreEqual(state.SlidesJson, parsed.SlidesJson);
+        Assert.AreEqual(state.ArrangementJson, parsed.ArrangementJson);
     }
 
-    [Fact]
+    [TestMethod]
     public void Open_throws_CpresException_when_path_empty()
     {
         var act = () => CpresBundleReader.Open("   ");
-        act.Should().Throw<CpresException>();
+        Assert.Throws<CpresException>(act);
     }
 
-    [Fact]
+    [TestMethod]
     public void Export_document_mode_strips_media_and_sets_bundleMode()
     {
         var dir = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
@@ -73,9 +70,9 @@ public class CpresRoundTripTests
             new CpresBundleExportOptions { IncludeMedia = false, IncludeFonts = false });
 
         using var archive = System.IO.Compression.ZipFile.OpenRead(destinationPath);
-        archive.GetEntry("media/clip.mp4").Should().BeNull();
+        Assert.IsNull(archive.GetEntry("media/clip.mp4"));
         var parsed = CpresBundleReader.Open(destinationPath);
-        parsed.ManifestJson.Should().Contain("\"bundleMode\":\"document\"");
-        parsed.ManifestJson.Should().Contain("\"path\":\"media/clip.mp4\"");
+        Assert.Contains("\"bundleMode\":\"document\"", parsed.ManifestJson);
+        Assert.Contains("\"path\":\"media/clip.mp4\"", parsed.ManifestJson);
     }
 }

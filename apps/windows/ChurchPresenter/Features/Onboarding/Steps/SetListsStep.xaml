@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Onboarding.Steps.SetListsStep"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Features.Onboarding"
+    AutomationProperties.AutomationId="OnboardingStepSetLists"
+    AutomationProperties.Name="Sunday Manager"
+    Loaded="Page_Loaded"
+    SizeChanged="Page_SizeChanged"
+    Unloaded="Page_Unloaded">
+
+    <!-- Wide: a split sign-in card that fills the step. Narrow: a compact card at full width. -->
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="LayoutStates">
+                <VisualState x:Name="Narrow" />
+                <VisualState x:Name="Wide">
+                    <VisualState.Setters>
+                        <Setter Target="SundayCard.IsSplit" Value="True" />
+                        <Setter Target="SundayCard.VerticalAlignment" Value="Center" />
+                        <Setter Target="SundayCard.MaxWidth" Value="760" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <local:SignInCard
+            x:Name="SundayCard"
+            VerticalAlignment="Top"
+            Caption="Import set lists and their songs."
+            Email="{x:Bind ViewModel.SundayManagerEmail, Mode=TwoWay}"
+            BadgeGlyph="&#xEC4F;"
+            Glyph="&#xE787;"
+            IdPrefix="OnboardingSunday"
+            IsBusy="{x:Bind ViewModel.IsBusy, Mode=OneWay}"
+            IsSignedIn="{x:Bind ViewModel.IsSundayManagerSignedIn, Mode=OneWay}"
+            Message="{x:Bind ViewModel.SundayManagerMessage, Mode=OneWay}"
+            Title="Sunday Manager" />
+    </Grid>
+</UserControl>

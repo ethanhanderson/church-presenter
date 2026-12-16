@@ -1,5 +1,7 @@
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Rendering;
+using ChurchPresenter.Services.Output.Displays;
+using ChurchPresenter.Services.Output.Screens;
 
 namespace ChurchPresenter.Services.Output;
 
@@ -17,63 +19,91 @@ public interface ILocalDisplayCatalogService
 /// </summary>
 public interface IOutputTopologyService
 {
-    /// <summary>Audience screens surfaced in the Looks UI and backend audience registry.</summary>
+    /// <summary>Raised after a display hot-plug or a screen configuration change. May be raised on any thread.</summary>
+    /// <remarks>
+    /// Ensures: raised once per debounced change from <c>IDisplayTopologyWatcher</c> or <c>IScreenConfigurationService.Changed</c>;
+    /// a subscriber re-reads <see cref="GetSnapshot"/>; the change never alters a screen id or a live slot (I18, I20, I148).
+    /// </remarks>
+    event EventHandler? Changed;
+
+    /// <summary>One feed per configured audience screen, in configured order.</summary>
+    /// <remarks>
+    /// Ensures: feed ids equal the ids from <c>IScreenConfigurationService.Screens</c>; Stage screens are not listed;
+    /// the Looks columns equal this list (I18). Stream and Lobby are not built-in feeds.
+    /// </remarks>
     IReadOnlyList<OutputFeedDefinition> AudienceScreens { get; }
 
     /// <summary>Builds the latest topology snapshot from connected displays and saved settings.</summary>
+    /// <remarks>
+    /// Ensures: screens come from <c>IScreenConfigurationService</c> with <c>ScreenType</c>, <c>Grid</c>, and <c>EdgeBlend</c> set from the
+    /// arrangement and <c>RenderSize</c> equal to the arrangement canvas size (I150); each assigned display is the endpoint
+    /// <c>local-display:{DisplayKey}</c>, and the mapping lists endpoints ordered by slot;
+    /// the screen id set does not depend on which displays are connected (I20); an assigned but
+    /// disconnected display stays as a <c>Missing</c> endpoint in its slot (I148); a topology read never changes a live slot (I18).
+    /// </remarks>
     OutputTopologySnapshot GetSnapshot();
 }
 
 /// <summary>
-/// Compatibility output-topology adapter that introduces logical screens and endpoint diagnostics
-/// without forcing an immediate WinUI rewrite.
+/// Builds the output topology from the operator-configured screens (<see cref="IScreenConfigurationService"/>) and the connected displays.
 /// </summary>
-public sealed class OutputTopologyService(
-    ISettingsService settings,
-    ILocalDisplayCatalogService displays) : IOutputTopologyService
+public sealed class OutputTopologyService : IOutputTopologyService
 {
-    private const string StreamPlaceholderEndpointId = "placeholder:stream";
-    private const string LobbyPlaceholderEndpointId = "placeholder:lobby";
+    private readonly IScreenConfigurationService _screens;
+    private readonly ILocalDisplayCatalogService _displays;
 
-    private readonly ISettingsService _settings = settings ?? throw new ArgumentNullException(nameof(settings));
-    private readonly ILocalDisplayCatalogService _displays = displays ?? throw new ArgumentNullException(nameof(displays));
+    /// <summary>Creates the service and subscribes to screen and display changes.</summary>
+    /// <param name="screens">Configured screens.</param>
+    /// <param name="displays">Connected displays.</param>
+    /// <param name="watcher">Display hot-plug source; null when the host has none.</param>
+    public OutputTopologyService(
+        IScreenConfigurationService screens,
+        ILocalDisplayCatalogService displays,
+        IDisplayTopologyWatcher? watcher = null)
+    {
+        _screens = screens ?? throw new ArgumentNullException(nameof(screens));
+        _displays = displays ?? throw new ArgumentNullException(nameof(displays));
+        _screens.Changed += (_, _) => RaiseChanged();
+        if (watcher is not null)
+            watcher.Changed += (_, _) => RaiseChanged();
+    }
 
     /// <inheritdoc />
-    public IReadOnlyList<OutputFeedDefinition> AudienceScreens => OutputRoutingDefaults.BuiltInFeeds;
+    public event EventHandler? Changed;
+
+    /// <inheritdoc />
+    public IReadOnlyList<OutputFeedDefinition> AudienceScreens =>
+        _screens.Screens
+            .Where(static screen => screen.Kind == OutputScreenKind.Audience)
+            .Select(static screen => new OutputFeedDefinition
+            {
+                Id = screen.Id,
+                DisplayName = screen.Name,
+                ScreenKind = "Audience",
+                SupportsMirroring = true,
+                SupportsGrouping = true,
+                SupportsEdgeBlend = true,
+            })
+            .ToArray();
 
     /// <inheritdoc />
     public OutputTopologySnapshot GetSnapshot()
     {
         IReadOnlyList<MonitorInfoDto> connectedDisplays = _displays.GetDisplays();
-        Dictionary<int, MonitorInfoDto> connectedByIndex = connectedDisplays.ToDictionary(display => display.Index);
+        IReadOnlyList<ConfiguredScreen> configured = _screens.Screens;
 
-        IReadOnlyList<int> audienceMonitorIndices = ParseMonitorIds(_settings.Settings.Output.AudienceMonitorIds);
-        IReadOnlyList<int> stageMonitorIndices = ParseMonitorIds(_settings.Settings.Output.StageMonitorIds);
-
-        Dictionary<string, OutputScreen> screens = BuildScreens(connectedByIndex, audienceMonitorIndices, stageMonitorIndices);
         Dictionary<string, OutputEndpoint> endpoints = connectedDisplays.ToDictionary(
-            display => GetLocalDisplayEndpointId(display.Index),
+            display => GetLocalDisplayEndpointId(display.StableKey),
             CreateConnectedDisplayEndpoint,
             StringComparer.OrdinalIgnoreCase);
+        foreach (ScreenSlotAssignment slot in configured.SelectMany(static screen => screen.Slots))
+            AddMissingEndpoint(endpoints, slot);
 
-        endpoints[StreamPlaceholderEndpointId] = CreatePlaceholderEndpoint(
-            StreamPlaceholderEndpointId,
-            "Stream Placeholder",
-            EndpointCapability.Placeholder | EndpointCapability.Capture | EndpointCapability.UserToggle);
-        endpoints[LobbyPlaceholderEndpointId] = CreatePlaceholderEndpoint(
-            LobbyPlaceholderEndpointId,
-            "Lobby Placeholder",
-            EndpointCapability.Placeholder | EndpointCapability.UserToggle | EndpointCapability.Mirror);
-
-        AddMissingDisplayEndpoints(endpoints, audienceMonitorIndices.Concat(stageMonitorIndices));
-
-        IReadOnlyList<ScreenMapping> mappings =
-        [
-            CreateScreenMapping(OutputScreenIds.Main, audienceMonitorIndices),
-            new ScreenMapping { ScreenId = OutputScreenIds.Stream, EndpointIds = [StreamPlaceholderEndpointId] },
-            new ScreenMapping { ScreenId = OutputScreenIds.Lobby, EndpointIds = [LobbyPlaceholderEndpointId] },
-            CreateScreenMapping(OutputScreenIds.Stage, stageMonitorIndices),
-        ];
+        Dictionary<string, OutputScreen> screens = configured.ToDictionary(
+            screen => screen.Id,
+            screen => BuildScreen(screen),
+            StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<ScreenMapping> mappings = configured.Select(CreateScreenMapping).ToArray();
 
         Dictionary<string, OutputScreenDiagnostics> diagnostics = screens.Values.ToDictionary(
             screen => screen.Id,
@@ -82,7 +112,7 @@ public sealed class OutputTopologyService(
 
         return new OutputTopologySnapshot
         {
-            ConnectedDisplays = connectedByIndex,
+            ConnectedDisplays = connectedDisplays.ToDictionary(display => display.Index),
             Screens = screens,
             Endpoints = endpoints,
             ScreenMappings = mappings,
@@ -90,78 +120,55 @@ public sealed class OutputTopologyService(
         };
     }
 
-    private static Dictionary<string, OutputScreen> BuildScreens(
-        IReadOnlyDictionary<int, MonitorInfoDto> connectedByIndex,
-        IReadOnlyList<int> audienceMonitorIndices,
-        IReadOnlyList<int> stageMonitorIndices)
-    {
-        PixelSize audienceSize = ResolveMappedDisplaySize(connectedByIndex, audienceMonitorIndices);
-        PixelSize stageSize = ResolveMappedDisplaySize(connectedByIndex, stageMonitorIndices);
+    private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
 
-        return new[]
+    private static OutputScreen BuildScreen(ConfiguredScreen screen)
+    {
+        ScreenArrangement arrangement = screen.Arrangement;
+        return new OutputScreen
         {
-            new OutputScreen
+            Id = screen.Id,
+            Name = screen.Name,
+            Kind = screen.Kind,
+            RenderSize = arrangement.CanvasSize(screen.CellWidth, screen.CellHeight),
+            AlphaMode = RenderAlphaMode.Opaque,
+            ScreenType = arrangement.Type switch
             {
-                Id = OutputScreenIds.Main,
-                Name = "Main",
-                Kind = OutputScreenKind.Audience,
-                RenderSize = audienceSize,
-                AlphaMode = RenderAlphaMode.Opaque,
+                ScreenArrangementType.Mirror => OutputScreenType.Mirror,
+                ScreenArrangementType.Grouped => OutputScreenType.Grouped,
+                ScreenArrangementType.EdgeBlend => OutputScreenType.EdgeBlend,
+                _ => OutputScreenType.Single,
             },
-            new OutputScreen
-            {
-                Id = OutputScreenIds.Stream,
-                Name = "Stream",
-                Kind = OutputScreenKind.Audience,
-                RenderSize = PixelSize.FullHd,
-                AlphaMode = RenderAlphaMode.Opaque,
-            },
-            new OutputScreen
-            {
-                Id = OutputScreenIds.Lobby,
-                Name = "Lobby",
-                Kind = OutputScreenKind.Audience,
-                RenderSize = PixelSize.FullHd,
-                AlphaMode = RenderAlphaMode.Opaque,
-            },
-            new OutputScreen
-            {
-                Id = OutputScreenIds.Stage,
-                Name = "Stage",
-                Kind = OutputScreenKind.Stage,
-                RenderSize = stageSize,
-                AlphaMode = RenderAlphaMode.Opaque,
-            },
-        }.ToDictionary(screen => screen.Id, StringComparer.OrdinalIgnoreCase);
+            Grid = arrangement.Type == ScreenArrangementType.Grouped ? BuildGrid(screen) : null,
+            EdgeBlend = arrangement.Type == ScreenArrangementType.EdgeBlend
+                ? new EdgeBlendSpec(arrangement.OverlapPx, EdgeBlendMode.Linear, 1, 1, 0)
+                {
+                    Columns = arrangement.Columns,
+                    CellWidth = screen.CellWidth,
+                }
+                : null,
+        };
     }
 
-    private static PixelSize ResolveMappedDisplaySize(
-        IReadOnlyDictionary<int, MonitorInfoDto> connectedByIndex,
-        IReadOnlyList<int> monitorIndices)
+    private static ScreenGridSpec BuildGrid(ConfiguredScreen screen)
     {
-        foreach (int monitorIndex in monitorIndices)
-        {
-            if (connectedByIndex.TryGetValue(monitorIndex, out MonitorInfoDto? monitor))
-                return new PixelSize(Math.Max(1, monitor.Width), Math.Max(1, monitor.Height));
-        }
-
-        MonitorInfoDto? primary = connectedByIndex.Values.FirstOrDefault(static monitor => monitor.IsPrimary)
-            ?? connectedByIndex.Values.FirstOrDefault();
-        if (primary is not null)
-            return new PixelSize(Math.Max(1, primary.Width), Math.Max(1, primary.Height));
-
-        return PixelSize.FullHd;
+        int columns = Math.Max(1, screen.Arrangement.Columns);
+        ScreenGridCell[] cells = screen.Slots
+            .Where(static slot => slot.DisplayKey is not null)
+            .Select(slot => new ScreenGridCell(GetLocalDisplayEndpointId(slot.DisplayKey!), slot.Slot / columns, slot.Slot % columns))
+            .ToArray();
+        return new ScreenGridSpec(Math.Max(1, screen.Arrangement.Rows), columns, 0, cells);
     }
 
-    private static ScreenMapping CreateScreenMapping(string screenId, IEnumerable<int> monitorIndices)
+    private static ScreenMapping CreateScreenMapping(ConfiguredScreen screen)
     {
         return new ScreenMapping
         {
-            ScreenId = screenId,
-            EndpointIds = monitorIndices
-                .Distinct()
-                .OrderBy(index => index)
-                .Select(GetLocalDisplayEndpointId)
+            ScreenId = screen.Id,
+            EndpointIds = screen.Slots
+                .OrderBy(static slot => slot.Slot)
+                .Where(static slot => slot.DisplayKey is not null)
+                .Select(slot => GetLocalDisplayEndpointId(slot.DisplayKey!))
                 .ToArray(),
         };
     }
@@ -174,7 +181,7 @@ public sealed class OutputTopologyService(
 
         return new OutputEndpoint
         {
-            Id = GetLocalDisplayEndpointId(display.Index),
+            Id = GetLocalDisplayEndpointId(display.StableKey),
             Name = display.Name,
             Kind = OutputEndpointKind.LocalDisplay,
             Capabilities = capabilities,
@@ -183,35 +190,31 @@ public sealed class OutputTopologyService(
         };
     }
 
-    private static OutputEndpoint CreatePlaceholderEndpoint(string id, string name, EndpointCapability capabilities)
+    private static void AddMissingEndpoint(IDictionary<string, OutputEndpoint> endpoints, ScreenSlotAssignment slot)
     {
-        return OutputEndpoint.Placeholder(id, name) with
+        if (slot.DisplayKey is null)
+            return;
+
+        string endpointId = GetLocalDisplayEndpointId(slot.DisplayKey);
+        if (endpoints.ContainsKey(endpointId))
+            return;
+
+        string name = string.IsNullOrWhiteSpace(slot.DisplayName) ? "Display" : slot.DisplayName;
+        endpoints[endpointId] = new OutputEndpoint
         {
-            Capabilities = capabilities,
+            Id = endpointId,
+            Name = $"{name} (Missing)",
+            Kind = OutputEndpointKind.LocalDisplay,
+            Capabilities = EndpointCapability.LocalWindow | EndpointCapability.UserToggle,
+            Health = EndpointHealth.Missing,
+            NativeId = ParseIndexKey(slot.DisplayKey),
         };
     }
 
-    private static void AddMissingDisplayEndpoints(
-        IDictionary<string, OutputEndpoint> endpoints,
-        IEnumerable<int> configuredIndices)
-    {
-        foreach (int index in configuredIndices.Distinct().OrderBy(value => value))
-        {
-            string endpointId = GetLocalDisplayEndpointId(index);
-            if (endpoints.ContainsKey(endpointId))
-                continue;
-
-            endpoints[endpointId] = new OutputEndpoint
-            {
-                Id = endpointId,
-                Name = $"Display {index + 1} (Missing)",
-                Kind = OutputEndpointKind.LocalDisplay,
-                Capabilities = EndpointCapability.LocalWindow | EndpointCapability.UserToggle,
-                Health = EndpointHealth.Missing,
-                NativeId = index.ToString(),
-            };
-        }
-    }
+    private static string? ParseIndexKey(string displayKey) =>
+        displayKey.StartsWith("index:", StringComparison.Ordinal) && int.TryParse(displayKey.AsSpan(6), out int index)
+            ? index.ToString()
+            : null;
 
     private static OutputScreenDiagnostics BuildDiagnostics(
         OutputScreen screen,
@@ -269,13 +272,5 @@ public sealed class OutputTopologyService(
         };
     }
 
-    private static IReadOnlyList<int> ParseMonitorIds(IEnumerable<string> monitorIds) =>
-        monitorIds
-            .Select(id => int.TryParse(id, out int index) ? index : -1)
-            .Where(index => index >= 0)
-            .Distinct()
-            .OrderBy(index => index)
-            .ToArray();
-
-    private static string GetLocalDisplayEndpointId(int monitorIndex) => $"local-display:{monitorIndex}";
+    private static string GetLocalDisplayEndpointId(string displayKey) => $"local-display:{displayKey}";
 }

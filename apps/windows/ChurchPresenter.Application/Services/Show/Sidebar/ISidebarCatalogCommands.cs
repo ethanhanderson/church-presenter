@@ -24,13 +24,18 @@ public enum SidebarCommandError
 public sealed record SidebarCommandResult(
     bool Success,
     SidebarCommandError Error,
-    IReadOnlyList<string> AffectedIds)
+    IReadOnlyList<string> AffectedIds,
+    string? Message = null)
 {
     public static SidebarCommandResult Ok(params string[] affectedIds) =>
         new(true, SidebarCommandError.None, affectedIds);
 
     public static SidebarCommandResult Fail(SidebarCommandError error) =>
         new(false, error, Array.Empty<string>());
+
+    /// <summary>A failure with a reason from the layer that rejected the command. The notice bar shows it in place of the generic text (I153).</summary>
+    public static SidebarCommandResult Fail(SidebarCommandError error, string? message) =>
+        new(false, error, Array.Empty<string>(), message);
 }
 
 /// <summary>

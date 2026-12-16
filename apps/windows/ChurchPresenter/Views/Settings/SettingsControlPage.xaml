@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ChurchPresenter.Views.SettingsControlPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:ChurchPresenter.Views"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="using:ChurchPresenter.ViewModels"
+    mc:Ignorable="d"
+    AutomationProperties.AutomationId="SettingsControlPage"
+    Background="Transparent">
+
+    <Page.Resources>
+        <!-- One binding or index-map row: a card surface like a SettingsCard, with its fields in a wrapping row. -->
+        <Style x:Key="ControlRowBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+            <Setter Property="Padding" Value="16,12" />
+        </Style>
+    </Page.Resources>
+
+    <Grid Padding="36,24,36,36">
+        <Grid
+            x:Name="SettingsColumnRoot"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            MaxWidth="1008">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <local:SettingsDetailHeader Grid.Row="0" CurrentSegmentText="Control" />
+
+            <StackPanel Grid.Row="1" Spacing="{StaticResource SettingsCardSpacing}">
+                <InfoBar
+                    AutomationProperties.AutomationId="SettingsControlReadFailed"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.IsReadFailed, Mode=OneWay}"
+                    Message="The file MachineState\Control.json did not read. It may be damaged or from a newer version. The remote API is off. Nothing on this page can change, and the file is not written. Fix or remove the file, then open this page again."
+                    Severity="Warning"
+                    Title="Control settings are read-only" />
+
+                <InfoBar
+                    AutomationProperties.AutomationId="SettingsControlError"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Error" />
+
+                <!-- IsEnabled inherits to every control in the section, so a read-failed file locks the whole page. -->
+                <ContentControl
+                    HorizontalContentAlignment="Stretch"
+                    IsEnabled="{x:Bind ViewModel.IsEditable, Mode=OneWay}"
+                    IsTabStop="False">
+                    <StackPanel Spacing="{StaticResource SettingsCardSpacing}">
+                        <!-- ── Remote API ── -->
+                        <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Remote API" />
+                        <controls:SettingsCard
+                            AutomationProperties.AutomationId="SettingsControlApiCard"
+                            Description="Lets other apps and control surfaces start macros over HTTP. Changes apply at once."
+                            Header="Remote API">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE968;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <ToggleSwitch
+                                AutomationProperties.AutomationId="SettingsControlApiEnabled"
+                                AutomationProperties.Name="Remote API"
+                                IsOn="{x:Bind ViewModel.ApiEnabled, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Header="Status">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE946;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <TextBlock
+                                MaxWidth="420"
+                                AutomationProperties.AutomationId="SettingsControlApiStatus"
+                                AutomationProperties.LiveSetting="Polite"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+                                TextWrapping="WrapWholeWords" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Description="Who can reach the remote API" Header="Network access">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE774;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <RadioButtons
+                                AutomationProperties.AutomationId="SettingsControlBindMode"
+                                AutomationProperties.Name="Network access"
+                                SelectedIndex="{x:Bind ViewModel.BindModeIndex, Mode=TwoWay}">
+                                <RadioButton AutomationProperties.AutomationId="SettingsControlBindLocalhost" Content="This PC only (localhost)" />
+                                <RadioButton AutomationProperties.AutomationId="SettingsControlBindLan" Content="Local network (LAN)" />
+                            </RadioButtons>
+                        </controls:SettingsCard>
+
+                        <InfoBar
+                            AutomationProperties.AutomationId="SettingsControlLanWarning"
+                            IsClosable="False"
+                            IsOpen="{x:Bind ViewModel.IsLan, Mode=OneWay}"
+                            Message="{x:Bind ViewModel.LanWarning}"
+                            Severity="Warning" />
+
+                        <controls:SettingsCard Description="1 to 65535. Press Enter or leave the box to apply." Header="HTTP port">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE71B;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <TextBox
+                                x:Name="PortBox"
+                                MinWidth="120"
+                                AutomationProperties.AutomationId="SettingsControlApiPort"
+                                AutomationProperties.Name="HTTP port"
+                                InputScope="Number"
+                                KeyDown="PortBox_KeyDown"
+                                Text="{x:Bind ViewModel.PortText, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Description="Clients send it in the X-ChurchPresenter-Token header to start or stop macros." Header="Access token">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE8D7;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <StackPanel
+                                HorizontalAlignment="Right"
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <TextBlock
+                                    MaxWidth="280"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.AutomationId="SettingsControlTokenText"
+                                    AutomationProperties.Name="{x:Bind ViewModel.TokenAccessibleName, Mode=OneWay}"
+                                    FontFamily="Consolas"
+                                    IsTextSelectionEnabled="True"
+                                    Text="{x:Bind ViewModel.TokenText, Mode=OneWay}"
+                                    TextTrimming="CharacterEllipsis" />
+                                <Button
+                                    AutomationProperties.AutomationId="SettingsControlTokenReveal"
+                                    Command="{x:Bind ViewModel.ToggleRevealCommand}"
+                                    Content="{x:Bind ViewModel.RevealLabel, Mode=OneWay}" />
+                                <Button
+                                    AutomationProperties.AutomationId="SettingsControlTokenCopy"
+                                    AutomationProperties.Name="Copy token"
+                                    Click="CopyToken_Click"
+                                    ToolTipService.ToolTip="Copy token">
+                                    <FontIcon FontSize="16" Glyph="&#xE8C8;" />
+                                </Button>
+                                <Button
+                                    AutomationProperties.AutomationId="SettingsControlTokenRegenerate"
+                                    Click="RegenerateToken_Click"
+                                    Content="Regenerate" />
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <!-- ── MIDI inputs and outputs ── -->
+                        <Grid Margin="0,16,0,0">
+                            <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="MIDI devices" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="SettingsControlMidiRefresh"
+                                Command="{x:Bind ViewModel.RefreshDevicesCommand}"
+                                Content="Refresh" />
+                        </Grid>
+                        <TextBlock
+                            AutomationProperties.AutomationId="SettingsControlMidiNoInputs"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="No MIDI input is connected. Connect one, then select Refresh."
+                            TextWrapping="WrapWholeWords"
+                            Visibility="{x:Bind ViewModel.HasNoInputs, Mode=OneWay}" />
+                        <ItemsControl AutomationProperties.AutomationId="SettingsControlMidiInputs" ItemsSource="{x:Bind ViewModel.Inputs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="{StaticResource SettingsCardSpacing}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MidiDeviceRowViewModel">
+                                    <controls:SettingsCard Description="{x:Bind Note}" Header="{x:Bind Name}">
+                                        <controls:SettingsCard.HeaderIcon>
+                                            <FontIcon Glyph="&#xE8D6;" />
+                                        </controls:SettingsCard.HeaderIcon>
+                                        <ToggleSwitch
+                                            AutomationProperties.AutomationId="{x:Bind AutomationId}"
+                                            AutomationProperties.Name="{x:Bind Name}"
+                                            IsOn="{x:Bind IsEnabled, Mode=TwoWay}" />
+                                    </controls:SettingsCard>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <controls:SettingsCard Description="The output a MIDI out macro action uses when it names no device" Header="Default MIDI output">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE8D6;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <ComboBox
+                                MinWidth="260"
+                                AutomationProperties.AutomationId="SettingsControlMidiOutDefault"
+                                AutomationProperties.Name="Default MIDI output"
+                                ItemsSource="{x:Bind ViewModel.OutputChoices}"
+                                SelectedItem="{x:Bind ViewModel.SelectedOutput, Mode=TwoWay}" />
+                        </controls:SettingsCard>
+
+                        <controls:SettingsCard Description="Outputs that the MIDI out macro action can send to" Header="MIDI outputs">
+                            <controls:SettingsCard.HeaderIcon>
+                                <FontIcon Glyph="&#xE8D6;" />
+                            </controls:SettingsCard.HeaderIcon>
+                            <StackPanel>
+                                <TextBlock
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="None connected"
+                                    Visibility="{x:Bind ViewModel.HasNoOutputs, Mode=OneWay}" />
+                                <ItemsControl AutomationProperties.AutomationId="SettingsControlMidiOutputs" ItemsSource="{x:Bind ViewModel.Outputs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:MidiDeviceRowViewModel">
+                                            <TextBlock AutomationProperties.AutomationId="{x:Bind AutomationId}" Text="{x:Bind Name}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </controls:SettingsCard>
+
+                        <!-- ── Bindings ── -->
+                        <Grid Margin="0,16,0,0">
+                            <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="MIDI bindings" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="SettingsControlAddBinding"
+                                Command="{x:Bind ViewModel.AddBindingCommand}"
+                                Content="Add binding" />
+                        </Grid>
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="A note, control change, or program change starts a macro. The first matching binding wins, before the index maps."
+                            TextWrapping="WrapWholeWords" />
+                        <TextBlock
+                            AutomationProperties.AutomationId="SettingsControlLearnStatus"
+                            AutomationProperties.LiveSetting="Polite"
+                            Text="{x:Bind ViewModel.LearnStatus, Mode=OneWay}"
+                            TextWrapping="WrapWholeWords" />
+                        <ItemsControl AutomationProperties.AutomationId="SettingsControlBindings" ItemsSource="{x:Bind ViewModel.Bindings}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="{StaticResource SettingsCardSpacing}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MidiBindingRowViewModel">
+                                    <Border Style="{StaticResource ControlRowBorderStyle}">
+                                        <Grid ColumnSpacing="8" RowSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <ComboBox
+                                                Grid.Row="0"
+                                                Grid.Column="0"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Kind')}"
+                                                Header="Message"
+                                                ItemsSource="{x:Bind Kinds}"
+                                                SelectedItem="{x:Bind Kind, Mode=TwoWay}" />
+                                            <ComboBox
+                                                Grid.Row="0"
+                                                Grid.Column="1"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Channel')}"
+                                                Header="Channel"
+                                                ItemsSource="{x:Bind Channels}"
+                                                SelectedItem="{x:Bind Channel, Mode=TwoWay}" />
+                                            <NumberBox
+                                                Grid.Row="0"
+                                                Grid.Column="2"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Number')}"
+                                                Description="{x:Bind NumberName, Mode=OneWay}"
+                                                Header="Note or controller"
+                                                Maximum="127"
+                                                Minimum="0"
+                                                SpinButtonPlacementMode="Compact"
+                                                Value="{x:Bind Number, Mode=TwoWay}" />
+                                            <Button
+                                                Grid.Row="0"
+                                                Grid.Column="3"
+                                                VerticalAlignment="Bottom"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Learn')}"
+                                                Command="{x:Bind LearnCommand}"
+                                                Content="{x:Bind LearnLabel, Mode=OneWay}" />
+                                            <ComboBox
+                                                Grid.Row="1"
+                                                Grid.Column="0"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Input')}"
+                                                Header="Input"
+                                                ItemsSource="{x:Bind Inputs}"
+                                                SelectedItem="{x:Bind Input, Mode=TwoWay}" />
+                                            <ComboBox
+                                                Grid.Row="1"
+                                                Grid.Column="1"
+                                                Grid.ColumnSpan="2"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Macro')}"
+                                                Header="Macro"
+                                                ItemsSource="{x:Bind Macros}"
+                                                SelectedItem="{x:Bind Macro, Mode=TwoWay}" />
+                                            <Button
+                                                Grid.Row="1"
+                                                Grid.Column="3"
+                                                VerticalAlignment="Bottom"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Remove')}"
+                                                AutomationProperties.Name="Remove binding"
+                                                Command="{x:Bind RemoveCommand}"
+                                                ToolTipService.ToolTip="Remove binding">
+                                                <FontIcon FontSize="16" Glyph="&#xE74D;" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- ── Index maps ── -->
+                        <Grid Margin="0,16,0,0">
+                            <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="MIDI index maps" />
+                            <Button
+                                HorizontalAlignment="Right"
+                                AutomationProperties.AutomationId="SettingsControlAddIndexMap"
+                                Command="{x:Bind ViewModel.AddIndexMapCommand}"
+                                Content="Add index map" />
+                        </Grid>
+                        <TextBlock
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="The start note with velocity 1 plays the first macro of the collection, velocity 2 the second, and so on."
+                            TextWrapping="WrapWholeWords" />
+                        <ItemsControl AutomationProperties.AutomationId="SettingsControlIndexMaps" ItemsSource="{x:Bind ViewModel.IndexMaps}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Spacing="{StaticResource SettingsCardSpacing}" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MidiIndexMapRowViewModel">
+                                    <Border Style="{StaticResource ControlRowBorderStyle}">
+                                        <Grid ColumnSpacing="8" RowSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <NumberBox
+                                                Grid.Column="0"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'StartNote')}"
+                                                Description="{x:Bind StartNoteName, Mode=OneWay}"
+                                                Header="Start note"
+                                                Maximum="127"
+                                                Minimum="0"
+                                                SpinButtonPlacementMode="Compact"
+                                                Value="{x:Bind StartNote, Mode=TwoWay}" />
+                                            <ComboBox
+                                                Grid.Column="1"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Collection')}"
+                                                Header="Macro collection"
+                                                ItemsSource="{x:Bind Collections}"
+                                                SelectedItem="{x:Bind Collection, Mode=TwoWay}" />
+                                            <ComboBox
+                                                Grid.Column="2"
+                                                HorizontalAlignment="Stretch"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Order')}"
+                                                Header="Order"
+                                                ItemsSource="{x:Bind Orders}"
+                                                SelectedItem="{x:Bind Order, Mode=TwoWay}" />
+                                            <Button
+                                                Grid.Column="3"
+                                                VerticalAlignment="Bottom"
+                                                AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Remove')}"
+                                                AutomationProperties.Name="Remove index map"
+                                                Command="{x:Bind RemoveCommand}"
+                                                ToolTipService.ToolTip="Remove index map">
+                                                <FontIcon FontSize="16" Glyph="&#xE74D;" />
+                                            </Button>
+                                            <StackPanel
+                                                Grid.Row="1"
+                                                Grid.ColumnSpan="4"
+                                                Orientation="Horizontal"
+                                                Spacing="12">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Text="{x:Bind OrderSummary, Mode=OneWay}" />
+                                                <HyperlinkButton
+                                                    AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Recapture')}"
+                                                    Command="{x:Bind RecaptureCommand}"
+                                                    Content="Capture the order again"
+                                                    Visibility="{x:Bind IsSnapshot, Mode=OneWay}" />
+                                                <ToggleSwitch
+                                                    MinWidth="0"
+                                                    AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'Hardware')}"
+                                                    AutomationProperties.Name="Collection on for hardware"
+                                                    Header="Hardware"
+                                                    IsOn="{x:Bind HardwareEnabled, Mode=TwoWay}"
+                                                    ToolTipService.ToolTip="When off, MIDI and Stream Deck maps ignore this collection" />
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.AutomationId="{x:Bind local:SettingsControlPage.Id(AutomationId, 'HardwareNote')}"
+                                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                    Text="{x:Bind HardwareNote, Mode=OneWay}"
+                                                    TextWrapping="WrapWholeWords" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ContentControl>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

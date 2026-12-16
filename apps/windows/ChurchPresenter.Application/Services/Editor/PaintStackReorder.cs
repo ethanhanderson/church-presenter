@@ -6,6 +6,10 @@ namespace ChurchPresenter.Services.Editor;
 /// </summary>
 public static class PaintStackReorder
 {
+    /// <summary>
+    /// Requires: <paramref name="fromIndices"/> is a permutation of 0..count−1 and count ≥ 2 (index 0 = top of the stack).
+    /// Ensures: true and items reordered when the map is a real permutation; false and no change for identity or invalid maps.
+    /// </summary>
     public static bool TryApply<T>(IList<T> items, IReadOnlyList<int> fromIndices)
     {
         if (items.Count < 2 || fromIndices.Count != items.Count)

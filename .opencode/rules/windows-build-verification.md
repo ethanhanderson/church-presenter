@@ -21,15 +21,17 @@ pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -SkipTests -SkipBuild
 - `-Fast` = skip unit tests + fast build (`--no-restore`, `/m:<cpus>`, docs skipped) + relaunch. Small changes normally use this.
 - `-SmokeTest` = after relaunch, run `Invoke-UISmokeTest.ps1` (CLI-only scripted shell round-trip → `.agent-logs/ui-smoke-last.json`). Best-effort checks only never hard-fail on editor state.
 - `-AutoDiagnose` = on launch failure, re-run DebugOutput capture and grep crash markers into `.agent-logs/e2e-summary.json` auto-diagnose step.
-- Full flag table and rationale: skill Phase 1 + `spec/spec-process-verification.md`.
+- Full flag table and rationale: skill Phase 1. Rule-to-script map: the `Verification process` section of `REPO_MAP.md`.
 
-## CLI smoke vs WinApp MCP (best strengths)
+## Drive the app to prove a change works
+
+Unit tests guard logic, data, file formats, and invariants. They do not prove that a feature works in the app. After a behavior change, **drive the running app and confirm the change works** before you say it is done. Do not add a unit test only to stand in for that check. Visual-only changes: relaunch, open the view, capture a screenshot, and read it; the user still reviews design.
 
 | Purpose | Tool |
 |---------|------|
 | Repeatable scripted smoke after every substantive change | `Invoke-UISmokeTest.ps1` (winapp ui CLI, per-check JSON) |
-| Deep interactive flows (crash repro, functional testing, multi-step) | WinApp MCP (`attach_to_pid` from `last-run.json`) or `Invoke-WinAppUi.ps1` |
-| Visual stills | `Capture-ChurchPresenterScreenshot.ps1` (official WGC) → **Read** the PNG |
+| Drive the changed feature (behavior, crash repro, multi-step flows) | `Invoke-WinAppUi.ps1` (first-party `winapp ui`), WinApp MCP (`winapp` server in `opencode.json`, `attach_to_pid` from `last-run.json`), or the agent's own computer-use tool |
+| Visual stills | `Capture-ChurchPresenterScreenshot.ps1` (official WGC) → **Read** the PNG, or a computer-use screenshot |
 
 MCP is a UIA client, not a debugger. For crashes use `Run-PackagedApp.ps1 -Mode DebugOutput` (`-Symbols` for `0xC000027B`), then `Get-DebugDiagnostics.ps1 -Grep`.
 
@@ -40,6 +42,7 @@ MCP is a UIA client, not a debugger. For crashes use `Run-PackagedApp.ps1 -Mode 
 3. `-SmokeTest` ran green (or documented why skipped); read `.agent-logs/ui-smoke-last.json`.
 4. Edge cases checked for the change (see checklist in skill: empty/new presentation, disabled tabs, dialog/flyout popup layers, round-trip returns, window observed via `windowOk`, multi-instance PID, DPI/display, stale-tree re-snapshot).
 5. On failure: `-AutoDiagnose` or manual DebugOutput capture used; findings written to `.agent-logs/`.
-6. If another code edit happened after relaunch, run the loop again.
+6. Every behavior change was confirmed by driving the app; the report says which steps ran and what you saw.
+7. If another code edit happened after relaunch, run the loop again.
 
 Rules are per-tool; Cursor-side rule file (`.mdc`, frontmatter) stays the source: `.cursor/rules/windows-build-verification.mdc`.

@@ -30,7 +30,7 @@ public partial class EditorWorkspaceViewModel
     {
         if (SelectedSlide == null || SelectedThemeForSlide == null || SelectedThemeSlideForSlide == null)
         {
-            StatusMessage = "Choose a theme and slide style in the inspector first";
+            ReportAlert(OperatorAlert.ActionNeeded("Choose a theme and slide style in the inspector first."));
             return;
         }
 
@@ -78,9 +78,6 @@ public partial class EditorWorkspaceViewModel
             return;
         }
 
-        if (!await PersistBeforeSharedSlideMutationAsync().ConfigureAwait(true))
-            return;
-
         EditorSlideGroupItem? sourceGroup = FindSlideGroupContaining(sourceSlideId);
         targetGroup ??= FindSlideGroupContaining(anchorSlideId);
         bool crossGroup = IsCrossGroupNavigatorMove(sourceGroup, targetGroup, sourceSlideId, anchorSlideId);
@@ -90,26 +87,18 @@ public partial class EditorWorkspaceViewModel
                 ?? Project.Slides.FirstOrDefault(slide =>
                     string.Equals(slide.Id, anchorSlideId, StringComparison.OrdinalIgnoreCase))
             : null;
+        Action<PresentationSlide>? sectionMutation = sectionTemplate == null
+            ? null
+            : slide =>
+            {
+                slide.Section = sectionTemplate.Section;
+                slide.SectionLabel = sectionTemplate.SectionLabel;
+                slide.SectionIndex = sectionTemplate.SectionIndex;
+            };
 
-        SlideItemMutationResult result = await _slideActions
-            .MoveSlideRelativeAsync(
-                _currentPath,
-                sourceSlideId,
-                anchorSlideId,
-                position,
-                sectionTemplate == null
-                    ? null
-                    : slide =>
-                    {
-                        slide.Section = sectionTemplate.Section;
-                        slide.SectionLabel = sectionTemplate.SectionLabel;
-                        slide.SectionIndex = sectionTemplate.SectionIndex;
-                    })
-            .ConfigureAwait(true);
-
-        LoadProject(result.Project, result.PresentationPath);
-        SelectSlideById(result.SelectedSlideId);
-        StatusMessage = crossGroup ? "Moved slide to group" : "Reordered slides";
+        await ApplySlideStructureAsync(
+            (shell, document) => shell.MoveSlideRelativeAsync(document, sourceSlideId, anchorSlideId, position, sectionMutation, CancellationToken.None),
+            crossGroup ? "Moved slide to group" : "Reordered slides").ConfigureAwait(true);
     }
 
     private bool IsCrossGroupNavigatorMove(
@@ -178,10 +167,10 @@ public partial class EditorWorkspaceViewModel
         if (TryUpdateSlideGroupsInPlace(desiredGroups))
             return;
 
-        Dictionary<string, bool> expandedByKey = SlideGroups.ToDictionary(
-            group => group.Key,
-            group => group.IsExpanded,
-            StringComparer.Ordinal);
+        // Two runs can share a key (ungrouped slides on both sides of a section), so keep the first run's state.
+        Dictionary<string, bool> expandedByKey = new(StringComparer.Ordinal);
+        foreach (EditorSlideGroupItem existingGroup in SlideGroups)
+            expandedByKey.TryAdd(existingGroup.Key, existingGroup.IsExpanded);
 
         SlideGroups.Clear();
         foreach (SlideGroupSpec spec in desiredGroups)

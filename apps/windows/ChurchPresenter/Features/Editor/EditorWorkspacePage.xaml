@@ -1,45 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Page
     x:Class="ChurchPresenter.Features.Editor.EditorWorkspacePage"
+    NavigationCacheMode="Required"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:canvas="using:ChurchPresenter.Features.Editor.Canvas"
-    xmlns:inspector="using:ChurchPresenter.Features.Editor.Inspector"
-    xmlns:navigator="using:ChurchPresenter.Features.Editor.Navigator"
+    xmlns:shells="using:ChurchPresenter.Features.Editor.Shells"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
     Background="Transparent">
-    <Page.KeyboardAccelerators>
-        <KeyboardAccelerator Invoked="SaveKeyboardAccelerator_Invoked" Key="S" Modifiers="Control" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="SaveAsKeyboardAccelerator_Invoked" Key="S" Modifiers="Control,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="DuplicateKeyboardAccelerator_Invoked" Key="D" Modifiers="Control" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="DeleteKeyboardAccelerator_Invoked" Key="Delete" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="TidyUpKeyboardAccelerator_Invoked" Key="T" Modifiers="Control,Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="DistributeVerticalKeyboardAccelerator_Invoked" Key="V" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="DistributeHorizontalKeyboardAccelerator_Invoked" Key="H" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="AlignLeftKeyboardAccelerator_Invoked" Key="Left" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="AlignCenterKeyboardAccelerator_Invoked" Key="C" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="AlignRightKeyboardAccelerator_Invoked" Key="Right" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="AlignTopKeyboardAccelerator_Invoked" Key="Up" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="AlignMiddleKeyboardAccelerator_Invoked" Key="M" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-        <KeyboardAccelerator Invoked="AlignBottomKeyboardAccelerator_Invoked" Key="Down" Modifiers="Menu,Shift" ScopeOwner="{x:Bind EditorWorkspaceRoot}" />
-    </Page.KeyboardAccelerators>
-
-    <Grid x:Name="EditorWorkspaceRoot" ColumnDefinitions="268,*,300" Background="Transparent">
-        <Border
-            Grid.Column="0"
-            Margin="8,8,4,8"
-            Style="{StaticResource EditorPanelChromeStyle}">
-            <navigator:SlideNavigatorView x:Name="SlideNavigator" />
-        </Border>
-
-        <canvas:EditorCanvasHost Grid.Column="1" Margin="4,8" />
-
-        <Border
-            Grid.Column="2"
-            Margin="4,8,8,8">
-            <inspector:RightInspectorPanel x:Name="InspectorPanel" />
-        </Border>
-    </Grid>
+    <shells:EditorShellHost x:Name="EditorHost" />
 </Page>

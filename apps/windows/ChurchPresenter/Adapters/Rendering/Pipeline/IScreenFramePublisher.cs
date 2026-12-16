@@ -7,7 +7,10 @@ namespace ChurchPresenter.Adapters.Rendering.Pipeline;
 /// </summary>
 public interface IScreenFramePublisher
 {
-    /// <summary>Mirror surface for a logical screen at native <c>RenderSize</c>.</summary>
+    /// <summary>
+    /// Mirror surface for a logical screen at native <c>RenderSize</c>.
+    /// Ensures: <c>SourceSize</c> = the screen <c>RenderSize</c>, never the operator preview DIP size (REQ-RND-023); every caller gets the same canonical surface (I34).
+    /// </summary>
     Microsoft.UI.Composition.CompositionVisualSurface? GetScreenSurface(string screenId);
 
     /// <summary>Configured render size for a logical screen when available.</summary>
@@ -28,6 +31,9 @@ public interface IScreenFramePublisher
     /// <summary>
     /// Future transport hook (Stream/Lobby/NDI). Initial implementation is a no-op; callers must
     /// use <see cref="GetScreenSurface"/> for passive mirrors at native <c>RenderSize</c>.
+    /// Requires (target): <c>profile.TargetPixelSize == GetScreenRenderSize(screenId)</c>.
+    /// Ensures (target): the callback gets the canonical surface at <c>RenderSize</c> and shares player identity; no second
+    /// compositor tree is built (AC-RND-010, I34). Gap: C213 (no-op today).
     /// </summary>
     void Subscribe(string screenId, RenderProfile profile, Action<Microsoft.UI.Composition.CompositionVisualSurface> callback);
 }

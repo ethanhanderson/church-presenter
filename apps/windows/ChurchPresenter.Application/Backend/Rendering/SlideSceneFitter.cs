@@ -9,8 +9,13 @@ public static class SlideSceneFitter
 {
     /// <summary>
     /// Uniformly scales a scene to fit inside <paramref name="surfaceSize"/> while preserving aspect
-    /// ratio. The returned scene uses <paramref name="surfaceSize"/> as its render size; content is
-    /// centered with letterboxing handled at draw time via <see cref="UniformFitMetrics"/>.
+    /// ratio. Content is centered with letterboxing handled at draw time via <see cref="UniformFitMetrics"/>.
+    /// Requires: <paramref name="surfaceSize"/> width and height &gt; 0.
+    /// Ensures: scale = min(surface / scene) on each axis, applied once at the scene root; group children are scaled once, not twice (I38).
+    /// Ensures: returned <c>RenderSize</c> = the uniform content size (<see cref="ResolveUniformContentSize"/>); metrics carry the surface size and centered offsets.
+    /// Ensures: document-unit lengths scale (box, font size, padding, letter spacing, corner radii, stroke width); unitless <c>LineHeight</c> never scales (AC-RND-029).
+    /// Ensures: a scene already at the surface size is returned unchanged; a scene with no size gets the surface size and identity metrics.
+    /// Gap: C207 (text-node object strokes, text outline, shadows, feather, and effect radii do not scale).
     /// </summary>
     public static (SlideScene Scene, UniformFitMetrics Metrics) Uniform(SlideScene scene, PixelSize surfaceSize)
     {

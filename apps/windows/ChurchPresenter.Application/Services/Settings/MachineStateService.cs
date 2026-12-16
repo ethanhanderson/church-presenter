@@ -145,6 +145,7 @@ public sealed class MachineStateService(
         {
             AudienceMonitorIds = [.. OutputBinding.AudienceMonitorIds],
             StageMonitorIds = [.. OutputBinding.StageMonitorIds],
+            ScreenDisplays = [.. OutputBinding.ScreenDisplays ?? []],
             ActiveLookId = OutputBinding.ActiveLookId,
             LastValidatedAt = OutputBinding.LastValidatedAt,
         };
@@ -182,8 +183,7 @@ public sealed class MachineStateService(
         }
 
         RecentFiles.Entries ??= new List<PresentationRefDto>();
-        DeviceBindings.AudioOutputDeviceIds ??= new List<string>();
-        DeviceBindings.VideoInputDeviceIds ??= new List<string>();
+        DeviceBindings.VideoInputs ??= new List<VideoInputBinding>();
         DeviceBindings.CommunicationDeviceBindings ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Credentials.CredentialRefsByIntegration ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Caches.MediaSearchRoots ??= new List<string>();
@@ -199,6 +199,9 @@ public sealed class MachineStateService(
 
         [JsonPropertyName("stageMonitorIds")]
         public List<string> StageMonitorIds { get; set; } = new();
+
+        [JsonPropertyName("screenDisplays")]
+        public List<ScreenDisplayBinding> ScreenDisplays { get; set; } = new();
 
         [JsonPropertyName("activeLookId")]
         public string ActiveLookId { get; set; } = OutputLookIds.Default;

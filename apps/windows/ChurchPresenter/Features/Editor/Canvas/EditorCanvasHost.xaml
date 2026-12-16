@@ -5,12 +5,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:canvas="using:ChurchPresenter.Features.Editor.Canvas"
+    xmlns:converters="using:ChurchPresenter.Converters"
     xmlns:editor="using:ChurchPresenter.Controls.Editor"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
     Background="Transparent"
     SizeChanged="Root_SizeChanged">
+    <UserControl.Resources>
+        <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+    </UserControl.Resources>
     <Grid x:Name="HostGrid" RowDefinitions="*,Auto">
         <Grid
             x:Name="ViewportRow"
@@ -18,13 +22,17 @@
             HorizontalAlignment="Stretch"
             VerticalAlignment="Stretch">
             <editor:EditorCanvasViewport
+                x:Name="Viewport"
+                ArtboardBottomBandChanged="Viewport_ArtboardBottomBandChanged"
                 HorizontalAlignment="Stretch"
                 VerticalAlignment="Stretch"
                 DataContext="{Binding DataContext, ElementName=Root}" />
             <canvas:NewLayerBar
+                x:Name="AddObjectBar"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Bottom"
-                Margin="0,0,0,12"
+                Margin="0,0,0,8"
+                SizeChanged="AddObjectBar_SizeChanged"
                 DataContext="{Binding DataContext, ElementName=Root}" />
         </Grid>
         <Border
@@ -37,6 +45,7 @@
                     Height="1"
                     Background="{ThemeResource EditorChromeDividerBrush}" />
                 <canvas:SlideNotesDrawer
+                    Visibility="{Binding DataContext.SupportsNotes, ElementName=Root, Converter={StaticResource BoolToVisibilityConverter}}"
                     Grid.Row="1"
                     DataContext="{Binding DataContext, ElementName=Root}" />
                 <editor:EditorCanvasViewChromeBar

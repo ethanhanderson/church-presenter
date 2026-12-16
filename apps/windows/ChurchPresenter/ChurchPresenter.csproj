@@ -14,7 +14,7 @@
 
     <OutputType>WinExe</OutputType>
 
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
 
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
 
@@ -65,6 +65,7 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
 
     <Content Include="Assets\Icons\Nucleo\*.svg" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Icons\Nucleo\Macro\*.svg" CopyToOutputDirectory="PreserveNewest" />
 
   </ItemGroup>
 
@@ -116,35 +117,53 @@
 
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.250402" />
-
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.250402" />
-
-    <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.9" />
-
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.9" />
-
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.9" />
-
-    <PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.9" />
+    <!-- SettingsCard and SettingsExpander for the macro editor Options tab (owner approved 2026-12-13). -->
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.3.261208" />
 
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
 
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1839" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
 
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.2.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
 
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.3.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.8.0" />
+
+    <!-- Kestrel host for the macro remote API (owner decision: Kestrel). I170. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+
+    <!-- Windows MIDI Services (C819): ships the MIT-licensed preview DLL (runtimes/win-*/native); the in-box copy wins when Windows registers one; older Windows or Legacy mode falls back to WinRT MIDI 1.0.
+         Restore fails (NU1101) until scripts/windows/Get-WindowsMidiPackage.ps1 has filled packages/local; run it once per clone. -->
+    <PackageReference Include="Windows.Devices.Midi2" Version="0.99.107-preview.15" />
+    <!-- The Midi2 package has no prebuilt projection; CsWinRT generates it here (only Windows.Devices.Midi2*). Same version as the Windows SDK projection's WinRT.Runtime. -->
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" />
 
   </ItemGroup>
+
+  <PropertyGroup>
+    <!-- Keep the .NET SDK default AOT analyzer level (off unless PublishAot or IsAotCompatible); the CsWinRT package would raise it to 1. -->
+    <CsWinRTAotWarningLevel Condition="'$(CsWinRTAotWarningLevel)' == '' and '$(PublishAot)' != 'true' and '$(IsAotCompatible)' != 'true'">0</CsWinRTAotWarningLevel>
+  </PropertyGroup>
 
 
 
   <ItemGroup>
 
     <ProjectReference Include="..\ChurchPresenter.Application\ChurchPresenter.Application.csproj" />
+    <ProjectReference Include="..\ChurchPresenter.Cloud\ChurchPresenter.Cloud.csproj" />
+    <ProjectReference Include="..\ChurchPresenter.Onboarding\ChurchPresenter.Onboarding.csproj" />
 
   </ItemGroup>
+
+  <!--
+    Supabase brings System.Reactive, whose net6.0-windows asset group declares a framework reference to Microsoft.WindowsDesktop.App
+    (WPF and WinForms). That makes System.Windows.Input.FocusManager clash with Microsoft.UI.Xaml.Input.FocusManager. The host
+    uses neither stack, so drop the framework reference. Gap: C720.
+  -->
+  <Target Name="DropWindowsDesktopFrameworkReference" AfterTargets="AddTransitiveFrameworkReferences">
+    <ItemGroup>
+      <FrameworkReference Remove="Microsoft.WindowsDesktop.App" />
+    </ItemGroup>
+  </Target>
 
 
 

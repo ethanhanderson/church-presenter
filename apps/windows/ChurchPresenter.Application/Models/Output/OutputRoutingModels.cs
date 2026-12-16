@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using System.Text.Json.Serialization;
 
 using ChurchPresenter.Backend.Rendering;
@@ -112,7 +113,7 @@ public sealed class OutputLookFeedRouting
 
     /// <summary>
     /// Legacy media routing flag kept for existing portable Show settings and current UI bindings.
-    /// It also controls audio when no explicit audio route is present.
+    /// It does not control audio: Audio is not routable (I101).
     /// </summary>
     [JsonPropertyName("media")]
     public bool Media { get; set; } = true;
@@ -121,13 +122,27 @@ public sealed class OutputLookFeedRouting
     [JsonPropertyName("layers")]
     public List<OutputLayerRouteDefinition> Layers { get; set; } = new();
 
-    /// <summary>Returns the route definition for one backend layer, if this feed has one.</summary>
+    /// <summary>Returns the route definition for one built-in backend layer, if this feed has one.</summary>
     public OutputLayerRouteDefinition? ResolveLayerRoute(OutputLayerKind layerKind) =>
-        Layers.FirstOrDefault(route => OutputRoutingDefaults.LayerIdEquals(route.Layer, layerKind));
+        ResolveLayerRoute(BuiltInLayerIds.For(layerKind));
 
-    /// <summary>Returns whether the routed <paramref name="layerKind"/> is enabled for this feed.</summary>
+    /// <summary>
+    /// Returns the route definition for one layer of the stack, if this feed has one.
+    /// Ensures (C740): a route matches when <see cref="LayerId.TryNormalize"/> of its <c>Layer</c> equals
+    /// <paramref name="layer"/>, so legacy spellings match. The first match wins.
+    /// </summary>
+    public OutputLayerRouteDefinition? ResolveLayerRoute(LayerId layer) =>
+        Layers.FirstOrDefault(route => LayerId.TryNormalize(route.Layer, out LayerId found) && found == layer);
+
+    /// <summary>
+    /// Returns whether the routed <paramref name="layerKind"/> is enabled for this feed.
+    /// Ensures (I101, C740): false for Audio, which is not routable and never follows the Media flag or a stored route.
+    /// </summary>
     public bool Routes(OutputLayerKind layerKind)
     {
+        if (layerKind == OutputLayerKind.Audio)
+            return false;
+
         OutputLayerRouteDefinition? explicitRoute = ResolveLayerRoute(layerKind);
         if (explicitRoute != null)
             return explicitRoute.Enabled;
@@ -136,36 +151,47 @@ public sealed class OutputLookFeedRouting
         {
             OutputLayerKind.Slide => Slide,
             OutputLayerKind.Media => Media,
-            OutputLayerKind.Audio => Media,
             _ => true,
         };
     }
 
-    /// <summary>Updates routing for one backend layer while preserving legacy slide/media flags.</summary>
+    /// <summary>
+    /// Updates routing for one built-in backend layer while preserving legacy slide/media flags.
+    /// Ensures (I101, C740): Audio is not routable, so a call for Audio changes nothing. A call for Media does not write
+    /// an audio route.
+    /// </summary>
     public void SetRoute(OutputLayerKind layerKind, bool enabled)
     {
-        switch (layerKind)
-        {
-            case OutputLayerKind.Slide:
-                Slide = enabled;
-                break;
-            case OutputLayerKind.Media:
-                Media = enabled;
-                SetExplicitRoute(OutputLayerKind.Audio, enabled);
-                break;
-        }
-
-        SetExplicitRoute(layerKind, enabled);
+        if (layerKind != OutputLayerKind.Audio)
+            SetRoute(BuiltInLayerIds.For(layerKind), enabled);
     }
 
-    private void SetExplicitRoute(OutputLayerKind layerKind, bool enabled)
+    /// <summary>
+    /// Updates routing for one layer of the stack, built-in or custom.
+    /// Ensures (C740): the explicit route is keyed by the canonical layer id. The legacy Slide and Media flags follow the
+    /// built-in slide and media layers. A call for the audio lane changes nothing (I101).
+    /// </summary>
+    public void SetRoute(LayerId layer, bool enabled)
     {
-        OutputLayerRouteDefinition? route = ResolveLayerRoute(layerKind);
+        if (layer.Value == BuiltInLayerIds.Audio)
+            return;
+
+        if (layer.Value == BuiltInLayerIds.Slide)
+            Slide = enabled;
+        else if (layer.Value == BuiltInLayerIds.Media)
+            Media = enabled;
+
+        SetExplicitRoute(layer, enabled);
+    }
+
+    private void SetExplicitRoute(LayerId layer, bool enabled)
+    {
+        OutputLayerRouteDefinition? route = ResolveLayerRoute(layer);
         if (route == null)
         {
             Layers.Add(new OutputLayerRouteDefinition
             {
-                Layer = OutputRoutingDefaults.GetLayerId(layerKind),
+                Layer = layer.Value,
                 Enabled = enabled,
             });
             return;
@@ -190,6 +216,10 @@ public sealed class OutputLookFeedRouting
 /// </summary>
 public sealed class OutputLayerRouteDefinition
 {
+    /// <summary>
+    /// The one key of the route: a layer id of the stack, such as <c>slide</c> or <c>custom-lobby</c>. Read it with
+    /// <see cref="LayerId.TryNormalize"/>. An old file may hold a <c>layerId</c> field; the loader skips it (C740).
+    /// </summary>
     [JsonPropertyName("layer")]
     public string Layer { get; set; } = string.Empty;
 
@@ -325,9 +355,6 @@ public sealed class OutputLookDefinition
     [JsonPropertyName("name")]
     public string Name { get; set; } = "Default";
 
-    [JsonPropertyName("isBuiltIn")]
-    public bool IsBuiltIn { get; set; }
-
     [JsonPropertyName("routes")]
     public List<OutputLookFeedRouting> Routes { get; set; } = new();
 
@@ -351,7 +378,6 @@ public sealed class OutputLookDefinition
         {
             Id = Id,
             Name = Name,
-            IsBuiltIn = IsBuiltIn,
             Routes = Routes.Select(static route => route.Clone()).ToList(),
             ClearGroups = ClearGroups.Select(static clearGroup => clearGroup.Clone()).ToList(),
         };
@@ -383,6 +409,7 @@ public static class OutputRoutingDefaults
             Id = "audio",
             DisplayName = "Audio",
             Category = OutputLayerCategory.Media,
+            IsRoutable = false,
         },
         new OutputLayerDefinition
         {
@@ -458,7 +485,7 @@ public static class OutputRoutingDefaults
         },
     ];
 
-    /// <summary>Creates the built-in default look that routes all layers to all known feeds.</summary>
+    /// <summary>Creates the seed Look: an ordinary, editable Look that routes all layers to all known feeds (I146).</summary>
     public static OutputLookDefinition CreateDefaultLook(IEnumerable<OutputFeedDefinition>? feeds = null)
     {
         var effectiveFeeds = feeds?.ToList() ?? [.. BuiltInFeeds];
@@ -466,7 +493,6 @@ public static class OutputRoutingDefaults
         {
             Id = OutputLookIds.Default,
             Name = "Default",
-            IsBuiltIn = true,
             Routes = effectiveFeeds
                 .Select(feed => new OutputLookFeedRouting
                 {
@@ -478,16 +504,6 @@ public static class OutputRoutingDefaults
                 .ToList(),
             ClearGroups = [],
         };
-    }
-
-    /// <summary>Creates a writable custom look cloned from the supplied source or from the default look.</summary>
-    public static OutputLookDefinition CreateCustomLook(OutputLookDefinition? source = null, IEnumerable<OutputFeedDefinition>? feeds = null)
-    {
-        var baseline = source?.Clone() ?? CreateDefaultLook(feeds);
-        baseline.Id = OutputLookIds.Custom;
-        baseline.Name = "Custom";
-        baseline.IsBuiltIn = false;
-        return baseline;
     }
 
     /// <summary>Returns the stable portable id for a backend layer.</summary>
@@ -543,22 +559,14 @@ public static class OutputRoutingDefaults
         }
     }
 
-    /// <summary>Parses a portable layer id into the backend layer identity.</summary>
+    /// <summary>
+    /// Parses a portable layer id into the built-in backend layer identity. A custom layer id gives false.
+    /// Ensures (C740): legacy spellings are read by <see cref="LayerId.TryNormalize"/>.
+    /// </summary>
     public static bool TryParseLayerKind(string? layer, out OutputLayerKind layerKind)
     {
         layerKind = default;
-        if (string.IsNullOrWhiteSpace(layer))
-            return false;
-
-        string normalized = NormalizeLayerId(layer);
-        OutputLayerDefinition? definition = Layers.FirstOrDefault(candidate =>
-            string.Equals(NormalizeLayerId(candidate.Id), normalized, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(NormalizeLayerId(candidate.Kind.ToString()), normalized, StringComparison.OrdinalIgnoreCase));
-        if (definition == null)
-            return false;
-
-        layerKind = definition.Kind;
-        return true;
+        return LayerId.TryNormalize(layer, out LayerId id) && BuiltInLayerIds.TryGetKind(id, out layerKind);
     }
 
     /// <summary>Returns whether a portable layer id refers to the supplied backend layer.</summary>
@@ -618,7 +626,4 @@ public static class OutputRoutingDefaults
                 Enabled = true,
             })
             .ToList();
-
-    private static string NormalizeLayerId(string value) =>
-        value.Trim().Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
 }

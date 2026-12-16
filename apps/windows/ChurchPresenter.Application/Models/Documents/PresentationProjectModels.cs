@@ -67,6 +67,13 @@ public sealed class PresentationManifest
     [JsonPropertyName("outputScaleMode")]
     public string OutputScaleMode { get; set; } = "fit";
 
+    /// <summary>
+    /// Optional layer id this presentation takes live to when the caller names no layer.
+    /// A built-in slug or a <c>custom-*</c> id (schema <c>cpres.manifest.schema.json</c>). Null means the cue kind decides.
+    /// </summary>
+    [JsonPropertyName("destinationLayerId")]
+    public string? DestinationLayerId { get; set; }
+
     [JsonPropertyName("slideSize")]
     public SlideSizeDto? SlideSize { get; set; }
 
@@ -467,6 +474,14 @@ public sealed class SlideMediaCue
 
     [JsonPropertyName("autoplay")]
     public bool? Autoplay { get; set; }
+
+    /// <summary>What a Stop-mode cue does after the last frame: <c>holdLastFrame</c> (default), <c>clearAfterLastFrame</c>, or <c>fadeToClear</c> (C737).</summary>
+    [JsonPropertyName("endBehavior")]
+    public string? EndBehavior { get; set; }
+
+    /// <summary><c>foreground</c> media clears on the next take on the linked slide layer; <c>background</c> (default) stays (I160).</summary>
+    [JsonPropertyName("role")]
+    public string? Role { get; set; }
 
     [JsonPropertyName("transition")]
     public SlideTransition? Transition { get; set; }

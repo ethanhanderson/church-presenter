@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using ChurchPresenter.Backend.Media;
+
 namespace ChurchPresenter.Models.Media;
 
 /// <summary>
@@ -28,6 +30,63 @@ public sealed class MediaCueDefaults
     /// <summary>Optional transition when this asset is cued (catalog display name, not toolbar segment labels).</summary>
     [JsonPropertyName("transition")]
     public SlideTransition? Transition { get; set; }
+
+    /// <summary>
+    /// What a Stop-mode take does after the last frame: <c>holdLastFrame</c>, <c>clearAfterLastFrame</c>, or <c>fadeToClear</c>.
+    /// Null or an unknown text means <c>holdLastFrame</c> (C737). Read with <see cref="ResolveEndBehavior"/>.
+    /// </summary>
+    [JsonPropertyName("endBehavior")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndBehavior { get; set; }
+
+    /// <summary>
+    /// <c>foreground</c> media clears on the next take on the linked slide layer; <c>background</c> stays (I160).
+    /// Null or an unknown text means <c>background</c>. Read with <see cref="ResolveRole"/>.
+    /// </summary>
+    [JsonPropertyName("role")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Role { get; set; }
+
+    /// <summary>When true and <see cref="Loop"/> is false, the take plays the next item at the end. At the end the next media row of the playlist takes on the same layer (C737).</summary>
+    [JsonPropertyName("playNext")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlayNext { get; set; }
+
+    /// <summary>Gets the end behavior. Ensures: an unknown or missing text gives <see cref="MediaEndBehavior.HoldLastFrame"/>.</summary>
+    public MediaEndBehavior ResolveEndBehavior() =>
+        Enum.TryParse(EndBehavior, ignoreCase: true, out MediaEndBehavior parsed) && Enum.IsDefined(parsed)
+            ? parsed
+            : MediaEndBehavior.HoldLastFrame;
+
+    /// <summary>Gets the role. Ensures: an unknown or missing text gives <see cref="MediaCueRole.Background"/>.</summary>
+    public MediaCueRole ResolveRole() =>
+        Enum.TryParse(Role, ignoreCase: true, out MediaCueRole parsed) && Enum.IsDefined(parsed)
+            ? parsed
+            : MediaCueRole.Background;
+
+    /// <summary>Returns a deep copy.</summary>
+    public MediaCueDefaults Clone() => new()
+    {
+        Target = Target,
+        Fit = Fit,
+        Autoplay = Autoplay,
+        Loop = Loop,
+        Muted = Muted,
+        EndBehavior = EndBehavior,
+        Role = Role,
+        PlayNext = PlayNext,
+        Transition = Transition == null
+            ? null
+            : new SlideTransition
+            {
+                Type = Transition.Type,
+                Duration = Transition.Duration,
+                Easing = Transition.Easing,
+                Parameters = Transition.Parameters == null
+                    ? null
+                    : new Dictionary<string, string>(Transition.Parameters, StringComparer.OrdinalIgnoreCase),
+            },
+    };
 }
 
 /// <summary>
@@ -66,6 +125,14 @@ public sealed class MediaLibraryItem
 
     [JsonPropertyName("cueDefaults")]
     public MediaCueDefaults CueDefaults { get; set; } = new();
+
+    /// <summary>
+    /// Optional layer id this item takes live to when the caller names none (I153). Null or absent: the media kind decides.
+    /// A layer that is missing, off, or does not accept the content rejects the take; the take never moves (C743).
+    /// </summary>
+    [JsonPropertyName("destinationLayerId")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationLayerId { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; set; }

@@ -1,15 +1,14 @@
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-architecture-slide-objects")]
+[TestCategory("spec-architecture-slide-objects")]
+[TestClass]
 public sealed class PaintStackOrderTests
 {
-    [Fact]
+    [TestMethod]
     public void BottomToTop_PaintsLastIndexFirst_REQ_OBJ_010()
     {
-        PaintStackOrder.BottomToTop(["A", "B", "C"]).Should().Equal("C", "B", "A");
+        Assert.AreSequenceEqual(new string[] { "C", "B", "A" }, PaintStackOrder.BottomToTop(["A", "B", "C"]));
     }
 }

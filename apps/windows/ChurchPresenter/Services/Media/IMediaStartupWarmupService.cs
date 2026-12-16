@@ -14,6 +14,9 @@ public interface IMediaStartupWarmupService
     /// <summary>
     /// Queues the tiered startup warmup if one is not already running: slide-action media in the
     /// selected presentation/playlist first (priority), then the rest of the media library.
+    /// Ensures: runs whether or not the media drawer is visible (REQ-WIN-015); returns at once and never blocks the UI thread.
+    /// Ensures: warming reuses the retained slot players; a second call while running is a no-op.
+    /// Gap: C524 (the decoder warm pass builds a muted throwaway player; see I100 baseline).
     /// </summary>
     void QueueStartupWarmup();
 

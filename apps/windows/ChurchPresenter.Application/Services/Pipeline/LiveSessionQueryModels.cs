@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
 using ChurchPresenter.Backend.Rendering;
@@ -28,18 +29,31 @@ public sealed record LiveSessionQuerySnapshot
     /// <summary>Live slide id from the slide layer payload, when any.</summary>
     public string? LiveSlideId { get; init; }
 
+    /// <summary>The stage cursor of the latest slide take, or null. A Stage only take sets it without changing the live slide fields above (I17).</summary>
+    public StageCursor? StageCursor { get; init; }
+
     /// <summary>Available Looks with active-state decoration.</summary>
     public IReadOnlyList<LiveLookQueryOption> Looks { get; init; } = Array.Empty<LiveLookQueryOption>();
 
-    /// <summary>Pipeline layer slots keyed by layer kind.</summary>
-    public IReadOnlyDictionary<BackendOutputLayerKind, LiveLayerSlotQuery> LayerSlots { get; init; } =
-        new Dictionary<BackendOutputLayerKind, LiveLayerSlotQuery>();
+    /// <summary>Pipeline layer slots keyed by layer id.</summary>
+    public IReadOnlyDictionary<LayerId, LiveLayerSlotQuery> LayerSlots { get; init; } =
+        new Dictionary<LayerId, LiveLayerSlotQuery>();
 
     /// <summary>Current active backend layers.</summary>
     public IReadOnlyList<LiveLayerStateQuery> ActiveLayers { get; init; } = Array.Empty<LiveLayerStateQuery>();
 
+    /// <summary>The layer stack the snapshot was built against. Custom layers and their roles come from it.</summary>
+    public LayerStackDefinition LayerStack { get; init; } = LayerStackDefaults.CreateDefault();
+
     /// <summary>Configured clear groups from the active Look.</summary>
     public IReadOnlyList<LiveClearGroupQuery> ClearGroups { get; init; } = Array.Empty<LiveClearGroupQuery>();
+
+    /// <summary>
+    /// Timer states from the live session (<c>LiveRenderSessionState.Timers</c>), keyed by timer id, case-insensitive. A configured timer
+    /// that has never run has no entry. Read by macro conditions (I165).
+    /// </summary>
+    public IReadOnlyDictionary<string, TimerSnapshot> Timers { get; init; } =
+        new Dictionary<string, TimerSnapshot>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -48,7 +62,10 @@ public sealed record LiveSessionQuerySnapshot
 public sealed record LiveLayerSlotQuery
 {
     /// <summary>Layer identity.</summary>
-    public BackendOutputLayerKind Kind { get; init; }
+    public LayerId Layer { get; init; }
+
+    /// <summary>Behavior role of the layer (the built-in kind, or the role derived from a custom layer).</summary>
+    public BackendOutputLayerKind Role { get; init; }
 
     /// <summary>Whether a runtime clear override is active.</summary>
     public bool ClearOverride { get; init; }
@@ -64,4 +81,10 @@ public sealed record LiveLayerSlotQuery
 
     /// <summary>Stable stamp for the currently live payload in this slot.</summary>
     public string? LivePayloadStampKey { get; init; }
+
+    /// <summary>Content-relative path of the presentation whose slide is live in this slot, or null. Read by macro conditions (I165).</summary>
+    public string? PresentationPath { get; init; }
+
+    /// <summary>Id of the slide live in this slot, or null. Read by macro conditions (I165).</summary>
+    public string? SlideId { get; init; }
 }

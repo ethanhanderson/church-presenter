@@ -1,10 +1,12 @@
 using System;
 using System.Threading.Tasks;
 
+using ChurchPresenter.Controls.Common;
 using ChurchPresenter.Features.Show.Deck;
 using ChurchPresenter.Features.Show.Output;
 using ChurchPresenter.Features.Show.Shell;
 using ChurchPresenter.Features.Show.Sidebar;
+using ChurchPresenter.Services.Shell;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -52,6 +54,7 @@ public sealed partial class ShowPage : Page, IShowNavigationLifecycleHost
         WireOutputColumnHost();
         WireMediaDrawerHost();
         DataContext = ViewModel;
+        RunFirstOpenEntrance();
         Loaded += ShowPage_Loaded;
         Unloaded += ShowPage_Unloaded;
         PreviewKeyDown += ShowPage_KeyDown;
@@ -149,8 +152,8 @@ public sealed partial class ShowPage : Page, IShowNavigationLifecycleHost
         return false;
     }
 
-    /// <summary>Places the edge sizer on the pane boundary. The sizer is about 12 DIP wide, so half of it overlaps each side.</summary>
-    public static Thickness PaneEdgeMargin(double paneLength) => new(Math.Max(0, paneLength - 6), 0, 0, 0);
+    /// <summary>Places the edge sizer on the pane boundary. The sizer is 10 DIP wide, so half of it overlaps each side.</summary>
+    public static Thickness PaneEdgeMargin(double paneLength) => new(Math.Max(0, paneLength - 5), 0, 0, 0);
 
     public void RestoreKeyboardFocus() =>
         KeyboardFocusTarget.Focus(FocusState.Programmatic);
@@ -230,4 +233,17 @@ public sealed partial class ShowPage : Page, IShowNavigationLifecycleHost
     }
 
     private void UpdateMediaPanelLayout() => MediaDrawer?.UpdatePanelLayout();
+
+    // First open after launch only (I176): the sources pane comes in from the left, the output column from the right, and the deck and
+    // media drawer slide up once the workspace and the open presentation have loaded.
+    private void RunFirstOpenEntrance()
+    {
+        Task contentReady = ViewModel.InitializeAsync();
+        ContentEntrance.RunOnFirstOpen(
+            FirstOpenKeys.Show,
+            new EntranceRegion(ShowSidebar, EntranceEdge.Left, Target: ShowSidebar.FindPaneEntranceTarget),
+            new EntranceRegion(ShowDeck, EntranceEdge.Bottom, contentReady),
+            new EntranceRegion(MediaDrawer, EntranceEdge.Bottom, contentReady),
+            new EntranceRegion(OutputColumn, EntranceEdge.Right));
+    }
 }

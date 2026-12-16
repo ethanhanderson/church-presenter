@@ -18,6 +18,9 @@ public enum TextBoxSizing
 
 /// <summary>
 /// Maps <c>textBoxSizing</c> and applies a measured text block to a layer box (AUTH-086).
+/// Mode switches (target): setting the width of an auto-width box makes it auto height; setting the height of any auto box
+/// makes it fixed; canvas resize follows the same rule. <c>textFit</c> applies only to fixed boxes. New text is fixed + shrinkToFit.
+/// Gap: C441 (the switch rules are host code without tests).
 /// </summary>
 public static class TextBoxSizingPolicy
 {

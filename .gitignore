@@ -48,3 +48,11 @@ build-out.txt
 
 # WinApp / Windows MCP (large binary — install separately)
 mcp/Sbroenne.WindowsMcp.exe
+
+# Supabase local secrets
+.env.supabase.local
+supabase/.temp/
+supabase/.branches/
+
+# Windows MIDI Services preview package (106 MB, over the GitHub file limit). Get it with scripts/windows/Get-WindowsMidiPackage.ps1 (C819).
+packages/local/*.nupkg

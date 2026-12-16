@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 1,
+  "midiBindings": [ { "deviceId": null, "channel": 1, "kind": "pitchBend", "number": 0, "macroId": "m-bend" } ]
+}

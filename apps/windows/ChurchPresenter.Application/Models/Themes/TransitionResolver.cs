@@ -11,6 +11,8 @@ public static class TransitionResolver
     /// <summary>
     /// Returns the effective transition for the slide to be shown, using slide-level overrides
     /// first and falling back to the presentation's arrangement default.
+    /// Ensures (AUTH-044): slide override, else presentation default, else Show default, else null; a per-cue transition
+    /// is applied by the caller over this result. A slide transition never restarts the Media layer.
     /// </summary>
     /// <param name="slide">The incoming slide. May be null when clearing or loading.</param>
     /// <param name="arrangement">The active arrangement for the presentation. May be null.</param>

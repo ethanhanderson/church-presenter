@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="ChurchPresenter.Views.SettingsAudioPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="using:ChurchPresenter.Views"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    AutomationProperties.AutomationId="SettingsAudioPage"
+    Background="Transparent">
+
+    <Grid Padding="36,24,36,36">
+        <Grid
+            x:Name="SettingsColumnRoot"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Top"
+            MaxWidth="1008">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <local:SettingsDetailHeader
+                Grid.Row="0"
+                CurrentSegmentText="Audio" />
+
+            <StackPanel Grid.Row="1" Spacing="{StaticResource SettingsCardSpacing}">
+                <StackPanel.ChildrenTransitions>
+                    <RepositionThemeTransition />
+                </StackPanel.ChildrenTransitions>
+
+                <InfoBar
+                    AutomationProperties.AutomationId="SettingsAudioError"
+                    IsClosable="False"
+                    IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+                    Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                    Severity="Error" />
+
+                <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Main output" />
+                <controls:SettingsCard
+                    Description="The device that plays media and audio from the audience output"
+                    Header="Output device">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE767;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ComboBox
+                        MinWidth="260"
+                        AutomationProperties.AutomationId="SettingsAudioMainDevice"
+                        AutomationProperties.Name="Output device"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{x:Bind ViewModel.MainChoices, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedMain, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Inspector" />
+                <controls:SettingsCard
+                    Description="The device for previewing audio"
+                    Header="Preview device">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE7F6;" />
+                    </controls:SettingsCard.HeaderIcon>
+                    <ComboBox
+                        MinWidth="260"
+                        AutomationProperties.AutomationId="SettingsAudioInspectorDevice"
+                        AutomationProperties.Name="Preview device"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{x:Bind ViewModel.InspectorChoices, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedInspector, Mode=TwoWay}" />
+                </controls:SettingsCard>
+
+                <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Related settings" />
+                <controls:SettingsCard
+                    AutomationProperties.AutomationId="AudioInputsCard"
+                    Click="Inputs_Click"
+                    Description="Video inputs and capture devices"
+                    Header="Inputs"
+                    IsClickEnabled="True">
+                    <controls:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xE714;" />
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Page>

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 
 using ChurchPresenter.Diagnostics;
 
@@ -7,12 +6,18 @@ namespace ChurchPresenter.Hosting;
 
 /// <summary>
 /// Trace logging for Show frame navigation lifecycle. Writes to <see cref="Debug"/> and
-/// <c>.agent-logs/show-navigation-trace.log</c> under the repo when present.
+/// <c>show-navigation-trace.log</c>: in Debug under the repo <c>.agent-logs/</c> when present, else (and in Release always) under
+/// <c>%LOCALAPPDATA%/ChurchPresenter/agent-logs/</c> (<see cref="AgentTracePath"/>).
+/// Ensures: a caller never does file I/O except a crash: lines go through <see cref="RotatingTraceWriter"/> (background queue, a full queue
+/// drops the line, 5 MB cap with one <c>.1.log</c> rotation), flushed for up to one second at process exit; a crash waits up to 500 ms
+/// for its line, because a fatal exception may end the process before exit runs.
+/// Ensures: a Release build writes the exception type only for a crash, never its message or stack.
 /// </summary>
 internal static class ShowNavigationDiagnostics
 {
     private static readonly object Gate = new();
-    private static string? _logPath;
+    private static volatile RotatingTraceWriter? _writer;
+    private static volatile bool _writerFailed;
     private static int _showInstanceSequence;
     private static int _navigationOpSequence;
 
@@ -35,7 +40,16 @@ internal static class ShowNavigationDiagnostics
 
     public static void LogCrash(string source, Exception exception)
     {
-        Log("Crash", $"{source} type={UnexpectedExceptionFormatting.FormatCrashDetail(exception)}");
+#if DEBUG
+        // The full text keeps the stack of every inner exception; unobserved task errors have no other trace.
+        Log("Crash", $"{source} type={UnexpectedExceptionFormatting.FormatCrashDetail(exception)}{Environment.NewLine}{exception}");
+#else
+        // A Release trace holds the type only: a message or stack could hold file paths or user data.
+        Log("Crash", $"{source} type={exception.GetType().FullName}");
+#endif
+
+        // A fatal exception may end the process before ProcessExit runs, so the crash line is written now, with a short bound.
+        _ = Writer()?.Flush(TimeSpan.FromMilliseconds(500));
     }
 
     public static void Log(string phase, string detail, int? instanceId = null)
@@ -45,71 +59,48 @@ internal static class ShowNavigationDiagnostics
         string line = $"[{stamp}] ShowNav {phase}{id}: {detail}";
         Debug.WriteLine(line);
 
-        try
+        _ = Writer()?.TryEnqueue(line);
+    }
+
+    // Builds the writer once, with no file I/O here: the writer resolves the path on its own task. A failure turns file tracing off.
+    private static RotatingTraceWriter? Writer()
+    {
+        if (_writer is not null || _writerFailed)
+            return _writer;
+
+        lock (Gate)
         {
-            lock (Gate)
+            if (_writer is not null || _writerFailed)
+                return _writer;
+
+            try
             {
-                _logPath ??= ResolveLogPath();
-                if (_logPath is not null)
-                    File.AppendAllText(_logPath, line + Environment.NewLine, Encoding.UTF8);
+                var writer = new RotatingTraceWriter(ResolveLogPath);
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => writer.Complete(TimeSpan.FromSeconds(1));
+                _writer = writer;
             }
-        }
-        catch
-        {
-            // Diagnostics must never affect navigation.
-        }
-    }
-
-    internal static string? TryResolveAgentLogsDirectory()
-    {
-        string? dir = TryFindAgentLogsDir(Environment.CurrentDirectory)
-            ?? TryFindAgentLogsDir(AppContext.BaseDirectory);
-        if (dir is not null)
-        {
-            Directory.CreateDirectory(dir);
-            return dir;
-        }
-
-        return null;
-    }
-
-    private static string? ResolveLogPath()
-    {
-        string? dir = TryFindAgentLogsDir(Environment.CurrentDirectory)
-            ?? TryFindAgentLogsDir(AppContext.BaseDirectory);
-        if (dir is not null)
-        {
-            Directory.CreateDirectory(dir);
-            return Path.Combine(dir, "show-navigation-trace.log");
-        }
-
-        string fallbackDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "ChurchPresenter",
-            "agent-logs");
-        Directory.CreateDirectory(fallbackDir);
-        return Path.Combine(fallbackDir, "show-navigation-trace.log");
-    }
-
-    private static string? TryFindAgentLogsDir(string start)
-    {
-        try
-        {
-            DirectoryInfo? current = new(Path.GetFullPath(start));
-            for (int depth = 0; depth < 8 && current is not null; depth++)
+            catch
             {
-                string candidate = Path.Combine(current.FullName, ".agent-logs");
-                if (Directory.Exists(candidate))
-                    return candidate;
-
-                current = current.Parent;
+                // Diagnostics must never affect navigation.
+                _writerFailed = true;
             }
-        }
-        catch
-        {
-            // ignore
-        }
 
-        return null;
+            return _writer;
+        }
+    }
+
+    // Debug: the repo's .agent-logs folder when one is above the working or app folder, else the local app data folder. Release: always
+    // the local app data folder, so a shipped build never writes into a folder it happens to start under.
+    private static string ResolveLogPath()
+    {
+#if DEBUG
+        const bool searchRepo = true;
+#else
+        const bool searchRepo = false;
+#endif
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string path = AgentTracePath.Resolve(searchRepo, [Environment.CurrentDirectory, AppContext.BaseDirectory], localAppData);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        return path;
     }
 }

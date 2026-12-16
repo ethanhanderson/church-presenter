@@ -4,6 +4,8 @@ namespace ChurchPresenter.Models.Support;
 
 /// <summary>
 /// Supported import changes for portable support packages and sync snapshots.
+/// Target preview states: Add, Replace, Merge, Newer, Older, Unchanged, Conflict, MissingDependency, Warning (no Delete for
+/// packages; Delete belongs to sync previews only). Gap: C319.
 /// </summary>
 public enum SupportPackageChangeKind
 {
@@ -29,6 +31,7 @@ public enum PackageCopyRequirementKind
 
 /// <summary>
 /// One previewed support-package change.
+/// Target row shape: <c>{path, classification, warnings[]}</c> (administration §4). Gap: C332.
 /// </summary>
 public sealed class SupportPackagePreviewChange
 {

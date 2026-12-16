@@ -2,6 +2,7 @@ namespace ChurchPresenter.Models.Content;
 
 /// <summary>
 /// Classifies file-system and content-cache failures in a way application services can surface to operators.
+/// Target: the operator categories missing, inaccessible, corrupt, unsupported codec, permission (REQ-FIL-013). Gap: C342.
 /// </summary>
 public enum ContentAccessFailureKind
 {
@@ -59,6 +60,8 @@ public sealed record ContentAccessFailure
 
 /// <summary>
 /// Captures the observable state used to decide whether a content-derived cache entry is still valid.
+/// Target: also carries document id/version, asset id, relink state, and storage policy; invalidation compares stamps, never
+/// path equality (REQ-FIL-002, REQ-FIL-007). Gap: C342.
 /// </summary>
 public sealed record ContentResourceStamp
 {

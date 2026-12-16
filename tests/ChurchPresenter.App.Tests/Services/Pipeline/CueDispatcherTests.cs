@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Media;
 using ChurchPresenter.Backend.Overlays;
@@ -7,23 +8,19 @@ using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Media;
 using ChurchPresenter.Services.Pipeline;
 
-using FluentAssertions;
-
-using Moq;
-
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
 
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
+[TestClass]
 public sealed class CueDispatcherTests
 {
-    [Fact]
+    [TestMethod]
     public async Task ClearLayersAsync_clears_layer_in_snapshot()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateSlidePreparedCue("slide-1"));
+        FakeCuePreparationCoordinator preparation = new();
+        var prepareSlideAsyncResult = CreateSlidePreparedCue("slide-1");
+        preparation.PrepareSlideAsyncHandler = (_, _) => Task.FromResult<PreparedCueRecord?>(prepareSlideAsyncResult);
 
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(preparation: preparation);
         CueDispatcher dispatcher = new(runtime);
@@ -35,16 +32,16 @@ public sealed class CueDispatcherTests
             InstanceKey = "slide-1",
         };
         DispatchReceipt applied = await dispatcher.DispatchSlideCueAsync(cue);
-        applied.Succeeded.Should().BeTrue();
-        runtime.Snapshot.SessionState.Layers[BackendOutputLayerKind.Slide].Payload.Should().NotBeNull();
+        Assert.IsTrue(applied.Succeeded);
+        Assert.IsNotNull(runtime.Snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Payload);
 
-        DispatchReceipt cleared = await dispatcher.ClearLayersAsync([BackendOutputLayerKind.Slide]);
-        cleared.Succeeded.Should().BeTrue();
-        runtime.Snapshot.LayerSlots[BackendOutputLayerKind.Slide].ClearOverride.Should().BeTrue();
-        runtime.Snapshot.SessionState.Layers[BackendOutputLayerKind.Slide].IsCleared.Should().BeTrue();
+        DispatchReceipt cleared = await dispatcher.ClearLayersAsync([BuiltInLayerIds.For(BackendOutputLayerKind.Slide)]);
+        Assert.IsTrue(cleared.Succeeded);
+        Assert.IsTrue(runtime.Snapshot.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].ClearOverride);
+        Assert.IsTrue(runtime.Snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].IsCleared);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task EndLiveAsync_clears_multiple_layers()
     {
         CuePipelineRuntime runtime = PipelineTestRuntime.Create();
@@ -60,7 +57,7 @@ public sealed class CueDispatcherTests
         });
 
         DispatchReceipt receipt = await dispatcher.EndLiveAsync();
-        receipt.Succeeded.Should().BeTrue();
+        Assert.IsTrue(receipt.Succeeded);
 
         BackendOutputLayerKind[] clearedLayers =
         [
@@ -74,16 +71,14 @@ public sealed class CueDispatcherTests
         ];
 
         foreach (BackendOutputLayerKind layer in clearedLayers)
-            runtime.Snapshot.LayerSlots[layer].ClearOverride.Should().BeTrue();
+            Assert.IsTrue(runtime.Snapshot.LayerSlots[BuiltInLayerIds.For(layer)].ClearOverride);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DispatchSlideCueAsync_returns_failure_when_preparation_fails()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((PreparedCueRecord?)null);
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareSlideAsyncHandler = (_, _) => Task.FromResult<PreparedCueRecord?>((PreparedCueRecord?)null);
 
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(preparation: preparation);
         CueDispatcher dispatcher = new(runtime);
@@ -94,20 +89,17 @@ public sealed class CueDispatcherTests
             SlideId = "slide-1",
         });
 
-        receipt.Succeeded.Should().BeFalse();
-        receipt.Error.Should().Contain("preparation failed");
+        Assert.IsFalse(receipt.Succeeded);
+        Assert.Contains("preparation failed", receipt.Error!);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DispatchMediaCueAsync_audio_target_routes_to_audio_layer()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareMediaAsync(It.IsAny<PreparedMediaCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedMediaCue, CancellationToken>((cue, _) =>
-                Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareMediaAsyncHandler = (cue, _) => Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
                 {
-                    Layer = cue.LayerKind,
+                    Target = BuiltInLayerIds.For(cue.LayerKind), Role = cue.LayerKind,
                     ContentRef = new ContentRef { Kind = ContentRefKind.AudioCue, Id = cue.Media.MediaId },
                     Payload = new RenderPayloadDescriptor
                     {
@@ -120,7 +112,7 @@ public sealed class CueDispatcherTests
                             Target = cue.Target,
                         },
                     },
-                }));
+                });
 
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(preparation: preparation);
         CueDispatcher dispatcher = new(runtime);
@@ -135,18 +127,18 @@ public sealed class CueDispatcherTests
                     MediaType = "audio",
                 },
             },
-            MediaPlaybackLayerTargetNames.Audio);
+            BuiltInLayerIds.For(OutputLayerKind.Audio));
 
-        receipt.Succeeded.Should().BeTrue();
-        runtime.Snapshot.SessionState.Layers[BackendOutputLayerKind.Audio].Payload.Should().NotBeNull();
-        runtime.Snapshot.SessionState.Layers[BackendOutputLayerKind.Media].Payload.Should().BeNull();
-        runtime.Snapshot.LayerSlots[BackendOutputLayerKind.Audio].PreparedCue!.Payload.DisplayName.Should().Be("Walk In Track");
+        Assert.IsTrue(receipt.Succeeded);
+        Assert.IsNotNull(runtime.Snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Audio)].Payload);
+        Assert.IsNull(runtime.Snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Payload);
+        Assert.AreEqual("Walk In Track", runtime.Snapshot.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Audio)].PreparedCue!.Payload.DisplayName);
     }
 
     private static PreparedCueRecord CreateSlidePreparedCue(string slideId) =>
         new()
         {
-            Layer = BackendOutputLayerKind.Slide,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Slide), Role = BackendOutputLayerKind.Slide,
             ContentRef = new ContentRef { Kind = ContentRefKind.Slide, Id = slideId },
             Payload = new RenderPayloadDescriptor
             {

@@ -1,13 +1,12 @@
 using ChurchPresenter.Services.Documents;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Documents;
 
-[Trait("Spec", "spec-design-authoring")]
+[TestCategory("spec-design-authoring")]
+[TestClass]
 public sealed class PresentationInfoMutationTests
 {
-    [Fact]
+    [TestMethod]
     public void Apply_writes_copyright_without_rewriting_slide_backgrounds_AUTH_082_AC_024()
     {
         var slideOverride = new SolidSlideBackground { Color = "#112233" };
@@ -36,20 +35,19 @@ public sealed class PresentationInfoMutationTests
             Background = new SolidSlideBackground { Color = "#FF0000" },
         });
 
-        project.Manifest.Copyright.Should().NotBeNull();
-        project.Manifest.Copyright!.Title.Should().Be("Holy Holy Holy");
-        project.Manifest.Copyright.Authors.Should().Equal("Reginald Heber");
-        project.Manifest.Copyright.Year.Should().Be("1826");
-        project.Manifest.Copyright.LicenseText.Should().Be("Public domain");
-        project.Manifest.Copyright.CcliNumber.Should().Be("12345");
-        project.Manifest.Copyright.ShowOnScreen.Should().BeTrue();
-        project.Manifest.Background.Should().BeOfType<SolidSlideBackground>()
-            .Which.Color.Should().Be("#FF0000");
-        project.Slides[0].Background.Should().BeSameAs(slideOverride);
-        project.Slides[1].Background.Should().BeNull();
+        Assert.IsNotNull(project.Manifest.Copyright);
+        Assert.AreEqual("Holy Holy Holy", project.Manifest.Copyright!.Title);
+        Assert.AreSequenceEqual(new string[] { "Reginald Heber" }, project.Manifest.Copyright.Authors);
+        Assert.AreEqual("1826", project.Manifest.Copyright.Year);
+        Assert.AreEqual("Public domain", project.Manifest.Copyright.LicenseText);
+        Assert.AreEqual("12345", project.Manifest.Copyright.CcliNumber);
+        Assert.IsTrue(project.Manifest.Copyright.ShowOnScreen);
+        Assert.AreEqual("#FF0000", Assert.IsExactInstanceOfType<SolidSlideBackground>(project.Manifest.Background).Color);
+        Assert.AreSame(slideOverride, project.Slides[0].Background);
+        Assert.IsNull(project.Slides[1].Background);
     }
 
-    [Fact]
+    [TestMethod]
     public void Apply_does_not_require_a_network_AUTH_007()
     {
         var project = new PresentationProject { Manifest = new PresentationManifest { Title = "Song" } };
@@ -59,7 +57,7 @@ public sealed class PresentationInfoMutationTests
             Copyright = new PresentationCopyrightInfo { Title = "Local only", CcliNumber = "99" },
         });
 
-        project.Manifest.Copyright!.CcliNumber.Should().Be("99");
-        project.Manifest.Copyright.Title.Should().Be("Local only");
+        Assert.AreEqual("99", project.Manifest.Copyright!.CcliNumber);
+        Assert.AreEqual("Local only", project.Manifest.Copyright.Title);
     }
 }

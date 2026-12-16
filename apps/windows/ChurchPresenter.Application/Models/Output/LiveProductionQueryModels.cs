@@ -157,8 +157,11 @@ public sealed record LiveSelectionStateQuery
 /// </summary>
 public sealed record LiveLayerStateQuery
 {
-    /// <summary>Backend layer identity.</summary>
-    public BackendOutputLayerKind Kind { get; init; }
+    /// <summary>Layer identity. Live state keys by this id.</summary>
+    public ChurchPresenter.Backend.Layers.LayerId Layer { get; init; }
+
+    /// <summary>Behavior role of the layer (the built-in kind, or the role derived from a custom layer).</summary>
+    public BackendOutputLayerKind Role { get; init; }
 
     /// <summary>Portable layer id used by routing and clear groups.</summary>
     public string Id { get; init; } = string.Empty;
@@ -229,8 +232,8 @@ public sealed record LiveClearGroupQuery
     /// <summary>Configured operator-facing clear scopes.</summary>
     public IReadOnlyList<OutputClearScope> Scopes { get; init; } = Array.Empty<OutputClearScope>();
 
-    /// <summary>Resolved backend layers affected by this group.</summary>
-    public IReadOnlyList<BackendOutputLayerKind> Layers { get; init; } = Array.Empty<BackendOutputLayerKind>();
+    /// <summary>Layers this group clears, from <c>ClearGroupResolver.Resolve</c> against the current stack (I158).</summary>
+    public IReadOnlyList<ChurchPresenter.Backend.Layers.LayerId> Layers { get; init; } = Array.Empty<ChurchPresenter.Backend.Layers.LayerId>();
 
     /// <summary>Whether the group should stop presentation timelines when clearing.</summary>
     public bool StopPresentationTimeline { get; init; }

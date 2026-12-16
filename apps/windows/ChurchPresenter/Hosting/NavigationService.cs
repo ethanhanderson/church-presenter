@@ -128,7 +128,7 @@ internal sealed class NavigationService : INavigationService
         _ = sender;
         ShowNavigationDiagnostics.Log(
             "Frame.Navigated",
-            $"content={e.Content?.GetType().Name ?? "null"} source={e.SourcePageType?.Name ?? "null"} mode={e.NavigationMode}");
+            $"content={e.Content?.GetType().Name ?? "null"} instance={e.Content?.GetHashCode() ?? 0} source={e.SourcePageType?.Name ?? "null"} mode={e.NavigationMode}");
     }
 
     private void Frame_NavigationFailed(object sender, NavigationFailedEventArgs e)
@@ -157,7 +157,7 @@ internal sealed class NavigationService : INavigationService
             return;
         }
 
-        if (outgoingPage is Features.Editor.EditorWorkspacePage or Views.ReflowPage or Views.ThemesPage)
+        if (outgoingPage is Features.Editor.EditorWorkspacePage or Features.Editor.Shells.ThemeEditorPage or Views.ReflowPage)
         {
             ShowNavigationDiagnostics.Log(
                 "TeardownBeforeNavigate",
@@ -166,14 +166,19 @@ internal sealed class NavigationService : INavigationService
         }
     }
 
+    // The shell frame shows the kept page in place and FrameSlideTransition plays the tab slide on the page itself (I178).
     private bool NavigateFrameContent(Type pageType, NavigationTransitionInfo transition)
     {
         var navOptions = new FrameNavigationOptions
         {
-            TransitionInfoOverride = transition,
+            TransitionInfoOverride = FrameSlideTransition.FrameInfo,
             IsNavigationStackEnabled = false,
         };
 
-        return _frame!.NavigateToType(pageType, null, navOptions);
+        if (!_frame!.NavigateToType(pageType, null, navOptions))
+            return false;
+
+        FrameSlideTransition.Play(_frame, transition);
+        return true;
     }
 }

@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Media;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Stage;
@@ -235,6 +236,13 @@ public sealed record RenderPayloadDescriptor
     /// <summary>Stable payload id for diffing and diagnostics.</summary>
     public string Id { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Id of the take that put this payload on its layer. The runtime sets it under its gate at take-live, from one counter for the session,
+    /// so a later take on any layer has a higher id. It is frozen with the payload (I10). Zero means the payload was never taken (a prepared cue).
+    /// The host keys the media player lease by (layer, take id), and a media end names the take it belongs to (I159, C737).
+    /// </summary>
+    public long TakeId { get; init; }
+
     /// <summary>Kind of payload represented by this descriptor.</summary>
     public RenderPayloadKind Kind { get; init; } = RenderPayloadKind.None;
 
@@ -252,12 +260,15 @@ public sealed record RenderPayloadDescriptor
 }
 
 /// <summary>
-/// Live state for one fixed output layer.
+/// Live state for one output layer, built-in or custom.
 /// </summary>
 public sealed record LayerState
 {
-    /// <summary>Layer identity.</summary>
-    public OutputLayerKind Kind { get; init; }
+    /// <summary>Layer identity. Live state keys by this id.</summary>
+    public LayerId Layer { get; init; }
+
+    /// <summary>Behavior role: the built-in kind, or for a custom layer the role derived from its Accepts (<c>LayerRoles.RoleOf</c>).</summary>
+    public OutputLayerKind Role { get; init; }
 
     /// <summary>Active payload, if any.</summary>
     public RenderPayloadDescriptor? Payload { get; init; }
@@ -299,7 +310,10 @@ public sealed record LayerState
 public sealed record RenderLayerDescriptor
 {
     /// <summary>Layer identity.</summary>
-    public OutputLayerKind Kind { get; init; }
+    public LayerId Layer { get; init; }
+
+    /// <summary>Behavior role of the layer (see <see cref="LayerState.Role"/>).</summary>
+    public OutputLayerKind Role { get; init; }
 
     /// <summary>Resolved payload for this layer.</summary>
     public RenderPayloadDescriptor Payload { get; init; } = new();
@@ -327,6 +341,12 @@ public sealed record RenderLayerDescriptor
 
     /// <summary>Structured render or recovery errors associated with this descriptor.</summary>
     public IReadOnlyList<RenderErrorDescriptor> RenderErrors { get; init; } = Array.Empty<RenderErrorDescriptor>();
+
+    /// <summary>
+    /// Mask id of the Look route of this layer on this screen, or null (C743). Any layer may carry one, not only the Mask layer.
+    /// Ensures (host): a non-Mask layer with a mask id masks only its own slot; the Mask layer still masks the whole stack.
+    /// </summary>
+    public string? MaskId { get; init; }
 
     /// <summary>Diagnostics snapshot for this layer.</summary>
     public string? Diagnostics { get; init; }

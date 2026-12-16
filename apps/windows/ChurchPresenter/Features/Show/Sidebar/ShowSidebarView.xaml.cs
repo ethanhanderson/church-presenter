@@ -37,6 +37,14 @@ public sealed partial class ShowSidebarView : NavigationView
         SizeChanged += (_, _) => ApplyItemsPaneLimits();
     }
 
+    // The template keeps an empty 48 DIP area for the NavigationView AutoSuggestBox, which this view does not use. Collapse it.
+    protected override void OnApplyTemplate()
+    {
+        base.OnApplyTemplate();
+        if (GetTemplateChild("AutoSuggestArea") is UIElement area)
+            area.Visibility = Visibility.Collapsed;
+    }
+
     public ShowSidebarViewModel? ViewModel
     {
         get => (ShowSidebarViewModel?)GetValue(ViewModelProperty);
@@ -45,17 +53,14 @@ public sealed partial class ShowSidebarView : NavigationView
 
     /// <summary>
     /// Ctrl+F: focuses the filter box (interim quick search, LIB-072). A closed pane opens first, because the
-    /// standard search button is all it shows.
+    /// filter box is in the items pane header, which a closed pane hides.
     /// </summary>
     public void FocusItemsFilter()
     {
         if (!IsPaneOpen)
             IsPaneOpen = true;
 
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            ItemsFilterBox.Focus(FocusState.Keyboard);
-        });
+        ItemsView.FocusFilter();
     }
 
     /// <summary>True when the element belongs to the navigation pane (outline, filter, header, items pane) and not to the deck.</summary>
@@ -82,8 +87,7 @@ public sealed partial class ShowSidebarView : NavigationView
             oldVm.Outline.RenameEnded -= view.Outline_RenameEnded;
             oldVm.Outline.MarkersApplied -= view.Outline_MarkersApplied;
             oldVm.PropertyChanged -= view.ViewModel_PropertyChanged;
-            oldVm.Notifier.PropertyChanged -= view.Notifier_PropertyChanged;
-            oldVm.Items.PropertyChanged -= view.Items_PropertyChanged;
+            oldVm.Notifier.Slot.PropertyChanged -= view.Notifier_PropertyChanged;
         }
 
         if (e.NewValue is ShowSidebarViewModel newVm)
@@ -92,8 +96,7 @@ public sealed partial class ShowSidebarView : NavigationView
             newVm.Outline.RenameEnded += view.Outline_RenameEnded;
             newVm.Outline.MarkersApplied += view.Outline_MarkersApplied;
             newVm.PropertyChanged += view.ViewModel_PropertyChanged;
-            newVm.Notifier.PropertyChanged += view.Notifier_PropertyChanged;
-            newVm.Items.PropertyChanged += view.Items_PropertyChanged;
+            newVm.Notifier.Slot.PropertyChanged += view.Notifier_PropertyChanged;
         }
 
         view.ApplyItemsPaneHeight();
@@ -109,13 +112,6 @@ public sealed partial class ShowSidebarView : NavigationView
 
     private void Notifier_PropertyChanged(object? sender, PropertyChangedEventArgs e) => ApplyNotice();
 
-    // The filter text is cleared by the view model when the source changes; the box follows (LIB-072).
-    private void Items_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(SourceItemsViewModel.FilterText) && ViewModel is { } vm && ItemsFilterBox.Text != vm.Items.FilterText)
-            ItemsFilterBox.Text = vm.Items.FilterText;
-    }
-
     // The footer is auto-sized, so its height is explicit. The sizer changes it; the preference follows (LIB-057).
     private void ApplyItemsPaneHeight()
     {
@@ -124,7 +120,9 @@ public sealed partial class ShowSidebarView : NavigationView
 
         ItemsPaneHost.MinHeight = WorkspaceDto.ShowSidebarItemsMinHeightDpi;
         ApplyItemsPaneLimits();
-        var height = Math.Min(WorkspaceDto.NormalizeStoredShowSidebarItemsHeight(vm.ItemsPaneHeight), ItemsPaneHost.MaxHeight);
+        // Height keeps the preference. MaxHeight limits only the rendered size, so a short pane
+        // (for example, with the media drawer open) gets the preferred height back when it grows.
+        var height = WorkspaceDto.NormalizeStoredShowSidebarItemsHeight(vm.ItemsPaneHeight);
         if (Math.Abs(ItemsPaneHost.Height - height) > 1 || double.IsNaN(ItemsPaneHost.Height))
             ItemsPaneHost.Height = height;
     }
@@ -140,33 +138,26 @@ public sealed partial class ShowSidebarView : NavigationView
         ItemsPaneHost.MaxHeight = Math.Max(WorkspaceDto.ShowSidebarItemsMinHeightDpi, ActualHeight - MinOutlineAreaDpi);
     }
 
+    // Save only a user resize. When MaxHeight limits the rendered size, the rendered size differs from Height;
+    // saving it then would lose the preference.
     private void ItemsPaneHost_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (ViewModel is { } vm && IsPaneOpen && e.NewSize.Height >= WorkspaceDto.ShowSidebarItemsMinHeightDpi
+            && Math.Abs(ItemsPaneHost.Height - e.NewSize.Height) <= 1
             && Math.Abs(vm.ItemsPaneHeight - e.NewSize.Height) > 1)
         {
             vm.ItemsPaneHeight = e.NewSize.Height;
         }
     }
 
-    // The notice sits in the pane footer. A closed pane would hide it, so a notice opens the pane.
+    // The status icon sits in the pane header. A closed pane would hide it, so an alert opens the pane (I175).
     private void ApplyNotice()
     {
         if (ViewModel?.Notifier is not { } notifier)
             return;
 
-        NoticeBar.Message = notifier.Message;
-        NoticeBar.Severity = notifier.Severity switch
-        {
-            SidebarNoticeSeverity.Success => InfoBarSeverity.Success,
-            SidebarNoticeSeverity.Warning => InfoBarSeverity.Warning,
-            SidebarNoticeSeverity.Error => InfoBarSeverity.Error,
-            _ => InfoBarSeverity.Informational,
-        };
-        NoticeBar.IsOpen = notifier.IsOpen;
-        if (notifier.IsOpen && !IsPaneOpen)
+        SidebarAlert.Slot = notifier.Slot;
+        if (notifier.Slot.HasAlert && !IsPaneOpen)
             IsPaneOpen = true;
     }
-
-    private void NoticeBar_Closed(InfoBar sender, InfoBarClosedEventArgs args) => ViewModel?.Notifier.DismissCommand.Execute(null);
 }

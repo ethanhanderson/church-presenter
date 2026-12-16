@@ -175,7 +175,7 @@ public sealed partial class ShowSidebarViewModel : ObservableObject
         // A missing source stays selected and shows its warning. Nothing opens in the deck, and nothing is removed (LIB-062a).
         if (row.IsMissing)
         {
-            Notifier.Show($"The presentation \"{row.Label}\" cannot be found. Right-click the row and choose Relink, or Delete to remove it.", SidebarNoticeSeverity.Warning);
+            Notifier.Raise(OperatorAlert.ActionNeeded($"The presentation \"{row.Label}\" cannot be found. Right-click the row and choose Relink, or Delete to remove it."));
             return;
         }
 
@@ -189,8 +189,8 @@ public sealed partial class ShowSidebarViewModel : ObservableObject
     private void ApplyHostResult(SidebarHostResult result)
     {
         RefreshFromCatalog();
-        if (!string.IsNullOrWhiteSpace(result.Message))
-            Notifier.Show(result.Message, SidebarNoticeSeverity.Success);
+        if (result.Alert is { } alert)
+            Notifier.Raise(alert);
 
         if (result.PlaylistId != null && result.LibraryId == null)
             SelectSource(new SidebarSourceRef(SidebarSourceKind.Playlist, result.PlaylistId));

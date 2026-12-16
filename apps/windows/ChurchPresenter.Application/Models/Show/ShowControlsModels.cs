@@ -95,8 +95,75 @@ public sealed record ShowStageLayoutPanelItem
     public int ElementCount { get; init; }
 }
 
-public sealed record ShowTimerPanelItem
+/// <summary>
+/// One row of the Timers panel. <see cref="Live"/> is the last timer snapshot the pipeline holds for the timer; <see cref="Refresh"/> derives the shown value
+/// and state from it and the clock the caller passes, so a view model updates the row once a second without reading the pipeline (I3, I9, I11).
+/// </summary>
+public sealed record ShowTimerPanelItem : System.ComponentModel.INotifyPropertyChanged
 {
+    private string? _liveText;
+    private string? _stateText;
+    private DateTimeOffset _lastRefresh = DateTimeOffset.MinValue;
+
+    /// <inheritdoc />
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>The timer snapshot this row shows; null when the timer has never been sent to the pipeline.</summary>
+    public TimerSnapshot? Live { get; init; }
+
+    /// <summary>The value shown now (<c>mm:ss</c>, <c>h:mm:ss</c>, or <c>-mm:ss</c> in an allowed overrun). Starts as <see cref="DisplayValue"/>; <see cref="Refresh"/> keeps it current.</summary>
+    public string LiveText => _liveText ?? DisplayValue;
+
+    /// <summary>The state shown now: Stopped, Running, Paused, Done, or Overrun. Starts from <see cref="Status"/>; <see cref="Refresh"/> keeps it current.</summary>
+    public string StateText => _stateText ?? StateOf(Status, null, AllowsOverrun, DateTimeOffset.MinValue);
+
+    /// <summary>
+    /// Whether the row still changes by itself, so a caller needs a one-second refresh: a Running snapshot, until a countdown that cannot overrun passes its <c>EndsAt</c> (state Done) at the time of the last <see cref="Refresh"/>.
+    /// A countdown with allowed overrun, and an elapsed timer, keep ticking.
+    /// </summary>
+    public bool IsTicking => Live is { Status: GeneratedTimerStatus.Running } live
+        && !(live.EndsAt is { } ends && ends <= _lastRefresh && !AllowsOverrun);
+
+    /// <summary>
+    /// Recomputes <see cref="LiveText"/> and <see cref="StateText"/> at <paramref name="now"/> and raises <c>PropertyChanged</c> for each that changed.
+    /// Ensures: reads only <see cref="Live"/> and the arguments; a countdown past <c>EndsAt</c> is Done, or Overrun when <see cref="AllowsOverrun"/>.
+    /// </summary>
+    public void Refresh(DateTimeOffset now)
+    {
+        _lastRefresh = now;
+        string text = Live is null ? DisplayValue : TimerDisplayFormat.Format(Live, AllowsOverrun, now);
+        string state = StateOf(Live?.Status ?? Status, Live, AllowsOverrun, now);
+        if (text != LiveText)
+        {
+            _liveText = text;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(LiveText)));
+        }
+
+        if (state != StateText)
+        {
+            _stateText = state;
+            PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(StateText)));
+        }
+    }
+
+    /// <summary>The row's accessible name (a list row reads its item's text): name, state, and the value shown now. Never the raw record fields.</summary>
+    public override string ToString() => $"{Name}, {StateText}, {LiveText}";
+
+    private static string StateOf(GeneratedTimerStatus status, TimerSnapshot? live, bool allowsOverrun, DateTimeOffset now)
+    {
+        if (live is not null)
+            status = TimerDisplayFormat.StatusAt(live, allowsOverrun, now);
+
+        return status switch
+        {
+            GeneratedTimerStatus.Running => "Running",
+            GeneratedTimerStatus.Paused => "Paused",
+            GeneratedTimerStatus.Completed => "Done",
+            GeneratedTimerStatus.Overrun => "Overrun",
+            _ => "Stopped",
+        };
+    }
+
     public string Id { get; init; } = string.Empty;
 
     public string Name { get; init; } = string.Empty;
@@ -169,6 +236,7 @@ public sealed record ShowMessageRuntimeTokenValue(string TokenId, string Value);
 /// </summary>
 public static class ShowControlsModelHelpers
 {
+    /// <summary>Parses a persisted timer kind key. Ensures: unknown or null keys parse as Countdown.</summary>
     public static GeneratedTimerKind ParseTimerKind(string? kind) =>
         kind?.Trim() switch
         {

@@ -66,28 +66,3 @@ public sealed class EditorPropertiesViewModel : ObservableObject
 
     public EditorWorkspaceViewModel Workspace => _workspace;
 }
-
-public sealed class EditorStatusViewModel : ObservableObject
-{
-    private readonly EditorWorkspaceViewModel _workspace;
-
-    public EditorStatusViewModel(EditorWorkspaceViewModel workspace)
-    {
-        _workspace = workspace;
-        _workspace.PropertyChanged += (_, args) =>
-        {
-            if (args.PropertyName is nameof(EditorWorkspaceViewModel.StatusMessage)
-                or nameof(EditorWorkspaceViewModel.IsDirty)
-                or nameof(EditorWorkspaceViewModel.CurrentPath))
-            {
-                OnPropertyChanged(args.PropertyName);
-            }
-        };
-    }
-
-    public string StatusMessage => _workspace.StatusMessage;
-
-    public bool IsDirty => _workspace.IsDirty;
-
-    public string? CurrentPath => _workspace.CurrentPath;
-}

@@ -18,9 +18,6 @@ public sealed class AppSettingsDto
     [JsonPropertyName("reflow")]
     public ReflowSettingsDto Reflow { get; set; } = new();
 
-    [JsonPropertyName("integrations")]
-    public IntegrationsSettingsDto Integrations { get; set; } = new();
-
     [JsonPropertyName("theme")]
     public string Theme { get; set; } = "system";
 
@@ -223,26 +220,6 @@ public sealed class ReflowSettingsDto
     public bool ShowSlideLabels { get; set; } = true;
 }
 
-public sealed class IntegrationsSettingsDto
-{
-    [JsonPropertyName("musicManager")]
-    public MusicManagerIntegrationDto MusicManager { get; set; } = new();
-}
-
-public sealed class MusicManagerIntegrationDto
-{
-    [JsonPropertyName("supabaseUrl")]
-    public string? SupabaseUrl { get; set; }
-
-    [JsonPropertyName("publishableKey")]
-    public string? PublishableKey { get; set; }
-
-    [JsonPropertyName("defaultSongAction")]
-    public string DefaultSongAction { get; set; } = "import";
-
-    [JsonPropertyName("preferSetImportView")]
-    public bool PreferSetImportView { get; set; }
-}
 
 public sealed class UpdatesSettingsDto
 {
@@ -253,6 +230,13 @@ public sealed class UpdatesSettingsDto
     public string? LastCheckedAt { get; set; }
 }
 
+/// <summary>
+/// One library row or one playlist occurrence (catalog <c>Library.json</c>/<c>Playlist.json</c> and package rows).
+/// Target shape (LIB-001, LIB-008, LIB-039, cpplaylist §4.4): adds <c>string? PresentationId</c> (catalog, delete, move, rename,
+/// recents key off it, not <c>Path</c>), <c>string? AssetId</c> and <c>string? CueId</c> (media rows), <c>string? ExpectedKind</c>
+/// (placeholder), and <c>[JsonExtensionData] Dictionary&lt;string, JsonElement&gt;? ExtensionData</c> so unknown keys round-trip;
+/// package placement id is written as <c>id</c>; library rows carry no <c>kind</c>. Gap: C313, C318.
+/// </summary>
 public sealed class PresentationRefDto : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;

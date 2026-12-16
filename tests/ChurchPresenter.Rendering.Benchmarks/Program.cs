@@ -1,3 +1,4 @@
-using BenchmarkDotNet.Running;
+using ChurchPresenter.Rendering.Benchmarks;
+using ChurchPresenter.Rendering.Benchmarks.Harness;
 
-BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+return BenchmarkCli.Run(args, BenchmarkCatalog.All(), Console.Out);

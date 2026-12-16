@@ -1,16 +1,14 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Media;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
 
-using FluentAssertions;
-
-using Moq;
-
 namespace ChurchPresenter.App.Tests.Services.Show.Queries;
 
+[TestClass]
 public sealed class OperatorQueryServicesTests
 {
-    [Fact]
+    [TestMethod]
     public void LiveDiagnosticsRecoveryQueryService_projects_diagnostics_and_clear_group_actions()
     {
         LiveProductionQuerySnapshot query = new()
@@ -48,7 +46,8 @@ public sealed class OperatorQueryServicesTests
             [
                 new LiveLayerStateQuery
                 {
-                    Kind = ChurchPresenter.Backend.Rendering.OutputLayerKind.Messages,
+                    Layer = BuiltInLayerIds.For(ChurchPresenter.Backend.Rendering.OutputLayerKind.Messages),
+                    Role = ChurchPresenter.Backend.Rendering.OutputLayerKind.Messages,
                     Id = "messages",
                     DisplayName = "Messages",
                     IsLive = true,
@@ -89,8 +88,8 @@ public sealed class OperatorQueryServicesTests
                         Name = "Overlays",
                         Layers =
                         [
-                            ChurchPresenter.Backend.Rendering.OutputLayerKind.Messages,
-                            ChurchPresenter.Backend.Rendering.OutputLayerKind.Props,
+                            BuiltInLayerIds.For(ChurchPresenter.Backend.Rendering.OutputLayerKind.Messages),
+                            BuiltInLayerIds.For(ChurchPresenter.Backend.Rendering.OutputLayerKind.Props),
                         ],
                     },
                 ],
@@ -113,31 +112,31 @@ public sealed class OperatorQueryServicesTests
 
         LiveDiagnosticsRecoverySnapshot snapshot = LiveDiagnosticsRecoveryQueryService.BuildSnapshot(query);
 
-        snapshot.Version.Should().Be(42);
-        snapshot.OutputSummary.Should().Contain("1/2");
-        snapshot.GeneratedSystemsSummary.Should().Contain("Timers: 1 active");
-        snapshot.StageSummary.Should().Contain("Stand by");
-        snapshot.Diagnostics.Should().ContainSingle(item => item.Title == "Main" && item.Severity == "healthy");
-        snapshot.Diagnostics.Should().Contain(item => item.Title == "Selection" && item.Message.Contains("differs"));
-        snapshot.Diagnostics.Should().Contain(item => item.Title == "missing-media" && item.Severity == "error");
-        snapshot.RecoveryActions.Should().ContainSingle(action =>
+        Assert.AreEqual<long>(42, snapshot.Version);
+        Assert.Contains("1/2", snapshot.OutputSummary);
+        Assert.Contains("Timers: 1 active", snapshot.GeneratedSystemsSummary);
+        Assert.Contains("Stand by", snapshot.StageSummary);
+        Assert.ContainsSingle(item => item.Title == "Main" && item.Severity == "healthy", snapshot.Diagnostics);
+        Assert.Contains(item => item.Title == "Selection" && item.Message.Contains("differs"), snapshot.Diagnostics);
+        Assert.Contains(item => item.Title == "missing-media" && item.Severity == "error", snapshot.Diagnostics);
+        Assert.ContainsSingle(action =>
             action.Id == "clear-group:overlays" &&
-            action.ActionType == "clear-group");
-        snapshot.RecoveryActions.Should().Contain(action =>
+            action.ActionType == "clear-group", snapshot.RecoveryActions);
+        Assert.Contains(action =>
             action.Id == "clear-layer:messages" &&
-            action.ActionType == "clear-layer");
-        snapshot.RecoveryActions.Should().Contain(action =>
+            action.ActionType == "clear-layer", snapshot.RecoveryActions);
+        Assert.Contains(action =>
             action.Id == "reconnect-endpoint:stage" &&
-            action.ActionType == "reconnect-endpoint");
-        snapshot.RecoveryActions.Should().Contain(action =>
+            action.ActionType == "reconnect-endpoint", snapshot.RecoveryActions);
+        Assert.Contains(action =>
             action.Id == "resync-host:stage" &&
-            action.ActionType == "resync-host");
-        snapshot.RecoveryActions.Should().Contain(action =>
+            action.ActionType == "resync-host", snapshot.RecoveryActions);
+        Assert.Contains(action =>
             action.Id == "relink-media:walk-in" &&
-            action.ActionType == "relink-media");
+            action.ActionType == "relink-media", snapshot.RecoveryActions);
     }
 
-    [Fact]
+    [TestMethod]
     public void LiveMediaQueryService_projects_active_capture_sessions()
     {
         LiveProductionQuerySnapshot query = new()
@@ -161,16 +160,15 @@ public sealed class OperatorQueryServicesTests
 
         LiveMediaQuerySnapshot snapshot = LiveMediaQueryService.BuildSnapshot(query);
 
-        snapshot.ActiveCaptureSessions.Should().ContainSingle(session => session.Metadata.Id == "stream");
-        snapshot.Summary.Should().Contain("Main Stream");
+        Assert.ContainsSingle(session => session.Metadata.Id == "stream", snapshot.ActiveCaptureSessions);
+        Assert.Contains("Main Stream", snapshot.Summary);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ContentSupportQueryService_projects_audit_and_support_preview()
     {
-        Mock<IContentAuditService> audit = new();
-        audit.Setup(service => service.RunAuditAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ContentAuditResult
+        FakeContentAuditService audit = new();
+        var runAuditAsyncResult = new ContentAuditResult
             {
                 ContentRootPath = "C:\\content",
                 AuditedAt = "2026-05-02T00:00:00Z",
@@ -178,11 +176,11 @@ public sealed class OperatorQueryServicesTests
                 BrokenReferences = [new BrokenContentReference { ReferenceKind = "media" }],
                 RecoveryActions = [new ContentRecoveryAction { ActionId = "repair" }],
                 CleanupCandidates = [new MediaCleanupCandidate { AssetId = "asset", EligibleForCleanup = true }],
-            });
+            };
+        audit.RunAuditAsyncHandler = _ => Task.FromResult<ContentAuditResult>(runAuditAsyncResult);
 
-        Mock<ISupportPackageService> support = new();
-        support.Setup(service => service.PreviewImportAsync("C:\\support.cpsupport", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new SupportPackagePreview
+        FakeSupportPackageService support = new();
+        var previewImportAsyncResult = new SupportPackagePreview
             {
                 Changes =
                 [
@@ -193,18 +191,19 @@ public sealed class OperatorQueryServicesTests
                         IsDestructive = true,
                     },
                 ],
-            });
+            };
+        support.PreviewImportAsyncHandler = (packagePathArg, _) => Equals(packagePathArg, "C:\\support.cpsupport") ? Task.FromResult<SupportPackagePreview>(previewImportAsyncResult) : Task.FromResult<SupportPackagePreview>(default!);
 
-        ContentSupportQueryService service = new(audit.Object, support.Object);
+        ContentSupportQueryService service = new(audit, support);
 
         ContentAuditProjection auditProjection = await service.RunAuditAsync();
         SupportPackageImportProjection supportProjection = await service.PreviewSupportPackageImportAsync("C:\\support.cpsupport");
 
-        auditProjection.Summary.Should().Contain("1 issue");
-        auditProjection.BrokenReferenceCount.Should().Be(1);
-        auditProjection.RecoveryActionCount.Should().Be(1);
-        auditProjection.CleanupCandidateCount.Should().Be(1);
-        supportProjection.HasDestructiveChanges.Should().BeTrue();
-        supportProjection.Summary.Should().Contain("1 replace");
+        Assert.Contains("1 issue", auditProjection.Summary);
+        Assert.AreEqual(1, auditProjection.BrokenReferenceCount);
+        Assert.AreEqual(1, auditProjection.RecoveryActionCount);
+        Assert.AreEqual(1, auditProjection.CleanupCandidateCount);
+        Assert.IsTrue(supportProjection.HasDestructiveChanges);
+        Assert.Contains("1 replace", supportProjection.Summary);
     }
 }

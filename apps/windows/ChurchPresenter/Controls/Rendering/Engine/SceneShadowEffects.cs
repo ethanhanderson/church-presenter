@@ -43,7 +43,8 @@ internal static class SceneShadowEffects
         {
             Source = shadowMask,
             BlurAmount = blurRadius,
-            BorderMode = EffectBorderMode.Hard,
+            // Soft lets the blur spread past the mask; Hard clamps it to the glyph or shape bounds and cuts the shadow off.
+            BorderMode = EffectBorderMode.Soft,
             Optimization = EffectOptimization.Speed,
         };
 
@@ -77,7 +78,8 @@ internal static class SceneShadowEffects
         {
             Source = shadowMask,
             BlurAmount = blurRadius,
-            BorderMode = EffectBorderMode.Hard,
+            // Soft lets the blur spread past the mask; Hard clamps it to the glyph or shape bounds and cuts the shadow off.
+            BorderMode = EffectBorderMode.Soft,
             Optimization = EffectOptimization.Speed,
         };
 

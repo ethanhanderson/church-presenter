@@ -11,6 +11,10 @@ public static class ContentNaming
 
     /// <summary>
     /// Sanitizes a human-readable name for use as a file or folder name segment.
+    /// Ensures: the result is non-empty (blank gives <c>Untitled</c>), has none of <c>&lt;&gt;:"/\|?*</c>, has no white-space runs,
+    /// and is at most <paramref name="maxLength"/> characters. Ids never enter a name (I56).
+    /// Ensures (target): a Windows reserved device name (<c>CON</c>, <c>PRN</c>, <c>AUX</c>, <c>NUL</c>, <c>COM1</c>..<c>COM9</c>,
+    /// <c>LPT1</c>..<c>LPT9</c>, any case, with or without an extension) is replaced or prefixed (LIB §9). Gap: C339.
     /// </summary>
     public static string SanitizeFileName(string? value, int maxLength = 100)
     {
@@ -69,6 +73,8 @@ public static class ContentNaming
 
     /// <summary>
     /// Returns <paramref name="desiredDirectory"/> or the same name with <c>_2</c>, <c>_3</c>, … when taken.
+    /// Ensures: the returned path does not exist at the time of the check (except <paramref name="excludeDirectory"/>).
+    /// Ensures (target): two concurrent writers to one title never share a folder (the loser gets <c>_n</c> at write time). Gap: C340.
     /// </summary>
     public static string EnsureUniqueDirectoryPath(string desiredDirectory, string? excludeDirectory = null)
     {

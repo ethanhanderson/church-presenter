@@ -2,8 +2,6 @@ using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Content;
 using ChurchPresenter.Models.Show.Sidebar;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Show.Sidebar;
 
 /// <summary>
@@ -11,6 +9,7 @@ namespace ChurchPresenter.App.Tests.Services.Show.Sidebar;
 /// Every test here uses real files in a temp content root and fresh services for the reload.
 /// </summary>
 [ReferenceArea(ReferenceAreas.ContentManagement)]
+[TestClass]
 public sealed class SidebarMissingOccurrenceTests
 {
     private const string MissingPath = "Presentations/Does Not Exist";
@@ -32,7 +31,7 @@ public sealed class SidebarMissingOccurrenceTests
     private static string[] LabelsOf(CatalogDto catalog, string playlistId) =>
         catalog.Playlists.Single(p => p.Id == playlistId).Items.Select(i => i.DisplayTitle).ToArray();
 
-    [Fact]
+    [TestMethod]
     public async Task I7_a_missing_presentation_occurrence_survives_reload_a_sidebar_command_and_a_second_reload_in_order()
     {
         var (h, playlistId, _) = await SeedAsync();
@@ -40,24 +39,25 @@ public sealed class SidebarMissingOccurrenceTests
         // Fresh service, full startup load (which also persists the normalized catalog).
         var startup = h.NewCatalog();
         await startup.LoadAsync();
-        LabelsOf(startup.Catalog, playlistId).Should().Equal("Real Song", "Ghost", "Closing");
+        Assert.AreSequenceEqual(new string[] { "Real Song", "Ghost", "Closing" }, LabelsOf(startup.Catalog, playlistId));
 
         // A sidebar command on the fresh service: reorder, then save.
         var commands = h.NewCommands(startup);
         var moved = await commands.MoveItemsAsync(playlistId, new[] { "zz5" }, 0, default);
-        moved.Success.Should().BeTrue();
+        Assert.IsTrue(moved.Success);
 
         var reloaded = await h.ReloadAsync();
-        LabelsOf(reloaded, playlistId).Should().Equal("Ghost", "Real Song", "Closing");
+        Assert.AreSequenceEqual(new string[] { "Ghost", "Real Song", "Closing" }, LabelsOf(reloaded, playlistId));
         var ghost = reloaded.Playlists.Single(p => p.Id == playlistId).Items.First();
-        ghost.ItemId.Should().Be("zz5");
-        ghost.Path.Should().Be(MissingPath);
+        Assert.AreEqual("zz5", ghost.ItemId);
+        Assert.AreEqual(MissingPath, ghost.Path);
 
-        var onDisk = await File.ReadAllTextAsync(h.Paths.Object.GetPlaylistManifestPath(await FolderNameAsync(h, playlistId)));
-        onDisk.Should().Contain("zz5").And.Contain(MissingPath);
+        var onDisk = await File.ReadAllTextAsync(h.Paths.GetPlaylistManifestPath(await FolderNameAsync(h, playlistId)));
+        Assert.Contains("zz5", onDisk);
+        Assert.Contains(MissingPath, onDisk);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task I7_only_an_explicit_remove_command_deletes_the_missing_occurrence()
     {
         var (h, playlistId, _) = await SeedAsync();
@@ -66,21 +66,21 @@ public sealed class SidebarMissingOccurrenceTests
 
         var result = await h.NewCommands(fresh).RemoveItemsAsync(playlistId, new[] { "zz5" }, default);
 
-        result.Success.Should().BeTrue();
-        LabelsOf(await h.ReloadAsync(), playlistId).Should().Equal("Real Song", "Closing");
+        Assert.IsTrue(result.Success);
+        Assert.AreSequenceEqual(new string[] { "Real Song", "Closing" }, LabelsOf(await h.ReloadAsync(), playlistId));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task I7_a_missing_row_with_a_blank_path_is_kept_too()
     {
         var (h, playlistId, _) = await SeedAsync();
         h.Playlist(playlistId).Items.Add(new PresentationRefDto { ItemId = "blank1", Path = "", Title = "Blank", Kind = PlaylistCatalogItemKinds.Presentation });
         await h.Catalog.SaveAsync();
 
-        (await h.ReloadAsync()).Playlists.Single(p => p.Id == playlistId).Items.Should().Contain(i => i.ItemId == "blank1");
+        Assert.Contains(i => i.ItemId == "blank1", (await h.ReloadAsync()).Playlists.Single(p => p.Id == playlistId).Items);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LIB_006_a_library_row_without_a_file_is_dropped_because_library_lists_come_from_disk_discovery()
     {
         var h = await SidebarHarness.CreateAsync();
@@ -89,10 +89,10 @@ public sealed class SidebarMissingOccurrenceTests
 
         var reloaded = await h.ReloadAsync();
 
-        reloaded.Libraries.Single(l => l.Id == library.Id).Presentations.Select(p => p.Path).Should().Equal(real);
+        Assert.AreSequenceEqual(new string[] { real }, reloaded.Libraries.Single(l => l.Id == library.Id).Presentations.Select(p => p.Path));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LIB_064_the_projection_marks_the_missing_occurrence_as_IsMissing_and_keeps_it_in_order()
     {
         var (h, playlistId, real) = await SeedAsync();
@@ -105,15 +105,15 @@ public sealed class SidebarMissingOccurrenceTests
             path => File.Exists(Path.Combine(h.Root, path)) || Directory.Exists(Path.Combine(h.Root, path)));
 
         var rows = snapshot.Rows;
-        rows.Select(r => r.RowId).Should().Equal(reloaded.Playlists.Single(p => p.Id == playlistId).Items.Select(i => i.ItemId));
-        rows.Single(r => r.RowId == "zz5").IsMissing.Should().BeTrue();
-        rows.First().IsMissing.Should().BeFalse();
-        real.Should().NotBeNullOrEmpty();
+        Assert.AreSequenceEqual(reloaded.Playlists.Single(p => p.Id == playlistId).Items.Select(i => i.ItemId), rows.Select(r => r.RowId));
+        Assert.IsTrue(rows.Single(r => r.RowId == "zz5").IsMissing);
+        Assert.IsFalse(rows.First().IsMissing);
+        Assert.IsFalse(string.IsNullOrEmpty(real));
     }
 
     private static async Task<string> FolderNameAsync(SidebarHarness h, string playlistId)
     {
-        var index = await new PlaylistRegistryService(h.Paths.Object, Microsoft.Extensions.Logging.Abstractions.NullLogger<PlaylistRegistryService>.Instance).LoadIndexAsync();
+        var index = await new PlaylistRegistryService(h.Paths, Microsoft.Extensions.Logging.Abstractions.NullLogger<PlaylistRegistryService>.Instance).LoadIndexAsync();
         return index.Entries.Single(e => e.Id == playlistId).FolderName!;
     }
 }

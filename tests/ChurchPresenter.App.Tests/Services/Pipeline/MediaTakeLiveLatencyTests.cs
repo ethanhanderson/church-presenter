@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using System.Diagnostics;
 
 using ChurchPresenter.App.Tests.TestSupport;
@@ -10,10 +11,6 @@ using ChurchPresenter.Models.Media;
 using ChurchPresenter.Models.Output;
 using ChurchPresenter.Services.Pipeline;
 
-using FluentAssertions;
-
-using Moq;
-
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
 /// <summary>
@@ -23,6 +20,7 @@ namespace ChurchPresenter.App.Tests.Services.Pipeline;
 /// the decoder. This mirrors the host-side <c>ProgramRenderService</c> behavior where
 /// <c>BindMediaSlotAsync</c> preloads to ready and the apply path skips redundant rebinding.
 /// </summary>
+[TestClass]
 public sealed class MediaTakeLiveLatencyTests
 {
     private const int InstantPlaybackBudgetMs = 50;
@@ -30,7 +28,7 @@ public sealed class MediaTakeLiveLatencyTests
     /// <summary>The cold decoder open cost the warm path must avoid paying on take-live.</summary>
     private static readonly TimeSpan ColdDecoderOpenCost = TimeSpan.FromMilliseconds(250);
 
-    [Fact]
+    [TestMethod]
     public async Task Prewarmed_media_cue_starts_playing_in_under_50ms()
     {
         WarmingAudienceHostAdapter adapter = new(ColdDecoderOpenCost);
@@ -39,47 +37,42 @@ public sealed class MediaTakeLiveLatencyTests
 
         // Prewarm: first take-live pays the one-time cold decoder open. This models startup warmup
         // or arming the cue from the media drawer / slide selection before the operator takes it live.
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
+        await runtime.DispatchMediaCueAsync(cue);
 
-        WarmingMediaSlotBinding binding = adapter.Bindings.Values.Should().ContainSingle().Subject;
-        binding.IsReady.Should().BeTrue();
+        WarmingMediaSlotBinding binding = Assert.ContainsSingle(adapter.Bindings.Values);
+        Assert.IsTrue(binding.IsReady);
         await binding.PauseAsync();
 
         // Take live again from the warm slot.
         Stopwatch watch = Stopwatch.StartNew();
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
+        await runtime.DispatchMediaCueAsync(cue);
         watch.Stop();
 
-        binding.IsPlaying.Should().BeTrue("the warm cue should be playing once taken live");
-        watch.Elapsed.TotalMilliseconds.Should().BeLessThan(
-            InstantPlaybackBudgetMs,
-            "a prewarmed video cue must start playing instantly without re-opening the decoder");
+        Assert.IsTrue(binding.IsPlaying, "the warm cue should be playing once taken live");
+        Assert.IsLessThan(InstantPlaybackBudgetMs, watch.Elapsed.TotalMilliseconds, "a prewarmed video cue must start playing instantly without re-opening the decoder");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Take_live_reuses_warm_binding_without_reopening_decoder()
     {
         WarmingAudienceHostAdapter adapter = new(ColdDecoderOpenCost);
         CuePipelineRuntime runtime = CreateRuntime(adapter);
         PreparedMediaCue cue = CreateVideoCue();
 
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
+        await runtime.DispatchMediaCueAsync(cue);
+        await runtime.DispatchMediaCueAsync(cue);
+        await runtime.DispatchMediaCueAsync(cue);
 
-        WarmingMediaSlotBinding binding = adapter.Bindings.Values.Should().ContainSingle().Subject;
-        binding.ColdOpenCount.Should().Be(1, "the decoder should only be cold-opened once and reused thereafter");
+        WarmingMediaSlotBinding binding = Assert.ContainsSingle(adapter.Bindings.Values);
+        Assert.AreEqual(1, binding.ColdOpenCount, "the decoder should only be cold-opened once and reused thereafter");
     }
 
     private static CuePipelineRuntime CreateRuntime(WarmingAudienceHostAdapter adapter)
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareMediaAsync(It.IsAny<PreparedMediaCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedMediaCue, CancellationToken>((cue, _) =>
-                Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareMediaAsyncHandler = (cue, _) => Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
                 {
-                    Layer = cue.LayerKind,
+                    Target = BuiltInLayerIds.For(cue.LayerKind), Role = cue.LayerKind,
                     ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = cue.Media.MediaId },
                     Payload = new RenderPayloadDescriptor
                     {
@@ -93,7 +86,7 @@ public sealed class MediaTakeLiveLatencyTests
                             Target = cue.Target,
                         },
                     },
-                }));
+                });
 
         return PipelineTestRuntime.Create(
             preparation: preparation,
@@ -114,10 +107,10 @@ public sealed class MediaTakeLiveLatencyTests
             },
         };
 
-    private static Mock<IOutputTopologyService> CreateAudienceTopology()
+    private static FakeOutputTopologyService CreateAudienceTopology()
     {
-        Mock<IOutputTopologyService> topology = new();
-        topology.Setup(service => service.GetSnapshot()).Returns(new OutputTopologySnapshot
+        FakeOutputTopologyService topology = new();
+        var getSnapshotResult = new OutputTopologySnapshot
         {
             Screens = new Dictionary<string, OutputScreen>(StringComparer.OrdinalIgnoreCase)
             {
@@ -128,7 +121,8 @@ public sealed class MediaTakeLiveLatencyTests
                     Kind = OutputScreenKind.Audience,
                 },
             },
-        });
+        };
+        topology.GetSnapshotHandler = () => getSnapshotResult;
         return topology;
     }
 
@@ -188,6 +182,12 @@ public sealed class MediaTakeLiveLatencyTests
         public LayerSlotId SlotId { get; } = slotId;
 
         public event EventHandler? StateChanged;
+
+        public event EventHandler<MediaPlaybackEndedEventArgs>? PlaybackEnded
+        {
+            add { }
+            remove { }
+        }
 
         public string PlayerId { get; } = playerId;
 

@@ -1,8 +1,6 @@
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Stage;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Settings;
@@ -10,9 +8,10 @@ namespace ChurchPresenter.App.Tests.Services.Settings;
 /// <summary>
 /// Tests for portable shared configuration files under the managed content root.
 /// </summary>
+[TestClass]
 public sealed class SharedConfigServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task SaveAsync_and_LoadAsync_roundtrips_portable_stage_configuration()
     {
         string root = CreateRoot();
@@ -50,25 +49,25 @@ public sealed class SharedConfigServiceTests
         SharedConfigService loaded = CreateService(root);
         await loaded.LoadAsync();
 
-        loaded.Stage.Layouts.Should().ContainSingle(layout => layout.Id == "confidence");
-        loaded.Stage.Layouts[0].Elements.Should().HaveCount(2);
-        loaded.Stage.DefaultLayoutIdsByScreenId.Should().ContainKey("stage");
-        loaded.Stage.DefaultLayoutIdsByScreenId["stage"].Should().Be("confidence");
+        Assert.ContainsSingle(layout => layout.Id == "confidence", loaded.Stage.Layouts);
+        Assert.HasCount(2, loaded.Stage.Layouts[0].Elements);
+        Assert.IsTrue(loaded.Stage.DefaultLayoutIdsByScreenId.ContainsKey("stage"));
+        Assert.AreEqual("confidence", loaded.Stage.DefaultLayoutIdsByScreenId["stage"]);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task LoadAsync_missing_stage_file_uses_portable_defaults()
     {
         SharedConfigService service = CreateService(CreateRoot());
 
         await service.LoadAsync();
 
-        service.Stage.SchemaVersion.Should().Be(1);
-        service.Stage.Layouts.Should().BeEmpty();
-        service.Stage.DefaultLayoutIdsByScreenId.Should().BeEmpty();
+        Assert.AreEqual(1, service.Stage.SchemaVersion);
+        Assert.IsEmpty(service.Stage.Layouts);
+        Assert.IsEmpty(service.Stage.DefaultLayoutIdsByScreenId);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SaveAsync_and_LoadAsync_roundtrips_portable_output_looks()
     {
         string root = CreateRoot();
@@ -99,12 +98,11 @@ public sealed class SharedConfigServiceTests
         SharedConfigService loaded = CreateService(root);
         await loaded.LoadAsync();
 
-        loaded.Output.Looks.Should().ContainSingle(look => look.Id == "custom");
-        loaded.Output.Looks[0].Routes.Should().ContainSingle(route => route.FeedId == OutputFeedIds.Stream)
-            .Which.Media.Should().BeFalse();
+        Assert.ContainsSingle(look => look.Id == "custom", loaded.Output.Looks);
+        Assert.IsFalse(Assert.ContainsSingle(route => route.FeedId == OutputFeedIds.Stream, loaded.Output.Looks[0].Routes).Media);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SaveAsync_and_LoadAsync_roundtrips_portable_support_boundaries()
     {
         string root = CreateRoot();
@@ -127,7 +125,13 @@ public sealed class SharedConfigServiceTests
             show.Timers.Add(new ShowTimerDefinition { Id = "countdown", Name = "Countdown", DurationSeconds = 300 });
             show.Messages.Add(new ShowMessageDefinition { Id = "welcome", Name = "Welcome", Template = "Welcome {{name}}" });
             show.Props.Add(new ShowPropDefinition { Id = "qr", Name = "QR", AssetReference = "Media/Files/qr.png" });
-            show.Macros.Add(new ShowMacroDefinition { Id = "clear", Name = "Clear", CommandIds = ["clear-slide"] });
+            show.Macros.Add(new System.Text.Json.Nodes.JsonObject
+            {
+                ["schemaVersion"] = 2,
+                ["id"] = "clear",
+                ["name"] = "Clear",
+                ["futureField"] = new System.Text.Json.Nodes.JsonObject { ["k"] = 1 },
+            });
         });
         service.UpdateSupport(support =>
         {
@@ -140,20 +144,62 @@ public sealed class SharedConfigServiceTests
         SharedConfigService loaded = CreateService(root);
         await loaded.LoadAsync();
 
-        loaded.Output.LogicalScreens.Should().ContainSingle(screen => screen.Id == "main");
-        loaded.Output.Looks.Single().ClearGroups.Should().ContainSingle(group => group.Id == "lyrics");
-        loaded.Show.Timers.Should().ContainSingle(timer => timer.Id == "countdown");
-        loaded.Show.Messages.Should().ContainSingle(message => message.Id == "welcome");
-        loaded.Show.Props.Should().ContainSingle(prop => prop.Id == "qr");
-        loaded.Show.Macros.Should().ContainSingle(macro => macro.Id == "clear");
-        loaded.Support.ThemeBindings.Should().ContainSingle(binding => binding.ThemeId == "lower-third");
-        loaded.Support.Labels.Should().ContainSingle(label => label.Id == "worship");
+        Assert.ContainsSingle(screen => screen.Id == "main", loaded.Output.LogicalScreens);
+        Assert.ContainsSingle(group => group.Id == "lyrics", loaded.Output.Looks.Single().ClearGroups);
+        Assert.ContainsSingle(timer => timer.Id == "countdown", loaded.Show.Timers);
+        Assert.ContainsSingle(message => message.Id == "welcome", loaded.Show.Messages);
+        Assert.ContainsSingle(prop => prop.Id == "qr", loaded.Show.Props);
+        System.Text.Json.Nodes.JsonObject macro = Assert.ContainsSingle(loaded.Show.Macros);
+        Assert.AreEqual("clear", macro["id"]?.GetValue<string>());
+        Assert.AreEqual(2, macro["schemaVersion"]?.GetValue<int>());
+        Assert.AreEqual(1, macro["futureField"]?["k"]?.GetValue<int>(), "a save by another service keeps macro fields it does not know (C801)");
+        Assert.ContainsSingle(binding => binding.ThemeId == "lower-third", loaded.Support.ThemeBindings);
+        Assert.ContainsSingle(label => label.Id == "worship", loaded.Support.Labels);
+    }
+
+    [TestMethod]
+    public async Task C742_TrySaveAsync_reports_an_Output_write_failure_and_SaveAsync_still_swallows_it()
+    {
+        string root = CreateRoot();
+        SharedConfigService service = CreateService(root);
+        Directory.CreateDirectory(Path.Combine(root, "Configurations", "Output.json"));
+
+        ConfigSaveResult result = await service.TrySaveAsync();
+        await service.SaveAsync();
+
+        Assert.IsFalse(result.Succeeded);
+        Assert.IsTrue(result.OutputFailed);
+        CollectionAssert.AreEqual(new[] { "Output" }, result.FailedFiles.ToList());
+        Assert.IsTrue(File.Exists(Path.Combine(root, "Configurations", "Show.json")));
+    }
+
+    [TestMethod]
+    public async Task C742_TrySaveAsync_succeeds_on_a_writable_folder()
+    {
+        SharedConfigService service = CreateService(CreateRoot());
+
+        Assert.IsTrue((await service.TrySaveAsync()).Succeeded);
+    }
+
+    [TestMethod]
+    public async Task C742_LoadAsync_sets_OutputLoadError_only_for_a_file_that_cannot_be_used()
+    {
+        string root = CreateRoot();
+        SharedConfigService service = CreateService(root);
+        await service.LoadAsync();
+        Assert.IsNull(service.OutputLoadError);
+
+        File.WriteAllText(Path.Combine(root, "Configurations", "Output.json"), "not json");
+        await service.LoadAsync();
+
+        Assert.IsNotNull(service.OutputLoadError);
+        Assert.IsEmpty(service.Output.Looks);
     }
 
     private static SharedConfigService CreateService(string root)
     {
         return new SharedConfigService(
-            TestContentPaths.Create(root).Object,
+            TestContentPaths.Create(root),
             NullLogger<SharedConfigService>.Instance);
     }
 

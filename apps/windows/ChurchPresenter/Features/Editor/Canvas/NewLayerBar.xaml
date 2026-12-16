@@ -7,19 +7,17 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
     Background="Transparent">
+    <!-- Icon-only tools keep the bar short enough to sit in the band under a fitted slide; tooltips carry the names. -->
     <Border Style="{StaticResource EditorFloatingBarStyle}">
-        <StackPanel Orientation="Horizontal" Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="2">
             <Button AutomationProperties.Name="Add text layer" Command="{Binding AddTextLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Text">
-                <StackPanel Spacing="2" HorizontalAlignment="Center">
-                    <FontIcon FontSize="14" Glyph="&#xE8D2;" />
-                    <TextBlock FontSize="10" Text="Text" />
-                </StackPanel>
+                <FontIcon FontSize="16" Glyph="&#xE8D2;" />
             </Button>
-            <DropDownButton AutomationProperties.Name="Add shape layer" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Shape">
+            <DropDownButton AutomationProperties.Name="Add shape layer" Style="{StaticResource EditorLayerAddButtonStyle}" Width="48" ToolTipService.ToolTip="Shape">
                 <DropDownButton.Content>
-                    <StackPanel Spacing="2" HorizontalAlignment="Center">
-                        <FontIcon FontSize="14" Glyph="&#xE7C9;" />
-                        <TextBlock FontSize="10" Text="Shape" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <FontIcon FontSize="16" Glyph="&#xE7C9;" />
+                        <FontIcon FontSize="8" Glyph="&#xE70D;" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                 </DropDownButton.Content>
                 <DropDownButton.Flyout>
@@ -32,28 +30,17 @@
                 </DropDownButton.Flyout>
             </DropDownButton>
             <Button AutomationProperties.Name="Add pen layer" Command="{Binding AddPenLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Pen">
-                <StackPanel Spacing="2" HorizontalAlignment="Center">
-                    <FontIcon FontSize="14" Glyph="&#xED63;" />
-                    <TextBlock FontSize="10" Text="Pen" />
-                </StackPanel>
+                <FontIcon FontSize="16" Glyph="&#xED63;" />
             </Button>
+            <Border Width="1" Height="20" Margin="4,0" VerticalAlignment="Center" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
             <Button AutomationProperties.Name="Add media layer" Command="{Binding AddMediaLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Media">
-                <StackPanel Spacing="2" HorizontalAlignment="Center">
-                    <FontIcon FontSize="14" Glyph="&#xEB9F;" />
-                    <TextBlock FontSize="10" Text="Media" />
-                </StackPanel>
+                <FontIcon FontSize="16" Glyph="&#xEB9F;" />
             </Button>
             <Button AutomationProperties.Name="Add video layer" Command="{Binding AddVideoLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Video">
-                <StackPanel Spacing="2" HorizontalAlignment="Center">
-                    <FontIcon FontSize="14" Glyph="&#xE768;" />
-                    <TextBlock FontSize="10" Text="Video" />
-                </StackPanel>
+                <FontIcon FontSize="16" Glyph="&#xE768;" />
             </Button>
             <Button AutomationProperties.Name="Add web layer" Command="{Binding AddWebLayerCommand}" Style="{StaticResource EditorLayerAddButtonStyle}" ToolTipService.ToolTip="Web">
-                <StackPanel Spacing="2" HorizontalAlignment="Center">
-                    <FontIcon FontSize="14" Glyph="&#xE774;" />
-                    <TextBlock FontSize="10" Text="Web" />
-                </StackPanel>
+                <FontIcon FontSize="16" Glyph="&#xE774;" />
             </Button>
         </StackPanel>
     </Border>

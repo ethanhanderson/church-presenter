@@ -6,6 +6,8 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:views="using:ChurchPresenter.Views"
+    xmlns:cloud="using:ChurchPresenter.Features.Cloud.Status"
+    xmlns:controls="using:ChurchPresenter.Controls"
     mc:Ignorable="d"
     Title="Church Presenter">
 
@@ -127,6 +129,8 @@
                         VerticalAlignment="Center"
                         Orientation="Horizontal"
                         Spacing="8">
+                        <cloud:CloudStatusButton x:Name="CloudStatus" />
+
                         <ToggleButton
                             x:Name="MediaPanelToggleButton"
                             MinHeight="44"
@@ -139,18 +143,7 @@
                             ToolTipService.ToolTip="Media panel"
                             Visibility="Collapsed">
                             <ToggleButton.Resources>
-                                <StaticResource x:Key="ToggleButtonBackground" ResourceKey="SubtleButtonBackground" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPointerOver" ResourceKey="SubtleButtonBackgroundPointerOver" />
-                                <StaticResource x:Key="ToggleButtonBackgroundPressed" ResourceKey="SubtleButtonBackgroundPressed" />
-                                <StaticResource x:Key="ToggleButtonBackgroundDisabled" ResourceKey="SubtleButtonBackgroundDisabled" />
-                                <StaticResource x:Key="ToggleButtonForeground" ResourceKey="SubtleButtonForeground" />
-                                <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="SubtleButtonForegroundPointerOver" />
-                                <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="SubtleButtonForegroundPressed" />
-                                <StaticResource x:Key="ToggleButtonForegroundDisabled" ResourceKey="SubtleButtonForegroundDisabled" />
-                                <StaticResource x:Key="ToggleButtonBorderBrush" ResourceKey="SubtleButtonBorderBrush" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPointerOver" ResourceKey="SubtleButtonBorderBrushPointerOver" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushPressed" ResourceKey="SubtleButtonBorderBrushPressed" />
-                                <StaticResource x:Key="ToggleButtonBorderBrushDisabled" ResourceKey="SubtleButtonBorderBrushDisabled" />
+                                <ResourceDictionary Source="ms-appx:///Resources/TitleBarSubtleButtonResources.xaml" />
                             </ToggleButton.Resources>
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon
@@ -161,26 +154,47 @@
                             </StackPanel>
                         </ToggleButton>
 
-                        <Button
+                        <!--
+                            WinUI Gallery DropDownButton pattern: the chevron says "menu", and the MenuFlyout opens below.
+                            Subtle brushes keep it flat like the other title-bar buttons.
+                        -->
+                        <!-- The Looks status icon (I175) is a badge on the corner of the Looks button, so showing it moves nothing. -->
+                        <Grid>
+                        <DropDownButton
                             x:Name="LooksTitleButton"
                             MinHeight="44"
                             MinWidth="0"
-                            Padding="10,0"
+                            Padding="10,0,8,0"
                             VerticalAlignment="Center"
                             AutomationProperties.AutomationId="LooksTitleButton"
                             AutomationProperties.Name="Looks"
-                            Click="LooksTitleButton_Click"
-                            IsEnabled="False"
-                            Style="{ThemeResource SubtleButtonStyle}"
-                            ToolTipService.ToolTip="Select the active output Look.">
+                            ToolTipService.ToolTip="Switch the live Look.">
+                            <DropDownButton.Resources>
+                                <ResourceDictionary Source="ms-appx:///Resources/TitleBarSubtleButtonResources.xaml" />
+                            </DropDownButton.Resources>
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                     FontSize="16"
-                                    Glyph="&#xE790;" />
-                                <TextBlock VerticalAlignment="Center" Text="Looks" />
+                                    Glyph="&#xE81E;" />
+                                <TextBlock x:Name="LooksTitleText" VerticalAlignment="Center" Text="Looks" />
                             </StackPanel>
-                        </Button>
+                            <DropDownButton.Flyout>
+                                <MenuFlyout
+                                    x:Name="LooksFlyout"
+                                    AutomationProperties.AutomationId="LooksTitleFlyout"
+                                    Opening="LooksFlyout_Opening"
+                                    Placement="Bottom" />
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                        <controls:OperatorAlertIndicator
+                            x:Name="LooksAlert"
+                            Margin="0,4,0,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            AutomationProperties.AutomationId="LooksAlert"
+                            IsBadge="True" />
+                        </Grid>
 
                         <Border
                             Width="1"

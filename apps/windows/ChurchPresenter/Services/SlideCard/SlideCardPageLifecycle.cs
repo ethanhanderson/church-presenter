@@ -22,8 +22,8 @@ internal static class SlideCardPageLifecycle
         if (list.Count == 0)
             return;
 
+        // The page is kept between visits (I178), so its cards keep their images; only the warm queue stops.
         App.Services?.GetService<ISlideCardThumbnailService>()?.CancelWarm();
-        App.Services?.GetService<ISlideCardThumbnailService>()?.ReleaseItems(list, "page.leave");
     }
 
     public static async Task WarmAfterLoadedAsync(

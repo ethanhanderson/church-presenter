@@ -1,22 +1,24 @@
+using ChurchPresenter.Backend.Layers;
+using ChurchPresenter.Backend.Pipeline.Rendering;
+using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Commands;
 using ChurchPresenter.Backend.Media;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Documents;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
 /// Audience/stage frame resolution, Looks, and layer clears from
-/// <c>spec/spec-architecture-output.md</c> and
-/// <c>spec/spec-architecture-runtime.md</c>.
+/// the output part of the runtime area in <c>REPO_MAP.md</c> and
+/// the runtime area of <c>REPO_MAP.md</c>.
 /// </summary>
 [ReferenceArea(ReferenceAreas.OutputRouting)]
+[TestClass]
 public sealed class OutputRoutingReferenceTests
 {
-    [Fact]
+    [TestMethod]
     public void Screen_mapping_allows_zero_one_and_many_endpoints()
     {
         Dictionary<string, OutputEndpoint> endpoints = new(StringComparer.OrdinalIgnoreCase)
@@ -36,12 +38,12 @@ public sealed class OutputRoutingReferenceTests
         ScreenMapping one = new() { ScreenId = "main", EndpointIds = ["main-monitor"] };
         ScreenMapping many = new() { ScreenId = "stream", EndpointIds = ["main-monitor", "stream-placeholder"] };
 
-        zero.ResolveEndpoints(endpoints).Should().BeEmpty();
-        one.ResolveEndpoints(endpoints).Should().ContainSingle(endpoint => endpoint.Id == "main-monitor");
-        many.ResolveEndpoints(endpoints).Should().HaveCount(2);
+        Assert.IsEmpty(zero.ResolveEndpoints(endpoints));
+        Assert.ContainsSingle(endpoint => endpoint.Id == "main-monitor", one.ResolveEndpoints(endpoints));
+        Assert.HasCount(2, many.ResolveEndpoints(endpoints));
     }
 
-    [Fact]
+    [TestMethod]
     public void Placeholder_endpoint_participates_without_monitor_or_window()
     {
         OutputEndpoint placeholder = OutputEndpoint.Placeholder("placeholder-main", "Main Placeholder");
@@ -59,15 +61,15 @@ public sealed class OutputRoutingReferenceTests
                 new ScreenMapping { ScreenId = "main", EndpointIds = [placeholder.Id] },
             ]);
 
-        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(state);
+        RenderFrameSet frames = ComposeFrames(state);
 
-        placeholder.Kind.Should().Be(OutputEndpointKind.Placeholder);
-        placeholder.NativeId.Should().BeNull();
-        placeholder.Health.Should().Be(EndpointHealth.Placeholder);
-        frames.AudienceFrames["main"].Diagnostics.EndpointIds.Should().Equal("placeholder-main");
+        Assert.AreEqual(OutputEndpointKind.Placeholder, placeholder.Kind);
+        Assert.IsNull(placeholder.NativeId);
+        Assert.AreEqual(EndpointHealth.Placeholder, placeholder.Health);
+        Assert.AreSequenceEqual(new string[] { "placeholder-main" }, frames.AudienceFrames["main"].Diagnostics.EndpointIds);
     }
 
-    [Fact]
+    [TestMethod]
     public void Slide_scene_compiler_preserves_gradient_background_attributes()
     {
         PresentationProject project = new()
@@ -95,15 +97,14 @@ public sealed class OutputRoutingReferenceTests
             Intent = RenderIntent.AudienceOutput,
         });
 
-        result.Scene.Background.Color.Should().Be("gradient");
-        result.Scene.Background.GradientAngle.Should().Be(35);
-        result.Scene.Background.GradientStops
-            .Select(stop => (stop.Color, stop.Position))
-            .Should()
-            .ContainInOrder(("#112233", 0), ("#445566", 100));
+        Assert.AreEqual("gradient", result.Scene.Background.Color);
+        Assert.AreEqual<double?>(35, result.Scene.Background.GradientAngle);
+        Assert.IsTrue(Sequences.ContainsInOrder(
+            result.Scene.Background.GradientStops.Select(stop => (stop.Color, stop.Position)),
+            [("#112233", 0), ("#445566", 100)]));
     }
 
-    [Fact]
+    [TestMethod]
     public void Look_routes_layers_per_audience_screen()
     {
         LiveRenderSessionState state = CreateState(
@@ -126,18 +127,19 @@ public sealed class OutputRoutingReferenceTests
                 ],
             });
 
-        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(state);
+        RenderFrameSet frames = ComposeFrames(state);
 
         AudienceRenderFrame main = frames.AudienceFrames["main"];
         AudienceRenderFrame stream = frames.AudienceFrames["stream"];
 
-        main.Layers.Single(layer => layer.Kind == OutputLayerKind.Media).IsVisible.Should().BeTrue();
-        stream.Layers.Single(layer => layer.Kind == OutputLayerKind.Media).IsVisible.Should().BeFalse();
-        stream.Layers.Single(layer => layer.Kind == OutputLayerKind.Slide)
-            .Payload.ThemeVariantId.Should().Be("lower-third");
+        Assert.IsTrue(main.Layers.Single(layer => layer.Role == OutputLayerKind.Media).IsVisible);
+        // A layer the Look hides on a feed is absent from that feed's frame (I156, I157).
+        Assert.DoesNotContain(layer => layer.Role == OutputLayerKind.Media, stream.Layers);
+        Assert.AreEqual("lower-third", stream.Layers.Single(layer => layer.Role == OutputLayerKind.Slide)
+            .Payload.ThemeVariantId);
     }
 
-    [Fact]
+    [TestMethod]
     public void Look_mask_assignment_creates_screen_specific_mask_layer()
     {
         LiveRenderSessionState state = CreateState(
@@ -158,16 +160,16 @@ public sealed class OutputRoutingReferenceTests
                 ],
             });
 
-        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(state);
+        RenderFrameSet frames = ComposeFrames(state);
 
-        frames.AudienceFrames["main"].Layers.Should().ContainSingle(layer =>
-            layer.Kind == OutputLayerKind.Mask
+        Assert.ContainsSingle(layer =>
+            layer.Role == OutputLayerKind.Mask
             && layer.IsVisible
-            && layer.Payload.Id == "mask:main-mask");
-        frames.AudienceFrames["stream"].Layers.Should().NotContain(layer => layer.Kind == OutputLayerKind.Mask);
+            && layer.Payload.Id == "mask:main-mask", frames.AudienceFrames["main"].Layers);
+        Assert.DoesNotContain(layer => layer.Role == OutputLayerKind.Mask, frames.AudienceFrames["stream"].Layers);
     }
 
-    [Fact]
+    [TestMethod]
     public void Clear_slide_layer_preserves_media_layer_and_provenance()
     {
         BackendRenderEngine engine = CreateEngine();
@@ -183,27 +185,26 @@ public sealed class OutputRoutingReferenceTests
             Source = new LiveCommandSource { Kind = LiveCommandSourceKind.Operator, Id = "toolbar-clear" },
             Clear = new ClearCommand
             {
-                Layers = new HashSet<OutputLayerKind> { OutputLayerKind.Slide },
+                Layers = new HashSet<LayerId> { BuiltInLayerIds.For(OutputLayerKind.Slide) },
             },
             CorrelationId = "corr-clear-slide",
         };
 
         ActionResult result = executor.Execute(state, clearSlide);
 
-        result.Succeeded.Should().BeTrue();
-        result.State.Layers[OutputLayerKind.Slide].ClearState.Should().Be(LayerClearState.Cleared);
-        result.State.Layers[OutputLayerKind.Slide].Provenance.CorrelationId.Should().Be("corr-clear-slide");
-        result.State.Layers[OutputLayerKind.Media].ClearState.Should().Be(LayerClearState.None);
-        result.State.Layers[OutputLayerKind.Media].Payload.Should().NotBeNull();
-        new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"].Layers.Should()
-            .ContainSingle(layer => layer.Kind == OutputLayerKind.Media && layer.IsVisible);
-        result.State.GeneratedState.RecoveryDiagnostics.Layers.Should().ContainSingle(layer =>
+        Assert.IsTrue(result.Succeeded);
+        Assert.AreEqual(LayerClearState.Cleared, result.State.Layers[BuiltInLayerIds.For(OutputLayerKind.Slide)].ClearState);
+        Assert.AreEqual("corr-clear-slide", result.State.Layers[BuiltInLayerIds.For(OutputLayerKind.Slide)].Provenance.CorrelationId);
+        Assert.AreEqual(LayerClearState.None, result.State.Layers[BuiltInLayerIds.For(OutputLayerKind.Media)].ClearState);
+        Assert.IsNotNull(result.State.Layers[BuiltInLayerIds.For(OutputLayerKind.Media)].Payload);
+        Assert.ContainsSingle(layer => layer.Role == OutputLayerKind.Media && layer.IsVisible, new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"].Layers);
+        Assert.ContainsSingle(layer =>
             layer.LayerKind == OutputLayerKind.Slide
             && layer.ClearState == LayerClearState.Cleared
-            && layer.CorrelationId == "corr-clear-slide");
+            && layer.CorrelationId == "corr-clear-slide", result.State.GeneratedState.RecoveryDiagnostics.Layers);
     }
 
-    [Fact]
+    [TestMethod]
     public void Stage_frames_resolve_independently_from_audience_looks()
     {
         LiveRenderSessionState state = CreateState(
@@ -227,15 +228,14 @@ public sealed class OutputRoutingReferenceTests
                 ["stage"] = "confidence",
             });
 
-        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(state);
+        RenderFrameSet frames = ComposeFrames(state);
 
-        frames.AudienceFrames["main"].Layers.Single(layer => layer.Kind == OutputLayerKind.Slide)
-            .IsVisible.Should().BeFalse();
-        frames.StageFrames["stage"].StageLayoutId.Should().Be("confidence");
-        frames.StageFrames["stage"].Payloads.Should().ContainSingle(payload => payload.Id == "slide-1");
+        Assert.DoesNotContain(layer => layer.Role == OutputLayerKind.Slide, frames.AudienceFrames["main"].Layers);
+        Assert.AreEqual("confidence", frames.StageFrames["stage"].StageLayoutId);
+        Assert.ContainsSingle(payload => payload.Id == "slide-1", frames.StageFrames["stage"].Payloads);
     }
 
-    [Fact]
+    [TestMethod]
     public void Live_command_correlation_flows_to_action_layer_frame_and_recovery_state()
     {
         BackendRenderEngine engine = CreateEngine();
@@ -250,7 +250,7 @@ public sealed class OutputRoutingReferenceTests
                 Id = "remote-1",
                 Actor = "producer",
             },
-            Target = LiveCommandTarget.Layer(OutputLayerKind.Slide),
+            Target = LiveCommandTarget.ForLayer(OutputLayerKind.Slide),
             Payload = Payload("slide-1", RenderPayloadKind.Presentation),
             CorrelationId = "corr-slide-1",
             Transition = new LayerTransitionState
@@ -263,37 +263,37 @@ public sealed class OutputRoutingReferenceTests
 
         ActionResult result = executor.Execute(state, command);
 
-        result.Succeeded.Should().BeTrue();
-        result.Batch.CorrelationId.Should().Be("corr-slide-1");
-        result.Batch.Actions.Should().ContainSingle(action =>
+        Assert.IsTrue(result.Succeeded);
+        Assert.AreEqual("corr-slide-1", result.Batch.CorrelationId);
+        Assert.ContainsSingle(action =>
             action.SourceCommandId == command.Id
             && action.CorrelationId == "corr-slide-1"
-            && action.Source.Kind == LiveCommandSourceKind.Remote);
+            && action.Source.Kind == LiveCommandSourceKind.Remote, result.Batch.Actions);
 
-        LayerState layer = result.State.Layers[OutputLayerKind.Slide];
-        layer.SourceCommandId.Should().Be(command.Id);
-        layer.Provenance.CorrelationId.Should().Be("corr-slide-1");
-        layer.Provenance.SourceKind.Should().Be(LiveCommandSourceKind.Remote.ToString());
-        layer.Provenance.Actor.Should().Be("producer");
-        layer.Transition.Type.Should().Be("fade");
-        layer.Transition.Provenance.CommandId.Should().Be(command.Id);
+        LayerState layer = result.State.Layers[BuiltInLayerIds.For(OutputLayerKind.Slide)];
+        Assert.AreEqual<Guid?>(command.Id, layer.SourceCommandId);
+        Assert.AreEqual("corr-slide-1", layer.Provenance.CorrelationId);
+        Assert.AreEqual(LiveCommandSourceKind.Remote.ToString(), layer.Provenance.SourceKind);
+        Assert.AreEqual("producer", layer.Provenance.Actor);
+        Assert.AreEqual("fade", layer.Transition.Type);
+        Assert.AreEqual<Guid?>(command.Id, layer.Transition.Provenance.CommandId);
 
         AudienceRenderFrame frame = new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"];
-        frame.Provenance.CorrelationId.Should().Be("corr-slide-1");
-        frame.Layers.Should().ContainSingle(renderLayer =>
-            renderLayer.Kind == OutputLayerKind.Slide
+        Assert.AreEqual("corr-slide-1", frame.Provenance.CorrelationId);
+        Assert.ContainsSingle(renderLayer =>
+            renderLayer.Role == OutputLayerKind.Slide
             && renderLayer.SourceCommandId == command.Id
             && renderLayer.Provenance.CorrelationId == "corr-slide-1"
-            && renderLayer.Transition.Type == "fade");
+            && renderLayer.Transition.Type == "fade", frame.Layers);
 
-        result.State.GeneratedState.RecoveryDiagnostics.Layers.Should().ContainSingle(recoveryLayer =>
+        Assert.ContainsSingle(recoveryLayer =>
             recoveryLayer.LayerKind == OutputLayerKind.Slide
             && recoveryLayer.CorrelationId == "corr-slide-1"
             && recoveryLayer.SourceKind == LiveCommandSourceKind.Remote.ToString()
-            && recoveryLayer.Transition.Type == "fade");
+            && recoveryLayer.Transition.Type == "fade", result.State.GeneratedState.RecoveryDiagnostics.Layers);
     }
 
-    [Fact]
+    [TestMethod]
     public void Render_errors_and_endpoint_health_are_attached_to_resolved_frames()
     {
         BackendRenderEngine engine = CreateEngine();
@@ -318,30 +318,30 @@ public sealed class OutputRoutingReferenceTests
         {
             Kind = LiveCommandKind.SetLayerPayload,
             Source = new LiveCommandSource { Kind = LiveCommandSourceKind.Automation, Id = "macro-invalid" },
-            Target = LiveCommandTarget.Layer(OutputLayerKind.Media),
+            Target = LiveCommandTarget.ForLayer(OutputLayerKind.Media),
             CorrelationId = "corr-invalid",
         };
 
         ActionResult result = executor.Execute(state, invalidCommand);
 
-        result.Succeeded.Should().BeFalse();
-        result.Diagnostics.Should().ContainSingle("SetLayerPayload action requires a target layer and payload.");
-        result.State.RenderErrors.Should().ContainSingle(error =>
+        Assert.IsFalse(result.Succeeded);
+        Assert.AreEqual("SetLayerPayload action requires a target layer and payload.", Assert.ContainsSingle(result.Diagnostics));
+        Assert.ContainsSingle(error =>
             error.LayerKind == OutputLayerKind.Media
-            && error.Provenance.CorrelationId == "corr-invalid");
+            && error.Provenance.CorrelationId == "corr-invalid", result.State.RenderErrors);
 
         RenderDiagnostics diagnostics = new BackendRenderFrameResolver().Resolve(result.State).AudienceFrames["main"].Diagnostics;
-        diagnostics.EndpointIds.Should().Equal("local-display:1", "capture:missing");
-        diagnostics.Endpoints.Should().Contain(endpoint =>
+        Assert.AreSequenceEqual(new string[] { "local-display:1", "capture:missing" }, diagnostics.EndpointIds);
+        Assert.Contains(endpoint =>
             endpoint.EndpointId == "local-display:1"
             && endpoint.Health == EndpointHealth.Missing
-            && endpoint.Kind == OutputEndpointKind.LocalDisplay);
-        diagnostics.RenderErrors.Should().ContainSingle(error =>
+            && endpoint.Kind == OutputEndpointKind.LocalDisplay, diagnostics.Endpoints);
+        Assert.ContainsSingle(error =>
             error.Provenance.CorrelationId == "corr-invalid"
-            && error.Message.Contains("SetLayerPayload", StringComparison.Ordinal));
+            && error.Message.Contains("SetLayerPayload", StringComparison.Ordinal), diagnostics.RenderErrors);
     }
 
-    [Fact]
+    [TestMethod]
     public void Player_state_hook_flows_from_layer_state_to_frame_descriptor()
     {
         MediaPlaybackCoordinationSnapshot playerState = new()
@@ -368,15 +368,15 @@ public sealed class OutputRoutingReferenceTests
                 PlayerState = playerState,
             }));
 
-        RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(state);
+        RenderFrameSet frames = ComposeFrames(state);
 
         RenderLayerDescriptor mediaLayer = frames.AudienceFrames["main"].Layers
-            .Single(layer => layer.Kind == OutputLayerKind.Media);
-        mediaLayer.PlayerState.Should().BeSameAs(playerState);
-        mediaLayer.PlayerState!.HasActiveCue.Should().BeTrue();
+            .Single(layer => layer.Role == OutputLayerKind.Media);
+        Assert.AreSame(playerState, mediaLayer.PlayerState);
+        Assert.IsTrue(mediaLayer.PlayerState!.HasActiveCue);
     }
 
-    [Fact]
+    [TestMethod]
     public void Action_batch_from_live_command_mutates_state_and_produces_new_frames()
     {
         BackendRenderEngine engine = CreateEngine();
@@ -386,22 +386,20 @@ public sealed class OutputRoutingReferenceTests
             [
                 AudienceScreen("main"),
             ]);
-        LiveCommand command = LiveCommandExecutor.SetLayerPayload(
-            OutputLayerKind.Slide,
+        LiveCommand command = LiveCommandExecutor.SetLayerPayload(BuiltInLayerIds.For(OutputLayerKind.Slide), OutputLayerKind.Slide,
             Payload("slide-2", RenderPayloadKind.Presentation));
 
         ActionResult result = executor.Execute(state, command);
 
-        result.Succeeded.Should().BeTrue();
-        result.Batch.SourceCommandId.Should().Be(command.Id);
-        result.Batch.Actions.Should().ContainSingle(action => action.Kind == LiveActionKind.SetLayerPayload);
+        Assert.IsTrue(result.Succeeded);
+        Assert.AreEqual(command.Id, result.Batch.SourceCommandId);
+        Assert.ContainsSingle(action => action.Kind == LiveActionKind.SetLayerPayload, result.Batch.Actions);
         RenderFrameSet frames = new BackendRenderFrameResolver().Resolve(result.State);
-        frames.AudienceFrames["main"].Sequence.Should().Be(1);
-        frames.AudienceFrames["main"].Layers.Should()
-            .ContainSingle(layer => layer.Kind == OutputLayerKind.Slide && layer.Payload.Id == "slide-2");
+        Assert.AreEqual<long>(1, frames.AudienceFrames["main"].Sequence);
+        Assert.ContainsSingle(layer => layer.Role == OutputLayerKind.Slide && layer.Payload.Id == "slide-2", frames.AudienceFrames["main"].Layers);
     }
 
-    [Fact]
+    [TestMethod]
     public void Audience_frame_preserves_presentation_scene_payload_detail()
     {
         SlideScene scene = new()
@@ -426,7 +424,7 @@ public sealed class OutputRoutingReferenceTests
             ],
             layers: ActiveLayers(new LayerState
             {
-                Kind = OutputLayerKind.Slide,
+                Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), Role = OutputLayerKind.Slide,
                 IsVisible = true,
                 Payload = new RenderPayloadDescriptor
                 {
@@ -467,15 +465,14 @@ public sealed class OutputRoutingReferenceTests
                 ],
             });
 
-        AudienceRenderFrame frame = new BackendRenderFrameResolver().Resolve(state).AudienceFrames["stream"];
+        AudienceRenderFrame frame = ComposeFrames(state).AudienceFrames["stream"];
 
-        RenderPayloadDescriptor payload = frame.Layers.Single(layer => layer.Kind == OutputLayerKind.Slide).Payload;
-        payload.Detail.Should().BeOfType<PresentationRenderPayload>()
-            .Which.Scene.Nodes.Should().ContainSingle(node => node.Id == "lower-third-text");
-        payload.Detail.As<PresentationRenderPayload>().ThemeVariantId.Should().Be("lower-third");
+        RenderPayloadDescriptor payload = frame.Layers.Single(layer => layer.Role == OutputLayerKind.Slide).Payload;
+        Assert.ContainsSingle(node => node.Id == "lower-third-text", Assert.IsExactInstanceOfType<PresentationRenderPayload>(payload.Detail).Scene.Nodes);
+        Assert.AreEqual("lower-third", ((PresentationRenderPayload)payload.Detail).ThemeVariantId);
     }
 
-    [Fact]
+    [TestMethod]
     public void Unresolved_slide_theme_variant_falls_back_to_base_scene_with_diagnostic()
     {
         SlideScene scene = new()
@@ -500,7 +497,7 @@ public sealed class OutputRoutingReferenceTests
             ],
             layers: ActiveLayers(new LayerState
             {
-                Kind = OutputLayerKind.Slide,
+                Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), Role = OutputLayerKind.Slide,
                 IsVisible = true,
                 Payload = new RenderPayloadDescriptor
                 {
@@ -526,15 +523,42 @@ public sealed class OutputRoutingReferenceTests
                 ],
             });
 
-        AudienceRenderFrame frame = new BackendRenderFrameResolver().Resolve(state).AudienceFrames["stream"];
-        RenderLayerDescriptor layer = frame.Layers.Single(layer => layer.Kind == OutputLayerKind.Slide);
+        AudienceRenderFrame frame = ComposeFrames(state).AudienceFrames["stream"];
+        RenderLayerDescriptor layer = frame.Layers.Single(layer => layer.Role == OutputLayerKind.Slide);
 
-        layer.Payload.Detail.Should().BeOfType<PresentationRenderPayload>()
-            .Which.Scene.Nodes.Should().ContainSingle(node => node.Id == "text-1");
-        layer.Payload.Detail.As<PresentationRenderPayload>().ThemeVariantId.Should().Be("missing-variant");
-        layer.RenderErrors.Should().ContainSingle(error => error.Message.Contains("missing-variant"));
-        layer.RenderErrors.Single().Message.Should().Contain("Look theme variant");
-        layer.Diagnostics.Should().Contain("Look theme variant");
+        Assert.ContainsSingle(node => node.Id == "text-1", Assert.IsExactInstanceOfType<PresentationRenderPayload>(layer.Payload.Detail).Scene.Nodes);
+        Assert.AreEqual("missing-variant", ((PresentationRenderPayload)layer.Payload.Detail).ThemeVariantId);
+        Assert.ContainsSingle(error => error.Message.Contains("missing-variant"), layer.RenderErrors);
+        Assert.Contains("Look theme variant", layer.RenderErrors.Single().Message);
+        Assert.Contains("Look theme variant", layer.Diagnostics!);
+    }
+
+    /// <summary>
+    /// Composes frames the way the runtime does: the planner decides each feed's layers from the feed routing.
+    /// The feed routing is built from the routes of the test Look.
+    /// </summary>
+    private static RenderFrameSet ComposeFrames(LiveRenderSessionState state)
+    {
+        Dictionary<string, OutputLookFeedRouting> feeds = new(StringComparer.OrdinalIgnoreCase);
+        foreach (ScreenLayerRouting screen in state.ActiveLook.ScreenRoutes)
+        {
+            feeds[screen.ScreenId] = new OutputLookFeedRouting
+            {
+                FeedId = screen.ScreenId,
+                Layers = screen.Layers
+                    .Select(route => new OutputLayerRouteDefinition
+                    {
+                        Layer = route.Layer.Value,
+                        Enabled = route.IsEnabled,
+                        ThemeVariantId = route.ThemeVariantId,
+                        MaskId = route.MaskId,
+                    })
+                    .ToList(),
+            };
+        }
+
+        return new FrameComposer(new BackendRenderFrameResolver())
+            .Compose(new LiveSessionSnapshot { SessionState = state, FeedRoutings = feeds });
     }
 
     private static BackendRenderEngine CreateEngine()
@@ -566,7 +590,7 @@ public sealed class OutputRoutingReferenceTests
     {
         return new LayerState
         {
-            Kind = kind,
+            Layer = BuiltInLayerIds.For(kind), Role = kind,
             Payload = Payload(payloadId, payloadKind),
             IsVisible = true,
         };
@@ -582,12 +606,12 @@ public sealed class OutputRoutingReferenceTests
         };
     }
 
-    private static IReadOnlyDictionary<OutputLayerKind, LayerState> ActiveLayers(params LayerState[] layers)
+    private static IReadOnlyDictionary<LayerId, LayerState> ActiveLayers(params LayerState[] layers)
     {
-        Dictionary<OutputLayerKind, LayerState> states = new(LiveRenderSessionState.CreateEmptyLayers());
+        Dictionary<LayerId, LayerState> states = new(LiveRenderSessionState.CreateEmptyLayers());
         foreach (LayerState layer in layers)
         {
-            states[layer.Kind] = layer;
+            states[layer.Layer] = layer;
         }
 
         return states;
@@ -606,7 +630,7 @@ public sealed class OutputRoutingReferenceTests
     {
         return new LayerRoute
         {
-            LayerKind = layerKind,
+            Layer = BuiltInLayerIds.For(layerKind),
             IsEnabled = true,
             ThemeVariantId = themeVariantId,
             MaskId = maskId,
@@ -617,7 +641,7 @@ public sealed class OutputRoutingReferenceTests
     {
         return new LayerRoute
         {
-            LayerKind = layerKind,
+            Layer = BuiltInLayerIds.For(layerKind),
             IsEnabled = false,
         };
     }
@@ -626,7 +650,7 @@ public sealed class OutputRoutingReferenceTests
         IReadOnlyList<OutputScreen>? screens = null,
         IReadOnlyList<OutputEndpoint>? endpoints = null,
         IReadOnlyList<ScreenMapping>? mappings = null,
-        IReadOnlyDictionary<OutputLayerKind, LayerState>? layers = null,
+        IReadOnlyDictionary<LayerId, LayerState>? layers = null,
         LookPreset? look = null,
         IReadOnlyDictionary<string, string>? stageLayouts = null)
     {

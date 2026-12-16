@@ -8,7 +8,7 @@
 
 ### Build
 
-**Toolchain:** .NET SDK **10.0.301** (`global.json`), Windows App SDK **2.2.0**, TFMs `net10.0` / `net10.0-windows10.0.26100.0`. Repo config: `global.json` + `.editorconfig` only.
+**Toolchain:** .NET SDK **11.0.100** (`global.json`, C# 15), Windows App SDK **2.6.5**, TFMs `net11.0` / `net11.0-windows10.0.26100.0`. Repo config: `global.json` + `.editorconfig` only.
 
 From repo root:
 

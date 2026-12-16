@@ -4,6 +4,7 @@ namespace ChurchPresenter.Services.Pipeline;
 
 /// <summary>
 /// In-memory operator selection service extracted from the legacy playback engine.
+/// Ensures: selection never takes live, changes the Look, or clears a layer; the type holds no dispatcher (I14).
 /// </summary>
 public sealed class OperatorSelectionService : IOperatorSelectionService
 {

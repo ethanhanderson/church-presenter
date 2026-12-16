@@ -4,8 +4,9 @@ namespace ChurchPresenter.Services.Show;
 
 /// <summary>
 /// Orchestrates slide-deck thumbnail cache apply/warm for the Show page lifecycle.
-/// Deck thumbnails are CPU <see cref="Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource"/>
-/// instances created fresh per Show visit from app-lifetime pixel buffers.
+/// Deck thumbnails are CPU <see cref="Microsoft.UI.Xaml.Media.Imaging.SoftwareBitmapSource"/> instances built from
+/// app-lifetime pixel buffers. The deck items own them and keep them across page navigation, so a new Show page binds the
+/// images it already has. See I177.
 /// </summary>
 public interface IShowDeckThumbnailService
 {
@@ -18,12 +19,6 @@ public interface IShowDeckThumbnailService
     /// <summary>Binds cached deck thumbnails before the Show slide-in transition starts.</summary>
     void OnNavigateToShow(ShowViewModel show);
 
-    /// <summary>Releases deck thumbnail bindings after Show is off the visual tree.</summary>
-    void FinalizeHiddenThumbnails(ShowViewModel show);
-
-    /// <summary>Fallback when <see cref="FinalizeHiddenThumbnails"/> does not run from Unloaded.</summary>
-    void ScheduleFinalizeAfterLeave(ShowViewModel show);
-
     /// <summary>
     /// Rasterizes into the deck cache while Show is off-frame (after unload).
     /// </summary>
@@ -32,11 +27,17 @@ public interface IShowDeckThumbnailService
     /// <summary>Binds cached pixel thumbnails as fresh display sources for visible deck rows.</summary>
     void BindVisibleCachedThumbnails(ShowViewModel show, string moment);
 
-    /// <summary>Marks Show off-frame after unload.</summary>
+    /// <summary>
+    /// Marks Show off-frame after unload.
+    /// Ensures: every bound deck image stays bound, so the next Show visit draws no slide whose content and raster size
+    /// did not change (I177).
+    /// </summary>
     void OnShowUnloaded(ShowViewModel show);
 
     /// <summary>
-    /// Binds cached pixels immediately and queues background warm for missing rows.
+    /// Binds cached pixels immediately and queues warm for missing rows, open presentation first.
+    /// Ensures: at most <c>ShowDeckThumbnailService.WarmLanes</c> rows render at once on the UI thread, so image loads and
+    /// bitmap uploads overlap while draws stay on the thread the scene caches need; a newer call stops the older queue.
     /// <paramref name="onComplete"/> runs after bind (not after warm completes).
     /// </summary>
     void OnShowPageReady(ShowViewModel show, Action? onComplete = null);

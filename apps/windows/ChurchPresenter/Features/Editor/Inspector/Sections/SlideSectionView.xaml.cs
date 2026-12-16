@@ -14,6 +14,15 @@ public sealed partial class SlideSectionView : UserControl
     public SlideSectionView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => ApplySectionRowWidths();
+        Loaded += (_, _) => ApplySectionRowWidths();
+    }
+
+    // The plugin labels say whether the group choice needs more than half of the row; the presentation editor keeps two equal columns.
+    private void ApplySectionRowWidths()
+    {
+        bool wide = ViewModel?.Labels.WideSectionField == true;
+        SectionRow.ColumnDefinitions[0].Width = new GridLength(wide ? 1.7 : 1, GridUnitType.Star);
     }
 
     public EditorWorkspaceViewModel? ViewModel => DataContext as EditorWorkspaceViewModel;

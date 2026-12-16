@@ -270,6 +270,25 @@ public sealed class ContentRootWatcher : IContentRootWatcher
             parent = Path.GetDirectoryName(parent);
         }
 
+        return FirstMissingPath(presentationsRoot, segments);
+    }
+
+    // A folder removed outside the app has no manifest left to find, so report the first path segment that no longer exists:
+    // without it a deleted presentation raised no event, and the Show page kept it open. Hidden names (the save swap's
+    // ".{name}.{guid}.saving" folder) are not presentations.
+    private static string? FirstMissingPath(string presentationsRoot, string[] segments)
+    {
+        var current = presentationsRoot;
+        for (var index = 1; index < segments.Length; index++)
+        {
+            if (segments[index].StartsWith('.'))
+                return null;
+
+            current = Path.Combine(current, segments[index]);
+            if (!Directory.Exists(current) && !File.Exists(current))
+                return current;
+        }
+
         return null;
     }
 }

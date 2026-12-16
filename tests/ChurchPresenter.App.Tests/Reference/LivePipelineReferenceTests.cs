@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Commands;
 using ChurchPresenter.Backend.Output;
@@ -6,22 +7,19 @@ using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Output;
 
-using FluentAssertions;
-
-using Moq;
-
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
 
 namespace ChurchPresenter.App.Tests.Reference;
 
 /// <summary>
-/// Layer routing and live-session rules from <c>spec/spec-architecture-runtime.md</c>:
+/// Layer routing and live-session rules from the runtime area of <c>REPO_MAP.md</c>:
 /// slide cues never modify the media slot and vice versa.
 /// </summary>
 [ReferenceArea(ReferenceAreas.LivePipeline)]
+[TestClass]
 public sealed class LivePipelineReferenceTests
 {
-    [Fact]
+    [TestMethod]
     public void Slide_take_updates_only_slide_slot_and_leaves_media_playing()
     {
         LayerRouter router = CreateRouter();
@@ -30,13 +28,13 @@ public sealed class LivePipelineReferenceTests
             CreateMediaPreparedCue("walk-in"));
         snapshot = router.ApplyPreparedCue(snapshot, CreateSlidePreparedCue("slide-2"));
 
-        snapshot.LayerSlots[BackendOutputLayerKind.Slide].PreparedCue!.ContentRef.Id.Should().Be("slide-2");
-        snapshot.LayerSlots[BackendOutputLayerKind.Media].PreparedCue!.ContentRef.Id.Should().Be("walk-in");
-        snapshot.SessionState.Layers[BackendOutputLayerKind.Media].IsCleared.Should().BeFalse();
-        snapshot.SessionState.Layers[BackendOutputLayerKind.Media].Payload.Should().NotBeNull();
+        Assert.AreEqual("slide-2", snapshot.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].PreparedCue!.ContentRef.Id);
+        Assert.AreEqual("walk-in", snapshot.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].PreparedCue!.ContentRef.Id);
+        Assert.IsFalse(snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].IsCleared);
+        Assert.IsNotNull(snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Payload);
     }
 
-    [Fact]
+    [TestMethod]
     public void Media_take_updates_only_media_slot_and_preserves_slide_payload()
     {
         LayerRouter router = CreateRouter();
@@ -45,12 +43,12 @@ public sealed class LivePipelineReferenceTests
             CreateSlidePreparedCue("slide-1"));
         snapshot = router.ApplyPreparedCue(snapshot, CreateMediaPreparedCue("announcement"));
 
-        snapshot.SessionState.Layers[BackendOutputLayerKind.Slide].Payload!.Id.Should().Be("slide-1");
-        snapshot.SessionState.Layers[BackendOutputLayerKind.Media].Payload!.Id.Should().Be("announcement");
-        snapshot.LayerSlots[BackendOutputLayerKind.Slide].ClearOverride.Should().BeFalse();
+        Assert.AreEqual("slide-1", snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Payload!.Id);
+        Assert.AreEqual("announcement", snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Payload!.Id);
+        Assert.IsFalse(snapshot.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].ClearOverride);
     }
 
-    [Fact]
+    [TestMethod]
     public void Clear_slide_slot_does_not_clear_media_slot()
     {
         LayerRouter router = CreateRouter();
@@ -59,26 +57,26 @@ public sealed class LivePipelineReferenceTests
             CreateSlidePreparedCue("slide-1"));
         snapshot = router.ApplyPreparedCue(snapshot, CreateMediaPreparedCue("walk-in"));
 
-        LiveSessionSnapshot cleared = router.ClearLayers(snapshot, [BackendOutputLayerKind.Slide]);
+        LiveSessionSnapshot cleared = router.ClearLayers(snapshot, [BuiltInLayerIds.For(BackendOutputLayerKind.Slide)]);
 
-        cleared.LayerSlots[BackendOutputLayerKind.Slide].ClearOverride.Should().BeTrue();
-        cleared.SessionState.Layers[BackendOutputLayerKind.Slide].IsCleared.Should().BeTrue();
-        cleared.SessionState.Layers[BackendOutputLayerKind.Media].IsCleared.Should().BeFalse();
-        cleared.SessionState.Layers[BackendOutputLayerKind.Media].Payload.Should().NotBeNull();
+        Assert.IsTrue(cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].ClearOverride);
+        Assert.IsTrue(cleared.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].IsCleared);
+        Assert.IsFalse(cleared.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].IsCleared);
+        Assert.IsNotNull(cleared.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Payload);
     }
 
     private static LayerRouter CreateRouter()
     {
-        Mock<IOutputRoutingService> routing = PipelineTestRuntime.CreateDefaultRouting();
+        FakeOutputRoutingService routing = PipelineTestRuntime.CreateDefaultRouting();
         BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
-        return new LayerRouter(renderEngine, commandExecutor, routing.Object, new ShowTransitionDefaults());
+        return new LayerRouter(renderEngine, commandExecutor, routing, new ShowTransitionDefaults(), new FakeLayerStackService());
     }
 
     private static PreparedCueRecord CreateSlidePreparedCue(string slideId) =>
         new()
         {
-            Layer = BackendOutputLayerKind.Slide,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Slide), Role = BackendOutputLayerKind.Slide,
             ContentRef = new ContentRef { Kind = ContentRefKind.Slide, Id = slideId },
             Payload = new RenderPayloadDescriptor
             {
@@ -91,7 +89,7 @@ public sealed class LivePipelineReferenceTests
     private static PreparedCueRecord CreateMediaPreparedCue(string mediaId) =>
         new()
         {
-            Layer = BackendOutputLayerKind.Media,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Media), Role = BackendOutputLayerKind.Media,
             ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = mediaId },
             Payload = new RenderPayloadDescriptor
             {

@@ -61,6 +61,8 @@ public static class SceneDrawOptionsFactory
             useGrayscaleTextAntialiasing: UseGrayscaleTextForIntent(profile.Intent));
     }
 
+    // REQ-RND-030 (newer than REQ-OBJ-057): grayscale text antialiasing keeps layer fill colors intact on premultiplied
+    // surfaces, so audience, stage, preview, and the Editor artboard all use it. See C237.
     private static bool UseGrayscaleTextForIntent(RenderIntent intent) =>
         intent is RenderIntent.AudienceOutput
             or RenderIntent.StagePreview
@@ -75,7 +77,11 @@ public static class SceneDrawOptionsFactory
     public static SceneDrawOptions ForLiveOutput(RenderProfile profile, PixelSize sceneNativeSize, bool omitLiveNodes = false) =>
         FromProfile(profile, sceneNativeSize, omitLiveNodes: omitLiveNodes);
 
-    /// <summary>Deck thumbnail with in-bitmap checkerboard for reliable ClearType text.</summary>
+    /// <summary>
+    /// Deck thumbnail with in-bitmap checkerboard for reliable ClearType text.
+    /// Ensures (target, REQ-RND-040): the thumbnail raster stays alpha with no baked grid; the card host paper draws the grid (I45).
+    /// Gap: C205 (in-bitmap checkerboard with a content-luminance palette today).
+    /// </summary>
     public static SceneDrawOptions ForDeckThumbnail(
         RenderProfile profile,
         PixelSize sceneNativeSize,

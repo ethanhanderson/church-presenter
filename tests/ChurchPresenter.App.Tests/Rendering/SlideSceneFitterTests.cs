@@ -1,17 +1,16 @@
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Rendering;
 
 /// <summary>
 /// Tests for scaling slide scenes to output surfaces.
 /// </summary>
 [ReferenceArea(ReferenceAreas.Rendering)]
+[TestClass]
 public sealed class SlideSceneFitterTests
 {
-    [Fact]
+    [TestMethod]
     public void Uniform_scales_text_metrics_for_high_dpi_output()
     {
         SlideScene scene = new()
@@ -35,21 +34,21 @@ public sealed class SlideSceneFitterTests
         var target = new PixelSize(3840, 2160);
         (SlideScene fitted, UniformFitMetrics metrics) = SlideSceneFitter.Uniform(scene, target);
 
-        metrics.ContentSize.Width.Should().Be(3840);
-        metrics.ContentSize.Height.Should().Be(2160);
-        metrics.OffsetX.Should().Be(0);
-        metrics.OffsetY.Should().Be(0);
+        Assert.AreEqual(3840, metrics.ContentSize.Width);
+        Assert.AreEqual(2160, metrics.ContentSize.Height);
+        Assert.AreEqual<double>(0, metrics.OffsetX);
+        Assert.AreEqual<double>(0, metrics.OffsetY);
 
-        TextSceneNode text = fitted.Nodes.Should().ContainSingle().Which.Should().BeOfType<TextSceneNode>().Subject;
-        text.FontSize.Should().Be(144);
-        text.Padding.Should().Be(24);
-        text.LineHeight.Should().Be(1.2);
-        text.Transform.X.Should().Be(200);
-        text.Transform.Y.Should().Be(400);
-        text.Transform.Width.Should().Be(1600);
+        TextSceneNode text = Assert.IsExactInstanceOfType<TextSceneNode>(Assert.ContainsSingle(fitted.Nodes));
+        Assert.AreEqual<double>(144, text.FontSize);
+        Assert.AreEqual<double>(24, text.Padding);
+        Assert.AreEqual<double?>(1.2, text.LineHeight);
+        Assert.AreEqual<double>(200, text.Transform.X);
+        Assert.AreEqual<double>(400, text.Transform.Y);
+        Assert.AreEqual<double>(1600, text.Transform.Width);
     }
 
-    [Fact]
+    [TestMethod]
     public void AC_RND_029_Uniform_PreservesLineHeightMultipleOnThumbnailDownscale()
     {
         SlideScene scene = new()
@@ -81,19 +80,19 @@ public sealed class SlideSceneFitterTests
         var thumbnail = new PixelSize(480, 270);
         (SlideScene fitted, UniformFitMetrics metrics) = SlideSceneFitter.Uniform(scene, thumbnail);
 
-        metrics.ContentSize.Should().Be(thumbnail);
-        TextSceneNode text = fitted.Nodes.OfType<TextSceneNode>().Should().ContainSingle().Subject;
-        text.FontSize.Should().Be(18);
-        text.Padding.Should().Be(3);
-        text.LineHeight.Should().Be(1.2);
-        text.Text.Should().Be("Line one\nLine two");
+        Assert.AreEqual(thumbnail, metrics.ContentSize);
+        TextSceneNode text = Assert.ContainsSingle(fitted.Nodes.OfType<TextSceneNode>());
+        Assert.AreEqual<double>(18, text.FontSize);
+        Assert.AreEqual<double>(3, text.Padding);
+        Assert.AreEqual<double?>(1.2, text.LineHeight);
+        Assert.AreEqual("Line one\nLine two", text.Text);
 
-        DynamicTextSceneNode dynamic = fitted.Nodes.OfType<DynamicTextSceneNode>().Should().ContainSingle().Subject;
-        dynamic.FontSize.Should().Be(12);
-        dynamic.LineHeight.Should().Be(1.1);
+        DynamicTextSceneNode dynamic = Assert.ContainsSingle(fitted.Nodes.OfType<DynamicTextSceneNode>());
+        Assert.AreEqual<double>(12, dynamic.FontSize);
+        Assert.AreEqual<double?>(1.1, dynamic.LineHeight);
     }
 
-    [Fact]
+    [TestMethod]
     public void Uniform_letterboxes_mismatched_aspect_ratios()
     {
         SlideScene scene = new()
@@ -107,22 +106,21 @@ public sealed class SlideSceneFitterTests
         var target = new PixelSize(1920, 1200);
         (_, UniformFitMetrics metrics) = SlideSceneFitter.Uniform(scene, target);
 
-        metrics.ContentSize.Width.Should().Be(1920);
-        metrics.ContentSize.Height.Should().Be(1080);
-        metrics.OffsetY.Should().Be(60);
-        metrics.IsFullBleed.Should().BeFalse();
+        Assert.AreEqual(1920, metrics.ContentSize.Width);
+        Assert.AreEqual(1080, metrics.ContentSize.Height);
+        Assert.AreEqual<double>(60, metrics.OffsetY);
+        Assert.IsFalse(metrics.IsFullBleed);
     }
 
-    [Fact]
+    [TestMethod]
     public void AC_RND_001_PresentationFit_MapsHdSlideOntoFourKDestination()
     {
         (double scale, double offsetX, double offsetY) =
             SlideSceneFitter.ResolvePresentationFitTransform(PixelSize.FullHd, LastMileRasterBudget.FourK);
 
-        scale.Should().Be(2.0);
-        offsetX.Should().Be(0);
-        offsetY.Should().Be(0);
-        SlideSceneFitter.ResolveUniformContentSize(PixelSize.FullHd, LastMileRasterBudget.FourK)
-            .Should().Be(LastMileRasterBudget.FourK);
+        Assert.AreEqual(2.0, scale);
+        Assert.AreEqual<double>(0, offsetX);
+        Assert.AreEqual<double>(0, offsetY);
+        Assert.AreEqual(LastMileRasterBudget.FourK, SlideSceneFitter.ResolveUniformContentSize(PixelSize.FullHd, LastMileRasterBudget.FourK));
     }
 }

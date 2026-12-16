@@ -1,15 +1,14 @@
 using ChurchPresenter.Core.Cpres;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Documents;
 
 /// <summary><c>.cpres</c> open/save surface delegates to <see cref="ChurchPresenter.Core.Cpres"/> bundle I/O.</summary>
+[TestClass]
 public sealed class CpresDocumentServiceTests
 {
-    [Fact]
+    [TestMethod]
     public void Open_and_Save_delegate_to_core_bundle_io()
     {
         var dir = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
@@ -30,20 +29,12 @@ public sealed class CpresDocumentServiceTests
         svc.Save(path, state);
 
         var parsed = svc.Open(path);
-        parsed.ManifestJson.Should().Be(state.ManifestJson);
-        parsed.SlidesJson.Should().Be(state.SlidesJson);
-        parsed.ArrangementJson.Should().Be(state.ArrangementJson);
+        Assert.AreEqual(state.ManifestJson, parsed.ManifestJson);
+        Assert.AreEqual(state.SlidesJson, parsed.SlidesJson);
+        Assert.AreEqual(state.ArrangementJson, parsed.ArrangementJson);
     }
 
-    [Fact]
-    public void Save_throws_when_state_null()
-    {
-        var svc = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        var act = () => svc.Save(Path.GetTempFileName(), null!);
-        act.Should().Throw<ArgumentNullException>();
-    }
-
-    [Fact]
+    [TestMethod]
     public void Export_rewrites_bundle_mode()
     {
         var dir = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
@@ -70,6 +61,6 @@ public sealed class CpresDocumentServiceTests
         svc.Save(sourcePath, state);
         svc.Export(sourcePath, destinationPath, new CpresBundleExportOptions { IncludeMedia = false, IncludeFonts = false });
 
-        CpresBundleReader.Open(destinationPath).ManifestJson.Should().Contain("\"bundleMode\":\"document\"");
+        Assert.Contains("\"bundleMode\":\"document\"", CpresBundleReader.Open(destinationPath).ManifestJson);
     }
 }

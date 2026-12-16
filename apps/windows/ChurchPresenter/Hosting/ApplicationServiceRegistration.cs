@@ -17,6 +17,9 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<IPlaylistRegistryService, PlaylistRegistryService>();
         services.AddSingleton<IContentMaintenanceLogService, ContentMaintenanceLogService>();
         services.AddSingleton<IMachineStateService, MachineStateService>();
+        services.AddSingleton<IAudioOutputSettingsService, AudioOutputSettingsService>();
+        services.AddSingleton<IVideoInputSettingsService, VideoInputSettingsService>();
+        services.AddSingleton<ILiveVideoInputCatalog, ConfiguredVideoInputCatalog>();
         services.AddSingleton<ISharedConfigService, SharedConfigService>();
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<IShowTransitionDefaults, ShowTransitionDefaults>();
@@ -28,6 +31,7 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<IPresentationCommitService, PresentationCommitService>();
         services.AddSingleton<IMediaLibraryService, MediaLibraryService>();
         services.AddSingleton<IThemeLibraryService, ThemeLibraryService>();
+        services.AddSingleton<IThemeDocumentService, ThemeDocumentService>();
         services.AddSingleton<IShowSessionCache, ShowSessionCache>();
         services.AddSingleton<ICuePreparationService, CuePreparationService>();
         services.AddSingleton<IContentCacheInvalidator>(static sp => (IContentCacheInvalidator)sp.GetRequiredService<IShowSessionCache>());
@@ -40,14 +44,13 @@ internal static class ApplicationServiceRegistration
         services.AddSingleton<IContentBootstrapService, ContentBootstrapService>();
         services.AddSingleton<IContentStartupMaintenanceService, ContentStartupMaintenanceService>();
         services.AddSingleton<IContentRootMediaMigrationService, ContentRootMediaMigrationService>();
-        services.AddSingleton<IAppDataInitializer, AppDataInitializer>();
         services.AddSingleton<IAppActivationService, AppActivationService>();
-        services.AddSingleton<IPresentationTextWorkflowService, PresentationTextWorkflowService>();
         services.AddSingleton<ICollectionPackageService, CollectionPackageService>();
         services.AddSingleton<ISettingsHealthService, SettingsHealthService>();
         services.AddSingleton<IThemeApplicationService, ThemeApplicationService>();
         services.AddSingleton<IThemeResolutionService, ThemeResolutionService>();
         services.AddSingleton<IQuickEditTextLayerService, QuickEditTextLayerService>();
+        services.AddSingleton<IReflowEditService, ReflowEditService>();
         services.AddSingleton<IActivePresentationService, ActivePresentationService>();
         services.AddSingleton<IPresentationItemActionService, PresentationItemActionService>();
         services.AddSingleton<ISlideItemActionService, SlideItemActionService>();

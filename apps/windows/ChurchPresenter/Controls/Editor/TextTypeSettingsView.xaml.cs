@@ -1155,7 +1155,7 @@ public sealed partial class TextTypeSettingsView : UserControl
         SceneTextTypePaint.FontDecoration decoration)
     {
         if (!skipInk || _workspace is null || width <= 1)
-            return [(0, width)];
+            return ((double Start, double End)[])[(0, width)];
 
         try
         {
@@ -1167,7 +1167,7 @@ public sealed partial class TextTypeSettingsView : UserControl
             };
             using var layout = new CanvasTextLayout(CanvasDevice.GetSharedDevice(), lineText, format, 10_000f, 10_000f);
             if (layout.LineMetrics.Length == 0)
-                return [(0, width)];
+                return ((double Start, double End)[])[(0, width)];
 
             float layoutWidth = Math.Max(1f, (float)layout.LayoutBounds.Width);
             float thickness = (float)SceneTextTypePaint.UnderlineThicknessPixels(_workspace.SelectedUnderlineThickness, size, decoration);
@@ -1182,7 +1182,7 @@ public sealed partial class TextTypeSettingsView : UserControl
                 0,
                 layoutWidth);
             if (skips.Count == 0)
-                return [(0, width)];
+                return ((double Start, double End)[])[(0, width)];
 
             double scale = width / layoutWidth;
             var pieces = new List<(double Start, double End)>();
@@ -1204,7 +1204,7 @@ public sealed partial class TextTypeSettingsView : UserControl
         }
         catch (Exception)
         {
-            return [(0, width)];
+            return ((double Start, double End)[])[(0, width)];
         }
     }
 

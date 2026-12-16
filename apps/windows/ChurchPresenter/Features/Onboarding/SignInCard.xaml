@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Onboarding.SignInCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Features.Onboarding">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Features/Onboarding/OnboardingStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <!--
+        One card for an account sign-in. Compact: a header row above the form. Split: a tinted brand panel on the left, the form on the
+        right (column and row are set in code from IsSplit).
+    -->
+    <Border
+        x:Name="Card"
+        Padding="0"
+        Style="{StaticResource OnboardingCardStyle}">
+        <Grid x:Name="CardGrid">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="BrandColumn" Width="*" />
+                <ColumnDefinition x:Name="FormColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Brand: icon, title, caption -->
+            <Border
+                x:Name="BrandPanel"
+                Padding="20,20,20,0"
+                CornerRadius="8,0,0,8">
+                <Grid x:Name="BrandGrid" ColumnSpacing="14" RowSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <!-- The app mark: an accent tile, with an optional small badge glyph on its lower-right corner. -->
+                    <Grid
+                        x:Name="BrandMark"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        AutomationProperties.AccessibilityView="Raw">
+                        <Border
+                            x:Name="BrandTile"
+                            Width="44"
+                            Height="44"
+                            Background="{ThemeResource AccentFillColorDefaultBrush}"
+                            CornerRadius="{ThemeResource OverlayCornerRadius}">
+                            <FontIcon
+                                x:Name="BrandGlyph"
+                                FontSize="22"
+                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                Glyph="{x:Bind Glyph, Mode=OneWay}" />
+                        </Border>
+                        <Grid
+                            x:Name="BrandBadge"
+                            Width="22"
+                            Height="22"
+                            Margin="0,0,-6,-6"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Visibility="{x:Bind local:OnboardingBindings.ShowText(BadgeGlyph), Mode=OneWay}">
+                            <Ellipse
+                                Fill="{ThemeResource SolidBackgroundFillColorTertiaryBrush}"
+                                Stroke="{ThemeResource AccentFillColorDefaultBrush}"
+                                StrokeThickness="1.5" />
+                            <FontIcon
+                                x:Name="BadgeIcon"
+                                FontSize="11"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="{x:Bind BadgeGlyph, Mode=OneWay}" />
+                        </Grid>
+                    </Grid>
+                    <StackPanel
+                        x:Name="BrandText"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Spacing="2">
+                        <TextBlock
+                            x:Name="TitleText"
+                            AutomationProperties.HeadingLevel="Level2"
+                            Style="{StaticResource SubtitleTextBlockStyle}"
+                            Text="{x:Bind Title, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Style="{StaticResource OnboardingSecondaryTextStyle}"
+                            Text="{x:Bind Caption, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Form: signed out, or the signed-in account -->
+            <Grid
+                x:Name="FormPanel"
+                Grid.Row="1"
+                Padding="20,16,20,20">
+                <!-- Signed out -->
+                <StackPanel
+                    x:Name="SignedOutPanel"
+                    VerticalAlignment="Center"
+                    Spacing="12"
+                    Visibility="{x:Bind local:OnboardingBindings.Hide(IsSignedIn), Mode=OneWay}">
+                    <TextBox
+                        x:Name="EmailBox"
+                        Header="Email"
+                        InputScope="EmailSmtpAddress"
+                        IsSpellCheckEnabled="False"
+                        PlaceholderText="name@church.org"
+                        Text="{x:Bind Email, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <PasswordBox
+                        x:Name="PasswordInput"
+                        Header="Password"
+                        KeyDown="Password_KeyDown"
+                        PlaceholderText="Password" />
+                    <Button
+                        x:Name="SignInButton"
+                        Margin="0,4,0,0"
+                        HorizontalAlignment="Stretch"
+                        Click="SignIn_Click"
+                        IsEnabled="{x:Bind local:OnboardingBindings.Not(IsBusy), Mode=OneWay}"
+                        Style="{StaticResource AccentButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ProgressRing
+                                Width="16"
+                                Height="16"
+                                IsActive="{x:Bind IsBusy, Mode=OneWay}"
+                                Visibility="{x:Bind local:OnboardingBindings.Show(IsBusy), Mode=OneWay}" />
+                            <TextBlock Text="{x:Bind local:SignInCard.SignInLabel(IsBusy), Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+
+                    <!-- One-time code (optional) -->
+                    <StackPanel Spacing="12" Visibility="{x:Bind local:OnboardingBindings.Show(ShowCodeOption), Mode=OneWay}">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Rectangle
+                                Height="1"
+                                VerticalAlignment="Center"
+                                Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Style="{StaticResource OnboardingSecondaryTextStyle}"
+                                Text="or" />
+                            <Rectangle
+                                Grid.Column="2"
+                                Height="1"
+                                VerticalAlignment="Center"
+                                Fill="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                        </Grid>
+                        <Button
+                            x:Name="SendCodeButton"
+                            HorizontalAlignment="Stretch"
+                            Click="SendCode_Click"
+                            Content="Email me a sign-in code"
+                            IsEnabled="{x:Bind local:OnboardingBindings.Not(IsBusy), Mode=OneWay}"
+                            Visibility="{x:Bind local:OnboardingBindings.Hide(IsCodeSent), Mode=OneWay}" />
+                        <Grid ColumnSpacing="8" Visibility="{x:Bind local:OnboardingBindings.Show(IsCodeSent), Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="CodeBox"
+                                InputScope="Number"
+                                KeyDown="Code_KeyDown"
+                                PlaceholderText="Code from the email" />
+                            <Button
+                                x:Name="VerifyButton"
+                                Grid.Column="1"
+                                Click="Verify_Click"
+                                Content="Verify"
+                                IsEnabled="{x:Bind local:OnboardingBindings.Not(IsBusy), Mode=OneWay}" />
+                        </Grid>
+                    </StackPanel>
+
+                    <InfoBar
+                        IsClosable="False"
+                        IsOpen="{x:Bind local:OnboardingBindings.HasText(Message), Mode=OneWay}"
+                        Message="{x:Bind Message, Mode=OneWay}"
+                        Severity="Informational"
+                        Visibility="{x:Bind local:OnboardingBindings.ShowText(Message), Mode=OneWay}" />
+                </StackPanel>
+
+                <!-- Signed in -->
+                <Grid
+                    x:Name="SignedInPanel"
+                    VerticalAlignment="Center"
+                    ColumnSpacing="14"
+                    Visibility="{x:Bind local:OnboardingBindings.Show(IsSignedIn), Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid>
+                        <PersonPicture
+                            Width="48"
+                            Height="48"
+                            AutomationProperties.AccessibilityView="Raw"
+                            DisplayName="{x:Bind Email, Mode=OneWay}" />
+                        <Grid
+                            Width="18"
+                            Height="18"
+                            Margin="0,0,-2,-2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom">
+                            <Ellipse Fill="{ThemeResource SystemFillColorSuccessBrush}" Stroke="{ThemeResource CardBackgroundFillColorDefaultBrush}" StrokeThickness="2" />
+                            <FontIcon
+                                FontSize="9"
+                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                                Glyph="&#xE73E;" />
+                        </Grid>
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="0">
+                        <TextBlock Style="{StaticResource OnboardingSecondaryTextStyle}" Text="Signed in" />
+                        <TextBlock
+                            Style="{StaticResource BodyStrongTextBlockStyle}"
+                            Text="{x:Bind Email, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTipService.ToolTip="{x:Bind Email, Mode=OneWay}" />
+                    </StackPanel>
+                    <Button
+                        x:Name="SignOutButton"
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Click="SignOut_Click"
+                        Content="Sign out"
+                        IsEnabled="{x:Bind local:OnboardingBindings.Not(IsBusy), Mode=OneWay}" />
+                </Grid>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>

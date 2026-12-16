@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 
 using ChurchPresenter.Features.Show.Sidebar;
+using ChurchPresenter.Services.Output.Displays;
 using ChurchPresenter.Services.SlideCard;
 
 namespace ChurchPresenter.Hosting;
@@ -14,6 +15,9 @@ internal static class WinUiHostServiceRegistration
             DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException("DispatcherQueue is required for WinUI host services."));
         services.AddSingleton<IMonitorService, MonitorService>();
+        services.AddSingleton<IDisplayTopologyWatcher, DisplayAreaTopologyWatcher>();
+        services.AddSingleton<IAudioOutputDeviceCatalog, ChurchPresenter.Adapters.Devices.WindowsAudioOutputDeviceCatalog>();
+        services.AddSingleton<IVideoCaptureDeviceCatalog, ChurchPresenter.Adapters.Devices.WindowsVideoCaptureDeviceCatalog>();
         services.AddSingleton<ILocalDisplayCatalogService, LocalDisplayCatalogService>();
         services.AddSingleton<IMonitorIdentifyService, MonitorIdentifyService>();
         services.AddSingleton<IBundleAssetCacheService, BundleAssetCacheService>();
@@ -30,6 +34,7 @@ internal static class WinUiHostServiceRegistration
         services.AddSingleton<IStageWindowService, StageWindowService>();
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IShellNavigationCoordinator, ShellNavigationCoordinator>();
+        services.AddSingleton<ChurchPresenter.Services.Shell.IFirstOpenGate, ChurchPresenter.Services.Shell.FirstOpenGate>();
         services.AddTransient<MainWindow>();
 
         return services;

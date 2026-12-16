@@ -403,11 +403,20 @@ public sealed partial class CatalogService
         }
 
         foreach (var folder in EnumeratePresentationFoldersSafe(contentRoot)
-                     .Where(folder => !IsUnderDirectory(folder, presentationsRoot)))
+                     .Where(folder => !IsUnderDirectory(folder, presentationsRoot))
+                     .Where(IsReadablePresentationFolder))
             RelocateOrphanPresentationStorage(folder, presentationsRoot, maintenance, moveFile: false);
 
         await Task.CompletedTask.ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Ensures: true only when <paramref name="folder"/> opens as a presentation (<c>manifest.json</c> with
+    /// <c>formatVersion</c> and <c>presentationId</c>, <c>slides.json</c>, <c>arrangement.json</c>).
+    /// A file named <c>manifest.json</c> is not enough: <c>Configurations/Manifest.json</c> has the same name on a
+    /// case-insensitive file system, and a move of that folder loses the shared config. See I68.
+    /// </summary>
+    private bool IsReadablePresentationFolder(string folder) => ReadManifestOrNull(folder) is not null;
 
     private void RelocateOrphanPresentationStorage(
         string fullPath,

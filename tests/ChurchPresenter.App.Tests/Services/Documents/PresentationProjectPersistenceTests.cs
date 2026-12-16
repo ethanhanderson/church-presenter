@@ -1,24 +1,23 @@
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Core.Cpres;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Documents;
 
+[TestClass]
 public sealed class PresentationProjectPersistenceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task PresentationProjectService_save_and_open_round_trips_typed_slides_and_embedded_themes()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var service = new PresentationProjectService(
-            paths.Object,
+            paths,
             cpres,
             NullLogger<PresentationProjectService>.Instance);
 
@@ -210,46 +209,46 @@ public sealed class PresentationProjectPersistenceTests
 
         var reopened = service.Open(Path.Combine("presentations", "fixture.cpres"));
 
-        reopened.SourcePath.Should().Be(Path.Combine(root, "presentations", "fixture.cpres"));
-        reopened.Manifest.Title.Should().Be("Fixture Presentation");
-        reopened.Manifest.OutputScaleMode.Should().Be("fill");
-        reopened.Slides.Should().ContainSingle();
-        reopened.Slides[0].SectionLabel.Should().Be("Verse 1");
-        reopened.Slides[0].Disabled.Should().BeTrue();
-        reopened.Slides[0].HotKey.Should().Be("F2");
-        reopened.Slides[0].GoToNextTimerId.Should().Be("timer-1");
-        reopened.Slides[0].Actions.Should().ContainSingle();
-        reopened.Slides[0].Actions[0].Type.Should().Be("clearMedia");
-        reopened.Slides[0].Background.Should().BeOfType<VideoSlideBackground>();
-        ((VideoSlideBackground)reopened.Slides[0].Background!).MediaId.Should().Be("video-1");
-        reopened.Slides[0].MediaCues.Should().ContainSingle();
-        reopened.Slides[0].MediaCues[0].DisplayName.Should().Be("Walk In");
-        reopened.Slides[0].MediaCues[0].Target.Should().Be("mediaOverlay");
-        reopened.Slides[0].Layers.Should().HaveCount(2);
-        reopened.Slides[0].Layers.OfType<TextLayer>().Single().Content.Should().Be("Hello church");
-        reopened.Slides[0].TextBlocks.Should().ContainSingle();
-        reopened.Slides[0].TextBlocks[0].Text.Should().Be("Hello church");
-        reopened.Slides[0].TextBlocks[0].SourceLayerId.Should().Be("text-1");
-        reopened.Slides[0].Layers.OfType<ShapeLayer>().Single().Style.Fill.Should().Be("#112233");
-        reopened.Arrangement.Order.Should().ContainInOrder("slide-1");
-        reopened.EmbeddedThemes.Should().ContainSingle();
+        Assert.AreEqual(Path.Combine(root, "presentations", "fixture.cpres"), reopened.SourcePath);
+        Assert.AreEqual("Fixture Presentation", reopened.Manifest.Title);
+        Assert.AreEqual("fill", reopened.Manifest.OutputScaleMode);
+        Assert.ContainsSingle(reopened.Slides);
+        Assert.AreEqual("Verse 1", reopened.Slides[0].SectionLabel);
+        Assert.IsTrue(reopened.Slides[0].Disabled);
+        Assert.AreEqual("F2", reopened.Slides[0].HotKey);
+        Assert.AreEqual("timer-1", reopened.Slides[0].GoToNextTimerId);
+        Assert.ContainsSingle(reopened.Slides[0].Actions);
+        Assert.AreEqual("clearMedia", reopened.Slides[0].Actions[0].Type);
+        Assert.IsExactInstanceOfType<VideoSlideBackground>(reopened.Slides[0].Background);
+        Assert.AreEqual("video-1", ((VideoSlideBackground)reopened.Slides[0].Background!).MediaId);
+        Assert.ContainsSingle(reopened.Slides[0].MediaCues);
+        Assert.AreEqual("Walk In", reopened.Slides[0].MediaCues[0].DisplayName);
+        Assert.AreEqual("mediaOverlay", reopened.Slides[0].MediaCues[0].Target);
+        Assert.HasCount(2, reopened.Slides[0].Layers);
+        Assert.AreEqual("Hello church", reopened.Slides[0].Layers.OfType<TextLayer>().Single().Content);
+        Assert.ContainsSingle(reopened.Slides[0].TextBlocks);
+        Assert.AreEqual("Hello church", reopened.Slides[0].TextBlocks[0].Text);
+        Assert.AreEqual("text-1", reopened.Slides[0].TextBlocks[0].SourceLayerId);
+        Assert.AreEqual("#112233", reopened.Slides[0].Layers.OfType<ShapeLayer>().Single().Style.Fill);
+        Assert.IsTrue(Sequences.ContainsInOrder(reopened.Arrangement.Order, ["slide-1"]));
+        Assert.ContainsSingle(reopened.EmbeddedThemes);
         var embeddedTemplate = reopened.EmbeddedThemes[0].Template;
-        embeddedTemplate.Should().NotBeNull();
-        embeddedTemplate!.Name.Should().Be("Main Theme");
-        embeddedTemplate.Slides.Should().ContainSingle();
-        embeddedTemplate.Slides[0].Layers.OfType<TextLayer>().Single().Content.Should().Be("Theme Preview");
+        Assert.IsNotNull(embeddedTemplate);
+        Assert.AreEqual("Main Theme", embeddedTemplate!.Name);
+        Assert.ContainsSingle(embeddedTemplate.Slides);
+        Assert.AreEqual("Theme Preview", embeddedTemplate.Slides[0].Layers.OfType<TextLayer>().Single().Content);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PresentationProjectService_open_migrates_legacy_text_layers_to_raw_text_blocks()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var service = new PresentationProjectService(
-            paths.Object,
+            paths,
             cpres,
             NullLogger<PresentationProjectService>.Instance);
 
@@ -286,22 +285,22 @@ public sealed class PresentationProjectPersistenceTests
         service.Save(project, Path.Combine("presentations", "legacy-text.cpres"));
         var reopened = service.Open(Path.Combine("presentations", "legacy-text.cpres"));
 
-        reopened.Slides[0].TextBlocks.Should().ContainSingle();
-        reopened.Slides[0].TextBlocks[0].Role.Should().Be("verse");
-        reopened.Slides[0].TextBlocks[0].Text.Should().Be("Raw migrated text");
-        reopened.Slides[0].Layers.OfType<TextLayer>().Single().TextBinding.Should().NotBeNull();
-        reopened.Slides[0].Layers.OfType<TextLayer>().Single().TextBinding!.TextBlockId.Should().Be(reopened.Slides[0].TextBlocks[0].Id);
+        Assert.ContainsSingle(reopened.Slides[0].TextBlocks);
+        Assert.AreEqual("verse", reopened.Slides[0].TextBlocks[0].Role);
+        Assert.AreEqual("Raw migrated text", reopened.Slides[0].TextBlocks[0].Text);
+        Assert.IsNotNull(reopened.Slides[0].Layers.OfType<TextLayer>().Single().TextBinding);
+        Assert.AreEqual(reopened.Slides[0].TextBlocks[0].Id, reopened.Slides[0].Layers.OfType<TextLayer>().Single().TextBinding!.TextBlockId);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ThemeLibraryService_save_and_load_round_trips_templates()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var service = new ThemeLibraryService(
-            paths.Object,
+            paths,
             NullLogger<ThemeLibraryService>.Instance);
 
         var themes = new[]
@@ -365,25 +364,24 @@ public sealed class PresentationProjectPersistenceTests
 
         var reopened = await service.LoadAsync();
 
-        reopened.Should().ContainSingle();
-        reopened[0].Name.Should().Be("Song Theme");
-        reopened[0].Version.Should().Be("theme-version-1");
-        reopened[0].Tags.Should().Contain("lyrics");
-        reopened[0].RoleAliases.Should().ContainSingle(alias => alias.Role == "verse");
-        reopened[0].Slides.Should().ContainSingle();
-        reopened[0].Slides[0].Roles.Should().Contain("verse");
-        reopened[0].Slides[0].Background.Should().BeOfType<SolidSlideBackground>()
-            .Which.Color.Should().Be("#050505");
-        reopened[0].Slides[0].Layers.OfType<TextLayer>().Single().Content.Should().Be("Amazing grace");
-        reopened[0].Slides[0].Layers.OfType<TextLayer>().Single().TextBinding!.Role.Should().Be("verse");
-        File.Exists(paths.Object.GetThemesIndexPath()).Should().BeTrue();
-        File.Exists(paths.Object.GetThemeFilePath("theme-1")).Should().BeTrue();
+        Assert.ContainsSingle(reopened);
+        Assert.AreEqual("Song Theme", reopened[0].Name);
+        Assert.AreEqual("theme-version-1", reopened[0].Version);
+        Assert.Contains("lyrics", reopened[0].Tags);
+        Assert.ContainsSingle(alias => alias.Role == "verse", reopened[0].RoleAliases);
+        Assert.ContainsSingle(reopened[0].Slides);
+        Assert.Contains("verse", reopened[0].Slides[0].Roles);
+        Assert.AreEqual("#050505", Assert.IsExactInstanceOfType<SolidSlideBackground>(reopened[0].Slides[0].Background).Color);
+        Assert.AreEqual("Amazing grace", reopened[0].Slides[0].Layers.OfType<TextLayer>().Single().Content);
+        Assert.AreEqual("verse", reopened[0].Slides[0].Layers.OfType<TextLayer>().Single().TextBinding!.Role);
+        Assert.IsTrue(File.Exists(paths.GetThemesIndexPath()));
+        Assert.IsTrue(File.Exists(paths.GetThemeFilePath("theme-1")));
 
         var reopenedSingle = await service.LoadThemeAsync("theme-1");
-        reopenedSingle!.Name.Should().Be("Song Theme");
+        Assert.AreEqual("Song Theme", reopenedSingle!.Name);
     }
 
-    [Fact]
+    [TestMethod]
     public void ThemeResolutionService_resolves_linked_slide_by_role_mapping()
     {
         var project = new PresentationProject
@@ -449,11 +447,11 @@ public sealed class PresentationProjectPersistenceTests
 
         var result = new ThemeResolutionService().ResolveThemeSlide(project, project.Slides[0]);
 
-        result.IsResolved.Should().BeTrue();
-        result.ThemeSlide!.Id.Should().Be("theme-verse");
+        Assert.IsTrue(result.IsResolved);
+        Assert.AreEqual("theme-verse", result.ThemeSlide!.Id);
     }
 
-    [Fact]
+    [TestMethod]
     public void ThemeResolutionService_maps_verse_and_chorus_groups_and_follows_group_change()
     {
         var theme = new ThemeTemplate
@@ -502,18 +500,18 @@ public sealed class PresentationProjectPersistenceTests
         PresentationModelUtilities.NormalizeProject(project);
         var resolver = new ThemeResolutionService();
 
-        resolver.ResolveThemeSlide(project, project.Slides[0]).ThemeSlide!.Id.Should().Be("theme-verse");
-        resolver.ResolveThemeSlide(project, project.Slides[1]).ThemeSlide!.Id.Should().Be("theme-chorus");
-        project.Slides[0].TextBlocks[0].Text.Should().Be("Amazing grace");
-        project.Slides[0].ThemeBinding.Should().BeNull();
+        Assert.AreEqual("theme-verse", resolver.ResolveThemeSlide(project, project.Slides[0]).ThemeSlide!.Id);
+        Assert.AreEqual("theme-chorus", resolver.ResolveThemeSlide(project, project.Slides[1]).ThemeSlide!.Id);
+        Assert.AreEqual("Amazing grace", project.Slides[0].TextBlocks[0].Text);
+        Assert.IsNull(project.Slides[0].ThemeBinding);
 
         project.Slides[0].Section = "chorus";
         project.Slides[0].SectionLabel = "Chorus";
-        resolver.ResolveThemeSlide(project, project.Slides[0]).ThemeSlide!.Id.Should().Be("theme-chorus");
-        project.Manifest.ThemeId.Should().Be("theme-song");
+        Assert.AreEqual("theme-chorus", resolver.ResolveThemeSlide(project, project.Slides[0]).ThemeSlide!.Id);
+        Assert.AreEqual("theme-song", project.Manifest.ThemeId);
     }
 
-    [Fact]
+    [TestMethod]
     public void ThemeApplicationService_apply_linked_theme_embeds_snapshot_and_tracks_source_version()
     {
         var project = new PresentationProject
@@ -539,13 +537,13 @@ public sealed class PresentationProjectPersistenceTests
 
         new ThemeApplicationService().ApplyLinkedTheme(project, project.Slides[0], theme, theme.Slides[0]);
 
-        project.Slides[0].ThemeBinding.Should().NotBeNull();
-        project.Slides[0].ThemeBinding!.Mode.Should().Be(ThemeBindingModes.Linked);
-        project.Slides[0].ThemeBinding!.ThemeVersion.Should().Be("source-v1");
-        project.EmbeddedThemes.Should().ContainSingle(entry => entry.Template != null && entry.Template.Id == "theme-1");
+        Assert.IsNotNull(project.Slides[0].ThemeBinding);
+        Assert.AreEqual(ThemeBindingModes.Linked, project.Slides[0].ThemeBinding!.Mode);
+        Assert.AreEqual("source-v1", project.Slides[0].ThemeBinding!.ThemeVersion);
+        Assert.ContainsSingle(entry => entry.Template != null && entry.Template.Id == "theme-1", project.EmbeddedThemes);
     }
 
-    [Fact]
+    [TestMethod]
     public void NormalizeProject_defaults_output_scale_mode_to_fit()
     {
         var project = new PresentationProject
@@ -560,21 +558,21 @@ public sealed class PresentationProjectPersistenceTests
 
         PresentationModelUtilities.NormalizeProject(project);
 
-        project.Manifest.OutputScaleMode.Should().Be(PresentationModelUtilities.DefaultOutputScaleMode);
+        Assert.AreEqual(PresentationModelUtilities.DefaultOutputScaleMode, project.Manifest.OutputScaleMode);
     }
 
     // ── New arrangement / auto-advance / transition persistence tests ────────
 
-    [Fact]
+    [TestMethod]
     public async Task PresentationProjectService_round_trips_named_arrangements_and_active_arrangement()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var service = new PresentationProjectService(
-            paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
+            paths, cpres, NullLogger<PresentationProjectService>.Instance);
 
         var project = BuildTwoGroupProject("arr-test");
 
@@ -599,27 +597,27 @@ public sealed class PresentationProjectPersistenceTests
         service.Save(project, Path.Combine("presentations", "arr-test.cpres"));
         var reopened = service.Open(Path.Combine("presentations", "arr-test.cpres"));
 
-        reopened.Arrangement.ActiveArrangementId.Should().Be("custom-1");
-        reopened.Arrangement.Arrangements.Should().HaveCountGreaterThanOrEqualTo(2);
+        Assert.AreEqual("custom-1", reopened.Arrangement.ActiveArrangementId);
+        Assert.IsGreaterThanOrEqualTo(2, reopened.Arrangement.Arrangements.Count());
 
         var saved = reopened.Arrangement.Arrangements.First(a => a.Id == "custom-1");
-        saved.Name.Should().Be("Short Version");
-        saved.IsNatural.Should().BeFalse();
-        saved.Groups.Should().HaveCount(2,
-            "the chorus is referenced twice so it appears twice in the arrangement");
-        saved.Groups.Should().OnlyContain(r => r.SectionGroupId == chorusGroup.Id);
+        Assert.AreEqual("Short Version", saved.Name);
+        Assert.IsFalse(saved.IsNatural);
+        Assert.HasCount(2, saved.Groups, "the chorus is referenced twice so it appears twice in the arrangement");
+        Assert.IsNotEmpty(saved.Groups);
+        Assert.IsTrue(saved.Groups.All(r => r.SectionGroupId == chorusGroup.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PresentationProjectService_round_trips_auto_advance_seconds()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var service = new PresentationProjectService(
-            paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
+            paths, cpres, NullLogger<PresentationProjectService>.Instance);
 
         var project = BuildTwoGroupProject("aa-test");
         project.Arrangement.AutoAdvanceSeconds = 10;
@@ -627,19 +625,19 @@ public sealed class PresentationProjectPersistenceTests
         service.Save(project, Path.Combine("presentations", "aa-test.cpres"));
         var reopened = service.Open(Path.Combine("presentations", "aa-test.cpres"));
 
-        reopened.Arrangement.AutoAdvanceSeconds.Should().Be(10);
+        Assert.AreEqual(10, reopened.Arrangement.AutoAdvanceSeconds);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task PresentationProjectService_round_trips_default_transition()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var service = new PresentationProjectService(
-            paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
+            paths, cpres, NullLogger<PresentationProjectService>.Instance);
 
         var project = BuildTwoGroupProject("tr-test");
         project.Arrangement.DefaultTransition = new SlideTransition
@@ -652,13 +650,13 @@ public sealed class PresentationProjectPersistenceTests
         service.Save(project, Path.Combine("presentations", "tr-test.cpres"));
         var reopened = service.Open(Path.Combine("presentations", "tr-test.cpres"));
 
-        reopened.Arrangement.DefaultTransition.Should().NotBeNull();
-        reopened.Arrangement.DefaultTransition!.Type.Should().Be("fade");
-        reopened.Arrangement.DefaultTransition.Duration.Should().Be(600);
-        reopened.Arrangement.DefaultTransition.GetParameter("direction", "fromRight").Should().Be("fromLeft");
+        Assert.IsNotNull(reopened.Arrangement.DefaultTransition);
+        Assert.AreEqual("fade", reopened.Arrangement.DefaultTransition!.Type);
+        Assert.AreEqual(600, reopened.Arrangement.DefaultTransition.Duration);
+        Assert.AreEqual("fromLeft", reopened.Arrangement.DefaultTransition.GetParameter("direction", "fromRight"));
     }
 
-    [Fact]
+    [TestMethod]
     public void ReconcileArrangement_preserves_stable_group_ids_across_calls()
     {
         var project = BuildTwoGroupProject("reconcile-test");
@@ -671,11 +669,10 @@ public sealed class PresentationProjectPersistenceTests
 
         var secondVerseId = project.Arrangement.Sections.First(g => g.Section == "verse").Id;
 
-        firstVerseId.Should().Be(secondVerseId,
-            "group IDs must remain stable so custom arrangements keep their references");
+        Assert.AreEqual(secondVerseId, firstVerseId, "group IDs must remain stable so custom arrangements keep their references");
     }
 
-    [Fact]
+    [TestMethod]
     public void ReconcileArrangement_creates_natural_arrangement_entry()
     {
         var project = BuildTwoGroupProject("natural-arr");
@@ -683,12 +680,12 @@ public sealed class PresentationProjectPersistenceTests
 
         var natural = project.Arrangement.Arrangements.FirstOrDefault(a => a.IsNatural);
 
-        natural.Should().NotBeNull();
-        natural!.Name.Should().Be("Master");
-        natural.Groups.Should().HaveCount(project.Arrangement.Sections.Count);
+        Assert.IsNotNull(natural);
+        Assert.AreEqual("Master", natural!.Name);
+        Assert.HasCount(project.Arrangement.Sections.Count, natural.Groups);
     }
 
-    [Fact]
+    [TestMethod]
     public void BuildPlaybackSequence_natural_order_equals_slide_order()
     {
         var project = BuildTwoGroupProject("seq-natural");
@@ -696,11 +693,10 @@ public sealed class PresentationProjectPersistenceTests
 
         var seq = PresentationModelUtilities.BuildPlaybackSequence(project);
 
-        seq.Instances.Select(i => i.SlideId)
-            .Should().ContainInOrder(project.Slides.Select(s => s.Id));
+        Assert.IsTrue(Sequences.ContainsInOrder(seq.Instances.Select(i => i.SlideId), project.Slides.Select(s => s.Id)));
     }
 
-    [Fact]
+    [TestMethod]
     public void BuildPlaybackSequence_repeated_group_produces_distinct_instance_keys()
     {
         var project = BuildTwoGroupProject("seq-repeat");
@@ -730,17 +726,18 @@ public sealed class PresentationProjectPersistenceTests
         // Total count: chorusSlides × 2 + verseSlides × 1
         var chorusSlideCount = chorusGroup.SlideIds.Count;
         var verseSlideCount = verseGroup.SlideIds.Count;
-        seq.Count.Should().Be(chorusSlideCount * 2 + verseSlideCount);
+        Assert.AreEqual(chorusSlideCount * 2 + verseSlideCount, seq.Count);
 
         // All instance keys must be unique.
         var keys = seq.Instances.Select(i => i.InstanceKey).ToList();
-        keys.Should().OnlyHaveUniqueItems("each repeated position needs a distinct instance key");
+        Assert.AreAllDistinct(keys, "each repeated position needs a distinct instance key");
 
         // Two occurrences of the same chorus slide should share SlideId but differ in InstanceKey.
         var chorusSlideId = chorusGroup.SlideIds[0];
         var chorusInstances = seq.Instances.Where(i => i.SlideId == chorusSlideId).ToList();
-        chorusInstances.Should().HaveCountGreaterThanOrEqualTo(2);
-        chorusInstances.Select(i => i.OccurrenceIndex).Should().Contain(0).And.Contain(1);
+        Assert.IsGreaterThanOrEqualTo(2, chorusInstances.Count());
+        Assert.Contains(0, chorusInstances.Select(i => i.OccurrenceIndex));
+        Assert.Contains(1, chorusInstances.Select(i => i.OccurrenceIndex));
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────

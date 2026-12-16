@@ -2,12 +2,11 @@ using System.Text.Json;
 
 using ChurchPresenter.App.Tests.TestSupport;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class ContentRootMediaMigrationServiceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -17,14 +16,14 @@ public sealed class ContentRootMediaMigrationServiceTests
         WriteIndented = true,
     };
 
-    [Fact]
+    [TestMethod]
     public async Task RunAsync_bulk_rewrites_media_index_themes_and_referenced_presentations()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var mediaFilePath = Path.Combine(paths.Object.GetManagedMediaFilesDirectory(), "walkin.mp4");
+        var mediaFilePath = Path.Combine(paths.GetManagedMediaFilesDirectory(), "walkin.mp4");
         Directory.CreateDirectory(Path.GetDirectoryName(mediaFilePath)!);
         await File.WriteAllTextAsync(mediaFilePath, "media");
 
@@ -47,9 +46,9 @@ public sealed class ContentRootMediaMigrationServiceTests
             ],
         };
 
-        await WriteJsonAsync(paths.Object.GetMediaIndexPath(), mediaIndex);
+        await WriteJsonAsync(paths.GetMediaIndexPath(), mediaIndex);
 
-        var themeLibrary = new ThemeLibraryService(paths.Object, NullLogger<ThemeLibraryService>.Instance);
+        var themeLibrary = new ThemeLibraryService(paths, NullLogger<ThemeLibraryService>.Instance);
         await themeLibrary.SaveAsync(
             [
                 new ThemeTemplate
@@ -77,7 +76,7 @@ public sealed class ContentRootMediaMigrationServiceTests
                 },
             ]);
 
-        var libraryRegistry = new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance);
+        var libraryRegistry = new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance);
         await libraryRegistry.SaveAsync(new LibraryManifest
         {
             Id = "library-1",
@@ -96,7 +95,7 @@ public sealed class ContentRootMediaMigrationServiceTests
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var projectService = new PresentationProjectService(
-            paths.Object,
+            paths,
             cpres,
             NullLogger<PresentationProjectService>.Instance);
 
@@ -134,43 +133,43 @@ public sealed class ContentRootMediaMigrationServiceTests
             },
             "Presentations/song-a.cpres");
 
-        var service = CreateService(paths.Object);
+        var service = CreateService(paths);
 
         var result = await service.RunAsync();
 
-        result.Issues.Should().BeEmpty();
-        result.RewrittenPaths.Should().Contain(path => path.EndsWith("Media/Index.json", StringComparison.OrdinalIgnoreCase));
-        result.RewrittenPaths.Should().Contain(path => path.EndsWith("Themes/Index.json", StringComparison.OrdinalIgnoreCase));
-        result.RewrittenPaths.Should().Contain(path => path.EndsWith("Themes/theme-1.json", StringComparison.OrdinalIgnoreCase));
-        result.RewrittenPaths.Should().Contain(path => path.EndsWith("Presentations/song-a.cpres", StringComparison.OrdinalIgnoreCase));
+        Assert.IsEmpty(result.Issues);
+        Assert.Contains(path => path.EndsWith("Media/Index.json", StringComparison.OrdinalIgnoreCase), result.RewrittenPaths);
+        Assert.Contains(path => path.EndsWith("Themes/Index.json", StringComparison.OrdinalIgnoreCase), result.RewrittenPaths);
+        Assert.Contains(path => path.EndsWith("Themes/theme-1.json", StringComparison.OrdinalIgnoreCase), result.RewrittenPaths);
+        Assert.Contains(path => path.EndsWith("Presentations/song-a.cpres", StringComparison.OrdinalIgnoreCase), result.RewrittenPaths);
 
-        var rewrittenIndex = await ReadJsonAsync<MediaLibraryIndex>(paths.Object.GetMediaIndexPath());
-        rewrittenIndex.Items.Should().ContainSingle();
-        rewrittenIndex.Items[0].CueDefaults.Target.Should().Be("mediaUnderlay");
-        rewrittenIndex.Items[0].CueDefaults.Transition.Should().NotBeNull();
-        rewrittenIndex.Items[0].CueDefaults.Transition!.Type.Should().Be("fade");
+        var rewrittenIndex = await ReadJsonAsync<MediaLibraryIndex>(paths.GetMediaIndexPath());
+        Assert.ContainsSingle(rewrittenIndex.Items);
+        Assert.AreEqual("mediaUnderlay", rewrittenIndex.Items[0].CueDefaults.Target);
+        Assert.IsNotNull(rewrittenIndex.Items[0].CueDefaults.Transition);
+        Assert.AreEqual("fade", rewrittenIndex.Items[0].CueDefaults.Transition!.Type);
 
         var rewrittenTheme = (await themeLibrary.LoadAsync()).Single();
-        rewrittenTheme.Slides.Single().MediaCues!.Single().DisplayName.Should().Be("Walk In");
-        rewrittenTheme.Slides.Single().MediaCues!.Single().Target.Should().Be("mediaUnderlay");
+        Assert.AreEqual("Walk In", rewrittenTheme.Slides.Single().MediaCues!.Single().DisplayName);
+        Assert.AreEqual("mediaUnderlay", rewrittenTheme.Slides.Single().MediaCues!.Single().Target);
 
         var reopenedProject = projectService.Open("Presentations/song-a.cpres");
-        reopenedProject.Slides.Single().MediaCues.Single().DisplayName.Should().Be("Walk In");
-        reopenedProject.Slides.Single().MediaCues.Single().Target.Should().Be("mediaUnderlay");
+        Assert.AreEqual("Walk In", reopenedProject.Slides.Single().MediaCues.Single().DisplayName);
+        Assert.AreEqual("mediaUnderlay", reopenedProject.Slides.Single().MediaCues.Single().Target);
 
         var rewrittenLibrary = await libraryRegistry.LoadAsync("library-1");
-        rewrittenLibrary.Should().NotBeNull();
-        rewrittenLibrary!.Presentations.Single().Path.Should().Be("Presentations/song-a.cpres");
+        Assert.IsNotNull(rewrittenLibrary);
+        Assert.AreEqual("Presentations/song-a.cpres", rewrittenLibrary!.Presentations.Single().Path);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RunAsync_reports_missing_presentations_and_unresolved_cue_metadata()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var libraryRegistry = new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance);
+        var libraryRegistry = new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance);
         await libraryRegistry.SaveAsync(new LibraryManifest
         {
             Id = "library-1",
@@ -194,7 +193,7 @@ public sealed class ContentRootMediaMigrationServiceTests
         });
 
         var projectService = new PresentationProjectService(
-            paths.Object,
+            paths,
             new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
             NullLogger<PresentationProjectService>.Instance);
 
@@ -232,13 +231,13 @@ public sealed class ContentRootMediaMigrationServiceTests
             },
             "Presentations/existing.cpres");
 
-        var service = CreateService(paths.Object);
+        var service = CreateService(paths);
 
         var result = await service.RunAsync();
 
-        result.Issues.Select(issue => issue.Code).Should().Contain("presentation-missing");
-        result.Issues.Select(issue => issue.Code).Should().Contain("cue-display-name-unresolved");
-        result.Issues.Select(issue => issue.Code).Should().Contain("cue-media-reference-missing");
+        Assert.Contains("presentation-missing", result.Issues.Select(issue => issue.Code));
+        Assert.Contains("cue-display-name-unresolved", result.Issues.Select(issue => issue.Code));
+        Assert.Contains("cue-media-reference-missing", result.Issues.Select(issue => issue.Code));
     }
 
     private static ContentRootMediaMigrationService CreateService(IContentDirectoryService paths)

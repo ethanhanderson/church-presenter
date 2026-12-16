@@ -68,6 +68,28 @@ public sealed partial class ShowPresentationDeckSection : ObservableObject
     [ObservableProperty]
     public partial bool HasDefaultSlideTransition { get; set; }
 
+    /// <summary>Name of the layer this presentation goes to when it is not the default slide layer. Empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDestinationLabel))]
+    [NotifyPropertyChangedFor(nameof(HasDestinationWarning))]
+    public partial string DestinationLabel { get; set; } = string.Empty;
+
+    /// <summary>True when the stored destination layer cannot receive a slide (deleted, off, or wrong kind). The chip then shows a warning.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDestinationLabel))]
+    [NotifyPropertyChangedFor(nameof(HasDestinationWarning))]
+    public partial bool DestinationIsWarning { get; set; }
+
+    /// <summary>Why the destination is unavailable, in plain words. Tooltip of the warning chip. Empty when there is no warning.</summary>
+    [ObservableProperty]
+    public partial string DestinationReason { get; set; } = string.Empty;
+
+    /// <summary>True when the normal (not warning) <see cref="DestinationLabel"/> chip is shown in the deck header.</summary>
+    public bool HasDestinationLabel => DestinationLabel.Length > 0 && !DestinationIsWarning;
+
+    /// <summary>True when the warning chip is shown in the deck header.</summary>
+    public bool HasDestinationWarning => DestinationLabel.Length > 0 && DestinationIsWarning;
+
     /// <summary>Duration estimate (e.g. "4:10") next to the clock icon when auto-advance is on.</summary>
     [ObservableProperty]
     public partial string PresentationDurationLabel { get; set; } = string.Empty;

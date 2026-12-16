@@ -1,6 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using ChurchPresenter.Backend.Media;
+
 namespace ChurchPresenter.Models.Documents;
 
 /// <summary>
@@ -43,6 +45,13 @@ public sealed class PresentationManifestDto
 
     [JsonPropertyName("outputScaleMode")]
     public string? OutputScaleMode { get; set; }
+
+    /// <summary>
+    /// Optional layer id this presentation takes live to when the caller names no layer.
+    /// A built-in slug or a <c>custom-*</c> id; read with <c>LayerId.TryNormalize</c>. Null means the cue kind decides.
+    /// </summary>
+    [JsonPropertyName("destinationLayerId")]
+    public string? DestinationLayerId { get; set; }
 
     [JsonPropertyName("slideSize")]
     public SlideSizeDto? SlideSize { get; set; }
@@ -158,6 +167,14 @@ public sealed class SlideMediaCueDto
     [JsonPropertyName("autoplay")]
     public bool? Autoplay { get; set; }
 
+    /// <summary>What a Stop-mode cue does after the last frame: <c>holdLastFrame</c> (default), <c>clearAfterLastFrame</c>, or <c>fadeToClear</c> (C737).</summary>
+    [JsonPropertyName("endBehavior")]
+    public string? EndBehavior { get; set; }
+
+    /// <summary><c>foreground</c> media clears on the next take on the linked slide layer; <c>background</c> (default) stays (I160).</summary>
+    [JsonPropertyName("role")]
+    public string? Role { get; set; }
+
     [JsonPropertyName("transition")]
     public SlideTransition? Transition { get; set; }
 }
@@ -172,6 +189,15 @@ public sealed class OutputLayerMedia
     public bool Loop { get; set; }
     public bool Muted { get; set; }
     public bool Autoplay { get; set; }
+
+    /// <summary>What happens after the last frame of a Stop-mode cue. Frozen into the payload at take (I10). Default: hold the last frame. Authored by <c>endBehavior</c> in a slide media cue or in the library cue defaults (C737).</summary>
+    public MediaEndBehavior EndBehavior { get; set; } = MediaEndBehavior.HoldLastFrame;
+
+    /// <summary>Foreground cues clear on the next take on the linked slide layer (I160); Background cues stay. Default: Background. Authored by <c>role</c> in a slide media cue or in the library cue defaults (C737).</summary>
+    public MediaCueRole Role { get; set; } = MediaCueRole.Background;
+
+    /// <summary>When true and not looping, the cue plays the next item at the end. Frozen into the payload at take (I10). At the end the runtime asks for the next playlist media item (`MediaPlayNextRequested`); with none it takes its Stop mapping (C737).</summary>
+    public bool PlayNext { get; set; }
 
     /// <summary>Optional transition override resolved from the source cue or media asset defaults.</summary>
     public SlideTransition? Transition { get; set; }

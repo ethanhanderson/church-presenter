@@ -2,10 +2,13 @@
 
 using ChurchPresenter.Adapters.Rendering.Pipeline;
 using ChurchPresenter.Hosting;
+using ChurchPresenter.Services.Output.Screens;
 
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media;
+
+using System.Numerics;
 
 namespace ChurchPresenter.Controls.Rendering.Engine;
 
@@ -21,6 +24,7 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
     private string _screenId;
     private bool _connected;
     private bool _deferredCompositionClearScheduled;
+    private ScreenViewport _viewport = ScreenViewport.Full;
 
     /// <summary>Creates a mirror brush bound to the given screen's canonical render.</summary>
     public ScreenMirrorBrush(IScreenFramePublisher publisher, string screenId)
@@ -36,6 +40,22 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
             return;
 
         _screenId = screenId;
+        if (_connected)
+            UpdateBrush();
+    }
+
+    /// <summary>Crops this brush to one viewport of the screen surface (I151).</summary>
+    /// <remarks>
+    /// Ensures: a private <see cref="CompositionVisualSurface"/> over the same source visual is cropped, so the shared
+    /// screen surface and every other mirror keep the full frame; no second layer stack or compositor exists (I23, I34).
+    /// </remarks>
+    public void SetViewport(ScreenViewport viewport)
+    {
+        ArgumentNullException.ThrowIfNull(viewport);
+        if (_viewport == viewport)
+            return;
+
+        _viewport = viewport;
         if (_connected)
             UpdateBrush();
     }
@@ -117,7 +137,7 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
         // Drop wrapper reference only; eager Dispose during cached Show reload races the compositor.
         CompositionBrush = null;
 
-        CompositionSurfaceBrush brush = compositor.CreateSurfaceBrush(surface);
+        CompositionSurfaceBrush brush = compositor.CreateSurfaceBrush(CropSurface(compositor, surface));
         brush.Stretch = CompositionStretch.Fill;
         brush.BitmapInterpolationMode = CompositionBitmapInterpolationMode.MagLinearMinLinearMipLinear;
         brush.SnapToPixels = true;
@@ -127,6 +147,19 @@ public sealed class ScreenMirrorBrush : XamlCompositionBrushBase
         ShowNavigationDiagnostics.Log(
             "MirrorBrush.UpdateBrush",
             $"screen={_screenId} ok");
+    }
+
+    private CompositionVisualSurface CropSurface(Compositor compositor, CompositionVisualSurface shared)
+    {
+        if (_viewport == ScreenViewport.Full || shared.SourceVisual is null)
+            return shared;
+
+        Vector2 size = shared.SourceSize;
+        CompositionVisualSurface cropped = compositor.CreateVisualSurface();
+        cropped.SourceVisual = shared.SourceVisual;
+        cropped.SourceOffset = new Vector2((float)(_viewport.X * size.X), (float)(_viewport.Y * size.Y));
+        cropped.SourceSize = new Vector2((float)(_viewport.Width * size.X), (float)(_viewport.Height * size.Y));
+        return cropped;
     }
 
     private static Compositor ResolveCompositor() =>

@@ -1,0 +1,1 @@
+{ "macros": [ { "schemaVersion": 2, "id": "m", "actions": [ { "kind": "if", "id": "a", "condition": { "kind": "timerIs", "timerId": "t", "state": "paused" }, "then": [] } ] } ] }

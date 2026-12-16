@@ -12,8 +12,8 @@
 
     <Viewbox HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Stretch="Uniform">
         <Grid
-            Width="{Binding ThumbnailCardOuterWidth, Mode=OneWay}"
-            Height="{Binding ThumbnailCardOuterHeight, Mode=OneWay}">
+            Width="{x:Bind Item.ThumbnailCardOuterWidth, Mode=OneWay}"
+            Height="{x:Bind Item.ThumbnailCardOuterHeight, Mode=OneWay}">
             <Border
                 BorderBrush="{ThemeResource SlideCardLiveOutlineBrush}"
                 BorderThickness="{ThemeResource SlideCardLiveOutlineThickness}"
@@ -21,7 +21,7 @@
                 Margin="{ThemeResource SlideCardLiveOutlineMargin}"
                 Canvas.ZIndex="1"
                 IsHitTestVisible="False"
-                Visibility="{Binding ShowLiveOutlineWhenAudienceOff, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
+                Visibility="{x:Bind Item.ShowLiveOutlineWhenAudienceOff, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
             <Border
                 BorderBrush="{ThemeResource SlideCardLiveOutlineAudienceActiveBrush}"
                 BorderThickness="{ThemeResource SlideCardLiveOutlineThickness}"
@@ -29,7 +29,7 @@
                 Margin="{ThemeResource SlideCardLiveOutlineMargin}"
                 Canvas.ZIndex="1"
                 IsHitTestVisible="False"
-                Visibility="{Binding ShowLiveOutlineWhenAudienceOn, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
+                Visibility="{x:Bind Item.ShowLiveOutlineWhenAudienceOn, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
             <Border
                 BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
                 BorderThickness="{ThemeResource SlideCardSelectionOutlineThickness}"
@@ -37,7 +37,7 @@
                 Margin="{ThemeResource SlideCardSelectionOutlineMargin}"
                 Canvas.ZIndex="2"
                 IsHitTestVisible="False"
-                Visibility="{Binding ShowAccentSelectionOutline, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
+                Visibility="{x:Bind Item.ShowAccentSelectionOutline, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
             <Border
                 BorderBrush="{ThemeResource SlideCardLiveSelectionOutlineBrush}"
                 BorderThickness="{ThemeResource SlideCardSelectionOutlineThickness}"
@@ -45,38 +45,38 @@
                 Margin="{ThemeResource SlideCardSelectionOutlineMargin}"
                 Canvas.ZIndex="2"
                 IsHitTestVisible="False"
-                Visibility="{Binding ShowLiveContrastSelectionOutline, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
+                Visibility="{x:Bind Item.ShowLiveContrastSelectionOutline, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
             <Border
                 Margin="6"
-                Background="{Binding ThumbnailContainerBrush, Mode=OneWay}"
-                BorderBrush="{Binding ThumbnailContainerBorderBrush, Mode=OneWay}"
-                BorderThickness="{Binding ThumbnailContainerBorderThickness, Mode=OneWay}"
+                Background="{x:Bind Item.ThumbnailContainerBrush, Mode=OneWay}"
+                BorderBrush="{x:Bind Item.ThumbnailContainerBorderBrush, Mode=OneWay}"
+                BorderThickness="{x:Bind Item.ThumbnailContainerBorderThickness, Mode=OneWay}"
                 CornerRadius="6">
                 <Grid
-                    Width="{Binding ThumbnailCardInnerWidth, Mode=OneWay}"
-                    Height="{Binding ThumbnailCardInnerHeight, Mode=OneWay}"
+                    Width="{x:Bind Item.ThumbnailCardInnerWidth, Mode=OneWay}"
+                    Height="{x:Bind Item.ThumbnailCardInnerHeight, Mode=OneWay}"
                     RowDefinitions="Auto,Auto">
                     <Border
                         Grid.Row="0"
-                        Width="{Binding ThumbnailPreviewWidth, Mode=OneWay}"
-                        Height="{Binding ThumbnailPreviewHeight, Mode=OneWay}"
+                        Width="{x:Bind Item.ThumbnailPreviewWidth, Mode=OneWay}"
+                        Height="{x:Bind Item.ThumbnailPreviewHeight, Mode=OneWay}"
                         Margin="4,4,4,0"
                         CornerRadius="5"
                         VerticalAlignment="Top">
                         <controls:SlideDeckThumbnailSurface
-                            BackdropBrush="{Binding ThumbnailBackdropBrush, Mode=OneWay}"
-                            DiagnosticSlideId="{Binding Slide.Id, Mode=OneWay}"
+                            BackdropBrush="{x:Bind Item.ThumbnailBackdropBrush, Mode=OneWay}"
+                            DiagnosticSlideId="{x:Bind Item.Slide.Id, Mode=OneWay}"
                             ImageStretch="Uniform"
-                            ShowsBackdrop="{Binding ThumbnailShowsBackdrop, Mode=OneWay}"
-                            ShowsCheckerboard="{Binding ThumbnailShowsCheckerboard, Mode=OneWay}"
-                            SlideImage="{Binding Thumbnail, Mode=OneWay}"
-                            SlidePixelHeight="{Binding ThumbnailRasterHeight, Mode=OneWay}"
-                            SlidePixelWidth="{Binding ThumbnailRasterWidth, Mode=OneWay}"
-                            UseInstantImageSwap="{Binding ThumbnailPreviewInstantSwap, Mode=OneWay}" />
+                            ShowsBackdrop="{x:Bind Item.ThumbnailShowsBackdrop, Mode=OneWay}"
+                            ShowsCheckerboard="{x:Bind Item.ThumbnailShowsCheckerboard, Mode=OneWay}"
+                            SlideImage="{x:Bind Item.Thumbnail, Mode=OneWay}"
+                            SlidePixelHeight="{x:Bind Item.ThumbnailRasterHeight, Mode=OneWay}"
+                            SlidePixelWidth="{x:Bind Item.ThumbnailRasterWidth, Mode=OneWay}"
+                            UseInstantImageSwap="{x:Bind Item.ThumbnailPreviewInstantSwap, Mode=OneWay}" />
                     </Border>
                     <Grid
                         Grid.Row="1"
-                        Height="{Binding ThumbnailFooterHeight, Mode=OneWay}"
+                        Height="{x:Bind Item.ThumbnailFooterHeight, Mode=OneWay}"
                         Padding="12,5,12,5"
                         VerticalAlignment="Top">
                         <Grid ColumnDefinitions="Auto,*">
@@ -84,8 +84,8 @@
                                 VerticalAlignment="Center"
                                 FontSize="11"
                                 FontWeight="SemiBold"
-                                Foreground="{Binding FooterForegroundBrush, Mode=OneWay}"
-                                Text="{Binding Ordinal, Mode=OneWay}"
+                                Foreground="{x:Bind Item.FooterForegroundBrush, Mode=OneWay}"
+                                Text="{x:Bind Item.Ordinal, Mode=OneWay}"
                                 TextLineBounds="Tight" />
                             <TextBlock
                                 Grid.Column="1"
@@ -93,11 +93,11 @@
                                 VerticalAlignment="Center"
                                 FontSize="11"
                                 FontWeight="SemiBold"
-                                Foreground="{Binding FooterForegroundBrush, Mode=OneWay}"
-                                Text="{Binding FooterLabel, Mode=OneWay}"
+                                Foreground="{x:Bind Item.FooterForegroundBrush, Mode=OneWay}"
+                                Text="{x:Bind Item.FooterLabel, Mode=OneWay}"
                                 TextLineBounds="Tight"
                                 TextTrimming="CharacterEllipsis"
-                                Visibility="{Binding ShowFooterSectionLabel, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
+                                Visibility="{x:Bind Item.ShowFooterSectionLabel, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
                         </Grid>
                     </Grid>
                 </Grid>
@@ -109,7 +109,7 @@
                 VerticalAlignment="Top"
                 Background="#B3000000"
                 CornerRadius="4"
-                Visibility="{Binding IsDisabled, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
+                Visibility="{x:Bind Item.IsDisabled, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
                 <TextBlock
                     FontSize="10"
                     FontWeight="SemiBold"
@@ -123,7 +123,7 @@
                 VerticalAlignment="Top"
                 Background="{ThemeResource AccentFillColorDefaultBrush}"
                 CornerRadius="4"
-                Visibility="{Binding HasSlideTransitionOverride, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
+                Visibility="{x:Bind Item.HasSlideTransitionOverride, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <FontIcon
                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -134,7 +134,7 @@
                         FontSize="10"
                         FontWeight="SemiBold"
                         Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
-                        Text="{Binding SlideTransitionOverrideBadgeText, Mode=OneWay}"
+                        Text="{x:Bind Item.SlideTransitionOverrideBadgeText, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </Border>

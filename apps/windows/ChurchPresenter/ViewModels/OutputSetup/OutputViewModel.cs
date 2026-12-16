@@ -237,7 +237,7 @@ public partial class OutputViewModel : ObservableObject
 
         IsBlackout = snapshot.ActiveLayers.Any(static layer =>
 
-            layer.Kind == OutputLayerKind.Mask && layer.IsLive);
+            layer.Role == OutputLayerKind.Mask && layer.IsLive);
 
         IsClear = snapshot.ActiveLayers.All(static layer => !layer.IsLive);
 
@@ -343,7 +343,7 @@ public partial class OutputViewModel : ObservableObject
 
         LiveLayerStateQuery? slideLayer = snapshot.ActiveLayers.FirstOrDefault(static layer =>
 
-            layer.Kind == OutputLayerKind.Slide && layer.IsLive);
+            layer.Role == OutputLayerKind.Slide && layer.IsLive);
 
         if (slideLayer == null)
 

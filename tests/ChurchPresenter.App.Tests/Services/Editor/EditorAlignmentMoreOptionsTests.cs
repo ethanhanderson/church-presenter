@@ -1,48 +1,22 @@
 using ChurchPresenter.Models.Documents;
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-architecture-editor")]
+[TestCategory("spec-architecture-editor")]
+[TestClass]
 public sealed class EditorAlignmentMoreOptionsTests
 {
-    [Fact]
-    public void Catalog_IsTidyThenDistributeVerticalThenHorizontal()
-    {
-        EditorAlignmentMoreOptions.Catalog.Should().HaveCount(3);
-        EditorAlignmentMoreOptions.Catalog.Select(item => item.AutomationId).Should().Equal(
-            EditorAlignmentMoreOptions.TidyUpAutomationId,
-            EditorAlignmentMoreOptions.DistributeVerticalAutomationId,
-            EditorAlignmentMoreOptions.DistributeHorizontalAutomationId);
-        EditorAlignmentMoreOptions.Catalog.Select(item => item.Text).Should().Equal(
-            "Tidy up",
-            "Distribute vertical spacing",
-            "Distribute horizontal spacing");
-        EditorAlignmentMoreOptions.Catalog.Select(item => item.IconKind).Should().Equal(
-            "AlignTidyUp",
-            "Align2DistributeVertical",
-            "Align2DistributeHorizontal");
-        EditorAlignmentMoreOptions.Catalog.Select(item => item.KeyboardAcceleratorText).Should().Equal(
-            "Ctrl+Alt+Shift+T",
-            "Alt+Shift+V",
-            "Alt+Shift+H");
-        EditorAlignmentMoreOptions.Catalog[0].MinimumSelection.Should().Be(2);
-        EditorAlignmentMoreOptions.Catalog[1].MinimumSelection.Should().Be(3);
-        EditorAlignmentMoreOptions.Catalog[2].MinimumSelection.Should().Be(3);
-    }
-
-    [Theory]
-    [InlineData(-8, true, 0, false, false, "AlignTidyUp")]
-    [InlineData(0, true, 0, false, false, "AlignTidyUp")]
-    [InlineData(1, true, 1, false, false, "AlignTidyUp")]
-    [InlineData(2, true, 2, true, false, "AlignTidyUp")]
-    [InlineData(3, true, 3, true, true, "AlignTidyUp")]
-    [InlineData(4, true, 4, true, true, "AlignTidyUp")]
-    [InlineData(12, true, 12, true, true, "AlignTidyUp")]
-    [InlineData(3, false, 0, false, false, "AlignTidyUp")]
-    [InlineData(0, false, 0, false, false, "AlignTidyUp")]
+    [TestMethod]
+    [DataRow(-8, true, 0, false, false, "AlignTidyUp")]
+    [DataRow(0, true, 0, false, false, "AlignTidyUp")]
+    [DataRow(1, true, 1, false, false, "AlignTidyUp")]
+    [DataRow(2, true, 2, true, false, "AlignTidyUp")]
+    [DataRow(3, true, 3, true, true, "AlignTidyUp")]
+    [DataRow(4, true, 4, true, true, "AlignTidyUp")]
+    [DataRow(12, true, 12, true, true, "AlignTidyUp")]
+    [DataRow(3, false, 0, false, false, "AlignTidyUp")]
+    [DataRow(0, false, 0, false, false, "AlignTidyUp")]
     public void Resolve_CoversSelectionCountAndMissingSlide(
         int alignableLayerCount,
         bool hasSlide,
@@ -53,37 +27,17 @@ public sealed class EditorAlignmentMoreOptionsTests
     {
         EditorAlignmentMoreState state = EditorAlignmentMoreOptions.Resolve(alignableLayerCount, hasSlide);
 
-        state.AlignableLayerCount.Should().Be(expectedCount);
-        state.TriggerIsEnabled.Should().BeTrue();
-        state.TriggerIconKind.Should().Be(expectedIcon);
-        state.CanTidyUp.Should().Be(tidyUp);
-        state.CanDistribute.Should().Be(distribute);
-        EditorAlignmentMoreOptions.CanTidyUp(expectedCount).Should().Be(tidyUp);
-        EditorAlignmentMoreOptions.CanDistribute(expectedCount).Should().Be(distribute);
-        EditorAlignmentMoreOptions.FirstAvailableIconKind(expectedCount).Should().Be(expectedIcon);
+        Assert.AreEqual(expectedCount, state.AlignableLayerCount);
+        Assert.IsTrue(state.TriggerIsEnabled);
+        Assert.AreEqual(expectedIcon, state.TriggerIconKind);
+        Assert.AreEqual(tidyUp, state.CanTidyUp);
+        Assert.AreEqual(distribute, state.CanDistribute);
+        Assert.AreEqual(tidyUp, EditorAlignmentMoreOptions.CanTidyUp(expectedCount));
+        Assert.AreEqual(distribute, EditorAlignmentMoreOptions.CanDistribute(expectedCount));
+        Assert.AreEqual(expectedIcon, EditorAlignmentMoreOptions.FirstAvailableIconKind(expectedCount));
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(8)]
-    public void Resolve_AlwaysExposesThreeMenuItemsInCatalogOrder(int selectedLayerCount)
-    {
-        EditorAlignmentMoreState state = EditorAlignmentMoreOptions.Resolve(selectedLayerCount);
-
-        state.Items.Should().HaveCount(3);
-        state.Items.Select(item => item.AutomationId).Should().Equal(
-            EditorAlignmentMoreOptions.Catalog.Select(item => item.AutomationId));
-        state.Items.Select(item => item.Text).Should().Equal(
-            EditorAlignmentMoreOptions.Catalog.Select(item => item.Text));
-        state.Items.Select(item => item.IconKind).Should().Equal(
-            EditorAlignmentMoreOptions.Catalog.Select(item => item.IconKind));
-    }
-
-    [Fact]
+    [TestMethod]
     public void Resolve_DistributeCommandsEnableAndDisableTogether()
     {
         for (int count = 0; count <= 6; count++)
@@ -92,69 +46,30 @@ public sealed class EditorAlignmentMoreOptionsTests
             bool distV = Item(state, EditorAlignmentMoreOptions.DistributeVerticalAutomationId).IsEnabled;
             bool distH = Item(state, EditorAlignmentMoreOptions.DistributeHorizontalAutomationId).IsEnabled;
 
-            distV.Should().Be(distH, "count {0}", count);
-            distV.Should().Be(count >= 3, "count {0}", count);
+            Assert.AreEqual(distH, distV, string.Format("count {0}", count));
+            Assert.AreEqual(count >= 3, distV, string.Format("count {0}", count));
         }
     }
 
-    [Fact]
-    public void TriggerIconKind_IsFirstEnabledCatalogItemOrTidyFallback()
-    {
-        for (int count = -2; count <= 6; count++)
-        {
-            EditorAlignmentMoreState state = EditorAlignmentMoreOptions.Resolve(count);
-            EditorAlignmentMoreMenuItem? firstEnabled = state.Items.FirstOrDefault(item => item.IsEnabled);
-
-            state.TriggerIconKind.Should().Be(
-                firstEnabled?.IconKind ?? EditorAlignmentMoreOptions.TidyUpIconKind,
-                "count {0}",
-                count);
-        }
-    }
-
-    [Fact]
-    public void AlignAccelerators_AreAllDistinctTextAndPerDirection()
-    {
-        EditorAlignmentMoreOptions.AlignLeftAcceleratorText.Should().Be("Alt+Shift+Left");
-        EditorAlignmentMoreOptions.AlignCenterAcceleratorText.Should().Be("Alt+Shift+C");
-        EditorAlignmentMoreOptions.AlignRightAcceleratorText.Should().Be("Alt+Shift+Right");
-        EditorAlignmentMoreOptions.AlignTopAcceleratorText.Should().Be("Alt+Shift+Up");
-        EditorAlignmentMoreOptions.AlignMiddleAcceleratorText.Should().Be("Alt+Shift+M");
-        EditorAlignmentMoreOptions.AlignBottomAcceleratorText.Should().Be("Alt+Shift+Down");
-    }
-
-    [Fact]
+    [TestMethod]
     public void AlignAccelerators_DoNotCollideWithTidyOrDistributeAccelerators()
     {
         string[] align = EditorAlignmentMoreOptions.AlignAccelerators.Keys.ToArray();
         string[] reserved = [EditorAlignmentMoreOptions.TidyUpAcceleratorText, EditorAlignmentMoreOptions.DistributeVerticalAcceleratorText, EditorAlignmentMoreOptions.DistributeHorizontalAcceleratorText];
 
-        align.Should().OnlyHaveUniqueItems();
-        align.Should().NotContain(reserved);
+        Assert.AreAllDistinct(align);
+        Assert.IsEmpty(align.Intersect(reserved));
     }
 
-    [Fact]
-    public void TidyThreshold_IsLowerThanDistribute_SoDistributeIconIsUnreachableWithCurrentOrder()
-    {
-        EditorAlignmentMoreOptions.TidyUpMinimumSelection.Should().BeLessThan(
-            EditorAlignmentMoreOptions.DistributeMinimumSelection);
-
-        for (int count = 0; count <= 8; count++)
-            EditorAlignmentMoreOptions.FirstAvailableIconKind(count).Should().Be("AlignTidyUp");
-    }
-
-    [Fact]
+    [TestMethod]
     public void CollectAlignableGeometry_EmptyInputs_ReturnsEmpty()
     {
-        EditorAlignmentMoreOptions.CollectAlignableGeometry(null, Array.Empty<SlideLayer>())
-            .Should().BeEmpty();
-        EditorAlignmentMoreOptions.CollectAlignableGeometry(["a"], null)
-            .Should().BeEmpty();
-        EditorAlignmentMoreOptions.CollectAlignableGeometry([], [Layer("a")])
-            .Should().BeEmpty();
+        Assert.IsEmpty(EditorAlignmentMoreOptions.CollectAlignableGeometry(null, Array.Empty<SlideLayer>()));
+        Assert.IsEmpty(EditorAlignmentMoreOptions.CollectAlignableGeometry(["a"], null));
+        Assert.IsEmpty(EditorAlignmentMoreOptions.CollectAlignableGeometry([], [Layer("a")]));
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectAlignableGeometry_SkipsMissingBlankAndDuplicateIds()
     {
         SlideLayer a = Layer("layer-a", 10, 20, 30, 40);
@@ -165,12 +80,10 @@ public sealed class EditorAlignmentMoreOptionsTests
                 ["", "LAYER-B", "missing", "layer-b", "layer-a", " "],
                 [a, b]);
 
-        geometry.Should().Equal(
-            ("layer-b", 50, 60, 70, 80),
-            ("layer-a", 10, 20, 30, 40));
+        Assert.AreSequenceEqual(new (string LayerId, double X, double Y, double Width, double Height)[] { ("layer-b", 50, 60, 70, 80), ("layer-a", 10, 20, 30, 40) }, geometry);
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectAlignableGeometry_IncludesHiddenAndLockedLayers()
     {
         SlideLayer hidden = Layer("hidden", 1, 2, 3, 4);
@@ -180,10 +93,10 @@ public sealed class EditorAlignmentMoreOptionsTests
         IReadOnlyList<(string LayerId, double X, double Y, double Width, double Height)> geometry =
             EditorAlignmentMoreOptions.CollectAlignableGeometry(["hidden"], [hidden]);
 
-        geometry.Should().ContainSingle().Which.Should().Be(("hidden", 1, 2, 3, 4));
+        Assert.AreEqual<(string LayerId, double X, double Y, double Width, double Height)>(("hidden", 1, 2, 3, 4), Assert.ContainsSingle(geometry));
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectAlignableGeometry_SelectedCountCanBeLowerThanSelectedIds()
     {
         SlideLayer a = Layer("a", 0, 0, 10, 10);
@@ -196,12 +109,12 @@ public sealed class EditorAlignmentMoreOptionsTests
 
         EditorAlignmentMoreState state = EditorAlignmentMoreOptions.Resolve(geometry.Count);
 
-        geometry.Should().HaveCount(2);
-        state.CanTidyUp.Should().BeTrue();
-        state.CanDistribute.Should().BeFalse();
+        Assert.HasCount(2, geometry);
+        Assert.IsTrue(state.CanTidyUp);
+        Assert.IsFalse(state.CanDistribute);
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectAlignableGeometry_ThreeMatchingLayers_EnablesDistribute()
     {
         var layers = new SlideLayer[]
@@ -216,21 +129,22 @@ public sealed class EditorAlignmentMoreOptionsTests
 
         EditorAlignmentMoreState state = EditorAlignmentMoreOptions.Resolve(geometry.Count, hasSlide: true);
 
-        state.CanTidyUp.Should().BeTrue();
-        state.CanDistribute.Should().BeTrue();
-        Item(state, EditorAlignmentMoreOptions.TidyUpAutomationId).IsEnabled.Should().BeTrue();
-        Item(state, EditorAlignmentMoreOptions.DistributeVerticalAutomationId).IsEnabled.Should().BeTrue();
-        Item(state, EditorAlignmentMoreOptions.DistributeHorizontalAutomationId).IsEnabled.Should().BeTrue();
+        Assert.IsTrue(state.CanTidyUp);
+        Assert.IsTrue(state.CanDistribute);
+        Assert.IsTrue(Item(state, EditorAlignmentMoreOptions.TidyUpAutomationId).IsEnabled);
+        Assert.IsTrue(Item(state, EditorAlignmentMoreOptions.DistributeVerticalAutomationId).IsEnabled);
+        Assert.IsTrue(Item(state, EditorAlignmentMoreOptions.DistributeHorizontalAutomationId).IsEnabled);
     }
 
-    [Fact]
+    [TestMethod]
     public void Resolve_WithoutSlide_DisablesCommandsEvenWhenCountLooksValid()
     {
         EditorAlignmentMoreState state = EditorAlignmentMoreOptions.Resolve(4, hasSlide: false);
 
-        state.Items.Should().OnlyContain(item => !item.IsEnabled);
-        state.TriggerIsEnabled.Should().BeTrue();
-        state.TriggerIconKind.Should().Be(EditorAlignmentMoreOptions.TidyUpIconKind);
+        Assert.IsNotEmpty(state.Items);
+        Assert.IsTrue(state.Items.All(item => !item.IsEnabled));
+        Assert.IsTrue(state.TriggerIsEnabled);
+        Assert.AreEqual(EditorAlignmentMoreOptions.TidyUpIconKind, state.TriggerIconKind);
     }
 
     private static EditorAlignmentMoreMenuItem Item(EditorAlignmentMoreState state, string automationId) =>

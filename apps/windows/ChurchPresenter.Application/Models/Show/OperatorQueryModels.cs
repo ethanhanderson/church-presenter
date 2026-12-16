@@ -5,6 +5,7 @@ namespace ChurchPresenter.Models.Show;
 
 /// <summary>
 /// One operator-facing diagnostic item projected from live output or generated-system state.
+/// Gap: C651 (target has a <c>DiagnosticsHealthCategory</c> and a next action; see <c>DiagnosticsIssue</c>).
 /// </summary>
 public sealed record OperatorDiagnosticItem
 {
@@ -20,6 +21,7 @@ public sealed record OperatorDiagnosticItem
 
 /// <summary>
 /// One recovery action exposed to the Show operator.
+/// Gap: C652 (target kind is <c>RecoveryActionKind</c>, run as a live command with a Recovery source).
 /// </summary>
 public sealed record OperatorRecoveryAction
 {

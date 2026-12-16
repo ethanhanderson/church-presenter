@@ -10,7 +10,8 @@ namespace ChurchPresenter.Features.Show.Sidebar;
 /// <summary>
 /// Items pane shell (LIB-062 to LIB-073). Opens menus, reports selection to the view model, and turns pointer and key
 /// input into view-model calls. Logic stays in <see cref="SourceItemsViewModel"/>. Keys are in
-/// <c>SourceItemsView.Keys.cs</c> and drag and drop in <c>SourceItemsView.DragDrop.cs</c>.
+/// <c>SourceItemsView.Keys.cs</c>, drag and drop in <c>SourceItemsView.DragDrop.cs</c>, and the header (count text,
+/// filter box, adaptive layout) in <c>SourceItemsView.Header.cs</c>.
 /// </summary>
 public sealed partial class SourceItemsView : UserControl
 {
@@ -56,13 +57,17 @@ public sealed partial class SourceItemsView : UserControl
         {
             oldVm.SelectionRequested -= view.ViewModel_SelectionRequested;
             oldVm.RenameEnded -= view.ViewModel_RenameEnded;
+            oldVm.PropertyChanged -= view.ViewModel_PropertyChanged;
         }
 
         if (e.NewValue is SourceItemsViewModel newVm)
         {
             newVm.SelectionRequested += view.ViewModel_SelectionRequested;
             newVm.RenameEnded += view.ViewModel_RenameEnded;
+            newVm.PropertyChanged += view.ViewModel_PropertyChanged;
         }
+
+        view.SyncFilterBox();
     }
 
     private void ItemsAddButton_Click(object sender, RoutedEventArgs e)

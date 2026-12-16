@@ -128,11 +128,8 @@ internal sealed class ShellNavigationCoordinator : IShellNavigationCoordinator
         if (!IsPresentationWorkspaceTag(targetTag))
             return true;
 
-        if (_show.CanUsePresentationWorkspace)
-            return true;
-
-        _show.StatusMessage = "Open a presentation from Show before using Editor or Reflow.";
-        return false;
+        // With no presentation open, the Editor and Reflow tabs are disabled. That is the only signal, so a refusal shows nothing (I175).
+        return _show.CanUsePresentationWorkspace;
     }
 
     public async Task LeavePresentationWorkspaceIfUnavailableAsync()
@@ -163,12 +160,9 @@ internal sealed class ShellNavigationCoordinator : IShellNavigationCoordinator
 
         string? activeTag = ShellNavigation.Route.TagForPageType(_navigation.CurrentPageType);
 
-        if (string.Equals(activeTag, ShellNavigation.Route.Editor.Tag, StringComparison.Ordinal)
-            && _navigation.CurrentPage is Features.Editor.EditorWorkspacePage editPage)
-        {
-            await editPage.ViewModel.FlushPendingSaveAsync();
-            return await editPage.ViewModel.ConfirmNavigateAwayAsync();
-        }
+        // Both Editor pages (Presentation and Theme): flush, then prompt only if still dirty (AUTH-005).
+        if (_navigation.CurrentPage is Features.Editor.Shells.IEditorShellPage shellPage)
+            return await shellPage.CanLeaveAsync();
 
         if (string.Equals(activeTag, ShellNavigation.Route.Reflow.Tag, StringComparison.Ordinal)
             && _navigation.CurrentPage is ReflowPage reflowPage)
@@ -177,9 +171,6 @@ internal sealed class ShellNavigationCoordinator : IShellNavigationCoordinator
             return await reflowPage.ViewModel.ConfirmNavigateAwayAsync();
         }
 
-        if (string.Equals(activeTag, ShellNavigation.Route.ThemeLibrary.Tag, StringComparison.Ordinal)
-            && _navigation.CurrentPage is ThemesPage themesPage)
-            await themesPage.ViewModel.FlushPendingSaveAsync();
 
         if (_navigation.CurrentPage is ShowPage)
             _show.StopSlideSeek();
@@ -199,8 +190,10 @@ internal sealed class ShellNavigationCoordinator : IShellNavigationCoordinator
             return true;
         }
 
-        NavigationTransitionInfo transition =
-            ShellNavigation.Transitions.ForSiblingIndex(_selectedBarIndex, newBarIndex);
+        // The launch page has no page to come from: it shows in place and its content entrance carries the motion (I176).
+        NavigationTransitionInfo transition = _navigation.CurrentPageType is null
+            ? new SuppressNavigationTransitionInfo()
+            : ShellNavigation.Transitions.ForSiblingIndex(_selectedBarIndex, newBarIndex);
 
         if (!_navigation.Navigate(route.PageType, transition))
         {

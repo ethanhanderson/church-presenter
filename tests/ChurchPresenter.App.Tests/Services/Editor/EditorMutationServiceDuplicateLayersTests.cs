@@ -3,18 +3,15 @@ using ChurchPresenter.Models.Editor;
 using ChurchPresenter.Services.Documents;
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
-using Moq;
 
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-architecture-editor-selection")]
+[TestCategory("spec-architecture-editor-selection")]
+[TestClass]
 public sealed class EditorMutationServiceDuplicateLayersTests
 {
-    [Fact]
+    [TestMethod]
     public void DuplicateSelectedLayers_OffsetsClonesAndSelectsThem_REQ_SEL_054()
     {
         (EditorMutationService mutation, EditorSessionService session, TextLayer back, ShapeLayer front) = CreateSession();
@@ -26,25 +23,25 @@ public sealed class EditorMutationServiceDuplicateLayersTests
 
         EditorMutationResult? result = mutation.DuplicateSelectedLayers([back.Id, front.Id], offsetX: 16, offsetY: 16);
 
-        result.Should().NotBeNull();
-        result!.Changed.Should().BeTrue();
-        session.ActiveSlide!.Layers.Should().HaveCount(4);
+        Assert.IsNotNull(result);
+        Assert.IsTrue(result!.Changed);
+        Assert.HasCount(4, session.ActiveSlide!.Layers);
         IReadOnlyList<string> cloneIds = result.SelectedLayerIds;
-        cloneIds.Should().HaveCount(2);
-        cloneIds.Should().NotContain(back.Id);
-        cloneIds.Should().NotContain(front.Id);
-        session.SelectedLayerIds.Should().Equal(cloneIds);
+        Assert.HasCount(2, cloneIds);
+        Assert.DoesNotContain(back.Id, cloneIds);
+        Assert.DoesNotContain(front.Id, cloneIds);
+        Assert.AreSequenceEqual(cloneIds, session.SelectedLayerIds);
 
         SlideLayer firstClone = session.ActiveSlide.Layers.Single(layer => layer.Id == cloneIds[0]);
         SlideLayer secondClone = session.ActiveSlide.Layers.Single(layer => layer.Id == cloneIds[1]);
-        firstClone.Transform.X.Should().Be(backX + 16);
-        firstClone.Transform.Y.Should().Be(backY + 16);
-        secondClone.Transform.X.Should().Be(frontX + 16);
-        secondClone.Transform.Y.Should().Be(frontY + 16);
-        session.ActiveSlide.Layers.Select(layer => layer.Id).Should().Equal(back.Id, front.Id, cloneIds[0], cloneIds[1]);
+        Assert.AreEqual(backX + 16, firstClone.Transform.X);
+        Assert.AreEqual(backY + 16, firstClone.Transform.Y);
+        Assert.AreEqual(frontX + 16, secondClone.Transform.X);
+        Assert.AreEqual(frontY + 16, secondClone.Transform.Y);
+        Assert.AreSequenceEqual(new string[] { back.Id, front.Id, cloneIds[0], cloneIds[1] }, session.ActiveSlide.Layers.Select(layer => layer.Id));
     }
 
-    [Fact]
+    [TestMethod]
     public void DuplicateSelectedLayers_ZeroOffsetKeepsPosition_REQ_SEL_053()
     {
         (EditorMutationService mutation, EditorSessionService session, TextLayer back, _) = CreateSession();
@@ -53,20 +50,20 @@ public sealed class EditorMutationServiceDuplicateLayersTests
 
         EditorMutationResult? result = mutation.DuplicateSelectedLayers([back.Id], offsetX: 0, offsetY: 0);
 
-        result.Should().NotBeNull();
-        result!.Changed.Should().BeTrue();
+        Assert.IsNotNull(result);
+        Assert.IsTrue(result!.Changed);
         SlideLayer clone = session.ActiveSlide!.Layers.Single(layer => layer.Id == result.SelectedLayerIds[0]);
-        clone.Transform.X.Should().Be(startX);
-        clone.Transform.Y.Should().Be(startY);
-        clone.Id.Should().NotBe(back.Id);
+        Assert.AreEqual(startX, clone.Transform.X);
+        Assert.AreEqual(startY, clone.Transform.Y);
+        Assert.AreNotEqual(back.Id, clone.Id);
     }
 
-    [Fact]
+    [TestMethod]
     public void DuplicateSelectedLayers_ReturnsNullWithoutSelection()
     {
         (EditorMutationService mutation, _, _, _) = CreateSession();
 
-        mutation.DuplicateSelectedLayers([]).Should().BeNull();
+        Assert.IsNull(mutation.DuplicateSelectedLayers([]));
     }
 
     private static (EditorMutationService Mutation, EditorSessionService Session, TextLayer Back, ShapeLayer Front) CreateSession()
@@ -86,7 +83,7 @@ public sealed class EditorMutationServiceDuplicateLayersTests
         session.Load(project, @"C:\tmp\layer-duplicate.cpres", slide.Id);
 
         var mutation = new EditorMutationService(
-            new Mock<IPresentationCommitService>().Object,
+            new FakePresentationCommitService(),
             session,
             NullLogger<EditorMutationService>.Instance);
 

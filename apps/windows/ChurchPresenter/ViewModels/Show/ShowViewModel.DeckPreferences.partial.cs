@@ -16,6 +16,7 @@ using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Output;
 using ChurchPresenter.Models.Show;
 using ChurchPresenter.Services.Pipeline;
+using ChurchPresenter.Services.Show.Take;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -281,7 +282,7 @@ public partial class ShowViewModel
         return string.Empty;
     }
 
-    private static void PopulateGroupedSlideSections(
+    private void PopulateGroupedSlideSections(
         ObservableCollection<ShowPresentationDeckSection> targetSections,
         IEnumerable<ShowSlideDeckItem> items,
         PresentationProject? arrangementProject = null)
@@ -301,7 +302,7 @@ public partial class ShowViewModel
             if (currentSection == null
                 || !string.Equals(sectionKey, currentSectionKey, StringComparison.Ordinal))
             {
-                currentSection = new ShowPresentationDeckSection(sectionLabel, null);
+                currentSection = new ShowPresentationDeckSection(sectionLabel, null) { DeckMinItemWidth = DeckMinItemWidth };
                 targetSections.Add(currentSection);
                 currentSectionKey = sectionKey;
             }
@@ -367,6 +368,10 @@ public partial class ShowViewModel
             s.DeckListItemHeight = h;
             foreach (var item in s.SlideRows)
                 item.DeckListItemHeight = h;
+
+            // A browse section's lyric groups lay out their own cards, so each needs the width too.
+            foreach (var group in s.GroupedSlideSections)
+                group.DeckMinItemWidth = w;
         }
 
         foreach (var s in SlideDeckGroupedSections)
@@ -488,14 +493,18 @@ public partial class ShowViewModel
     private string? GetCurrentOpenPresentationPath() =>
         OpenDocument?.SourcePath ?? SelectedPresentationPath;
 
+    // With no selection, advance continues from the latest slide take. After a Stage only take that is the stage cursor, not the audience slide (I17).
+    private ChurchPresenter.Backend.Stage.StageCursor? GetStageOnlyCursor() =>
+        _liveSessionQuery.Current.StageCursor is { IsStageOnly: true } cursor ? cursor : null;
+
     private string? GetNavigationSlideId() =>
-        !string.IsNullOrWhiteSpace(SelectedSlideId) ? SelectedSlideId : GetLiveSlideId();
+        !string.IsNullOrWhiteSpace(SelectedSlideId) ? SelectedSlideId : GetStageOnlyCursor()?.SlideId ?? GetLiveSlideId();
 
     private string? GetNavigationPresentationPath() =>
-        !string.IsNullOrWhiteSpace(SelectedSlideId) ? SelectedSlidePresentationPath : GetLivePresentationPath();
+        !string.IsNullOrWhiteSpace(SelectedSlideId) ? SelectedSlidePresentationPath : GetStageOnlyCursor()?.PresentationPath ?? GetLivePresentationPath();
 
     private string? GetNavigationSlideInstanceKey() =>
-        !string.IsNullOrWhiteSpace(SelectedSlideId) ? _selectedSlideInstanceKey : GetLiveSlideInstanceKey();
+        !string.IsNullOrWhiteSpace(SelectedSlideId) ? _selectedSlideInstanceKey : GetStageOnlyCursor()?.InstanceKey ?? GetLiveSlideInstanceKey();
 
     private void ApplySlideSelectionState(
         string? slideId,
@@ -1103,7 +1112,9 @@ public partial class ShowViewModel
         try
         {
             // Load via cache so the document is shared with navigation paths.
+            long openStart = System.Diagnostics.Stopwatch.GetTimestamp();
             var doc = _sessionCache.GetOrLoad(path) ?? _presentationDocs.Open(path);
+            Hosting.ShowNavigationDiagnostics.Log("OpenPath", $"loaded ms={System.Diagnostics.Stopwatch.GetElapsedTime(openStart).TotalMilliseconds:F0}");
             _sessionCache.UpdateEntry(path, doc);
             OpenDocument = doc;
             ApplyPresentationReferencePreferences(doc, ResolvePresentationReferenceForCurrentContext(doc.SourcePath));
@@ -1113,7 +1124,10 @@ public partial class ShowViewModel
 
             if (SelectedLibrary != null || SelectedPlaylist != null)
             {
-                RefreshBrowseStackFromSelection();
+                bool kept = TryKeepBrowseStackForOpen();
+                if (!kept)
+                    RefreshBrowseStackFromSelection();
+                Hosting.ShowNavigationDiagnostics.Log("OpenPath", $"browse stack {(kept ? "kept" : "rebuilt")} ms={System.Diagnostics.Stopwatch.GetElapsedTime(openStart).TotalMilliseconds:F0}");
                 RebuildSlideDeckItems();
             }
             else
@@ -1124,7 +1138,9 @@ public partial class ShowViewModel
             ApplySlideSelectionState(null, null, userOverride: false);
             NotifyCenterPanes();
             NotifyArrangementState();
+            Hosting.ShowNavigationDiagnostics.Log("OpenPath", $"notified ms={System.Diagnostics.Stopwatch.GetElapsedTime(openStart).TotalMilliseconds:F0}");
             StatusMessage = $"Opened {doc.Manifest.Title}";
+            ClearAlert(OperatorAlertArea.ShowSidebar);
             _activePresentation.SetCurrentPresentation(doc.Project, doc.SourcePath);
 
             SchedulePresentationDeckThumbnailRefresh("presentation.open");
@@ -1134,7 +1150,7 @@ public partial class ShowViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Open failed: {ex.Message}";
+            ReportAlert(OperatorAlertArea.ShowSidebar, OperatorAlert.Failure($"Open failed: {ex.Message}"));
             return false;
         }
     }
@@ -1198,6 +1214,53 @@ public partial class ShowViewModel
         return false;
     }
 
+    /// <summary>
+    /// Takes a slide through the Application take port (<see cref="IPresentationTakeService"/>, C803), so an operator take and a
+    /// macro take do the same thing: destination, one take batch, go-to-next timer after a successful receipt, slide actions.
+    /// Ensures (I153, I17): the host is authoritative for the operator destination. It resolves the catalog reference of the current library
+    /// or playlist context here. A rejected destination dispatches nothing and reports "Take rejected. {reason}" on the deck status icon (I175).
+    /// A stored layer, or Stage only (<see cref="PresentationDestinationResolver.StageOnlyLayerId"/>), goes to the port as
+    /// <see cref="SlideTakeRequest.TargetLayer"/>. Only with no stored destination does the port get no target (then the live override,
+    /// I169, then the default slide layer).
+    /// Ensures: a failed take reports the port message on the deck status icon; a successful take clears it (I175). Returns whether the take went live.
+    /// </summary>
+    private async Task<bool> TakeSlideThroughPortAsync(string presentationPath, string slideId, string? instanceKey)
+    {
+        SlideDestination destination = ResolvePresentationDestination(presentationPath);
+        if (destination.Kind == SlideDestinationKind.Rejected)
+        {
+            ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"Take rejected. {destination.Reason}"));
+            return false;
+        }
+
+        var request = new SlideTakeRequest(
+            presentationPath,
+            slideId,
+            instanceKey,
+            OperatorTargetLayer(destination),
+            new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
+            PlaylistId: string.IsNullOrWhiteSpace(SelectedPlaylistId) ? null : SelectedPlaylistId);
+        SlideTakeResult result = await _presentationTake.TakeSlideAsync(request).ConfigureAwait(true);
+        if (result.Succeeded)
+            ClearAlert(OperatorAlertArea.ShowDeck);
+        else
+            ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure(TakeFailureMessage(result)));
+
+        return result.Succeeded;
+    }
+
+    // Stage only travels as its portable id; the port resolves it back to a Stage only destination (I17).
+    private static ChurchPresenter.Backend.Layers.LayerId? OperatorTargetLayer(SlideDestination destination) => destination switch
+    {
+        { Kind: SlideDestinationKind.StageOnly } => new ChurchPresenter.Backend.Layers.LayerId(PresentationDestinationResolver.StageOnlyLayerId),
+        { Kind: SlideDestinationKind.Layer, IsExplicit: true } => destination.Layer,
+        _ => null,
+    };
+
+    private static string TakeFailureMessage(SlideTakeResult result) => result.Error == SlideTakeError.PresentationNotFound
+        ? $"Open failed: {result.Message}"
+        : string.IsNullOrWhiteSpace(result.Message) ? $"Take failed ({result.Error})." : result.Message;
+
     /// <summary>Opens the owning presentation if needed and sends the selected slide to the live/output engine.</summary>
     public async Task TakeSlideLiveAsync(string? presentationPath, string slideId, string? instanceKey = null)
     {
@@ -1234,7 +1297,7 @@ public partial class ShowViewModel
                 }
                 catch (Exception ex)
                 {
-                    StatusMessage = $"Open failed: {ex.Message}";
+                    ReportAlert(OperatorAlertArea.ShowDeck, OperatorAlert.Failure($"Open failed: {ex.Message}"));
                     return;
                 }
             }
@@ -1256,37 +1319,15 @@ public partial class ShowViewModel
             ? OpenDocument.SourcePath
             : targetPresentationPath;
 
+        string takePath = normalizedPath ?? targetDoc.SourcePath;
         var resolvedInstanceKey = ResolveInstanceKeyForCurrentDeck(normalizedPath, slideId, instanceKey);
+        bool taken = await TakeSlideThroughPortAsync(takePath, slideId, resolvedInstanceKey).ConfigureAwait(true);
 
-        var preparedCue = _cuePreparation.GetPreparedSlideCue(normalizedPath, slideId, resolvedInstanceKey)
-            ?? await _cuePreparation.PrepareSlideCueAsync(normalizedPath, slideId, resolvedInstanceKey, targetDoc).ConfigureAwait(true);
-        if (preparedCue == null)
-            return;
-
-        PresentationDestination destination = ResolvePresentationDestination(normalizedPath);
-        PresentationSlide? slide = targetDoc.Project?.Slides
-            .FirstOrDefault(candidate => string.Equals(candidate.Id, slideId, StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(slide?.GoToNextTimerId))
-            _showTimers.ActivateTimer(slide.GoToNextTimerId);
-
-        string correlationId = Guid.NewGuid().ToString("N");
-        await _cueDispatcher.DispatchSlideTakeBatchAsync(new SlideTakeBatchRequest
-        {
-            PreparedSlideCue = preparedCue with
-            {
-                LayerKind = PresentationDestinationResolver.ResolveOutputLayer(destination),
-            },
-            Destination = destination,
-            ReleaseClearOverride = destination != PresentationDestination.StageOnly,
-            CompanionCommands = _slideActions.ExpandCommandsForSlide(slide),
-            CorrelationId = correlationId,
-            Source = new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
-        }).ConfigureAwait(true);
-
-        _slideActions.ExecuteMacroActionsForSlide(slide);
-
+        // A failed take still refreshes, so the deck and preview never show a state the take did not reach.
         RefreshAllSlideDeckState();
         NotifyPreviewState();
+        if (!taken)
+            return;
 
         // Warm the next presentations in the session so they're ready when the operator advances.
         _sessionCache.SchedulePrefetch(normalizedPath ?? "");
@@ -1355,7 +1396,7 @@ public partial class ShowViewModel
             case VirtualKey.Enter:
                 return await TakeSelectedSlideLiveAsync().ConfigureAwait(true);
             case VirtualKey.F7:
-                _ = _cueDispatcher.ClearLayersAsync([OutputLayerKind.Announcements]);
+                _ = _cueDispatcher.ClearLayersAsync((ChurchPresenter.Backend.Layers.LayerId[])[ChurchPresenter.Backend.Layers.BuiltInLayerIds.For(OutputLayerKind.Announcements)]);
                 return true;
         }
 

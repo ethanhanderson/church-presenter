@@ -144,6 +144,14 @@
                         BorderThickness="0,1,0,0"
                         Visibility="{x:Bind ShowsDeckToolbar, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
                         <Grid Padding="8,5" ColumnDefinitions="*,Auto">
+                            <!-- A narrow window clips the transition controls here and lets them scroll, instead of drawing them under the view buttons. -->
+                            <ScrollViewer
+                                Grid.Column="0"
+                                Margin="0,0,8,0"
+                                HorizontalScrollBarVisibility="Hidden"
+                                HorizontalScrollMode="Enabled"
+                                VerticalScrollBarVisibility="Disabled"
+                                VerticalScrollMode="Disabled">
                             <StackPanel
                                 Grid.Column="0"
                                 VerticalAlignment="Center"
@@ -498,6 +506,7 @@
                                         Visibility="{x:Bind ViewModel.GlobalMediaTransitionIsCustom, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}" />
                                 </StackPanel>
                             </StackPanel>
+                            </ScrollViewer>
 
                             <StackPanel
                                 Grid.Column="1"
@@ -505,6 +514,12 @@
                                 VerticalAlignment="Center"
                                 Orientation="Horizontal"
                                 Spacing="2">
+                            <!-- Deck status icon (I175): a refused or failed take, or a deck menu issue. It sits at the inner end of the
+                                 right group, so it takes width from the scrolling column and moves no button. -->
+                            <controls:OperatorAlertIndicator
+                                Margin="0,0,2,0"
+                                AutomationProperties.AutomationId="ShowDeckAlert"
+                                Slot="{x:Bind ViewModel.Alerts.ShowDeck, Mode=OneWay}" />
                             <!-- View-mode segments (split-style group; Buttons — active mode from VM, no toggle-off). -->
                             <Border
                                 MinHeight="30"

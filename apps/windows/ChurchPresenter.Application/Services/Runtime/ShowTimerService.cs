@@ -59,8 +59,16 @@ public interface IShowTimerService
 public sealed class ShowTimerService(
     ISettingsService settings,
     ILogger<ShowTimerService> logger,
-    ICueDispatcher cueDispatcher) : IShowTimerService
+    ICueDispatcher cueDispatcher,
+    TimeProvider? clock = null) : IShowTimerService
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private DateTimeOffset? _currentEndsAt;
+
+    // What a stopped timer shows and a Start resumes from: the remaining time of a countdown, the elapsed time of an elapsed timer. Cleared by Reset, a stored edit, or a delete.
+    private readonly Dictionary<string, TimeSpan> _held = new(StringComparer.OrdinalIgnoreCase);
+    private TimeSpan _elapsedBase;
+
     private readonly ISettingsService _settings = settings ?? throw new ArgumentNullException(nameof(settings));
     private readonly ILogger<ShowTimerService> _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly ICueDispatcher _cueDispatcher = cueDispatcher ?? throw new ArgumentNullException(nameof(cueDispatcher));
@@ -108,6 +116,7 @@ public sealed class ShowTimerService(
         else
             timers.Add(normalized);
 
+        _held.Remove(normalized.Id);
         await _settings.SaveAsync().ConfigureAwait(false);
         return CloneTimer(normalized);
     }
@@ -120,6 +129,7 @@ public sealed class ShowTimerService(
 
         await _settings.LoadAsync().ConfigureAwait(false);
         _settings.Settings.Show.Timers.RemoveAll(timer => string.Equals(timer.Id, timerId, StringComparison.OrdinalIgnoreCase));
+        _held.Remove(timerId);
         await _settings.SaveAsync().ConfigureAwait(false);
 
         if (string.Equals(CurrentTimerId, timerId, StringComparison.OrdinalIgnoreCase))
@@ -133,7 +143,8 @@ public sealed class ShowTimerService(
         CurrentTimerId = string.IsNullOrWhiteSpace(timerId) ? null : timerId;
         CurrentTimer = _settings.Settings.Show.Timers.FirstOrDefault(timer =>
             string.Equals(timer.Id, CurrentTimerId, StringComparison.OrdinalIgnoreCase));
-        CurrentTimerStartedAt = CurrentTimer == null ? null : DateTimeOffset.UtcNow;
+        CurrentTimerStartedAt = CurrentTimer == null ? null : _clock.GetUtcNow();
+        _currentEndsAt = null;
         PublishTimerSnapshot(previousTimer);
         _logger.LogInformation("Activated show timer {TimerId}.", CurrentTimerId ?? "<none>");
     }
@@ -154,14 +165,19 @@ public sealed class ShowTimerService(
         if (timer == null)
             return;
 
-        if (string.Equals(CurrentTimerId, timerId, StringComparison.OrdinalIgnoreCase))
+        // A pause keeps the value shown now (remaining for a countdown, elapsed for an elapsed timer); a later Start resumes from it.
+        bool isCurrent = string.Equals(CurrentTimerId, timerId, StringComparison.OrdinalIgnoreCase);
+        TimeSpan held = HeldValue(timer, isCurrent);
+        _held[timer.Id] = held;
+        if (isCurrent)
         {
             CurrentTimerId = null;
             CurrentTimer = null;
             CurrentTimerStartedAt = null;
+            _currentEndsAt = null;
         }
 
-        _ = _cueDispatcher.SetTimerAsync(CreateTimerSnapshot(timer, GeneratedTimerStatus.Paused, ResolveConfiguredDuration(timer)));
+        _ = _cueDispatcher.SetTimerAsync(CreateTimerSnapshot(timer, GeneratedTimerStatus.Paused, held));
     }
 
     /// <inheritdoc />
@@ -173,12 +189,14 @@ public sealed class ShowTimerService(
         if (timer == null)
             return;
 
-        _ = _cueDispatcher.SetTimerAsync(CreateTimerSnapshot(timer, GeneratedTimerStatus.Stopped, ResolveConfiguredDuration(timer)));
+        _held.Remove(timer.Id);
+        _ = _cueDispatcher.SetTimerAsync(CreateTimerSnapshot(timer, GeneratedTimerStatus.Stopped, ResolveStartDuration(timer)));
         if (string.Equals(CurrentTimerId, timerId, StringComparison.OrdinalIgnoreCase))
         {
             CurrentTimerId = null;
             CurrentTimer = null;
             CurrentTimerStartedAt = null;
+            _currentEndsAt = null;
         }
     }
 
@@ -194,33 +212,53 @@ public sealed class ShowTimerService(
         if (CurrentTimerStartedAt == null)
             return;
 
-        TimeSpan duration = ResolveConfiguredDuration(CurrentTimer);
-        _ = _cueDispatcher.SetTimerAsync(CreateTimerSnapshot(CurrentTimer, GeneratedTimerStatus.Running, duration));
+        // A Start after a Stop resumes from the held value; any other start begins at the start value.
+        TimeSpan value = _held.Remove(CurrentTimer.Id, out TimeSpan held) ? held : ResolveStartDuration(CurrentTimer);
+        _elapsedBase = IsElapsed(CurrentTimer) ? value : TimeSpan.Zero;
+        TimerSnapshot running = CreateTimerSnapshot(CurrentTimer, GeneratedTimerStatus.Running, value);
+        _currentEndsAt = running.EndsAt;
+        _ = _cueDispatcher.SetTimerAsync(running);
     }
 
-    private static TimerSnapshot CreateTimerSnapshot(
+    // value is the remaining time for a countdown kind and the elapsed time for an elapsed timer (Remaining is then null, as TimerSnapshot says).
+    private TimerSnapshot CreateTimerSnapshot(
         ShowTimerDefinition timer,
         GeneratedTimerStatus status,
-        TimeSpan remaining)
+        TimeSpan value)
     {
+        GeneratedTimerKind kind = ShowControlsModelHelpers.ParseTimerKind(timer.Kind);
+        bool elapsed = kind == GeneratedTimerKind.ElapsedTime;
+        DateTimeOffset now = _clock.GetUtcNow();
+        bool running = status == GeneratedTimerStatus.Running;
         return new TimerSnapshot
         {
             Id = timer.Id,
             Name = timer.Name,
-            Kind = ShowControlsModelHelpers.ParseTimerKind(timer.Kind),
+            Kind = kind,
             Status = status,
-            Remaining = remaining,
-            DisplayValue = FormatDuration(remaining),
+            Elapsed = elapsed ? value : TimeSpan.Zero,
+            Remaining = elapsed ? null : value,
+            DisplayValue = TimerDisplayFormat.Format(value, timer.AllowsOverrun),
             IsOverrun = status == GeneratedTimerStatus.Overrun,
+            StartedAt = running ? now : null,
+            EndsAt = running && !elapsed ? now + value : null,
         };
     }
 
-    private static string FormatDuration(TimeSpan duration)
+    private static bool IsElapsed(ShowTimerDefinition timer) =>
+        ShowControlsModelHelpers.ParseTimerKind(timer.Kind) == GeneratedTimerKind.ElapsedTime;
+
+    // The value a timer shows now: the live value of the run this service started, else the value held by an earlier Stop, else the start value.
+    private TimeSpan HeldValue(ShowTimerDefinition timer, bool isCurrent)
     {
-        TimeSpan normalized = duration < TimeSpan.Zero ? TimeSpan.Zero : duration;
-        return normalized.TotalHours >= 1
-            ? normalized.ToString(@"h\:mm\:ss")
-            : normalized.ToString(@"mm\:ss");
+        DateTimeOffset now = _clock.GetUtcNow();
+        if (isCurrent && IsElapsed(timer) && CurrentTimerStartedAt is { } started)
+            return _elapsedBase + (now - started);
+
+        if (isCurrent && !IsElapsed(timer) && _currentEndsAt is { } ends)
+            return TimeSpan.FromSeconds(Math.Ceiling((ends - now).TotalSeconds));
+
+        return _held.TryGetValue(timer.Id, out TimeSpan held) ? held : ResolveStartDuration(timer);
     }
 
     private static ShowTimerDefinition CloneTimer(ShowTimerDefinition timer)
@@ -238,11 +276,19 @@ public sealed class ShowTimerService(
         };
     }
 
+    // A count-down-to-time timer counts down to the next occurrence of its stored target time; every other kind uses its configured length.
+    private TimeSpan ResolveStartDuration(ShowTimerDefinition timer)
+    {
+        if (ShowControlsModelHelpers.ParseTimerKind(timer.Kind) == GeneratedTimerKind.CountdownToTime
+            && TimeOnly.TryParse(timer.TargetTime, System.Globalization.CultureInfo.InvariantCulture, out TimeOnly target))
+            return ShowTimerOverrideRules.UntilNext(_clock, target);
+
+        return ResolveConfiguredDuration(timer);
+    }
+
     private static TimeSpan ResolveConfiguredDuration(ShowTimerDefinition timer)
     {
-        return ShowControlsModelHelpers.ParseTimerKind(timer.Kind) == GeneratedTimerKind.ElapsedTime
-            ? TimeSpan.FromSeconds(Math.Max(0, timer.EndSeconds ?? timer.DurationSeconds))
-            : TimeSpan.FromSeconds(Math.Max(0, timer.DurationSeconds));
+        return IsElapsed(timer) ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Max(0, timer.DurationSeconds));
     }
 
     private static string NormalizeTimerKind(string? kind) =>

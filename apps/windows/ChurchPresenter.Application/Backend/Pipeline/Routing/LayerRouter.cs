@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Commands;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Pipeline.Cues;
@@ -15,22 +16,47 @@ namespace ChurchPresenter.Backend.Pipeline.Routing;
 public interface ILayerRouter
 {
     /// <summary>Applies a prepared cue to its target layer slot.</summary>
+    /// <remarks>
+    /// Requires: the prepared cue targets one layer: <c>Target</c> is resolved against the stack and <c>Role</c> is its role (I153).
+    /// Ensures: only that slot changes (I16); transition = cue, then presentation/asset, then Show default;
+    /// <c>EnterTimestamp</c> is set; a retake of the same identity is a normal replacement.
+    /// Gap: C105 (the command it builds always has source Operator and no correlation id).
+    /// </remarks>
     LiveSessionSnapshot ApplyPreparedCue(LiveSessionSnapshot snapshot, PreparedCueRecord preparedCue, LayerTransitionState? transition = null);
 
     /// <summary>Clears the specified layers.</summary>
-    LiveSessionSnapshot ClearLayers(LiveSessionSnapshot snapshot, IEnumerable<OutputLayerKind> layers);
+    /// <remarks>
+    /// Ensures: each target slot gets <c>ClearOverride = true</c> and keeps its prior payload for recovery;
+    /// Mask is never cleared; non-target slots are unchanged; an empty layer set returns the same snapshot.
+    /// <paramref name="transition"/>, when set, replaces the clear transition of every target slot (a fade-to-clear at media end, C737).
+    /// After the clear, the slot and the layer state of every id that is not in the stack and is not built-in are removed, so a removed layer leaves no state behind (I154).
+    /// </remarks>
+    LiveSessionSnapshot ClearLayers(LiveSessionSnapshot snapshot, IEnumerable<LayerId> layers, SlideTransition? transition = null);
+
+    /// <summary>Rebuilds the session Look (routes from the stack, clear groups resolved against the stack) from the routing service.</summary>
+    /// <remarks>Ensures: only <c>SessionState.ActiveLook</c> changes; the runtime calls it under its gate before it executes a command that reads clear groups (I158).</remarks>
+    LiveSessionSnapshot RefreshLook(LiveSessionSnapshot snapshot);
 
     /// <summary>Clears a configured clear group from the active Look.</summary>
+    /// <remarks>Ensures (I158): clears exactly the layers of <c>ClearGroupResolver.Resolve</c> against the current stack; non-member slots are unchanged.</remarks>
     LiveSessionSnapshot ClearGroup(LiveSessionSnapshot snapshot, string clearGroupId);
 
     /// <summary>Replaces the payload on a layer slot, retaining prior payload for recovery.</summary>
-    LiveSessionSnapshot ReplaceLayerPayload(LiveSessionSnapshot snapshot, OutputLayerKind layer, PreparedCueRecord preparedCue, LayerTransitionState? transition = null);
+    /// <remarks>
+    /// Requires: the caller is an explicit retake, refresh, or recovery command; never a content-change handler (I10).
+    /// Ensures: only <paramref name="layer"/> changes; <c>PriorPayload</c> holds the replaced payload; the clear override is released.
+    /// </remarks>
+    LiveSessionSnapshot ReplaceLayerPayload(LiveSessionSnapshot snapshot, LayerId layer, PreparedCueRecord preparedCue, LayerTransitionState? transition = null);
 
     /// <summary>Releases runtime clear overrides for the specified layers.</summary>
-    LiveSessionSnapshot ReleaseClearedLayers(LiveSessionSnapshot snapshot, IEnumerable<OutputLayerKind> layers);
+    LiveSessionSnapshot ReleaseClearedLayers(LiveSessionSnapshot snapshot, IEnumerable<LayerId> layers);
 
     /// <summary>Advances build index on a frozen slide or announcements payload.</summary>
-    LiveSessionSnapshot ApplyNextBuild(LiveSessionSnapshot snapshot, OutputLayerKind layer, int delta = 1);
+    /// <remarks>
+    /// Ensures: the payload id is unchanged; no document change; no other slot or player restarts;
+    /// returns the same snapshot when no build is left or the slot holds no presentation payload (REQ-RT-024).
+    /// </remarks>
+    LiveSessionSnapshot ApplyNextBuild(LiveSessionSnapshot snapshot, LayerId layer, int delta = 1);
 
     /// <summary>Re-evaluates provider-driven visibility on frozen slide payloads.</summary>
     LiveSessionSnapshot TickSlidePayloads(LiveSessionSnapshot snapshot);
@@ -43,8 +69,10 @@ public sealed class LayerRouter(
     IBackendRenderEngine renderEngine,
     ILiveCommandExecutor commandExecutor,
     IOutputRoutingService routingService,
-    IShowTransitionDefaults transitionDefaults) : ILayerRouter
+    IShowTransitionDefaults transitionDefaults,
+    ILayerStackService layerStack) : ILayerRouter
 {
+    private readonly ILayerStackService _layerStack = layerStack ?? throw new ArgumentNullException(nameof(layerStack));
     private readonly IBackendRenderEngine _renderEngine = renderEngine ?? throw new ArgumentNullException(nameof(renderEngine));
     private readonly ILiveCommandExecutor _commandExecutor = commandExecutor ?? throw new ArgumentNullException(nameof(commandExecutor));
     private readonly IOutputRoutingService _routingService = routingService ?? throw new ArgumentNullException(nameof(routingService));
@@ -60,7 +88,8 @@ public sealed class LayerRouter(
         ArgumentNullException.ThrowIfNull(preparedCue);
 
         LiveCommand command = LiveCommandExecutor.SetLayerPayload(
-            preparedCue.Layer,
+            preparedCue.Target,
+            preparedCue.Role,
             preparedCue.Payload,
             source: new LiveCommandSource { Kind = LiveCommandSourceKind.Operator },
             transition: ResolveLayerTransition(preparedCue, transition));
@@ -69,17 +98,53 @@ public sealed class LayerRouter(
     }
 
     /// <inheritdoc />
-    public LiveSessionSnapshot ClearLayers(LiveSessionSnapshot snapshot, IEnumerable<OutputLayerKind> layers)
+    public LiveSessionSnapshot ClearLayers(LiveSessionSnapshot snapshot, IEnumerable<LayerId> layers, SlideTransition? transition = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(layers);
 
-        HashSet<OutputLayerKind> layerSet = layers.Where(static layer => layer != OutputLayerKind.Mask).ToHashSet();
+        HashSet<LayerId> layerSet = layers.Where(static layer => layer.Value != BuiltInLayerIds.Mask).ToHashSet();
         if (layerSet.Count == 0)
             return snapshot;
 
         LiveCommand command = LiveCommandExecutor.ClearLayers(layerSet);
-        return ApplyCommand(snapshot, command, preparedCue: null, clearOverride: true, clearedLayers: layerSet);
+        LiveSessionSnapshot cleared = ApplyCommand(snapshot, command, preparedCue: null, clearOverride: true, clearedLayers: layerSet, clearTransition: transition);
+        return PruneRemovedLayers(cleared);
+    }
+
+    /// <inheritdoc />
+    public LiveSessionSnapshot RefreshLook(LiveSessionSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        return snapshot with { SessionState = EnsureActiveLook(snapshot.SessionState) };
+    }
+
+    // A cleared layer that left the stack keeps no slot and no layer state (I154). Built-in layers always stay.
+    private LiveSessionSnapshot PruneRemovedLayers(LiveSessionSnapshot snapshot)
+    {
+        LayerStackDefinition stack = _layerStack.Current;
+        LayerId[] gone = snapshot.SessionState.Layers.Keys
+            .Concat(snapshot.LayerSlots.Keys)
+            .Where(id => !id.IsBuiltIn && stack.Find(id) is null)
+            .Distinct()
+            .ToArray();
+        if (gone.Length == 0)
+            return snapshot;
+
+        Dictionary<LayerId, LayerSlot> slots = new(snapshot.LayerSlots);
+        Dictionary<LayerId, LayerState> layers = new(snapshot.SessionState.Layers);
+        foreach (LayerId id in gone)
+        {
+            slots.Remove(id);
+            layers.Remove(id);
+        }
+
+        return snapshot with
+        {
+            LayerSlots = slots,
+            SessionState = snapshot.SessionState with { Layers = layers },
+        };
     }
 
     /// <inheritdoc />
@@ -88,20 +153,22 @@ public sealed class LayerRouter(
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentException.ThrowIfNullOrWhiteSpace(clearGroupId);
 
-        HashSet<OutputLayerKind> clearedLayers = ResolveClearGroupLayers(clearGroupId);
-        LiveCommand command = LiveCommandExecutor.ClearGroup(clearGroupId);
-        return ApplyCommand(
+        HashSet<LayerId> clearedLayers = ResolveClearGroupLayers(clearGroupId);
+        if (clearedLayers.Count == 0)
+            return ApplyCommand(snapshot, LiveCommandExecutor.ClearGroup(clearGroupId), preparedCue: null, clearOverride: true);
+
+        return PruneRemovedLayers(ApplyCommand(
             snapshot,
-            command,
+            LiveCommandExecutor.ClearLayers(clearedLayers),
             preparedCue: null,
             clearOverride: true,
-            clearedLayers: clearedLayers.Count > 0 ? clearedLayers : null);
+            clearedLayers: clearedLayers));
     }
 
     /// <inheritdoc />
     public LiveSessionSnapshot ReplaceLayerPayload(
         LiveSessionSnapshot snapshot,
-        OutputLayerKind layer,
+        LayerId layer,
         PreparedCueRecord preparedCue,
         LayerTransitionState? transition = null)
     {
@@ -112,8 +179,8 @@ public sealed class LayerRouter(
             ? current.Payload
             : null;
 
-        LiveSessionSnapshot updated = ApplyPreparedCue(snapshot, preparedCue with { Layer = layer }, transition);
-        Dictionary<OutputLayerKind, LayerSlot> slots = new(updated.LayerSlots);
+        LiveSessionSnapshot updated = ApplyPreparedCue(snapshot, preparedCue with { Target = layer }, transition);
+        Dictionary<LayerId, LayerSlot> slots = new(updated.LayerSlots);
         if (slots.TryGetValue(layer, out LayerSlot? slot))
         {
             slots[layer] = slot with
@@ -127,13 +194,13 @@ public sealed class LayerRouter(
     }
 
     /// <inheritdoc />
-    public LiveSessionSnapshot ReleaseClearedLayers(LiveSessionSnapshot snapshot, IEnumerable<OutputLayerKind> layers)
+    public LiveSessionSnapshot ReleaseClearedLayers(LiveSessionSnapshot snapshot, IEnumerable<LayerId> layers)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         ArgumentNullException.ThrowIfNull(layers);
 
-        Dictionary<OutputLayerKind, LayerSlot> slots = new(snapshot.LayerSlots);
-        foreach (OutputLayerKind layer in layers)
+        Dictionary<LayerId, LayerSlot> slots = new(snapshot.LayerSlots);
+        foreach (LayerId layer in layers)
         {
             if (slots.TryGetValue(layer, out LayerSlot? slot))
                 slots[layer] = slot with { ClearOverride = false };
@@ -143,7 +210,7 @@ public sealed class LayerRouter(
     }
 
     /// <inheritdoc />
-    public LiveSessionSnapshot ApplyNextBuild(LiveSessionSnapshot snapshot, OutputLayerKind layer, int delta = 1)
+    public LiveSessionSnapshot ApplyNextBuild(LiveSessionSnapshot snapshot, LayerId layer, int delta = 1)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -166,13 +233,10 @@ public sealed class LayerRouter(
         ArgumentNullException.ThrowIfNull(snapshot);
 
         LiveSessionSnapshot current = snapshot;
-        foreach (OutputLayerKind layer in new[] { OutputLayerKind.Slide, OutputLayerKind.Announcements })
+        foreach ((LayerId layer, LayerSlot slot) in snapshot.LayerSlots.Where(static pair => pair.Value.Role is OutputLayerKind.Slide or OutputLayerKind.Announcements).ToArray())
         {
-            if (!current.LayerSlots.TryGetValue(layer, out LayerSlot? slot)
-                || slot.PreparedCue?.Payload.Detail is not PresentationRenderPayload presentation)
-            {
+            if (slot.PreparedCue?.Payload.Detail is not PresentationRenderPayload presentation)
                 continue;
-            }
 
             if (!presentation.HasVisibilityLinks && !presentation.HasDynamicGlyphs)
                 continue;
@@ -186,7 +250,7 @@ public sealed class LayerRouter(
             }
 
             RenderPayloadDescriptor updatedPayload = slot.PreparedCue.Payload with { Detail = updatedPresentation };
-            current = ApplyUpdatedPresentationPayload(current, layer, slot, updatedPayload);
+            current = ApplyUpdatedPresentationPayload(current, layer, current.LayerSlots[layer], updatedPayload);
         }
 
         return current;
@@ -194,17 +258,17 @@ public sealed class LayerRouter(
 
     private LiveSessionSnapshot ApplyUpdatedPresentationPayload(
         LiveSessionSnapshot snapshot,
-        OutputLayerKind layer,
+        LayerId layer,
         LayerSlot slot,
         RenderPayloadDescriptor updatedPayload)
     {
         PreparedCueRecord updatedPreparedCue = slot.PreparedCue! with { Payload = updatedPayload };
-        Dictionary<OutputLayerKind, LayerSlot> slots = new(snapshot.LayerSlots)
+        Dictionary<LayerId, LayerSlot> slots = new(snapshot.LayerSlots)
         {
             [layer] = slot with { PreparedCue = updatedPreparedCue },
         };
 
-        Dictionary<OutputLayerKind, LayerState> layers = new(snapshot.SessionState.Layers);
+        Dictionary<LayerId, LayerState> layers = new(snapshot.SessionState.Layers);
         if (layers.TryGetValue(layer, out LayerState? layerState))
             layers[layer] = layerState with { Payload = updatedPayload };
 
@@ -227,51 +291,17 @@ public sealed class LayerRouter(
         LiveCommand command,
         PreparedCueRecord? preparedCue,
         bool clearOverride,
-        IReadOnlySet<OutputLayerKind>? clearedLayers = null)
+        IReadOnlySet<LayerId>? clearedLayers = null,
+        SlideTransition? clearTransition = null)
     {
         LiveRenderSessionState sessionState = EnsureActiveLook(snapshot.SessionState);
         ActionResult result = _commandExecutor.Execute(sessionState, command);
-        Dictionary<OutputLayerKind, LayerSlot> slots = new(snapshot.LayerSlots);
+        Dictionary<LayerId, LayerSlot> slots = new(snapshot.LayerSlots);
 
         if (preparedCue != null)
-        {
-            OutputLayerKind layer = preparedCue.Layer;
-            LayerState layerState = result.State.Layers.TryGetValue(layer, out LayerState? updatedLayer)
-                ? updatedLayer
-                : new LayerState { Kind = layer };
-
-            slots[layer] = new LayerSlot
-            {
-                Kind = layer,
-                PreparedCue = preparedCue,
-                State = layerState,
-                EnterTimestamp = DateTimeOffset.UtcNow,
-                Transition = layerState.Transition,
-                ClearOverride = false,
-                PriorPayload = slots.TryGetValue(layer, out LayerSlot? existing) ? existing.PriorPayload : null,
-            };
-        }
+            SetPreparedSlot(slots, result.State, preparedCue);
         else if (clearedLayers != null)
-        {
-            foreach (OutputLayerKind layer in clearedLayers)
-            {
-                LayerState layerState = result.State.Layers.TryGetValue(layer, out LayerState? updatedLayer)
-                    ? updatedLayer
-                    : new LayerState { Kind = layer };
-
-                slots.TryGetValue(layer, out LayerSlot? existing);
-                slots[layer] = new LayerSlot
-                {
-                    Kind = layer,
-                    PreparedCue = null,
-                    State = layerState,
-                    EnterTimestamp = existing?.EnterTimestamp ?? default,
-                    Transition = ResolveClearTransition(layer, existing),
-                    ClearOverride = clearOverride,
-                    PriorPayload = existing?.PreparedCue?.Payload ?? existing?.State.Payload,
-                };
-            }
-        }
+            SetClearedSlots(slots, result.State, clearedLayers, clearOverride, clearTransition);
 
         return snapshot with
         {
@@ -282,14 +312,70 @@ public sealed class LayerRouter(
         };
     }
 
+    private static void SetPreparedSlot(
+        Dictionary<LayerId, LayerSlot> slots,
+        LiveRenderSessionState state,
+        PreparedCueRecord preparedCue)
+    {
+        LayerId layer = preparedCue.Target;
+        LayerState layerState = state.Layers.TryGetValue(layer, out LayerState? updatedLayer)
+            ? updatedLayer
+            : new LayerState { Layer = layer, Role = preparedCue.Role };
+
+        slots[layer] = new LayerSlot
+        {
+            Layer = layer,
+            Role = preparedCue.Role,
+            PreparedCue = preparedCue,
+            State = layerState,
+            EnterTimestamp = DateTimeOffset.UtcNow,
+            Transition = layerState.Transition,
+            ClearOverride = false,
+            PriorPayload = slots.TryGetValue(layer, out LayerSlot? existing) ? existing.PriorPayload : null,
+        };
+    }
+
+    private void SetClearedSlots(
+        Dictionary<LayerId, LayerSlot> slots,
+        LiveRenderSessionState state,
+        IReadOnlySet<LayerId> clearedLayers,
+        bool clearOverride,
+        SlideTransition? clearTransition)
+    {
+        foreach (LayerId layer in clearedLayers)
+        {
+            slots.TryGetValue(layer, out LayerSlot? existing);
+            OutputLayerKind role = existing?.Role ?? RoleOfId(layer);
+            LayerState layerState = state.Layers.TryGetValue(layer, out LayerState? updatedLayer)
+                ? updatedLayer
+                : new LayerState { Layer = layer, Role = role };
+
+            slots[layer] = new LayerSlot
+            {
+                Layer = layer,
+                Role = role,
+                PreparedCue = null,
+                State = layerState,
+                EnterTimestamp = existing?.EnterTimestamp ?? default,
+                Transition = ResolveClearTransition(layer, role, existing, clearTransition),
+                ClearOverride = clearOverride,
+                PriorPayload = existing?.PreparedCue?.Payload ?? existing?.State.Payload,
+            };
+        }
+    }
+
+    private OutputLayerKind RoleOfId(LayerId layer) =>
+        LayerRoles.RoleOf(_layerStack.Current, layer) ?? OutputLayerKind.Slide;
+
     private LiveRenderSessionState EnsureActiveLook(LiveRenderSessionState sessionState)
     {
         LookPreset look = ConvertLook(_routingService.ActiveLook, _routingService.Feeds);
         return sessionState with { ActiveLook = look };
     }
 
-    private static LookPreset ConvertLook(OutputLookDefinition look, IReadOnlyList<OutputFeedDefinition> feeds)
+    private LookPreset ConvertLook(OutputLookDefinition look, IReadOnlyList<OutputFeedDefinition> feeds)
     {
+        LayerStackDefinition stack = _layerStack.Current;
         ArgumentNullException.ThrowIfNull(look);
         ArgumentNullException.ThrowIfNull(feeds);
 
@@ -306,17 +392,7 @@ public sealed class LayerRouter(
                 .Select(route => new ScreenLayerRouting
                 {
                     ScreenId = route.FeedId,
-                    Layers = OutputRoutingDefaults.RoutableLayers
-                        .Select(layerKind => new LayerRoute
-                        {
-                            LayerKind = layerKind,
-                            IsEnabled = route.Routes(layerKind),
-                            ThemeVariantId = route.ResolveLayerRoute(layerKind)?.ThemeVariantId,
-                            MaskId = layerKind == OutputLayerKind.Mask
-                                ? route.ResolveLayerRoute(layerKind)?.MaskId
-                                : null,
-                        })
-                        .ToArray(),
+                    Layers = BuildRoutes(route, stack),
                 })
                 .ToArray(),
             ClearGroups = look.ClearGroups
@@ -324,23 +400,33 @@ public sealed class LayerRouter(
                 {
                     Id = clearGroup.Id,
                     Name = clearGroup.Name,
-                    Layers = OutputRoutingDefaults.ResolveClearGroupLayers(clearGroup),
+                    Layers = ClearGroupResolver.Resolve(clearGroup, stack).ToHashSet(),
                 })
                 .Where(static clearGroup => clearGroup.Layers.Count > 0)
                 .ToArray(),
         };
     }
 
-    private HashSet<OutputLayerKind> ResolveClearGroupLayers(string clearGroupId)
+    // One route per visual layer of the stack, custom layers included, keyed by layer id (I157). Every layer carries its own route mask (C743).
+    private static LayerRoute[] BuildRoutes(OutputLookFeedRouting route, LayerStackDefinition stack) =>
+        stack.VisualBottomToTop
+            .Select(layer => new LayerRoute
+            {
+                Layer = layer.Id,
+                IsEnabled = LookRouteResolver.IsVisible(route, layer),
+                ThemeVariantId = LookRouteResolver.ThemeVariantFor(route, layer.Id),
+                MaskId = LookRouteResolver.MaskFor(route, layer.Id),
+            })
+            .ToArray();
+
+    private HashSet<LayerId> ResolveClearGroupLayers(string clearGroupId)
     {
         OutputLookClearGroupDefinition? clearGroup = _routingService.ActiveLook.ClearGroups.FirstOrDefault(group =>
             string.Equals(group.Id, clearGroupId, StringComparison.OrdinalIgnoreCase));
 
         return clearGroup == null
-            ? new HashSet<OutputLayerKind>()
-            : OutputRoutingDefaults.ResolveClearGroupLayers(clearGroup)
-                .Where(static layer => layer != OutputLayerKind.Mask)
-                .ToHashSet();
+            ? new HashSet<LayerId>()
+            : ClearGroupResolver.Resolve(clearGroup, _layerStack.Current).ToHashSet();
     }
 
     private LayerTransitionState ResolveLayerTransition(
@@ -350,34 +436,28 @@ public sealed class LayerRouter(
         if (explicitTransition != null && explicitTransition.Phase != LayerTransitionPhase.None)
             return explicitTransition;
 
-        SlideTransition? resolvedTransition = preparedCue.Layer switch
-        {
-            OutputLayerKind.Slide or OutputLayerKind.Announcements =>
-                preparedCue.Transition ?? _transitionDefaults.GlobalSlideFallback,
-            OutputLayerKind.Media =>
-                preparedCue.Transition ?? _transitionDefaults.GlobalMediaFallback,
-            OutputLayerKind.Messages or OutputLayerKind.Props or OutputLayerKind.LiveVideo =>
-                preparedCue.Transition,
-            _ => null,
-        };
-
-        LayerTransitionState layerTransition = TransitionResolver.ToLayerTransition(resolvedTransition);
-        return layerTransition;
+        return TransitionResolver.ToLayerTransition(ResolveTransition(preparedCue.Target, preparedCue.Role, preparedCue.Transition));
     }
 
-    private LayerTransitionState ResolveClearTransition(OutputLayerKind layer, LayerSlot? existing)
-    {
-        SlideTransition? resolvedTransition = layer switch
-        {
-            OutputLayerKind.Slide or OutputLayerKind.Announcements =>
-                existing?.PreparedCue?.Transition ?? _transitionDefaults.GlobalSlideFallback,
-            OutputLayerKind.Media =>
-                existing?.PreparedCue?.Transition ?? _transitionDefaults.GlobalMediaFallback,
-            OutputLayerKind.Messages or OutputLayerKind.Props or OutputLayerKind.LiveVideo =>
-                existing?.PreparedCue?.Transition,
-            _ => null,
-        };
+    // Precedence: cue or presentation, then the layer default, then the Show default of the role. Audio and Mask have no transition.
+    private SlideTransition? ResolveTransition(LayerId layer, OutputLayerKind role, SlideTransition? cueTransition) =>
+        role is OutputLayerKind.Audio or OutputLayerKind.Mask
+            ? null
+            : cueTransition ?? LayerDefaultTransition(layer) ?? GlobalFallbackOf(role);
 
-        return TransitionResolver.ToLayerTransition(resolvedTransition);
+    // A layer DefaultTransitionId names a TransitionCatalog entry; an unknown id gives no default.
+    private SlideTransition? LayerDefaultTransition(LayerId layer) =>
+        TransitionCatalog.Find(_layerStack.Current.Find(layer)?.DefaultTransitionId)?.CreateDefault();
+
+    private SlideTransition? GlobalFallbackOf(OutputLayerKind role) => role switch
+    {
+        OutputLayerKind.Slide or OutputLayerKind.Announcements => _transitionDefaults.GlobalSlideFallback,
+        OutputLayerKind.Media => _transitionDefaults.GlobalMediaFallback,
+        _ => null,
+    };
+
+    private LayerTransitionState ResolveClearTransition(LayerId layer, OutputLayerKind role, LayerSlot? existing, SlideTransition? overrideTransition)
+    {
+        return TransitionResolver.ToLayerTransition(overrideTransition ?? ResolveTransition(layer, role, existing?.PreparedCue?.Transition));
     }
 }

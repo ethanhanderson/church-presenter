@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
+    <Platforms>x64;AnyCPU;x86;ARM64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <PlatformTarget Condition="'$(PlatformTarget)' == ''">$(Platform)</PlatformTarget>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ChurchPresenter.Cloud</RootNamespace>
+    <AssemblyName>ChurchPresenter.Cloud</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- I133: the only project that may reference the Supabase package. -->
+    <PackageReference Include="Supabase" Version="8.5.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ChurchPresenter.Core\ChurchPresenter.Core.csproj" />
+    <ProjectReference Include="..\ChurchPresenter.Application\ChurchPresenter.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ChurchPresenter.App.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,17 +1,16 @@
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Show.Transitions;
 
+[TestClass]
 public sealed class ShowTransitionToolbarTests
 {
-    [Fact]
+    [TestMethod]
     public void ToSlideTransition_returns_null_when_toolbar_transition_is_missing()
     {
-        ShowTransitionToolbar.ToSlideTransition(null).Should().BeNull();
+        Assert.IsNull(ShowTransitionToolbar.ToSlideTransition(null));
     }
 
-    [Fact]
+    [TestMethod]
     public void ToSlideTransition_returns_null_when_toolbar_mode_is_unset()
     {
         var dto = new ShowToolbarTransitionDto
@@ -20,10 +19,10 @@ public sealed class ShowTransitionToolbarTests
             DissolveDurationMs = 200,
         };
 
-        ShowTransitionToolbar.ToSlideTransition(dto).Should().BeNull();
+        Assert.IsNull(ShowTransitionToolbar.ToSlideTransition(dto));
     }
 
-    [Fact]
+    [TestMethod]
     public void ToSlideTransition_returns_dissolve_when_explicitly_selected()
     {
         var dto = new ShowToolbarTransitionDto
@@ -34,8 +33,8 @@ public sealed class ShowTransitionToolbarTests
 
         var transition = ShowTransitionToolbar.ToSlideTransition(dto);
 
-        transition.Should().NotBeNull();
-        transition!.Type.Should().Be("fade");
-        transition.Duration.Should().Be(300);
+        Assert.IsNotNull(transition);
+        Assert.AreEqual("fade", transition!.Type);
+        Assert.AreEqual(300, transition.Duration);
     }
 }

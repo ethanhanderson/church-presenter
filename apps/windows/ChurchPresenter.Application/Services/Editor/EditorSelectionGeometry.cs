@@ -1,6 +1,9 @@
 namespace ChurchPresenter.Services.Editor;
 
-/// <summary>Unrotated local transform used by editor selection geometry.</summary>
+/// <summary>
+/// Unrotated local transform used by editor selection geometry. W and H are local (unrotated); positive degrees are clockwise
+/// (REQ-SEL-010). Gap: C410 (target is the 8-field record with <c>FlipX</c>, <c>FlipY</c>, <c>LockAspectRatio</c>).
+/// </summary>
 public readonly record struct EditorLayerTransform(
     double X,
     double Y,

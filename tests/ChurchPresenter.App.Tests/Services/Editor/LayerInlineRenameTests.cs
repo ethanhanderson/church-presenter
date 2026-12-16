@@ -1,73 +1,68 @@
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
+[TestClass]
 public sealed class LayerInlineRenameTests
 {
-    [Fact]
+    [TestMethod]
     public void Decide_confirm_commits_changed_non_empty_name()
     {
-        LayerInlineRename.Decide("Title", "Verse", InlineRenameCloseTrigger.Confirm)
-            .Should().Be(InlineRenameCloseAction.Commit);
+        Assert.AreEqual(InlineRenameCloseAction.Commit, LayerInlineRename.Decide("Title", "Verse", InlineRenameCloseTrigger.Confirm));
     }
 
-    [Theory]
-    [InlineData(InlineRenameCloseTrigger.Cancel)]
-    [InlineData(InlineRenameCloseTrigger.LightDismiss)]
+    [TestMethod]
+    [DataRow(InlineRenameCloseTrigger.Cancel)]
+    [DataRow(InlineRenameCloseTrigger.LightDismiss)]
     public void Decide_cancel_and_light_dismiss_never_write(InlineRenameCloseTrigger trigger)
     {
-        LayerInlineRename.Decide("Title", "Verse", trigger)
-            .Should().Be(InlineRenameCloseAction.Cancel);
+        Assert.AreEqual(InlineRenameCloseAction.Cancel, LayerInlineRename.Decide("Title", "Verse", trigger));
     }
 
-    [Theory]
-    [InlineData("Title")]
-    [InlineData("  Title  ")]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData(null)]
+    [TestMethod]
+    [DataRow("Title")]
+    [DataRow("  Title  ")]
+    [DataRow("")]
+    [DataRow("   ")]
+    [DataRow(null)]
     public void Decide_confirm_cancels_empty_or_unchanged_name(string? draft)
     {
-        LayerInlineRename.Decide("Title", draft, InlineRenameCloseTrigger.Confirm)
-            .Should().Be(InlineRenameCloseAction.Cancel);
+        Assert.AreEqual(InlineRenameCloseAction.Cancel, LayerInlineRename.Decide("Title", draft, InlineRenameCloseTrigger.Confirm));
     }
 
-    [Fact]
+    [TestMethod]
     public void Decide_confirm_treats_case_change_as_commit()
     {
-        LayerInlineRename.Decide("Title", "title", InlineRenameCloseTrigger.Confirm)
-            .Should().Be(InlineRenameCloseAction.Commit);
+        Assert.AreEqual(InlineRenameCloseAction.Commit, LayerInlineRename.Decide("Title", "title", InlineRenameCloseTrigger.Confirm));
     }
 
-    [Theory]
-    [InlineData("LayerNameText", true)]
-    [InlineData("LayerRenameBox", false)]
-    [InlineData("LayerVisibilityToggle", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
+    [TestMethod]
+    [DataRow("LayerNameText", true)]
+    [DataRow("LayerRenameBox", false)]
+    [DataRow("LayerVisibilityToggle", false)]
+    [DataRow("", false)]
+    [DataRow(null, false)]
     public void IsNameTextDoubleTapSource_only_matches_name_text(string? automationId, bool expected)
     {
-        LayerInlineRename.IsNameTextDoubleTapSource(automationId).Should().Be(expected);
+        Assert.AreEqual(expected, LayerInlineRename.IsNameTextDoubleTapSource(automationId));
     }
 
-    [Theory]
-    [InlineData(InlineRenameCloseTrigger.Confirm, true)]
-    [InlineData(InlineRenameCloseTrigger.Cancel, true)]
-    [InlineData(InlineRenameCloseTrigger.LightDismiss, false)]
+    [TestMethod]
+    [DataRow(InlineRenameCloseTrigger.Confirm, true)]
+    [DataRow(InlineRenameCloseTrigger.Cancel, true)]
+    [DataRow(InlineRenameCloseTrigger.LightDismiss, false)]
     public void ShouldRestoreListFocus_only_for_explicit_close(InlineRenameCloseTrigger trigger, bool expected)
     {
-        LayerInlineRename.ShouldRestoreListFocus(trigger).Should().Be(expected);
+        Assert.AreEqual(expected, LayerInlineRename.ShouldRestoreListFocus(trigger));
     }
 
-    [Theory]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, false)]
-    [InlineData(false, true, false)]
+    [TestMethod]
+    [DataRow(true, false, true)]
+    [DataRow(true, true, false)]
+    [DataRow(false, false, false)]
+    [DataRow(false, true, false)]
     public void CanClose_blocks_reentrant_and_idle_closes(bool isRenaming, bool isCommitting, bool expected)
     {
-        LayerInlineRename.CanClose(isRenaming, isCommitting).Should().Be(expected);
+        Assert.AreEqual(expected, LayerInlineRename.CanClose(isRenaming, isCommitting));
     }
 }

@@ -6,7 +6,9 @@
     xmlns:converters="using:ChurchPresenter.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:ChurchPresenter.Features.Show.ShowControls"
+    xmlns:macros="using:ChurchPresenter.Features.Show.ShowControls.Macros"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="using:ChurchPresenter.Models.Show"
     x:DataType="local:ShowControlsPanelView"
     MinHeight="0"
     HorizontalAlignment="Stretch"
@@ -43,7 +45,17 @@
 
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Visibility="{x:Bind ViewModel.ShowControlsTimersSelected, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
             <TextBlock FontWeight="SemiBold" Text="Timers" />
-            <ListView Grid.Row="1" MinHeight="120" DisplayMemberPath="Name" ItemsSource="{x:Bind ViewModel.ShowTimers, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedTimer, Mode=TwoWay}" />
+            <ListView Grid.Row="1" MinHeight="120" ItemsSource="{x:Bind ViewModel.ShowTimers, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedTimer, Mode=TwoWay}">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="models:ShowTimerPanelItem">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                            <TextBlock VerticalAlignment="Center" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Opacity="0.7" Text="{x:Bind StateText, Mode=OneWay}" />
+                            <TextBlock Grid.Column="2" MinWidth="64" VerticalAlignment="Center" FontFamily="Consolas" FontWeight="SemiBold" Text="{x:Bind LiveText, Mode=OneWay}" TextAlignment="Right" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
             <StackPanel Grid.Row="2" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
                 <Button Command="{x:Bind ViewModel.CreateTimerCommand, Mode=OneWay}" Content="New" />
                 <Button Command="{x:Bind ViewModel.ResetSelectedTimerCommand, Mode=OneWay}" Content="Reset" IsEnabled="{x:Bind ViewModel.HasSelectedTimer, Mode=OneWay}" />
@@ -72,13 +84,11 @@
             </StackPanel>
         </Grid>
 
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Visibility="{x:Bind ViewModel.ShowControlsMacrosSelected, Converter={StaticResource BoolToVisibilityConverter}, Mode=OneWay}">
-            <TextBlock FontWeight="SemiBold" Text="Macros" />
-            <GridView Grid.Row="1" MinHeight="120" DisplayMemberPath="Name" ItemsSource="{x:Bind ViewModel.ShowMacros, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedMacro, Mode=TwoWay}" />
-            <StackPanel Grid.Row="2" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8">
-                <Button Command="{x:Bind ViewModel.CreateMacroCommand, Mode=OneWay}" Content="New Macro" />
-                <Button Command="{x:Bind ViewModel.ExecuteSelectedMacroCommand, Mode=OneWay}" Content="Run Macro" IsEnabled="{x:Bind ViewModel.HasSelectedMacro, Mode=OneWay}" Style="{ThemeResource AccentButtonStyle}" />
-            </StackPanel>
-        </Grid>
+        <!-- The Macros panel (C825). x:Load builds it only when the Macros tab shows, so the panel and its services start on first use. -->
+        <macros:MacrosPanelView
+            x:Name="MacrosPanel"
+            x:Load="{x:Bind ViewModel.ShowControlsMacrosSelected, Mode=OneWay}"
+            OpenEditorRequested="MacrosPanel_OpenEditorRequested"
+            Panel="{x:Bind ViewModel.MacrosPanel, Mode=OneWay}" />
     </Grid>
 </UserControl>

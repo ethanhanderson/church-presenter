@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Media;
 using ChurchPresenter.Backend.Output;
@@ -9,26 +10,20 @@ using ChurchPresenter.Models.Output;
 using ChurchPresenter.Services.Media;
 using ChurchPresenter.Services.Pipeline;
 
-using FluentAssertions;
-
-using Moq;
-
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
 
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
+[TestClass]
 public sealed class MediaTransportServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task GetDisplay_filters_state_by_selected_playback_target()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareMediaAsync(It.IsAny<PreparedMediaCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedMediaCue, CancellationToken>((cue, _) =>
-                Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareMediaAsyncHandler = (cue, _) => Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
                 {
-                    Layer = cue.LayerKind,
+                    Target = BuiltInLayerIds.For(cue.LayerKind), Role = cue.LayerKind,
                     ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = cue.Media.MediaId },
                     Payload = new RenderPayloadDescriptor
                     {
@@ -42,12 +37,10 @@ public sealed class MediaTransportServiceTests
                             Target = cue.Target,
                         },
                     },
-                }));
-        preparation
-            .Setup(service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PreparedCueRecord
+                });
+        var prepareSlideAsyncResult = new PreparedCueRecord
             {
-                Layer = BackendOutputLayerKind.Announcements,
+                Target = BuiltInLayerIds.For(BackendOutputLayerKind.Announcements), Role = BackendOutputLayerKind.Announcements,
                 ContentRef = new ContentRef { Kind = ContentRefKind.Slide, Id = "announcement-1" },
                 Payload = new RenderPayloadDescriptor
                 {
@@ -60,7 +53,8 @@ public sealed class MediaTransportServiceTests
                         SlideId = "announcement-1",
                     },
                 },
-            });
+            };
+        preparation.PrepareSlideAsyncHandler = (_, _) => Task.FromResult<PreparedCueRecord?>(prepareSlideAsyncResult);
 
         FakeAudienceHostAdapter adapter = new();
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(
@@ -77,7 +71,7 @@ public sealed class MediaTransportServiceTests
                 MediaType = "video",
                 ResolvedSourcePath = @"C:\media\walk-in.mp4",
             },
-        }, MediaPlaybackLayerTargetNames.MediaUnderlay);
+        });
         await runtime.DispatchSlideCueAsync(new PreparedSlideCue
         {
             LayerKind = BackendOutputLayerKind.Announcements,
@@ -89,24 +83,21 @@ public sealed class MediaTransportServiceTests
         TransportDisplaySnapshot audio = service.GetDisplay(MediaPlaybackTarget.AudioFiles);
         TransportDisplaySnapshot announcement = service.GetDisplay(MediaPlaybackTarget.Announcements);
 
-        media.HasActiveCue.Should().BeTrue();
-        media.IsEnabled.Should().BeTrue();
-        media.Name.Should().Be("walk-in");
-        audio.HasActiveCue.Should().BeFalse();
-        announcement.HasActiveCue.Should().BeTrue();
-        announcement.Name.Should().Be("Pre Service Loop");
+        Assert.IsTrue(media.HasActiveCue);
+        Assert.IsTrue(media.IsEnabled);
+        Assert.AreEqual("walk-in", media.Name);
+        Assert.IsFalse(audio.HasActiveCue);
+        Assert.IsTrue(announcement.HasActiveCue);
+        Assert.AreEqual("Pre Service Loop", announcement.Name);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Transport_commands_control_bound_media_layer_players()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareMediaAsync(It.IsAny<PreparedMediaCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedMediaCue, CancellationToken>((cue, _) =>
-                Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareMediaAsyncHandler = (cue, _) => Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
                 {
-                    Layer = cue.LayerKind,
+                    Target = BuiltInLayerIds.For(cue.LayerKind), Role = cue.LayerKind,
                     ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = cue.Media.MediaId },
                     Payload = new RenderPayloadDescriptor
                     {
@@ -120,7 +111,7 @@ public sealed class MediaTransportServiceTests
                             Target = cue.Target,
                         },
                     },
-                }));
+                });
         FakeAudienceHostAdapter adapter = new();
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(
             preparation: preparation,
@@ -137,36 +128,33 @@ public sealed class MediaTransportServiceTests
                 MediaType = "video",
                 ResolvedSourcePath = @"C:\media\walk-in.mp4",
             },
-        }, MediaPlaybackLayerTargetNames.MediaUnderlay);
+        });
 
-        FakeMediaSlotBinding binding = adapter.Bindings.Values.Should().ContainSingle().Subject;
-        binding.IsPlaying.Should().BeTrue();
+        FakeMediaSlotBinding binding = Assert.ContainsSingle(adapter.Bindings.Values);
+        Assert.IsTrue(binding.IsPlaying);
         binding.Position = TimeSpan.FromSeconds(10);
 
         await service.PauseAsync(MediaPlaybackTarget.MediaFiles);
-        binding.IsPlaying.Should().BeFalse();
+        Assert.IsFalse(binding.IsPlaying);
 
         await service.PlayAsync(MediaPlaybackTarget.MediaFiles);
-        binding.IsPlaying.Should().BeTrue();
+        Assert.IsTrue(binding.IsPlaying);
 
         await service.SeekForwardAsync(MediaPlaybackTarget.MediaFiles);
-        binding.Position.Should().Be(TimeSpan.FromSeconds(15));
+        Assert.AreEqual(TimeSpan.FromSeconds(15), binding.Position);
 
         await service.RestartAsync(MediaPlaybackTarget.MediaFiles);
-        binding.Position.Should().Be(TimeSpan.Zero);
-        binding.IsPlaying.Should().BeTrue();
+        Assert.AreEqual(TimeSpan.Zero, binding.Position);
+        Assert.IsTrue(binding.IsPlaying);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Retaking_same_media_layer_restarts_paused_binding()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareMediaAsync(It.IsAny<PreparedMediaCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedMediaCue, CancellationToken>((cue, _) =>
-                Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareMediaAsyncHandler = (cue, _) => Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
                 {
-                    Layer = cue.LayerKind,
+                    Target = BuiltInLayerIds.For(cue.LayerKind), Role = cue.LayerKind,
                     ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = cue.Media.MediaId },
                     Payload = new RenderPayloadDescriptor
                     {
@@ -180,7 +168,7 @@ public sealed class MediaTransportServiceTests
                             Target = cue.Target,
                         },
                     },
-                }));
+                });
         FakeAudienceHostAdapter adapter = new();
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(
             preparation: preparation,
@@ -197,20 +185,20 @@ public sealed class MediaTransportServiceTests
             },
         };
 
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
-        FakeMediaSlotBinding binding = adapter.Bindings.Values.Should().ContainSingle().Subject;
+        await runtime.DispatchMediaCueAsync(cue);
+        FakeMediaSlotBinding binding = Assert.ContainsSingle(adapter.Bindings.Values);
         await binding.PauseAsync();
 
-        await runtime.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.MediaUnderlay);
+        await runtime.DispatchMediaCueAsync(cue);
 
-        binding.IsPlaying.Should().BeTrue();
-        binding.BindCount.Should().Be(2);
+        Assert.IsTrue(binding.IsPlaying);
+        Assert.AreEqual(2, binding.BindCount);
     }
 
-    private static Mock<IOutputTopologyService> CreateAudienceTopology()
+    private static FakeOutputTopologyService CreateAudienceTopology()
     {
-        Mock<IOutputTopologyService> topology = new();
-        topology.Setup(service => service.GetSnapshot()).Returns(new OutputTopologySnapshot
+        FakeOutputTopologyService topology = new();
+        var getSnapshotResult = new OutputTopologySnapshot
         {
             Screens = new Dictionary<string, OutputScreen>(StringComparer.OrdinalIgnoreCase)
             {
@@ -221,7 +209,8 @@ public sealed class MediaTransportServiceTests
                     Kind = OutputScreenKind.Audience,
                 },
             },
-        });
+        };
+        topology.GetSnapshotHandler = () => getSnapshotResult;
         return topology;
     }
 
@@ -265,6 +254,12 @@ public sealed class MediaTransportServiceTests
         public LayerSlotId SlotId { get; } = slotId;
 
         public event EventHandler? StateChanged;
+
+        public event EventHandler<MediaPlaybackEndedEventArgs>? PlaybackEnded
+        {
+            add { }
+            remove { }
+        }
 
         public string PlayerId { get; } = playerId;
 

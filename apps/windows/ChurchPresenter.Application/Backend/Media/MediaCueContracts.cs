@@ -12,6 +12,9 @@ public sealed record MediaTransition
 
 /// <summary>
 /// Asset-level cue defaults that seed new media or audio cue placements.
+/// Role is explicit, never inferred from the file extension (MED-006). Delay postpones start; rate is a speed multiplier;
+/// Duration caps or extends an image hold; video is not time-stretched (MED-015). Field rules: <see cref="MediaCueValidation"/>.
+/// Gap: C506 (missing fields), C515 (record default scaling differs from the import preset).
 /// </summary>
 public sealed record MediaCueProfile
 {
@@ -50,6 +53,10 @@ public sealed record MediaCueProfile
 
     public AudioRoutingMetadata AudioRouting { get; init; } = new();
 
+    /// <summary>
+    /// Ensures: <see cref="Retrigger"/> wins when set; else Foreground -> true; Background + Loop -> false; Background + Stop or PlayNext -> true
+    /// (MED-007, MED-008). An explicit restart and Clear Media ignore this result (MED-009). See I96.
+    /// </summary>
     public bool ResolveRetriggerBehavior()
     {
         if (Retrigger.HasValue)
@@ -63,6 +70,10 @@ public sealed record MediaCueProfile
         };
     }
 
+    /// <summary>
+    /// Ensures: each non-null override field replaces the profile field; null fields inherit the asset default (MED-001).
+    /// Ensures: returns a new profile; this profile (the asset default) is not changed. See I95.
+    /// </summary>
     public MediaCueProfile Apply(MediaCueOverride? overrides)
     {
         if (overrides is null)
@@ -143,6 +154,11 @@ public sealed record MediaCue
 
     public MediaCueOverride Overrides { get; init; } = new();
 
+    /// <summary>
+    /// Requires: <paramref name="asset"/>.AssetId equals <see cref="AssetId"/> (case-insensitive); else throws before any change.
+    /// Ensures: the one resolved settings object that inspector preview, bin thumbnail, and output all read (MED-016, I95).
+    /// Ensures: <see cref="ResolvedMediaCue.RetriggersOnTake"/> = <see cref="MediaCueProfile.ResolveRetriggerBehavior"/> of the effective profile.
+    /// </summary>
     public ResolvedMediaCue Resolve(MediaAsset asset)
     {
         ArgumentNullException.ThrowIfNull(asset);
@@ -187,6 +203,7 @@ public sealed record ResolvedMediaCue
 
     public MediaCueProfile EffectiveCue { get; init; } = new();
 
+    /// <summary>Take-time retrigger decision (I96). Gap: C510 (the runtime does not read it yet).</summary>
     public bool RetriggersOnTake { get; init; }
 
     public bool IsPlayable =>
@@ -196,6 +213,8 @@ public sealed record ResolvedMediaCue
 
 /// <summary>
 /// Audio-specific cue placement with the same override model as media cues.
+/// The audio lane is independent of slide selection and Looks; Clear Slide never stops it (MED-023).
+/// Gap: C512 (no <see cref="AudioCueCategory"/> field).
 /// </summary>
 public sealed record AudioCue
 {

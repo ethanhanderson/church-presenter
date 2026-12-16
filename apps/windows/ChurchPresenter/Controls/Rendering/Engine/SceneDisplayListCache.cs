@@ -14,7 +14,11 @@ internal sealed class SceneDisplayListCache : IDisposable
     private string? _key;
     private bool _disposed;
 
-    /// <summary>True when a recorded list matches <paramref name="key"/>.</summary>
+    /// <summary>
+    /// True when a recorded list matches <paramref name="key"/>.
+    /// Requires: <paramref name="key"/> includes <c>RenderProfile.ToCacheKey()</c> and the batch identity (I32, C235).
+    /// Ensures: a <c>RenderSize</c> change replays the same list at the new destination pixels with no scene recompile (REQ-RND-034).
+    /// </summary>
     public bool TryGet(string key, out CanvasCommandList list)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

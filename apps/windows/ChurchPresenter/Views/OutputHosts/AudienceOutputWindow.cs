@@ -13,6 +13,9 @@ namespace ChurchPresenter.Views;
 /// <summary>
 /// Dedicated output window hosted outside the normal shell so it can fill a selected monitor
 /// as a borderless, topmost, non-activating custom output endpoint.
+/// Ensures: content is a mirror of the screen's one canonical surface (I23); the root paints the screen fallback
+/// (opaque black by default) outside the layer stack, so clearing every layer never shows the desktop (I27).
+/// Gap: C116 (fallback color is fixed black, not <c>OutputScreen.FallbackColor</c>).
 /// </summary>
 internal sealed class AudienceOutputWindow : Window, IDisposable
 {
@@ -55,6 +58,20 @@ internal sealed class AudienceOutputWindow : Window, IDisposable
 
     /// <summary>Gets the WinUI AppWindow identity for diagnostics.</summary>
     public string WindowId => AppWindow.Id.ToString() ?? string.Empty;
+
+    /// <summary>Shows only one viewport of the screen surface, with fades on the blended edges (I151).</summary>
+    /// <remarks>
+    /// Requires: called on the UI thread.
+    /// Ensures: the window crops the mirrored canonical surface to the source rectangle
+    /// (<c>CompositionVisualSurface</c> SourceOffset and SourceSize); it paints a fade only on the edges with a non-zero blend;
+    /// <see cref="Services.Output.Screens.ScreenViewport.Full"/> shows the whole surface; never creates a second compositor (I23, I34).
+    /// </remarks>
+    internal void ApplyViewport(Services.Output.Screens.ScreenViewport viewport)
+    {
+        ArgumentNullException.ThrowIfNull(viewport);
+        if (_outputContent is IOutputViewportAware aware)
+            aware.ApplyViewport(viewport);
+    }
 
     /// <summary>Gets the logical screen id currently assigned to this host.</summary>
     public string? ScreenId { get; private set; }
@@ -347,6 +364,13 @@ public interface IOutputHostTargetAware
 {
     /// <summary>Assigns the logical screen, endpoint, and window identity for host feedback.</summary>
     void SetOutputHostTarget(OutputHostTarget target);
+}
+
+/// <summary>Implemented by output host pages that can crop the screen surface to one viewport and fade blended edges (I151).</summary>
+public interface IOutputViewportAware
+{
+    /// <summary>Shows only the viewport; a non-zero blend fraction paints a fade on that edge.</summary>
+    void ApplyViewport(Services.Output.Screens.ScreenViewport viewport);
 }
 
 /// <summary>Implemented by output host pages that can prepare their layer hosts before first display.</summary>

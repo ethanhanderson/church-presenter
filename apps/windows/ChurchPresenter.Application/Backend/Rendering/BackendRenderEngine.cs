@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Commands;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
@@ -24,8 +25,8 @@ public sealed record LiveRenderSessionState
     /// <summary>Active audience Look preset.</summary>
     public LookPreset ActiveLook { get; init; } = new() { Id = "default", Name = "Default" };
 
-    /// <summary>Layer states keyed by layer kind.</summary>
-    public IReadOnlyDictionary<OutputLayerKind, LayerState> Layers { get; init; } =
+    /// <summary>Layer states keyed by layer id.</summary>
+    public IReadOnlyDictionary<LayerId, LayerState> Layers { get; init; } =
         CreateEmptyLayers();
 
     /// <summary>Stage layout assignments keyed by stage screen id.</summary>
@@ -56,13 +57,11 @@ public sealed record LiveRenderSessionState
     public long Version { get; init; }
 
     /// <summary>Creates a layer-state map for all reserved layer identities.</summary>
-    public static IReadOnlyDictionary<OutputLayerKind, LayerState> CreateEmptyLayers()
+    public static IReadOnlyDictionary<LayerId, LayerState> CreateEmptyLayers()
     {
         return Enum.GetValues<OutputLayerKind>()
-            .ToDictionary(
-                layerKind => layerKind,
-                layerKind => new LayerState { Kind = layerKind },
-                EqualityComparer<OutputLayerKind>.Default);
+            .Select(static kind => new LayerState { Layer = BuiltInLayerIds.For(kind), Role = kind })
+            .ToDictionary(static state => state.Layer);
     }
 }
 
@@ -101,9 +100,6 @@ public interface IBackendRenderEngine
 /// </summary>
 public sealed class BackendRenderFrameResolver : IRenderFrameResolver
 {
-    // Single canonical z-order shared with the WinUI surface engines and FrameComposer.
-    private static readonly OutputLayerKind[] LayerStack = OutputLayerStack.BottomToTop.ToArray();
-
     /// <inheritdoc />
     public RenderFrameSet Resolve(LiveRenderSessionState state)
     {
@@ -139,65 +135,14 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
         IReadOnlyList<string> endpointIds,
         IReadOnlyList<EndpointRenderDiagnostics> endpointDiagnostics)
     {
-        ScreenLayerRouting route = state.ActiveLook.ResolveRoute(screen.Id);
-        List<RenderLayerDescriptor> layers = [];
-
-        foreach (OutputLayerKind layerKind in LayerStack)
-        {
-            if (!state.Layers.TryGetValue(layerKind, out LayerState? layerState) || layerState.Payload == null)
-            {
-                if (layerKind != OutputLayerKind.Mask || !TryCreateRouteMaskLayer(route, out RenderLayerDescriptor? maskLayer))
-                    continue;
-
-                layers.Add(maskLayer);
-                continue;
-            }
-
-            bool routed = route.Routes(layerKind);
-            string? themeVariantId = route.ResolveThemeVariant(layerKind) ?? layerState.Payload.ThemeVariantId;
-            (RenderPayloadDetail? detail, bool variantApplied) = ApplyThemeVariant(layerState.Payload.Detail, themeVariantId);
-            RenderPayloadDescriptor payload = layerState.Payload with
-            {
-                ThemeVariantId = themeVariantId,
-                Detail = detail,
-            };
-
-            IReadOnlyList<RenderErrorDescriptor> layerErrors = layerState.RenderErrors;
-            string? layerDiagnostics = layerState.Diagnostics;
-            if (!variantApplied && !string.IsNullOrWhiteSpace(themeVariantId))
-            {
-                string message =
-                    $"Slide theme variant '{themeVariantId}' was not found in the theme bound to this live presentation; " +
-                    $"using the base theme instead. Check the Look theme variant for this cell in Output Setup.";
-                layerErrors = layerErrors
-                    .Append(new RenderErrorDescriptor
-                    {
-                        Message = message,
-                        LayerKind = layerKind,
-                        ScreenId = screen.Id,
-                        Provenance = layerState.Provenance,
-                    })
-                    .ToArray();
-                layerDiagnostics = string.IsNullOrWhiteSpace(layerDiagnostics)
-                    ? message
-                    : $"{layerDiagnostics}; {message}";
-            }
-
-            layers.Add(new RenderLayerDescriptor
-            {
-                Kind = layerKind,
-                Payload = payload,
-                IsVisible = routed && layerState.IsVisible && !layerState.IsSuppressed && !layerState.IsCleared,
-                IsSuppressed = layerState.IsSuppressed || !routed,
-                ClearState = layerState.ClearState,
-                SourceCommandId = layerState.SourceCommandId,
-                Provenance = layerState.Provenance,
-                Transition = layerState.Transition,
-                PlayerState = layerState.PlayerState,
-                RenderErrors = layerErrors,
-                Diagnostics = layerDiagnostics,
-            });
-        }
+        // Routing, order, and theme variants come from ScreenLayerPlanner in FrameComposer (I156).
+        // This frame holds every live layer, built-in layers first in stack order, then custom layers by id.
+        List<RenderLayerDescriptor> layers = state.Layers.Values
+            .Where(static layerState => layerState.Payload != null)
+            .OrderBy(static layerState => LayerOrderKey(layerState.Layer))
+            .ThenBy(static layerState => layerState.Layer.Value, StringComparer.Ordinal)
+            .Select(layerState => CreateLayerDescriptor(layerState, screen.Id, layerState.Payload!.ThemeVariantId, routed: true))
+            .ToList();
 
         return new AudienceRenderFrame
         {
@@ -212,18 +157,73 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
         };
     }
 
-    private static bool TryCreateRouteMaskLayer(ScreenLayerRouting route, out RenderLayerDescriptor layer)
-    {
-        layer = new RenderLayerDescriptor();
-        string? maskId = route.ResolveMaskId();
-        bool routed = route.Routes(OutputLayerKind.Mask);
-        if (!routed || string.IsNullOrWhiteSpace(maskId))
-            return false;
+    private static int LayerOrderKey(LayerId layer) =>
+        BuiltInLayerIds.TryGetKind(layer, out OutputLayerKind kind) ? OutputLayerStack.ZIndexOf(kind) : int.MaxValue;
 
-        string normalizedMaskId = maskId.Trim();
-        layer = new RenderLayerDescriptor
+    /// <summary>
+    /// Builds the frame descriptor of one live layer for one screen.
+    /// Ensures: the theme variant is applied to a presentation payload; a variant that the theme lacks adds a render error and a diagnostic.
+    /// </summary>
+    internal static RenderLayerDescriptor CreateLayerDescriptor(
+        LayerState layerState,
+        string screenId,
+        string? themeVariantId,
+        bool routed)
+    {
+        RenderPayloadDescriptor source = layerState.Payload ?? new RenderPayloadDescriptor();
+        (RenderPayloadDetail? detail, bool variantApplied) = ApplyThemeVariant(source.Detail, themeVariantId);
+        RenderPayloadDescriptor payload = source with
         {
-            Kind = OutputLayerKind.Mask,
+            ThemeVariantId = themeVariantId,
+            Detail = detail,
+        };
+
+        IReadOnlyList<RenderErrorDescriptor> layerErrors = layerState.RenderErrors;
+        string? layerDiagnostics = layerState.Diagnostics;
+        if (!variantApplied && !string.IsNullOrWhiteSpace(themeVariantId))
+        {
+            string message =
+                $"Slide theme variant '{themeVariantId}' was not found in the theme bound to this live presentation; " +
+                $"using the base theme instead. Check the Look theme variant for this cell in Output Setup.";
+            layerErrors = layerErrors
+                .Append(new RenderErrorDescriptor
+                {
+                    Message = message,
+                    LayerKind = layerState.Role,
+                    ScreenId = screenId,
+                    Provenance = layerState.Provenance,
+                })
+                .ToArray();
+            layerDiagnostics = string.IsNullOrWhiteSpace(layerDiagnostics)
+                ? message
+                : $"{layerDiagnostics}; {message}";
+        }
+
+        return new RenderLayerDescriptor
+        {
+            Layer = layerState.Layer,
+            Role = layerState.Role,
+            Payload = payload,
+            IsVisible = routed && layerState.IsVisible && !layerState.IsSuppressed && !layerState.IsCleared,
+            IsSuppressed = layerState.IsSuppressed || !routed,
+            ClearState = layerState.ClearState,
+            SourceCommandId = layerState.SourceCommandId,
+            Provenance = layerState.Provenance,
+            Transition = layerState.Transition,
+            PlayerState = layerState.PlayerState,
+            RenderErrors = layerErrors,
+            Diagnostics = layerDiagnostics,
+        };
+    }
+
+    /// <summary>Builds the mask descriptor for a screen whose Look route names a mask and whose mask layer holds no payload.</summary>
+    internal static RenderLayerDescriptor CreateRouteMaskDescriptor(string maskId)
+    {
+        string normalizedMaskId = maskId.Trim();
+        return new RenderLayerDescriptor
+        {
+            Layer = BuiltInLayerIds.For(OutputLayerKind.Mask),
+            Role = OutputLayerKind.Mask,
             Payload = new RenderPayloadDescriptor
             {
                 Id = $"mask:{normalizedMaskId}",
@@ -237,8 +237,8 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
                 },
             },
             IsVisible = true,
+            MaskId = normalizedMaskId,
         };
-        return true;
     }
 
     private static (RenderPayloadDetail? Detail, bool VariantApplied) ApplyThemeVariant(RenderPayloadDetail? detail, string? themeVariantId)
@@ -343,7 +343,7 @@ public sealed class BackendRenderFrameResolver : IRenderFrameResolver
         OutputLayerKind layerKind,
         string stageRole)
     {
-        if (!state.Layers.TryGetValue(layerKind, out LayerState? layerState) || layerState.Payload == null)
+        if (!state.Layers.TryGetValue(BuiltInLayerIds.For(layerKind), out LayerState? layerState) || layerState.Payload == null)
         {
             return;
         }
@@ -422,7 +422,7 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(batch);
 
-        Dictionary<OutputLayerKind, LayerState> layers = new(state.Layers);
+        Dictionary<LayerId, LayerState> layers = new(state.Layers);
         Dictionary<string, string> stageLayouts = new(state.StageLayoutIdsByScreenId, StringComparer.OrdinalIgnoreCase);
         Dictionary<string, StageScreenState> stageScreens = new(state.StageScreens, StringComparer.OrdinalIgnoreCase);
         LookPreset activeLook = state.ActiveLook;
@@ -471,7 +471,7 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
     private static void ApplyAction(
         LiveAction action,
         LiveCommandProvenance provenance,
-        IDictionary<OutputLayerKind, LayerState> layers,
+        IDictionary<LayerId, LayerState> layers,
         IDictionary<string, string> stageLayouts,
         IDictionary<string, StageScreenState> stageScreens,
         ref LookPreset activeLook,
@@ -538,25 +538,25 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
     private static void ApplyLayerPayload(
         LiveAction action,
         LiveCommandProvenance provenance,
-        IDictionary<OutputLayerKind, LayerState> layers,
+        IDictionary<LayerId, LayerState> layers,
         ICollection<string> diagnostics,
         ICollection<RenderErrorDescriptor> renderErrors)
     {
-        if (action.Target.LayerKind == null || action.Payload == null)
+        if (action.Target.Layer is not { } targetLayer || action.Payload == null)
         {
             AddError(
                 diagnostics,
                 renderErrors,
                 "SetLayerPayload action requires a target layer and payload.",
                 provenance,
-                layerKind: action.Target.LayerKind);
+                layerKind: action.Target.Role);
             return;
         }
 
-        OutputLayerKind layerKind = action.Target.LayerKind.Value;
-        layers[layerKind] = new LayerState
+        layers[targetLayer] = new LayerState
         {
-            Kind = layerKind,
+            Layer = targetLayer,
+            Role = action.Target.Role ?? RoleOfBuiltIn(targetLayer),
             Payload = action.Payload,
             IsVisible = true,
             ClearState = LayerClearState.None,
@@ -569,22 +569,22 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
     private static GeneratedStateSnapshot ApplyClear(
         LiveAction action,
         LiveCommandProvenance provenance,
-        IDictionary<OutputLayerKind, LayerState> layers,
+        IDictionary<LayerId, LayerState> layers,
         LookPreset activeLook,
         GeneratedStateSnapshot generatedState,
         ICollection<string> diagnostics,
         ICollection<RenderErrorDescriptor> renderErrors)
     {
-        IReadOnlySet<OutputLayerKind> layersToClear = ResolveClearLayers(action.Clear, activeLook);
+        IReadOnlySet<LayerId> layersToClear = ResolveClearLayers(action.Clear, activeLook);
         if (layersToClear.Count == 0)
         {
             AddError(diagnostics, renderErrors, "Clear action did not resolve any layers.", provenance);
             return generatedState;
         }
 
-        foreach (OutputLayerKind layerKind in layersToClear.Where(static layer => layer != OutputLayerKind.Mask))
+        foreach (LayerId layerId in layersToClear)
         {
-            layers[layerKind] = layers.TryGetValue(layerKind, out LayerState? current)
+            layers[layerId] = layers.TryGetValue(layerId, out LayerState? current)
                 ? current with
                 {
                     Payload = null,
@@ -597,7 +597,8 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
                 }
                 : new LayerState
                 {
-                    Kind = layerKind,
+                    Layer = layerId,
+                    Role = RoleOfBuiltIn(layerId),
                     IsCleared = true,
                     ClearState = LayerClearState.Cleared,
                     SourceCommandId = provenance.CommandId,
@@ -608,38 +609,38 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
 
         return ClearGeneratedState(
             generatedState,
-            layersToClear.Where(static layer => layer != OutputLayerKind.Mask).ToHashSet());
+            layersToClear);
     }
 
-    private static IReadOnlySet<OutputLayerKind> ResolveClearLayers(ClearCommand? clear, LookPreset activeLook)
+    private static IReadOnlySet<LayerId> ResolveClearLayers(ClearCommand? clear, LookPreset activeLook)
     {
         if (clear == null)
         {
-            return new HashSet<OutputLayerKind>();
+            return new HashSet<LayerId>();
         }
 
         if (clear.Layers.Count > 0)
         {
-            return clear.Layers.Where(static layer => layer != OutputLayerKind.Mask).ToHashSet();
+            return clear.Layers.Where(static layer => layer.Value != BuiltInLayerIds.Mask).ToHashSet();
         }
 
         if (string.IsNullOrWhiteSpace(clear.ClearGroupId))
         {
-            return new HashSet<OutputLayerKind>();
+            return new HashSet<LayerId>();
         }
 
         ClearGroup? clearGroup = activeLook.ClearGroups.FirstOrDefault(group =>
             string.Equals(group.Id, clear.ClearGroupId, StringComparison.OrdinalIgnoreCase));
 
-        return clearGroup?.Layers.Where(static layer => layer != OutputLayerKind.Mask).ToHashSet()
-            ?? new HashSet<OutputLayerKind>();
+        return clearGroup?.Layers.Where(static layer => layer.Value != BuiltInLayerIds.Mask).ToHashSet()
+            ?? new HashSet<LayerId>();
     }
 
     private static GeneratedStateSnapshot ApplyOverlay(
         LiveAction action,
         LiveCommandProvenance provenance,
         GeneratedStateSnapshot generatedState,
-        IDictionary<OutputLayerKind, LayerState> layers,
+        IDictionary<LayerId, LayerState> layers,
         ICollection<string> diagnostics,
         ICollection<RenderErrorDescriptor> renderErrors)
     {
@@ -680,10 +681,13 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
             return generatedState;
         }
 
+        LayerId overlayLayer = BuiltInLayerIds.For(layerKind);
+
         RenderPayloadDescriptor payload = ResolveOverlayPayload(overlay);
-        layers[layerKind] = new LayerState
+        layers[overlayLayer] = new LayerState
         {
-            Kind = layerKind,
+            Layer = overlayLayer,
+            Role = layerKind,
             Payload = payload,
             IsVisible = overlay.IsVisible,
             IsCleared = !overlay.IsVisible && overlay.Payload == null && string.IsNullOrWhiteSpace(overlay.Text),
@@ -698,22 +702,26 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
         return generatedState;
     }
 
+    // A layer id that is not built-in has no known role here; callers that know the role set it explicitly.
+    private static OutputLayerKind RoleOfBuiltIn(LayerId layer) =>
+        BuiltInLayerIds.TryGetKind(layer, out OutputLayerKind kind) ? kind : OutputLayerKind.Slide;
+
     private static GeneratedStateSnapshot ClearGeneratedState(
         GeneratedStateSnapshot generatedState,
-        IReadOnlySet<OutputLayerKind> layersToClear)
+        IReadOnlySet<LayerId> layersToClear)
     {
         return generatedState with
         {
-            Messages = layersToClear.Contains(OutputLayerKind.Messages)
+            Messages = layersToClear.Contains(BuiltInLayerIds.For(OutputLayerKind.Messages))
                 ? SetOverlayVisibility(generatedState.Messages, false)
                 : generatedState.Messages,
-            Props = layersToClear.Contains(OutputLayerKind.Props)
+            Props = layersToClear.Contains(BuiltInLayerIds.For(OutputLayerKind.Props))
                 ? SetOverlayVisibility(generatedState.Props, false)
                 : generatedState.Props,
-            Announcements = layersToClear.Contains(OutputLayerKind.Announcements)
+            Announcements = layersToClear.Contains(BuiltInLayerIds.For(OutputLayerKind.Announcements))
                 ? SetOverlayVisibility(generatedState.Announcements, false)
                 : generatedState.Announcements,
-            Masks = layersToClear.Contains(OutputLayerKind.Mask)
+            Masks = layersToClear.Contains(BuiltInLayerIds.For(OutputLayerKind.Mask))
                 ? SetOverlayVisibility(generatedState.Masks, false)
                 : generatedState.Masks,
         };
@@ -872,17 +880,17 @@ public sealed class BackendRenderEngine : IBackendRenderEngine
 
     private static GeneratedStateSnapshot BuildGeneratedState(
         GeneratedStateSnapshot state,
-        IDictionary<OutputLayerKind, LayerState> layers,
+        IDictionary<LayerId, LayerState> layers,
         IDictionary<string, string> stageLayouts,
         LookPreset activeLook)
     {
         OperatorRecoveryDiagnosticsState diagnostics = new()
         {
             Layers = layers.Values
-                .OrderBy(layer => layer.Kind)
+                .OrderBy(layer => layer.Role)
                 .Select(layer => new LayerRecoveryState
                 {
-                    LayerKind = layer.Kind,
+                    LayerKind = layer.Role,
                     IsLive = layer.Payload != null && layer.IsVisible && !layer.IsSuppressed && !layer.IsCleared,
                     PayloadId = layer.Payload?.Id,
                     SourceReference = layer.Payload?.SourceReference,

@@ -3,13 +3,12 @@ using System.Text.Json;
 using ChurchPresenter.Models.Documents;
 using ChurchPresenter.Services.Import;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Import;
 
+[TestClass]
 public sealed class ProPresenterElementMapperTests
 {
-    [Fact]
+    [TestMethod]
     public void MapElement_SolidStrokeShadow_MapsToShapeLayerPaintStack()
     {
         var report = new ImportReport();
@@ -53,39 +52,39 @@ public sealed class ProPresenterElementMapperTests
 
         IReadOnlyList<SlideLayer> layers = ProPresenterElementMapper.MapElement(element, report);
 
-        ShapeLayer shape = layers.Should().ContainSingle().Which.Should().BeOfType<ShapeLayer>().Subject;
-        shape.Id.Should().Be("shape-1");
-        shape.Transform.X.Should().Be(10);
-        shape.Transform.Y.Should().Be(20);
-        shape.Transform.Width.Should().Be(400);
-        shape.Transform.Height.Should().Be(80);
-        shape.Transform.Opacity.Should().Be(0.9);
-        shape.Transform.FlipX.Should().BeTrue();
+        ShapeLayer shape = Assert.IsExactInstanceOfType<ShapeLayer>(Assert.ContainsSingle(layers));
+        Assert.AreEqual("shape-1", shape.Id);
+        Assert.AreEqual<double>(10, shape.Transform.X);
+        Assert.AreEqual<double>(20, shape.Transform.Y);
+        Assert.AreEqual<double>(400, shape.Transform.Width);
+        Assert.AreEqual<double>(80, shape.Transform.Height);
+        Assert.AreEqual(0.9, shape.Transform.Opacity);
+        Assert.IsTrue(shape.Transform.FlipX);
 
-        shape.Fills.Should().ContainSingle(fill =>
+        Assert.ContainsSingle(fill =>
             fill.Kind == "solid"
             && fill.Color == "#FF0000"
-            && fill.Opacity == 0.8);
+            && fill.Opacity == 0.8, shape.Fills!);
 
-        shape.Strokes.Should().ContainSingle(stroke =>
+        Assert.ContainsSingle(stroke =>
             stroke.Enabled == true
             && stroke.Color == "#00FF00"
             && stroke.Width == 3
             && stroke.Style == "longDash"
-            && stroke.Position == "outside");
+            && stroke.Position == "outside", shape.Strokes!);
 
-        shape.Shadow.Should().NotBeNull();
-        shape.Shadow!.Enabled.Should().BeTrue();
-        shape.Shadow.Color.Should().Be("#000000");
-        shape.Shadow.Angle.Should().Be(45);
-        shape.Shadow.Offset.Should().Be(8);
-        shape.Shadow.Radius.Should().Be(12);
+        Assert.IsNotNull(shape.Shadow);
+        Assert.IsTrue(shape.Shadow!.Enabled);
+        Assert.AreEqual("#000000", shape.Shadow.Color);
+        Assert.AreEqual<double>(45, shape.Shadow.Angle);
+        Assert.AreEqual<double>(8, shape.Shadow.Offset);
+        Assert.AreEqual<double>(12, shape.Shadow.Radius);
 
-        report.WarningCount.Should().Be(0);
-        report.SkipCount.Should().Be(0);
+        Assert.AreEqual(0, report.WarningCount);
+        Assert.AreEqual(0, report.SkipCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void MapElement_VideoFill_UsesVideoKindNotImage()
     {
         var report = new ImportReport();
@@ -107,18 +106,17 @@ public sealed class ProPresenterElementMapperTests
             ],
         };
 
-        ShapeLayer shape = ProPresenterElementMapper.MapElement(element, report)
-            .Should().ContainSingle().Which.Should().BeOfType<ShapeLayer>().Subject;
+        ShapeLayer shape = Assert.IsExactInstanceOfType<ShapeLayer>(Assert.ContainsSingle(ProPresenterElementMapper.MapElement(element, report)));
 
-        shape.Fills.Should().ContainSingle(fill =>
+        Assert.ContainsSingle(fill =>
             fill.Kind == "video"
             && fill.MediaId == "media-loop-1"
-            && fill.Fit == "cover");
+            && fill.Fit == "cover", shape.Fills!);
 
-        shape.Fills.Should().NotContain(fill => fill.Kind == "image");
+        Assert.DoesNotContain(fill => fill.Kind == "image", shape.Fills!);
     }
 
-    [Fact]
+    [TestMethod]
     public void MapElement_PartnerDataLink_IsSkippedWithCode()
     {
         var report = new ImportReport();
@@ -136,20 +134,19 @@ public sealed class ProPresenterElementMapperTests
             },
         };
 
-        TextLayer text = ProPresenterElementMapper.MapElement(element, report)
-            .Should().ContainSingle().Which.Should().BeOfType<TextLayer>().Subject;
+        TextLayer text = Assert.IsExactInstanceOfType<TextLayer>(Assert.ContainsSingle(ProPresenterElementMapper.MapElement(element, report)));
 
-        text.RuntimeTextBinding.Should().BeNull();
-        text.Content.Should().Be("Planning Center");
+        Assert.IsNull(text.RuntimeTextBinding);
+        Assert.AreEqual("Planning Center", text.Content);
 
-        report.HasCode(ImportSkipCodes.SkippedPartnerDataLink).Should().BeTrue();
-        report.Entries.Should().Contain(entry =>
+        Assert.IsTrue(report.HasCode(ImportSkipCodes.SkippedPartnerDataLink));
+        Assert.Contains(entry =>
             entry.Severity == ImportReportSeverity.Skip
             && entry.Code == ImportSkipCodes.SkippedPartnerDataLink
-            && entry.SourceId == "pco-text");
+            && entry.SourceId == "pco-text", report.Entries);
     }
 
-    [Fact]
+    [TestMethod]
     public void MapElement_UnknownEffect_StoresOpaqueMetadataAndWarns()
     {
         var report = new ImportReport();
@@ -170,20 +167,19 @@ public sealed class ProPresenterElementMapperTests
             ],
         };
 
-        ShapeLayer shape = ProPresenterElementMapper.MapElement(element, report)
-            .Should().ContainSingle().Which.Should().BeOfType<ShapeLayer>().Subject;
+        ShapeLayer shape = Assert.IsExactInstanceOfType<ShapeLayer>(Assert.ContainsSingle(ProPresenterElementMapper.MapElement(element, report)));
 
-        shape.ExtensionData.Should().NotBeNull();
-        shape.ExtensionData!.Should().ContainKey("proPresenterImport");
-        shape.ExtensionData!["proPresenterImport"].GetProperty("unsupportedEffects").GetArrayLength().Should().Be(1);
+        Assert.IsNotNull(shape.ExtensionData);
+        Assert.IsTrue((shape.ExtensionData!).ContainsKey("proPresenterImport"));
+        Assert.AreEqual(1, shape.ExtensionData!["proPresenterImport"].GetProperty("unsupportedEffects").GetArrayLength());
 
-        report.HasCode(ImportSkipCodes.UnsupportedEffect).Should().BeTrue();
-        report.Entries.Should().Contain(entry =>
+        Assert.IsTrue(report.HasCode(ImportSkipCodes.UnsupportedEffect));
+        Assert.Contains(entry =>
             entry.Severity == ImportReportSeverity.Warning
-            && entry.Code == ImportSkipCodes.UnsupportedEffect);
+            && entry.Code == ImportSkipCodes.UnsupportedEffect, report.Entries);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryMapProPresenterElementJson_DoesNotWriteProPresenterOutputFiles()
     {
         var report = new ImportReport();
@@ -203,10 +199,8 @@ public sealed class ProPresenterElementMapperTests
         {
             IReadOnlyList<SlideLayer> layers = ProPresenterElementMapper.TryMapProPresenterElementJson(json, report);
 
-            layers.Should().ContainSingle().Which.Should().BeOfType<ShapeLayer>();
-            Directory.GetFiles(tempDir, "*.*", SearchOption.AllDirectories)
-                .Should()
-                .NotContain(path => path.EndsWith(".pro", StringComparison.OrdinalIgnoreCase));
+            Assert.IsExactInstanceOfType<ShapeLayer>(Assert.ContainsSingle(layers));
+            Assert.DoesNotContain(path => path.EndsWith(".pro", StringComparison.OrdinalIgnoreCase), Directory.GetFiles(tempDir, "*.*", SearchOption.AllDirectories));
         }
         finally
         {
@@ -214,7 +208,7 @@ public sealed class ProPresenterElementMapperTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void MapElement_RuntimeTimerDataLink_MapsToRuntimeTextBinding()
     {
         var report = new ImportReport();
@@ -232,17 +226,16 @@ public sealed class ProPresenterElementMapperTests
             },
         };
 
-        TextLayer text = ProPresenterElementMapper.MapElement(element, report)
-            .Should().ContainSingle().Which.Should().BeOfType<TextLayer>().Subject;
+        TextLayer text = Assert.IsExactInstanceOfType<TextLayer>(Assert.ContainsSingle(ProPresenterElementMapper.MapElement(element, report)));
 
-        text.RuntimeTextBinding.Should().NotBeNull();
-        text.RuntimeTextBinding!.ProviderId.Should().Be("timer.main");
-        text.RuntimeTextBinding.Kind.Should().Be("timer");
-        text.RuntimeTextBinding.Format.Should().Be("mm:ss");
-        report.SkipCount.Should().Be(0);
+        Assert.IsNotNull(text.RuntimeTextBinding);
+        Assert.AreEqual("timer.main", text.RuntimeTextBinding!.ProviderId);
+        Assert.AreEqual("timer", text.RuntimeTextBinding.Kind);
+        Assert.AreEqual("mm:ss", text.RuntimeTextBinding.Format);
+        Assert.AreEqual(0, report.SkipCount);
     }
 
-    [Fact]
+    [TestMethod]
     public void MapElement_NetworkFeedDataLink_IsSkippedWithCode()
     {
         var report = new ImportReport();
@@ -260,10 +253,10 @@ public sealed class ProPresenterElementMapperTests
 
         ProPresenterElementMapper.MapElement(element, report);
 
-        report.HasCode(ImportSkipCodes.SkippedNetworkFeed).Should().BeTrue();
+        Assert.IsTrue(report.HasCode(ImportSkipCodes.SkippedNetworkFeed));
     }
 
-    [Fact]
+    [TestMethod]
     public void MapElement_EditorHiddenAndOutputHidden_MapSeparately()
     {
         var report = new ImportReport();
@@ -276,10 +269,9 @@ public sealed class ProPresenterElementMapperTests
             OutputHidden = true,
         };
 
-        ShapeLayer shape = ProPresenterElementMapper.MapElement(element, report)
-            .Should().ContainSingle().Which.Should().BeOfType<ShapeLayer>().Subject;
+        ShapeLayer shape = Assert.IsExactInstanceOfType<ShapeLayer>(Assert.ContainsSingle(ProPresenterElementMapper.MapElement(element, report)));
 
-        shape.EditorHidden.Should().BeTrue();
-        shape.Visible.Should().BeFalse();
+        Assert.IsTrue(shape.EditorHidden);
+        Assert.IsFalse(shape.Visible);
     }
 }

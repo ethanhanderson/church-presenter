@@ -11,6 +11,7 @@ namespace ChurchPresenter.Models.Output;
 /// <param name="RefreshRate">Optional refresh rate in Hz.</param>
 /// <param name="DpiX">Horizontal dots per inch (default 96).</param>
 /// <param name="DpiY">Vertical dots per inch (default 96).</param>
+/// <param name="DeviceKey">Display-config monitor device path; empty when unknown (use <c>StableKey</c>).</param>
 public sealed record MonitorInfoDto(
     int Index,
     string Name,
@@ -21,8 +22,16 @@ public sealed record MonitorInfoDto(
     bool IsPrimary,
     uint? RefreshRate,
     float DpiX = 96f,
-    float DpiY = 96f)
+    float DpiY = 96f,
+    string DeviceKey = "")
 {
+    /// <summary>Stable key of this physical monitor for bindings (I147); never the screen id (I20).</summary>
+    /// <remarks>
+    /// Ensures: equals <see cref="DeviceKey"/> when the host supplied one (the display-config monitor device path),
+    /// otherwise <c>index:{Index}</c>; the same physical monitor keeps the same key across unplug and replug.
+    /// </remarks>
+    public string StableKey => string.IsNullOrEmpty(DeviceKey) ? $"index:{Index}" : DeviceKey;
+
     /// <summary>Monitor scale relative to 96 DPI.</summary>
     public float EffectiveDpiScale => DpiX > 0 ? DpiX / 96f : 1f;
 

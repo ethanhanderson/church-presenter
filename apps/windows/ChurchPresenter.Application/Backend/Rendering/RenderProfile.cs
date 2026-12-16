@@ -4,11 +4,15 @@ namespace ChurchPresenter.Backend.Rendering;
 
 /// <summary>
 /// Immutable scale and quality contract for a single raster pass. All surfaces resolve profiles
-/// through <see cref="RenderProfileResolver"/> instead of scattered supersample constants.
+/// through <see cref="RenderProfileResolver"/> instead of scattered supersample constants (I46).
 /// </summary>
 public sealed record RenderProfile
 {
-    /// <summary>Initializes a render profile.</summary>
+    /// <summary>
+    /// Initializes a render profile.
+    /// Ensures: <c>VectorSupersampleFactor == 1</c> for AudienceOutput, StagePreview, and Preview whatever the request (I31); other intents keep a requested factor &gt; 0 (a non-positive request becomes 1).
+    /// Ensures: <c>DisplayScale &gt; 0</c> (non-positive becomes 1); <c>ResourceStamp</c> is never null.
+    /// </summary>
     public RenderProfile(
         RenderIntent intent,
         PixelSize targetPixelSize,
@@ -79,6 +83,8 @@ public sealed record RenderProfile
     /// <summary>
     /// Cache identity for static batches and display lists: intent, destination density, and stamp
     /// (REQ-RND-019, REQ-RND-028).
+    /// Ensures: the key holds Intent, Target and Content pixel sizes, DisplayScale, factor, FitMode, and <c>ResourceStamp.ToCacheKey()</c>;
+    /// two profiles that differ in ContentPixelSize or stamp give different keys (I32). Consumers append batch id, buildIndex, theme variant, and geometry hash (Gap: C235).
     /// </summary>
     public string ToCacheKey() =>
         string.Join(

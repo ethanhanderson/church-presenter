@@ -1,8 +1,6 @@
-using BenchmarkDotNet.Attributes;
-using BenchmarkDotNet.Jobs;
-
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Documents;
+using ChurchPresenter.Rendering.Benchmarks.Harness;
 using ChurchPresenter.Services.Editor;
 
 namespace ChurchPresenter.Rendering.Benchmarks;
@@ -10,20 +8,39 @@ namespace ChurchPresenter.Rendering.Benchmarks;
 /// <summary>
 /// Headless CPU for inspector ColorPicker live preview (REQ-VER-034, REQ-VER-037, REQ-SEL-042).
 /// Four ColorChanged samples coalesce to one Editor compile + paint-run plan per display frame.
+/// Budget: fill preview &lt; 1 ms per coalesced frame (C671 REQ-VER-037). A report, not a CI gate.
 /// </summary>
-[MemoryDiagnoser]
-[SimpleJob(warmupCount: 1, iterationCount: 5, launchCount: 1)]
 public class InteractivePaintPreviewBenchmarks
 {
     private const int SamplesPerFrame = 4;
     private const int FramesPerInvoke = 60;
+    private const double CoalescedFrameBudgetMicroseconds = 1000;
 
     private readonly SlideSceneCompiler _compiler = new();
     private PresentationProject _project = new();
     private ShapeLayer _shape = null!;
     private int _tick;
 
-    [GlobalSetup]
+    /// <summary>
+    /// Makes the coalesced fill preview scenario.
+    /// Ensures: the scenario reports time per frame (60 frames per invocation) against the 1 ms budget.
+    /// </summary>
+    public static IEnumerable<BenchmarkScenario> CreateScenarios()
+    {
+        InteractivePaintPreviewBenchmarks bench = new();
+        yield return BenchmarkScenario.Create(
+            nameof(InteractivePaintPreviewBenchmarks),
+            nameof(CoalescedFillPreviewFrames),
+            CoalescedFrameBudgetMicroseconds,
+            "C671 REQ-VER-037",
+            bench.CoalescedFillPreviewFrames) with
+        {
+            Setup = bench.Setup,
+            OperationsPerInvoke = FramesPerInvoke,
+        };
+    }
+
+    /// <summary>Builds the one-shape project whose fill the preview mutates (the old <c>[GlobalSetup]</c>).</summary>
     public void Setup()
     {
         _shape = new ShapeLayer
@@ -82,17 +99,7 @@ public class InteractivePaintPreviewBenchmarks
         };
     }
 
-    [Benchmark]
-    public string FormatRgbHotPath() => CssHexColor.FormatRgb(29, 78, 216);
-
-    [Benchmark]
-    public SlideScene MutateFillAndCompileEditor()
-    {
-        ApplyFillSample(_tick++);
-        return CompileEditor();
-    }
-
-    [Benchmark(OperationsPerInvoke = FramesPerInvoke)]
+    /// <summary>Measured: 60 display frames; each applies 4 fill samples, then one Editor compile and paint-run plan. Time is per frame.</summary>
     public int CoalescedFillPreviewFrames()
     {
         int checksum = 0;

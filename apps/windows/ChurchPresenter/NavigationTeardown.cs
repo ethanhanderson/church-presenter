@@ -25,6 +25,7 @@ internal static class NavigationTeardown
     /// <c>OnNavigatedFrom</c> while the frame navigation is in progress, so it must never throw: an exception
     /// here could abort the navigation and leave the outgoing page displayed with its render already
     /// cancelled. Each surface is torn down in isolation and all failures are swallowed.
+    /// Ensures: releases transient Editor compositors only; the app-lifetime program render service stays alive (W §9).
     /// </summary>
     public static void TeardownCompositionSurfaces(DependencyObject? root)
     {

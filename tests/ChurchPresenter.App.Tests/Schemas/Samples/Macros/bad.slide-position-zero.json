@@ -1,0 +1,1 @@
+{ "macros": [ { "schemaVersion": 2, "id": "m", "actions": [ { "kind": "takeSlide", "id": "a", "presentation": { "kind": "live" }, "slide": { "kind": "byPosition", "position": 0 } } ] } ] }

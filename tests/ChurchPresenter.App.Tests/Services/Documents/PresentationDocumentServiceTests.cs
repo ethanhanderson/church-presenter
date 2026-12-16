@@ -2,18 +2,15 @@ using System.Text.Json;
 
 using ChurchPresenter.Core.Cpres;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
-using Moq;
 
 namespace ChurchPresenter.App.Tests.Services.Documents;
 
 /// <summary>Verifies the Show-facing presentation document model can open stored catalog paths and expose slide content for display.</summary>
+[TestClass]
 public sealed class PresentationDocumentServiceTests
 {
-    [Fact]
+    [TestMethod]
     public void Open_resolves_relative_paths_against_documents_directory_and_returns_display_document()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
@@ -34,65 +31,63 @@ public sealed class PresentationDocumentServiceTests
         var bundleService = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         bundleService.Save(absolutePath, bundleState);
 
-        var paths = new Mock<IContentDirectoryService>();
-        paths.Setup(p => p.ResolvePresentationPath(It.IsAny<string>()))
-            .Returns<string>(path => Path.IsPathRooted(path)
+        var paths = new FakeContentDirectoryService();
+        paths.ResolvePresentationPathHandler = path => Path.IsPathRooted(path)
                 ? Path.GetFullPath(path)
-                : Path.GetFullPath(Path.Combine(root, path)));
+                : Path.GetFullPath(Path.Combine(root, path));
 
         var projects = new PresentationProjectService(
-            paths.Object,
+            paths,
             bundleService,
             NullLogger<PresentationProjectService>.Instance);
 
         var svc = new PresentationDocumentService(
-            paths.Object,
+            paths,
             bundleService,
             projects,
             NullLogger<PresentationDocumentService>.Instance);
 
         var doc = svc.Open(relativePath);
 
-        doc.SourcePath.Should().Be(absolutePath);
-        doc.Manifest.Title.Should().Be("Fixture");
-        doc.Slides.Should().ContainSingle();
-        doc.Slides[0].Type.Should().Be("content");
-        doc.Slides[0].Layers.ValueKind.Should().Be(JsonValueKind.Array);
-        doc.Slides[0].Layers.EnumerateArray().Single().GetProperty("content").GetString().Should().Be("Hello church");
+        Assert.AreEqual(absolutePath, doc.SourcePath);
+        Assert.AreEqual("Fixture", doc.Manifest.Title);
+        Assert.ContainsSingle(doc.Slides);
+        Assert.AreEqual("content", doc.Slides[0].Type);
+        Assert.AreEqual(JsonValueKind.Array, doc.Slides[0].Layers.ValueKind);
+        Assert.AreEqual("Hello church", doc.Slides[0].Layers.EnumerateArray().Single().GetProperty("content").GetString());
     }
 
-    [Fact]
+    [TestMethod]
     public void Open_defaults_missing_layers_to_empty_array_for_display_bindings()
     {
-        var paths = new Mock<IContentDirectoryService>();
-        paths.Setup(p => p.ResolvePresentationPath(It.IsAny<string>()))
-            .Returns<string>(path => Path.GetFullPath(path));
+        var paths = new FakeContentDirectoryService();
+        paths.ResolvePresentationPathHandler = path => Path.GetFullPath(path);
 
-        var cpres = new Mock<ICpresDocumentService>();
-        cpres.Setup(s => s.Open(@"C:\fixture.cpres"))
-            .Returns(new ParsedBundle
+        var cpres = new FakeCpresDocumentService();
+        var openResult = new ParsedBundle
             {
                 ManifestJson = """{"formatVersion":"1.0.0","presentationId":"fixture-id","title":"Fixture","media":[],"fonts":[]}""",
                 SlidesJson = """[{"id":"slide-1","type":"blank"}]""",
                 ArrangementJson = """{"order":["slide-1"],"sections":[]}""",
                 Themes = Array.Empty<ThemeFileEntry>(),
-            });
+            };
+        cpres.OpenHandler = pathArg => Equals(pathArg, @"C:\fixture.cpres") ? openResult : default!;
 
         var projects = new PresentationProjectService(
-            paths.Object,
-            cpres.Object,
+            paths,
+            cpres,
             NullLogger<PresentationProjectService>.Instance);
 
         var svc = new PresentationDocumentService(
-            paths.Object,
-            cpres.Object,
+            paths,
+            cpres,
             projects,
             NullLogger<PresentationDocumentService>.Instance);
 
         var doc = svc.Open(@"C:\fixture.cpres");
 
-        doc.Slides.Should().ContainSingle();
-        doc.Slides[0].Layers.ValueKind.Should().Be(JsonValueKind.Array);
-        doc.Slides[0].Layers.GetArrayLength().Should().Be(0);
+        Assert.ContainsSingle(doc.Slides);
+        Assert.AreEqual(JsonValueKind.Array, doc.Slides[0].Layers.ValueKind);
+        Assert.AreEqual(0, doc.Slides[0].Layers.GetArrayLength());
     }
 }

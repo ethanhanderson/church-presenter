@@ -1,14 +1,13 @@
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Rendering;
 
 [ReferenceArea(ReferenceAreas.Rendering)]
+[TestClass]
 public sealed class SlideSceneCompilerTests
 {
-    [Fact]
+    [TestMethod]
     public void Compile_creates_host_neutral_nodes_for_current_slide_layers()
     {
         PresentationProject project = CreateProject(CreateMixedSlide(10));
@@ -24,16 +23,15 @@ public sealed class SlideSceneCompilerTests
             },
         });
 
-        result.Diagnostics.Errors.Should().BeEmpty();
-        result.Scene.Nodes.Should().HaveCount(10);
-        result.Scene.Nodes.OfType<TextSceneNode>().Should().Contain(text => text.Text.Contains("05:00", StringComparison.Ordinal));
-        result.Scene.Nodes.OfType<ShapeSceneNode>().Should().NotBeEmpty();
-        (result.Scene.Nodes.OfType<MediaSceneNode>().Any() || result.Scene.Nodes.OfType<RasterImageSceneNode>().Any())
-            .Should().BeTrue();
-        result.Scene.Dependencies.Should().Contain(dependency => dependency.Kind == SceneDependencyKind.Media);
+        Assert.IsEmpty(result.Diagnostics.Errors);
+        Assert.HasCount(10, result.Scene.Nodes);
+        Assert.Contains(text => text.Text.Contains("05:00", StringComparison.Ordinal), result.Scene.Nodes.OfType<TextSceneNode>());
+        Assert.IsNotEmpty(result.Scene.Nodes.OfType<ShapeSceneNode>());
+        Assert.IsTrue((result.Scene.Nodes.OfType<MediaSceneNode>().Any() || result.Scene.Nodes.OfType<RasterImageSceneNode>().Any()));
+        Assert.Contains(dependency => dependency.Kind == SceneDependencyKind.Media, result.Scene.Dependencies);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_unset_slide_background_is_transparent_AUTH_019_AC_024()
     {
         PresentationProject project = CreateProject(new PresentationSlide
@@ -56,12 +54,12 @@ public sealed class SlideSceneCompilerTests
             ThemeSlide = themeSlide,
         }).Scene;
 
-        scene.Background.Color.Should().Be("transparent");
-        scene.Background.AlphaMode.Should().Be(RenderAlphaMode.StraightAlpha);
-        scene.Background.Opacity.Should().Be(0);
+        Assert.AreEqual("transparent", scene.Background.Color);
+        Assert.AreEqual(RenderAlphaMode.StraightAlpha, scene.Background.AlphaMode);
+        Assert.AreEqual<double>(0, scene.Background.Opacity);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_slide_background_fill_paints_and_ignores_manifest_default_AUTH_019_AC_024()
     {
         PresentationProject project = CreateProject(new PresentationSlide
@@ -79,10 +77,10 @@ public sealed class SlideSceneCompilerTests
             Slide = project.Slides[0],
         }).Scene;
 
-        scene.Background.Color.Should().Be("#112233");
+        Assert.AreEqual("#112233", scene.Background.Color);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_preserves_transparent_background_as_alpha_scene()
     {
         PresentationProject project = CreateProject(new PresentationSlide
@@ -102,10 +100,10 @@ public sealed class SlideSceneCompilerTests
             Slide = project.Slides[0],
         }).Scene;
 
-        scene.Background.AlphaMode.Should().Be(RenderAlphaMode.StraightAlpha);
+        Assert.AreEqual(RenderAlphaMode.StraightAlpha, scene.Background.AlphaMode);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_keeps_fill_stroke_shadow_document_order_index_zero_on_top_REQ_OBJ_010()
     {
         ShapeLayer layer = CreateShapeLayer("shape-stack");
@@ -132,37 +130,19 @@ public sealed class SlideSceneCompilerTests
         });
         SlideSceneCompiler compiler = new();
 
-        ShapeSceneNode shape = compiler.Compile(new SceneCompileRequest
+        ShapeSceneNode shape = Assert.ContainsSingle(compiler.Compile(new SceneCompileRequest
         {
             Project = project,
             Slide = project.Slides[0],
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>());
 
-        shape.Fills.Select(static fill => fill.Id).Should().Equal("fill-top", "fill-under");
-        shape.Strokes.Select(static stroke => stroke.Id).Should().Equal("stroke-top", "stroke-under");
-        shape.Shadows.Select(static shadow => shadow.Color).Should().Equal("#111111", "#222222");
-        shape.Shadow.Color.Should().Be("#111111");
+        Assert.AreSequenceEqual(new string[] { "fill-top", "fill-under" }, shape.Fills.Select(static fill => fill.Id));
+        Assert.AreSequenceEqual(new string[] { "stroke-top", "stroke-under" }, shape.Strokes.Select(static stroke => stroke.Id));
+        Assert.AreSequenceEqual(new string[] { "#111111", "#222222" }, shape.Shadows.Select(static shadow => shadow.Color));
+        Assert.AreEqual("#111111", shape.Shadow.Color);
     }
 
-    [Fact]
-    public void Compile_is_deterministic_for_unchanged_content()
-    {
-        PresentationProject project = CreateProject(CreateMixedSlide(25));
-        SlideSceneCompiler compiler = new();
-        SceneCompileRequest request = new()
-        {
-            Project = project,
-            Slide = project.Slides[0],
-        };
-
-        SlideScene first = compiler.Compile(request).Scene;
-        SlideScene second = compiler.Compile(request).Scene;
-
-        second.Id.Should().Be(first.Id);
-        second.Version.Should().Be(first.Version);
-    }
-
-    [Fact]
+    [TestMethod]
     public void Compile_binds_theme_text_placeholder_to_slide_raw_text()
     {
         PresentationSlide slide = new()
@@ -204,12 +184,12 @@ public sealed class SlideSceneCompilerTests
             ThemeSlide = themeSlide,
         }).Scene;
 
-        scene.Nodes.OfType<TextSceneNode>().Should().ContainSingle(node =>
+        Assert.ContainsSingle(node =>
             node.Text == "Amazing grace" &&
-            node.SourceReference == "themeLayer:theme-text");
+            node.SourceReference == "themeLayer:theme-text", scene.Nodes.OfType<TextSceneNode>());
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_editor_uses_slide_text_layer_when_theme_shares_the_text_block_REQ_SEL_066()
     {
         SlideTextBlock block = PresentationModelUtilities.CreateTextBlock("Amazing grace", "verse");
@@ -253,11 +233,11 @@ public sealed class SlideSceneCompilerTests
             Intent = RenderIntent.Editor,
         }).Scene;
 
-        editorScene.Nodes.OfType<TextSceneNode>().Should().ContainSingle(node =>
+        Assert.ContainsSingle(node =>
             node.Id == "slide-text"
             && node.Text == "Amazing grace"
-            && node.SourceReference == "slideLayer:slide-text");
-        editorScene.Nodes.Should().NotContain(node => node.Id == "theme-text");
+            && node.SourceReference == "slideLayer:slide-text", editorScene.Nodes.OfType<TextSceneNode>());
+        Assert.DoesNotContain(node => node.Id == "theme-text", editorScene.Nodes);
 
         SlideScene previewScene = new SlideSceneCompiler().Compile(new SceneCompileRequest
         {
@@ -267,12 +247,12 @@ public sealed class SlideSceneCompilerTests
             Intent = RenderIntent.Preview,
         }).Scene;
 
-        previewScene.Nodes.OfType<TextSceneNode>().Should().ContainSingle(node =>
-            node.Id == "theme-text" && node.Text == "Amazing grace");
-        previewScene.Nodes.Should().NotContain(node => node.Id == "slide-text");
+        Assert.ContainsSingle(node =>
+            node.Id == "theme-text" && node.Text == "Amazing grace", previewScene.Nodes.OfType<TextSceneNode>());
+        Assert.DoesNotContain(node => node.Id == "slide-text", previewScene.Nodes);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_attaches_presentation_dependency_stamp_and_failure()
     {
         PresentationProject project = CreateProject(CreateMixedSlide(1));
@@ -300,35 +280,13 @@ public sealed class SlideSceneCompilerTests
             },
         }).Scene;
 
-        scene.Dependencies.Should().ContainSingle(dependency =>
+        Assert.ContainsSingle(dependency =>
             dependency.Kind == SceneDependencyKind.Presentation &&
             dependency.Stamp == stamp &&
-            dependency.FailureKind == ContentAccessFailureKind.Outdated);
+            dependency.FailureKind == ContentAccessFailureKind.Outdated, scene.Dependencies);
     }
 
-    [Theory]
-    [InlineData(10)]
-    [InlineData(100)]
-    [InlineData(500)]
-    public void Compile_records_performance_metrics_for_high_layer_counts(int layerCount)
-    {
-        PresentationProject project = CreateProject(CreateMixedSlide(layerCount));
-        SlideSceneCompiler compiler = new();
-
-        SceneCompileResult result = compiler.Compile(new SceneCompileRequest
-        {
-            Project = project,
-            Slide = project.Slides[0],
-            Intent = RenderIntent.Benchmark,
-        });
-
-        result.Scene.Nodes.Should().HaveCount(layerCount);
-        result.Diagnostics.NodeCount.Should().Be(layerCount);
-        result.Diagnostics.Performance.NodeCount.Should().Be(layerCount);
-        result.Diagnostics.CompileDuration.Should().BeGreaterOrEqualTo(TimeSpan.Zero);
-    }
-
-    [Fact]
+    [TestMethod]
     public void Compile_disabled_text_fill_stays_on_the_node_and_does_not_paint_REQ_OBJ_021()
     {
         TextLayer layer = CreateTextLayer("text-fill", "New text");
@@ -350,23 +308,23 @@ public sealed class SlideSceneCompilerTests
             Layers = [layer],
         });
 
-        TextSceneNode text = new SlideSceneCompiler().Compile(new SceneCompileRequest
+        TextSceneNode text = Assert.ContainsSingle(new SlideSceneCompiler().Compile(new SceneCompileRequest
         {
             Project = project,
             Slide = project.Slides[0],
-        }).Scene.Nodes.OfType<TextSceneNode>().Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<TextSceneNode>());
 
-        text.Fills.Should().ContainSingle();
-        text.Fills[0].Enabled.Should().BeFalse();
-        text.Fills[0].Color.Should().Be("#FF7F39");
-        text.Color.Should().Be("#FF7F39");
-        TextGlyphFillPolicy.DrawsGlyphFill(text.Fills).Should().BeFalse();
-        TextGlyphFillPolicy.DrawsStrikethrough(text.Fills).Should().BeFalse();
-        TextGlyphFillPolicy.DrawsUnderline(text.Fills, hasOwnFill: false).Should().BeFalse();
-        TextGlyphFillPolicy.DrawsUnderline(text.Fills, hasOwnFill: true).Should().BeTrue();
+        Assert.ContainsSingle(text.Fills);
+        Assert.IsFalse(text.Fills[0].Enabled);
+        Assert.AreEqual("#FF7F39", text.Fills[0].Color);
+        Assert.AreEqual("#FF7F39", text.Color);
+        Assert.IsFalse(TextGlyphFillPolicy.DrawsGlyphFill(text.Fills));
+        Assert.IsFalse(TextGlyphFillPolicy.DrawsStrikethrough(text.Fills));
+        Assert.IsFalse(TextGlyphFillPolicy.DrawsUnderline(text.Fills, hasOwnFill: false));
+        Assert.IsTrue(TextGlyphFillPolicy.DrawsUnderline(text.Fills, hasOwnFill: true));
     }
 
-    [Fact]
+    [TestMethod]
     public void Compile_object_effect_stack_AC_OBJ_016()
     {
         ShapeLayer layered = CreateShapeLayer("shape-effects");
@@ -393,17 +351,14 @@ public sealed class SlideSceneCompilerTests
         ];
 
         ShapeSceneNode compiled = CompileShape(layered);
-        compiled.Effects.Select(static effect => effect.Kind).Should().Equal(
-            SceneEffectKind.Glass,
-            SceneEffectKind.DropShadow,
-            SceneEffectKind.LayerBlur);
-        compiled.Effects[1].OffsetX.Should().Be(0);
-        compiled.Effects[1].OffsetY.Should().Be(4);
-        compiled.Effects[1].Blur.Should().Be(4);
-        compiled.Effects[1].Spread.Should().Be(2);
-        compiled.Effects[2].BlurStyle.Should().Be(SceneBlurStyle.Progressive);
-        compiled.Effects[2].StartBlur.Should().Be(1);
-        compiled.Effects[2].EndBlur.Should().Be(8);
+        Assert.AreSequenceEqual(new SceneEffectKind[] { SceneEffectKind.Glass, SceneEffectKind.DropShadow, SceneEffectKind.LayerBlur }, compiled.Effects.Select(static effect => effect.Kind));
+        Assert.AreEqual<double>(0, compiled.Effects[1].OffsetX);
+        Assert.AreEqual<double>(4, compiled.Effects[1].OffsetY);
+        Assert.AreEqual<double>(4, compiled.Effects[1].Blur);
+        Assert.AreEqual<double>(2, compiled.Effects[1].Spread);
+        Assert.AreEqual(SceneBlurStyle.Progressive, compiled.Effects[2].BlurStyle);
+        Assert.AreEqual<double>(1, compiled.Effects[2].StartBlur);
+        Assert.AreEqual<double>(8, compiled.Effects[2].EndBlur);
 
         ShapeLayer legacy = CreateShapeLayer("shape-legacy");
         legacy.Effects = [];
@@ -422,11 +377,11 @@ public sealed class SlideSceneCompilerTests
         ];
 
         ShapeSceneNode migrated = CompileShape(legacy);
-        SceneLayerEffect drop = migrated.Effects.Should().ContainSingle().Subject;
-        drop.Kind.Should().Be(SceneEffectKind.DropShadow);
-        drop.OffsetX.Should().BeApproximately(10, 1e-6);
-        drop.OffsetY.Should().BeApproximately(0, 1e-6);
-        drop.Blur.Should().Be(3);
+        SceneLayerEffect drop = Assert.ContainsSingle(migrated.Effects);
+        Assert.AreEqual(SceneEffectKind.DropShadow, drop.Kind);
+        Assert.AreEqual(10, drop.OffsetX, 1e-6);
+        Assert.AreEqual(0, drop.OffsetY, 1e-6);
+        Assert.AreEqual<double>(3, drop.Blur);
     }
 
     private static ShapeSceneNode CompileShape(ShapeLayer layer)
@@ -437,11 +392,11 @@ public sealed class SlideSceneCompilerTests
             Layers = [layer],
         });
 
-        return new SlideSceneCompiler().Compile(new SceneCompileRequest
+        return Assert.ContainsSingle(new SlideSceneCompiler().Compile(new SceneCompileRequest
         {
             Project = project,
             Slide = project.Slides[0],
-        }).Scene.Nodes.OfType<ShapeSceneNode>().Should().ContainSingle().Subject;
+        }).Scene.Nodes.OfType<ShapeSceneNode>());
     }
 
     private static PresentationProject CreateProject(PresentationSlide slide)

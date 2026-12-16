@@ -20,6 +20,7 @@ public enum CueKind
 
 /// <summary>
 /// Normalized cue request entering the preparation stage.
+/// Shape follows the domain-model contract (Layer, ContentRef, RoutingHash, Overrides); each cue kind writes only its own layer slot (I16).
 /// </summary>
 public sealed record CueRequest
 {

@@ -19,10 +19,18 @@ public sealed partial class EditorCanvasViewport : UserControl
     private const double ScrollBarOverlayThickness = 12;
 
     /// <summary>
-    /// NewLayerBar is overlaid on the viewport, so Fit zoom must leave that band as pasteboard
-    /// instead of sizing the 16:9 artboard into a crop that reads as a wide/squashed slide.
+    /// The add-object bar floats over the bottom of the viewport. Fit zoom keeps this band free above and
+    /// below the slide, so the slide stays centered and the bar sits in the pasteboard under it.
     /// </summary>
-    private const double OverlayNewLayerBarReserve = 52;
+    internal const double AddObjectBarReserve = 30;
+
+    private double _lastArtboardBottomBand = double.NaN;
+
+    /// <summary>
+    /// Ensures: raised with the free height in DIPs between the artboard bottom edge and the viewport bottom edge
+    /// (negative when the artboard runs past it), so the host can center the add-object bar in that band.
+    /// </summary>
+    public event EventHandler<double>? ArtboardBottomBandChanged;
 
     private readonly IEditorCanvasGeometryService _geometry;
     private readonly IEditorCanvasViewportService _viewport;
@@ -70,6 +78,7 @@ public sealed partial class EditorCanvasViewport : UserControl
             viewModel.PropertyChanged += ViewModel_PropertyChanged;
             viewModel.MeasureTextBox = MeasureFittedTextBox;
             viewModel.RefitCanvasTextEditor = RefitOpenCanvasTextEditor;
+            viewModel.ViewportFitVerticalReserve = AddObjectBarReserve;
             _boundWorkspace = viewModel;
             Artboard.SyncFromViewModel(viewModel);
             if (_gestureCoordinator != null)
@@ -264,7 +273,7 @@ public sealed partial class EditorCanvasViewport : UserControl
         double bottomInset = _layout?.CanScrollHorizontally == true ? ScrollBarOverlayThickness : 0;
 
         double contentW = Math.Max(1, hostW - inset - rightInset);
-        double contentH = Math.Max(1, hostH - inset - bottomInset - OverlayNewLayerBarReserve);
+        double contentH = Math.Max(1, hostH - inset - bottomInset);
         return new ViewportMetrics(contentW, contentH, hostW, hostH, inset);
     }
 
@@ -343,6 +352,7 @@ public sealed partial class EditorCanvasViewport : UserControl
         ArtboardSlot.Clip = new RectangleGeometry { Rect = new Rect(0, 0, artboardW, artboardH) };
         Canvas.SetLeft(ArtboardSlot, Math.Round(artboardX));
         Canvas.SetTop(ArtboardSlot, Math.Round(artboardY));
+        PublishArtboardBottomBand(metrics.HostHeight - (metrics.RulerInset + Math.Round(artboardY) + artboardH));
         PositionAdornerHost(
             Math.Round(artboardX),
             Math.Round(artboardY),
@@ -373,6 +383,15 @@ public sealed partial class EditorCanvasViewport : UserControl
         UpdateSnapOverlay();
         SelectionAdorner.RefreshLayout();
         RememberLayoutState(_layout, ViewModel);
+    }
+
+    private void PublishArtboardBottomBand(double band)
+    {
+        if (Math.Abs(band - _lastArtboardBottomBand) < 0.5)
+            return;
+
+        _lastArtboardBottomBand = band;
+        ArtboardBottomBandChanged?.Invoke(this, band);
     }
 
     private void UpdateViewportChrome(ViewportMetrics metrics, EditorViewportLayout layout)

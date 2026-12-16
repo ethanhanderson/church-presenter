@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 
 using ChurchPresenter;
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Rendering;
 
 
@@ -20,36 +21,12 @@ namespace ChurchPresenter.ViewModels;
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private const int PersistDebounceMs = 300;
-    private const double MonitorRowPreviewMaxWidth = 156;
-    private const double MonitorRowPreviewMaxHeight = 88;
-    private const double MonitorRowPreviewInset = 6;
 
     private static readonly HashSet<string> PersistablePropertyNames = new(StringComparer.Ordinal)
     {
-        nameof(ShowDefaultCenterView),
-        nameof(ShowThumbnailSize),
-        nameof(ShowSlideLabels),
-        nameof(ShowAutoTakeOnDoubleClick),
-        nameof(ShowMediaSeekSeconds),
-        nameof(EditorAutoSaveEnabled),
-        nameof(EditorAutoSaveOnCreate),
-        nameof(EditorShowGrid),
-        nameof(EditorSnapToGrid),
-        nameof(EditorGridSize),
-        nameof(EditorAutosaveInterval),
-        nameof(ReflowTextSize),
-        nameof(ReflowPreviewDensity),
-        nameof(ReflowShowSlideLabels),
-        nameof(MusicSupabaseUrl),
-        nameof(MusicPublishableKey),
-        nameof(MusicDefaultSongAction),
-        nameof(MusicPreferSetImportView),
-        nameof(AppTheme),
-        nameof(MaxRecentFiles),
         nameof(ManageMediaAutomatically),
     };
 
-    private readonly IMonitorService _monitors;
     private readonly ISettingsService _settings;
     private readonly IContentDirectoryService _content;
     private readonly IContentMaintenanceLogService _contentMaintenanceLog;
@@ -59,20 +36,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ISettingsHealthService _settingsHealth;
     private readonly IOutputRoutingService _routing;
     private readonly ILogger<SettingsViewModel> _logger;
-    private readonly ShowViewModel _show;
     private readonly IThemeLibraryService _themeLibrary;
     private readonly IMachineStateService _machineState;
     private readonly IMediaLibraryService _mediaLibrary;
-    private readonly IFolderRepositorySyncService _folderCopy;
-    private int? _selectedAudienceMonitorIndex;
-    private int? _selectedStageMonitorIndex;
+    // The stack the Clear groups page last gave; it lists the layer choices. Null until that page loads (the ctor stays at 12 arguments, I132).
+    private LayerStackDefinition? _clearGroupStack;
 
     private bool _suspendAutoSave;
-    private bool _pendingOutputSideEffects;
     private CancellationTokenSource? _debounceCts;
 
     public SettingsViewModel(
-        IMonitorService monitors,
         ISettingsService settings,
         IContentDirectoryService content,
         IContentMaintenanceLogService contentMaintenanceLog,
@@ -82,13 +55,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         ISettingsHealthService settingsHealth,
         IOutputRoutingService routing,
         ILogger<SettingsViewModel> logger,
-        ShowViewModel show,
         IThemeLibraryService themeLibrary,
         IMachineStateService machineState,
-        IMediaLibraryService mediaLibrary,
-        IFolderRepositorySyncService folderCopy)
+        IMediaLibraryService mediaLibrary)
     {
-        _monitors = monitors ?? throw new ArgumentNullException(nameof(monitors));
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _content = content ?? throw new ArgumentNullException(nameof(content));
         _contentMaintenanceLog = contentMaintenanceLog ?? throw new ArgumentNullException(nameof(contentMaintenanceLog));
@@ -98,38 +68,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settingsHealth = settingsHealth ?? throw new ArgumentNullException(nameof(settingsHealth));
         _routing = routing ?? throw new ArgumentNullException(nameof(routing));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _show = show ?? throw new ArgumentNullException(nameof(show));
         _themeLibrary = themeLibrary ?? throw new ArgumentNullException(nameof(themeLibrary));
         _machineState = machineState ?? throw new ArgumentNullException(nameof(machineState));
         _mediaLibrary = mediaLibrary ?? throw new ArgumentNullException(nameof(mediaLibrary));
-        _folderCopy = folderCopy ?? throw new ArgumentNullException(nameof(folderCopy));
         _contentStartupMaintenance.Changed += ContentStartupMaintenance_Changed;
     }
 
     public string HubSubtitle { get; } =
-        "Configure Church Presenter for output, show operation, editing, integrations, and appearance.";
-
-    public IReadOnlyList<string> ShowCenterViewChoices { get; } = new[] { "slides", "playlist", "library" };
-
-    public IReadOnlyList<string> ReflowDensityChoices { get; } = new[] { "comfortable", "compact" };
-
-    public IReadOnlyList<string> MusicSongActionChoices { get; } = new[] { "import", "link" };
-
-    public IReadOnlyList<string> ThemeChoices { get; } = new[] { "Use system setting", "Light", "Dark" };
-
-    public IReadOnlyList<string> FolderCopyDirectionChoices { get; } = new[] { "Into library", "From library" };
-
-    /// <summary>Audience output: picker flyout rows (arrangement diagram).</summary>
-    public ObservableCollection<MonitorLayoutItem> MonitorLayoutItems { get; } = new();
-
-    /// <summary>Stage output: picker flyout rows (arrangement diagram).</summary>
-    public ObservableCollection<MonitorLayoutItem> StageMonitorLayoutItems { get; } = new();
-
-    /// <summary>Audience output: horizontal monitor-selection card strip.</summary>
-    public ObservableCollection<MonitorCardItem> AudienceMonitorCards { get; } = new();
-
-    /// <summary>Stage output: horizontal monitor-selection card strip.</summary>
-    public ObservableCollection<MonitorCardItem> StageMonitorCards { get; } = new();
+        "Configure Church Presenter for output, show operation, editing, and appearance.";
 
     /// <summary>Configured clear groups for the active output look.</summary>
     public ObservableCollection<ClearGroupSettingsItem> ClearGroups { get; } = new();
@@ -144,9 +90,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Summary health cards shown at the top of the Library storage page (always visible).</summary>
     public ObservableCollection<ContentHealthSummaryCard> HealthSummaryCards { get; } = new();
-
-    /// <summary>Compact view of the last 3 maintenance checks shown below the action controls.</summary>
-    public ObservableCollection<ContentMaintenanceLogEntry> RecentChecks { get; } = new();
 
     /// <summary>Settings-level health issues for the hub warning badges and per-page inline warnings.</summary>
     public ObservableCollection<SettingsHealthIssue> HealthIssues { get; } = new();
@@ -165,51 +108,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>Media search folders from machine state.</summary>
     public ObservableCollection<string> MediaSearchFolders { get; } = new();
-
-    [ObservableProperty]
-    public partial bool HasAudienceSelectedMonitor { get; set; }
-
-    [ObservableProperty]
-    public partial string AudienceSelectedMonitorButtonTitle { get; set; } = "Choose a display";
-
-    [ObservableProperty]
-    public partial bool HasStageSelectedMonitor { get; set; }
-
-    [ObservableProperty]
-    public partial string StageSelectedMonitorButtonTitle { get; set; } = "Choose a display";
-
-    [ObservableProperty]
-    public partial string ShowDefaultCenterView { get; set; } = "slides";
-
-    [ObservableProperty]
-    public partial int ShowThumbnailSize { get; set; } = 200;
-
-    [ObservableProperty]
-    public partial bool ShowSlideLabels { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool ShowAutoTakeOnDoubleClick { get; set; }
-
-    [ObservableProperty]
-    public partial int ShowMediaSeekSeconds { get; set; } = 5;
-
-    [ObservableProperty]
-    public partial bool EditorAutoSaveEnabled { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool EditorAutoSaveOnCreate { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool EditorShowGrid { get; set; }
-
-    [ObservableProperty]
-    public partial bool EditorSnapToGrid { get; set; }
-
-    [ObservableProperty]
-    public partial int EditorGridSize { get; set; } = 8;
-
-    [ObservableProperty]
-    public partial int EditorAutosaveInterval { get; set; } = 30;
 
     [ObservableProperty]
     public partial string ContentFolderPath { get; set; } = "";
@@ -270,33 +168,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool HasSelectedClearGroup => SelectedClearGroup != null;
 
     [ObservableProperty]
-    public partial int ReflowTextSize { get; set; } = 14;
-
-    [ObservableProperty]
-    public partial string ReflowPreviewDensity { get; set; } = "comfortable";
-
-    [ObservableProperty]
-    public partial bool ReflowShowSlideLabels { get; set; } = true;
-
-    [ObservableProperty]
-    public partial string MusicSupabaseUrl { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string MusicPublishableKey { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string MusicDefaultSongAction { get; set; } = "import";
-
-    [ObservableProperty]
-    public partial bool MusicPreferSetImportView { get; set; }
-
-    [ObservableProperty]
-    public partial string AppTheme { get; set; } = "Use system setting";
-
-    [ObservableProperty]
-    public partial int MaxRecentFiles { get; set; } = 10;
-
-    [ObservableProperty]
     public partial bool IsUsingDefaultContentFolder { get; set; } = true;
 
     [ObservableProperty]
@@ -326,43 +197,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string MissingMediaSummary { get; set; } = "None";
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FolderCopyOptionsVisibility))]
-    [NotifyPropertyChangedFor(nameof(FolderCopyBlockedVisibility))]
-    public partial string FolderCopyPath { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string FolderCopySummary { get; set; } = "";
-
-    [ObservableProperty]
-    public partial string FolderCopyDirection { get; set; } = "Into library";
-
-    [ObservableProperty]
-    public partial bool FolderCopyReplaceFiles { get; set; }
-
-    [ObservableProperty]
-    public partial bool FolderCopyLibraries { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool FolderCopyPlaylists { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool FolderCopyThemes { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool FolderCopyMedia { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool FolderCopySupport { get; set; } = true;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FolderCopyOptionsVisibility))]
-    [NotifyPropertyChangedFor(nameof(FolderCopyBlockedVisibility))]
-    public partial bool FolderCopyIsSameAsLibrary { get; set; }
-
-    [ObservableProperty]
-    public partial string FolderCopyBlockReason { get; set; } = "";
-
     public Microsoft.UI.Xaml.Visibility CloudProviderVisibility =>
         CloudFolderIsSynced ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
 
@@ -371,17 +205,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public Microsoft.UI.Xaml.Visibility OnlineOnlyVisibility =>
         CloudFolderHasOnlineOnlyFiles ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-
-    public Microsoft.UI.Xaml.Visibility FolderCopyOptionsVisibility =>
-        !string.IsNullOrWhiteSpace(FolderCopyPath) && !FolderCopyIsSameAsLibrary
-            ? Microsoft.UI.Xaml.Visibility.Visible
-            : Microsoft.UI.Xaml.Visibility.Collapsed;
-
-    public Microsoft.UI.Xaml.Visibility FolderCopyBlockedVisibility =>
-        !string.IsNullOrWhiteSpace(FolderCopyPath) && FolderCopyIsSameAsLibrary
-            ? Microsoft.UI.Xaml.Visibility.Visible
-            : Microsoft.UI.Xaml.Visibility.Collapsed;
-
     /// <summary>Loads every editable field from <see cref="ISettingsService.Settings"/> (hub + before navigating to detail).</summary>
     public void LoadAllFromSettings()
     {
@@ -391,34 +214,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             LoadOutputSectionFromSettings();
             LoadClearGroupsFromRouting();
             AppSettingsDto s = _settings.Settings;
-            ShowDefaultCenterView = string.IsNullOrWhiteSpace(s.Show.DefaultCenterView) ? "slides" : s.Show.DefaultCenterView;
-            ShowThumbnailSize = Math.Clamp(s.Show.ThumbnailSize, 140, 320);
-            ShowSlideLabels = s.Show.ShowSlideLabels;
-            ShowAutoTakeOnDoubleClick = s.Show.AutoTakeOnDoubleClick;
-            ShowMediaSeekSeconds = s.Show.MediaSeekSeconds <= 0 ? 5 : Math.Clamp(s.Show.MediaSeekSeconds, 1, 60);
-
-            EditorAutoSaveEnabled = s.Editor.AutoSaveEnabled;
-            EditorAutoSaveOnCreate = s.Editor.AutoSaveOnCreate;
-            EditorShowGrid = s.Editor.ShowGrid;
-            EditorSnapToGrid = s.Editor.SnapToGrid;
-            EditorGridSize = s.Editor.GridSize is >= 5 and <= 50 ? s.Editor.GridSize : 8;
-            EditorAutosaveInterval = s.Editor.AutosaveInterval > 0 ? s.Editor.AutosaveInterval : 30;
-
             RefreshContentLocationProperties();
-
-            ReflowTextSize = s.Reflow.TextSize is >= 11 and <= 18 ? s.Reflow.TextSize : 14;
-            ReflowPreviewDensity = string.IsNullOrWhiteSpace(s.Reflow.PreviewDensity) ? "comfortable" : s.Reflow.PreviewDensity;
-            ReflowShowSlideLabels = s.Reflow.ShowSlideLabels;
-
-            MusicSupabaseUrl = s.Integrations.MusicManager.SupabaseUrl ?? string.Empty;
-            MusicPublishableKey = s.Integrations.MusicManager.PublishableKey ?? string.Empty;
-            MusicDefaultSongAction = string.IsNullOrWhiteSpace(s.Integrations.MusicManager.DefaultSongAction)
-                ? "import"
-                : s.Integrations.MusicManager.DefaultSongAction;
-            MusicPreferSetImportView = s.Integrations.MusicManager.PreferSetImportView;
-
-            AppTheme = ThemeToChoice(s.Theme);
-            MaxRecentFiles = s.MaxRecentFiles is >= 5 and <= 25 ? s.MaxRecentFiles : 10;
             ManageMediaAutomatically = s.ManageMediaAutomatically;
         }
         finally
@@ -441,7 +237,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
         RefreshMediaSearchFolders();
         RefreshMissingMedia();
-        RefreshFolderCopyProfile();
     }
 
     /// <summary>
@@ -461,10 +256,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         ContentMaintenanceStatus = ContentMaintenanceEntries.Count == 0
             ? "No maintenance activity recorded yet."
             : $"Showing {ContentMaintenanceEntries.Count} recent maintenance entr{(ContentMaintenanceEntries.Count == 1 ? "y" : "ies")}.";
-
-        RecentChecks.Clear();
-        foreach (var entry in ContentMaintenanceEntries.Take(3))
-            RecentChecks.Add(entry);
     }
 
     /// <summary>Refreshes settings health issues and rebuilds the summary health cards.</summary>
@@ -533,39 +324,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Runs a full content audit and refreshes all audit-related display fields.
-    /// </summary>
-    public async Task RunAuditAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsContentMaintenanceBusy)
-            return;
-
-        IsContentMaintenanceBusy = true;
-        try
-        {
-            ContentMaintenanceStatus = "Running content audit...";
-            var audit = await _contentAudit.RunAuditAsync(cancellationToken).ConfigureAwait(true);
-            ApplyAuditResult(audit);
-            await RefreshContentMaintenanceLogAsync(cancellationToken).ConfigureAwait(true);
-            await RefreshHealthAsync(cancellationToken).ConfigureAwait(true);
-            await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
-            RebuildHealthSummaryCards();
-            ContentMaintenanceStatus = audit.Issues.Count == 0
-                ? "Audit complete. No issues found."
-                : $"Audit complete. {audit.Issues.Count} issue{(audit.Issues.Count == 1 ? string.Empty : "s")} found.";
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to run content audit.");
-            ContentMaintenanceStatus = $"Audit failed: {ex.Message}";
-        }
-        finally
-        {
-            IsContentMaintenanceBusy = false;
-        }
-    }
-
-    /// <summary>
     /// Points the app at a new managed content root and refreshes the in-memory catalog from that location.
     /// </summary>
     public async Task ChangeContentLibraryLocationAsync(string path, CancellationToken cancellationToken = default)
@@ -600,7 +358,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             await RefreshHealthAsync(cancellationToken).ConfigureAwait(true);
             await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
             RefreshMissingMedia();
-            RefreshFolderCopyProfile();
             RebuildHealthSummaryCards();
             ContentMaintenanceStatus = $"Using content root: {ContentFolderPath}";
         }
@@ -615,54 +372,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// Re-runs the managed content scan and repair workflow and refreshes the recent event list.
-    /// </summary>
-    public async Task ScanContentLibraryAsync(CancellationToken cancellationToken = default)
-    {
-        if (IsContentMaintenanceBusy)
-            return;
-
-        IsContentMaintenanceBusy = true;
-        try
-        {
-            ContentMaintenanceStatus = "Scanning for changes and repairs...";
-            await _contentStartupMaintenance.StartAsync(ContentMaintenanceTrigger.ManualScan, cancellationToken).ConfigureAwait(true);
-            await RefreshContentMaintenanceLogAsync(cancellationToken).ConfigureAwait(true);
-            await RefreshHealthAsync(cancellationToken).ConfigureAwait(true);
-            await RefreshContentDiagnosticsAsync(cancellationToken).ConfigureAwait(true);
-            ContentMaintenanceStatus = _contentStartupMaintenance.Current.StatusMessage;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to scan the managed content directory.");
-            ContentMaintenanceStatus = $"Scan failed: {ex.Message}";
-        }
-        finally
-        {
-            IsContentMaintenanceBusy = false;
-        }
-    }
-
-    /// <summary>Output-only: loads monitor selections for both roles from persisted settings.</summary>
+    /// <summary>Output-only: loads the look routes and clear groups of the active look.</summary>
     public void LoadOutputSectionFromSettings()
     {
         _suspendAutoSave = true;
         try
         {
-            OutputSettingsDto o = _settings.Settings.Output;
-            IReadOnlyList<MonitorInfoDto> monitors = _monitors.GetMonitors();
-
-            _selectedAudienceMonitorIndex = AudienceOutputMonitorSelection.ResolvePreferredMonitorIndex(
-                ParseMonitorIds(o.AudienceMonitorIds),
-                monitors);
-
-            // Stage does not auto-fallback to first monitor — only pick if an explicit assignment exists.
-            _selectedStageMonitorIndex = ResolveStageMonitorIndex(
-                ParseMonitorIds(o.StageMonitorIds),
-                monitors);
-
-            RefreshMonitors();
             LoadLookRoutesFromRouting();
             LoadClearGroupsFromRouting();
         }
@@ -672,15 +387,42 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    /// <summary>Loads configured clear groups from the current output look.</summary>
-    public void LoadClearGroupsFromRouting()
+    /// <summary>
+    /// Loads configured clear groups from the current output look.
+    /// Ensures: when <paramref name="stack"/> is given, the groups list its layers as choices; later loads keep the last stack given.
+    /// </summary>
+    public void LoadClearGroupsFromRouting(LayerStackDefinition? stack = null)
     {
+        _clearGroupStack = stack ?? _clearGroupStack;
+        foreach (ClearGroupSettingsItem old in ClearGroups)
+            old.Edited -= OnClearGroupEdited;
+
         ClearGroups.Clear();
         foreach (OutputLookClearGroupDefinition group in _routing.ActiveLook.ClearGroups)
-            ClearGroups.Add(ClearGroupSettingsItem.FromDefinition(group));
+            AddClearGroupItem(ClearGroupSettingsItem.FromDefinition(group, _clearGroupStack));
 
         SelectedClearGroup = ClearGroups.FirstOrDefault();
     }
+
+    // An edit of any control of a group saves the groups (no focus rule), so UI Automation and keyboard edits save too.
+    private void AddClearGroupItem(ClearGroupSettingsItem item)
+    {
+        item.Edited += OnClearGroupEdited;
+        ClearGroups.Add(item);
+    }
+
+    private void OnClearGroupEdited(object? sender, EventArgs e) => _ = PersistClearGroupsAsync();
+
+    // Clear group saves run one at a time; each takes the state of the groups when it starts, so the last edit wins.
+    private readonly SemaphoreSlim _clearGroupGate = new(1, 1);
+
+    /// <summary>Plain message when the last clear group save failed; empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasClearGroupsError))]
+    public partial string ClearGroupsError { get; set; } = string.Empty;
+
+    /// <summary>True while <see cref="ClearGroupsError"/> has text.</summary>
+    public bool HasClearGroupsError => ClearGroupsError.Length > 0;
 
     /// <summary>Loads per-screen Look route settings from the active output look.</summary>
     public void LoadLookRoutesFromRouting()
@@ -744,10 +486,10 @@ public sealed partial class SettingsViewModel : ObservableObject
             Name = "New Clear Group",
             Icon = "\uE894",
             Scopes = [OutputClearScope.Presentation],
-            Layers = OutputRoutingDefaults.CreateClearGroupLayers(OutputClearScope.Presentation),
-        });
+            Layers = [],
+        }, _clearGroupStack);
 
-        ClearGroups.Add(item);
+        AddClearGroupItem(item);
         SelectedClearGroup = item;
         await PersistClearGroupsAsync(cancellationToken).ConfigureAwait(true);
     }
@@ -759,6 +501,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
 
         int index = ClearGroups.IndexOf(SelectedClearGroup);
+        SelectedClearGroup.Edited -= OnClearGroupEdited;
         ClearGroups.Remove(SelectedClearGroup);
         SelectedClearGroup = ClearGroups.Count == 0
             ? null
@@ -766,194 +509,28 @@ public sealed partial class SettingsViewModel : ObservableObject
         await PersistClearGroupsAsync(cancellationToken).ConfigureAwait(true);
     }
 
-    /// <summary>Persists clear groups after the selected item was edited.</summary>
-    public Task PersistClearGroupsAsync(CancellationToken cancellationToken = default) =>
-        _routing.SetClearGroupsAsync(
-            ClearGroups.Select(static group => group.ToDefinition()),
-            cancellationToken);
-
-    /// <summary>Refreshes both audience and stage monitor item collections from the current display topology.</summary>
-    public void RefreshMonitors()
-    {
-        IReadOnlyList<MonitorInfoDto> monitors = _monitors.GetMonitors();
-
-        if (monitors.Count == 0)
-        {
-            _selectedAudienceMonitorIndex = null;
-            _selectedStageMonitorIndex = null;
-            MonitorLayoutItems.Clear();
-            StageMonitorLayoutItems.Clear();
-            AudienceMonitorCards.Clear();
-            StageMonitorCards.Clear();
-            UpdateAudienceMonitorDetails(null);
-            UpdateStageMonitorDetails(null);
-            return;
-        }
-
-        // Revalidate selections against current topology.
-        _selectedAudienceMonitorIndex = AudienceOutputMonitorSelection.ResolvePreferredMonitorIndex(
-            _selectedAudienceMonitorIndex is int ai ? new[] { ai } : Array.Empty<int>(),
-            monitors);
-
-        _selectedStageMonitorIndex = ResolveStageMonitorIndex(
-            _selectedStageMonitorIndex is int si ? new[] { si } : Array.Empty<int>(),
-            monitors);
-
-        // Enforce exclusivity: if both roles ended up on the same monitor, clear stage.
-        if (_selectedAudienceMonitorIndex.HasValue
-            && _selectedAudienceMonitorIndex == _selectedStageMonitorIndex)
-            _selectedStageMonitorIndex = null;
-
-        // Build the shared layout geometry for flyout arrangement previews.
-        int minX = monitors.Min(m => m.X);
-        int minY = monitors.Min(m => m.Y);
-        int maxX = monitors.Max(m => m.X + m.Width);
-        int maxY = monitors.Max(m => m.Y + m.Height);
-        double rawWidth = Math.Max(1, maxX - minX);
-        double rawHeight = Math.Max(1, maxY - minY);
-        double availW = Math.Max(1, MonitorRowPreviewMaxWidth - (MonitorRowPreviewInset * 2));
-        double availH = Math.Max(1, MonitorRowPreviewMaxHeight - (MonitorRowPreviewInset * 2));
-        double previewScale = Math.Min(availW / rawWidth, availH / rawHeight);
-        if (double.IsNaN(previewScale) || double.IsInfinity(previewScale) || previewScale <= 0)
-            previewScale = 1;
-
-        double offsetX = Math.Max(MonitorRowPreviewInset,
-            Math.Round(((MonitorRowPreviewMaxWidth - Math.Round(rawWidth * previewScale, 2)) / 2), 2));
-        double offsetY = Math.Max(MonitorRowPreviewInset,
-            Math.Round(((MonitorRowPreviewMaxHeight - Math.Round(rawHeight * previewScale, 2)) / 2), 2));
-
-        // Build flyout rows and card items for both roles.
-        MonitorLayoutItems.Clear();
-        StageMonitorLayoutItems.Clear();
-        AudienceMonitorCards.Clear();
-        StageMonitorCards.Clear();
-
-        foreach (MonitorInfoDto m in monitors)
-        {
-            string resolutionText = $"{m.Width}×{m.Height}";
-            if (m.RefreshRate is uint hz and > 0)
-                resolutionText += $" · {hz} Hz";
-            string positionText = $"({m.X}, {m.Y})";
-            string roleText = m.IsPrimary ? "Primary display" : "Additional display";
-
-            IReadOnlyList<MonitorPreviewTile> tiles = monitors
-                .Select(c => new MonitorPreviewTile(
-                    offsetX + Math.Round((c.X - minX) * previewScale, 2),
-                    offsetY + Math.Round((c.Y - minY) * previewScale, 2),
-                    Math.Max(10, Math.Round(c.Width * previewScale, 2)),
-                    Math.Max(10, Math.Round(c.Height * previewScale, 2)),
-                    c.Index == m.Index))
-                .ToList();
-
-            bool isAudienceSelected = _selectedAudienceMonitorIndex == m.Index;
-            bool isStageSelected = _selectedStageMonitorIndex == m.Index;
-
-            MonitorLayoutItems.Add(new MonitorLayoutItem(
-                m.Index, m.Name, resolutionText, positionText, roleText,
-                m.Width, m.Height, m.X, m.Y, m.IsPrimary, m.RefreshRate,
-                MonitorRowPreviewMaxWidth, MonitorRowPreviewMaxHeight, tiles, isAudienceSelected));
-
-            StageMonitorLayoutItems.Add(new MonitorLayoutItem(
-                m.Index, m.Name, resolutionText, positionText, roleText,
-                m.Width, m.Height, m.X, m.Y, m.IsPrimary, m.RefreshRate,
-                MonitorRowPreviewMaxWidth, MonitorRowPreviewMaxHeight, tiles, isStageSelected));
-
-            // Cards for the top strip — each marks the other role's selection as excluded.
-            AudienceMonitorCards.Add(new MonitorCardItem(
-                m.Index, m.Name, resolutionText,
-                m.Width, m.Height,
-                isSelected: isAudienceSelected,
-                isExcluded: isStageSelected));
-
-            StageMonitorCards.Add(new MonitorCardItem(
-                m.Index, m.Name, resolutionText,
-                m.Width, m.Height,
-                isSelected: isStageSelected,
-                isExcluded: isAudienceSelected));
-        }
-
-        UpdateAudienceMonitorDetails(MonitorLayoutItems.FirstOrDefault(item => item.Index == _selectedAudienceMonitorIndex));
-        UpdateStageMonitorDetails(StageMonitorLayoutItems.FirstOrDefault(item => item.Index == _selectedStageMonitorIndex));
-    }
-
-    /// <summary>Selects a monitor for audience output, enforcing exclusive assignment.</summary>
-    public void SelectAudienceMonitor(int index)
-    {
-        if (_selectedAudienceMonitorIndex == index)
-            return;
-
-        // Enforce exclusivity — clear stage if it owns this monitor.
-        if (_selectedStageMonitorIndex == index)
-            _selectedStageMonitorIndex = null;
-
-        _selectedAudienceMonitorIndex = index;
-        RefreshMonitors();
-        SchedulePersist(outputSideEffects: true);
-    }
-
-    /// <summary>Selects a monitor for stage output, enforcing exclusive assignment.</summary>
-    public void SelectStageMonitor(int index)
-    {
-        if (_selectedStageMonitorIndex == index)
-            return;
-
-        // Enforce exclusivity — clear audience if it owns this monitor.
-        if (_selectedAudienceMonitorIndex == index)
-            _selectedAudienceMonitorIndex = null;
-
-        _selectedStageMonitorIndex = index;
-        RefreshMonitors();
-        SchedulePersist(outputSideEffects: true);
-    }
-
-    /// <summary>Returns the monitor id list to persist for audience output.</summary>
-    public IReadOnlyList<string> GetAudienceMonitorIdsForSave() =>
-        _selectedAudienceMonitorIndex is int ai
-            ? new[] { ai.ToString() }
-            : Array.Empty<string>();
-
-    /// <summary>Returns the monitor id list to persist for stage output.</summary>
-    public IReadOnlyList<string> GetStageMonitorIdsForSave() =>
-        _selectedStageMonitorIndex is int si
-            ? new[] { si.ToString() }
-            : Array.Empty<string>();
-
     /// <summary>
-    /// Resolves the stage monitor index from requested indices without the audience fallback-to-first behavior;
-    /// returns null when no valid stored assignment exists.
+    /// Saves all clear groups. Ensures: saves run one at a time and the last state wins; a failure is logged and shown in
+    /// <see cref="ClearGroupsError"/>, never thrown (callers may ignore the task).
     /// </summary>
-    private static int? ResolveStageMonitorIndex(
-        IReadOnlyList<int> requestedIndices,
-        IReadOnlyList<MonitorInfoDto> availableMonitors)
+    public async Task PersistClearGroupsAsync(CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<int> valid = AudienceOutputMonitorSelection.ResolveValidMonitorIndices(
-            requestedIndices, availableMonitors);
-        return valid.Count > 0 ? valid[0] : null;
-    }
-
-    private static string ThemeToChoice(string? theme) =>
-        theme?.Trim().ToLowerInvariant() switch
+        await _clearGroupGate.WaitAsync(cancellationToken).ConfigureAwait(true);
+        try
         {
-            "light" => "Light",
-            "dark" => "Dark",
-            _ => "Use system setting",
-        };
-
-    private static string ThemeFromChoice(string? choice) =>
-        choice?.Trim() switch
+            List<OutputLookClearGroupDefinition> definitions = ClearGroups.Select(static group => group.ToDefinition()).ToList();
+            await _routing.SetClearGroupsAsync(definitions, cancellationToken).ConfigureAwait(true);
+            ClearGroupsError = string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            "Light" => "light",
-            "Dark" => "dark",
-            _ => "system",
-        };
-
-    /// <summary>Clears the recent-files list in settings and persists immediately.</summary>
-    public async Task ClearRecentFilesAsync(CancellationToken cancellationToken = default)
-    {
-        _debounceCts?.Cancel();
-        _debounceCts = null;
-        _settings.Update(s => s.RecentFiles.Clear());
-        await _settings.SaveAsync().ConfigureAwait(true);
+            _logger.LogWarning(ex, "Could not save the clear groups.");
+            ClearGroupsError = "The clear groups could not be saved. Your last change may be lost.";
+        }
+        finally
+        {
+            _clearGroupGate.Release();
+        }
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -978,13 +555,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    private void SchedulePersist(bool outputSideEffects = false)
+    private void SchedulePersist()
     {
         if (_suspendAutoSave)
             return;
-
-        if (outputSideEffects)
-            _pendingOutputSideEffects = true;
 
         _debounceCts?.Cancel();
         _debounceCts = new CancellationTokenSource();
@@ -1012,85 +586,21 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private async Task PersistToStorageAsync()
     {
-        var applyOutputEffects = _pendingOutputSideEffects;
-        _pendingOutputSideEffects = false;
-
         try
         {
             CopyViewModelToSettings();
             await _settings.SaveAsync().ConfigureAwait(false);
-
-            var dq = App.MainWindow?.DispatcherQueue;
-            if (dq == null)
-            {
-                AppThemeHelper.ApplyToWindow(App.MainWindow, ThemeFromChoice(AppTheme));
-            }
-            else
-            {
-                dq.TryEnqueue(
-                    Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                    () => AppThemeHelper.ApplyToWindow(App.MainWindow, ThemeFromChoice(AppTheme)));
-            }
-
-            if (applyOutputEffects)
-            {
-                if (dq == null)
-                {
-                    ApplySettingsOutputSideEffects();
-                    return;
-                }
-
-                dq.TryEnqueue(
-                    Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                    ApplySettingsOutputSideEffects);
-            }
         }
         catch (Exception ex)
         {
-            _pendingOutputSideEffects |= applyOutputEffects;
             _logger.LogError(ex, "Failed to persist settings.");
         }
-    }
-
-    private void ApplySettingsOutputSideEffects()
-    {
-        _show.NotifyAudienceOutputChanged();
-        _show.NotifyStageOutputChanged();
-        _show.SyncOutputWindowsAfterSettingsSave();
     }
 
     private void CopyViewModelToSettings()
     {
         _settings.Update(s =>
         {
-            s.Output.AudienceMonitorIds = GetAudienceMonitorIdsForSave().ToList();
-            s.Output.StageMonitorIds = GetStageMonitorIdsForSave().ToList();
-
-            s.Show.DefaultCenterView = ShowDefaultCenterView;
-            s.Show.ThumbnailSize = ShowThumbnailSize;
-            s.Show.ShowSlideLabels = ShowSlideLabels;
-            s.Show.AutoTakeOnDoubleClick = ShowAutoTakeOnDoubleClick;
-            s.Show.MediaSeekSeconds = ShowMediaSeekSeconds <= 0 ? 5 : Math.Clamp(ShowMediaSeekSeconds, 1, 60);
-            _show.MediaSeekSeconds = s.Show.MediaSeekSeconds;
-
-            s.Editor.AutoSaveEnabled = EditorAutoSaveEnabled;
-            s.Editor.AutoSaveOnCreate = EditorAutoSaveOnCreate;
-            s.Editor.ShowGrid = EditorShowGrid;
-            s.Editor.SnapToGrid = EditorSnapToGrid;
-            s.Editor.GridSize = EditorGridSize;
-            s.Editor.AutosaveInterval = EditorAutosaveInterval;
-
-            s.Reflow.TextSize = ReflowTextSize;
-            s.Reflow.PreviewDensity = ReflowPreviewDensity;
-            s.Reflow.ShowSlideLabels = ReflowShowSlideLabels;
-
-            s.Integrations.MusicManager.SupabaseUrl = string.IsNullOrWhiteSpace(MusicSupabaseUrl) ? null : MusicSupabaseUrl.Trim();
-            s.Integrations.MusicManager.PublishableKey = string.IsNullOrWhiteSpace(MusicPublishableKey) ? null : MusicPublishableKey.Trim();
-            s.Integrations.MusicManager.DefaultSongAction = MusicDefaultSongAction;
-            s.Integrations.MusicManager.PreferSetImportView = MusicPreferSetImportView;
-
-            s.Theme = ThemeFromChoice(AppTheme);
-            s.MaxRecentFiles = MaxRecentFiles;
             s.ManageMediaAutomatically = ManageMediaAutomatically;
             s.ContentDir = IsUsingDefaultContentFolder ? null : ContentFolderPath;
         });
@@ -1106,7 +616,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             StringComparison.OrdinalIgnoreCase);
         ContentMaintenanceLogPath = _contentMaintenanceLog.GetLogPath();
         RefreshCloudFolderProfile();
-        RefreshFolderCopyProfile();
     }
 
     private void RefreshCloudFolderProfile()
@@ -1233,91 +742,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             : $"Relinked {relinked} media file{(relinked == 1 ? string.Empty : "s")}.";
     }
 
-    public async Task SetFolderCopyPathAsync(string? path, CancellationToken cancellationToken = default)
-    {
-        string? normalized = string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path.Trim());
-        _machineState.UpdateCaches(caches => caches.FolderRepositoryPath = normalized);
-        await _machineState.SaveAsync(cancellationToken).ConfigureAwait(true);
-        RefreshFolderCopyProfile();
-        FolderCopySummary = FolderCopyIsSameAsLibrary
-            ? FolderCopyBlockReason
-            : string.IsNullOrWhiteSpace(FolderCopyPath)
-                ? ""
-                : FolderCopyPath;
-    }
-
-    public FolderRepositoryPreview PreviewFolderCopy()
-    {
-        FolderRepositoryPreview preview = _folderCopy.Preview(CreateFolderCopyRequest());
-        ApplyFolderCopyPreview(preview);
-        return preview;
-    }
-
-    public FolderRepositoryPreview ExecuteFolderCopy()
-    {
-        FolderRepositoryPreview preview = _folderCopy.Execute(CreateFolderCopyRequest());
-        ApplyFolderCopyPreview(preview);
-        if (!preview.IsBlocked)
-            ContentMaintenanceStatus = $"Copied {preview.Actions.Count(static a => a.Op is "Add" or "Replace")} file(s).";
-        return preview;
-    }
-
-    private FolderRepositoryCopyRequest CreateFolderCopyRequest()
-    {
-        var categories = new List<FolderRepositoryCategory>();
-        if (FolderCopyLibraries)
-            categories.Add(FolderRepositoryCategory.Libraries);
-        if (FolderCopyPlaylists)
-            categories.Add(FolderRepositoryCategory.Playlists);
-        if (FolderCopyThemes)
-            categories.Add(FolderRepositoryCategory.Themes);
-        if (FolderCopyMedia)
-            categories.Add(FolderRepositoryCategory.Media);
-        if (FolderCopySupport)
-            categories.Add(FolderRepositoryCategory.SupportFiles);
-
-        return new FolderRepositoryCopyRequest(
-            FolderCopyPath,
-            ContentFolderPath,
-            string.Equals(FolderCopyDirection, "From library", StringComparison.OrdinalIgnoreCase)
-                ? FolderRepositoryDirection.CopyFromLibrary
-                : FolderRepositoryDirection.CopyIntoLibrary,
-            categories,
-            FolderCopyReplaceFiles);
-    }
-
-    private void ApplyFolderCopyPreview(FolderRepositoryPreview preview)
-    {
-        if (preview.IsBlocked)
-        {
-            FolderCopySummary = preview.BlockReason ?? "";
-            FolderCopyBlockReason = preview.BlockReason ?? "";
-            return;
-        }
-
-        FolderCopySummary =
-            $"{preview.Actions.Count(static a => a.Op == "Add")} add, " +
-            $"{preview.Actions.Count(static a => a.Op == "Replace")} replace, " +
-            $"{preview.DeleteCount} delete" +
-            (preview.MissingMediaRisk > 0 ? $", {preview.MissingMediaRisk} skipped" : "");
-    }
-
-    private void RefreshFolderCopyProfile()
-    {
-        string? stored = _machineState.Caches.FolderRepositoryPath;
-        FolderCopyPath = string.IsNullOrWhiteSpace(stored) ? "" : Path.GetFullPath(stored.Trim());
-        FolderCopyIsSameAsLibrary = !string.IsNullOrWhiteSpace(FolderCopyPath)
-            && string.Equals(
-                FolderCopyPath,
-                Path.GetFullPath(ContentFolderPath),
-                StringComparison.OrdinalIgnoreCase);
-        FolderCopyBlockReason = FolderCopyIsSameAsLibrary
-            ? "This folder is the library. The cloud or network app on this PC keeps it in sync."
-            : "";
-        if (string.IsNullOrWhiteSpace(FolderCopySummary) || FolderCopyIsSameAsLibrary)
-            FolderCopySummary = FolderCopyIsSameAsLibrary ? FolderCopyBlockReason : FolderCopyPath;
-    }
-
     public async Task CopyReferencedMediaIntoLibraryAsync(CancellationToken cancellationToken = default)
     {
         var result = await _mediaLibrary.MigrateExternalMediaToManagedStorageAsync(cancellationToken).ConfigureAwait(true);
@@ -1423,54 +847,17 @@ public sealed partial class SettingsViewModel : ObservableObject
             Title = "Machine Settings",
             Status = OutputHealthStatus == "healthy" ? "Healthy" : OutputHealthStatus == "warning" ? "Warning" : "Error",
             Description = OutputHealthStatus == "healthy"
-                ? "Output display and integrations are configured."
+                ? "Output display is configured."
                 : HealthIssues.FirstOrDefault(i => string.Equals(i.Area, "output", StringComparison.OrdinalIgnoreCase))?.Message
                   ?? "One or more machine settings need attention.",
             StatusLevel = OutputHealthStatus,
         });
-
-        RecentChecks.Clear();
-        foreach (var entry in ContentMaintenanceEntries.Take(3))
-            RecentChecks.Add(entry);
     }
 
     private static bool IsLibraryHealthIssue(SettingsHealthIssue issue) =>
         string.Equals(issue.Area, "content-root", StringComparison.OrdinalIgnoreCase)
         || string.Equals(issue.Area, "libraryManagement", StringComparison.OrdinalIgnoreCase);
 
-    private static IReadOnlyList<int> ParseMonitorIds(IEnumerable<string> monitorIds) =>
-        monitorIds
-            .Select(id => int.TryParse(id, out var index) ? index : -1)
-            .Where(index => index >= 0)
-            .Distinct()
-            .OrderBy(index => index)
-            .ToList();
-
-    private void UpdateAudienceMonitorDetails(MonitorLayoutItem? monitor)
-    {
-        if (monitor == null)
-        {
-            HasAudienceSelectedMonitor = false;
-            AudienceSelectedMonitorButtonTitle = "Choose a display";
-            return;
-        }
-
-        HasAudienceSelectedMonitor = true;
-        AudienceSelectedMonitorButtonTitle = $"Display {monitor.DisplayIndex} · {monitor.DisplayName}";
-    }
-
-    private void UpdateStageMonitorDetails(MonitorLayoutItem? monitor)
-    {
-        if (monitor == null)
-        {
-            HasStageSelectedMonitor = false;
-            StageSelectedMonitorButtonTitle = "Choose a display";
-            return;
-        }
-
-        HasStageSelectedMonitor = true;
-        StageSelectedMonitorButtonTitle = $"Display {monitor.DisplayIndex} · {monitor.DisplayName}";
-    }
 }
 
 /// <summary>Editable per-screen route row for Settings output Looks.</summary>
@@ -1544,6 +931,29 @@ public sealed partial class OutputLookScreenRouteSettingsItem : ObservableObject
 /// <summary>Editable clear group row for Settings.</summary>
 public sealed partial class ClearGroupSettingsItem : ObservableObject
 {
+    /// <summary>Raised when the operator changes a value the item edits (a field, a scope, or a layer choice). Not raised while the item is built.</summary>
+    public event EventHandler? Edited;
+
+    private static readonly HashSet<string> EditablePropertyNames = new(StringComparer.Ordinal)
+    {
+        nameof(Name), nameof(Icon), nameof(TintEnabled), nameof(TintColor),
+        nameof(StopPresentationTimeline), nameof(StopAnnouncementTimeline),
+    };
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.PropertyName is not null && EditablePropertyNames.Contains(e.PropertyName))
+            Edited?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnNestedEdited()
+    {
+        RefreshResolved();
+        Edited?.Invoke(this, EventArgs.Empty);
+    }
+
     /// <summary>Stable clear group id.</summary>
     public string Id { get; init; } = string.Empty;
 
@@ -1568,24 +978,38 @@ public sealed partial class ClearGroupSettingsItem : ObservableObject
     /// <summary>Editable scope checklist.</summary>
     public ObservableCollection<ClearScopeSettingsItem> Scopes { get; } = new();
 
-    /// <summary>Creates an editable settings item from a persisted definition.</summary>
-    public static ClearGroupSettingsItem FromDefinition(OutputLookClearGroupDefinition definition)
+    /// <summary>
+    /// One row per layer of the stack, top of the output first, audio lane last; Mask is not here (it is never cleared).
+    /// A checked row is an explicit id in <c>Layers</c> (C736).
+    /// </summary>
+    public ObservableCollection<ClearLayerSettingsItem> LayerChoices { get; } = new();
+
+    /// <summary>"Clears Slide, Media" for the choices now made; the layers <c>ClearGroupResolver.Resolve</c> gives.</summary>
+    [ObservableProperty]
+    public partial string ResolvedSummary { get; set; } = string.Empty;
+
+    private LayerStackDefinition? _stack;
+
+    /// <summary>
+    /// Creates an editable settings item from a persisted definition.
+    /// Ensures: the layer rows follow <paramref name="stack"/>. An explicit id the stack does not list (no stack, or a layer it lost)
+    /// is not shown but is kept, so a save never erases it. Scopes are read as stored, never inferred from <c>Layers</c>.
+    /// </summary>
+    public static ClearGroupSettingsItem FromDefinition(OutputLookClearGroupDefinition definition, LayerStackDefinition? stack = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
 
-        HashSet<OutputClearScope> selectedScopes = definition.Scopes.Count > 0
-            ? definition.Scopes.ToHashSet()
-            : InferScopesFromLayers(definition.Layers);
-
+        HashSet<OutputClearScope> selectedScopes = definition.Scopes.ToHashSet();
         var item = new ClearGroupSettingsItem
         {
             Id = string.IsNullOrWhiteSpace(definition.Id) ? $"clear-{Guid.NewGuid():N}" : definition.Id,
             Name = string.IsNullOrWhiteSpace(definition.Name) ? "Clear Group" : definition.Name,
-            Icon = string.IsNullOrWhiteSpace(definition.Icon) ? "\uE894" : definition.Icon,
+            Icon = string.IsNullOrWhiteSpace(definition.Icon) ? "" : definition.Icon,
             TintEnabled = definition.TintEnabled,
             TintColor = string.IsNullOrWhiteSpace(definition.TintColor) ? "#C42B1C" : definition.TintColor!,
             StopPresentationTimeline = definition.StopPresentationTimeline,
             StopAnnouncementTimeline = definition.StopAnnouncementTimeline,
+            _stack = stack,
         };
 
         foreach (OutputClearScope scope in Enum.GetValues<OutputClearScope>())
@@ -1598,10 +1022,57 @@ public sealed partial class ClearGroupSettingsItem : ObservableObject
             });
         }
 
+        item.AddLayerChoices(definition);
+        item.RefreshResolved();
         return item;
     }
 
-    /// <summary>Creates a persisted definition from the editable item.</summary>
+    private void AddLayerChoices(OutputLookClearGroupDefinition definition)
+    {
+        foreach (ClearScopeSettingsItem scope in Scopes)
+            scope.PropertyChanged += (_, _) => OnNestedEdited();
+
+        HashSet<LayerId> explicitIds = definition.Layers
+            .Select(static text => LayerId.TryNormalize(text, out LayerId id) ? id : default)
+            .Where(static id => id.Value is not null)
+            .ToHashSet();
+        if (_stack is not null)
+        {
+            foreach (LayerDefinition layer in _stack.VisualBottomToTop.Reverse().Append(_stack.Audio))
+                AddLayerChoice(layer, explicitIds);
+        }
+
+        // An id this page does not list (no stack given, or a layer the stack lost) is kept, so a save never erases it.
+        _unlistedLayers = explicitIds.Where(id => LayerChoices.All(choice => choice.Id != id)).Select(static id => id.Value).ToList();
+    }
+
+    private void AddLayerChoice(LayerDefinition layer, HashSet<LayerId> explicitIds)
+    {
+        if (layer.Id.Value == BuiltInLayerIds.Mask)
+            return;
+
+        var choice = new ClearLayerSettingsItem { Id = layer.Id, DisplayName = layer.Name, IsSelected = explicitIds.Contains(layer.Id) };
+        choice.PropertyChanged += (_, _) => OnNestedEdited();
+        LayerChoices.Add(choice);
+    }
+
+    private List<string> _unlistedLayers = [];
+
+    private void RefreshResolved()
+    {
+        if (_stack is null)
+        {
+            ResolvedSummary = string.Empty;
+            return;
+        }
+
+        IReadOnlyList<LayerId> resolved = ClearGroupResolver.Resolve(ToDefinition(), _stack);
+        ResolvedSummary = resolved.Count == 0
+            ? "Clears nothing yet"
+            : "Clears " + string.Join(", ", resolved.Select(id => _stack.Find(id)?.Name ?? id.Value));
+    }
+
+    /// <summary>Creates a persisted definition from the editable item. Ensures: <c>Layers</c> holds only the checked layer ids.</summary>
     public OutputLookClearGroupDefinition ToDefinition()
     {
         OutputClearScope[] selectedScopes = Scopes
@@ -1613,28 +1084,16 @@ public sealed partial class ClearGroupSettingsItem : ObservableObject
         {
             Id = Id,
             Name = string.IsNullOrWhiteSpace(Name) ? "Clear Group" : Name.Trim(),
-            Icon = string.IsNullOrWhiteSpace(Icon) ? "\uE894" : Icon.Trim(),
+            Icon = string.IsNullOrWhiteSpace(Icon) ? "" : Icon.Trim(),
             TintEnabled = TintEnabled,
             TintColor = TintEnabled && !string.IsNullOrWhiteSpace(TintColor) ? TintColor.Trim() : null,
             Scopes = selectedScopes.ToList(),
             StopPresentationTimeline = StopPresentationTimeline,
             StopAnnouncementTimeline = StopAnnouncementTimeline,
-            Layers = OutputRoutingDefaults.CreateClearGroupLayers(selectedScopes),
+            Layers = [.. LayerChoices.Where(static choice => choice.IsSelected).Select(static choice => choice.Id.Value), .. _unlistedLayers],
         };
     }
 
-    private static HashSet<OutputClearScope> InferScopesFromLayers(IEnumerable<string> layers)
-    {
-        HashSet<OutputLayerKind> layerKinds = layers
-            .Select(layer => OutputRoutingDefaults.TryParseLayerKind(layer, out OutputLayerKind parsed) ? parsed : (OutputLayerKind?)null)
-            .Where(static layer => layer.HasValue)
-            .Select(static layer => layer!.Value)
-            .ToHashSet();
-
-        return Enum.GetValues<OutputClearScope>()
-            .Where(scope => OutputRoutingDefaults.ExpandClearScope(scope).Any(layerKinds.Contains))
-            .ToHashSet();
-    }
 
     private static string ToDisplayName(OutputClearScope scope) =>
         scope switch
@@ -1644,6 +1103,19 @@ public sealed partial class ClearGroupSettingsItem : ObservableObject
             OutputClearScope.VideoInput => "Video Input",
             _ => scope.ToString(),
         };
+}
+
+/// <summary>One layer checkbox row of a clear group: an explicit layer id the group clears.</summary>
+public sealed partial class ClearLayerSettingsItem : ObservableObject
+{
+    /// <summary>The layer id.</summary>
+    public LayerId Id { get; init; }
+
+    /// <summary>The layer name.</summary>
+    public string DisplayName { get; init; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }
 
 /// <summary>One missing media asset on Settings → Library.</summary>

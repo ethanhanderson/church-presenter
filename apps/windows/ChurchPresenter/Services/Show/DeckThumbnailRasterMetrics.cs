@@ -25,7 +25,47 @@ internal static class DeckThumbnailRasterMetrics
     /// <summary>
     /// Returns the connected audience monitor and its configured render surface when output is ready.
     /// </summary>
+    /// <remarks>
+    /// Ensures: the answer is read from the output topology once and reused until <see cref="IOutputTopologyService.Changed"/> fires
+    /// (screen settings, display hot-plug, or display update), because every deck card builds its cache key from it (I179).
+    /// Requires: UI thread.
+    /// </remarks>
     public static bool TryResolveAudienceRasterTarget(out MonitorInfoDto monitor, out PixelSize audienceSurfaceSize)
+    {
+        monitor = null!;
+        audienceSurfaceSize = PixelSize.Unconfigured;
+        if (App.Services?.GetService<IOutputTopologyService>() is not { } topology)
+            return false;
+
+        if (!ReferenceEquals(_cachedTopology, topology))
+        {
+            topology.Changed += (_, _) => _cachedTarget = null;
+            _cachedTopology = topology;
+            _cachedTarget = null;
+        }
+
+        CachedRasterTarget? target = _cachedTarget;
+        if (target is null)
+        {
+            // Only a ready answer is kept: output that is not ready yet is read again on the next call.
+            if (!TryReadAudienceRasterTarget(topology, out MonitorInfoDto read, out PixelSize surface))
+                return false;
+
+            target = new CachedRasterTarget(read, surface);
+            _cachedTarget = target;
+        }
+
+        monitor = target.Monitor;
+        audienceSurfaceSize = target.Surface;
+        return true;
+    }
+
+    private sealed record CachedRasterTarget(MonitorInfoDto Monitor, PixelSize Surface);
+
+    private static IOutputTopologyService? _cachedTopology;
+    private static CachedRasterTarget? _cachedTarget;
+
+    private static bool TryReadAudienceRasterTarget(IOutputTopologyService topology, out MonitorInfoDto monitor, out PixelSize audienceSurfaceSize)
 
     {
 
@@ -35,9 +75,7 @@ internal static class DeckThumbnailRasterMetrics
 
 
 
-        OutputTopologySnapshot? snapshot = App.Services?.GetService<IOutputTopologyService>()?.GetSnapshot();
-        if (snapshot is null)
-            return false;
+        OutputTopologySnapshot snapshot = topology.GetSnapshot();
 
         if (!snapshot.Screens.TryGetValue(OutputScreenIds.Main, out OutputScreen? screen)
             || !screen.RenderSize.IsConfigured)

@@ -2,6 +2,9 @@ namespace ChurchPresenter.Services.Import;
 
 /// <summary>
 /// Structured import log: warnings, skipped items, and errors with stable reason codes.
+/// Ensures: entries keep insertion order; codes come from <see cref="ImportSkipCodes"/> (IMP-050).
+/// Requires: code and message are not blank (throws before any change).
+/// Saved as text by <see cref="ImportReportWriter.Format"/> (IMP-032).
 /// </summary>
 public sealed class ImportReport
 {

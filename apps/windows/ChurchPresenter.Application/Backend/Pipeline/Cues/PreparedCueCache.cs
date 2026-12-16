@@ -4,6 +4,8 @@ namespace ChurchPresenter.Backend.Pipeline.Cues;
 
 /// <summary>
 /// Dictionary-backed LRU prepared-cue cache with configurable hot-tier byte budget.
+/// Ensures: total declared <c>SizeCostBytes</c> stays within the budget by evicting least-recently-used entries.
+/// Ensures: eviction never touches a live slot payload (live slots hold their own reference, I10).
 /// </summary>
 public sealed class PreparedCueCache : IPreparedCueCache
 {

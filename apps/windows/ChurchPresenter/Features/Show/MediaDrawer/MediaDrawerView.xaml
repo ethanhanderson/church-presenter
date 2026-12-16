@@ -3,6 +3,7 @@
     x:Class="ChurchPresenter.Features.Show.MediaDrawer.MediaDrawerView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:converters="using:ChurchPresenter.Converters"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -113,7 +114,14 @@
                 <Setter Property="CornerRadius" Value="4" />
             </Style>
         <MenuFlyout x:Key="MediaItemContextMenuFlyout" Opening="MediaItemContextMenu_Opening">
-            <MenuFlyoutItem IsEnabled="False" Text="Inspector..." />
+            <MenuFlyoutSubItem
+                AutomationProperties.AutomationId="MediaDrawerPlayOnLayerMenu"
+                AutomationProperties.Name="Play on layer"
+                Text="Play on layer" />
+            <MenuFlyoutItem
+                AutomationProperties.AutomationId="MediaDrawerInspectorMenuItem"
+                Click="MediaItemInspector_Click"
+                Text="Inspector..." />
             <MenuFlyoutItem Click="MediaItemEditTransition_Click" Text="Transitions..." />
             <MenuFlyoutSubItem Text="Behavior">
                 <MenuFlyoutItem Click="MediaCueTarget_Click" Tag="mediaUnderlay" Text="Media Underlay" />
@@ -133,18 +141,12 @@
             <MenuFlyoutSubItem Text="Loop Behavior">
                 <ToggleMenuFlyoutItem Click="MediaCueLoop_Click" Text="Loop" />
             </MenuFlyoutSubItem>
-            <MenuFlyoutSubItem IsEnabled="False" Text="End Behavior" />
-            <MenuFlyoutSubItem IsEnabled="False" Text="Next Cue" />
             <MenuFlyoutSeparator />
-            <MenuFlyoutItem IsEnabled="False" Text="Cut" />
-            <MenuFlyoutItem IsEnabled="False" Text="Copy" />
-            <MenuFlyoutItem IsEnabled="False" Text="Paste" />
             <MenuFlyoutItem Click="MediaItemDuplicate_Click" Text="Duplicate" />
             <MenuFlyoutItem Click="MediaItemRename_Click" Text="Rename" />
             <MenuFlyoutItem Click="MediaItemDelete_Click" Text="Delete" />
             <MenuFlyoutSeparator />
             <MenuFlyoutItem Click="MediaItemOpenFileLocation_Click" Text="Open File Location" />
-            <MenuFlyoutSubItem IsEnabled="False" Text="Clean Up By" />
         </MenuFlyout>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -159,8 +161,11 @@
             <Grid>
                 <Grid
                     x:Name="MediaPanelContentGrid"
-                    ColumnDefinitions="282,*"
                     Background="Transparent">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="MediaSidebarColumn" Width="282" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
                     <!-- Col 0: playlist sidebar (transparent; MainWindow shell shows through). -->
                     <Grid
@@ -278,7 +283,8 @@
                         RowDefinitions="Auto,*,Auto"
                         Background="{ThemeResource LayerFillColorDefaultBrush}">
 
-                        <!-- Top toolbar: add media on the left, search on the right. -->
+                        <!-- Top toolbar: add media on the left, search on the right. The media status icon (I175) sits in the free space
+                             after Add media, so showing it moves nothing. -->
                         <Border
                             Grid.Row="0"
                             Padding="0"
@@ -307,6 +313,11 @@
                                             Text="Add media" />
                                     </StackPanel>
                                 </Button>
+                                <controls:OperatorAlertIndicator
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Left"
+                                    AutomationProperties.AutomationId="MediaDrawerAlert"
+                                    Slot="{x:Bind ViewModel.Alerts.MediaDrawer, Mode=OneWay}" />
                                 <AutoSuggestBox
                                     Grid.Column="1"
                                     Width="260"

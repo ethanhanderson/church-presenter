@@ -141,8 +141,6 @@ public sealed partial class SourceOutlineViewModel
         if (name == null)
             return;
 
-        var result = await _runner.RunAsync(() => _commands.SavePlaylistAsTemplateAsync(playlist.Id, name, default), "Could not save the template").ConfigureAwait(true);
-        if (result != null)
-            _runner.Notifier.Show($"Saved template \"{name}\".", SidebarNoticeSeverity.Success);
+        await _runner.RunAsync(() => _commands.SavePlaylistAsTemplateAsync(playlist.Id, name, default), "Could not save the template").ConfigureAwait(true);
     }
 }

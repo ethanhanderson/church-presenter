@@ -301,6 +301,9 @@ public sealed class CuePreparationService(
             Loop = item.CueDefaults.Loop,
             Muted = item.CueDefaults.Muted,
             Autoplay = item.CueDefaults.Autoplay,
+            EndBehavior = item.CueDefaults.ResolveEndBehavior(),
+            Role = item.CueDefaults.ResolveRole(),
+            PlayNext = item.CueDefaults.PlayNext && !item.CueDefaults.Loop,
             Transition = CloneTransition(item.CueDefaults.Transition),
             ResolvedSourcePath = resolvedPath,
         };

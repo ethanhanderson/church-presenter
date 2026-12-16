@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://churchpresenter.local/schemas/machinestate.control.schema.json",
+  "title": "MachineState/Control.json: machine-local remote API and MIDI input settings (schemaVersion 1)",
+  "$comment": "schemaVersion is written by the store (ControlSettings.CurrentSchemaVersion). Mirrors ControlSettings (midiInputDeviceNames optional), ApiHostOptions, MidiMacroBinding (deviceName optional), and MidiIndexMap property for property (camelCase names; ApiBindMode, MidiInputKind, ControlIndexOrder as camelCase strings) in apps/windows/ChurchPresenter.Application/Services/Automation (ControlSettings.cs, RemoteApi.cs, HardwareControl.cs). Machine-local (C822; MIDI maps machine-local per I119; API off and loopback by default per I120): never under the content root, never in a package or Show.json. The remote API token is a machine secret (C810); it is null until generated. Not expressible here (checked in code by IControlSettingsStore.SaveAsync): httpPort differs from tcpPort; midiInputDeviceNames keys are not blank; device ids exist on this PC; macro ids exist in the library (an unknown id is rejected by the engine at run time). Enums are camelCase strings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "remoteApi": { "$ref": "#/$defs/remoteApi" },
+    "midiInputDeviceIds": { "type": "array", "items": { "$ref": "#/$defs/id" } },
+    "midiInputDeviceNames": {
+      "$comment": "Optional (C819): input device id to its display name when chosen; a present input with the same name stands in for an absent id.",
+      "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": { "$ref": "#/$defs/id" } }]
+    },
+    "midiBindings": { "type": "array", "items": { "$ref": "#/$defs/binding" } },
+    "midiIndexMaps": { "type": "array", "items": { "$ref": "#/$defs/indexMap" } },
+    "midiOutDefaultDeviceId": { "$comment": "Optional: the output a midiOut macro action without deviceId uses.", "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] },
+    "midiOutDefaultDeviceName": { "$comment": "Optional (C819): the default output name; a present output with this name stands in for an absent id.", "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "channel": { "type": "integer", "minimum": 1, "maximum": 16 },
+    "data": { "type": "integer", "minimum": 0, "maximum": 127 },
+    "remoteApi": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "bindMode": { "enum": ["localhost", "lan"], "default": "localhost" },
+        "httpPort": { "$ref": "#/$defs/port", "default": 50001 },
+        "tcpPort": { "$ref": "#/$defs/port", "default": 50002 },
+        "remoteApiToken": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 32 }] }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "number", "macroId"],
+      "properties": {
+        "deviceId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] },
+        "channel": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/channel" }] },
+        "kind": { "enum": ["noteOn", "controlChange", "programChange"] },
+        "number": { "$ref": "#/$defs/data" },
+        "macroId": { "$ref": "#/$defs/id" },
+        "deviceName": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] }
+      }
+    },
+    "indexMap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startNote", "collectionId", "order"],
+      "properties": {
+        "startNote": { "$ref": "#/$defs/data" },
+        "collectionId": { "$ref": "#/$defs/id" },
+        "order": { "enum": ["liveOrder", "snapshotAtEdit"] },
+        "snapshotTargetIds": { "type": "array", "items": { "$ref": "#/$defs/id" } }
+      }
+    }
+  }
+}

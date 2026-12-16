@@ -57,6 +57,23 @@ public static class PresentationModelUtilities
         return DeepClone(project) ?? new PresentationProject();
     }
 
+    /// <summary>
+    /// Ensures: <c>true</c> only when both projects serialize to the same JSON, so a kept page can skip a reload of an unchanged
+    /// document (I178).
+    /// </summary>
+    public static bool HasSameContent(PresentationProject? left, PresentationProject? right)
+    {
+        if (ReferenceEquals(left, right))
+            return true;
+        if (left is null || right is null)
+            return false;
+
+        return string.Equals(
+            JsonSerializer.Serialize(left, CloneJsonOptions),
+            JsonSerializer.Serialize(right, CloneJsonOptions),
+            StringComparison.Ordinal);
+    }
+
     public static ThemeTemplate CloneTheme(ThemeTemplate theme)
     {
         ArgumentNullException.ThrowIfNull(theme);
@@ -917,6 +934,29 @@ public static class PresentationModelUtilities
             .ToList();
         return parts.Count == 0 ? string.Empty : string.Join(Environment.NewLine, parts);
     }
+
+    /// <summary>Reads a slide's plain text for previews without changing the slide.</summary>
+    /// <remarks>
+    /// Ensures: the trimmed, non-blank text-block texts joined by '\n'; when no block has text, the trimmed
+    /// content of the visible text layers. Lyric slides keep their words in text blocks and leave the layers
+    /// empty, so a preview that reads only the layers shows nothing.
+    /// </remarks>
+    public static string ReadSlideText(PresentationSlide slide)
+    {
+        ArgumentNullException.ThrowIfNull(slide);
+        IEnumerable<string?> blockTexts = slide.TextBlocks?.Select(static block => block.Text) ?? [];
+        string fromBlocks = JoinNonBlank(blockTexts);
+        if (fromBlocks.Length > 0)
+            return fromBlocks;
+
+        return JoinNonBlank(slide.Layers
+            .OfType<TextLayer>()
+            .Where(static layer => layer.Visible)
+            .Select(static layer => layer.Content));
+    }
+
+    private static string JoinNonBlank(IEnumerable<string?> texts) =>
+        string.Join('\n', texts.Where(static text => !string.IsNullOrWhiteSpace(text)).Select(static text => text!.Trim()));
 
     public static SlideTextBlock? ResolveTextBlock(PresentationSlide slide, ThemeTextBinding? binding, int fallbackIndex = 0)
     {

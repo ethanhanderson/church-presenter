@@ -1,5 +1,6 @@
 using ChurchPresenter.ViewModels;
 
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -9,7 +10,26 @@ public sealed partial class ShowControlsTimersPage : Page, IShowControlsPage
 {
     public ShowViewModel? ViewModel { get; private set; }
 
-    public ShowControlsTimersPage() => InitializeComponent();
+    public ShowControlsTimersPage()
+    {
+        InitializeComponent();
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
+    }
+
+    private ShowViewModel? _attached;
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        _attached = ViewModel;
+        _attached?.AttachTimersView();
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        _attached?.DetachTimersView();
+        _attached = null;
+    }
 
     public void SetViewModel(ShowViewModel viewModel)
     {

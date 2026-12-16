@@ -389,6 +389,19 @@ public partial class EditorWorkspaceViewModel
     /// <summary>On-screen artboard height in DIPs (slide × zoom).</summary>
     public double ArtboardLayoutHeight => _viewportLayout?.ArtboardScreenHeight ?? 0;
 
+    /// <summary>
+    /// Height in DIPs that Fit zoom keeps free above and below the slide. The add-object bar floats over the
+    /// viewport, so this keeps a centered slide clear of the bar.
+    /// </summary>
+    public double ViewportFitVerticalReserve { get; set; }
+
+    private double ComputeFitZoom(double viewportWidth, double viewportHeight, double slideWidth, double slideHeight) =>
+        _viewportService.ComputeFitZoomPercent(
+            viewportWidth,
+            Math.Max(1, viewportHeight - (2 * ViewportFitVerticalReserve)),
+            slideWidth,
+            slideHeight);
+
     public void InitializeViewportFit(double viewportWidth, double viewportHeight)
     {
         if (_viewportInitialized || viewportWidth < 1 || viewportHeight < 1)
@@ -408,7 +421,7 @@ public partial class EditorWorkspaceViewModel
 
         viewportWidth = Math.Max(1, viewportWidth);
         viewportHeight = Math.Max(1, viewportHeight);
-        double fitZoom = _viewportService.ComputeFitZoomPercent(viewportWidth, viewportHeight, slideSize.Width, slideSize.Height);
+        double fitZoom = ComputeFitZoom(viewportWidth, viewportHeight, slideSize.Width, slideSize.Height);
         (double offsetX, double offsetY) = _viewportService.FitSlide(
             viewportWidth,
             viewportHeight,
@@ -430,7 +443,7 @@ public partial class EditorWorkspaceViewModel
 
         viewportWidth = Math.Max(1, viewportWidth);
         viewportHeight = Math.Max(1, viewportHeight);
-        double newFitZoom = _viewportService.ComputeFitZoomPercent(
+        double newFitZoom = ComputeFitZoom(
             viewportWidth,
             viewportHeight,
             slideSize.Width,
@@ -622,7 +635,7 @@ public partial class EditorWorkspaceViewModel
         double offsetX,
         double offsetY)
     {
-        double fitZoom = _viewportService.ComputeFitZoomPercent(viewportWidth, viewportHeight, slideWidth, slideHeight);
+        double fitZoom = ComputeFitZoom(viewportWidth, viewportHeight, slideWidth, slideHeight);
         ZoomPercent = zoomPercent;
         var layout = _viewportService.CreateLayout(
             viewportWidth,
@@ -2029,7 +2042,7 @@ public partial class EditorWorkspaceViewModel
 
         if (SelectedLayer != null)
         {
-            BeginInteractiveGeometryPreview([SelectedLayer.Id]);
+            BeginInteractiveGeometryPreview((string[])[SelectedLayer.Id]);
             return;
         }
 

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Onboarding.Steps.WelcomeStep"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.AutomationId="OnboardingStepWelcome"
+    AutomationProperties.Name="Welcome"
+    Loaded="Page_Loaded"
+    SizeChanged="Page_SizeChanged">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Features/Onboarding/OnboardingStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="LayoutStates">
+                <VisualState x:Name="Narrow" />
+                <VisualState x:Name="Wide">
+                    <VisualState.Setters>
+                        <Setter Target="TitleText.Style" Value="{StaticResource TitleLargeTextBlockStyle}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <StackPanel
+            x:Name="Hero"
+            Margin="0,16"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="16">
+            <!-- The package logos are still template placeholders, so the mark is a glyph tile. -->
+            <Border
+                Width="80"
+                Height="80"
+                HorizontalAlignment="Center"
+                AutomationProperties.AccessibilityView="Raw"
+                Background="{ThemeResource AccentFillColorDefaultBrush}"
+                CornerRadius="{ThemeResource OverlayCornerRadius}">
+                <FontIcon
+                    FontSize="40"
+                    Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
+                    Glyph="&#xE7F4;" />
+            </Border>
+            <TextBlock
+                x:Name="TitleText"
+                HorizontalAlignment="Center"
+                AutomationProperties.HeadingLevel="Level1"
+                Style="{StaticResource TitleTextBlockStyle}"
+                Text="Welcome to Church Presenter"
+                TextAlignment="Center"
+                TextWrapping="Wrap" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Style="{StaticResource BodyTextBlockStyle}"
+                Text="Let's get this PC ready."
+                TextAlignment="Center" />
+        </StackPanel>
+    </Grid>
+</UserControl>

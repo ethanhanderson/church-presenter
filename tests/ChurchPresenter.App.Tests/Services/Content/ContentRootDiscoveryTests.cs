@@ -1,12 +1,11 @@
 using ChurchPresenter.Services.Content;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class ContentRootDiscoveryTests
 {
-    [Fact]
+    [TestMethod]
     public void AC_CNT_015_SelectContentRoot_PrefersPopulatedProfileDocumentsOverEmptyKnownFolder()
     {
         string temp = Path.Combine(Path.GetTempPath(), "church-presenter-content-root-" + Guid.NewGuid().ToString("N"));
@@ -23,9 +22,9 @@ public sealed class ContentRootDiscoveryTests
                 [knownFolder, profileDocuments],
                 knownFolder);
 
-            selected.Should().Be(Path.GetFullPath(profileDocuments));
-            ContentRootDiscovery.ScoreContentRoot(knownFolder).Should().Be(0);
-            ContentRootDiscovery.ScoreContentRoot(profileDocuments).Should().Be(2);
+            Assert.AreEqual(Path.GetFullPath(profileDocuments), selected);
+            Assert.AreEqual(0, ContentRootDiscovery.ScoreContentRoot(knownFolder));
+            Assert.AreEqual(2, ContentRootDiscovery.ScoreContentRoot(profileDocuments));
         }
         finally
         {
@@ -34,7 +33,7 @@ public sealed class ContentRootDiscoveryTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void SelectContentRoot_KeepsDefaultWhenBothEmpty()
     {
         string temp = Path.Combine(Path.GetTempPath(), "church-presenter-content-root-" + Guid.NewGuid().ToString("N"));
@@ -49,7 +48,7 @@ public sealed class ContentRootDiscoveryTests
                 [knownFolder, profileDocuments],
                 knownFolder);
 
-            selected.Should().Be(Path.GetFullPath(knownFolder));
+            Assert.AreEqual(Path.GetFullPath(knownFolder), selected);
         }
         finally
         {
@@ -58,17 +57,16 @@ public sealed class ContentRootDiscoveryTests
         }
     }
 
-    [Fact]
+    [TestMethod]
     public void CountIndexEntries_ReturnsZeroForMissingOrInvalidJson()
     {
-        ContentRootDiscovery.CountIndexEntries(Path.Combine(Path.GetTempPath(), "missing-index.json"))
-            .Should().Be(0);
+        Assert.AreEqual(0, ContentRootDiscovery.CountIndexEntries(Path.Combine(Path.GetTempPath(), "missing-index.json")));
 
         string invalid = Path.Combine(Path.GetTempPath(), "invalid-index-" + Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(invalid, "{ not json");
         try
         {
-            ContentRootDiscovery.CountIndexEntries(invalid).Should().Be(0);
+            Assert.AreEqual(0, ContentRootDiscovery.CountIndexEntries(invalid));
         }
         finally
         {

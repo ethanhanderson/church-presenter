@@ -10,6 +10,11 @@ public static class CpresBundleExporter
 {
     /// <summary>
     /// Writes a new bundle to <paramref name="destinationPath"/> using the requested payload flags.
+    /// Ensures: always rewrites through <see cref="CpresBundleWriter.Save"/> (never a byte copy); omits <c>media/</c>, <c>fonts/</c>,
+    /// <c>themes/</c> entries per the flags; slides and arrangement JSON are unchanged; output <c>bundleMode</c> follows
+    /// <see cref="CpresBundleExportOptions.ResolveBundleMode"/>. See I59.
+    /// Ensures (target): the package manifest <c>presentationBundleMode</c> and every embedded <c>bundleMode</c> use the same rule.
+    /// Gap: C310.
     /// </summary>
     public static void Export(string sourcePath, string destinationPath, CpresBundleExportOptions options)
     {

@@ -1,33 +1,32 @@
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-design-authoring")]
+[TestCategory("spec-design-authoring")]
+[TestClass]
 public sealed class PaintStackReorderTests
 {
-    [Fact]
+    [TestMethod]
     public void TryApply_PermutesItems_AUTH_083()
     {
         List<string> items = ["A", "B", "C"];
 
-        PaintStackReorder.TryApply(items, [1, 0, 2]).Should().BeTrue();
+        Assert.IsTrue(PaintStackReorder.TryApply(items, [1, 0, 2]));
 
-        items.Should().Equal("B", "A", "C");
+        Assert.AreSequenceEqual(new string[] { "B", "A", "C" }, items);
     }
 
-    [Fact]
+    [TestMethod]
     public void TryApply_RejectsIdentityAndInvalidMaps_AUTH_083()
     {
         List<string> items = ["A", "B"];
 
-        PaintStackReorder.TryApply(items, [0, 1]).Should().BeFalse();
-        items.Should().Equal("A", "B");
+        Assert.IsFalse(PaintStackReorder.TryApply(items, [0, 1]));
+        Assert.AreSequenceEqual(new string[] { "A", "B" }, items);
 
-        PaintStackReorder.TryApply(items, [0]).Should().BeFalse();
-        PaintStackReorder.TryApply(items, [0, 0]).Should().BeFalse();
-        PaintStackReorder.TryApply(items, [2, 0]).Should().BeFalse();
-        PaintStackReorder.TryApply(["A"], [0]).Should().BeFalse();
+        Assert.IsFalse(PaintStackReorder.TryApply(items, [0]));
+        Assert.IsFalse(PaintStackReorder.TryApply(items, [0, 0]));
+        Assert.IsFalse(PaintStackReorder.TryApply(items, [2, 0]));
+        Assert.IsFalse(PaintStackReorder.TryApply(["A"], [0]));
     }
 }

@@ -4,14 +4,15 @@ namespace ChurchPresenter.Features.Show.Sidebar;
 public sealed record SidebarSizeChoice(string Label, int Width, int Height);
 
 /// <summary>
-/// Outcome of a presentation-level UI flow. <see cref="Message"/> is shown as a notice.
-/// The ids tell the sidebar what to select afterwards.
+/// Outcome of a presentation-level UI flow. The ids tell the sidebar what to select afterwards.
+/// Ensures: a success carries no text, because a confirmation never opens the sidebar notice. <see cref="Alert"/> is set
+/// only when part of the flow failed and the operator must act (I175).
 /// </summary>
 public sealed record SidebarHostResult(
-    string Message,
     string? LibraryId = null,
     string? PlaylistId = null,
-    string? PresentationPath = null);
+    string? PresentationPath = null,
+    OperatorAlert? Alert = null);
 
 /// <summary>
 /// Presentation-level flows that need WinUI or document services: create, import, export, info, resize, and
@@ -20,6 +21,9 @@ public sealed record SidebarHostResult(
 /// </summary>
 public interface ISidebarPresentationHost
 {
+    /// <summary>The current layer stack. The Destination menu lists its Slide layers each time it opens (I153).</summary>
+    ChurchPresenter.Backend.Layers.LayerStackDefinition LayerStack { get; }
+
     Task<SidebarHostResult?> CreatePresentationAsync(string? libraryId, string? playlistId, CancellationToken cancellationToken);
 
     Task<SidebarHostResult?> ImportPresentationsAsync(IReadOnlyList<string> paths, string? libraryId, string? playlistId, CancellationToken cancellationToken);

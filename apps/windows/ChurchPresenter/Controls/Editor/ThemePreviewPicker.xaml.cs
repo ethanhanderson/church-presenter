@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 using Windows.Foundation;
 
@@ -85,6 +86,14 @@ public sealed partial class ThemePreviewPicker : UserControl
     private INotifyCollectionChanged? _itemsListener;
     private CancellationTokenSource? _thumbnailCts;
 
+    // Pixels of each rendered theme slide by "themeId/slideId", kept across list rebuilds so the button preview
+    // can make its own display source.
+    private readonly Dictionary<string, DeckThumbnailRasterBundle> _pixels = new(StringComparer.OrdinalIgnoreCase);
+    private int _selectedPreviewVersion;
+
+    // 16:9 at twice the 96 px row preview, so previews stay sharp at 200% scale without full-size rasters.
+    private static readonly PixelSize PreviewRasterSize = new(192, 108);
+
     public ThemePreviewPicker()
     {
         InitializeComponent();
@@ -99,6 +108,10 @@ public sealed partial class ThemePreviewPicker : UserControl
         {
             CancelThumbnails();
             DetachItemsListener();
+            // A display source is single use: an Image that leaves the tree must not show it again when it returns.
+            _selectedPreviewVersion++;
+            SelectedThemePreview.Source = null;
+            _pixels.Clear();
         };
     }
 
@@ -295,10 +308,34 @@ public sealed partial class ThemePreviewPicker : UserControl
             : string.Equals(themeName, styleName, StringComparison.OrdinalIgnoreCase)
                 ? themeName
                 : $"{themeName} · {styleName}";
-        SelectedThemePreview.Source = preview.Thumbnail;
         SelectedThemePreview.Visibility = preview.ThemePreviewVisibility;
         SelectedNoThemePreview.Visibility = preview.NoThemePreviewVisibility;
+        _ = ShowSelectedPreviewAsync(preview);
     }
+
+    // The list row's source is single use (its bitmap is disposed after the first copy), so the button preview gets
+    // its own source made from the cached pixels. Sharing one source between two Images fails fast in XAML.
+    private async Task ShowSelectedPreviewAsync(ThemePreviewChoice preview)
+    {
+        int version = ++_selectedPreviewVersion;
+        if (!_pixels.TryGetValue(PixelKey(preview), out DeckThumbnailRasterBundle? bundle))
+        {
+            // Keep the last preview while the rows render; clear it when no render pass will replace it.
+            if (_thumbnailCts is null)
+                SelectedThemePreview.Source = null;
+
+            return;
+        }
+
+        ImageSource? source = await DeckThumbnailPixelSnapshot.CreateDisplaySourceAsync(
+            bundle.Pixels, bundle.Width, bundle.Height, preview.ThemeSlide?.Id ?? preview.Theme?.Id);
+        if (version != _selectedPreviewVersion)
+            return;
+
+        SelectedThemePreview.Source = source;
+    }
+
+    private static string PixelKey(ThemePreviewChoice choice) => $"{choice.Theme?.Id}/{choice.ThemeSlide?.Id}";
 
     private void ApplyPlaceholderChrome()
     {
@@ -327,11 +364,16 @@ public sealed partial class ThemePreviewPicker : UserControl
     private async Task RenderThumbnailsAsync()
     {
         CancelThumbnails();
-        var cts = new CancellationTokenSource();
+        // This pass owns its source and disposes it; CancelThumbnails only cancels, because a cancelled pass
+        // still reads the token when its await resumes.
+        using var cts = new CancellationTokenSource();
         _thumbnailCts = cts;
 
         if (App.Services?.GetService<ThumbnailEngine>() is not { } engine)
+        {
+            ReleaseThumbnailSource(cts);
             return;
+        }
 
         try
         {
@@ -343,11 +385,14 @@ public sealed partial class ThemePreviewPicker : UserControl
 
                 try
                 {
-                    choice.Thumbnail = await engine.RenderSlideAsync(
+                    DeckThumbnailRasterBundle bundle = await engine.RenderSlideBundleAsync(
                         project,
                         slide,
                         RenderIntent.Thumbnail,
+                        targetRasterSize: PreviewRasterSize,
                         cancellationToken: cts.Token);
+                    _pixels[PixelKey(choice)] = bundle;
+                    choice.Thumbnail = bundle.Source;
                 }
                 catch (OperationCanceledException)
                 {
@@ -366,12 +411,22 @@ public sealed partial class ThemePreviewPicker : UserControl
         {
             // A newer theme list replaced this raster pass.
         }
+        finally
+        {
+            ReleaseThumbnailSource(cts);
+        }
     }
 
     private void CancelThumbnails()
     {
         _thumbnailCts?.Cancel();
-        _thumbnailCts?.Dispose();
         _thumbnailCts = null;
+    }
+
+    // Forget the source only when no newer pass replaced it, so the field never holds a disposed source.
+    private void ReleaseThumbnailSource(CancellationTokenSource cts)
+    {
+        if (ReferenceEquals(_thumbnailCts, cts))
+            _thumbnailCts = null;
     }
 }

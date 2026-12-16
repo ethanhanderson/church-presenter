@@ -1,14 +1,13 @@
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Rendering;
 
 [ReferenceArea(ReferenceAreas.Rendering)]
+[TestClass]
 public sealed class IsolationSurfacePlannerTests
 {
-    [Fact]
+    [TestMethod]
     public void AC_RND_019_OpaqueNormalBlendGroup_DoesNotNeedIsolationSurface()
     {
         var group = new GroupSceneNode
@@ -31,11 +30,11 @@ public sealed class IsolationSurfacePlannerTests
             ],
         };
 
-        IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(group).Should().BeFalse();
-        IsolationSurfacePlanner.NeedsDirect2DOpacityLayer(group).Should().BeFalse();
+        Assert.IsFalse(IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(group));
+        Assert.IsFalse(IsolationSurfacePlanner.NeedsDirect2DOpacityLayer(group));
     }
 
-    [Fact]
+    [TestMethod]
     public void GroupOpacityBelowOne_WithTwoChildren_NeedsIsolationSurface()
     {
         var group = new GroupSceneNode
@@ -49,11 +48,11 @@ public sealed class IsolationSurfacePlannerTests
             ],
         };
 
-        IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(group).Should().BeTrue();
-        IsolationSurfacePlanner.NeedsDirect2DOpacityLayer(group).Should().BeTrue();
+        Assert.IsTrue(IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(group));
+        Assert.IsTrue(IsolationSurfacePlanner.NeedsDirect2DOpacityLayer(group));
     }
 
-    [Fact]
+    [TestMethod]
     public void EnabledObjectShadow_NeedsIsolationSurface()
     {
         var shape = new ShapeSceneNode
@@ -62,10 +61,10 @@ public sealed class IsolationSurfacePlannerTests
             Shadow = new SceneShadow { Enabled = true, Radius = 12, Offset = 8 },
         };
 
-        IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(shape).Should().BeTrue();
+        Assert.IsTrue(IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(shape));
     }
 
-    [Fact]
+    [TestMethod]
     public void EnabledShadowsStack_NeedsIsolationSurface()
     {
         var shape = new ShapeSceneNode
@@ -74,10 +73,10 @@ public sealed class IsolationSurfacePlannerTests
             Shadows = [new SceneShadow { Enabled = true, Radius = 8, Offset = 6 }],
         };
 
-        IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(shape).Should().BeTrue();
+        Assert.IsTrue(IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(shape));
     }
 
-    [Fact]
+    [TestMethod]
     public void ClipOnly_NeedsDirect2DLayer_ButNotOffscreenBitmap()
     {
         var shape = new ShapeSceneNode
@@ -86,7 +85,7 @@ public sealed class IsolationSurfacePlannerTests
             Transform = new SceneNodeTransform { ClipContent = true, Width = 100, Height = 100, Opacity = 1 },
         };
 
-        IsolationSurfacePlanner.NeedsDirect2DOpacityLayer(shape).Should().BeTrue();
-        IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(shape).Should().BeFalse();
+        Assert.IsTrue(IsolationSurfacePlanner.NeedsDirect2DOpacityLayer(shape));
+        Assert.IsFalse(IsolationSurfacePlanner.NeedsOffscreenIsolationSurface(shape));
     }
 }

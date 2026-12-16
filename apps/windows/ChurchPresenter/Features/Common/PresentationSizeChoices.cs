@@ -13,7 +13,7 @@ internal sealed record PresentationSizeChoice(string Name, string SourceLabel, s
 internal static class PresentationSizeChoices
 {
     public static IReadOnlyList<PresentationSizeChoice> Common { get; } =
-    [
+    (PresentationSizeChoice[])[
         Create("4K UHD", 3840, 2160),
         Create("Full HD", 1920, 1080),
         Create("HD", 1280, 720),

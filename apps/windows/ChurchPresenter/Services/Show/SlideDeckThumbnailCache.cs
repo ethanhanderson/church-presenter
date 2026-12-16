@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
 
+using ChurchPresenter.Hosting;
+using ChurchPresenter.Services.Show.Deck;
+
 using Microsoft.UI.Xaml.Media;
 
 namespace ChurchPresenter.Services.Show;
@@ -7,21 +10,49 @@ namespace ChurchPresenter.Services.Show;
 /// <inheritdoc />
 public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
 {
-    private readonly ConcurrentDictionary<string, DeckThumbnailCacheEntry> _entries = new(StringComparer.Ordinal);
+    private const int BytesPerPixel = 4;
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, CachedImage> _entries = new(StringComparer.Ordinal);
+    private readonly DeckThumbnailResidency _residency;
     private readonly ConcurrentDictionary<string, Task<ImageSource?>> _inflight = new(StringComparer.Ordinal);
 
-    /// <inheritdoc />
-    public bool HasPixels(string cacheKey) =>
-        _entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) && entry.HasPixels;
+    public SlideDeckThumbnailCache()
+        : this(new DeckThumbnailResidency())
+    {
+    }
+
+    internal SlideDeckThumbnailCache(DeckThumbnailResidency residency) =>
+        _residency = residency ?? throw new ArgumentNullException(nameof(residency));
 
     /// <inheritdoc />
-    public bool TryGetPixelSize(string cacheKey, out int width, out int height)
+    public long ResidentBytes
     {
-        if (_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) && entry.HasPixels)
+        get
         {
-            width = entry.Width;
-            height = entry.Height;
-            return true;
+            lock (_gate)
+                return _residency.ResidentBytes;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool HasImage(string cacheKey)
+    {
+        lock (_gate)
+            return _entries.ContainsKey(cacheKey);
+    }
+
+    /// <inheritdoc />
+    public bool TryGetImageSize(string cacheKey, out int width, out int height)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(cacheKey, out CachedImage? entry))
+            {
+                width = entry.Width;
+                height = entry.Height;
+                return true;
+            }
         }
 
         width = 0;
@@ -30,22 +61,16 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
     }
 
     /// <inheritdoc />
-    public async Task<ImageSource?> CreateDisplaySourceAsync(
-        string cacheKey,
-        string? diagnosticSlideId = null,
-        CancellationToken cancellationToken = default)
+    public ImageSource? GetDisplaySource(string cacheKey)
     {
-        if (!_entries.TryGetValue(cacheKey, out DeckThumbnailCacheEntry? entry) || !entry.HasPixels)
-            return null;
+        lock (_gate)
+        {
+            if (!_entries.TryGetValue(cacheKey, out CachedImage? entry))
+                return null;
 
-        return await DeckThumbnailPixelSnapshot
-            .CreateDisplaySourceAsync(
-                entry.Pixels!,
-                entry.Width,
-                entry.Height,
-                diagnosticSlideId,
-                cancellationToken)
-            .ConfigureAwait(true);
+            _residency.Touch(cacheKey);
+            return entry.Display;
+        }
     }
 
     /// <inheritdoc />
@@ -58,22 +83,12 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheKey);
         ArgumentNullException.ThrowIfNull(renderFactory);
 
-        if (HasPixels(cacheKey))
-        {
-            return await CreateDisplaySourceAsync(
-                cacheKey,
-                diagnosticSlideId,
-                cancellationToken).ConfigureAwait(true);
-        }
+        if (GetDisplaySource(cacheKey) is { } held)
+            return held;
 
         Task<ImageSource?> loadTask = _inflight.GetOrAdd(
             cacheKey,
-            _ => RenderAndCacheAsync(
-                this,
-                cacheKey,
-                renderFactory,
-                diagnosticSlideId,
-                cancellationToken));
+            _ => RenderAndCacheAsync(this, cacheKey, renderFactory, cancellationToken));
 
         try
         {
@@ -91,33 +106,54 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
     }
 
     /// <inheritdoc />
-    public void StorePixels(string cacheKey, DeckThumbnailRasterBundle bundle)
+    public void StoreImage(string cacheKey, DeckThumbnailRasterBundle bundle)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheKey);
         ArgumentNullException.ThrowIfNull(bundle);
 
-        _entries.AddOrUpdate(
-            cacheKey,
-            _ => DeckThumbnailCacheEntry.FromBundle(bundle),
-            (_, existing) =>
-            {
-                existing.SetPixels(bundle.Pixels, bundle.Width, bundle.Height);
-                return existing;
-            });
+        IReadOnlyList<string> evicted;
+        lock (_gate)
+        {
+            _entries[cacheKey] = new CachedImage(bundle.Source, bundle.Width, bundle.Height);
+            evicted = _residency.Add(cacheKey, (long)bundle.Width * bundle.Height * BytesPerPixel);
+            RemoveEntries(evicted);
+        }
+
+        LogEvictions(evicted);
+    }
+
+    /// <inheritdoc />
+    public void PinKeys(IReadOnlyCollection<string> cacheKeys)
+    {
+        ArgumentNullException.ThrowIfNull(cacheKeys);
+
+        IReadOnlyList<string> evicted;
+        lock (_gate)
+        {
+            evicted = _residency.Pin(cacheKeys);
+            RemoveEntries(evicted);
+        }
+
+        LogEvictions(evicted);
     }
 
     /// <inheritdoc />
     public void InvalidatePrefix(string keyPrefix)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(keyPrefix);
-        foreach (string key in _entries.Keys.Where(key => key.StartsWith(keyPrefix, StringComparison.Ordinal)))
-            _entries.TryRemove(key, out _);
+        lock (_gate)
+            RemoveEntries(_residency.RemovePrefix(keyPrefix));
     }
 
     /// <inheritdoc />
     public void Clear()
     {
-        _entries.Clear();
+        lock (_gate)
+        {
+            _entries.Clear();
+            _residency.Clear();
+        }
+
         _inflight.Clear();
     }
 
@@ -131,21 +167,35 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
         _inflight.TryRemove(cacheKey, out _);
     }
 
+    private void RemoveEntries(IReadOnlyList<string> keys)
+    {
+        foreach (string key in keys)
+            _entries.Remove(key);
+    }
+
+    private void LogEvictions(IReadOnlyList<string> evicted)
+    {
+        if (evicted.Count == 0)
+            return;
+
+        ShowNavigationDiagnostics.Log(
+            "DeckThumb.Evict",
+            $"count={evicted.Count} residentMB={ResidentBytes / (1024 * 1024)}");
+    }
+
     private static async Task<ImageSource?> RenderAndCacheAsync(
         SlideDeckThumbnailCache owner,
         string cacheKey,
         Func<CancellationToken, Task<DeckThumbnailRasterBundle>> renderFactory,
-        string? diagnosticSlideId,
         CancellationToken cancellationToken)
     {
         try
         {
             DeckThumbnailRasterBundle bundle = await renderFactory(cancellationToken).ConfigureAwait(true);
-            owner.StorePixels(cacheKey, bundle);
-            return await owner.CreateDisplaySourceAsync(
-                cacheKey,
-                diagnosticSlideId,
-                cancellationToken).ConfigureAwait(true);
+            owner.StoreImage(cacheKey, bundle);
+
+            // The render already built the display source; building a second one costs a bitmap upload.
+            return bundle.Source;
         }
         catch (OperationCanceledException)
         {
@@ -157,29 +207,6 @@ public sealed class SlideDeckThumbnailCache : ISlideDeckThumbnailCache
         }
     }
 
-    private sealed class DeckThumbnailCacheEntry
-    {
-        public byte[]? Pixels { get; private set; }
-
-        public int Width { get; private set; }
-
-        public int Height { get; private set; }
-
-        public bool HasPixels =>
-            Pixels is { Length: > 0 } && Width > 0 && Height > 0;
-
-        public static DeckThumbnailCacheEntry FromBundle(DeckThumbnailRasterBundle bundle)
-        {
-            var entry = new DeckThumbnailCacheEntry();
-            entry.SetPixels(bundle.Pixels, bundle.Width, bundle.Height);
-            return entry;
-        }
-
-        public void SetPixels(byte[] pixels, int width, int height)
-        {
-            Pixels = pixels;
-            Width = width;
-            Height = height;
-        }
-    }
+    // One image copy per key: the display source keeps its own bitmap alive (DeckThumbnailPixelSnapshot), so no pixel buffer here.
+    private sealed record CachedImage(ImageSource Display, int Width, int Height);
 }

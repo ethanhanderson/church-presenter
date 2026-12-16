@@ -38,8 +38,6 @@ public sealed partial class SourceItemsViewModel
                 else if (row.Kind == PlaylistItemKind.MediaReference && FindRef(row) is { } media)
                     await _runner.RunAsync(() => _commands.AddMediaAsync(playlist.Id, media.Path, row.Label, null, default), "Could not add the media").ConfigureAwait(true);
             }
-
-            _runner.Notifier.Show($"Added {rows.Count} item(s) to \"{playlist.Name}\".", SidebarNoticeSeverity.Success);
         }, "Could not add to the playlist").ConfigureAwait(true);
     }
 
@@ -54,8 +52,6 @@ public sealed partial class SourceItemsViewModel
         {
             foreach (var path in paths)
                 await _presentationActions.MovePresentationToLibraryAsync(sourceId, library.Id, path).ConfigureAwait(true);
-
-            _runner.Notifier.Show($"Moved {paths.Count} presentation(s) to \"{library.Name}\".", SidebarNoticeSeverity.Success);
         }, "Could not move to the library").ConfigureAwait(true);
     }
 
@@ -82,17 +78,15 @@ public sealed partial class SourceItemsViewModel
         }
     }
 
-    /// <summary>Slide, Announcements, and Stage only, with the current one checked.</summary>
-    public IReadOnlyList<SidebarChoice> GetDestinationChoices()
-    {
-        var current = PresentationDestinationResolver.Resolve(SingleRow is { } row ? FindRef(row)?.DestinationLayerId : null);
-        return new[]
-        {
-            new SidebarChoice(nameof(PresentationDestination.Slide), "Presentation", current == PresentationDestination.Slide),
-            new SidebarChoice(nameof(PresentationDestination.Announcements), "Announcements", current == PresentationDestination.Announcements),
-            new SidebarChoice(nameof(PresentationDestination.StageOnly), "Stage only", current == PresentationDestination.StageOnly),
-        };
-    }
+    /// <summary>
+    /// Every enabled layer that accepts Slide, then Stage only, with the current one checked.
+    /// Ensures: read from the current stack each time the menu opens, so a layer change shows at once (I153).
+    /// </summary>
+    public IReadOnlyList<SidebarChoice> GetDestinationChoices() =>
+        PresentationDestinationResolver
+            .SlideChoices(_host.LayerStack, SingleRow is { } row ? FindRef(row)?.DestinationLayerId : null)
+            .Select(static choice => new SidebarChoice(choice.Id, choice.Label, choice.IsChecked))
+            .ToList();
 
     [RelayCommand]
     private async Task SetArrangementAsync(SidebarChoice? choice)
@@ -108,10 +102,10 @@ public sealed partial class SourceItemsViewModel
     [RelayCommand]
     private async Task SetDestinationAsync(SidebarChoice? choice)
     {
-        if (choice == null || !Enum.TryParse<PresentationDestination>(choice.Id, out var destination))
+        if (choice == null)
             return;
 
-        var layerId = PresentationDestinationResolver.ToLayerId(destination);
+        var layerId = choice.Id;
         await ForEachPresentationAsync(
             (row, path) => _presentationActions.SetPresentationReferenceDestinationAsync(CurrentLibraryId, CurrentPlaylistId, path, layerId, CurrentPlaylistId != null ? PlaylistIndexOf(row) : null),
             "Could not change the destination").ConfigureAwait(true);
@@ -155,8 +149,6 @@ public sealed partial class SourceItemsViewModel
 
             foreach (var path in paths)
                 await _presentationActions.ResizePresentationAsync(path, new SlideSizeDto { Width = size.Width, Height = size.Height }).ConfigureAwait(true);
-
-            _runner.Notifier.Show($"Resized {paths.Count} presentation(s) to {size.Width} x {size.Height}.", SidebarNoticeSeverity.Success);
         }, "Could not resize").ConfigureAwait(true);
     }
 
@@ -195,8 +187,7 @@ public sealed partial class SourceItemsViewModel
 
         await _runner.GuardAndRefreshAsync(async () =>
         {
-            if (await _host.ShowPresentationInfoAsync(path, default).ConfigureAwait(true))
-                _runner.Notifier.Show($"Updated the info of \"{row.Label}\".", SidebarNoticeSeverity.Success);
+            await _host.ShowPresentationInfoAsync(path, default).ConfigureAwait(true);
         }, "Could not update the presentation info").ConfigureAwait(true);
     }
 
@@ -230,7 +221,6 @@ public sealed partial class SourceItemsViewModel
                 return;
 
             await _presentationActions.ExportPresentationBundleAsync(path, dest).ConfigureAwait(true);
-            _runner.Notifier.Show($"Exported \"{row.Label}\" as a bundle.", SidebarNoticeSeverity.Success);
         }, "Could not export the bundle").ConfigureAwait(true);
     }
 
@@ -243,8 +233,8 @@ public sealed partial class SourceItemsViewModel
         await _runner.GuardAndRefreshAsync(async () =>
         {
             var result = await _host.ExportImagesAsync(path, row.Label, default).ConfigureAwait(true);
-            if (result != null)
-                _runner.Notifier.Show(result.Message, SidebarNoticeSeverity.Success);
+            if (result?.Alert is { } alert)
+                _runner.Notifier.Raise(alert);
         }, "Could not export the images").ConfigureAwait(true);
     }
 

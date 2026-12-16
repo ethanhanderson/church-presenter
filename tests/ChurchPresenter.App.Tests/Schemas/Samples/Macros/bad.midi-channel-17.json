@@ -1,0 +1,1 @@
+{ "macros": [ { "schemaVersion": 2, "id": "m", "actions": [ { "kind": "midiOut", "id": "a", "deviceId": "d", "message": "noteOn", "channel": 17, "data1": 60, "data2": 100 } ] } ] }

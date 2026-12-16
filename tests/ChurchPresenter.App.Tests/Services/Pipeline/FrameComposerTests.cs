@@ -1,17 +1,18 @@
+using ChurchPresenter.App.Tests.Backend.Layers;
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Pipeline.Rendering;
 using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
 [ReferenceArea(ReferenceAreas.OutputRouting)]
+[TestClass]
 public sealed class FrameComposerTests
 {
-    [Fact]
+    [TestMethod]
     public void Compose_produces_audience_frames_for_default_snapshot()
     {
         BackendRenderFrameResolver frameResolver = new();
@@ -40,7 +41,7 @@ public sealed class FrameComposerTests
                             ScreenId = OutputFeedIds.Main,
                             Layers =
                             [
-                                new LayerRoute { LayerKind = OutputLayerKind.Slide, IsEnabled = true },
+                                new LayerRoute { Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), IsEnabled = true },
                             ],
                         },
                     ],
@@ -50,24 +51,24 @@ public sealed class FrameComposerTests
 
         RenderFrameSet frames = composer.Compose(snapshot);
 
-        frames.AudienceFrames.Should().ContainKey(OutputFeedIds.Main);
-        frames.AudienceFrames[OutputFeedIds.Main].ScreenId.Should().Be(OutputFeedIds.Main);
+        Assert.IsTrue(frames.AudienceFrames.ContainsKey(OutputFeedIds.Main));
+        Assert.AreEqual(OutputFeedIds.Main, frames.AudienceFrames[OutputFeedIds.Main].ScreenId);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compose_orders_audience_layers_in_documented_output_stack()
     {
         BackendRenderFrameResolver frameResolver = new();
         FrameComposer composer = new(frameResolver);
-        Dictionary<OutputLayerKind, LayerState> layers = new(LiveRenderSessionState.CreateEmptyLayers())
+        Dictionary<LayerId, LayerState> layers = new(LiveRenderSessionState.CreateEmptyLayers())
         {
-            [OutputLayerKind.Audio] = CreateLiveLayer(OutputLayerKind.Audio),
-            [OutputLayerKind.Messages] = CreateLiveLayer(OutputLayerKind.Messages),
-            [OutputLayerKind.Props] = CreateLiveLayer(OutputLayerKind.Props),
-            [OutputLayerKind.Announcements] = CreateLiveLayer(OutputLayerKind.Announcements),
-            [OutputLayerKind.Slide] = CreateLiveLayer(OutputLayerKind.Slide),
-            [OutputLayerKind.Media] = CreateLiveLayer(OutputLayerKind.Media),
-            [OutputLayerKind.LiveVideo] = CreateLiveLayer(OutputLayerKind.LiveVideo),
+            [BuiltInLayerIds.For(OutputLayerKind.Audio)] = CreateLiveLayer(OutputLayerKind.Audio),
+            [BuiltInLayerIds.For(OutputLayerKind.Messages)] = CreateLiveLayer(OutputLayerKind.Messages),
+            [BuiltInLayerIds.For(OutputLayerKind.Props)] = CreateLiveLayer(OutputLayerKind.Props),
+            [BuiltInLayerIds.For(OutputLayerKind.Announcements)] = CreateLiveLayer(OutputLayerKind.Announcements),
+            [BuiltInLayerIds.For(OutputLayerKind.Slide)] = CreateLiveLayer(OutputLayerKind.Slide),
+            [BuiltInLayerIds.For(OutputLayerKind.Media)] = CreateLiveLayer(OutputLayerKind.Media),
+            [BuiltInLayerIds.For(OutputLayerKind.LiveVideo)] = CreateLiveLayer(OutputLayerKind.LiveVideo),
         };
         LiveSessionSnapshot snapshot = LiveSessionSnapshot.CreateEmpty() with
         {
@@ -88,17 +89,52 @@ public sealed class FrameComposerTests
 
         RenderFrameSet frames = composer.Compose(snapshot);
 
-        frames.AudienceFrames[OutputFeedIds.Main].Layers.Select(static layer => layer.Kind).Should().Equal(
-            OutputLayerKind.LiveVideo,
-            OutputLayerKind.Media,
-            OutputLayerKind.Slide,
-            OutputLayerKind.Announcements,
-            OutputLayerKind.Props,
-            OutputLayerKind.Messages,
-            OutputLayerKind.Audio);
+        Assert.AreSequenceEqual(new OutputLayerKind[] { OutputLayerKind.LiveVideo, OutputLayerKind.Media, OutputLayerKind.Slide, OutputLayerKind.Announcements, OutputLayerKind.Props, OutputLayerKind.Messages, OutputLayerKind.Audio }, frames.AudienceFrames[OutputFeedIds.Main].Layers.Select(static layer => layer.Role));
     }
 
-    [Fact]
+    [TestMethod]
+    public void C743_a_layer_route_mask_reaches_the_descriptor_of_a_custom_layer_and_of_a_built_in_layer()
+    {
+        LayerId custom = new("custom-lobby");
+        LayerStackDefinition stack = LayerTestStacks.Build([LayerTestStacks.Custom(custom.Value, LayerContentKinds.Slide)]);
+        LayerState customState = CreateLiveLayer(OutputLayerKind.Slide) with { Layer = custom };
+        LiveSessionSnapshot empty = LiveSessionSnapshot.CreateEmpty();
+        LiveSessionSnapshot snapshot = empty with
+        {
+            LayerStack = stack,
+            SessionState = empty.SessionState with
+            {
+                Screens = new Dictionary<string, OutputScreen>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [OutputFeedIds.Main] = new OutputScreen { Id = OutputFeedIds.Main, Name = "Main", Kind = OutputScreenKind.Audience },
+                },
+                Layers = new Dictionary<LayerId, LayerState>(LiveRenderSessionState.CreateEmptyLayers())
+                {
+                    [custom] = customState,
+                    [BuiltInLayerIds.For(OutputLayerKind.Media)] = CreateLiveLayer(OutputLayerKind.Media),
+                },
+            },
+            FeedRoutings = new Dictionary<string, ChurchPresenter.Models.Output.OutputLookFeedRouting>(StringComparer.OrdinalIgnoreCase)
+            {
+                [OutputFeedIds.Main] = new ChurchPresenter.Models.Output.OutputLookFeedRouting
+                {
+                    FeedId = OutputFeedIds.Main,
+                    Layers =
+                    [
+                        new ChurchPresenter.Models.Output.OutputLayerRouteDefinition { Layer = custom.Value, MaskId = "lobby-mask" },
+                    ],
+                },
+            },
+        };
+
+        RenderFrameSet frames = new FrameComposer(new BackendRenderFrameResolver()).Compose(snapshot);
+
+        IReadOnlyList<RenderLayerDescriptor> layers = frames.AudienceFrames[OutputFeedIds.Main].Layers;
+        Assert.AreEqual("lobby-mask", layers.Single(layer => layer.Layer == custom).MaskId);
+        Assert.IsNull(layers.Single(layer => layer.Layer == BuiltInLayerIds.For(OutputLayerKind.Media)).MaskId);
+    }
+
+    [TestMethod]
     public void Compose_keeps_cleared_prior_payload_for_host_clear_transition()
     {
         BackendRenderFrameResolver frameResolver = new();
@@ -128,27 +164,27 @@ public sealed class FrameComposerTests
                         Kind = OutputScreenKind.Audience,
                     },
                 },
-                Layers = new Dictionary<OutputLayerKind, LayerState>(LiveRenderSessionState.CreateEmptyLayers())
+                Layers = new Dictionary<LayerId, LayerState>(LiveRenderSessionState.CreateEmptyLayers())
                 {
-                    [OutputLayerKind.Slide] = new LayerState
+                    [BuiltInLayerIds.For(OutputLayerKind.Slide)] = new LayerState
                     {
-                        Kind = OutputLayerKind.Slide,
+                        Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), Role = OutputLayerKind.Slide,
                         IsCleared = true,
                         ClearState = LayerClearState.Cleared,
                     },
                 },
             },
-            LayerSlots = new Dictionary<OutputLayerKind, LayerSlot>(LiveSessionSnapshot.CreateEmpty().LayerSlots)
+            LayerSlots = new Dictionary<LayerId, LayerSlot>(LiveSessionSnapshot.CreateEmpty().LayerSlots)
             {
-                [OutputLayerKind.Slide] = new LayerSlot
+                [BuiltInLayerIds.For(OutputLayerKind.Slide)] = new LayerSlot
                 {
-                    Kind = OutputLayerKind.Slide,
+                    Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), Role = OutputLayerKind.Slide,
                     ClearOverride = true,
                     PriorPayload = priorPayload,
                     Transition = clearTransition,
                     State = new LayerState
                     {
-                        Kind = OutputLayerKind.Slide,
+                        Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), Role = OutputLayerKind.Slide,
                         IsCleared = true,
                         ClearState = LayerClearState.Cleared,
                     },
@@ -159,24 +195,24 @@ public sealed class FrameComposerTests
         RenderFrameSet frames = composer.Compose(snapshot);
 
         RenderLayerDescriptor layer = frames.AudienceFrames[OutputFeedIds.Main].Layers
-            .Single(descriptor => descriptor.Kind == OutputLayerKind.Slide);
-        layer.Payload.Should().Be(priorPayload);
-        layer.IsVisible.Should().BeFalse();
-        layer.ClearState.Should().Be(LayerClearState.Cleared);
-        layer.Transition.Should().Be(clearTransition);
+            .Single(descriptor => descriptor.Role == OutputLayerKind.Slide);
+        Assert.AreEqual(priorPayload, layer.Payload);
+        Assert.IsFalse(layer.IsVisible);
+        Assert.AreEqual(LayerClearState.Cleared, layer.ClearState);
+        Assert.AreEqual(clearTransition, layer.Transition);
     }
 
-    [Fact]
+    [TestMethod]
     public void Compose_emits_background_vs_media_note_when_slide_background_media_and_media_layer_active()
     {
         BackendRenderFrameResolver frameResolver = new();
         FrameComposer composer = new(frameResolver);
 
-        Dictionary<OutputLayerKind, LayerState> layers = new(LiveRenderSessionState.CreateEmptyLayers())
+        Dictionary<LayerId, LayerState> layers = new(LiveRenderSessionState.CreateEmptyLayers())
         {
-            [OutputLayerKind.Slide] = new LayerState
+            [BuiltInLayerIds.For(OutputLayerKind.Slide)] = new LayerState
             {
-                Kind = OutputLayerKind.Slide,
+                Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), Role = OutputLayerKind.Slide,
                 IsVisible = true,
                 Payload = new RenderPayloadDescriptor
                 {
@@ -191,9 +227,9 @@ public sealed class FrameComposerTests
                     },
                 },
             },
-            [OutputLayerKind.Media] = new LayerState
+            [BuiltInLayerIds.For(OutputLayerKind.Media)] = new LayerState
             {
-                Kind = OutputLayerKind.Media,
+                Layer = BuiltInLayerIds.For(OutputLayerKind.Media), Role = OutputLayerKind.Media,
                 IsVisible = true,
                 Payload = new RenderPayloadDescriptor
                 {
@@ -223,8 +259,8 @@ public sealed class FrameComposerTests
                             ScreenId = OutputFeedIds.Main,
                             Layers =
                             [
-                                new LayerRoute { LayerKind = OutputLayerKind.Slide, IsEnabled = true },
-                                new LayerRoute { LayerKind = OutputLayerKind.Media, IsEnabled = true },
+                                new LayerRoute { Layer = BuiltInLayerIds.For(OutputLayerKind.Slide), IsEnabled = true },
+                                new LayerRoute { Layer = BuiltInLayerIds.For(OutputLayerKind.Media), IsEnabled = true },
                             ],
                         },
                     ],
@@ -235,14 +271,13 @@ public sealed class FrameComposerTests
 
         RenderFrameSet frames = composer.Compose(snapshot);
 
-        frames.AudienceFrames[OutputFeedIds.Main].Diagnostics.Notes
-            .Should().Contain(FrameComposer.BackgroundAboveMediaNote);
+        Assert.Contains(FrameComposer.BackgroundAboveMediaNote, frames.AudienceFrames[OutputFeedIds.Main].Diagnostics.Notes);
     }
 
     private static LayerState CreateLiveLayer(OutputLayerKind layerKind) =>
         new()
         {
-            Kind = layerKind,
+            Layer = BuiltInLayerIds.For(layerKind), Role = layerKind,
             IsVisible = true,
             Payload = new RenderPayloadDescriptor
             {

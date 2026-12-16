@@ -17,5 +17,6 @@ public static class SidebarErrorText
     };
 
     /// <summary>Full text for the notice bar: what was tried, then why it failed.</summary>
-    public static string Describe(string attempted, SidebarCommandError error) => $"{attempted}. {For(error)}";
+    public static string Describe(string attempted, SidebarCommandError error, string? message = null) =>
+        $"{attempted}. {(string.IsNullOrWhiteSpace(message) ? For(error) : message)}";
 }

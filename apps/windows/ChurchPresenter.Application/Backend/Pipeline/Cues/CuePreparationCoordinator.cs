@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Documents;
@@ -10,6 +11,9 @@ namespace ChurchPresenter.Backend.Pipeline.Cues;
 
 /// <summary>
 /// Coordinates cue preparation, caching, and invalidation.
+/// Ensures: preparation runs off the UI thread; every prepared cue carries a <see cref="ResourceStamp"/>.
+/// Ensures: invalidation stale-marks and re-prepares the source cache only; it never changes a live slot (I10).
+/// Gap: C112 (no warm-hint API; target shape in <see cref="ICueWarmHints"/>).
 /// </summary>
 public interface ICuePreparationCoordinator
 {
@@ -154,7 +158,8 @@ public sealed class CuePreparationCoordinator(
 
         return new PreparedCueRecord
         {
-            Layer = OutputLayerKind.LiveVideo,
+            Target = BuiltInLayerIds.For(OutputLayerKind.LiveVideo),
+            Role = OutputLayerKind.LiveVideo,
             ContentRef = request.ContentRef with { Kind = ContentRefKind.MediaAsset, Id = source.Id },
             ResourceStamp = new ResourceStamp { ContentVersion = source.Id, ResourceHash = source.Id },
             Payload = payload,
@@ -187,7 +192,8 @@ public sealed class CuePreparationCoordinator(
 
         return new PreparedCueRecord
         {
-            Layer = OutputLayerKind.Mask,
+            Target = BuiltInLayerIds.For(OutputLayerKind.Mask),
+            Role = OutputLayerKind.Mask,
             ContentRef = request.ContentRef with { Kind = ContentRefKind.Mask, Id = mask.Id },
             ResourceStamp = new ResourceStamp { ContentVersion = mask.Id, ResourceHash = mask.Scene?.Version ?? mask.Id },
             Payload = payload,
@@ -269,7 +275,8 @@ public sealed class CuePreparationCoordinator(
         int sizeCost = EstimateSceneCost(scene);
         return new PreparedCueRecord
         {
-            Layer = cue.LayerKind,
+            Target = BuiltInLayerIds.For(cue.LayerKind),
+            Role = cue.LayerKind,
             ContentRef = new ContentRef
             {
                 Kind = ContentRefKind.Slide,
@@ -372,7 +379,8 @@ public sealed class CuePreparationCoordinator(
 
         return new PreparedCueRecord
         {
-            Layer = cue.LayerKind,
+            Target = BuiltInLayerIds.For(cue.LayerKind),
+            Role = cue.LayerKind,
             ContentRef = new ContentRef
             {
                 Kind = cue.LayerKind == OutputLayerKind.Audio ? ContentRefKind.AudioCue : ContentRefKind.MediaAsset,
@@ -400,7 +408,13 @@ public sealed class CuePreparationCoordinator(
             },
         };
 
-    private static CueRequest CreateMediaRequest(PreparedMediaCue cue) =>
+    /// <summary>
+    /// The cache request of a media cue.
+    /// Ensures: two cues of the same file with different playback settings (loop, end behavior, Play next, role, fit, mute, autoplay, type,
+    /// transition) give different keys, so an edit in the media Inspector reaches the next take. The settings go in <see cref="CueRequest.RoutingHash"/>,
+    /// so <see cref="IPreparedCueCache.Invalidate"/> by content still removes every variant.
+    /// </summary>
+    internal static CueRequest CreateMediaRequest(PreparedMediaCue cue) =>
         new()
         {
             CueKind = cue.LayerKind == OutputLayerKind.Audio ? CueKind.Audio : CueKind.Media,
@@ -411,7 +425,34 @@ public sealed class CuePreparationCoordinator(
                 Id = cue.Media.MediaId,
                 Version = cue.Media.ResolvedSourcePath,
             },
+            RoutingHash = MediaSettingsStamp(cue.Media),
         };
+
+    // Every payload field of the media other than the file identity, which the content ref already holds.
+    private static string MediaSettingsStamp(OutputLayerMedia media) =>
+        string.Join(
+            "|",
+            media.MediaType,
+            media.DisplayName,
+            media.Fit,
+            media.Loop,
+            media.Muted,
+            media.Autoplay,
+            media.EndBehavior,
+            media.Role,
+            media.PlayNext,
+            TransitionStamp(media.Transition));
+
+    private static string TransitionStamp(SlideTransition? transition)
+    {
+        if (transition is null)
+            return "-";
+
+        IEnumerable<string> parameters = (transition.Parameters ?? new Dictionary<string, string>())
+            .OrderBy(static pair => pair.Key, StringComparer.Ordinal)
+            .Select(static pair => $"{pair.Key}={pair.Value}");
+        return $"{transition.Type}/{transition.Duration}/{transition.Easing}/{string.Join(",", parameters)}";
+    }
 
     private static RenderPayloadKind ResolveMediaKind(string? mediaType) =>
         string.Equals(mediaType, "video", StringComparison.OrdinalIgnoreCase)

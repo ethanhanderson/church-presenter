@@ -192,12 +192,12 @@ public sealed partial class EditorSlideGroupExpander : UserControl
         return new SolidColorBrush(Windows.UI.Color.FromArgb(alpha, color.R, color.G, color.B));
     }
 
-    private SlideNavigatorView? FindNavigator()
+    private IEditorNavigatorHost? FindNavigator()
     {
         DependencyObject? current = this;
         while (current != null)
         {
-            if (current is SlideNavigatorView navigator)
+            if (current is IEditorNavigatorHost navigator)
                 return navigator;
 
             current = VisualTreeHelper.GetParent(current);
@@ -215,12 +215,12 @@ public sealed partial class EditorSlideGroupExpander : UserControl
         }
     }
 
-    private void AddSlideAfterMenuItem_Click(object sender, RoutedEventArgs e)
+    private async void AddSlideAfterMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is WorkspaceSlideCardItem card)
+        if ((sender as FrameworkElement)?.DataContext is WorkspaceSlideCardItem card && ViewModel != null)
         {
-            ViewModel?.SelectSlideById(card.Slide.Id);
-            ViewModel?.AddSlideAfterSlide(card.Slide.Id);
+            ViewModel.SelectSlideById(card.Slide.Id);
+            await ViewModel.AddSlideAfterSlideAsync(card.Slide.Id);
             FindNavigator()?.SyncSelection();
         }
     }
@@ -272,20 +272,33 @@ public sealed partial class EditorSlideGroupExpander : UserControl
 
         var card = (flyout.Target as FrameworkElement)?.DataContext as WorkspaceSlideCardItem;
         _groupMenuCard = card;
+        ApplyShellMenuState(flyout, card);
+        RebuildSlideGroupMenu(flyout, card);
+    }
+
+    // Shows or hides the presentation-only entries and words the group entry for the shell that hosts this navigator.
+    private void ApplyShellMenuState(MenuFlyout flyout, WorkspaceSlideCardItem? card)
+    {
+        IEditorNavigatorHost? host = FindNavigator();
+        bool showData = host?.ViewModel?.Capabilities.HasFlag(ChurchPresenter.Models.Editor.EditorShellCapabilities.SlideShowData) ?? true;
         foreach (var item in flyout.Items.OfType<MenuFlyoutItem>())
         {
             if (item.Tag as string == "EnableDisable")
                 item.Text = card?.Slide.Disabled == true ? "Enable" : "Disable";
+            if (item.Tag as string is "EnableDisable" or "ShowData")
+                item.Visibility = showData ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        RebuildSlideGroupMenu(flyout, card);
+        MenuFlyoutSubItem? group = flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(sub => sub.Tag as string == "GroupMenu");
+        if (group != null)
+            group.Text = host?.GroupMenuText ?? "Group";
     }
 
     private void RebuildSlideGroupMenu(MenuFlyout flyout, WorkspaceSlideCardItem? card)
     {
         var menu = flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(item =>
             string.Equals(item.Name, "SlideGroupMenu", StringComparison.Ordinal)
-            || string.Equals(item.Text, "Group", StringComparison.Ordinal));
+            || item.Tag as string == "GroupMenu");
         if (menu == null)
             return;
 
@@ -309,7 +322,7 @@ public sealed partial class EditorSlideGroupExpander : UserControl
         }
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        var clearItem = new MenuFlyoutItem { Text = "Clear Group", Tag = string.Empty };
+        var clearItem = new MenuFlyoutItem { Text = FindNavigator()?.ClearGroupText ?? "Clear Group", Tag = string.Empty };
         clearItem.Click += SlideGroupMenuItem_Click;
         menu.Items.Add(clearItem);
     }
@@ -320,7 +333,7 @@ public sealed partial class EditorSlideGroupExpander : UserControl
             return;
 
         var section = menuItem.Tag as string;
-        ViewModel?.AssignSlideGroup(_groupMenuCard.Slide.Id, string.IsNullOrWhiteSpace(section) ? null : section);
+        FindNavigator()?.AssignSlideGroup(_groupMenuCard.Slide.Id, string.IsNullOrWhiteSpace(section) ? null : section);
         FindNavigator()?.SyncSelection();
     }
 

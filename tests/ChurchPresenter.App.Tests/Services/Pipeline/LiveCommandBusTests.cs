@@ -1,15 +1,14 @@
 using ChurchPresenter.Backend.Commands;
 using ChurchPresenter.Backend.Pipeline.Commands;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
+[TestClass]
 public sealed class LiveCommandBusTests
 {
-    [Fact]
+    [TestMethod]
     public async Task EnqueueAsync_processes_commands_in_order()
     {
         LiveCommandBus bus = new(NullLogger<LiveCommandBus>.Instance);
@@ -32,6 +31,6 @@ public sealed class LiveCommandBusTests
         await bus.EnqueueAsync(second, timeout.Token);
         await allProcessed.Task.WaitAsync(timeout.Token);
 
-        processed.Should().Equal(first.Id, second.Id);
+        Assert.AreSequenceEqual(new Guid[] { first.Id, second.Id }, processed);
     }
 }

@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
 using ChurchPresenter.Backend.Pipeline.Routing;
@@ -43,10 +44,15 @@ internal static class PipelineOperatorQueryProjection
             Endpoints = BuildEndpointQueries(sessionState).ToArray(),
             FrameHealth = BuildFrameHealthQueries(sessionState).ToArray(),
             MediaIssues = BuildMediaIssues(generatedState).ToArray(),
-            Generated = BuildGeneratedSystemsQuery(generatedState, routing.ActiveLook),
+            Generated = BuildGeneratedSystemsQuery(generatedState, query.ClearGroups),
         };
     }
 
+    /// <summary>Projects selection versus live for the operator.</summary>
+    /// <remarks>
+    /// Ensures (target): <c>IsSelectionLive</c> is true only when identity AND resource stamp of the selected source equal the live slot.
+    /// Gap: C114 (compares slide id, presentation path, and instance key only).
+    /// </remarks>
     private static LiveSelectionStateQuery BuildSelectionQuery(
         IOperatorSelectionService operatorSelection,
         LiveSessionQuerySnapshot query)
@@ -56,7 +62,7 @@ internal static class PipelineOperatorQueryProjection
         bool presentationMatches = string.Equals(cursor.PresentationPath, query.LivePresentationPath, StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(cursor.PresentationPath)
             || string.IsNullOrWhiteSpace(query.LivePresentationPath);
-        LiveLayerStateQuery? slideLayer = query.ActiveLayers.FirstOrDefault(static layer => layer.Kind == BackendOutputLayerKind.Slide);
+        LiveLayerStateQuery? slideLayer = query.ActiveLayers.FirstOrDefault(static layer => layer.Layer.Value == BuiltInLayerIds.Slide);
         bool instanceMatches = string.Equals(cursor.InstanceKey, slideLayer?.PayloadInstanceKey, StringComparison.Ordinal)
             || string.IsNullOrWhiteSpace(cursor.InstanceKey)
             || string.IsNullOrWhiteSpace(slideLayer?.PayloadInstanceKey);
@@ -90,8 +96,8 @@ internal static class PipelineOperatorQueryProjection
                 DiagnosticsMessage = string.Empty,
                 EndpointIds = Array.Empty<string>(),
                 HasResolvedFrame = false,
-                RoutesPresentation = route.Routes(BackendOutputLayerKind.Slide),
-                RoutesMedia = route.Routes(BackendOutputLayerKind.Media),
+                RoutesPresentation = route.Routes(new LayerId(BuiltInLayerIds.Slide)),
+                RoutesMedia = route.Routes(new LayerId(BuiltInLayerIds.Media)),
             };
         }
     }
@@ -193,7 +199,7 @@ internal static class PipelineOperatorQueryProjection
 
     private static LiveGeneratedSystemsQuery BuildGeneratedSystemsQuery(
         GeneratedStateSnapshot generatedState,
-        OutputLookDefinition activeLook)
+        IReadOnlyList<LiveClearGroupQuery> clearGroups)
     {
         return new LiveGeneratedSystemsQuery
         {
@@ -212,24 +218,7 @@ internal static class PipelineOperatorQueryProjection
             ClearGroupIds = generatedState.RecoveryDiagnostics.AvailableClearGroupIds
                 .OrderBy(static id => id, StringComparer.OrdinalIgnoreCase)
                 .ToArray(),
-            ClearGroups = activeLook.ClearGroups
-                .Select(clearGroup => new LiveClearGroupQuery
-                {
-                    Id = clearGroup.Id,
-                    Name = clearGroup.Name,
-                    Icon = clearGroup.Icon,
-                    TintEnabled = clearGroup.TintEnabled,
-                    TintColor = clearGroup.TintColor,
-                    Scopes = clearGroup.Scopes.ToArray(),
-                    Layers = OutputRoutingDefaults.ResolveClearGroupLayers(clearGroup)
-                        .OrderBy(static layer => layer)
-                        .ToArray(),
-                    StopPresentationTimeline = clearGroup.StopPresentationTimeline,
-                    StopAnnouncementTimeline = clearGroup.StopAnnouncementTimeline,
-                })
-                .Where(static clearGroup => clearGroup.Layers.Count > 0)
-                .OrderBy(static clearGroup => clearGroup.Name, StringComparer.OrdinalIgnoreCase)
-                .ToArray(),
+            ClearGroups = clearGroups,
             StageLayoutsByScreenId = new Dictionary<string, string>(
                 generatedState.RecoveryDiagnostics.StageLayoutsByScreenId,
                 StringComparer.OrdinalIgnoreCase),

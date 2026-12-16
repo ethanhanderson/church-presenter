@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Media;
@@ -10,10 +11,6 @@ using ChurchPresenter.Models.Media;
 using ChurchPresenter.Models.Output;
 using ChurchPresenter.Services.Pipeline;
 
-using FluentAssertions;
-
-using Moq;
-
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
 /// <summary>
@@ -24,57 +21,53 @@ namespace ChurchPresenter.App.Tests.Services.Pipeline;
 /// makes Phase 4 host feedback observable rather than a no-op.
 /// </summary>
 [ReferenceArea(ReferenceAreas.OutputRouting)]
+[TestClass]
 public sealed class HostFrameFeedbackTests
 {
-    [Fact]
+    [TestMethod]
     public async Task Applying_a_cue_with_audience_enabled_records_current_visible_feedback()
     {
         CuePipelineRuntime runtime = CreateRuntime();
         await runtime.SetAudienceEnabledAsync(true);
 
-        await runtime.DispatchMediaCueAsync(CreateVideoCue(), MediaPlaybackLayerTargetNames.MediaUnderlay);
+        await runtime.DispatchMediaCueAsync(CreateVideoCue());
 
         OutputHostFrameFeedbackState feedback = ResolveMainFeedback(runtime);
-        feedback.IsVisible.Should().BeTrue("the audience output is enabled");
-        feedback.LastResolvedFrameSequence.Should().NotBeNull("a frame was composed for the audience screen");
-        feedback.LastAppliedFrameSequence.Should().Be(
-            feedback.LastResolvedFrameSequence,
-            "an enabled screen applies the frame it resolved, so it is not stale");
-        feedback.EndpointHealth.Should().Be(EndpointHealth.Connected);
+        Assert.IsTrue(feedback.IsVisible, "the audience output is enabled");
+        Assert.IsNotNull(feedback.LastResolvedFrameSequence, "a frame was composed for the audience screen");
+        Assert.AreEqual(feedback.LastResolvedFrameSequence, feedback.LastAppliedFrameSequence, "an enabled screen applies the frame it resolved, so it is not stale");
+        Assert.AreEqual(EndpointHealth.Connected, feedback.EndpointHealth);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Applying_a_cue_with_audience_disabled_records_resolved_ahead_of_applied()
     {
         // Audience output defaults to disabled. The screen still resolves a frame, but the applied
         // sequence must not advance, so diagnostics read it as stale (resolved ahead of applied).
         CuePipelineRuntime runtime = CreateRuntime();
 
-        await runtime.DispatchMediaCueAsync(CreateVideoCue(), MediaPlaybackLayerTargetNames.MediaUnderlay);
+        await runtime.DispatchMediaCueAsync(CreateVideoCue());
 
         OutputHostFrameFeedbackState feedback = ResolveMainFeedback(runtime);
-        feedback.IsVisible.Should().BeFalse("the audience output is disabled");
-        feedback.LastResolvedFrameSequence.Should().NotBeNull("the frame is still composed even when output is off");
-        feedback.LastAppliedFrameSequence.Should().BeNull("a disabled screen never applies a frame");
+        Assert.IsFalse(feedback.IsVisible, "the audience output is disabled");
+        Assert.IsNotNull(feedback.LastResolvedFrameSequence, "the frame is still composed even when output is off");
+        Assert.IsNull(feedback.LastAppliedFrameSequence, "a disabled screen never applies a frame");
     }
 
     private static OutputHostFrameFeedbackState ResolveMainFeedback(CuePipelineRuntime runtime)
     {
         IReadOnlyDictionary<string, OutputHostFrameFeedbackState> feedback =
             runtime.Snapshot.SessionState.GeneratedState.HostFeedback;
-        feedback.Should().ContainKey(OutputFeedIds.Main);
+        Assert.IsTrue(feedback.ContainsKey(OutputFeedIds.Main));
         return feedback[OutputFeedIds.Main];
     }
 
     private static CuePipelineRuntime CreateRuntime()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareMediaAsync(It.IsAny<PreparedMediaCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedMediaCue, CancellationToken>((cue, _) =>
-                Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareMediaAsyncHandler = (cue, _) => Task.FromResult<PreparedCueRecord?>(new PreparedCueRecord
                 {
-                    Layer = cue.LayerKind,
+                    Target = BuiltInLayerIds.For(cue.LayerKind), Role = cue.LayerKind,
                     ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = cue.Media.MediaId },
                     Payload = new RenderPayloadDescriptor
                     {
@@ -88,7 +81,7 @@ public sealed class HostFrameFeedbackTests
                             Target = cue.Target,
                         },
                     },
-                }));
+                });
 
         return PipelineTestRuntime.Create(
             preparation: preparation,
@@ -109,10 +102,10 @@ public sealed class HostFrameFeedbackTests
             },
         };
 
-    private static Mock<IOutputTopologyService> CreateAudienceTopology()
+    private static FakeOutputTopologyService CreateAudienceTopology()
     {
-        Mock<IOutputTopologyService> topology = new();
-        topology.Setup(service => service.GetSnapshot()).Returns(new OutputTopologySnapshot
+        FakeOutputTopologyService topology = new();
+        var getSnapshotResult = new OutputTopologySnapshot
         {
             Screens = new Dictionary<string, OutputScreen>(StringComparer.OrdinalIgnoreCase)
             {
@@ -123,7 +116,8 @@ public sealed class HostFrameFeedbackTests
                     Kind = OutputScreenKind.Audience,
                 },
             },
-        });
+        };
+        topology.GetSnapshotHandler = () => getSnapshotResult;
         return topology;
     }
 

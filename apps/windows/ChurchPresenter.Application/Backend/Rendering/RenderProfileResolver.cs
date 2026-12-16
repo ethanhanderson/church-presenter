@@ -117,15 +117,6 @@ public static class RenderProfileResolver
         };
     }
 
-    /// <summary>Explicit raster job for compiler/raster benchmarks (factor may exceed 1).</summary>
-    public static RenderProfile ForBenchmark(PixelSize targetPixelSize, PixelSize sceneNativeSize, int vectorSupersampleFactor = 1) =>
-        CreateUniformProfile(
-            RenderIntent.Benchmark,
-            targetPixelSize,
-            sceneNativeSize,
-            displayScale: 1.0,
-            vectorSupersampleFactor: vectorSupersampleFactor);
-
     /// <summary>Card preview slot converted to physical pixels using monitor scale.</summary>
     public static PixelSize ResolveSlotPixels(double logicalWidth, double logicalHeight, double displayScale)
     {

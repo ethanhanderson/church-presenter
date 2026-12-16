@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Documents;
 
@@ -8,8 +9,11 @@ namespace ChurchPresenter.Backend.Pipeline.Cues;
 /// </summary>
 public sealed record PreparedCueRecord
 {
-    /// <summary>Target output layer.</summary>
-    public OutputLayerKind Layer { get; init; }
+    /// <summary>Target output layer id, resolved by <c>LayerTargetResolver</c> before the cue is applied (I153).</summary>
+    public LayerId Target { get; init; }
+
+    /// <summary>Behavior role of the target layer (<c>LayerRoles.RoleOf</c>).</summary>
+    public OutputLayerKind Role { get; init; }
 
     /// <summary>Referenced content identity.</summary>
     public ContentRef ContentRef { get; init; } = new() { Kind = ContentRefKind.Slide, Id = string.Empty };

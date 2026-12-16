@@ -13,6 +13,10 @@ public interface IHostAdapter
     event EventHandler<HostHealthEvent>? HostHealthRaised;
 
     /// <summary>Creates or reconciles persistent per-layer surfaces.</summary>
+    /// <remarks>
+    /// Ensures: an equal (ScreenId, EndpointId, Bounds, PresenterMode) key never recreates surfaces or rebinds players (I19);
+    /// a topology poll changes endpoint health only.
+    /// </remarks>
     Task EnsureSurfacesAsync(ScreenConfiguration configuration, CancellationToken cancellationToken = default);
 
     /// <summary>Tears down host surfaces and players.</summary>
@@ -25,9 +29,14 @@ public interface IHostAdapter
 public interface IAudienceHostAdapter : IHostAdapter
 {
     /// <summary>Applies one audience frame diff per layer slot.</summary>
+    /// <remarks>Ensures: re-applies only layers whose payload key changed; unchanged layers keep their players.</remarks>
     Task ApplyFrameAsync(AudienceRenderFrame frame, CancellationToken cancellationToken = default);
 
     /// <summary>Binds a media player to the requested layer slot.</summary>
+    /// <remarks>
+    /// Ensures: the same <paramref name="slotId"/> and source path returns the warm binding (no decoder reopen, I19);
+    /// players are built only here, never in view models.
+    /// </remarks>
     Task<IMediaSlotBinding?> BindMediaSlotAsync(LayerSlotId slotId, RenderPayloadDescriptor payload, CancellationToken cancellationToken = default);
 }
 

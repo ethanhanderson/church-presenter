@@ -31,7 +31,13 @@ public static class CpresStorage
         CpresFolderWriter.Save(path, state);
     }
 
-    /// <summary>Unpacks a <c>.cpres</c> archive into a presentation folder.</summary>
+    /// <summary>
+    /// Unpacks a <c>.cpres</c> archive into a presentation folder (package import path).
+    /// Requires: <paramref name="archivePath"/> is an untrusted archive.
+    /// Ensures: the folder holds the same manifest, slides, arrangement, themes, and the binaries named by the inventory.
+    /// Ensures (target): an entry or inventory path that is rooted or has <c>..</c> throws <see cref="CpresException"/> and writes
+    /// nothing outside <paramref name="folderPath"/>. See I64. Gap: C300.
+    /// </summary>
     public static void UnpackArchiveToFolder(string archivePath, string folderPath)
     {
         var parsed = CpresBundleReader.Open(archivePath);

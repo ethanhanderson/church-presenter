@@ -4,6 +4,8 @@ namespace ChurchPresenter.Backend.Pipeline.Commands;
 
 /// <summary>
 /// Per-stage timing diagnostics emitted by the unified output pipeline.
+/// Ensures: each successful receipt carries prepare, route, compose, and apply times for that one command.
+/// Gap: C107 (<c>CuePipelineRuntime.DispatchAsync</c> reports its route time as PrepareTimeMs; MediaReadyTimeMs is an apply-time proxy).
 /// </summary>
 public sealed record PipelineTiming
 {

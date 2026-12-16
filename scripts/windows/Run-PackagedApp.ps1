@@ -237,7 +237,7 @@ if ($Mode -eq 'DebugOutput') {
     $windowTitle = $null
     $placementRestored = $false
     $stoppedByCapture = $false
-    $captureSw = $null
+    $captureJob = $null
     $utf8 = New-Object System.Text.UTF8Encoding $false
     $logWriter = New-Object System.IO.StreamWriter($logFile, $false, $utf8)
     try {
@@ -253,7 +253,18 @@ if ($Mode -eq 'DebugOutput') {
                     Write-LaunchManifest -Phase 'running' -ProcessId $capturedPid -LogFile $logFile -SourceExeHash $exeHash | Out-Null
                     Write-Host "Wrote last-run.json (PID $capturedPid) for MCP attach / winapp ui while debug-output is recording."
                     if ($CaptureSeconds -gt 0) {
-                        $captureSw = [System.Diagnostics.Stopwatch]::StartNew()
+                        # The output loop runs only when the debugger writes a line, so the limit
+                        # must run on its own thread; a silent app would otherwise never be stopped.
+                        $captureJob = Start-ThreadJob -ArgumentList $capturedPid, $CaptureSeconds -ScriptBlock {
+                            param([int] $TargetPid, [int] $Seconds)
+                            Start-Sleep -Seconds $Seconds
+                            $target = Get-Process -Id $TargetPid -ErrorAction SilentlyContinue
+                            if (-not $target) { return [pscustomobject]@{ stopped = $false; windowOk = $null; title = $null } }
+                            $hasWindow = $target.MainWindowHandle -ne 0
+                            $title = $target.MainWindowTitle
+                            Stop-Process -Id $TargetPid -Force -ErrorAction SilentlyContinue
+                            [pscustomobject]@{ stopped = $true; windowOk = $hasWindow; title = $title }
+                        }
                     }
                 }
             }
@@ -279,20 +290,31 @@ if ($Mode -eq 'DebugOutput') {
                 }
             }
 
-            if ($captureSw -and $captureSw.Elapsed.TotalSeconds -ge $CaptureSeconds) {
-                $stoppedByCapture = $true
-                Write-Host "Capture limit ($CaptureSeconds s) reached; stopping ChurchPresenter (PID $capturedPid) to return the log."
-                Stop-Process -Id $capturedPid -Force -ErrorAction SilentlyContinue
-                Start-Sleep -Seconds 2
-                break
-            }
-
-            if ($captureSw) { Start-Sleep -Milliseconds 200 }
         }
         $exitCode = $LASTEXITCODE
     }
     finally {
         $logWriter.Dispose()
+        if ($captureJob) {
+            # The app has exited. Give the job time to return its result after Stop-Process;
+            # a job that still sleeps after that means the app stopped before the limit.
+            Wait-Job -Job $captureJob -Timeout 3 | Out-Null
+            if ($captureJob.State -eq 'Running') {
+                Stop-Job -Job $captureJob
+            }
+            else {
+                $captureResult = Receive-Job -Job $captureJob -ErrorAction SilentlyContinue | Select-Object -Last 1
+                if ($captureResult -and $captureResult.stopped) {
+                    $stoppedByCapture = $true
+                    if ($null -eq $windowOk) {
+                        $windowOk = $captureResult.windowOk
+                        $windowTitle = $captureResult.title
+                    }
+                    Write-Host "Capture limit ($CaptureSeconds s) reached; stopped ChurchPresenter (PID $capturedPid) to return the log."
+                }
+            }
+            Remove-Job -Job $captureJob -Force
+        }
     }
 
     if ($null -eq $windowOk -and $capturedPid) {

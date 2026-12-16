@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 
 using ChurchPresenter.Adapters.Rendering.Pipeline;
+using ChurchPresenter.Backend.Pipeline.Commands;
 using ChurchPresenter.Hosting;
 using ChurchPresenter.Interop;
 
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -42,6 +45,8 @@ public sealed partial class MainWindow : Window
         _show = show ?? throw new ArgumentNullException(nameof(show));
         _navigation = navigation ?? throw new ArgumentNullException(nameof(navigation));
         _shellNav = shellNavigation ?? throw new ArgumentNullException(nameof(shellNavigation));
+        // The title bar icon shows the Looks slot; each issue shows only where its action happened (I175).
+        LooksAlert.Slot = _show.Alerts.Looks;
         ArgumentNullException.ThrowIfNull(renderService);
         ContentFrame.CacheSize = 8;
         _navigation.Initialize(ContentFrame);
@@ -71,6 +76,8 @@ public sealed partial class MainWindow : Window
             created.Maximize();
         }
 
+        AttachMinimumSize();
+
         Closed += MainWindow_Closed;
         AppWindow.Closing += AppWindow_Closing;
         ContentFrame.Navigated += ContentFrame_Navigated;
@@ -90,6 +97,7 @@ public sealed partial class MainWindow : Window
 
         _shellNav.AttachSelectorBar(AppPageSelectorBar);
         _shellNav.SyncSelectorBar();
+        AttachLooksTitleButton();
         SyncAudienceTitleToggle();
         SyncStageTitleToggle();
         UpdatePresentationWorkspaceSelectorItems();
@@ -97,8 +105,20 @@ public sealed partial class MainWindow : Window
 
     private bool _authoringFlushOnCloseCompleted;
 
+    /// <summary>
+    /// When set and it returns true, a close attempt is refused before the save-on-exit flush starts. The required setup dialog
+    /// sets it while it is open (I142), so a refused close never marks the flush as done.
+    /// </summary>
+    internal Func<bool>? CloseGuard { get; set; }
+
     private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (CloseGuard?.Invoke() == true)
+        {
+            args.Cancel = true;
+            return;
+        }
+
         if (_authoringFlushOnCloseCompleted)
             return;
 
@@ -126,22 +146,26 @@ public sealed partial class MainWindow : Window
     {
         switch (_navigation.CurrentPage)
         {
-            case Features.Editor.EditorWorkspacePage editPage:
-                await editPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
+            case Features.Editor.Shells.IEditorShellPage shellPage:
+                await shellPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
                 break;
             case ReflowPage reflowPage:
                 await reflowPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
                 break;
-            case ThemesPage themesPage:
-                await themesPage.ViewModel.FlushPendingSaveAsync().ConfigureAwait(true);
-                break;
         }
     }
 
+    /// <summary>
+    /// Ensures (W §4.6 step 7): host layout is persisted to <c>MachineState/</c>, dirty authoring is flushed
+    /// (done earlier in <see cref="AppWindow_Closing"/>), native players are released, and the command-bus executor stops.
+    /// Gap: C523 (only handlers are unhooked here; layout persist, player release, and bus stop are missing).
+    /// </summary>
     private void MainWindow_Closed(object sender, Microsoft.UI.Xaml.WindowEventArgs args)
     {
         App.MainWindow = null;
         _show.PropertyChanged -= ShowViewModel_PropertyChanged;
+        if (_looksRouting is not null)
+            _looksRouting.Changed -= LooksRouting_Changed;
         _navigation.Navigated -= NavigationService_Navigated;
         ContentFrame.LayoutUpdated -= ContentFrame_LayoutUpdated;
         _frameAttachDebounceTimer.Stop();
@@ -163,6 +187,8 @@ public sealed partial class MainWindow : Window
 
     private void NavigationService_Navigated(object? sender, EventArgs e)
     {
+        // The shared config loads after the window attaches and raises no Changed event, so the title text resyncs here.
+        SyncLooksTitleButton();
         ApplyPostNavigationChromeUpdate();
     }
 
@@ -278,17 +304,104 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void SyncLooksTitleButton()
+    // ── Looks title-bar flyout ────────────────────────────────────────────────
+
+    private IOutputRoutingService? _looksRouting;
+
+    private void AttachLooksTitleButton()
     {
-        LooksTitleButton.IsEnabled = false;
-        ToolTipService.SetToolTip(
-            LooksTitleButton,
-            "Looks are configured from the Settings output page.");
+        _looksRouting = App.Services.GetService<IOutputRoutingService>();
+        if (_looksRouting is null)
+        {
+            LooksTitleButton.IsEnabled = false;
+            return;
+        }
+
+        _looksRouting.Changed += LooksRouting_Changed;
+        SyncLooksTitleButton();
     }
 
-    private void LooksTitleButton_Click(object sender, RoutedEventArgs e)
+    private void LooksRouting_Changed(object? sender, EventArgs e) =>
+        _ = DispatcherQueue.TryEnqueue(SyncLooksTitleButton);
+
+    private void SyncLooksTitleButton()
     {
-        _show.StatusMessage = "Looks are configured from Settings output.";
+        if (_looksRouting is null)
+            return;
+
+        LooksTitleText.Text = _looksRouting.ActiveLook.Name;
+        AutomationProperties.SetName(LooksTitleButton, $"Looks, live: {_looksRouting.ActiveLook.Name}");
+    }
+
+    private void LooksFlyout_Opening(object? sender, object e)
+    {
+        LooksFlyout.Items.Clear();
+        if (_looksRouting is null)
+            return;
+
+        SyncLooksTitleButton();
+
+        foreach (OutputLookDefinition look in _looksRouting.Looks)
+            LooksFlyout.Items.Add(CreateLookFlyoutItem(look, look.Id == _looksRouting.ActiveLookId));
+
+        LooksFlyout.Items.Add(new MenuFlyoutSeparator());
+        LooksFlyout.Items.Add(CreateLooksLinkItem("Edit looks…", "LooksFlyoutEdit", typeof(Views.SettingsLooksPage)));
+        LooksFlyout.Items.Add(CreateLooksLinkItem("Configure screens…", "LooksFlyoutScreens", typeof(Views.SettingsScreensPage)));
+    }
+
+    private RadioMenuFlyoutItem CreateLookFlyoutItem(OutputLookDefinition look, bool isLive)
+    {
+        var item = new RadioMenuFlyoutItem
+        {
+            Text = look.Name,
+            GroupName = "LooksFlyoutLooks",
+            IsChecked = isLive,
+            Tag = look.Id,
+        };
+        AutomationProperties.SetAutomationId(item, $"LooksFlyoutItem_{look.Id}");
+        item.Click += LooksFlyoutItem_Click;
+        return item;
+    }
+
+    // No icon: a menu that mixes radio items with icon items reserves both a check column and an icon column, which
+    // pushes every Look name far to the right (WinUI Gallery's radio menus use text-only items).
+    private MenuFlyoutItem CreateLooksLinkItem(string text, string automationId, Type detailPage)
+    {
+        var item = new MenuFlyoutItem { Text = text };
+        AutomationProperties.SetAutomationId(item, automationId);
+        item.Click += (_, _) => OpenSettingsAt(detailPage);
+        return item;
+    }
+
+    private async void LooksFlyoutItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioMenuFlyoutItem { Tag: string lookId })
+            return;
+
+        try
+        {
+            ICueDispatcher? cues = App.Services.GetService<ICueDispatcher>();
+            if (cues is not null)
+                _ = await cues.SetLookAsync(lookId);
+
+            _show.ClearAlert(OperatorAlertArea.Looks);
+        }
+        catch (Exception exception)
+        {
+            _show.ReportAlert(OperatorAlertArea.Looks, OperatorAlert.Failure($"Could not switch the Look: {exception.Message}"));
+        }
+    }
+
+    private void OpenSettingsAt(Type detailPage)
+    {
+        if (_navigation.CurrentPage is Views.SettingsPage settings)
+        {
+            settings.OpenDetail(detailPage);
+            return;
+        }
+
+        Views.SettingsPage.PendingDetailPage = detailPage;
+        _ = _shellNav.TryNavigateTo(ShellNavigation.Route.Settings.Tag);
     }
 
     private void SearchTitleButton_Click(object sender, RoutedEventArgs e)

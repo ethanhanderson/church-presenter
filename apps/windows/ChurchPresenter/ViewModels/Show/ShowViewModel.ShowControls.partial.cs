@@ -12,7 +12,15 @@ public partial class ShowViewModel
 
     private bool _showControlsLoading;
     private readonly List<ShowPropPanelItem> _allShowProps = [];
-    private readonly List<ShowMacroPanelItem> _allShowMacros = [];
+    private readonly Func<MacroLibraryViewModel> _macroEditors;
+    private readonly Func<MacrosPanelViewModel> _macrosPanels;
+    private MacrosPanelViewModel? _macrosPanel;
+
+    /// <summary>Creates a macro editor view model (C808). The caller disposes it; it saves only through its editor session (I172).</summary>
+    public MacroLibraryViewModel CreateMacroEditor() => _macroEditors();
+
+    /// <summary>The Show page Macros panel (C825). Built on first use on the UI thread, because the panel needs the UI synchronization context.</summary>
+    public MacrosPanelViewModel MacrosPanel => _macrosPanel ??= _macrosPanels();
 
     [ObservableProperty]
     public partial string SelectedShowControlsPanel { get; set; } = "audio";
@@ -36,9 +44,6 @@ public partial class ShowViewModel
     public partial ShowPropPanelItem? SelectedProp { get; set; }
 
     [ObservableProperty]
-    public partial ShowMacroPanelItem? SelectedMacro { get; set; }
-
-    [ObservableProperty]
     public partial string StageMessageText { get; set; } = string.Empty;
 
     [ObservableProperty]
@@ -54,13 +59,7 @@ public partial class ShowViewModel
     public partial string SelectedPropCollectionId { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string SelectedMacroCollectionId { get; set; } = string.Empty;
-
-    [ObservableProperty]
     public partial bool PropsTileViewSelected { get; set; } = true;
-
-    [ObservableProperty]
-    public partial bool MacrosTileViewSelected { get; set; } = true;
 
     public ObservableCollection<ShowAudioPlaylistPanelItem> ShowAudioPlaylists { get; } = new();
 
@@ -78,10 +77,6 @@ public partial class ShowViewModel
 
     public ObservableCollection<ShowPropPanelItem> ShowProps { get; } = new();
 
-    public ObservableCollection<ShowCollectionPanelItem> ShowMacroCollections { get; } = new();
-
-    public ObservableCollection<ShowMacroPanelItem> ShowMacros { get; } = new();
-
     public IAsyncRelayCommand CreateAudioPlaylistCommand { get; private set; } = null!;
 
     public IAsyncRelayCommand CreateTimerCommand { get; private set; } = null!;
@@ -90,15 +85,9 @@ public partial class ShowViewModel
 
     public IAsyncRelayCommand CreatePropCommand { get; private set; } = null!;
 
-    public IAsyncRelayCommand CreateMacroCommand { get; private set; } = null!;
-
     public IRelayCommand ShowPropsTileViewCommand { get; private set; } = null!;
 
     public IRelayCommand ShowPropsListViewCommand { get; private set; } = null!;
-
-    public IRelayCommand ShowMacrosTileViewCommand { get; private set; } = null!;
-
-    public IRelayCommand ShowMacrosListViewCommand { get; private set; } = null!;
 
     public bool ShowControlsAudioSelected => SelectedShowControlsPanel == "audio";
 
@@ -122,13 +111,8 @@ public partial class ShowViewModel
 
     public bool HasSelectedProp => SelectedProp != null;
 
-    public bool HasSelectedMacro => SelectedMacro != null;
-
     public string SelectedPropCollectionName =>
         ResolveCollectionName(ShowPropCollections, SelectedPropCollectionId, "All Props");
-
-    public string SelectedMacroCollectionName =>
-        ResolveCollectionName(ShowMacroCollections, SelectedMacroCollectionId, "All Macros");
 
     public string AudioFadeInDurationLabel => $"{AudioFadeInSeconds:0.#}s";
 
@@ -140,19 +124,14 @@ public partial class ShowViewModel
 
     public bool PropsListViewSelected => !PropsTileViewSelected;
 
-    public bool MacrosListViewSelected => !MacrosTileViewSelected;
-
     private void InitializeShowControlsCommands()
     {
         CreateAudioPlaylistCommand = new AsyncRelayCommand(CreateAudioPlaylistAsync);
         CreateTimerCommand = new AsyncRelayCommand(CreateTimerAsync);
         CreateMessageCommand = new AsyncRelayCommand(CreateMessageAsync);
         CreatePropCommand = new AsyncRelayCommand(CreatePropAsync);
-        CreateMacroCommand = new AsyncRelayCommand(CreateMacroAsync);
         ShowPropsTileViewCommand = new RelayCommand(() => PropsTileViewSelected = true);
         ShowPropsListViewCommand = new RelayCommand(() => PropsTileViewSelected = false);
-        ShowMacrosTileViewCommand = new RelayCommand(() => MacrosTileViewSelected = true);
-        ShowMacrosListViewCommand = new RelayCommand(() => MacrosTileViewSelected = false);
     }
 
     partial void OnSelectedShowControlsPanelChanged(string value)
@@ -186,29 +165,15 @@ public partial class ShowViewModel
     partial void OnSelectedPropChanged(ShowPropPanelItem? value) =>
         ApplySelectedProp(value);
 
-    partial void OnSelectedMacroChanged(ShowMacroPanelItem? value) =>
-        OnPropertyChanged(nameof(HasSelectedMacro));
-
     partial void OnSelectedPropCollectionIdChanged(string value)
     {
         OnPropertyChanged(nameof(SelectedPropCollectionName));
         RefreshVisibleProps();
     }
 
-    partial void OnSelectedMacroCollectionIdChanged(string value)
-    {
-        OnPropertyChanged(nameof(SelectedMacroCollectionName));
-        RefreshVisibleMacros();
-    }
-
     partial void OnPropsTileViewSelectedChanged(bool value)
     {
         OnPropertyChanged(nameof(PropsListViewSelected));
-    }
-
-    partial void OnMacrosTileViewSelectedChanged(bool value)
-    {
-        OnPropertyChanged(nameof(MacrosListViewSelected));
     }
 
     partial void OnAudioFadeInSecondsChanged(double value)
@@ -240,23 +205,20 @@ public partial class ShowViewModel
             ReplaceShowControls(ShowAudioItems, snapshot.AudioItems);
             ReplaceShowControls(ShowStageScreens, snapshot.StageScreens);
             ReplaceShowControls(ShowStageLayouts, snapshot.StageLayouts);
+            string? selectedTimerId = SelectedTimer?.Id;
             ReplaceShowControls(ShowTimers, snapshot.Timers);
+            RefreshTimerPanel();
             ReplaceShowControls(ShowMessages, snapshot.Messages);
             ReplaceShowControls(ShowPropCollections, WithAllCollection(snapshot.PropCollections, "All Props", snapshot.Props.Count));
-            ReplaceShowControls(ShowMacroCollections, WithAllCollection(snapshot.MacroCollections, "All Macros", snapshot.Macros.Count));
             _allShowProps.Clear();
             _allShowProps.AddRange(snapshot.Props);
-            _allShowMacros.Clear();
-            _allShowMacros.AddRange(snapshot.Macros);
             RefreshVisibleProps();
-            RefreshVisibleMacros();
             SelectedAudioCue ??= ShowAudioItems.FirstOrDefault();
             SelectedStageScreen ??= ShowStageScreens.FirstOrDefault();
             SelectedStageLayout ??= ShowStageLayouts.FirstOrDefault();
-            SelectedTimer ??= ShowTimers.FirstOrDefault();
+            SelectedTimer = ItemWithId(ShowTimers, selectedTimerId, timer => timer.Id) ?? ShowTimers.FirstOrDefault();
             SelectedMessage ??= ShowMessages.FirstOrDefault();
             SelectedProp ??= ShowProps.FirstOrDefault();
-            SelectedMacro ??= ShowMacros.FirstOrDefault();
         }
         finally
         {
@@ -437,40 +399,6 @@ public partial class ShowViewModel
         }
     }
 
-    private async Task CreateMacroAsync()
-    {
-        ShowMacroDefinition macro = await _showControls.SaveMacroAsync(new ShowMacroDefinition
-        {
-            Name = $"Macro {ShowMacros.Count + 1}",
-            CollectionId = string.IsNullOrWhiteSpace(SelectedMacroCollectionId) ? null : SelectedMacroCollectionId,
-            IconKey = "\uE756",
-            Commands =
-            [
-                new ShowMacroCommandDefinition
-                {
-                    Id = "clear-all",
-                    Kind = "clearGroup",
-                    TargetId = "clear-all",
-                },
-            ],
-        }).ConfigureAwait(true);
-        StatusMessage = $"Created macro \"{macro.Name}\".";
-        await LoadShowControlsAsync().ConfigureAwait(true);
-    }
-
-    [RelayCommand]
-    private async Task ExecuteSelectedMacroAsync()
-    {
-        if (SelectedMacro == null)
-            return;
-
-        if (await _showControls.ExecuteMacroAsync(SelectedMacro.Id).ConfigureAwait(true))
-        {
-            StatusMessage = $"Ran macro \"{SelectedMacro.Name}\".";
-            await LoadShowControlsAsync().ConfigureAwait(true);
-        }
-    }
-
     private static void ReplaceShowControls<T>(ObservableCollection<T> target, IReadOnlyList<T> source)
     {
         target.Clear();
@@ -481,28 +409,20 @@ public partial class ShowViewModel
     public void SelectPropCollection(string collectionId) =>
         SelectedPropCollectionId = collectionId ?? string.Empty;
 
-    public void SelectMacroCollection(string collectionId) =>
-        SelectedMacroCollectionId = collectionId ?? string.Empty;
-
     private void RefreshVisibleProps()
     {
+        // The list control clears its selection when the items are replaced, so the id is kept before the replace.
+        string? selectedId = SelectedProp?.Id;
         IEnumerable<ShowPropPanelItem> visible = string.IsNullOrWhiteSpace(SelectedPropCollectionId)
             ? _allShowProps
             : _allShowProps.Where(prop => string.Equals(prop.CollectionId, SelectedPropCollectionId, StringComparison.OrdinalIgnoreCase));
         ReplaceShowControls(ShowProps, visible.ToArray());
-        if (SelectedProp == null || !ShowProps.Any(prop => string.Equals(prop.Id, SelectedProp.Id, StringComparison.OrdinalIgnoreCase)))
-            SelectedProp = ShowProps.FirstOrDefault();
+        SelectedProp = ItemWithId(ShowProps, selectedId, prop => prop.Id) ?? ShowProps.FirstOrDefault();
     }
 
-    private void RefreshVisibleMacros()
-    {
-        IEnumerable<ShowMacroPanelItem> visible = string.IsNullOrWhiteSpace(SelectedMacroCollectionId)
-            ? _allShowMacros
-            : _allShowMacros.Where(macro => string.Equals(macro.CollectionId, SelectedMacroCollectionId, StringComparison.OrdinalIgnoreCase));
-        ReplaceShowControls(ShowMacros, visible.ToArray());
-        if (SelectedMacro == null || !ShowMacros.Any(macro => string.Equals(macro.Id, SelectedMacro.Id, StringComparison.OrdinalIgnoreCase)))
-            SelectedMacro = ShowMacros.FirstOrDefault();
-    }
+    private static T? ItemWithId<T>(IEnumerable<T> items, string? id, Func<T, string> idOf)
+        where T : class =>
+        id == null ? null : items.FirstOrDefault(item => string.Equals(idOf(item), id, StringComparison.OrdinalIgnoreCase));
 
     private void ApplySelectedAudioCue(ShowAudioCuePanelItem? value)
     {

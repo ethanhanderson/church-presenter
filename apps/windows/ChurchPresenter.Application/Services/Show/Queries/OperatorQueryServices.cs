@@ -9,6 +9,8 @@ namespace ChurchPresenter.Services.Show.Queries;
 
 /// <summary>
 /// Query surface for Show diagnostics and recovery actions.
+/// Ensures: pure projection of the live snapshot; surfaces bind to it, never to compositor fields (REQ-ADM-072).
+/// Gap: C651 (no host surface binds it; no command log rows).
 /// </summary>
 public interface ILiveDiagnosticsRecoveryQueryService
 {
@@ -342,7 +344,7 @@ public sealed class LiveDiagnosticsRecoveryQueryService : ILiveDiagnosticsRecove
         return $"Timers: {activeTimerCount} active, messages: {generated.VisibleMessages.Count}, props: {generated.VisibleProps.Count}, announcements: {generated.VisibleAnnouncements.Count}, masks: {generated.VisibleMasks.Count}, captures: {generated.ActiveCaptureSessions.Count}, clear groups: {generated.ClearGroups.Count}.";
     }
 
-    private static string FormatLayerList(IReadOnlyList<BackendOutputLayerKind> layers) =>
+    private static string FormatLayerList(IReadOnlyList<ChurchPresenter.Backend.Layers.LayerId> layers) =>
         layers.Count == 0
             ? "configured layers"
             : string.Join(", ", layers);

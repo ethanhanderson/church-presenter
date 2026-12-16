@@ -39,6 +39,8 @@ public sealed class WinUiPlaybackClockSurfaceHost
     /// <summary>
     /// Attaches <paramref name="player"/> to a 2×2 in-tree MediaPlayerElement so Windows pumps
     /// <see cref="MediaPlaybackSession.Position"/>. No-ops when the player is in frame-server mode.
+    /// Ensures: audio-only and announcement players get a clock surface on the SAME player, so the lane position advances (REQ-WIN-010, AC-WIN-015).
+    /// Ensures: never creates a second player (I100).
     /// </summary>
     public void Attach(LayerSlotId slotId, MediaPlayer player)
     {

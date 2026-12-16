@@ -3,16 +3,26 @@ namespace ChurchPresenter.Services.Documents;
 
 /// <summary>
 /// Builds and applies Quick Edit text-layer drafts for slides that may not already contain editable text.
+/// Holds no live dependency: Quick Edit never takes live, clears, or replaces a live payload (AUTH-038, I73).
+/// Gap: C423 (target shape is <see cref="IQuickEditService"/>, which also commits and reports a live edited slide).
 /// </summary>
 public interface IQuickEditTextLayerService
 {
-    /// <summary>Builds the text layers Quick Edit should expose for the supplied slide.</summary>
+    /// <summary>
+    /// Builds the text layers Quick Edit should expose for the supplied slide.
+    /// Ensures: existing text layers come back as deep clones; with none, one draft layer from the resolved theme text
+    /// layer (or app default) with a new id and empty content; the project and slide are not changed.
+    /// </summary>
     Task<QuickEditTextLayerDraft> BuildDraftAsync(
         PresentationProject project,
         PresentationSlide slide,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Applies Quick Edit text field values to the supplied slide in place.</summary>
+    /// <summary>
+    /// Applies Quick Edit text field values to the supplied slide in place.
+    /// Ensures: each edited layer and its bound text block get the new text; a draft layer is added with a new text block.
+    /// Ensures: no disk write; the caller commits through the document services.
+    /// </summary>
     void ApplyEdits(
         PresentationProject project,
         PresentationSlide slide,

@@ -93,11 +93,11 @@
                                         Click="ToggleSlideEnabledMenuItem_Click"
                                         Tag="EnableDisable"
                                         Text="Disable" />
-                                    <MenuFlyoutItem Click="EditSlideTransitionMenuItem_Click" Text="Transitions..." />
-                                    <MenuFlyoutSubItem x:Name="SlideGroupMenu" Text="Group" />
+                                    <MenuFlyoutItem Click="EditSlideTransitionMenuItem_Click" Tag="ShowData" Text="Transitions..." />
+                                    <MenuFlyoutSubItem x:Name="SlideGroupMenu" Tag="GroupMenu" Text="Group" />
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Click="CopyTextStyleMenuItem_Click" Text="Copy text style" />
-                                    <MenuFlyoutItem Click="ApplyThemeMenuItem_Click" Text="Apply theme..." />
+                                    <MenuFlyoutItem Click="CopyTextStyleMenuItem_Click" Tag="ShowData" Text="Copy text style" />
+                                    <MenuFlyoutItem Click="ApplyThemeMenuItem_Click" Tag="ShowData" Text="Apply theme..." />
                                 </MenuFlyout>
                             </StackPanel.ContextFlyout>
                             <slidecard:EditorSlideCardControl

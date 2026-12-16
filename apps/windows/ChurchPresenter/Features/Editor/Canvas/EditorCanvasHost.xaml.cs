@@ -12,7 +12,29 @@ public sealed partial class EditorCanvasHost : UserControl
         InitializeComponent();
     }
 
+    private const double MinAddObjectBarGap = 8;
+
     private bool _updatingViewportFloor;
+    private double _artboardBottomBand = double.NaN;
+
+    private void Viewport_ArtboardBottomBandChanged(object? sender, double band)
+    {
+        _artboardBottomBand = band;
+        PlaceAddObjectBar();
+    }
+
+    private void AddObjectBar_SizeChanged(object sender, SizeChangedEventArgs e) => PlaceAddObjectBar();
+
+    // Center the bar in the free band under the slide; when the slide fills the band (zoomed in), keep it at the bottom edge.
+    private void PlaceAddObjectBar()
+    {
+        if (double.IsNaN(_artboardBottomBand) || AddObjectBar.ActualHeight <= 0)
+            return;
+
+        double bottom = Math.Max(MinAddObjectBarGap, (_artboardBottomBand - AddObjectBar.ActualHeight) / 2);
+        if (Math.Abs(AddObjectBar.Margin.Bottom - bottom) >= 0.5)
+            AddObjectBar.Margin = new Thickness(0, 0, 0, Math.Round(bottom));
+    }
 
     private void Root_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateViewportFloor();
 

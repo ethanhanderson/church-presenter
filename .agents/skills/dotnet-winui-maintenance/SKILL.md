@@ -38,7 +38,7 @@ Remove noise before refactors:
 3. **Commented-out code** — Delete large stale blocks (verify with git history if unsure).
 4. **Commit separately:** `chore: remove dead code before maintenance pass`
 
-**Solution shape:** This repo uses **`apps/windows/ChurchPresenter/ChurchPresenter.slnx`** — the only solution file (no root-level `.sln`). `dotnet format` loads `.slnx` on the current SDK (verified against SDK 10.0.302: it resolves every project in the solution). Format the whole solution, or per `.csproj` (Core, Application, WinUI app, tests) for a narrower pass — align with repo `AGENTS.md` and `.editorconfig`.
+**Solution shape:** This repo uses **`apps/windows/ChurchPresenter/ChurchPresenter.slnx`** — the only solution file (no root-level `.sln`). `dotnet format` loads `.slnx` on the current SDK (verified against SDK 10.0.302: it resolves every project in the solution). Format the whole solution, or per `.csproj` (Core, Application, WinUI app, tests) for a narrower pass — align with `.editorconfig` and the project skeleton rules (`REPO_MAP.md`, `INVARIANTS.md`).
 
 ## Phase 1: Automated scans
 

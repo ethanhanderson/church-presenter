@@ -12,6 +12,8 @@ namespace ChurchPresenter.Adapters.Media.Pipeline;
 /// Audio layer routing binding backed by an audio-only <see cref="MediaPlayer"/>. The Audio layer
 /// is the bottom layer of the ProPresenter stack and has no visual surface, so this binding only
 /// owns transport (play/pause/seek/restart) and reports playback state for diagnostics.
+/// Ensures: the player AudioDevice is <c>IAudioOutputSettingsService.Current.MainDeviceId</c> (null or a missing device = Windows default)
+/// and follows <c>Changed</c> through <see cref="MainAudioDeviceRouter"/>. A Look change never changes the device (I101, I144).
 /// </summary>
 public sealed class WinUiAudioRoutingAdapter : IAudioRoutingBinding
 {
@@ -22,6 +24,7 @@ public sealed class WinUiAudioRoutingAdapter : IAudioRoutingBinding
     public WinUiAudioRoutingAdapter()
     {
         PlayerId = "audio-route";
+        MainAudioDeviceRouter.Attach(_player);
         _player.MediaFailed += (_, args) =>
         {
             IsReady = false;

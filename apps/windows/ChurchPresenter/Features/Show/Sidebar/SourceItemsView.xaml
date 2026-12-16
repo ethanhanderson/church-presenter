@@ -15,6 +15,12 @@
     <UserControl.Resources>
         <converters:HexToBrushConverter x:Key="HexToBrush" />
 
+        <!-- Narrowest filter box that still shows the query icon and a few typed characters. The header layout reads it too. -->
+        <x:Double x:Key="ItemsFilterMinWidth">112</x:Double>
+        <!-- The header uses margins, not ColumnSpacing, so an empty count column leaves no gap before the box. -->
+        <Thickness x:Key="ItemsFilterInlineMargin">8,0,8,0</Thickness>
+        <Thickness x:Key="ItemsFilterStackedMargin">0,0,8,0</Thickness>
+
         <DataTemplate x:Key="PresentationRowTemplate" x:DataType="vm:SourceItemRowViewModel">
             <Grid ColumnSpacing="12" Opacity="{x:Bind RowOpacity, Mode=OneWay}">
                 <Grid.ColumnDefinitions>
@@ -121,23 +127,59 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- List header: the count text and the add button, as in a Gallery list header (LIB-062). -->
-        <Grid Grid.Row="0" Margin="16,0,8,0" ColumnSpacing="8">
+        <!-- List header (LIB-062, LIB-072): count text, filter box, add button in one row. The box and the button are 32 DIP high.
+             When the row is too narrow for the full count text and the box at its minimum width, the count text moves to a second
+             row under the box (SourceItemsView.Header.cs), so the count is never cut while the box stays usable. -->
+        <Grid
+            x:Name="ItemsHeader"
+            Grid.Row="0"
+            Margin="16,4,8,4"
+            RowSpacing="4"
+            SizeChanged="ItemsHeader_SizeChanged">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock
+                x:Name="ItemsHeaderText"
                 Grid.Column="0"
+                HorizontalAlignment="Left"
                 VerticalAlignment="Center"
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="NoWrap"
                 TextTrimming="CharacterEllipsis"
                 Text="{x:Bind ViewModel.HeaderText, Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind ViewModel.HeaderText, Mode=OneWay}"
+                SizeChanged="ItemsHeader_SizeChanged"
                 AutomationProperties.AutomationId="ShowItemsHeaderText" />
+            <AutoSuggestBox
+                x:Name="ItemsFilterBox"
+                Grid.Column="1"
+                Margin="{StaticResource ItemsFilterInlineMargin}"
+                MinWidth="{StaticResource ItemsFilterMinWidth}"
+                Height="32"
+                MinHeight="32"
+                VerticalAlignment="Center"
+                PlaceholderText="Filter"
+                QueryIcon="Find"
+                TextChanged="ItemsFilterBox_TextChanged"
+                PreviewKeyDown="ItemsFilterBox_KeyDown"
+                AutomationProperties.AutomationId="ShowItemsFilterBox"
+                AutomationProperties.Name="Filter items" />
             <Button
                 x:Name="ItemsAddButton"
-                Grid.Column="1"
+                Grid.Column="2"
+                Width="40"
+                Height="32"
+                MinHeight="32"
+                Padding="0"
+                VerticalAlignment="Center"
                 IsEnabled="{x:Bind ViewModel.CanAddItems, Mode=OneWay}"
                 Click="ItemsAddButton_Click"
                 ToolTipService.ToolTip="Add an item"

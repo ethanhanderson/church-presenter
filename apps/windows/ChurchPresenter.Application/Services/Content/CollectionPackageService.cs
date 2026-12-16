@@ -263,6 +263,7 @@ public sealed class CollectionPackageService(
         return new PackagedPresentationSet(packagedRefs, bundledEntries);
     }
 
+    // Gap C302 (HIGH): writes the destination in place (FileMode.Create). Target (I63): AtomicZipFile.WriteAsync.
     private async Task WritePackageAsync(
         string destinationPath,
         CollectionPackageManifest manifest,
@@ -752,6 +753,7 @@ public sealed class CollectionPackageService(
             ? null
             : new Dictionary<string, JsonElement>(extensionData, StringComparer.OrdinalIgnoreCase);
 
+    // Gap C311: keeps preferredId (the package id) when it is free. Target (I61): always a new id on import.
     private static string CreateUniqueCatalogId(IEnumerable<string> existingIds, string? preferredId)
     {
         var normalizedExisting = existingIds

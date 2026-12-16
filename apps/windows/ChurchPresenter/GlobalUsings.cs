@@ -21,7 +21,6 @@ global using ChurchPresenter.Services.Show;
 global using ChurchPresenter.Services.Show.Browse;
 global using ChurchPresenter.Services.Show.Controls;
 global using ChurchPresenter.Services.Show.Deck;
-global using ChurchPresenter.Services.Show.MediaDrawer;
 global using ChurchPresenter.Services.Show.Queries;
 global using ChurchPresenter.Services.Show.Sidebar;
 global using ChurchPresenter.Services.Show.Transitions;

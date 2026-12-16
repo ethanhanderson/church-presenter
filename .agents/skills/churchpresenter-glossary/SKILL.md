@@ -33,9 +33,9 @@ Example: *Show → Output system → Slide layer: taking this slide live puts it
 
 Glossary entries derive from:
 
-- `spec/` (agent-facing product, runtime, output, and schema specs)
+- `REPO_MAP.md`, `INVARIANTS.md`, `CAVEATS.md`, and `schemas/` (the code skeleton records)
 
-When behavior is ambiguous, prefer `spec/` over informal code names.
+When behavior is ambiguous, prefer the doc-comment contracts and `INVARIANTS.md` over informal code names.
 
 ## Related rule
 

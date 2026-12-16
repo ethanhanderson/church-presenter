@@ -1,4 +1,5 @@
 using ChurchPresenter.Backend.Commands;
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.Backend.Media;
 using ChurchPresenter.Backend.Output;
 using ChurchPresenter.Backend.Overlays;
@@ -6,6 +7,7 @@ using ChurchPresenter.Backend.Pipeline.Commands;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Backend.Stage;
 using ChurchPresenter.Models.Themes;
+using ChurchPresenter.Services.Automation.Macros;
 using ChurchPresenter.Services.Pipeline;
 
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
@@ -22,7 +24,9 @@ public sealed class ShowControlsService(
     ILiveSessionQueryService liveSessionQuery,
     CuePipelineRuntime runtime,
     IOutputTopologyService topology,
-    IStageLayoutRegistryService stageLayouts) : IShowControlsService
+    IStageLayoutRegistryService stageLayouts,
+    IMacroDeferredEffects deferredEffects,
+    IShowControlCommandBuilder commandBuilder) : IShowControlsService
 {
     private readonly ISharedConfigService _sharedConfig = sharedConfig ?? throw new ArgumentNullException(nameof(sharedConfig));
     private readonly ISettingsService _settings = settings ?? throw new ArgumentNullException(nameof(settings));
@@ -33,6 +37,10 @@ public sealed class ShowControlsService(
     private readonly CuePipelineRuntime _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
     private readonly IOutputTopologyService _topology = topology ?? throw new ArgumentNullException(nameof(topology));
     private readonly IStageLayoutRegistryService _stageLayouts = stageLayouts ?? throw new ArgumentNullException(nameof(stageLayouts));
+    private readonly IMacroDeferredEffects _deferredEffects = deferredEffects ?? throw new ArgumentNullException(nameof(deferredEffects));
+    private readonly IShowControlCommandBuilder _commandBuilder = commandBuilder ?? throw new ArgumentNullException(nameof(commandBuilder));
+
+    private static LiveCommandSource OperatorSource { get; } = new() { Kind = LiveCommandSourceKind.Operator };
 
     /// <inheritdoc />
     public async Task<ShowControlsSnapshot> LoadAsync(CancellationToken cancellationToken = default)
@@ -73,19 +81,6 @@ public sealed class ShowControlsService(
                 .OrderBy(static prop => prop.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(prop => ProjectProp(prop, generated))
                 .ToArray(),
-            MacroCollections = ProjectCollections(_sharedConfig.Show.MacroCollections, _sharedConfig.Show.Macros.Select(static macro => macro.CollectionId)),
-            Macros = _sharedConfig.Show.Macros
-                .OrderBy(static macro => macro.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(static macro => new ShowMacroPanelItem
-                {
-                    Id = macro.Id,
-                    Name = string.IsNullOrWhiteSpace(macro.Name) ? "Macro" : macro.Name,
-                    CollectionId = macro.CollectionId,
-                    IconKey = string.IsNullOrWhiteSpace(macro.IconKey) ? "\uE756" : macro.IconKey!,
-                    AccentColor = macro.AccentColor,
-                    ActionCount = macro.Commands.Count + macro.CommandIds.Count,
-                })
-                .ToArray(),
         };
     }
 
@@ -109,27 +104,18 @@ public sealed class ShowControlsService(
     public async Task<bool> TriggerAudioCueAsync(string cueId, double fadeInSeconds = 0.5, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cueId);
-        MediaLibraryItem? item = await FindMediaItemAsync(cueId, cancellationToken).ConfigureAwait(false);
-        if (item == null)
+        MediaLibraryItem? found = await MediaBinCues.FindItemAsync(_mediaLibrary, cueId, cancellationToken).ConfigureAwait(false);
+        if (found == null)
             return false;
 
-        item = CloneMediaItem(item);
-        item.Type = "audio";
-        item.CueDefaults.Target = MediaPlaybackLayerTargetNames.Audio;
-        item.CueDefaults.Muted = false;
-        item.CueDefaults.Autoplay = true;
-        item.CueDefaults.Transition = new SlideTransition
-        {
-            Type = "fade",
-            Duration = SecondsToMilliseconds(fadeInSeconds),
-        };
+        MediaLibraryItem item = MediaBinCues.ForAudioLane(found, fadeInSeconds);
 
         PreparedMediaCue? cue = _cuePreparation.PrepareMediaCue(item);
         if (cue == null)
             return false;
 
-        _ = await _cueDispatcher.DispatchMediaCueAsync(cue, MediaPlaybackLayerTargetNames.Audio, cancellationToken: cancellationToken).ConfigureAwait(false);
-        _ = await _cueDispatcher.ReleaseClearedLayersAsync([BackendOutputLayerKind.Audio], cancellationToken).ConfigureAwait(false);
+        _ = await _cueDispatcher.DispatchMediaCueAsync(cue, BuiltInLayerIds.For(BackendOutputLayerKind.Audio), cancellationToken: cancellationToken).ConfigureAwait(false);
+        _ = await _cueDispatcher.ReleaseClearedLayersAsync([BuiltInLayerIds.For(BackendOutputLayerKind.Audio)], cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -153,22 +139,20 @@ public sealed class ShowControlsService(
     public async Task<bool> ShowMessageAsync(string messageId, IEnumerable<ShowMessageRuntimeTokenValue>? tokens = null, CancellationToken cancellationToken = default)
     {
         await _sharedConfig.LoadAsync(cancellationToken).ConfigureAwait(false);
-        ShowMessageDefinition? message = _sharedConfig.Show.Messages.FirstOrDefault(item => IdEquals(item.Id, messageId));
-        if (message == null)
+        Dictionary<string, string>? runtimeValues = null;
+        if (tokens != null)
+        {
+            runtimeValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ShowMessageRuntimeTokenValue token in tokens)
+                runtimeValues[token.TokenId] = token.Value;
+        }
+
+        LiveCommand? command = _commandBuilder.BuildMessage(messageId, runtimeValues, OperatorSource);
+        if (command == null)
             return false;
 
-        Dictionary<string, string> values = ResolveTokenValues(message, tokens);
-        string text = ResolveTemplateText(message.Template, message.Tokens, values);
-        _ = await _cueDispatcher.SetOverlayAsync(new OverlayContentState
-        {
-            Id = message.Id,
-            Name = message.Name,
-            Kind = OverlayContentKind.Message,
-            IsVisible = true,
-            Text = text,
-            Tokens = values,
-        }, cancellationToken).ConfigureAwait(false);
-        _ = await _cueDispatcher.ReleaseClearedLayersAsync([BackendOutputLayerKind.Messages], cancellationToken).ConfigureAwait(false);
+        _ = await _cueDispatcher.DispatchAsync(command, cancellationToken).ConfigureAwait(false);
+        _ = await _cueDispatcher.ReleaseClearedLayersAsync([BuiltInLayerIds.For(BackendOutputLayerKind.Messages)], cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -176,18 +160,11 @@ public sealed class ShowControlsService(
     public async Task<bool> HideMessageAsync(string messageId, CancellationToken cancellationToken = default)
     {
         await _sharedConfig.LoadAsync(cancellationToken).ConfigureAwait(false);
-        ShowMessageDefinition? message = _sharedConfig.Show.Messages.FirstOrDefault(item => IdEquals(item.Id, messageId));
-        if (message == null)
+        LiveCommand? command = _commandBuilder.BuildHideMessage(messageId, OperatorSource);
+        if (command == null)
             return false;
 
-        _ = await _cueDispatcher.SetOverlayAsync(new OverlayContentState
-        {
-            Id = message.Id,
-            Name = message.Name,
-            Kind = OverlayContentKind.Message,
-            IsVisible = false,
-            Text = message.Template,
-        }, cancellationToken).ConfigureAwait(false);
+        _ = await _cueDispatcher.DispatchAsync(command, cancellationToken).ConfigureAwait(false);
         return true;
     }
 
@@ -214,6 +191,10 @@ public sealed class ShowControlsService(
         if (prop == null)
             return false;
 
+        if (string.IsNullOrWhiteSpace(prop.Id))
+            prop.Id = Guid.NewGuid().ToString("N"); // A stored prop without an id still toggles; the builder finds a prop only by a non-blank id.
+
+        _ = _deferredEffects.Cancel($"prop:{prop.Id}");
         bool currentlyVisible = _runtime.Snapshot.SessionState.GeneratedState.Props.TryGetValue(prop.Id, out OverlayContentState? live)
             && live.IsVisible;
         prop.Transition = new SlideTransition
@@ -224,56 +205,14 @@ public sealed class ShowControlsService(
         Upsert(_sharedConfig.Show.Props, prop, static item => item.Id);
         await _sharedConfig.SaveAsync(cancellationToken).ConfigureAwait(false);
 
-        OverlayContentState overlay = new()
-        {
-            Id = prop.Id,
-            Name = prop.Name,
-            Kind = OverlayContentKind.Prop,
-            IsVisible = !currentlyVisible,
-            Text = prop.Text,
-            Payload = BuildPropPayload(prop),
-        };
-        _ = await _cueDispatcher.DispatchAsync(
-            LiveCommandExecutor.SetOverlay(overlay, transition: BuildLayerTransition(prop.Transition)),
-            cancellationToken).ConfigureAwait(false);
-        if (!currentlyVisible)
-            _ = await _cueDispatcher.ReleaseClearedLayersAsync([BackendOutputLayerKind.Props], cancellationToken).ConfigureAwait(false);
-        return true;
-    }
-
-    /// <inheritdoc />
-    public async Task<ShowMacroDefinition> SaveMacroAsync(ShowMacroDefinition macro, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(macro);
-        await _sharedConfig.LoadAsync(cancellationToken).ConfigureAwait(false);
-        ShowMacroDefinition normalized = CloneMacro(macro);
-        if (string.IsNullOrWhiteSpace(normalized.Id))
-            normalized.Id = Guid.NewGuid().ToString("N");
-        normalized.Name = NormalizeName(normalized.Name, "Macro");
-        Upsert(_sharedConfig.Show.Macros, normalized, static item => item.Id);
-        await _sharedConfig.SaveAsync(cancellationToken).ConfigureAwait(false);
-        return CloneMacro(normalized);
-    }
-
-    /// <inheritdoc />
-    public async Task<bool> ExecuteMacroAsync(string macroId, CancellationToken cancellationToken = default)
-    {
-        await _sharedConfig.LoadAsync(cancellationToken).ConfigureAwait(false);
-        ShowMacroDefinition? macro = _sharedConfig.Show.Macros.FirstOrDefault(item => IdEquals(item.Id, macroId));
-        if (macro == null)
+        LiveCommand? command = _commandBuilder.BuildProp(prop.Id, !currentlyVisible, OperatorSource);
+        if (command == null)
             return false;
 
-        LiveMacroDefinition liveMacro = new()
-        {
-            Id = macro.Id,
-            Name = macro.Name,
-            CollectionId = macro.CollectionId,
-            IconKey = macro.IconKey,
-            AccentColor = macro.AccentColor,
-            Commands = BuildMacroCommands(macro),
-        };
-        DispatchReceipt receipt = await _cueDispatcher.ExecuteMacroAsync(liveMacro, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return receipt.Succeeded;
+        _ = await _cueDispatcher.DispatchAsync(command, cancellationToken).ConfigureAwait(false);
+        if (!currentlyVisible)
+            _ = await _cueDispatcher.ReleaseClearedLayersAsync([BuiltInLayerIds.For(BackendOutputLayerKind.Props)], cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     /// <inheritdoc />
@@ -291,14 +230,9 @@ public sealed class ShowControlsService(
     public async Task<bool> SetStageMessageAsync(string text, bool visible, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        DispatchReceipt receipt = await _cueDispatcher.SetOverlayAsync(new OverlayContentState
-        {
-            Id = "stage-message",
-            Name = "Stage Message",
-            Kind = OverlayContentKind.StageMessage,
-            IsVisible = visible,
-            Text = visible ? text : string.Empty,
-        }, cancellationToken).ConfigureAwait(false);
+        DispatchReceipt receipt = await _cueDispatcher.DispatchAsync(
+            _commandBuilder.BuildStageMessage(text, visible, OperatorSource),
+            cancellationToken).ConfigureAwait(false);
         return receipt.Succeeded;
     }
 
@@ -420,7 +354,7 @@ public sealed class ShowControlsService(
                     ActiveLayoutId = layoutId,
                     ActiveLayoutName = layoutName,
                     CommandMode = StageAudienceCommandMode.StageAndAudience,
-                    HasResolvedFrame = live.ActiveLayers.Any(layer => layer.Kind == BackendOutputLayerKind.Slide && layer.IsLive),
+                    HasResolvedFrame = live.ActiveLayers.Any(layer => layer.Layer.Value == BuiltInLayerIds.Slide && layer.IsLive),
                 };
             })
             .ToArray();
@@ -435,6 +369,7 @@ public sealed class ShowControlsService(
             Name = NormalizeName(timer.Name, "Timer"),
             Kind = ShowControlsModelHelpers.ParseTimerKind(timer.Kind),
             Status = snapshot?.Status ?? GeneratedTimerStatus.Stopped,
+            Live = snapshot,
             DisplayValue = snapshot?.DisplayValue ?? FormatSeconds(timer.DurationSeconds),
             AllowsOverrun = timer.AllowsOverrun,
             DurationSeconds = timer.DurationSeconds,
@@ -470,199 +405,10 @@ public sealed class ShowControlsService(
         };
     }
 
-    private async Task<MediaLibraryItem?> FindMediaItemAsync(string cueId, CancellationToken cancellationToken)
-    {
-        foreach (MediaLibraryItem item in await _mediaLibrary.GetRootItemsAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (IdEquals(item.Id, cueId))
-                return item;
-        }
-
-        foreach (MediaPlaylistManifest playlist in await _mediaLibrary.GetPlaylistsAsync(cancellationToken).ConfigureAwait(false))
-        {
-            MediaLibraryItem? item = playlist.Items.FirstOrDefault(candidate => IdEquals(candidate.Id, cueId));
-            if (item != null)
-                return item;
-        }
-
-        return null;
-    }
-
     private static bool IsAudioItem(MediaLibraryItem item) =>
+
         string.Equals(item.Type, "audio", StringComparison.OrdinalIgnoreCase)
         || MediaInference.ResolveEffectiveMediaType(item.Type, item.Path).Equals("audio", StringComparison.OrdinalIgnoreCase);
-
-    private static Dictionary<string, string> ResolveTokenValues(
-        ShowMessageDefinition message,
-        IEnumerable<ShowMessageRuntimeTokenValue>? runtimeTokens)
-    {
-        Dictionary<string, string> values = message.Tokens.ToDictionary(
-            static token => token.Id,
-            static token => token.DefaultValue ?? string.Empty,
-            StringComparer.OrdinalIgnoreCase);
-        if (runtimeTokens != null)
-        {
-            foreach (ShowMessageRuntimeTokenValue token in runtimeTokens)
-                values[token.TokenId] = token.Value;
-        }
-
-        foreach (ShowMessageTokenDefinition token in message.Tokens.Where(static token => string.Equals(token.Kind, "systemClock", StringComparison.OrdinalIgnoreCase)))
-            values[token.Id] = DateTime.Now.ToShortTimeString();
-
-        return values;
-    }
-
-    private static string ResolveTemplateText(
-        string template,
-        IReadOnlyList<ShowMessageTokenDefinition> tokenDefinitions,
-        IReadOnlyDictionary<string, string> values)
-    {
-        string result = template ?? string.Empty;
-        foreach (ShowMessageTokenDefinition token in tokenDefinitions)
-        {
-            string value = values.TryGetValue(token.Id, out string? resolved) ? resolved : token.DefaultValue ?? string.Empty;
-            result = result.Replace($"[{token.Name}]", value, StringComparison.OrdinalIgnoreCase)
-                .Replace($"[{token.Id}]", value, StringComparison.OrdinalIgnoreCase)
-                .Replace($"{{{token.Id}}}", value, StringComparison.OrdinalIgnoreCase);
-        }
-
-        return result;
-    }
-
-    private static RenderPayloadDescriptor? BuildPropPayload(ShowPropDefinition prop)
-    {
-        if (string.IsNullOrWhiteSpace(prop.AssetReference))
-            return null;
-
-        return new RenderPayloadDescriptor
-        {
-            Id = $"prop:{prop.Id}",
-            Kind = RenderPayloadKind.Overlay,
-            DisplayName = string.IsNullOrWhiteSpace(prop.Name) ? "Prop" : prop.Name,
-            SourceReference = prop.AssetReference,
-            Detail = new OverlayRenderPayload
-            {
-                OverlayId = prop.Id,
-                OverlayKind = OverlayContentKind.Prop.ToString(),
-            },
-        };
-    }
-
-    private IReadOnlyList<LiveCommand> BuildMacroCommands(ShowMacroDefinition macro)
-    {
-        List<LiveCommand> commands = [];
-        foreach (ShowMacroCommandDefinition command in macro.Commands)
-        {
-            LiveCommand? liveCommand = BuildMacroCommand(command);
-            if (liveCommand != null)
-                commands.Add(liveCommand);
-        }
-
-        foreach (string commandId in macro.CommandIds)
-        {
-            ShowMacroCommandDefinition command = ResolveLegacyCommandId(commandId);
-            LiveCommand? liveCommand = BuildMacroCommand(command);
-            if (liveCommand != null)
-                commands.Add(liveCommand);
-        }
-
-        return commands;
-    }
-
-    private LiveCommand? BuildMacroCommand(ShowMacroCommandDefinition command)
-    {
-        LiveCommandSource source = new() { Kind = LiveCommandSourceKind.Macro, Id = command.Id };
-        return command.Kind switch
-        {
-            "clearGroup" when !string.IsNullOrWhiteSpace(command.TargetId) =>
-                LiveCommandExecutor.ClearGroup(command.TargetId, source),
-            "clearLayer" when ShowControlsModelHelpers.ParseLayerKind(command.TargetId) is BackendOutputLayerKind layer =>
-                LiveCommandExecutor.ClearLayers([layer], source),
-            "message" when !string.IsNullOrWhiteSpace(command.TargetId) =>
-                BuildOverlayCommand(command.TargetId, OverlayContentKind.Message, source),
-            "prop" when !string.IsNullOrWhiteSpace(command.TargetId) =>
-                BuildOverlayCommand(command.TargetId, OverlayContentKind.Prop, source),
-            "stageLayout" when !string.IsNullOrWhiteSpace(command.ScreenId) && !string.IsNullOrWhiteSpace(command.TargetId) =>
-                LiveCommandExecutor.SetStageLayout(command.ScreenId, command.TargetId, source: source),
-            "timer" when !string.IsNullOrWhiteSpace(command.TargetId) =>
-                BuildTimerCommand(command.TargetId, source),
-            _ => null,
-        };
-    }
-
-    private LiveCommand? BuildOverlayCommand(string overlayId, OverlayContentKind kind, LiveCommandSource source)
-    {
-        if (kind == OverlayContentKind.Message)
-        {
-            ShowMessageDefinition? message = _sharedConfig.Show.Messages.FirstOrDefault(item => IdEquals(item.Id, overlayId));
-            if (message == null)
-                return null;
-
-            return LiveCommandExecutor.SetOverlay(new OverlayContentState
-            {
-                Id = message.Id,
-                Name = message.Name,
-                Kind = OverlayContentKind.Message,
-                IsVisible = true,
-                Text = ResolveTemplateText(message.Template, message.Tokens, ResolveTokenValues(message, null)),
-            }, source);
-        }
-
-        ShowPropDefinition? prop = _sharedConfig.Show.Props.FirstOrDefault(item => IdEquals(item.Id, overlayId));
-        if (prop == null)
-            return null;
-
-        return LiveCommandExecutor.SetOverlay(new OverlayContentState
-        {
-            Id = prop.Id,
-            Name = prop.Name,
-            Kind = OverlayContentKind.Prop,
-            IsVisible = true,
-            Text = prop.Text,
-            Payload = BuildPropPayload(prop),
-        }, source);
-    }
-
-    private LiveCommand? BuildTimerCommand(string timerId, LiveCommandSource source)
-    {
-        ShowTimerDefinition? timer = _settings.Settings.Show.Timers.FirstOrDefault(item => IdEquals(item.Id, timerId));
-        if (timer == null)
-            return null;
-
-        return LiveCommandExecutor.SetTimer(CreateTimerSnapshot(timer, GeneratedTimerStatus.Running), source);
-    }
-
-    private static ShowMacroCommandDefinition ResolveLegacyCommandId(string commandId)
-    {
-        string normalized = commandId.Trim();
-        if (normalized.StartsWith("clear:", StringComparison.OrdinalIgnoreCase))
-            return new ShowMacroCommandDefinition { Id = normalized, Kind = "clearLayer", TargetId = normalized[6..] };
-        if (normalized.StartsWith("clearGroup:", StringComparison.OrdinalIgnoreCase))
-            return new ShowMacroCommandDefinition { Id = normalized, Kind = "clearGroup", TargetId = normalized[11..] };
-        if (normalized.StartsWith("message:", StringComparison.OrdinalIgnoreCase))
-            return new ShowMacroCommandDefinition { Id = normalized, Kind = "message", TargetId = normalized[8..] };
-        if (normalized.StartsWith("prop:", StringComparison.OrdinalIgnoreCase))
-            return new ShowMacroCommandDefinition { Id = normalized, Kind = "prop", TargetId = normalized[5..] };
-        if (normalized.StartsWith("timer:", StringComparison.OrdinalIgnoreCase))
-            return new ShowMacroCommandDefinition { Id = normalized, Kind = "timer", TargetId = normalized[6..] };
-
-        return new ShowMacroCommandDefinition { Id = normalized, Kind = "clearGroup", TargetId = normalized };
-    }
-
-    private static TimerSnapshot CreateTimerSnapshot(ShowTimerDefinition timer, GeneratedTimerStatus status)
-    {
-        TimeSpan duration = TimeSpan.FromSeconds(Math.Max(0, timer.DurationSeconds));
-        return new TimerSnapshot
-        {
-            Id = timer.Id,
-            Name = timer.Name,
-            Kind = ShowControlsModelHelpers.ParseTimerKind(timer.Kind),
-            Status = status,
-            Remaining = duration,
-            DisplayValue = FormatDuration(duration),
-            IsOverrun = status == GeneratedTimerStatus.Overrun,
-        };
-    }
 
     private static string FormatSeconds(int seconds) => FormatDuration(TimeSpan.FromSeconds(Math.Max(0, seconds)));
 
@@ -674,9 +420,6 @@ public sealed class ShowControlsService(
 
     private static double MillisecondsToSeconds(int milliseconds) =>
         Math.Round(Math.Clamp(milliseconds, 0, 30_000) / 1000d, 1, MidpointRounding.AwayFromZero);
-
-    private static LayerTransitionState BuildLayerTransition(SlideTransition? transition) =>
-        TransitionResolver.ToLayerTransition(transition);
 
     private static string NormalizeName(string? name, string fallback) =>
         string.IsNullOrWhiteSpace(name) ? fallback : name.Trim();
@@ -740,47 +483,5 @@ public sealed class ShowControlsService(
             Transition = prop.Transition,
             AccentColor = prop.AccentColor,
             ClearGroupId = prop.ClearGroupId,
-        };
-
-    private static ShowMacroDefinition CloneMacro(ShowMacroDefinition macro) =>
-        new()
-        {
-            Id = macro.Id,
-            Name = macro.Name,
-            CollectionId = macro.CollectionId,
-            IconKey = macro.IconKey,
-            AccentColor = macro.AccentColor,
-            CommandIds = macro.CommandIds.ToList(),
-            Commands = macro.Commands.Select(static command => new ShowMacroCommandDefinition
-            {
-                Id = command.Id,
-                Kind = command.Kind,
-                TargetId = command.TargetId,
-                ScreenId = command.ScreenId,
-            }).ToList(),
-        };
-
-    private static MediaLibraryItem CloneMediaItem(MediaLibraryItem item) =>
-        new()
-        {
-            Id = item.Id,
-            Name = item.Name,
-            Path = item.Path,
-            Type = item.Type,
-            Mime = item.Mime,
-            Duration = item.Duration,
-            Width = item.Width,
-            Height = item.Height,
-            AddedAt = item.AddedAt,
-            CueDefaults = new MediaCueDefaults
-            {
-                Target = item.CueDefaults.Target,
-                Fit = item.CueDefaults.Fit,
-                Autoplay = item.CueDefaults.Autoplay,
-                Loop = item.CueDefaults.Loop,
-                Muted = item.CueDefaults.Muted,
-                Transition = item.CueDefaults.Transition,
-            },
-            ExtensionData = item.ExtensionData == null ? null : new Dictionary<string, System.Text.Json.JsonElement>(item.ExtensionData, StringComparer.OrdinalIgnoreCase),
         };
 }

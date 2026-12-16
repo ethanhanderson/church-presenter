@@ -94,6 +94,9 @@ public static partial class ProPresenterElementMapper
 
     /// <summary>
     /// Parses JSON into a DTO and maps it to native slide layer(s).
+    /// Ensures: empty JSON reports <c>EmptySource</c>; invalid JSON reports <c>UnknownFormat</c>; both return no layers and never throw.
+    /// Ensures: JSON nested beyond <see cref="ImportLimits.MaxXmlDepth"/> reports <c>ParseDepth</c>. Gap: C534.
+    /// Ensures: writes no file (I90).
     /// </summary>
     public static IReadOnlyList<SlideLayer> TryMapProPresenterElementJson(string json, ImportReport report)
     {
@@ -125,6 +128,10 @@ public static partial class ProPresenterElementMapper
 
     /// <summary>
     /// Maps a parsed element DTO to one or more native slide layers.
+    /// Ensures: returns native <see cref="SlideLayer"/> objects only (I90); a video fill gives a separate media layer.
+    /// Ensures: unknown effects, partner data links, and network feeds are reported (<c>UnsupportedEffect</c>, <c>SkippedPartnerDataLink</c>,
+    /// <c>SkippedNetworkFeed</c>) and kept as opaque extension data; never throws for unknown fields (IMP-026).
+    /// Ensures: the extension data key is versioned. Gap: C532.
     /// </summary>
     public static IReadOnlyList<SlideLayer> MapElement(ProPresenterElementDto element, ImportReport report)
     {

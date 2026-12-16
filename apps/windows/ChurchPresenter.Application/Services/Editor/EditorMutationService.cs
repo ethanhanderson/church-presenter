@@ -9,9 +9,18 @@ using Microsoft.Extensions.Logging;
 
 namespace ChurchPresenter.Services.Editor;
 
-/// <summary>Document mutations for the editor with shared persistence/invalidation pipeline.</summary>
+/// <summary>
+/// Document mutations for the editor with shared persistence/invalidation pipeline.
+/// Every Editor gesture reaches the document through this service; host lists only re-project after a result (I70, I79).
+/// Missing (target): <c>EditorMutationResult? AddLiveInputLayer(string sourceId, string? name = null)</c> (AUTH-068). Gap: C438.
+/// </summary>
 public interface IEditorMutationService
 {
+    /// <summary>
+    /// Ensures: null without a project or active slide; otherwise the mutation runs on a clone of the active slide;
+    /// an equivalent result returns <c>Changed = false</c> and leaves the session clean; a change replaces the slide,
+    /// stamps <c>updatedAt</c>, keeps surviving selected ids, and sets the session dirty (debounced autosave, no disk write).
+    /// </summary>
     EditorMutationResult? CommitActiveSlideMutation(Action<PresentationSlide> mutation);
 
     EditorMutationResult? CommitActiveLayerMutation(Action<SlideLayer> mutation);
@@ -36,14 +45,29 @@ public interface IEditorMutationService
         double offsetX = 16,
         double offsetY = 16);
 
+    /// <summary>
+    /// Object List drag rewrites z-order (AUTH-023, REQ-EDT-004).
+    /// Ensures: listed known ids come first in the given order, unlisted ids keep their relative order after them;
+    /// unknown ids are ignored; selection is kept; same order → <c>Changed = false</c>.
+    /// </summary>
     EditorMutationResult? ReorderLayers(IReadOnlyList<string> orderedLayerIds);
 
+    /// <summary>
+    /// Ensures: inserts one blank slide (no layers, transparent background) and selects it.
+    /// Ensures (target, AUTH-004, REQ-EDT-010): structural ops persist immediately when a save path exists (I71).
+    /// Gap: C402 (only marks the session dirty; the host debounces it as a created change).
+    /// </summary>
     EditorMutationResult? AddSlide();
 
+    /// <summary>Ensures: as <see cref="AddSlide"/>, inserted after the active slide in the same section. Gap: C402.</summary>
     EditorMutationResult? AddSlideAfterActiveSlide();
 
     Task<EditorMutationResult?> SaveAsync(string presentationPath, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Ensures: commits through <see cref="IPresentationCommitService"/>, reloads the session from the result, and clears dirty.
+    /// Ensures (target, EDT §9): a zero-size <c>slideSize</c> is rejected before any write. Gap: C428.
+    /// </summary>
     Task<EditorMutationResult?> SaveProjectAsync(PresentationProject project, string presentationPath, string? selectedSlideId, CancellationToken cancellationToken = default);
 }
 

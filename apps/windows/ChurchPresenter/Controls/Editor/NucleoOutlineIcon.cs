@@ -47,6 +47,10 @@ public sealed class NucleoOutlineIcon : BitmapIcon
 {
     private const float DipSize = 16f;
 
+    // Part of the mask cache file name: raise it when the SVG parser or the mask drawing changes, so masks drawn by the old code
+    // (cached by SVG hash in TempState) are not reused. 2: polygon support (the star icon was blank).
+    private const int MaskRendererVersion = 2;
+
     public static readonly DependencyProperty KindProperty =
         DependencyProperty.Register(
             nameof(Kind),
@@ -60,6 +64,14 @@ public sealed class NucleoOutlineIcon : BitmapIcon
             typeof(double),
             typeof(NucleoOutlineIcon),
             new PropertyMetadata(1.0, OnVisualChanged));
+
+    /// <summary>The drawn size in DIPs (16 by default, the inspector size). The mask is drawn at this size, so a larger icon stays sharp.</summary>
+    public static readonly DependencyProperty IconSizeProperty =
+        DependencyProperty.Register(
+            nameof(IconSize),
+            typeof(double),
+            typeof(NucleoOutlineIcon),
+            new PropertyMetadata((double)DipSize, OnSizeChanged));
 
     public static readonly DependencyProperty PreserveStyleForegroundProperty =
         DependencyProperty.Register(
@@ -151,6 +163,39 @@ public sealed class NucleoOutlineIcon : BitmapIcon
         Unloaded += OnUnloaded;
     }
 
+    public double IconSize
+    {
+        get => (double)GetValue(IconSizeProperty);
+        set => SetValue(IconSizeProperty, value);
+    }
+
+    /// <summary>
+    /// The <see cref="Kind"/> prefix of a macro tile icon: <c>macro/{stem}</c> draws <c>Assets/Icons/Nucleo/Macro/{stem}.svg</c>. The macro
+    /// icons are not <see cref="NucleoUiOutlineKind"/> members, because the interface never draws them (C825).
+    /// </summary>
+    public const string MacroKindPrefix = "macro/";
+
+    /// <summary>
+    /// The <see cref="Kind"/> of a macro icon stem. Requires: a stem the caller checked against its own list; the stem is also checked here
+    /// (lower-case letters, digits, and hyphens only), so a bad stem draws nothing.
+    /// </summary>
+    public static string MacroKind(string stem) => MacroKindPrefix + stem;
+
+    /// <summary>The kind name (for <see cref="Kind"/>) of an SVG file stem such as <c>star</c>, or null when no kind draws that file.</summary>
+    public static string? KindOf(string? fileStem)
+    {
+        if (fileStem is null)
+            return null;
+
+        foreach (KeyValuePair<NucleoUiOutlineKind, string> pair in FileNames)
+        {
+            if (string.Equals(pair.Value, fileStem + ".svg", StringComparison.OrdinalIgnoreCase))
+                return pair.Key.ToString();
+        }
+
+        return null;
+    }
+
     public string Kind
     {
         get => GetValue(KindProperty) as string ?? nameof(NucleoUiOutlineKind.AlignLeft);
@@ -179,10 +224,27 @@ public sealed class NucleoOutlineIcon : BitmapIcon
         ApplyForeground();
     }
 
+    private static void OnSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not NucleoOutlineIcon icon)
+            return;
+
+        icon.Width = icon.Height = icon.MinWidth = icon.MinHeight = icon.IconSize;
+        icon.RefreshIfLoaded();
+    }
+
     private static void OnVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is NucleoOutlineIcon icon)
-            icon.Refresh();
+            icon.RefreshIfLoaded();
+    }
+
+    // Before Loaded, a property set (from XAML in attribute order, or an object initializer) must not apply the theme foreground over a
+    // Foreground and PreserveStyleForeground set after it; OnLoaded refreshes once with the final values.
+    private void RefreshIfLoaded()
+    {
+        if (IsLoaded)
+            Refresh();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -201,27 +263,23 @@ public sealed class NucleoOutlineIcon : BitmapIcon
     {
         try
         {
-            NucleoUiOutlineKind kind = NucleoUiOutlineKind.AlignLeft;
-            if (!string.IsNullOrEmpty(Kind))
-                Enum.TryParse(Kind, ignoreCase: true, out kind);
-
-            if (!FileNames.TryGetValue(kind, out string? fileName))
-                throw new ArgumentOutOfRangeException(nameof(Kind), Kind, "Unknown Nucleo icon kind.");
+            string fileName = FileNameOf(Kind);
 
             string svg = ReadSvg(fileName);
             NucleoUiSvgDocument document = Documents.GetOrAdd(fileName, _ => NucleoUiSvgParser.Parse(svg));
             float dpi = ResolveDpi();
             string stamp = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(svg)))[..8];
-            string cacheFileName = $"{kind}-sw{StrokeWidth:0.##}-dpi{dpi:0.#}-{stamp}.png";
+            float size = (float)IconSize;
+            string cacheFileName = $"{Path.GetFileNameWithoutExtension(fileName)}-sw{StrokeWidth:0.##}-s{size:0.#}-dpi{dpi:0.#}-{stamp}-r{MaskRendererVersion}.png";
             UriSource = MaskUris.GetOrAdd(
                 cacheFileName,
                 static (name, state) => NucleoUiCompositionIconEngine.EnsureMaskPng(
                     state.document,
                     state.strokeWidth,
-                    DipSize,
+                    state.size,
                     state.dpi,
                     name),
-                (document, strokeWidth: (float)StrokeWidth, dpi));
+                (document, strokeWidth: (float)StrokeWidth, size, dpi));
         }
         catch (Exception ex)
         {
@@ -399,6 +457,27 @@ public sealed class NucleoOutlineIcon : BitmapIcon
 
         color = default;
         return false;
+    }
+
+    // A macro kind maps to a file in the Macro folder; any other kind must be a NucleoUiOutlineKind member (the inspector icons).
+    private static string FileNameOf(string kind)
+    {
+        if (kind.StartsWith(MacroKindPrefix, StringComparison.Ordinal))
+        {
+            string stem = kind[MacroKindPrefix.Length..];
+            if (stem.Length == 0 || !stem.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "Bad macro icon stem.");
+
+            return Path.Combine("Macro", stem + ".svg");
+        }
+
+        NucleoUiOutlineKind parsed = NucleoUiOutlineKind.AlignLeft;
+        if (!string.IsNullOrEmpty(kind))
+            Enum.TryParse(kind, ignoreCase: true, out parsed);
+
+        return FileNames.TryGetValue(parsed, out string? fileName)
+            ? fileName
+            : throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Nucleo icon kind.");
     }
 
     private static string ReadSvg(string fileName)

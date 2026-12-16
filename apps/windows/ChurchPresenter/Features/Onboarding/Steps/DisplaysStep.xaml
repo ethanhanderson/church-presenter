@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="ChurchPresenter.Features.Onboarding.Steps.DisplaysStep"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:bind="using:ChurchPresenter.Features.Onboarding"
+    xmlns:local="using:ChurchPresenter.Features.Onboarding.Steps"
+    AutomationProperties.AutomationId="OnboardingStepDisplays"
+    AutomationProperties.Name="Displays"
+    SizeChanged="Page_SizeChanged">
+
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Features/Onboarding/OnboardingStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Display tiles. Audience is accent, stage is the success tint, unassigned is a neutral control fill. -->
+            <Style x:Key="DisplayTileAudienceStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+            </Style>
+            <Style x:Key="DisplayTileStageStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SystemFillColorSuccessBackgroundBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+            </Style>
+            <Style x:Key="DisplayTileNoneStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
+            </Style>
+            <Style x:Key="DisplayNumberAudienceStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="DisplayNumberNormalStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="DisplayNameAudienceStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="DisplayNameNormalStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            </Style>
+            <Style x:Key="LegendSwatchStyle" TargetType="Border" BasedOn="{StaticResource DisplayTileNoneStyle}">
+                <Setter Property="Width" Value="14" />
+                <Setter Property="Height" Value="10" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <DataTemplate x:Key="DisplayChoiceTemplate" x:DataType="local:DisplayChoice">
+                <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+
+            <!-- A display tile in the preview is a flat button, so it works with the keyboard and shows a pointer-over ring. -->
+            <Style x:Key="DisplayTileButtonStyle" TargetType="Button">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Grid x:Name="RootGrid">
+                                <ContentPresenter
+                                    x:Name="ContentPresenter"
+                                    HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch"
+                                    Content="{TemplateBinding Content}" />
+                                <Border
+                                    x:Name="HoverRing"
+                                    BorderBrush="{ThemeResource TextFillColorPrimaryBrush}"
+                                    BorderThickness="2"
+                                    CornerRadius="{ThemeResource ControlCornerRadius}"
+                                    IsHitTestVisible="False"
+                                    Opacity="0" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverRing.Opacity" Value="1" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="HoverRing.Opacity" Value="1" />
+                                                <Setter Target="ContentPresenter.Opacity" Value="0.85" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Opacity" Value="0.5" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="LayoutStates">
+                <!-- Narrow (the default): preview on top, the two pickers side by side below. -->
+                <VisualState x:Name="Narrow" />
+                <VisualState x:Name="Wide">
+                    <VisualState.Setters>
+                        <Setter Target="PreviewCard.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="PreviewCard.Height" Value="NaN" />
+                        <Setter Target="PreviewCard.MinHeight" Value="300" />
+                        <Setter Target="PreviewCard.MinWidth" Value="340" />
+                        <Setter Target="PickersPane.(Grid.Row)" Value="0" />
+                        <Setter Target="PickersPane.(Grid.Column)" Value="1" />
+                        <Setter Target="PickersPane.(Grid.ColumnSpan)" Value="1" />
+                        <Setter Target="PickersPane.Width" Value="340" />
+                        <Setter Target="PickersPane.Margin" Value="16,0,0,0" />
+                        <Setter Target="AudienceCard.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StageCard.(Grid.Row)" Value="1" />
+                        <Setter Target="StageCard.(Grid.Column)" Value="0" />
+                        <Setter Target="StageCard.(Grid.ColumnSpan)" Value="2" />
+                        <Setter Target="StageCard.Margin" Value="0,12,0,0" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <InfoBar
+            x:Name="OneScreenBar"
+            Margin="0,0,0,12"
+            AutomationProperties.AutomationId="OnboardingOneScreenBar"
+            IsClosable="False"
+            Message="Only one screen is connected."
+            Severity="Informational"
+            Visibility="Collapsed" />
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Arrangement preview -->
+            <Border
+                x:Name="PreviewCard"
+                Grid.ColumnSpan="2"
+                Height="160"
+                Padding="0"
+                Style="{StaticResource OnboardingCardStyle}">
+                <Grid>
+                    <Canvas
+                        x:Name="PreviewCanvas"
+                        Margin="12,12,12,36"
+                        AutomationProperties.AutomationId="OnboardingDisplayPreview"
+                        AutomationProperties.Name="Screen arrangement preview"
+                        SizeChanged="PreviewCanvas_SizeChanged" />
+                    <StackPanel
+                        Margin="16,0,16,10"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.AccessibilityView="Raw"
+                        Orientation="Horizontal"
+                        Spacing="16">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Style="{StaticResource LegendSwatchStyle}" Background="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <TextBlock Style="{StaticResource OnboardingSecondaryTextStyle}" Text="Audience" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Style="{StaticResource LegendSwatchStyle}" Background="{ThemeResource SystemFillColorSuccessBackgroundBrush}" BorderBrush="{ThemeResource SystemFillColorSuccessBrush}" />
+                            <TextBlock Style="{StaticResource OnboardingSecondaryTextStyle}" Text="Stage" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Border Style="{StaticResource LegendSwatchStyle}" />
+                            <TextBlock Style="{StaticResource OnboardingSecondaryTextStyle}" Text="Not used" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Button
+                        Margin="0,0,12,8"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.AutomationId="OnboardingIdentifyButton"
+                        Click="Identify_Click"
+                        Content="Identify screens" />
+                </Grid>
+            </Border>
+
+            <!-- Pickers -->
+            <Grid
+                x:Name="PickersPane"
+                Grid.Row="1"
+                Grid.ColumnSpan="2"
+                Margin="0,12,0,0"
+                ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Border x:Name="AudienceCard" Style="{StaticResource OnboardingCardStyle}">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon VerticalAlignment="Center" Glyph="&#xE7F4;" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Audience screen" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Style="{StaticResource OnboardingSecondaryTextStyle}" Text="Seen by the room" />
+                            </StackPanel>
+                        </Grid>
+                        <ComboBox
+                            x:Name="AudienceCombo"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="OnboardingAudienceCombo"
+                            AutomationProperties.Name="Audience screen"
+                            ItemTemplate="{StaticResource DisplayChoiceTemplate}"
+                            SelectionChanged="AudienceCombo_SelectionChanged" />
+                    </StackPanel>
+                </Border>
+
+                <Border
+                    x:Name="StageCard"
+                    Grid.Column="1"
+                    Style="{StaticResource OnboardingCardStyle}">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon VerticalAlignment="Center" Glyph="&#xE7F8;" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Stage screen" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Style="{StaticResource OnboardingSecondaryTextStyle}" Text="Seen by people on stage" />
+                            </StackPanel>
+                        </Grid>
+                        <ComboBox
+                            x:Name="StageCombo"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.AutomationId="OnboardingStageCombo"
+                            AutomationProperties.Name="Stage screen"
+                            ItemTemplate="{StaticResource DisplayChoiceTemplate}"
+                            SelectionChanged="StageCombo_SelectionChanged" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

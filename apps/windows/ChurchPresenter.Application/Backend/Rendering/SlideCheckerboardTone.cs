@@ -6,6 +6,8 @@ namespace ChurchPresenter.Backend.Rendering;
 /// Picks the checkerboard palette for transparent slide thumbnails from slide content luminance.
 /// Light content uses the dark checkerboard variant; dark content uses the light variant.
 /// This overrides host UI light/dark theme.
+/// Gap: C205. REQ-RND-040 target: thumbnail rasters stay alpha, the host paper draws the grid from WinUI theme brushes,
+/// and no cache key holds a content-luminance palette (I45). The target removes this type from thumbnail paths.
 /// </summary>
 public static class SlideCheckerboardTone
 {

@@ -152,7 +152,7 @@ Example fast loop:
 pwsh -File scripts/windows/Invoke-AgentE2EVerification.ps1 -Fast -SmokeTest -AutoDiagnose
 ```
 
-Full contract: `spec/spec-process-verification.md`.
+Rule-to-script map: the `Verification process` section of `REPO_MAP.md`.
 
 ## Phase 2 — Drive the UI (only when the task needs it)
 

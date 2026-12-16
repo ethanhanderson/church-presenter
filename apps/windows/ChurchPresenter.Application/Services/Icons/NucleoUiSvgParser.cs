@@ -340,21 +340,30 @@ public static class NucleoUiSvgParser
                 });
                 break;
             case "polyline":
-                primitives.Add(new NucleoUiSvgPrimitive
-                {
-                    Kind = NucleoUiSvgPrimitiveKind.Polyline,
-                    Transform = local,
-                    IsSecondary = secondary,
-                    HasFill = hasFill,
-                    HasStroke = hasStroke,
-                    Points = ReadPoints(element.Attribute("points")?.Value),
-                });
+                primitives.Add(Polyline(local, secondary, hasFill, hasStroke, ReadPoints(element.Attribute("points")?.Value)));
+                break;
+            case "polygon":
+                primitives.Add(Polyline(local, secondary, hasFill, hasStroke, Closed(ReadPoints(element.Attribute("points")?.Value))));
                 break;
         }
 
         foreach (XElement child in element.Elements())
             Walk(child, local, primitives);
     }
+
+    private static NucleoUiSvgPrimitive Polyline(Matrix3x2 transform, bool secondary, bool hasFill, bool hasStroke, IReadOnlyList<Vector2> points) => new()
+    {
+        Kind = NucleoUiSvgPrimitiveKind.Polyline,
+        Transform = transform,
+        IsSecondary = secondary,
+        HasFill = hasFill,
+        HasStroke = hasStroke,
+        Points = points,
+    };
+
+    // A polygon is a polyline that returns to its first point (the star icon); the round line join hides the seam.
+    private static IReadOnlyList<Vector2> Closed(IReadOnlyList<Vector2> points) =>
+        points.Count > 1 && points[0] != points[^1] ? [.. points, points[0]] : points;
 
     private static (float X, float Y, float W, float H) ParseViewBox(XElement svg)
     {

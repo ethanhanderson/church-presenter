@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Commands;
@@ -7,18 +8,15 @@ using ChurchPresenter.Backend.Pipeline.Routing;
 using ChurchPresenter.Backend.Rendering;
 using ChurchPresenter.Models.Output;
 
-using FluentAssertions;
-
-using Moq;
-
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
 
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
 [ReferenceArea(ReferenceAreas.LivePipeline)]
+[TestClass]
 public sealed class LayerRouterTests
 {
-    [Fact]
+    [TestMethod]
     public void ApplyPreparedCue_sets_layer_slot_and_payload()
     {
         LayerRouter router = CreateRouter();
@@ -27,12 +25,12 @@ public sealed class LayerRouterTests
 
         LiveSessionSnapshot updated = router.ApplyPreparedCue(snapshot, prepared);
 
-        updated.LayerSlots[BackendOutputLayerKind.Slide].PreparedCue.Should().Be(prepared);
-        updated.SessionState.Layers[BackendOutputLayerKind.Slide].Payload!.Id.Should().Be("slide-1");
-        updated.LayerSlots[BackendOutputLayerKind.Slide].ClearOverride.Should().BeFalse();
+        Assert.AreEqual(prepared, updated.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].PreparedCue);
+        Assert.AreEqual("slide-1", updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Payload!.Id);
+        Assert.IsFalse(updated.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].ClearOverride);
     }
 
-    [Fact]
+    [TestMethod]
     public void ApplyPreparedCue_prefers_cue_transition_over_show_default()
     {
         ShowTransitionDefaults defaults = new();
@@ -45,12 +43,12 @@ public sealed class LayerRouterTests
 
         LiveSessionSnapshot updated = router.ApplyPreparedCue(LiveSessionSnapshot.CreateEmpty(), prepared);
 
-        updated.SessionState.Layers[BackendOutputLayerKind.Slide].Transition.Type.Should().Be("cut");
-        updated.SessionState.Layers[BackendOutputLayerKind.Slide].Transition.Duration.Should().Be(TimeSpan.Zero);
-        updated.SessionState.Layers[BackendOutputLayerKind.Slide].Transition.Phase.Should().Be(LayerTransitionPhase.Pending);
+        Assert.AreEqual("cut", updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Transition.Type);
+        Assert.AreEqual(TimeSpan.Zero, updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Transition.Duration);
+        Assert.AreEqual(LayerTransitionPhase.Pending, updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Transition.Phase);
     }
 
-    [Fact]
+    [TestMethod]
     public void ApplyPreparedCue_uses_media_global_default_when_cue_has_no_transition()
     {
         ShowTransitionDefaults defaults = new();
@@ -61,12 +59,12 @@ public sealed class LayerRouterTests
             LiveSessionSnapshot.CreateEmpty(),
             CreateMediaPreparedCue("media-1"));
 
-        updated.SessionState.Layers[BackendOutputLayerKind.Media].Transition.Type.Should().Be("fade");
-        updated.SessionState.Layers[BackendOutputLayerKind.Media].Transition.Duration.Should().Be(TimeSpan.FromMilliseconds(400));
-        updated.SessionState.Layers[BackendOutputLayerKind.Media].Transition.Phase.Should().Be(LayerTransitionPhase.Pending);
+        Assert.AreEqual("fade", updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Transition.Type);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(400), updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Transition.Duration);
+        Assert.AreEqual(LayerTransitionPhase.Pending, updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Transition.Phase);
     }
 
-    [Fact]
+    [TestMethod]
     public void ApplyPreparedCue_prefers_media_cue_transition_over_show_default()
     {
         ShowTransitionDefaults defaults = new();
@@ -79,27 +77,27 @@ public sealed class LayerRouterTests
 
         LiveSessionSnapshot updated = router.ApplyPreparedCue(LiveSessionSnapshot.CreateEmpty(), prepared);
 
-        updated.SessionState.Layers[BackendOutputLayerKind.Media].Transition.Type.Should().Be("cut");
-        updated.SessionState.Layers[BackendOutputLayerKind.Media].Transition.Duration.Should().Be(TimeSpan.Zero);
-        updated.SessionState.Layers[BackendOutputLayerKind.Media].Transition.Phase.Should().Be(LayerTransitionPhase.Pending);
+        Assert.AreEqual("cut", updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Transition.Type);
+        Assert.AreEqual(TimeSpan.Zero, updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Transition.Duration);
+        Assert.AreEqual(LayerTransitionPhase.Pending, updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Media)].Transition.Phase);
     }
 
-    [Fact]
+    [TestMethod]
     public void ApplyPreparedCue_does_not_apply_visible_transition_to_audio_layer()
     {
         LayerRouter router = CreateRouter();
         PreparedCueRecord prepared = CreateMediaPreparedCue("audio-1") with
         {
-            Layer = BackendOutputLayerKind.Audio,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Audio), Role = BackendOutputLayerKind.Audio,
             Transition = new SlideTransition { Type = "fade", Duration = 400 },
         };
 
         LiveSessionSnapshot updated = router.ApplyPreparedCue(LiveSessionSnapshot.CreateEmpty(), prepared);
 
-        updated.SessionState.Layers[BackendOutputLayerKind.Audio].Transition.Phase.Should().Be(LayerTransitionPhase.None);
+        Assert.AreEqual(LayerTransitionPhase.None, updated.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Audio)].Transition.Phase);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClearLayers_marks_layers_cleared_with_override()
     {
         LayerRouter router = CreateRouter();
@@ -107,13 +105,13 @@ public sealed class LayerRouterTests
             LiveSessionSnapshot.CreateEmpty(),
             CreateSlidePreparedCue("slide-1"));
 
-        LiveSessionSnapshot cleared = router.ClearLayers(snapshot, [BackendOutputLayerKind.Slide]);
+        LiveSessionSnapshot cleared = router.ClearLayers(snapshot, [BuiltInLayerIds.For(BackendOutputLayerKind.Slide)]);
 
-        cleared.LayerSlots[BackendOutputLayerKind.Slide].ClearOverride.Should().BeTrue();
-        cleared.SessionState.Layers[BackendOutputLayerKind.Slide].IsCleared.Should().BeTrue();
+        Assert.IsTrue(cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].ClearOverride);
+        Assert.IsTrue(cleared.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].IsCleared);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClearLayers_resolves_clear_transition_for_visual_layer()
     {
         ShowTransitionDefaults defaults = new();
@@ -123,19 +121,19 @@ public sealed class LayerRouterTests
             LiveSessionSnapshot.CreateEmpty(),
             CreateSlidePreparedCue("slide-1"));
 
-        LiveSessionSnapshot cleared = router.ClearLayers(snapshot, [BackendOutputLayerKind.Slide]);
+        LiveSessionSnapshot cleared = router.ClearLayers(snapshot, [BuiltInLayerIds.For(BackendOutputLayerKind.Slide)]);
 
-        cleared.LayerSlots[BackendOutputLayerKind.Slide].Transition.Type.Should().Be("fade");
-        cleared.LayerSlots[BackendOutputLayerKind.Slide].Transition.Duration.Should().Be(TimeSpan.FromMilliseconds(350));
-        cleared.LayerSlots[BackendOutputLayerKind.Slide].Transition.Phase.Should().Be(LayerTransitionPhase.Pending);
-        cleared.LayerSlots[BackendOutputLayerKind.Slide].PriorPayload!.Id.Should().Be("slide-1");
+        Assert.AreEqual("fade", cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Transition.Type);
+        Assert.AreEqual(TimeSpan.FromMilliseconds(350), cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Transition.Duration);
+        Assert.AreEqual(LayerTransitionPhase.Pending, cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Transition.Phase);
+        Assert.AreEqual("slide-1", cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].PriorPayload!.Id);
     }
 
-    [Fact]
+    [TestMethod]
     public void ClearGroup_clears_configured_group_layers()
     {
-        Mock<IOutputRoutingService> routing = PipelineTestRuntime.CreateDefaultRouting();
-        routing.SetupGet(service => service.ActiveLook).Returns(new OutputLookDefinition
+        FakeOutputRoutingService routing = PipelineTestRuntime.CreateDefaultRouting();
+        routing.ActiveLook = new OutputLookDefinition
         {
             Id = "default",
             Name = "Default",
@@ -149,7 +147,7 @@ public sealed class LayerRouterTests
                     Layers = OutputRoutingDefaults.CreateClearGroupLayers(OutputClearScope.Messages, OutputClearScope.Props),
                 },
             ],
-        });
+        };
 
         LayerRouter router = CreateRouter(routing);
         LiveSessionSnapshot snapshot = LiveSessionSnapshot.CreateEmpty();
@@ -158,26 +156,26 @@ public sealed class LayerRouterTests
 
         LiveSessionSnapshot cleared = router.ClearGroup(snapshot, "overlays");
 
-        cleared.SessionState.Layers[BackendOutputLayerKind.Messages].IsCleared.Should().BeTrue();
-        cleared.SessionState.Layers[BackendOutputLayerKind.Props].IsCleared.Should().BeTrue();
-        cleared.LayerSlots[BackendOutputLayerKind.Messages].ClearOverride.Should().BeTrue();
-        cleared.LayerSlots[BackendOutputLayerKind.Props].ClearOverride.Should().BeTrue();
+        Assert.IsTrue(cleared.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Messages)].IsCleared);
+        Assert.IsTrue(cleared.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Props)].IsCleared);
+        Assert.IsTrue(cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Messages)].ClearOverride);
+        Assert.IsTrue(cleared.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Props)].ClearOverride);
     }
 
     private static LayerRouter CreateRouter(
-        Mock<IOutputRoutingService>? routing = null,
+        FakeOutputRoutingService? routing = null,
         IShowTransitionDefaults? defaults = null)
     {
         routing ??= PipelineTestRuntime.CreateDefaultRouting();
         BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
-        return new LayerRouter(renderEngine, commandExecutor, routing.Object, defaults ?? new ShowTransitionDefaults());
+        return new LayerRouter(renderEngine, commandExecutor, routing, defaults ?? new ShowTransitionDefaults(), new FakeLayerStackService());
     }
 
     private static PreparedCueRecord CreateSlidePreparedCue(string slideId) =>
         new()
         {
-            Layer = BackendOutputLayerKind.Slide,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Slide), Role = BackendOutputLayerKind.Slide,
             ContentRef = new ContentRef { Kind = ContentRefKind.Slide, Id = slideId },
             Payload = new RenderPayloadDescriptor
             {
@@ -195,7 +193,7 @@ public sealed class LayerRouterTests
     private static PreparedCueRecord CreateMediaPreparedCue(string mediaId) =>
         new()
         {
-            Layer = BackendOutputLayerKind.Media,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Media), Role = BackendOutputLayerKind.Media,
             ContentRef = new ContentRef { Kind = ContentRefKind.MediaAsset, Id = mediaId },
             Payload = new RenderPayloadDescriptor
             {
@@ -208,7 +206,7 @@ public sealed class LayerRouterTests
     private static PreparedCueRecord CreateOverlayPreparedCue(BackendOutputLayerKind layer, string id) =>
         new()
         {
-            Layer = layer,
+            Target = BuiltInLayerIds.For(layer), Role = layer,
             ContentRef = new ContentRef { Kind = ContentRefKind.Message, Id = id },
             Payload = new RenderPayloadDescriptor
             {

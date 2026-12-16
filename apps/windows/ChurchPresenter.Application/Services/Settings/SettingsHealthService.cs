@@ -31,7 +31,6 @@ public sealed class SettingsHealthService(
 
         ValidateContentRoot(issues);
         ValidateOutputBinding(issues);
-        ValidateIntegrations(issues);
 
         var snapshot = new SettingsHealthSnapshot
         {
@@ -170,29 +169,6 @@ public sealed class SettingsHealthService(
                     DegradedGracefully = true,
                 });
             }
-        }
-    }
-
-    private void ValidateIntegrations(List<SettingsHealthIssue> issues)
-    {
-        var musicManager = _settings.Settings.Integrations?.MusicManager;
-        if (musicManager == null)
-            return;
-
-        var hasUrl = !string.IsNullOrWhiteSpace(musicManager.SupabaseUrl);
-        var hasKey = !string.IsNullOrWhiteSpace(musicManager.PublishableKey);
-
-        if (hasUrl != hasKey)
-        {
-            issues.Add(new SettingsHealthIssue
-            {
-                Area = "integrations",
-                Severity = "warning",
-                Code = "integrations-partial-credentials",
-                Message = "Sunday Manager integration has a URL but no key (or vice versa). Both are required.",
-                Setting = hasUrl ? "PublishableKey" : "SupabaseUrl",
-                DegradedGracefully = true,
-            });
         }
     }
 }

@@ -1,30 +1,29 @@
 using ChurchPresenter.Services.Editor;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Services.Editor;
 
-[Trait("Spec", "spec-design-authoring")]
+[TestCategory("spec-design-authoring")]
+[TestClass]
 public sealed class TextBoxSizingPolicyTests
 {
-    [Fact]
+    [TestMethod]
     public void Parse_Missing_IsFixed_AUTH_086()
     {
-        TextBoxSizingPolicy.Parse(null).Should().Be(TextBoxSizing.Fixed);
-        TextBoxSizingPolicy.Parse("").Should().Be(TextBoxSizing.Fixed);
-        TextBoxSizingPolicy.Parse("autoHeight").Should().Be(TextBoxSizing.AutoHeight);
+        Assert.AreEqual(TextBoxSizing.Fixed, TextBoxSizingPolicy.Parse(null));
+        Assert.AreEqual(TextBoxSizing.Fixed, TextBoxSizingPolicy.Parse(""));
+        Assert.AreEqual(TextBoxSizing.AutoHeight, TextBoxSizingPolicy.Parse("autoHeight"));
     }
 
-    [Fact]
+    [TestMethod]
     public void ScaleLabel_FitBox_AUTH_086()
     {
-        TextScaleCatalog.Label("shrinkToFit").Should().Be(TextScaleCatalog.ShrinkLabel);
-        TextScaleCatalog.Label("auto").Should().Be(TextScaleCatalog.NoneLabel);
-        TextScaleCatalog.ToDocument(TextScaleCatalog.FitBoxLabel).Should().Be("fitBoxToText");
-        TextScaleCatalog.IsFitBox("fitBoxToText").Should().BeTrue();
+        Assert.AreEqual(TextScaleCatalog.ShrinkLabel, TextScaleCatalog.Label("shrinkToFit"));
+        Assert.AreEqual(TextScaleCatalog.NoneLabel, TextScaleCatalog.Label("auto"));
+        Assert.AreEqual("fitBoxToText", TextScaleCatalog.ToDocument(TextScaleCatalog.FitBoxLabel));
+        Assert.IsTrue(TextScaleCatalog.IsFitBox("fitBoxToText"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Fit_AutoHeight_KeepsWidthAndTop_AUTH_086()
     {
         TextBoxSizingPolicy.FittedBox box = TextBoxSizingPolicy.Fit(
@@ -38,13 +37,13 @@ public sealed class TextBoxSizingPolicyTests
             blockWidth: 300,
             blockHeight: 140);
 
-        box.X.Should().Be(100);
-        box.Y.Should().Be(200);
-        box.Width.Should().Be(400);
-        box.Height.Should().Be(144);
+        Assert.AreEqual<double>(100, box.X);
+        Assert.AreEqual<double>(200, box.Y);
+        Assert.AreEqual<double>(400, box.Width);
+        Assert.AreEqual<double>(144, box.Height);
     }
 
-    [Fact]
+    [TestMethod]
     public void Fit_AutoWidth_PinsCenter_AUTH_086()
     {
         TextBoxSizingPolicy.FittedBox box = TextBoxSizingPolicy.Fit(
@@ -58,13 +57,13 @@ public sealed class TextBoxSizingPolicyTests
             blockWidth: 80,
             blockHeight: 20);
 
-        box.Width.Should().Be(80);
-        box.X.Should().Be(160);
-        box.Y.Should().Be(40);
-        box.Height.Should().Be(20);
+        Assert.AreEqual<double>(80, box.Width);
+        Assert.AreEqual<double>(160, box.X);
+        Assert.AreEqual<double>(40, box.Y);
+        Assert.AreEqual<double>(20, box.Height);
     }
 
-    [Fact]
+    [TestMethod]
     public void Fit_Fixed_KeepsTheBox_AUTH_086()
     {
         TextBoxSizingPolicy.FittedBox box = TextBoxSizingPolicy.Fit(
@@ -78,6 +77,6 @@ public sealed class TextBoxSizingPolicyTests
             blockWidth: 500,
             blockHeight: 500);
 
-        box.Should().Be(new TextBoxSizingPolicy.FittedBox(10, 20, 30, 40));
+        Assert.AreEqual(new TextBoxSizingPolicy.FittedBox(10, 20, 30, 40), box);
     }
 }

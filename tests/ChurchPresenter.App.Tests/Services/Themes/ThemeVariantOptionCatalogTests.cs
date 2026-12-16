@@ -1,12 +1,12 @@
 using ChurchPresenter.Models.Themes;
 using ChurchPresenter.Services.Themes;
-using FluentAssertions;
 
 namespace ChurchPresenter.App.Tests.Services.Themes;
 
+[TestClass]
 public class ThemeVariantOptionCatalogTests
 {
-    [Fact]
+    [TestMethod]
     public void Enumerate_collects_slide_ids_roles_and_role_aliases()
     {
         List<ThemeTemplate> themes =
@@ -52,24 +52,15 @@ public class ThemeVariantOptionCatalogTests
 
         IReadOnlyList<string> options = ThemeVariantOptionCatalog.Enumerate(themes);
 
-        options.Should().Equal(
-            "Global-Alias",
-            "Global-Role",
-            "Title",
-            "Title-Alias",
-            "Title-Role",
-            "Verse",
-            "Verse-Alias-A",
-            "Verse-Alias-B",
-            "Verse-Role");
+        Assert.AreSequenceEqual(new string[] { "Global-Alias", "Global-Role", "Title", "Title-Alias", "Title-Role", "Verse", "Verse-Alias-A", "Verse-Alias-B", "Verse-Role" }, options);
 
-        options.Should().OnlyHaveUniqueItems();
+        Assert.AreAllDistinct(options);
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow("")]
+    [DataRow("   ")]
     public void Enumerate_skips_blank_keys(string? blank)
     {
         List<ThemeTemplate> themes =
@@ -92,10 +83,10 @@ public class ThemeVariantOptionCatalogTests
 
         IReadOnlyList<string> options = ThemeVariantOptionCatalog.Enumerate(themes);
 
-        options.Should().BeEmpty();
+        Assert.IsEmpty(options);
     }
 
-    [Fact]
+    [TestMethod]
     public void Enumerate_is_case_insensitive_and_deterministic()
     {
         List<ThemeTemplate> themes =
@@ -119,14 +110,38 @@ public class ThemeVariantOptionCatalogTests
         IReadOnlyList<string> options = ThemeVariantOptionCatalog.Enumerate(themes);
         IReadOnlyList<string> again = ThemeVariantOptionCatalog.Enumerate(themes);
 
-        options.Should().OnlyHaveUniqueItems();
-        options.Should().ContainSingle(option => option.Equals("title", StringComparison.OrdinalIgnoreCase));
-        options.Should().Equal(again);
+        Assert.AreAllDistinct(options);
+        Assert.ContainsSingle(option => option.Equals("title", StringComparison.OrdinalIgnoreCase), options);
+        Assert.AreSequenceEqual(again, options);
     }
 
-    [Fact]
+    [TestMethod]
     public void Enumerate_returns_empty_for_empty_themes()
     {
-        ThemeVariantOptionCatalog.Enumerate([]).Should().BeEmpty();
+        Assert.IsEmpty(ThemeVariantOptionCatalog.Enumerate([]));
+    }
+
+    [TestMethod]
+    public void EnumerateWithLabels_names_slides_by_theme_and_slide_and_capitalizes_roles()
+    {
+        List<ThemeTemplate> themes =
+        [
+            new ThemeTemplate
+            {
+                Id = "theme-1",
+                Name = "Lyrics",
+                Slides =
+                [
+                    new ThemeTemplateSlide { Id = "0246d05923c7", Name = "Chorus", Roles = ["pre-chorus"] },
+                    new ThemeTemplateSlide { Id = "fb40cc8e258e" },
+                ],
+            },
+        ];
+
+        IReadOnlyList<ThemeVariantOption> options = ThemeVariantOptionCatalog.EnumerateWithLabels(themes);
+
+        Assert.AreSequenceEqual(
+            new[] { new ThemeVariantOption("fb40cc8e258e", "Lyrics"), new ThemeVariantOption("0246d05923c7", "Lyrics: Chorus"), new ThemeVariantOption("pre-chorus", "Pre-chorus") },
+            options);
     }
 }

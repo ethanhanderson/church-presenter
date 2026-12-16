@@ -43,7 +43,10 @@ public static class OverlayLayerIdentity
         }
     }
 
-    /// <summary>Returns whether the overlay kind is stage-only.</summary>
+    /// <summary>
+    /// Returns whether the overlay kind is stage-only.
+    /// Ensures: true iff <see cref="TryGetAudienceLayer"/> returns false; a stage-only overlay never reaches an audience layer (See I116).
+    /// </summary>
     public static bool IsStageOnly(OverlayContentKind kind)
     {
         return kind == OverlayContentKind.StageMessage;
@@ -80,6 +83,7 @@ public sealed record OverlayContentState
 
 /// <summary>
 /// Supported timer types derived from ProPresenter workflows.
+/// Gap: C613 (target is Countdown, CountdownToTime, Elapsed only; PlanningCenterLive breaks the "No Planning Center" rule).
 /// </summary>
 public enum GeneratedTimerKind
 {
@@ -129,6 +133,8 @@ public sealed record TimerDefinition
 
 /// <summary>
 /// Generated timer state consumable by layouts, overlays, and diagnostics.
+/// Only the runtime timer service produces it; no view holds a canonical countdown (See I115).
+/// Headers, slide actions, and messages refer to a timer by the same <see cref="Id"/>.
 /// </summary>
 public sealed record TimerSnapshot
 {
@@ -158,6 +164,19 @@ public sealed record TimerSnapshot
 
     /// <summary>Optional color cue emitted by timer rules.</summary>
     public string? ActiveColor { get; init; }
+
+    /// <summary>
+    /// The instant the current run segment began (start, restart, or resume), from the producer's <c>TimeProvider</c>.
+    /// Ensures: set only while <see cref="Status"/> is Running; null when paused, stopped, or done. A pause clears it and keeps <see cref="Remaining"/> or <see cref="Elapsed"/> as the value at that moment.
+    /// For an elapsed timer the shown value is <see cref="Elapsed"/> plus now minus this instant.
+    /// </summary>
+    public DateTimeOffset? StartedAt { get; init; }
+
+    /// <summary>
+    /// The instant a running countdown, count-down-to-time, or video-countdown timer reaches zero (<see cref="StartedAt"/> plus <see cref="Remaining"/>).
+    /// Ensures: set only while <see cref="Status"/> is Running and the kind counts down; null when paused, stopped, done, or elapsed (I166, I168). Readers derive the shown value from it and never keep their own end time.
+    /// </summary>
+    public DateTimeOffset? EndsAt { get; init; }
 }
 
 /// <summary>
@@ -460,7 +479,7 @@ public sealed record GeneratedStateSnapshot
     public IReadOnlyDictionary<string, OverlayContentState> Masks { get; init; } =
         new Dictionary<string, OverlayContentState>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Stage-only message text.</summary>
+    /// <summary>Stage-only message text. Gap: C619 (target is <c>StageMessageState</c> with source, timestamp, targets).</summary>
     public string? StageMessageText { get; init; }
 
     /// <summary>Capture session states keyed by session id.</summary>

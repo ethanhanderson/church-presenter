@@ -2,12 +2,11 @@ using System.Text.Json;
 
 using ChurchPresenter.App.Tests.TestSupport;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class ContentAuditServiceTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -16,19 +15,19 @@ public sealed class ContentAuditServiceTests
         WriteIndented = true,
     };
 
-    [Fact]
+    [TestMethod]
     public async Task RunAuditAsync_builds_cleanup_graph_and_preserves_broken_references()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        Directory.CreateDirectory(paths.Object.GetManagedMediaFilesDirectory());
-        await File.WriteAllTextAsync(Path.Combine(paths.Object.GetManagedMediaFilesDirectory(), "live.mp4"), "live");
-        await File.WriteAllTextAsync(Path.Combine(paths.Object.GetManagedMediaFilesDirectory(), "orphan.mp4"), "orphan");
+        Directory.CreateDirectory(paths.GetManagedMediaFilesDirectory());
+        await File.WriteAllTextAsync(Path.Combine(paths.GetManagedMediaFilesDirectory(), "live.mp4"), "live");
+        await File.WriteAllTextAsync(Path.Combine(paths.GetManagedMediaFilesDirectory(), "orphan.mp4"), "orphan");
 
         await File.WriteAllTextAsync(
-            paths.Object.GetMediaIndexPath(),
+            paths.GetMediaIndexPath(),
             JsonSerializer.Serialize(
                 new MediaLibraryIndex
                 {
@@ -55,7 +54,7 @@ public sealed class ContentAuditServiceTests
                 JsonOptions));
 
         var store = new ContentStore(NullLogger<ContentStore>.Instance);
-        var themeLibrary = new ThemeLibraryService(paths.Object, store, NullLogger<ThemeLibraryService>.Instance);
+        var themeLibrary = new ThemeLibraryService(paths, store, NullLogger<ThemeLibraryService>.Instance);
         await themeLibrary.SaveAsync(
             [
                 new ThemeTemplate
@@ -83,7 +82,7 @@ public sealed class ContentAuditServiceTests
                 },
             ]);
 
-        var libraryRegistry = new LibraryRegistryService(paths.Object, store, NullLogger<LibraryRegistryService>.Instance);
+        var libraryRegistry = new LibraryRegistryService(paths, store, NullLogger<LibraryRegistryService>.Instance);
         await libraryRegistry.SaveAsync(new LibraryManifest
         {
             Id = "library-1",
@@ -101,35 +100,35 @@ public sealed class ContentAuditServiceTests
         });
 
         var audit = new ContentAuditService(
-            paths.Object,
+            paths,
             store,
             libraryRegistry,
-            new PlaylistRegistryService(paths.Object, store, NullLogger<PlaylistRegistryService>.Instance),
-            new MediaLibraryService(paths.Object, NullLogger<MediaLibraryService>.Instance),
+            new PlaylistRegistryService(paths, store, NullLogger<PlaylistRegistryService>.Instance),
+            new MediaLibraryService(paths, NullLogger<MediaLibraryService>.Instance),
             themeLibrary,
             new PresentationProjectService(
-                paths.Object,
+                paths,
                 new CpresDocumentService(NullLogger<CpresDocumentService>.Instance),
                 NullLogger<PresentationProjectService>.Instance),
-            new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance),
+            new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance),
             NullLogger<ContentAuditService>.Instance);
 
         var result = await audit.RunAuditAsync();
 
-        result.ThemeCount.Should().Be(1);
-        result.ReferenceGraphNodes.Should().ContainSingle(node => node.NodeId == "theme:theme-1:slide-1");
-        result.BrokenReferences.Should().ContainSingle(reference =>
+        Assert.AreEqual(1, result.ThemeCount);
+        Assert.ContainsSingle(node => node.NodeId == "theme:theme-1:slide-1", result.ReferenceGraphNodes);
+        Assert.ContainsSingle(reference =>
             reference.ReferenceKind == "presentation" &&
-            reference.OwnerId == "library-1");
-        result.CleanupCandidates.Should().ContainSingle(candidate =>
+            reference.OwnerId == "library-1", result.BrokenReferences);
+        Assert.ContainsSingle(candidate =>
             candidate.AssetId == "asset-live" &&
             !candidate.EligibleForCleanup &&
-            candidate.IsReferenced);
-        result.CleanupCandidates.Should().ContainSingle(candidate =>
+            candidate.IsReferenced, result.CleanupCandidates);
+        Assert.ContainsSingle(candidate =>
             candidate.AssetId == "asset-orphan" &&
-            candidate.EligibleForCleanup);
-        result.CleanupPreview.EligibleForCleanupCount.Should().Be(1);
-        result.CleanupPreview.RequiresDestructiveConfirmation.Should().BeTrue();
-        File.Exists(paths.Object.GetContentAuditPath()).Should().BeTrue();
+            candidate.EligibleForCleanup, result.CleanupCandidates);
+        Assert.AreEqual(1, result.CleanupPreview.EligibleForCleanupCount);
+        Assert.IsTrue(result.CleanupPreview.RequiresDestructiveConfirmation);
+        Assert.IsTrue(File.Exists(paths.GetContentAuditPath()));
     }
 }

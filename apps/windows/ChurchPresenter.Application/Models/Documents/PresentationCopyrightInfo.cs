@@ -3,7 +3,11 @@ using System.Text.Json.Serialization;
 
 namespace ChurchPresenter.Models.Documents;
 
-/// <summary>ProPresenter-style copyright metadata stored on the presentation manifest.</summary>
+/// <summary>
+/// Copyright metadata stored on the presentation manifest (AUTH-007, AUTH-082). Edited only in Presentation info, never
+/// the Inspector. No licensing network and no usage reporting. <c>ccliNumber</c> is display-only and never required.
+/// Gap: C406 (target <c>year</c> is <c>int?</c>; <c>artist</c>, <c>author</c>, <c>album</c>, <c>publisher</c> are not in the target).
+/// </summary>
 public sealed class PresentationCopyrightInfo
 {
     [JsonPropertyName("title")]

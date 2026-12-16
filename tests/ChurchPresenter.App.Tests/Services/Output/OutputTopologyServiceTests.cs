@@ -1,143 +1,152 @@
+using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Output;
-
-using FluentAssertions;
+using ChurchPresenter.Backend.Rendering;
+using ChurchPresenter.Services.Output.Displays;
+using ChurchPresenter.Services.Output.Screens;
 
 namespace ChurchPresenter.App.Tests.Services.Output;
 
 /// <summary>
-/// Covers the compatibility output-topology bridge used by backend output state and local window hosts.
+/// Covers the output-topology bridge from configured screens to endpoints, mappings, and feeds (I18, I20, I147, I148, I150).
 /// </summary>
+[TestClass]
 public sealed class OutputTopologyServiceTests
 {
-    [Fact]
-    public void GetSnapshot_builds_logical_screen_registry_and_placeholder_routes()
+    [TestMethod]
+    public void GetSnapshot_builds_only_the_configured_screens_with_display_key_endpoints()
     {
-        FakeSettingsService settings = new();
-        settings.Settings.Output.AudienceMonitorIds = ["1"];
-        settings.Settings.Output.StageMonitorIds = ["2"];
+        TopologyFixture fixture = new([Monitor(1, "Projector"), Monitor(2, "Confidence")], ["1"], ["2"]);
 
-        OutputTopologyService service = new(
-            settings,
-            new FakeLocalDisplayCatalogService(
-            [
-                CreateMonitor(1, "Projector"),
-                CreateMonitor(2, "Confidence"),
-            ]));
+        OutputTopologySnapshot snapshot = fixture.Topology.GetSnapshot();
 
-        OutputTopologySnapshot snapshot = service.GetSnapshot();
-
-        snapshot.Screens.Keys.Should().Equal(OutputScreenIds.Main, OutputScreenIds.Stream, OutputScreenIds.Lobby, OutputScreenIds.Stage);
-        snapshot.ResolveMapping(OutputScreenIds.Main).EndpointIds.Should().Equal("local-display:1");
-        snapshot.ResolveMapping(OutputScreenIds.Stage).EndpointIds.Should().Equal("local-display:2");
-        snapshot.ResolveMapping(OutputScreenIds.Stream).EndpointIds.Should().Equal("placeholder:stream");
-        snapshot.ResolveMapping(OutputScreenIds.Lobby).EndpointIds.Should().Equal("placeholder:lobby");
-        snapshot.Endpoints["placeholder:stream"].Health.Should().Be(EndpointHealth.Placeholder);
-        snapshot.Endpoints["placeholder:lobby"].Health.Should().Be(EndpointHealth.Placeholder);
+        Assert.AreSequenceEqual(new string[] { OutputScreenIds.Main, OutputScreenIds.Stage }, snapshot.Screens.Keys);
+        Assert.AreSequenceEqual(new string[] { "local-display:device-1" }, snapshot.ResolveMapping(OutputScreenIds.Main).EndpointIds);
+        Assert.AreSequenceEqual(new string[] { "local-display:device-2" }, snapshot.ResolveMapping(OutputScreenIds.Stage).EndpointIds);
+        Assert.AreEqual("1", snapshot.Endpoints["local-display:device-1"].NativeId);
+        Assert.DoesNotContain(id => id.StartsWith("placeholder:", StringComparison.Ordinal), snapshot.Endpoints.Keys);
     }
 
-    [Fact]
-    public void GetSnapshot_preserves_missing_local_endpoints_for_reconnect_diagnostics()
+    [TestMethod]
+    public async Task GetSnapshot_preserves_missing_local_endpoints_for_reconnect_diagnostics()
     {
-        FakeSettingsService settings = new();
-        settings.Settings.Output.AudienceMonitorIds = ["0", "3"];
+        TopologyFixture fixture = new([Monitor(0, "Main Display"), Monitor(3, "Wall")]);
+        await fixture.Screens.SetArrangementAsync("audience", new ScreenArrangement(ScreenArrangementType.Grouped, 1, 2));
+        await fixture.Screens.AssignDisplayAsync("audience", 0, "device-0");
+        await fixture.Screens.AssignDisplayAsync("audience", 1, "device-3");
+        fixture.Displays.Displays = [Monitor(0, "Main Display")];
 
-        OutputTopologyService service = new(
-            settings,
-            new FakeLocalDisplayCatalogService(
-            [
-                CreateMonitor(0, "Main Display"),
-            ]));
+        OutputTopologySnapshot snapshot = fixture.Topology.GetSnapshot();
 
-        OutputTopologySnapshot snapshot = service.GetSnapshot();
-
-        snapshot.ResolveMapping(OutputScreenIds.Main).EndpointIds.Should().Equal("local-display:0", "local-display:3");
-        snapshot.Endpoints["local-display:0"].Health.Should().Be(EndpointHealth.Connected);
-        snapshot.Endpoints["local-display:3"].Health.Should().Be(EndpointHealth.Missing);
+        Assert.AreSequenceEqual(new string[] { "local-display:device-0", "local-display:device-3" }, snapshot.ResolveMapping(OutputScreenIds.Main).EndpointIds);
+        Assert.AreEqual(EndpointHealth.Connected, snapshot.Endpoints["local-display:device-0"].Health);
+        Assert.AreEqual(EndpointHealth.Missing, snapshot.Endpoints["local-display:device-3"].Health);
+        Assert.AreEqual("Wall (Missing)", snapshot.Endpoints["local-display:device-3"].Name);
 
         IReadOnlyList<LocalDisplayOutputTarget> targets = snapshot.GetLocalDisplayTargets(OutputScreenIds.Main);
-        targets.Should().HaveCount(2);
-        targets.Should().ContainSingle(target => target.EndpointId == "local-display:0" && target.IsConnected);
-        targets.Should().ContainSingle(target => target.EndpointId == "local-display:3" && !target.IsConnected && target.MonitorIndex == 3);
+        Assert.HasCount(2, targets);
+        Assert.ContainsSingle(target => target.EndpointId == "local-display:device-0" && target.IsConnected && target.MonitorIndex == 0, targets);
+        Assert.ContainsSingle(target => target.EndpointId == "local-display:device-3" && !target.IsConnected, targets);
 
         OutputScreenDiagnostics diagnostics = snapshot.ResolveDiagnostics(OutputScreenIds.Main);
-        diagnostics.Health.Should().Be(EndpointHealth.Missing);
-        diagnostics.CanReconnect.Should().BeTrue();
-        diagnostics.Message.Should().Contain("reconnect automatically");
+        Assert.AreEqual(EndpointHealth.Missing, diagnostics.Health);
+        Assert.IsTrue(diagnostics.CanReconnect);
+        Assert.Contains("reconnect automatically", diagnostics.Message);
     }
 
-    [Fact]
-    public void GetSnapshot_supports_zero_one_and_many_local_display_targets()
+    [TestMethod]
+    public async Task GetSnapshot_orders_mirror_endpoints_by_slot()
     {
-        FakeSettingsService settings = new();
-        settings.Settings.Output.AudienceMonitorIds = ["0", "2", "2"];
-        settings.Settings.Output.StageMonitorIds = [];
+        TopologyFixture fixture = new([Monitor(0), Monitor(1), Monitor(2)]);
+        await fixture.Screens.SetArrangementAsync("audience", new ScreenArrangement(ScreenArrangementType.Mirror));
+        await fixture.Screens.AssignDisplayAsync("audience", 0, "device-2");
+        await fixture.Screens.AssignDisplayAsync("audience", 1, "device-0");
 
-        OutputTopologyService service = new(
-            settings,
-            new FakeLocalDisplayCatalogService(
-            [
-                CreateMonitor(0, "Main"),
-                CreateMonitor(2, "Lobby"),
-            ]));
+        OutputTopologySnapshot snapshot = fixture.Topology.GetSnapshot();
 
-        OutputTopologySnapshot snapshot = service.GetSnapshot();
-
-        snapshot.ResolveMapping(OutputScreenIds.Stage).EndpointIds.Should().BeEmpty();
-        snapshot.GetLocalDisplayTargets(OutputScreenIds.Stage).Should().BeEmpty();
-        snapshot.GetLocalDisplayTargets(OutputScreenIds.Main)
-            .Select(target => target.EndpointId)
-            .Should()
-            .Equal("local-display:0", "local-display:2");
+        Assert.AreSequenceEqual(new string[] { "local-display:device-2", "local-display:device-0" }, snapshot.GetLocalDisplayTargets(OutputScreenIds.Main).Select(target => target.EndpointId));
+        Assert.AreEqual(OutputScreenType.Mirror, snapshot.Screens[OutputScreenIds.Main].ScreenType);
+        Assert.IsEmpty(snapshot.GetLocalDisplayTargets(OutputScreenIds.Stage));
     }
 
-    [Fact]
-    public void GetSnapshot_marks_placeholder_endpoints_with_operator_capabilities()
+    [TestMethod]
+    public async Task I150_screen_type_grid_edge_blend_and_render_size_follow_the_arrangement()
     {
-        OutputTopologyService service = new(
-            new FakeSettingsService(),
-            new FakeLocalDisplayCatalogService([]));
+        TopologyFixture fixture = new([Monitor(0), Monitor(1)]);
+        ConfiguredScreen wall = await fixture.Screens.CreateScreenAsync(OutputScreenKind.Audience, "Wall");
+        ConfiguredScreen wide = await fixture.Screens.CreateScreenAsync(OutputScreenKind.Audience, "Wide");
+        await fixture.Screens.SetArrangementAsync(wall.Id, new ScreenArrangement(ScreenArrangementType.Grouped, 2, 2));
+        await fixture.Screens.SetArrangementAsync(wide.Id, new ScreenArrangement(ScreenArrangementType.EdgeBlend, 1, 2, 200));
+        await fixture.Screens.AssignDisplayAsync(wall.Id, 3, "device-1");
 
-        OutputTopologySnapshot snapshot = service.GetSnapshot();
+        OutputTopologySnapshot snapshot = fixture.Topology.GetSnapshot();
 
-        snapshot.Endpoints["placeholder:stream"].Capabilities.Should().HaveFlag(EndpointCapability.Placeholder);
-        snapshot.Endpoints["placeholder:stream"].Capabilities.Should().HaveFlag(EndpointCapability.Capture);
-        snapshot.Endpoints["placeholder:lobby"].Capabilities.Should().HaveFlag(EndpointCapability.Mirror);
-        snapshot.ResolveDiagnostics(OutputScreenIds.Stream).Health.Should().Be(EndpointHealth.Placeholder);
-        snapshot.ResolveDiagnostics(OutputScreenIds.Lobby).Health.Should().Be(EndpointHealth.Placeholder);
+        OutputScreen main = snapshot.Screens[OutputScreenIds.Main];
+        Assert.AreEqual(OutputScreenType.Single, main.ScreenType);
+        Assert.IsNull(main.Grid);
+        Assert.IsNull(main.EdgeBlend);
+
+        OutputScreen grouped = snapshot.Screens[wall.Id];
+        Assert.AreEqual(OutputScreenType.Grouped, grouped.ScreenType);
+        Assert.AreEqual(new PixelSize(3840, 2160), grouped.RenderSize);
+        Assert.AreEqual(2, grouped.Grid!.Rows);
+        Assert.AreEqual(2, grouped.Grid.Columns);
+        Assert.AreEqual(new ScreenGridCell("local-display:device-1", 1, 1), grouped.Grid.Cells.Single());
+        Assert.IsNull(grouped.EdgeBlend);
+
+        OutputScreen blended = snapshot.Screens[wide.Id];
+        Assert.AreEqual(OutputScreenType.EdgeBlend, blended.ScreenType);
+        Assert.AreEqual(new PixelSize(3640, 1080), blended.RenderSize);
+        Assert.AreEqual(200, blended.EdgeBlend!.OverlapPx);
+        Assert.IsNull(blended.Grid);
     }
 
-    private static MonitorInfoDto CreateMonitor(int index, string name)
+    [TestMethod]
+    public async Task AudienceScreens_lists_one_feed_per_configured_audience_screen()
     {
-        return new MonitorInfoDto(
-            index,
-            name,
-            Width: 1920,
-            Height: 1080,
-            X: index * 1920,
-            Y: 0,
-            IsPrimary: index == 0,
-            RefreshRate: 60);
+        TopologyFixture fixture = new([]);
+        ConfiguredScreen lobby = await fixture.Screens.CreateScreenAsync(OutputScreenKind.Audience, "Lobby");
+
+        IReadOnlyList<OutputFeedDefinition> feeds = fixture.Topology.AudienceScreens;
+
+        Assert.AreSequenceEqual(new string[] { OutputScreenIds.Main, lobby.Id }, feeds.Select(feed => feed.Id));
+        Assert.AreSequenceEqual(new string[] { "Main", "Lobby" }, feeds.Select(feed => feed.DisplayName));
+        Assert.IsTrue(feeds.All(feed => feed.ScreenKind == "Audience" && feed.SupportsMirroring && feed.SupportsGrouping && feed.SupportsEdgeBlend));
+
+        await fixture.Screens.DeleteScreenAsync(lobby.Id);
+
+        Assert.AreSequenceEqual(new string[] { OutputScreenIds.Main }, fixture.Topology.AudienceScreens.Select(feed => feed.Id));
     }
 
-    private sealed class FakeSettingsService : ISettingsService
+    [TestMethod]
+    public async Task Changed_is_raised_for_a_screen_change_and_for_a_display_hot_plug()
     {
-        public AppSettingsDto Settings { get; } = new();
+        TopologyFixture fixture = new([Monitor(0)]);
+        FakeWatcher watcher = new();
+        OutputTopologyService service = new(fixture.Screens, fixture.Displays, watcher);
+        int raised = 0;
+        service.Changed += (_, _) => raised++;
 
-        public Task LoadAsync() => Task.CompletedTask;
+        await fixture.Screens.RenameScreenAsync("audience", "Sanctuary");
+        watcher.Raise();
 
-        public Task SaveAsync() => Task.CompletedTask;
+        Assert.AreEqual(2, raised);
+    }
 
-        public void Update(Action<AppSettingsDto> mutator)
+    private static MonitorInfoDto Monitor(int index, string? name = null) =>
+        ChurchPresenter.App.Tests.TestSupport.Fakes.FakeLocalDisplayCatalogService.Monitor(index, name);
+
+    private sealed class FakeWatcher : IDisplayTopologyWatcher
+    {
+        public event EventHandler<DisplayTopologyChange>? Changed;
+
+        public void Raise() => Changed?.Invoke(this, new DisplayTopologyChange([], [], []));
+
+        public void Start()
         {
-            ArgumentNullException.ThrowIfNull(mutator);
-            mutator(Settings);
         }
-    }
 
-    private sealed class FakeLocalDisplayCatalogService(IReadOnlyList<MonitorInfoDto> displays) : ILocalDisplayCatalogService
-    {
-        private readonly IReadOnlyList<MonitorInfoDto> _displays = displays;
-
-        public IReadOnlyList<MonitorInfoDto> GetDisplays() => _displays;
+        public void Stop()
+        {
+        }
     }
 }

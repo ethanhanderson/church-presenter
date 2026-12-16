@@ -1,7 +1,8 @@
 namespace ChurchPresenter.Backend.Media;
 
 /// <summary>
-/// Playlist navigation policy for media and audio bins.
+/// Playlist navigation policy for media and audio bins (MED-045). Bin playlists are independent of service playlists and
+/// trigger through Media/Audio transport, not presentation take-live (MED-003).
 /// </summary>
 public enum PlaylistAdvanceMode
 {
@@ -103,7 +104,8 @@ public sealed record AudioPlaylist
 }
 
 /// <summary>
-/// Reference surfaces that must participate in cleanup graph analysis.
+/// Reference surfaces that must participate in cleanup graph analysis (MED-038).
+/// Gap: C518 (missing Messages, Announcements, SlideAction; ExternalPlan is a forbidden vendor surface).
 /// </summary>
 public enum MediaReferenceSurface
 {
@@ -174,6 +176,12 @@ public sealed record MediaCleanupReferenceGraph
         return assetIds;
     }
 
+    /// <summary>
+    /// Ensures: an asset in any node is never eligible (I98); a pinned asset is never eligible.
+    /// Ensures: a Referenced (unmanaged) asset is never eligible for file delete; extra files on disk never make an asset eligible (MED-038).
+    /// Ensures: one candidate per input asset, in input order; changes nothing.
+    /// Gap: C519 (no unlink-only choice for unmanaged assets).
+    /// </summary>
     public IReadOnlyList<MediaCleanupCandidate> Analyze(
         IEnumerable<MediaAsset> assets,
         IEnumerable<string>? pinnedAssetIds = null)

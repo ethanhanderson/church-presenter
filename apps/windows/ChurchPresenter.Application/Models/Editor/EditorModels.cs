@@ -1,6 +1,10 @@
 namespace ChurchPresenter.Models.Editor;
 
-/// <summary>Which property sections are visible in the editor right panel (REQ-EDT-003).</summary>
+/// <summary>
+/// Which property sections are visible in the editor right panel (REQ-EDT-003, AUTH-024).
+/// <c>MediaCue</c> is a separate window, not an Inspector tab.
+/// Gap: C407 (target removes <c>SlideNotes</c>: notes formatting lives in the canvas footer drawer, AUTH-021).
+/// </summary>
 public enum EditorInspectorScope
 {
     Slide,

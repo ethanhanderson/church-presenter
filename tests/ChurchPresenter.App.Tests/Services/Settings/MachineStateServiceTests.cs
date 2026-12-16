@@ -2,20 +2,19 @@ using System.Text.Json;
 
 using ChurchPresenter.App.Tests.TestSupport;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Settings;
 
+[TestClass]
 public sealed class MachineStateServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task SaveAsync_excludes_portable_looks_from_machine_local_output_binding()
     {
         string root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        var service = new MachineStateService(paths.Object, NullLogger<MachineStateService>.Instance);
+        var service = new MachineStateService(paths, NullLogger<MachineStateService>.Instance);
 
         service.UpdateOutputBinding(binding =>
         {
@@ -26,26 +25,26 @@ public sealed class MachineStateServiceTests
 
         await service.SaveAsync();
 
-        string json = await File.ReadAllTextAsync(paths.Object.GetMachineStatePath("OutputBinding"));
+        string json = await File.ReadAllTextAsync(paths.GetMachineStatePath("OutputBinding"));
         using JsonDocument document = JsonDocument.Parse(json);
 
-        document.RootElement.TryGetProperty("audienceMonitorIds", out _).Should().BeTrue();
-        document.RootElement.TryGetProperty("activeLookId", out _).Should().BeTrue();
-        document.RootElement.TryGetProperty("looks", out _).Should().BeFalse(
-            "Looks are portable support settings stored in Configurations/Output.json");
+        Assert.IsTrue(document.RootElement.TryGetProperty("audienceMonitorIds", out _));
+        Assert.IsTrue(document.RootElement.TryGetProperty("activeLookId", out _));
+        Assert.IsFalse(document.RootElement.TryGetProperty("looks", out _), "Looks are portable support settings stored in Configurations/Output.json");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task SaveAsync_persists_machine_local_bindings_credentials_caches_and_diagnostics()
     {
         string root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        var service = new MachineStateService(paths.Object, NullLogger<MachineStateService>.Instance);
+        var service = new MachineStateService(paths, NullLogger<MachineStateService>.Instance);
 
         service.UpdateDeviceBindings(bindings =>
         {
-            bindings.AudioOutputDeviceIds.Add("speakers-1");
-            bindings.VideoInputDeviceIds.Add("camera-1");
+            bindings.MainAudioOutputDeviceId = "speakers-1";
+            bindings.InspectorAudioOutputDeviceId = "headphones-1";
+            bindings.VideoInputs.Add(new VideoInputBinding { InputId = "input-" + new string('a', 32), Name = "Camera 1", DeviceId = "camera-1" });
             bindings.CommunicationDeviceBindings["atem"] = "usb-1";
         });
         service.UpdateCredentials(credentials => credentials.CredentialRefsByIntegration["planning-center"] = "windows-credential://planning-center");
@@ -62,16 +61,18 @@ public sealed class MachineStateServiceTests
 
         await service.SaveAsync();
 
-        File.Exists(paths.Object.GetMachineStatePath("DeviceBindings")).Should().BeTrue();
-        File.Exists(paths.Object.GetMachineStatePath("Credentials")).Should().BeTrue();
-        File.Exists(paths.Object.GetMachineStatePath("Caches")).Should().BeTrue();
-        File.Exists(paths.Object.GetMachineStatePath("Diagnostics")).Should().BeTrue();
+        Assert.IsTrue(File.Exists(paths.GetMachineStatePath("DeviceBindings")));
+        Assert.IsTrue(File.Exists(paths.GetMachineStatePath("Credentials")));
+        Assert.IsTrue(File.Exists(paths.GetMachineStatePath("Caches")));
+        Assert.IsTrue(File.Exists(paths.GetMachineStatePath("Diagnostics")));
 
-        var loaded = new MachineStateService(paths.Object, NullLogger<MachineStateService>.Instance);
+        var loaded = new MachineStateService(paths, NullLogger<MachineStateService>.Instance);
         await loaded.LoadAsync();
-        loaded.DeviceBindings.AudioOutputDeviceIds.Should().ContainSingle(id => id == "speakers-1");
-        loaded.Credentials.CredentialRefsByIntegration.Should().ContainKey("planning-center");
-        loaded.Caches.MediaSearchRoots.Should().ContainSingle(rootPath => rootPath == "D:\\Media");
-        loaded.Diagnostics.LastKnownMonitorIds.Should().ContainSingle(id => id == "monitor-1");
+        Assert.AreEqual("speakers-1", loaded.DeviceBindings.MainAudioOutputDeviceId);
+        Assert.AreEqual("headphones-1", loaded.DeviceBindings.InspectorAudioOutputDeviceId);
+        Assert.ContainsSingle(input => input.DeviceId == "camera-1" && input.Name == "Camera 1", loaded.DeviceBindings.VideoInputs);
+        Assert.IsTrue(loaded.Credentials.CredentialRefsByIntegration.ContainsKey("planning-center"));
+        Assert.ContainsSingle(rootPath => rootPath == "D:\\Media", loaded.Caches.MediaSearchRoots);
+        Assert.ContainsSingle(id => id == "monitor-1", loaded.Diagnostics.LastKnownMonitorIds);
     }
 }

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://churchpresenter.local/schemas/cplibrary.library.schema.json",
+  "title": ".cplibrary library.json (TARGET shape, v1)",
+  "$comment": "The id is the source id; import always allocates a new library id (C311, I61). defaultFolder is a hint and never trusted as a path.",
+  "type": "object",
+  "required": ["id", "name", "presentations"],
+  "additionalProperties": true,
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "updatedAt": { "type": "string" },
+    "defaultFolder": { "type": "string" },
+    "defaultThemeId": { "type": "string" },
+    "presentations": { "type": "array", "items": { "$ref": "cpcollection.common.schema.json#/$defs/libraryRef" } }
+  },
+  "x-gaps": ["C312", "C313", "C318"]
+}

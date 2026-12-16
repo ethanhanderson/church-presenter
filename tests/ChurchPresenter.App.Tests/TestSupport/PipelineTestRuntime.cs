@@ -13,66 +13,69 @@ using ChurchPresenter.Services.Pipeline;
 
 using Microsoft.Extensions.Logging.Abstractions;
 
-using Moq;
-
 namespace ChurchPresenter.App.Tests.TestSupport;
 
 internal static class PipelineTestRuntime
 {
     internal static CuePipelineRuntime Create(
-        Mock<IOutputRoutingService>? routing = null,
-        Mock<ICuePreparationCoordinator>? preparation = null,
-        Mock<IOutputTopologyService>? topology = null,
+        FakeOutputRoutingService? routing = null,
+        FakeCuePreparationCoordinator? preparation = null,
+        FakeOutputTopologyService? topology = null,
         IEnumerable<IAudienceHostAdapter>? audienceAdapters = null,
-        IRenderFrameResolver? frameResolver = null)
+        IRenderFrameResolver? frameResolver = null,
+        FakeLayerStackService? layerStack = null)
     {
+        layerStack ??= new FakeLayerStackService();
         BackendRenderEngine renderEngine = new();
         LiveCommandExecutor commandExecutor = new(renderEngine);
         routing ??= CreateDefaultRouting();
         topology ??= CreateDefaultTopology();
 
-        Mock<IStageLayoutRegistryService> stageLayouts = new();
-        stageLayouts.Setup(service => service.GetLayouts()).Returns(new Dictionary<string, StageLayout>());
-        stageLayouts.Setup(service => service.GetDefaultLayoutIdsByScreenId()).Returns(new Dictionary<string, string>());
+        FakeStageLayoutRegistryService stageLayouts = new();
+        var getLayoutsResult = new Dictionary<string, StageLayout>();
+        stageLayouts.GetLayoutsHandler = () => getLayoutsResult;
+        var getDefaultLayoutIdsByScreenIdResult = new Dictionary<string, string>();
+        stageLayouts.GetDefaultLayoutIdsByScreenIdHandler = () => getDefaultLayoutIdsByScreenIdResult;
 
-        LayerRouter layerRouter = new(renderEngine, commandExecutor, routing.Object, new ShowTransitionDefaults());
+        LayerRouter layerRouter = new(renderEngine, commandExecutor, routing, new ShowTransitionDefaults(), layerStack);
         FrameComposer frameComposer = new(frameResolver ?? new BackendRenderFrameResolver());
-        preparation ??= new Mock<ICuePreparationCoordinator>();
+        preparation ??= new FakeCuePreparationCoordinator();
 
         return new CuePipelineRuntime(
             commandExecutor,
             layerRouter,
             frameComposer,
-            preparation.Object,
-            routing.Object,
-            topology.Object,
-            stageLayouts.Object,
+            preparation,
+            routing,
+            topology,
+            stageLayouts,
             new PipelineDiagnostics(),
             NullLogger<CuePipelineRuntime>.Instance,
+            layerStack,
             audienceAdapters: audienceAdapters);
     }
 
-    internal static Mock<IOutputRoutingService> CreateDefaultRouting()
+    internal static FakeOutputRoutingService CreateDefaultRouting()
     {
-        Mock<IOutputRoutingService> routing = new();
-        routing.SetupGet(service => service.ActiveLookId).Returns("default");
-        routing.SetupGet(service => service.ActiveLook).Returns(new OutputLookDefinition
+        FakeOutputRoutingService routing = new();
+        routing.ActiveLookId = "default";
+        routing.ActiveLook = new OutputLookDefinition
         {
             Id = "default",
             Name = "Default",
-        });
-        routing.SetupGet(service => service.Looks).Returns(
-        [
+        };
+        routing.Looks = [
             new OutputLookDefinition { Id = "default", Name = "Default" },
-        ]);
-        routing.SetupGet(service => service.Feeds).Returns(Array.Empty<OutputFeedDefinition>());
+        ];
+        routing.Feeds = Array.Empty<OutputFeedDefinition>();
         return routing;
     }
 
-    internal static Mock<IOutputTopologyService> CreateDefaultTopology()
+    internal static FakeOutputTopologyService CreateDefaultTopology()
     {
-        Mock<IOutputTopologyService> topology = new();
-        topology.Setup(service => service.GetSnapshot()).Returns(new OutputTopologySnapshot());
+        FakeOutputTopologyService topology = new();
+        var getSnapshotResult = new OutputTopologySnapshot();
+        topology.GetSnapshotHandler = () => getSnapshotResult;
         return topology;
     }
 }

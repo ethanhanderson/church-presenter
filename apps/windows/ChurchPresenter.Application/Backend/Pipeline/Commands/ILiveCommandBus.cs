@@ -4,6 +4,10 @@ namespace ChurchPresenter.Backend.Pipeline.Commands;
 
 /// <summary>
 /// Serializes live commands through a single-consumer channel.
+/// Ensures: commands reach the one executor in arrival order, one at a time; no coalescing. See I28.
+/// Ensures (target): bounded capacity; the bus stamps <c>Sequence</c> and <c>EnqueueTimestamp</c>; when full,
+/// Remote/network/device producers get a nack (<c>BusBackpressure</c>) and the UI thread never blocks.
+/// Gap: C106 (unbounded; no production producer calls <see cref="EnqueueAsync"/>; the runtime lock serializes instead).
 /// </summary>
 public interface ILiveCommandBus
 {

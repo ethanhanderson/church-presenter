@@ -2,24 +2,23 @@ using ChurchPresenter.App.Tests.Reference;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Core.Cpres;
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ChurchPresenter.App.Tests.Services.Show.Sidebar;
 
 [ReferenceArea(ReferenceAreas.ContentManagement)]
+[TestClass]
 public sealed class PresentationItemActionServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task AddPresentationToLibraryAsync_upserts_ref_without_creating_duplicate_entries()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -51,25 +50,25 @@ public sealed class PresentationItemActionServiceTests
         var source = catalog.Catalog.Libraries.Single(l => l.Id == sourceLibraryId);
         var target = catalog.Catalog.Libraries.Single(l => l.Id == targetLibraryId);
 
-        source.Presentations.Should().ContainSingle(p => p.Path == sourceRelativePath);
-        target.Presentations.Should().ContainSingle(p => p.Path == sourceRelativePath);
+        Assert.ContainsSingle(p => p.Path == sourceRelativePath, source.Presentations);
+        Assert.ContainsSingle(p => p.Path == sourceRelativePath, target.Presentations);
 
         await service.AddPresentationToLibraryAsync(targetLibraryId, sourceRelativePath);
         await catalog.LoadAsync();
 
         target = catalog.Catalog.Libraries.Single(l => l.Id == targetLibraryId);
-        target.Presentations.Should().ContainSingle(p => p.Path == sourceRelativePath, "upsert must not create duplicate entries");
+        Assert.ContainsSingle(p => p.Path == sourceRelativePath, target.Presentations, "upsert must not create duplicate entries");
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AddPresentationToPlaylistAsync_appends_ref_to_playlist_preserving_library_membership()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -101,19 +100,19 @@ public sealed class PresentationItemActionServiceTests
         var library = catalog.Catalog.Libraries.Single(l => l.Id == libraryId);
         var playlist = catalog.Catalog.Playlists.Single(p => p.Id == playlistId);
 
-        library.Presentations.Should().ContainSingle(p => p.Path == sourceRelativePath, "library membership must be preserved");
-        playlist.Items.Should().ContainSingle(p => p.Path == sourceRelativePath);
+        Assert.ContainsSingle(p => p.Path == sourceRelativePath, library.Presentations, "library membership must be preserved");
+        Assert.ContainsSingle(p => p.Path == sourceRelativePath, playlist.Items);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DuplicatePresentationAsync_creates_new_bundle_and_attaches_to_targets()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -145,28 +144,28 @@ public sealed class PresentationItemActionServiceTests
         var duplicated = await service.DuplicatePresentationAsync(sourceRelativePath, libraryId, playlistId);
         await catalog.LoadAsync();
 
-        duplicated.PresentationPath.Should().NotBe(sourceRelativePath);
-        duplicated.Title.Should().Be("Alpha Copy");
-        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(duplicated.PresentationPath)).Should().BeTrue();
+        Assert.AreNotEqual(sourceRelativePath, duplicated.PresentationPath);
+        Assert.AreEqual("Alpha Copy", duplicated.Title);
+        Assert.IsTrue(PresentationStorageUtilities.Exists(paths.ResolvePresentationPath(duplicated.PresentationPath)));
 
-        var library = catalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == libraryId).Subject;
-        library.Presentations.Select(item => item.Path).Should().Contain(sourceRelativePath);
-        library.Presentations.Select(item => item.Path).Should().Contain(duplicated.PresentationPath);
+        var library = Assert.ContainsSingle(item => item.Id == libraryId, catalog.Catalog.Libraries);
+        Assert.Contains(sourceRelativePath, library.Presentations.Select(item => item.Path));
+        Assert.Contains(duplicated.PresentationPath, library.Presentations.Select(item => item.Path));
 
-        var playlist = catalog.Catalog.Playlists.Should().ContainSingle(item => item.Id == playlistId).Subject;
-        playlist.Items.Select(item => item.Path).Should().Contain(sourceRelativePath);
-        playlist.Items.Select(item => item.Path).Should().Contain(duplicated.PresentationPath);
+        var playlist = Assert.ContainsSingle(item => item.Id == playlistId, catalog.Catalog.Playlists);
+        Assert.Contains(sourceRelativePath, playlist.Items.Select(item => item.Path));
+        Assert.Contains(duplicated.PresentationPath, playlist.Items.Select(item => item.Path));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task RenamePresentationAsync_remaps_catalog_and_workspace_paths()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -193,7 +192,7 @@ public sealed class PresentationItemActionServiceTests
         });
         await catalog.SaveAsync();
 
-        var workspace = new WorkspaceService(paths.Object, NullLogger<WorkspaceService>.Instance);
+        var workspace = new WorkspaceService(paths, NullLogger<WorkspaceService>.Instance);
         workspace.Update(item => item.SelectedPresentationPath = sourceRelativePath);
 
         var service = CreateService(paths, catalog, workspace);
@@ -201,28 +200,28 @@ public sealed class PresentationItemActionServiceTests
         var renamed = await service.RenamePresentationAsync(sourceRelativePath, "Renamed Song");
         await catalog.LoadAsync();
 
-        renamed.NewPresentationPath.Should().NotBe(sourceRelativePath);
-        PresentationStorageUtilities.Exists(paths.Object.ResolvePresentationPath(renamed.NewPresentationPath)).Should().BeTrue();
-        PresentationStorageUtilities.Exists(sourceAbsolutePath).Should().BeFalse();
+        Assert.AreNotEqual(sourceRelativePath, renamed.NewPresentationPath);
+        Assert.IsTrue(PresentationStorageUtilities.Exists(paths.ResolvePresentationPath(renamed.NewPresentationPath)));
+        Assert.IsFalse(PresentationStorageUtilities.Exists(sourceAbsolutePath));
 
-        var library = catalog.Catalog.Libraries.Should().ContainSingle(item => item.Id == libraryId).Subject;
-        library.Presentations.Should().ContainSingle(item => item.Path == renamed.NewPresentationPath && item.Title == "Renamed Song");
+        var library = Assert.ContainsSingle(item => item.Id == libraryId, catalog.Catalog.Libraries);
+        Assert.ContainsSingle(item => item.Path == renamed.NewPresentationPath && item.Title == "Renamed Song", library.Presentations);
 
-        var playlist = catalog.Catalog.Playlists.Should().ContainSingle(item => item.Id == playlistId).Subject;
-        playlist.Items.Should().ContainSingle(item => item.Path == renamed.NewPresentationPath && item.Title == "Renamed Song");
+        var playlist = Assert.ContainsSingle(item => item.Id == playlistId, catalog.Catalog.Playlists);
+        Assert.ContainsSingle(item => item.Path == renamed.NewPresentationPath && item.Title == "Renamed Song", playlist.Items);
 
-        workspace.Workspace.SelectedPresentationPath.Should().Be(renamed.NewPresentationPath);
+        Assert.AreEqual(renamed.NewPresentationPath, workspace.Workspace.SelectedPresentationPath);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MovePresentationToLibraryAsync_moves_membership_without_deleting_bundle()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -251,22 +250,22 @@ public sealed class PresentationItemActionServiceTests
         await service.MovePresentationToLibraryAsync(sourceLibraryId, targetLibraryId, sourceRelativePath);
         await catalog.LoadAsync();
 
-        catalog.Catalog.Libraries.Single(item => item.Id == sourceLibraryId).Presentations.Should().BeEmpty();
-        catalog.Catalog.Libraries.Single(item => item.Id == targetLibraryId).Presentations.Should().ContainSingle(item =>
+        Assert.IsEmpty(catalog.Catalog.Libraries.Single(item => item.Id == sourceLibraryId).Presentations);
+        Assert.ContainsSingle(item =>
             item.Path == sourceRelativePath
-            && item.ArrangementId == "chorus-first");
-        PresentationStorageUtilities.Exists(sourceAbsolutePath).Should().BeTrue();
+            && item.ArrangementId == "chorus-first", catalog.Catalog.Libraries.Single(item => item.Id == targetLibraryId).Presentations);
+        Assert.IsTrue(PresentationStorageUtilities.Exists(sourceAbsolutePath));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task Presentation_reference_metadata_is_persisted_for_scoped_reference()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -299,23 +298,23 @@ public sealed class PresentationItemActionServiceTests
         await service.SetPresentationReferenceDestinationAsync(null, playlistId, sourceRelativePath, "announcements");
         await catalog.LoadAsync();
 
-        catalog.Catalog.Libraries.Single(item => item.Id == libraryId)
+        Assert.AreEqual("chorus-first", catalog.Catalog.Libraries.Single(item => item.Id == libraryId)
             .Presentations.Single()
-            .ArrangementId.Should().Be("chorus-first");
-        catalog.Catalog.Playlists.Single(item => item.Id == playlistId)
+            .ArrangementId);
+        Assert.AreEqual("announcements", catalog.Catalog.Playlists.Single(item => item.Id == playlistId)
             .Items.Single()
-            .DestinationLayerId.Should().Be("announcements");
+            .DestinationLayerId);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ResizePresentationAsync_updates_manifest_size_and_catalog_timestamp()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -338,25 +337,25 @@ public sealed class PresentationItemActionServiceTests
         await catalog.LoadAsync();
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        var projects = new PresentationProjectService(paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
+        var projects = new PresentationProjectService(paths, cpres, NullLogger<PresentationProjectService>.Instance);
         var project = projects.Open(sourceRelativePath);
 
-        project.Manifest.SlideSize.Should().BeEquivalentTo(new SlideSizeDto { Width = 1400, Height = 1050 });
-        project.Manifest.AspectRatio.Should().Be("4:3");
-        catalog.Catalog.Libraries.Single(item => item.Id == libraryId)
+        Assert.AreEquivalent(new SlideSizeDto { Width = 1400, Height = 1050 }, project.Manifest.SlideSize);
+        Assert.AreEqual("4:3", project.Manifest.AspectRatio);
+        Assert.AreEqual(project.Manifest.UpdatedAt, catalog.Catalog.Libraries.Single(item => item.Id == libraryId)
             .Presentations.Single()
-            .UpdatedAt.Should().Be(project.Manifest.UpdatedAt);
+            .UpdatedAt);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MovePresentationToPlaylistAsync_moves_membership_without_removing_library_reference()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -395,24 +394,24 @@ public sealed class PresentationItemActionServiceTests
         await service.MovePresentationToPlaylistAsync(sourcePlaylistId, targetPlaylistId, sourceRelativePath);
         await catalog.LoadAsync();
 
-        catalog.Catalog.Playlists.Single(item => item.Id == sourcePlaylistId).Items.Should().BeEmpty();
-        catalog.Catalog.Playlists.Single(item => item.Id == targetPlaylistId).Items.Should().ContainSingle(item => item.Path == sourceRelativePath);
-        catalog.Catalog.Libraries.Single(item => item.Id == libraryId).Presentations.Should().ContainSingle(item => item.Path == sourceRelativePath);
+        Assert.IsEmpty(catalog.Catalog.Playlists.Single(item => item.Id == sourcePlaylistId).Items);
+        Assert.ContainsSingle(item => item.Path == sourceRelativePath, catalog.Catalog.Playlists.Single(item => item.Id == targetPlaylistId).Items);
+        Assert.ContainsSingle(item => item.Path == sourceRelativePath, catalog.Catalog.Libraries.Single(item => item.Id == libraryId).Presentations);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task AddPresentationToPlaylistAsync_inserts_at_requested_index()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var firstAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "first.cpres", "First");
-        var secondAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "second.cpres", "Second");
-        var thirdAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "third.cpres", "Third");
-        var firstRelativePath = paths.Object.ToContentRelativePath(firstAbsolutePath);
-        var secondRelativePath = paths.Object.ToContentRelativePath(secondAbsolutePath);
-        var thirdRelativePath = paths.Object.ToContentRelativePath(thirdAbsolutePath);
+        var firstAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "first.cpres", "First");
+        var secondAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "second.cpres", "Second");
+        var thirdAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "third.cpres", "Third");
+        var firstRelativePath = paths.ToContentRelativePath(firstAbsolutePath);
+        var secondRelativePath = paths.ToContentRelativePath(secondAbsolutePath);
+        var thirdRelativePath = paths.ToContentRelativePath(thirdAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -447,24 +446,24 @@ public sealed class PresentationItemActionServiceTests
         await service.AddPresentationToPlaylistAsync(playlistId, secondRelativePath, insertIndex: 1);
         await catalog.LoadAsync();
 
-        catalog.Catalog.Playlists.Single(item => item.Id == playlistId)
-            .Items.Select(item => item.Path)
-            .Should().ContainInOrder(firstRelativePath, secondRelativePath, thirdRelativePath);
+        Assert.IsTrue(Sequences.ContainsInOrder(
+            catalog.Catalog.Playlists.Single(item => item.Id == playlistId).Items.Select(item => item.Path),
+            [firstRelativePath, secondRelativePath, thirdRelativePath]));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task MovePresentationToPlaylistAsync_inserts_at_requested_index()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var firstAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "first.cpres", "First");
-        var secondAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "second.cpres", "Second");
-        var thirdAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "third.cpres", "Third");
-        var firstRelativePath = paths.Object.ToContentRelativePath(firstAbsolutePath);
-        var secondRelativePath = paths.Object.ToContentRelativePath(secondAbsolutePath);
-        var thirdRelativePath = paths.Object.ToContentRelativePath(thirdAbsolutePath);
+        var firstAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "first.cpres", "First");
+        var secondAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "second.cpres", "Second");
+        var thirdAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "third.cpres", "Third");
+        var firstRelativePath = paths.ToContentRelativePath(firstAbsolutePath);
+        var secondRelativePath = paths.ToContentRelativePath(secondAbsolutePath);
+        var thirdRelativePath = paths.ToContentRelativePath(thirdAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -505,45 +504,45 @@ public sealed class PresentationItemActionServiceTests
         await service.MovePresentationToPlaylistAsync(sourcePlaylistId, targetPlaylistId, secondRelativePath, insertIndex: 1);
         await catalog.LoadAsync();
 
-        catalog.Catalog.Playlists.Single(item => item.Id == sourcePlaylistId).Items.Should().BeEmpty();
-        catalog.Catalog.Playlists.Single(item => item.Id == targetPlaylistId)
-            .Items.Select(item => item.Path)
-            .Should().ContainInOrder(firstRelativePath, secondRelativePath, thirdRelativePath);
+        Assert.IsEmpty(catalog.Catalog.Playlists.Single(item => item.Id == sourcePlaylistId).Items);
+        Assert.IsTrue(Sequences.ContainsInOrder(
+            catalog.Catalog.Playlists.Single(item => item.Id == targetPlaylistId).Items.Select(item => item.Path),
+            [firstRelativePath, secondRelativePath, thirdRelativePath]));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportPresentationBundleAsync_copies_bundle_to_destination()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var exportPath = Path.Combine(Path.GetTempPath(), "church-presenter-tests", $"{Guid.NewGuid():N}.cpres");
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         var service = CreateService(paths, catalog);
 
         await service.ExportPresentationBundleAsync(sourceRelativePath, exportPath);
 
-        File.Exists(exportPath).Should().BeTrue();
-        new FileInfo(exportPath).Length.Should().BeGreaterThan(0);
+        Assert.IsTrue(File.Exists(exportPath));
+        Assert.IsGreaterThan(0, new FileInfo(exportPath).Length);
 
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
         var parsed = cpres.Open(exportPath);
-        parsed.ManifestJson.Should().Contain("Alpha");
+        Assert.Contains("Alpha", parsed.ManifestJson);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task DeletePresentationAsync_removes_catalog_workspace_recent_file_and_bundle()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
-        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.Object.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceAbsolutePath = TestPresentationBundles.WriteBundle(paths.GetPresentationsDirectory(), "alpha.cpres", "Alpha", "alpha-id");
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
 
         var catalog = CreateCatalog(paths);
         await catalog.LoadAsync();
@@ -570,9 +569,9 @@ public sealed class PresentationItemActionServiceTests
         });
         await catalog.SaveAsync();
 
-        var workspace = new WorkspaceService(paths.Object, NullLogger<WorkspaceService>.Instance);
+        var workspace = new WorkspaceService(paths, NullLogger<WorkspaceService>.Instance);
         workspace.Update(item => item.SelectedPresentationPath = sourceRelativePath);
-        var settings = new SettingsService(paths.Object, new SharedConfigService(paths.Object, NullLogger<SharedConfigService>.Instance), new MachineStateService(paths.Object, NullLogger<MachineStateService>.Instance), NullLogger<SettingsService>.Instance);
+        var settings = new SettingsService(paths, new SharedConfigService(paths, NullLogger<SharedConfigService>.Instance), new MachineStateService(paths, NullLogger<MachineStateService>.Instance), NullLogger<SettingsService>.Instance);
         settings.Update(item =>
         {
             item.RecentFiles.Add(new PresentationRefDto
@@ -591,59 +590,59 @@ public sealed class PresentationItemActionServiceTests
         await workspace.LoadAsync();
         await settings.LoadAsync();
 
-        deleted.PresentationPath.Should().Be(sourceRelativePath);
-        deleted.DeletedBundleFile.Should().BeTrue();
-        catalog.Catalog.Libraries.Single(item => item.Id == libraryId).Presentations.Should().BeEmpty();
-        catalog.Catalog.Playlists.Single(item => item.Id == playlistId).Items.Should().BeEmpty();
-        workspace.Workspace.SelectedPresentationPath.Should().BeNull();
-        settings.Settings.RecentFiles.Should().NotContain(item => item.Path == sourceRelativePath);
-        PresentationStorageUtilities.Exists(sourceAbsolutePath).Should().BeFalse();
+        Assert.AreEqual(sourceRelativePath, deleted.PresentationPath);
+        Assert.IsTrue(deleted.DeletedBundleFile);
+        Assert.IsEmpty(catalog.Catalog.Libraries.Single(item => item.Id == libraryId).Presentations);
+        Assert.IsEmpty(catalog.Catalog.Playlists.Single(item => item.Id == playlistId).Items);
+        Assert.IsNull(workspace.Workspace.SelectedPresentationPath);
+        Assert.DoesNotContain(item => item.Path == sourceRelativePath, settings.Settings.RecentFiles);
+        Assert.IsFalse(PresentationStorageUtilities.Exists(sourceAbsolutePath));
     }
 
-    [Fact]
+    [TestMethod]
     public async Task ExportPresentationDocumentAsync_strips_media_and_sets_bundleMode()
     {
         var root = Path.Combine(Path.GetTempPath(), "church-presenter-tests", Guid.NewGuid().ToString("N"));
         var paths = TestContentPaths.Create(root);
-        await paths.Object.EnsureDocumentsLayoutAsync();
+        await paths.EnsureDocumentsLayoutAsync();
 
         var sourceAbsolutePath = TestPresentationBundles.WriteBundle(
-            paths.Object.GetPresentationsDirectory(),
+            paths.GetPresentationsDirectory(),
             "alpha.cpres",
             "Alpha",
             "alpha-id",
             includeMedia: true);
-        var sourceRelativePath = paths.Object.ToContentRelativePath(sourceAbsolutePath);
+        var sourceRelativePath = paths.ToContentRelativePath(sourceAbsolutePath);
         var destinationPath = Path.Combine(root, "exported.cpres");
 
         var service = CreateService(paths, CreateCatalog(paths));
         await service.ExportPresentationDocumentAsync(sourceRelativePath, destinationPath);
 
         using var archive = System.IO.Compression.ZipFile.OpenRead(destinationPath);
-        archive.GetEntry("media/background.mp4").Should().BeNull();
+        Assert.IsNull(archive.GetEntry("media/background.mp4"));
         var parsed = CpresBundleReader.Open(destinationPath);
-        parsed.ManifestJson.Should().Contain("\"bundleMode\":\"document\"");
+        Assert.Contains("\"bundleMode\":\"document\"", parsed.ManifestJson);
     }
 
-    private static CatalogService CreateCatalog(Moq.Mock<IContentDirectoryService> paths)
+    private static CatalogService CreateCatalog(FakeContentDirectoryService paths)
     {
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        return new CatalogService(paths.Object, new LibraryRegistryService(paths.Object, NullLogger<LibraryRegistryService>.Instance), new PlaylistRegistryService(paths.Object, NullLogger<PlaylistRegistryService>.Instance), cpres, new ContentMaintenanceLogService(paths.Object, NullLogger<ContentMaintenanceLogService>.Instance), NullLogger<CatalogService>.Instance);
+        return new CatalogService(paths, new LibraryRegistryService(paths, NullLogger<LibraryRegistryService>.Instance), new PlaylistRegistryService(paths, NullLogger<PlaylistRegistryService>.Instance), cpres, new ContentMaintenanceLogService(paths, NullLogger<ContentMaintenanceLogService>.Instance), NullLogger<CatalogService>.Instance);
     }
 
     private static PresentationItemActionService CreateService(
-        Moq.Mock<IContentDirectoryService> paths,
+        FakeContentDirectoryService paths,
         CatalogService catalog,
         WorkspaceService? workspace = null,
         SettingsService? settings = null)
     {
-        workspace ??= new WorkspaceService(paths.Object, NullLogger<WorkspaceService>.Instance);
-        settings ??= new SettingsService(paths.Object, new SharedConfigService(paths.Object, NullLogger<SharedConfigService>.Instance), new MachineStateService(paths.Object, NullLogger<MachineStateService>.Instance), NullLogger<SettingsService>.Instance);
+        workspace ??= new WorkspaceService(paths, NullLogger<WorkspaceService>.Instance);
+        settings ??= new SettingsService(paths, new SharedConfigService(paths, NullLogger<SharedConfigService>.Instance), new MachineStateService(paths, NullLogger<MachineStateService>.Instance), NullLogger<SettingsService>.Instance);
         var cpres = new CpresDocumentService(NullLogger<CpresDocumentService>.Instance);
-        var projects = new PresentationProjectService(paths.Object, cpres, NullLogger<PresentationProjectService>.Instance);
-        var documents = new PresentationDocumentService(paths.Object, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
+        var projects = new PresentationProjectService(paths, cpres, NullLogger<PresentationProjectService>.Instance);
+        var documents = new PresentationDocumentService(paths, cpres, projects, NullLogger<PresentationDocumentService>.Instance);
         return new PresentationItemActionService(
-            paths.Object,
+            paths,
             catalog,
             workspace,
             settings,

@@ -20,7 +20,7 @@ public partial class EditorWorkspaceViewModel
             .ToArray();
 
     public IReadOnlyList<BuildChoice> BuildTriggerChoices { get; } =
-    [
+    (BuildChoice[])[
         new("withSlide", "With slide"),
         new("onClick", "On click"),
         new("withPrevious", "With previous"),
@@ -29,7 +29,7 @@ public partial class EditorWorkspaceViewModel
     ];
 
     public IReadOnlyList<BuildChoice> BuildDeliveryChoices { get; } =
-    [
+    (BuildChoice[])[
         new("all", "All at once"),
         new("byBullet", "By bullet"),
         new("underline", "By underline"),

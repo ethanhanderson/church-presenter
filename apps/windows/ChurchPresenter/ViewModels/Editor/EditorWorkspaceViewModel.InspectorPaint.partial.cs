@@ -29,7 +29,7 @@ public partial class EditorWorkspaceViewModel
     SelectedLayer is ShapeLayer { ShapeType: "rightArrow" or "doubleArrow" };
 
   public IReadOnlyList<string> FillKindOptions { get; } =
-  [
+  (string[])[
     "solid",
     "linearGradient",
     "radialGradient",
@@ -45,16 +45,16 @@ public partial class EditorWorkspaceViewModel
   ];
 
   public IReadOnlyList<string> StrokeStyleOptions { get; } =
-    ["solid", "squareDash", "shortDash", "longDash"];
+    (string[])["solid", "squareDash", "shortDash", "longDash"];
 
   public IReadOnlyList<string> StrokePositionOptions { get; } =
-    ["center", "inside", "outside"];
+    (string[])["center", "inside", "outside"];
 
   public IReadOnlyList<string> FeatherStyleOptions { get; } =
-    ["inside", "center", "outside"];
+    (string[])["inside", "center", "outside"];
 
   public IReadOnlyList<string> BlendModeOptions { get; } =
-  [
+  (string[])[
     "normal",
     "multiply",
     "screen",
@@ -67,10 +67,10 @@ public partial class EditorWorkspaceViewModel
   public IReadOnlyList<string> TextFitOptions => TextScaleCatalog.Labels;
 
   public IReadOnlyList<string> LineFillMaskStyleOptions { get; } =
-    ["fullWidth", "lineWidth", "maxLineWidth"];
+    (string[])["fullWidth", "lineWidth", "maxLineWidth"];
 
   public IReadOnlyList<string> RuntimeTextBindingKindOptions { get; } =
-  [
+  (string[])[
     "countdown",
     "countdownToTime",
     "elapsed",

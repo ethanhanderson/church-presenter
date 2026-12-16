@@ -252,6 +252,8 @@ public partial class ShowViewModel
             Loop = item.CueDefaults.Loop,
             Muted = item.CueDefaults.Muted,
             Autoplay = item.CueDefaults.Autoplay,
+            EndBehavior = item.CueDefaults.EndBehavior,
+            Role = item.CueDefaults.Role,
             Transition = CloneTransition(item.CueDefaults.Transition),
         };
     }
@@ -279,6 +281,8 @@ public partial class ShowViewModel
             Loop = item.CueDefaults.Loop,
             Muted = item.CueDefaults.Muted,
             Autoplay = item.CueDefaults.Autoplay,
+            EndBehavior = item.CueDefaults.EndBehavior,
+            Role = item.CueDefaults.Role,
             Transition = CloneTransition(item.CueDefaults.Transition),
         };
     }
@@ -307,7 +311,7 @@ public partial class ShowViewModel
     public void PreWarmMediaItem(MediaLibraryItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        _ = _mediaWarmup.WarmMediaItemsAsync([item]);
+        _ = _mediaWarmup.WarmMediaItemsAsync((MediaLibraryItem[])[item]);
     }
 
     /// <summary>
@@ -324,28 +328,110 @@ public partial class ShowViewModel
     /// Sends the selected media library asset to the program output media layer (same engine path as slide media cues).
     /// </summary>
     /// <param name="item">The media item to play on the program layer.</param>
-    public void PreviewMediaItem(MediaLibraryItem item)
+    /// <param name="targetLayer">The layer for this take only. Null uses the stored <see cref="MediaLibraryItem.DestinationLayerId"/>, else the default media layer.
+    /// A layer that is missing, off, or does not accept the content kind fails the take and reports on the media drawer status icon (I175); a played item clears that icon; it never moves to another layer (I153, C743).</param>
+    public void PreviewMediaItem(MediaLibraryItem item, ChurchPresenter.Backend.Layers.LayerId? targetLayer = null)
     {
         ArgumentNullException.ThrowIfNull(item);
 
         try
         {
+            if (!MediaDestinationResolver.TryChooseTarget(item.DestinationLayerId, targetLayer, out var chosenLayer, out var targetError))
+            {
+                ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure($"Media not played. {targetError}"));
+                return;
+            }
+
             var preparedCue = _cuePreparation.PrepareMediaCue(item);
             if (preparedCue == null)
             {
-                StatusMessage = "Media file is missing or could not be resolved for playback.";
+                ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure("Media file is missing or could not be resolved for playback."));
                 _logger.LogWarning("Media item {ItemId} could not be resolved (path: {Path}).", item.Id, item.Path);
                 return;
             }
 
-            _ = _cueDispatcher.DispatchMediaCueAsync(preparedCue, MediaPlaybackLayerTargetNames.MediaUnderlay);
-            _ = _cueDispatcher.ReleaseClearedLayersAsync([OutputLayerKind.Media, OutputLayerKind.Audio]);
+            _ = DispatchPreviewMediaAsync(item, preparedCue, chosenLayer);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to preview media item {MediaId}.", item.Id);
-            StatusMessage = $"Could not load media: {ex.Message}";
+            ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure($"Could not load media: {ex.Message}"));
         }
+    }
+
+    // Takes the cue, then releases the cleared media and audio layers and the target layer. A rejected take releases nothing (I153).
+    private async Task<bool> DispatchPreviewMediaAsync(MediaLibraryItem item, PreparedMediaCue cue, ChurchPresenter.Backend.Layers.LayerId? targetLayer)
+    {
+        try
+        {
+            var receipt = await _cueDispatcher.DispatchMediaCueAsync(cue, targetLayer).ConfigureAwait(true);
+            if (!receipt.Succeeded)
+            {
+                ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure($"Media not played. {receipt.Error}"));
+                return false;
+            }
+
+            var release = new List<ChurchPresenter.Backend.Layers.LayerId>
+            {
+                ChurchPresenter.Backend.Layers.BuiltInLayerIds.For(OutputLayerKind.Media),
+                ChurchPresenter.Backend.Layers.BuiltInLayerIds.For(OutputLayerKind.Audio),
+            };
+            if (targetLayer is { } target)
+                release.Add(target);
+
+            ClearAlert(OperatorAlertArea.MediaDrawer);
+            await _cueDispatcher.ReleaseClearedLayersAsync(release).ConfigureAwait(true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to play media item {MediaId}.", item.Id);
+            ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure($"Could not load media: {ex.Message}"));
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Plays a media item on a layer and stores the layer as the item's destination (the "Play on layer" menu, C743).
+    /// A null or white-space <paramref name="layerId"/> is "Default layer": it clears the stored destination and plays on the default layer.
+    /// Ensures (I153): a layer that rejects the take is not stored, and the take does not move to another layer.
+    /// </summary>
+    public async Task PlayMediaItemOnLayerAsync(MediaLibraryItem item, string? playlistId, string? layerId)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        string? chosen = string.IsNullOrWhiteSpace(layerId) ? null : layerId.Trim();
+        ChurchPresenter.Backend.Layers.LayerId? explicitLayer = null;
+        if (chosen != null)
+        {
+            if (!ChurchPresenter.Backend.Layers.LayerId.TryNormalize(chosen, out var parsed))
+            {
+                ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure($"Media not played. The destination '{chosen}' is not a layer id."));
+                return;
+            }
+
+            explicitLayer = parsed;
+        }
+
+        var preparedCue = _cuePreparation.PrepareMediaCue(item);
+        if (preparedCue == null)
+        {
+            ReportAlert(OperatorAlertArea.MediaDrawer, OperatorAlert.Failure("Media file is missing or could not be resolved for playback."));
+            return;
+        }
+
+        if (!await DispatchPreviewMediaAsync(item, preparedCue, explicitLayer).ConfigureAwait(true))
+            return;
+
+        await SetMediaItemDestinationAsync(item, playlistId, chosen).ConfigureAwait(true);
+    }
+
+    /// <summary>Stores the destination layer of a media item without playing it (the media inspector). A null id clears it (C743).</summary>
+    public async Task SetMediaItemDestinationAsync(MediaLibraryItem item, string? playlistId, string? layerId)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        string? stored = string.IsNullOrWhiteSpace(layerId) ? null : layerId.Trim();
+        item.DestinationLayerId = stored;
+        await _mediaLibrary.UpdateItemDestinationAsync(playlistId, item.Id, stored).ConfigureAwait(true);
     }
 
     private bool TryResolveMediaItemPlaybackPath(MediaLibraryItem item, out string resolvedPath)

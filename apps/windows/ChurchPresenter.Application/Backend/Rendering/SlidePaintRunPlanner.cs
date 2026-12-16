@@ -100,6 +100,12 @@ public static class SlidePaintRunPlanner
         return false;
     }
 
+    /// <summary>
+    /// Splits the Slide slot into z-ordered paint runs (REQ-RND-027, REQ-OBJ-053).
+    /// Ensures: runs follow scene z-order; static runs are maximal contiguous z-runs; each bound LiveSurface node and each DynamicGlyphs node is its own run (I37).
+    /// Ensures: an all-static scene gives one static run; a LiveSurface node with no binding target stays in the static raster (C219).
+    /// Ensures: <c>DrawSlideBackground</c> is false after a live video node or with a live video background (REQ-OBJ-045).
+    /// </summary>
     public static IReadOnlyList<SlidePaintRun> Plan(SlideScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);

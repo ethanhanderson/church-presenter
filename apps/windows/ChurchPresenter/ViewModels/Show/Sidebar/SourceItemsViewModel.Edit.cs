@@ -111,7 +111,6 @@ public sealed partial class SourceItemsViewModel
             }
 
             PresentationsDeleted?.Invoke(deleted);
-            _runner.Notifier.Show(paths.Count == 1 ? "Deleted the presentation." : $"Deleted {paths.Count} presentations.", SidebarNoticeSeverity.Success);
         }, "Could not delete the presentation").ConfigureAwait(true);
     }
 
@@ -202,8 +201,6 @@ public sealed partial class SourceItemsViewModel
         _clip = refs;
         if (refs.Count == 1 && refs[0].ItemKind == PlaylistItemKind.PresentationReference)
             _presentationClipboard.SetPresentation(refs[0].Path);
-
-        _runner.Notifier.Info(refs.Count == 1 ? $"Copied \"{_selectedRows[0].Label}\"." : $"Copied {refs.Count} items.");
     }
 
     [RelayCommand]
@@ -212,7 +209,6 @@ public sealed partial class SourceItemsViewModel
         var clip = _clip.Count > 0 ? _clip : ClipboardPresentationOnly();
         if (clip.Count == 0)
         {
-            _runner.Notifier.Info("Nothing to paste. Copy a row first.");
             return;
         }
 

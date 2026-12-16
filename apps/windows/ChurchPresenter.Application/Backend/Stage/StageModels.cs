@@ -4,6 +4,8 @@ namespace ChurchPresenter.Backend.Stage;
 
 /// <summary>
 /// Delivery behavior for a stage-related command.
+/// StageOnly never writes an audience Slide, Media, LiveVideo, Announcements, Props, or Messages slot (REQ-AUT-006).
+/// StageAndAudience is the default.
 /// </summary>
 public enum StageAudienceCommandMode
 {
@@ -16,6 +18,7 @@ public enum StageAudienceCommandMode
 
 /// <summary>
 /// Supported stage-layout element categories based on ProPresenter's stage screen model.
+/// Gap: C601 (target is the 22-value provider enum).
 /// </summary>
 public enum StageLayoutElementKind
 {
@@ -38,7 +41,8 @@ public enum StageLayoutElementKind
 }
 
 /// <summary>
-/// One element placed inside a stage layout.
+/// One element placed inside a stage layout. Labels, strokes, and chrome belong to the element, not to the mirrored frame (REQ-STG-061).
+/// Gap: C602 (target has bounds, style, provider, providerRef).
 /// </summary>
 public sealed record StageLayoutElement
 {
@@ -66,7 +70,8 @@ public sealed record StageLayoutElement
 }
 
 /// <summary>
-/// Named stage layout made of dashboard-style elements.
+/// Named stage layout made of dashboard-style elements. A stage layout shows words and clocks, never a cloned audience Look.
+/// Gap: C600 (target is a versioned support document with size and background).
 /// </summary>
 public sealed record StageLayout
 {
@@ -82,6 +87,7 @@ public sealed record StageLayout
 
 /// <summary>
 /// Runtime state for one logical stage screen.
+/// <see cref="ActiveLayoutId"/> is live state: only a <c>SetStageLayout</c> command changes it; saving the layout source does not (See I112).
 /// </summary>
 public sealed record StageScreenState
 {
@@ -100,6 +106,9 @@ public sealed record StageScreenState
 
 /// <summary>
 /// Generated stage-oriented content consumed by stage layouts.
+/// Ensures: produced by <see cref="IStagePresentationProjector"/> from the <see cref="StageCursor"/> of the live session, never from pixels (See I110).
+/// The runtime projects it in the gate section of a slide take and freezes it until the next take (See I10).
+/// <see cref="Notes"/> holds slide notes, never playlist operator notes.
 /// </summary>
 public sealed record StagePresentationSnapshot
 {
@@ -160,6 +169,11 @@ public interface IStageDataProvider
     /// <summary>Returns whether the provider can resolve the supplied element.</summary>
     bool CanResolve(StageLayoutElement element);
 
-    /// <summary>Resolves a stage-layout element into a payload descriptor.</summary>
+    /// <summary>
+    /// Resolves a stage-layout element into a payload descriptor.
+    /// Requires: <c>CanResolve(request.Element)</c>.
+    /// Ensures: pure read of <c>request.State</c>; never mutates live state (See I111).
+    /// Ensures: when the source value is empty, returns a null payload if <c>Element.VisibleWhenActive</c>, else an empty-text payload.
+    /// </summary>
     StageDataResult Resolve(StageDataRequest request);
 }

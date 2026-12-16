@@ -1,61 +1,58 @@
 using ChurchPresenter.Backend.Rendering;
 
-using FluentAssertions;
-
 namespace ChurchPresenter.App.Tests.Rendering;
 
+[TestClass]
 public sealed class StrokePaintOptionsTests
 {
-    [Fact]
+    [TestMethod]
     public void Default_miter_angle_maps_to_svg_miter_limit_four()
     {
-        StrokePaintOptions.MiterLimitFromAngleDegrees(StrokePaintOptions.DefaultMiterAngleDegrees)
-            .Should()
-            .BeApproximately(4f, 0.02f);
+        Assert.AreEqual(4f, StrokePaintOptions.MiterLimitFromAngleDegrees(StrokePaintOptions.DefaultMiterAngleDegrees), 0.02f);
     }
 
-    [Theory]
-    [InlineData(null, "round")]
-    [InlineData("MITER", "miter")]
-    [InlineData("bevel", "bevel")]
-    [InlineData("rounded", "round")]
+    [TestMethod]
+    [DataRow(null, "round")]
+    [DataRow("MITER", "miter")]
+    [DataRow("bevel", "bevel")]
+    [DataRow("rounded", "round")]
     public void NormalizeJoin_uses_legacy_round_when_missing(string? value, string expected)
     {
-        StrokePaintOptions.NormalizeJoin(value).Should().Be(expected);
+        Assert.AreEqual(expected, StrokePaintOptions.NormalizeJoin(value));
     }
 
-    [Theory]
-    [InlineData(null, "uniform")]
-    [InlineData("wedge", "wedge")]
-    [InlineData("quarter-taper", "quarterTaper")]
-    [InlineData("mirrored_taper", "mirroredTaper")]
+    [TestMethod]
+    [DataRow(null, "uniform")]
+    [DataRow("wedge", "wedge")]
+    [DataRow("quarter-taper", "quarterTaper")]
+    [DataRow("mirrored_taper", "mirroredTaper")]
     public void NormalizeWidthProfile_defaults_to_uniform(string? value, string expected)
     {
-        StrokePaintOptions.NormalizeWidthProfile(value).Should().Be(expected);
+        Assert.AreEqual(expected, StrokePaintOptions.NormalizeWidthProfile(value));
     }
 
-    [Fact]
+    [TestMethod]
     public void WidthFactor_wedge_tapers_to_a_point()
     {
-        StrokePaintOptions.WidthFactor("wedge", reversed: false, 0).Should().BeApproximately(1f, 0.001f);
-        StrokePaintOptions.WidthFactor("wedge", reversed: false, 1).Should().BeApproximately(0f, 0.001f);
-        StrokePaintOptions.WidthFactor("wedge", reversed: true, 0).Should().BeApproximately(0f, 0.001f);
+        Assert.AreEqual(1f, StrokePaintOptions.WidthFactor("wedge", reversed: false, 0), 0.001f);
+        Assert.AreEqual(0f, StrokePaintOptions.WidthFactor("wedge", reversed: false, 1), 0.001f);
+        Assert.AreEqual(0f, StrokePaintOptions.WidthFactor("wedge", reversed: true, 0), 0.001f);
     }
 
-    [Fact]
+    [TestMethod]
     public void MirrorWidthProfile_swaps_one_sided_and_two_sided_tapers()
     {
-        StrokePaintOptions.MirrorWidthProfile("wedge").Should().Be("eye");
-        StrokePaintOptions.MirrorWidthProfile("eye").Should().Be("wedge");
-        StrokePaintOptions.MirrorWidthProfile("taper").Should().Be("mirroredTaper");
-        StrokePaintOptions.MirrorWidthProfile("uniform").Should().Be("uniform");
+        Assert.AreEqual("eye", StrokePaintOptions.MirrorWidthProfile("wedge"));
+        Assert.AreEqual("wedge", StrokePaintOptions.MirrorWidthProfile("eye"));
+        Assert.AreEqual("mirroredTaper", StrokePaintOptions.MirrorWidthProfile("taper"));
+        Assert.AreEqual("uniform", StrokePaintOptions.MirrorWidthProfile("uniform"));
     }
 
-    [Fact]
+    [TestMethod]
     public void Dashed_styles_are_detected()
     {
-        StrokePaintOptions.IsDashed("solid").Should().BeFalse();
-        StrokePaintOptions.IsDashed("squareDash").Should().BeTrue();
-        StrokePaintOptions.IsUniformWidth(null).Should().BeTrue();
+        Assert.IsFalse(StrokePaintOptions.IsDashed("solid"));
+        Assert.IsTrue(StrokePaintOptions.IsDashed("squareDash"));
+        Assert.IsTrue(StrokePaintOptions.IsUniformWidth(null));
     }
 }

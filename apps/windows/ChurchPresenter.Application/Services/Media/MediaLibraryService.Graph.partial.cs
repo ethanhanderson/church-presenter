@@ -243,9 +243,11 @@ public sealed partial class MediaLibraryService
         MediaPlaybackLayerTarget target = MediaPlaybackLayerTargetNames.FromLayerName(defaults.Target);
         return new MediaCueProfile
         {
-            Role = target == MediaPlaybackLayerTarget.MediaUnderlay ? MediaCueRole.Background : MediaCueRole.Foreground,
+            Role = string.IsNullOrWhiteSpace(defaults.Role)
+                ? target == MediaPlaybackLayerTarget.MediaUnderlay ? MediaCueRole.Background : MediaCueRole.Foreground
+                : defaults.ResolveRole(),
             Scaling = ResolveScalingMode(defaults.Fit) ?? MediaScalingMode.ScaleToFill,
-            PlaybackMode = defaults.Loop ? MediaPlaybackMode.Loop : MediaPlaybackMode.Stop,
+            PlaybackMode = defaults.Loop ? MediaPlaybackMode.Loop : defaults.PlayNext ? MediaPlaybackMode.PlayNext : MediaPlaybackMode.Stop,
             AutoPlay = defaults.Autoplay,
             Muted = defaults.Muted,
             Transition = ToMediaTransition(defaults.Transition),

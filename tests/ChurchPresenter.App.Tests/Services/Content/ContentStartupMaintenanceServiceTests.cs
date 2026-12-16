@@ -1,25 +1,20 @@
 
-using FluentAssertions;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
-using Moq;
 
 namespace ChurchPresenter.App.Tests.Services.Content;
 
+[TestClass]
 public sealed class ContentStartupMaintenanceServiceTests
 {
-    [Fact]
+    [TestMethod]
     public async Task StartAsync_runs_startup_pipeline_and_prunes_stale_caches()
     {
-        var settings = new Mock<ISettingsService>();
-        settings.SetupGet(service => service.Settings).Returns(new AppSettingsDto());
-        var bootstrap = new Mock<IContentBootstrapService>();
-        var catalog = new Mock<ICatalogService>();
-        var diagnostics = new Mock<IContentDiagnosticsQueryService>();
-        diagnostics
-            .Setup(service => service.GetSnapshotAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ContentDiagnosticsSnapshot
+        var settings = new FakeSettingsService();
+        settings.Settings = new AppSettingsDto();
+        var bootstrap = new FakeContentBootstrapService();
+        var catalog = new FakeCatalogService();
+        var diagnostics = new FakeContentDiagnosticsQueryService();
+        var getSnapshotAsyncResult = new ContentDiagnosticsSnapshot
             {
                 Diagnostics =
                 [
@@ -31,23 +26,24 @@ public sealed class ContentStartupMaintenanceServiceTests
                         Severity = "info",
                     },
                 ],
-            });
-        var sessionCache = new Mock<IShowSessionCache>();
-        sessionCache.Setup(cache => cache.PruneMissingFiles()).Returns(["missing.cpres"]);
-        var cuePreparation = new Mock<ICuePreparationService>();
-        var contentChanges = new Mock<IContentChangeBus>();
+            };
+        diagnostics.GetSnapshotAsyncHandler = _ => Task.FromResult<ContentDiagnosticsSnapshot>(getSnapshotAsyncResult);
+        var sessionCache = new FakeShowSessionCache();
+        sessionCache.PruneMissingFilesHandler = () => ["missing.cpres"];
+        var cuePreparation = new FakeCuePreparationService();
+        var contentChanges = new FakeContentChangeBus();
 
         var service = new ContentStartupMaintenanceService(
-            settings.Object,
-            bootstrap.Object,
-            catalog.Object,
-            diagnostics.Object,
-            sessionCache.Object,
-            cuePreparation.Object,
-            contentChanges.Object,
-            Mock.Of<IContentRootWatcher>(),
-            Mock.Of<IMediaLibraryService>(),
-            Mock.Of<IMachineStateService>(),
+            settings,
+            bootstrap,
+            catalog,
+            diagnostics,
+            sessionCache,
+            cuePreparation,
+            contentChanges,
+            new FakeContentRootWatcher(),
+            new FakeMediaLibraryService(),
+            new FakeMachineStateService(),
             NullLogger<ContentStartupMaintenanceService>.Instance);
 
         var snapshots = new List<ContentStartupMaintenanceSnapshot>();
@@ -55,49 +51,45 @@ public sealed class ContentStartupMaintenanceServiceTests
 
         await service.StartAsync();
 
-        settings.Verify(service => service.LoadAsync(), Times.Once);
-        bootstrap.Verify(service => service.InitializeAsync(It.IsAny<CancellationToken>()), Times.Once);
-        catalog.Verify(service => service.LoadAsync(ContentMaintenanceTrigger.Startup), Times.Once);
-        sessionCache.Verify(cache => cache.PruneMissingFiles(), Times.AtLeastOnce);
-        cuePreparation.Verify(service => service.InvalidatePresentationCues("missing.cpres"), Times.Once);
-        contentChanges.Verify(
-            bus => bus.Publish(It.Is<ContentChangeEvent>(change => change.Kind == ContentChangeKind.RepairCompleted)),
-            Times.Once);
+        Assert.AreEqual(1, settings.LoadAsyncCallCount);
+        Assert.HasCount(1, bootstrap.InitializeAsyncCalls);
+        Assert.ContainsSingle(call => Equals(call, ContentMaintenanceTrigger.Startup), catalog.LoadAsyncCalls);
+        Assert.IsGreaterThan(0, sessionCache.PruneMissingFilesCallCount);
+        Assert.ContainsSingle(call => Equals(call, "missing.cpres"), cuePreparation.InvalidatePresentationCuesCalls);
+        Assert.ContainsSingle(call => (call.Kind == ContentChangeKind.RepairCompleted), contentChanges.PublishCalls);
 
-        service.Current.Phase.Should().Be(ContentStartupMaintenancePhase.Completed);
-        service.Current.Diagnostics.Should().NotBeNull();
-        service.Current.PrunedCachePaths.Should().ContainSingle("missing.cpres");
-        snapshots.Should().Contain(snapshot => snapshot.Phase == ContentStartupMaintenancePhase.Completed);
+        Assert.AreEqual(ContentStartupMaintenancePhase.Completed, service.Current.Phase);
+        Assert.IsNotNull(service.Current.Diagnostics);
+        Assert.AreEqual("missing.cpres", Assert.ContainsSingle(service.Current.PrunedCachePaths));
+        Assert.Contains(snapshot => snapshot.Phase == ContentStartupMaintenancePhase.Completed, snapshots);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task StartAsync_records_failure_without_throwing()
     {
-        var settings = new Mock<ISettingsService>();
-        settings.SetupGet(service => service.Settings).Returns(new AppSettingsDto());
-        var bootstrap = new Mock<IContentBootstrapService>();
-        var catalog = new Mock<ICatalogService>();
-        catalog
-            .Setup(service => service.LoadAsync(ContentMaintenanceTrigger.Startup))
-            .ThrowsAsync(new InvalidOperationException("catalog unavailable"));
+        var settings = new FakeSettingsService();
+        settings.Settings = new AppSettingsDto();
+        var bootstrap = new FakeContentBootstrapService();
+        var catalog = new FakeCatalogService();
+        catalog.LoadAsyncHandler = triggerArg => Equals(triggerArg, ContentMaintenanceTrigger.Startup) ? Task.FromException(new InvalidOperationException("catalog unavailable")) : Task.CompletedTask;
 
         var service = new ContentStartupMaintenanceService(
-            settings.Object,
-            bootstrap.Object,
-            catalog.Object,
-            Mock.Of<IContentDiagnosticsQueryService>(),
-            Mock.Of<IShowSessionCache>(),
-            Mock.Of<ICuePreparationService>(),
-            Mock.Of<IContentChangeBus>(),
-            Mock.Of<IContentRootWatcher>(),
-            Mock.Of<IMediaLibraryService>(),
-            Mock.Of<IMachineStateService>(),
+            settings,
+            bootstrap,
+            catalog,
+            new FakeContentDiagnosticsQueryService(),
+            new FakeShowSessionCache(),
+            new FakeCuePreparationService(),
+            new FakeContentChangeBus(),
+            new FakeContentRootWatcher(),
+            new FakeMediaLibraryService(),
+            new FakeMachineStateService(),
             NullLogger<ContentStartupMaintenanceService>.Instance);
 
         await service.StartAsync();
 
-        service.Current.Phase.Should().Be(ContentStartupMaintenancePhase.Failed);
-        service.Current.IsRunning.Should().BeFalse();
-        service.Current.ErrorMessage.Should().Be("catalog unavailable");
+        Assert.AreEqual(ContentStartupMaintenancePhase.Failed, service.Current.Phase);
+        Assert.IsFalse(service.Current.IsRunning);
+        Assert.AreEqual("catalog unavailable", service.Current.ErrorMessage);
     }
 }

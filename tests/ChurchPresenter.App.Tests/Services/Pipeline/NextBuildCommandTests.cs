@@ -1,3 +1,4 @@
+using ChurchPresenter.Backend.Layers;
 using ChurchPresenter.App.Tests.TestSupport;
 using ChurchPresenter.Backend.Commands;
 using ChurchPresenter.Backend.Output;
@@ -10,105 +11,92 @@ using ChurchPresenter.Models.Documents;
 using ChurchPresenter.Models.Media;
 using ChurchPresenter.Services.Pipeline;
 
-using FluentAssertions;
-
-using Moq;
-
 using BackendOutputLayerKind = ChurchPresenter.Backend.Rendering.OutputLayerKind;
 
 namespace ChurchPresenter.App.Tests.Services.Pipeline;
 
+[TestClass]
 public sealed class NextBuildCommandTests
 {
-    [Fact]
+    [TestMethod]
     public void Executor_expands_next_build_command_into_next_build_action()
     {
         LiveCommandExecutor executor = new(new BackendRenderEngine());
-        LiveCommand command = LiveCommandExecutor.NextBuild(BackendOutputLayerKind.Slide, delta: 1);
+        LiveCommand command = LiveCommandExecutor.NextBuild(BuiltInLayerIds.For(BackendOutputLayerKind.Slide), BackendOutputLayerKind.Slide, delta: 1);
 
         ActionBatch batch = executor.Expand(command);
 
-        batch.Actions.Should().ContainSingle();
-        batch.Actions[0].Kind.Should().Be(LiveActionKind.NextBuild);
-        batch.Actions[0].Target.LayerKind.Should().Be(BackendOutputLayerKind.Slide);
-        batch.Actions[0].Delta.Should().Be(1);
+        Assert.ContainsSingle(batch.Actions);
+        Assert.AreEqual(LiveActionKind.NextBuild, batch.Actions[0].Kind);
+        Assert.AreEqual<BackendOutputLayerKind?>(BackendOutputLayerKind.Slide, batch.Actions[0].Target.Role);
+        Assert.AreEqual(1, batch.Actions[0].Delta);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NextBuild_increments_build_index_on_frozen_slide_payload()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedSlideCue, CancellationToken>((_, _) =>
-                Task.FromResult<PreparedCueRecord?>(CreateSlidePreparedCueWithBuildSteps(["layer-a", "layer-b", "layer-c"])));
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareSlideAsyncHandler = (_, _) => Task.FromResult<PreparedCueRecord?>(CreateSlidePreparedCueWithBuildSteps(["layer-a", "layer-b", "layer-c"]));
 
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(preparation: preparation);
         CueDispatcher dispatcher = new(runtime);
 
         DispatchReceipt taken = await dispatcher.DispatchSlideCueAsync(new PreparedSlideCue { SlideId = "slide-1" });
-        taken.Succeeded.Should().BeTrue();
+        Assert.IsTrue(taken.Succeeded);
 
         PresentationRenderPayload initial = GetSlidePresentation(runtime);
-        initial.BuildIndex.Should().Be(0);
+        Assert.AreEqual(0, initial.BuildIndex);
 
-        preparation.Invocations.Clear();
+        preparation.ClearInvocations();
 
         DispatchReceipt advanced = await dispatcher.NextBuildAsync();
-        advanced.Succeeded.Should().BeTrue();
+        Assert.IsTrue(advanced.Succeeded);
 
         PresentationRenderPayload updated = GetSlidePresentation(runtime);
-        updated.BuildIndex.Should().Be(1);
+        Assert.AreEqual(1, updated.BuildIndex);
 
-        preparation.Verify(
-            service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        Assert.IsEmpty(preparation.PrepareSlideAsyncCalls);
     }
 
-    [Fact]
+    [TestMethod]
     public async Task NextBuild_past_final_build_is_successful_no_op()
     {
-        Mock<ICuePreparationCoordinator> preparation = new();
-        preparation
-            .Setup(service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()))
-            .Returns<PreparedSlideCue, CancellationToken>((_, _) =>
-                Task.FromResult<PreparedCueRecord?>(CreateSlidePreparedCueWithBuildSteps(["layer-a", "layer-b"])));
+        FakeCuePreparationCoordinator preparation = new();
+        preparation.PrepareSlideAsyncHandler = (_, _) => Task.FromResult<PreparedCueRecord?>(CreateSlidePreparedCueWithBuildSteps(["layer-a", "layer-b"]));
 
         CuePipelineRuntime runtime = PipelineTestRuntime.Create(preparation: preparation);
         CueDispatcher dispatcher = new(runtime);
 
         await dispatcher.DispatchSlideCueAsync(new PreparedSlideCue { SlideId = "slide-1" });
         await dispatcher.NextBuildAsync();
-        preparation.Invocations.Clear();
+        preparation.ClearInvocations();
 
         PresentationRenderPayload before = GetSlidePresentation(runtime);
-        before.BuildIndex.Should().Be(1);
+        Assert.AreEqual(1, before.BuildIndex);
 
         DispatchReceipt pastEnd = await dispatcher.NextBuildAsync();
-        pastEnd.Succeeded.Should().BeTrue();
+        Assert.IsTrue(pastEnd.Succeeded);
 
-        GetSlidePresentation(runtime).BuildIndex.Should().Be(1);
+        Assert.AreEqual(1, GetSlidePresentation(runtime).BuildIndex);
 
-        preparation.Verify(
-            service => service.PrepareSlideAsync(It.IsAny<PreparedSlideCue>(), It.IsAny<CancellationToken>()),
-            Times.Never);
+        Assert.IsEmpty(preparation.PrepareSlideAsyncCalls);
     }
 
-    [Fact]
+    [TestMethod]
     public void LayerRouter_next_build_does_not_replace_payload_identity()
     {
         LayerRouter router = CreateRouter();
         PreparedCueRecord prepared = CreateSlidePreparedCueWithBuildSteps(["layer-a", "layer-b"]);
         LiveSessionSnapshot snapshot = router.ApplyPreparedCue(LiveSessionSnapshot.CreateEmpty(), prepared);
-        string payloadId = snapshot.SessionState.Layers[BackendOutputLayerKind.Slide].Payload!.Id;
+        string payloadId = snapshot.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Payload!.Id;
 
-        LiveSessionSnapshot advanced = router.ApplyNextBuild(snapshot, BackendOutputLayerKind.Slide);
+        LiveSessionSnapshot advanced = router.ApplyNextBuild(snapshot, BuiltInLayerIds.For(BackendOutputLayerKind.Slide));
 
-        advanced.SessionState.Layers[BackendOutputLayerKind.Slide].Payload!.Id.Should().Be(payloadId);
-        GetPresentation(advanced).BuildIndex.Should().Be(1);
+        Assert.AreEqual(payloadId, advanced.SessionState.Layers[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].Payload!.Id);
+        Assert.AreEqual(1, GetPresentation(advanced).BuildIndex);
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectBuildStepLayerIds_prefers_slide_root_build_steps()
     {
         PresentationSlide slide = new()
@@ -126,10 +114,10 @@ public sealed class NextBuildCommandTests
             },
         };
 
-        FrozenSlidePayloadMutation.CollectBuildStepLayerIds(slide).Should().Equal("from-root");
+        Assert.AreSequenceEqual(new string[] { "from-root" }, FrozenSlidePayloadMutation.CollectBuildStepLayerIds(slide));
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectBuildStepLayerIds_falls_back_to_animations_build_in()
     {
         PresentationSlide slide = new()
@@ -143,30 +131,40 @@ public sealed class NextBuildCommandTests
             },
         };
 
-        FrozenSlidePayloadMutation.CollectBuildStepLayerIds(slide).Should().Equal("from-animation");
+        Assert.AreSequenceEqual(new string[] { "from-animation" }, FrozenSlidePayloadMutation.CollectBuildStepLayerIds(slide));
     }
 
-    [Fact]
+    [TestMethod]
     public void ComputeVisibleLayerIds_build_out_hides_after_that_step()
     {
         HashSet<string> initiallyVisible = new(StringComparer.OrdinalIgnoreCase) { "title", "body" };
 
-        FrozenSlidePayloadMutation.ComputeVisibleLayerIds(
+        Assert.AreSequenceEqual(
+
+            new[] { "title", "body" },
+
+            FrozenSlidePayloadMutation.ComputeVisibleLayerIds(
                 initiallyVisible,
                 ["body", "title"],
                 buildIndex: 0,
-                ["in", "out"])
-            .Should().BeEquivalentTo("title", "body");
+                ["in", "out"]),
 
-        FrozenSlidePayloadMutation.ComputeVisibleLayerIds(
+            SequenceOrder.InAnyOrder);
+
+        Assert.AreSequenceEqual(
+
+            new[] { "body" },
+
+            FrozenSlidePayloadMutation.ComputeVisibleLayerIds(
                 initiallyVisible,
                 ["body", "title"],
                 buildIndex: 1,
-                ["in", "out"])
-            .Should().BeEquivalentTo("body");
+                ["in", "out"]),
+
+            SequenceOrder.InAnyOrder);
     }
 
-    [Fact]
+    [TestMethod]
     public void CollectVisibilityBindings_reads_layer_visibility_link()
     {
         PresentationSlide slide = new()
@@ -186,14 +184,14 @@ public sealed class NextBuildCommandTests
             ],
         };
 
-        FrozenSlidePayloadMutation.CollectVisibilityBindings(slide).Should().ContainSingle();
+        Assert.ContainsSingle(FrozenSlidePayloadMutation.CollectVisibilityBindings(slide));
         FrozenVisibilityBinding binding = FrozenSlidePayloadMutation.CollectVisibilityBindings(slide)[0];
-        binding.LayerId.Should().Be("linked");
-        binding.ProviderId.Should().Be("timer-1");
-        binding.Invert.Should().BeTrue();
+        Assert.AreEqual("linked", binding.LayerId);
+        Assert.AreEqual("timer-1", binding.ProviderId);
+        Assert.IsTrue(binding.Invert);
     }
 
-    [Fact]
+    [TestMethod]
     public void SceneHasDynamicGlyphs_includes_dynamic_text_and_paint_class()
     {
         SlideScene dynamicText = new()
@@ -209,14 +207,14 @@ public sealed class NextBuildCommandTests
             ],
         };
 
-        FrozenSlidePayloadMutation.SceneHasDynamicGlyphs(dynamicText).Should().BeTrue();
-        FrozenSlidePayloadMutation.SceneHasDynamicGlyphs(new SlideScene
+        Assert.IsTrue(FrozenSlidePayloadMutation.SceneHasDynamicGlyphs(dynamicText));
+        Assert.IsFalse(FrozenSlidePayloadMutation.SceneHasDynamicGlyphs(new SlideScene
         {
             Nodes = [new TextSceneNode { Id = "static" }],
-        }).Should().BeFalse();
+        }));
     }
 
-    [Fact]
+    [TestMethod]
     public void NextBuild_patches_dynamic_text_and_raster_visibility()
     {
         PresentationRenderPayload payload = new()
@@ -245,15 +243,13 @@ public sealed class NextBuildCommandTests
             },
         };
 
-        FrozenSlidePayloadMutation.TryAdvanceBuild(payload, 1, out PresentationRenderPayload updated)
-            .Should()
-            .BeTrue();
+        Assert.IsTrue(FrozenSlidePayloadMutation.TryAdvanceBuild(payload, 1, out PresentationRenderPayload updated));
 
-        updated.Scene.Nodes.OfType<DynamicTextSceneNode>().Single().IsVisible.Should().BeTrue();
-        updated.Scene.Nodes.OfType<RasterImageSceneNode>().Single().IsVisible.Should().BeTrue();
+        Assert.IsTrue(updated.Scene.Nodes.OfType<DynamicTextSceneNode>().Single().IsVisible);
+        Assert.IsTrue(updated.Scene.Nodes.OfType<RasterImageSceneNode>().Single().IsVisible);
     }
 
-    [Fact]
+    [TestMethod]
     public void Provider_tick_updates_glyph_tokens_without_rewriting_scene_when_visibility_unchanged()
     {
         PresentationRenderPayload payload = new()
@@ -262,7 +258,7 @@ public sealed class NextBuildCommandTests
             Scene = new SlideScene { Id = "scene", Version = "v1" },
         };
 
-        FrozenSlidePayloadMutation.TryApplyProviderTicks(
+        Assert.IsTrue(FrozenSlidePayloadMutation.TryApplyProviderTicks(
                 payload,
                 new GeneratedStateSnapshot
                 {
@@ -276,14 +272,12 @@ public sealed class NextBuildCommandTests
                         },
                     },
                 },
-                out PresentationRenderPayload updated)
-            .Should()
-            .BeTrue();
+                out PresentationRenderPayload updated));
 
-        updated.GlyphTokens["timer-1"].Should().Be("1:00");
-        updated.Scene.Should().BeSameAs(payload.Scene);
+        Assert.AreEqual("1:00", updated.GlyphTokens["timer-1"]);
+        Assert.AreSame(payload.Scene, updated.Scene);
 
-        FrozenSlidePayloadMutation.TryApplyProviderTicks(
+        Assert.IsFalse(FrozenSlidePayloadMutation.TryApplyProviderTicks(
                 updated,
                 new GeneratedStateSnapshot
                 {
@@ -297,9 +291,7 @@ public sealed class NextBuildCommandTests
                         },
                     },
                 },
-                out _)
-            .Should()
-            .BeFalse();
+                out _));
     }
 
     private static LayerRouter CreateRouter()
@@ -309,15 +301,16 @@ public sealed class NextBuildCommandTests
         return new LayerRouter(
             renderEngine,
             commandExecutor,
-            PipelineTestRuntime.CreateDefaultRouting().Object,
-            new ShowTransitionDefaults());
+            PipelineTestRuntime.CreateDefaultRouting(),
+            new ShowTransitionDefaults(),
+            new FakeLayerStackService());
     }
 
     private static PresentationRenderPayload GetSlidePresentation(CuePipelineRuntime runtime) =>
         GetPresentation(runtime.Snapshot);
 
     private static PresentationRenderPayload GetPresentation(LiveSessionSnapshot snapshot) =>
-        (PresentationRenderPayload)snapshot.LayerSlots[BackendOutputLayerKind.Slide].PreparedCue!.Payload.Detail!;
+        (PresentationRenderPayload)snapshot.LayerSlots[BuiltInLayerIds.For(BackendOutputLayerKind.Slide)].PreparedCue!.Payload.Detail!;
 
     private static PreparedCueRecord CreateSlidePreparedCueWithBuildSteps(IReadOnlyList<string> buildStepLayerIds)
     {
@@ -339,7 +332,7 @@ public sealed class NextBuildCommandTests
 
         return new PreparedCueRecord
         {
-            Layer = BackendOutputLayerKind.Slide,
+            Target = BuiltInLayerIds.For(BackendOutputLayerKind.Slide), Role = BackendOutputLayerKind.Slide,
             ContentRef = new ContentRef { Kind = ContentRefKind.Slide, Id = "slide-1" },
             Payload = new RenderPayloadDescriptor
             {

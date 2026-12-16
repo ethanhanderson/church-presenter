@@ -13,9 +13,9 @@
         <converters:BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
     </UserControl.Resources>
     <StackPanel Spacing="0">
-        <editor:PropertySectionExpander SectionTitle="Group" ShowTopDivider="False">
+        <editor:PropertySectionExpander SectionTitle="{Binding Labels.GroupHeader}" ShowTopDivider="False">
             <editor:PropertySectionExpander.SectionContent>
-                <Grid ColumnDefinitions="*,*" Style="{StaticResource EditorInspectorMetricRowStyle}">
+                <Grid x:Name="SectionRow" ColumnDefinitions="*,*" Style="{StaticResource EditorInspectorMetricRowStyle}">
                     <Grid.Resources>
                         <x:Double x:Key="ComboBoxMinHeight">32</x:Double>
                         <Thickness x:Key="ComboBoxPadding">12,5,0,7</Thickness>
@@ -25,7 +25,7 @@
                         <x:Double x:Key="ControlContentThemeFontSize">14</x:Double>
                     </Grid.Resources>
                     <StackPanel Spacing="4">
-                        <TextBlock Style="{StaticResource EditorPropertyFieldLabelStyle}" Text="Section" />
+                        <TextBlock Style="{StaticResource EditorPropertyFieldLabelStyle}" Text="{Binding Labels.SectionHeader}" />
                         <ComboBox
                             AutomationProperties.AutomationId="InspectorSlideSection"
                             AutomationProperties.Name="Section"
@@ -37,7 +37,7 @@
                             Style="{StaticResource EditorInspectorStandardComboBoxStyle}" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Style="{StaticResource EditorPropertyFieldLabelStyle}" Text="Label" />
+                        <TextBlock Style="{StaticResource EditorPropertyFieldLabelStyle}" Text="{Binding Labels.LabelHeader}" />
                         <TextBox
                             AutomationProperties.AutomationId="InspectorSlideLabel"
                             AutomationProperties.Name="Label"
@@ -49,7 +49,7 @@
             </editor:PropertySectionExpander.SectionContent>
         </editor:PropertySectionExpander>
 
-        <editor:PropertySectionExpander SectionTitle="Theme">
+        <editor:PropertySectionExpander SectionTitle="Theme" Visibility="{Binding SupportsApplyTheme, Converter={StaticResource BoolToVisibilityConverter}}">
             <editor:PropertySectionExpander.HeaderAction>
                 <Button
                     AutomationProperties.AutomationId="InspectorAddTheme"
@@ -90,7 +90,7 @@
             </editor:PropertySectionExpander.SectionContent>
         </editor:PropertySectionExpander>
 
-        <editor:PropertySectionExpander SectionTitle="Transition">
+        <editor:PropertySectionExpander SectionTitle="Transition" Visibility="{Binding SupportsSlideTransition, Converter={StaticResource BoolToVisibilityConverter}}">
             <editor:PropertySectionExpander.HeaderAction>
                 <StackPanel Orientation="Horizontal" Spacing="0">
                     <Button

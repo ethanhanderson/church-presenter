@@ -9,6 +9,11 @@ namespace ChurchPresenter.Features.Show.ShowControls;
 /// </summary>
 internal static class ShowControlsNavigation
 {
+    /// <summary>
+    /// One Show Controls feature route. Ensures (target): <see cref="Tag"/> equals a <c>ShowControlsFeatureIds</c> value and the display
+    /// order comes from the <c>featureOrder</c> preference; <see cref="IndexOf"/> is only for transitions, never an API index (See I113).
+    /// Gap: C605 (tags are <c>audio</c>, <c>stage</c>, ...; no reorder).
+    /// </summary>
     internal sealed class Route
     {
         private Route(string tag, Type pageType)
@@ -26,16 +31,14 @@ internal static class ShowControlsNavigation
         public static readonly Route Timers = new("timers", typeof(ShowControlsTimersPage));
         public static readonly Route Messages = new("messages", typeof(ShowControlsMessagesPage));
         public static readonly Route Props = new("props", typeof(ShowControlsPropsPage));
-        public static readonly Route Macros = new("macros", typeof(ShowControlsMacrosPage));
 
         public static IReadOnlyList<Route> All { get; } =
-        [
+        (Route[])[
             Audio,
             Stage,
             Timers,
             Messages,
             Props,
-            Macros,
         ];
 
         public static Route Resolve(string tag)

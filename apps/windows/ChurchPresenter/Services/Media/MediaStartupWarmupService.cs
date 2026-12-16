@@ -691,6 +691,9 @@ public sealed class MediaStartupWarmupService(
             Loop = media.Loop,
             Muted = media.Muted,
             Autoplay = media.Autoplay,
+            EndBehavior = media.EndBehavior,
+            Role = media.Role,
+            PlayNext = media.PlayNext,
             Transition = media.Transition,
             ResolvedSourcePath = resolvedPath,
         };
