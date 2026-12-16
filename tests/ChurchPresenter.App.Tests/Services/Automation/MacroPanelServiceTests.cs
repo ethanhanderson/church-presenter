@@ -386,6 +386,7 @@ public sealed partial class MacroPanelServiceTests
         public LibraryManagementConfig LibraryManagement { get; } = new();
 
         public SupportConfig Support { get; } = new();
+        public ChurchPresenter.Backend.Audio.AudioRoutingDocument Audio { get; private set; } = new();
 
         public Task LoadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
@@ -406,5 +407,7 @@ public sealed partial class MacroPanelServiceTests
         public void UpdateLibraryManagement(Action<LibraryManagementConfig> mutator) => mutator(LibraryManagement);
 
         public void UpdateSupport(Action<SupportConfig> mutator) => mutator(Support);
+
+        public void UpdateAudio(ChurchPresenter.Backend.Audio.AudioRoutingDocument document) => Audio = document;
     }
 }
