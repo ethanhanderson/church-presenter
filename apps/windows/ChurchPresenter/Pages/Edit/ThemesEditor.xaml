@@ -2,18 +2,165 @@
     x:Class="ChurchPresenter.Pages.Edit.ThemesEditor"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Pages.Edit"
     xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/QuietToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
         <Grid Style="{StaticResource EditorHeaderStyle}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <editor:EditorSwitch x:Name="Switch" />
+            <ComboBox x:Name="ThemePicker" Grid.Column="1" MinWidth="168" VerticalAlignment="Center" DisplayMemberPath="Name" AutomationProperties.AutomationId="ThemePicker" AutomationProperties.Name="Theme" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button x:Name="ThemeInsertText" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /></StackPanel>
+                </Button>
+                <Button x:Name="ThemeInsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert shape">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /></StackPanel>
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <Button x:Name="ThemeSlideNew" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeSlideNew" AutomationProperties.Name="New theme slide" ToolTipService.ToolTip="New theme slide">
+                    <FontIcon Glyph="&#xE710;" FontSize="16" />
+                </Button>
+                <Button x:Name="ThemeSlideDuplicate" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeSlideDuplicate" AutomationProperties.Name="Duplicate theme slide" ToolTipService.ToolTip="Duplicate theme slide">
+                    <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                </Button>
+                <Button x:Name="ThemeSlideDelete" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeSlideDelete" AutomationProperties.Name="Delete theme slide" ToolTipService.ToolTip="Delete theme slide">
+                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                </Button>
+                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <DropDownButton x:Name="ThemeApply" AutomationProperties.AutomationId="ThemeApply" AutomationProperties.Name="Apply" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE73E;" FontSize="16" /><TextBlock Text="Apply" /></StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem x:Name="ThemeApplyItem" Text="Apply to this item" AutomationProperties.AutomationId="ThemeApplyItem" />
+                            <MenuFlyoutItem x:Name="ThemeApplySongs" Text="Apply to every song in the service" AutomationProperties.AutomationId="ThemeApplySongs" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource EditorNavigatorWidth}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Navigator: theme slides, then the objects of the open theme slide. -->
+            <Grid Style="{StaticResource EditorNavigatorStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Theme slides" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <ListView x:Name="ThemeSlideList" Grid.Row="1" SelectionMode="Single" ItemContainerStyle="{StaticResource ThumbListItemStyle}" AutomationProperties.AutomationId="ThemeSlideList" AutomationProperties.Name="Theme slides">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="data:ThemeSlide">
+                            <Grid Style="{StaticResource CardGridStyle}" Padding="{StaticResource CardThumbPadding}" RowSpacing="6" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Border CornerRadius="{StaticResource ThumbCornerRadius}">
+                                    <editor:EditorCanvas IsHitTestVisible="False" Objects="{x:Bind Objects}" Backdrop="{x:Bind local:ThemesEditor.BackdropFor(Background), Mode=OneWay}" />
+                                </Border>
+                                <TextBlock Grid.Row="1" Margin="4,0" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <TextBlock Grid.Row="2" Text="Objects" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <editor:ObjectList x:Name="ObjList" Grid.Row="3" MaxHeight="240" />
+            </Grid>
+
+            <!-- Canvas -->
+            <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <editor:EditorCanvas x:Name="Canvas" Margin="32" AutomationProperties.AutomationId="ThemeCanvas" />
+                <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Preview words" VerticalAlignment="Center" Style="{StaticResource EditorHintTextStyle}" />
+                    <ComboBox x:Name="ThemePreviewWords" Grid.Column="1" MinWidth="200" MaxWidth="260" VerticalAlignment="Center" AutomationProperties.AutomationId="ThemePreviewWords" AutomationProperties.Name="Preview words" />
+                    <StackPanel x:Name="FitPanel" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed">
+                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock x:Name="ThemeFitWarning" Style="{StaticResource EditorHintTextStyle}" VerticalAlignment="Center" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="ThemeFitWarning" />
+                    </StackPanel>
+                    <ToggleButton x:Name="SafeAreaToggle" Grid.Column="4" Style="{StaticResource BarToggleStyle}" AutomationProperties.AutomationId="SafeAreaToggle" AutomationProperties.Name="Safe area" ToolTipService.ToolTip="Show the safe area">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9A6;" FontSize="16" /><TextBlock Text="Safe area" /></StackPanel>
+                    </ToggleButton>
+                </Grid>
+            </Grid>
+
+            <!-- Inspector: the theme slide, or the selected object. -->
+            <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
+                <ScrollViewer>
+                    <Grid Padding="16,8,16,16">
+                        <StackPanel x:Name="ThemeSlideTab" Spacing="14" AutomationProperties.AutomationId="ThemeSlideTab">
+                            <TextBlock Text="Theme slide" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBox x:Name="ThemeSlideName" Header="Name" AutomationProperties.AutomationId="ThemeSlideName" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Background" />
+                                <editor:ColorWell x:Name="ThemeBackground" AutomationProperties.AutomationId="ThemeBackground" AutomationProperties.Name="Background" />
+                                <TextBlock Text="Transparent lets the layers behind show through." Style="{StaticResource EditorHintTextStyle}" />
+                            </StackPanel>
+                            <ComboBox x:Name="ThemeMedia" Header="Media action" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ThemeMedia" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Used by" />
+                                <TextBlock x:Name="ThemeUsedBy" TextWrapping="Wrap" AutomationProperties.AutomationId="ThemeUsedBy" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="ObjectPanel" Spacing="12" Visibility="Collapsed">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ObjectTitle" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <Button x:Name="InsDeselect" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
+                            </Grid>
+                            <editor:ObjectInspector x:Name="Ins" ShowWords="False" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>
