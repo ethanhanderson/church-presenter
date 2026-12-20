@@ -808,17 +808,19 @@ public sealed partial class ShowPage : Page
     }
 
     /// <summary>
-    /// Scrolls so the slide sits just under its group's header. A stuck header covers the top of the list,
-    /// so the item's own top minus the header height is the target, whether the header is stuck or not.
+    /// Scrolls so the slide sits just under its group's header. A stuck header covers the top of the list below the
+    /// list's top padding, so the slide's top goes to that padding plus the header height, whether the header is stuck
+    /// or not. That is the edge StuckHeaderEdge reports, so the slide is not cut and the soft edge stays hidden.
     /// Without force, it scrolls only when the slide is covered or below the view.
     /// </summary>
     void ScrollBelowHeader(object slide, bool force)
     {
         if (_runScroll is null || RunList.ContainerFromItem(slide) is not GridViewItem c) return;
         double headerH = RunList.GroupHeaderContainerFromItemContainer(c) is FrameworkElement h ? h.ActualHeight : 0;
-        var top = c.TransformToVisual(_runScroll).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        double edge = RunList.Padding.Top + headerH;
+        var top = TopOf(c);
         double target;
-        if (force || top < headerH) target = _runScroll.VerticalOffset + top - headerH;
+        if (force || top < edge) target = _runScroll.VerticalOffset + top - edge;
         else if (top + c.ActualHeight > _runScroll.ViewportHeight) target = _runScroll.VerticalOffset + top + c.ActualHeight - _runScroll.ViewportHeight;
         else return;
         _runScroll.ChangeView(null, Math.Max(0, target), null, disableAnimation: true);
