@@ -16,7 +16,7 @@
             </tk:SettingsCard>
             <tk:SettingsCard Header="App theme">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="ThemeBox" MinWidth="200" SelectedIndex="2" SelectionChanged="OnThemeChanged">
+                <ComboBox x:Name="ThemeBox" MinWidth="200">
                     <x:String>Dark</x:String>
                     <x:String>Light</x:String>
                     <x:String>Use system setting</x:String>

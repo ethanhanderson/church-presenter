@@ -13,6 +13,8 @@ public sealed partial class SettingsPage : Page
         ScenarioBox.SelectedItem = LiveState.Current.Scenario;
         // Show the theme in use, so opening Settings again does not reset a Light or System choice to Dark.
         ThemeBox.SelectedIndex = App.Theme switch { ElementTheme.Dark => 0, ElementTheme.Light => 1, _ => 2 };
+        // Attach after the index is set: a handler in XAML runs during InitializeComponent and writes the default theme first.
+        ThemeBox.SelectionChanged += OnThemeChanged;
         // The live state, as the output groups summarize it, so the card says what the screens are doing before it opens.
         var live = LiveState.Current;
         ScreensCard.Description = $"Audience: {live.GroupSummary(ScreenGroup.Audience)} · Stage: {live.GroupSummary(ScreenGroup.Stage)}";
