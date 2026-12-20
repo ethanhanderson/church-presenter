@@ -83,7 +83,7 @@ public sealed partial class LibraryPage : Page
         DetailTitle.Text = r.Title;
         DetailKind.Text = r.Kind == ItemKind.Song ? $"Song · {r.Folder}" : r.KindName;
         DetailContent.Text = r.Kind == ItemKind.Song ? $"{r.SlidesText} · groups {r.Groups} · {r.Arrangements} arrangement{(r.Arrangements == 1 ? "" : "s")}" : r.SlidesText;
-        DetailTheme.Text = r.Theme;
+        DetailTheme.Text = r.ThemeText;
         DetailUsedIn.Text = r.UsedInText;
     }
 

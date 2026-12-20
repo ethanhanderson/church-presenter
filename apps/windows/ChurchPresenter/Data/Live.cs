@@ -660,10 +660,21 @@ public sealed partial class LiveState : Observable
         return item;
     }
 
-    /// <summary>Builds the item for a library entry without putting it in the service, so the Edit page can open it alone.</summary>
-    public static ServiceItem FromLibrary(LibraryEntry e, string section) =>
-        Make(e.Title, e.Kind, section, e.Kind == ItemKind.Song ? "Default" : "", e.Kind == ItemKind.Song ? "Default" : $"{e.Slides} slides",
-            Enumerable.Range(1, Math.Max(1, e.Slides)).Select(n => ($"Slide {n}", $"{e.Title}\nSlide {n}")).ToArray(), GroupPalette.Slate, C(0x1f2937), C(0x111827));
+    /// <summary>
+    /// Builds the item for a library entry without putting it in the service, so the Edit page can open it alone. Ensures: a
+    /// song with lyrics gets its words and a color for each group, and every item gets the entry's theme slide if it exists.
+    /// </summary>
+    public static ServiceItem FromLibrary(LibraryEntry e, string section)
+    {
+        var song = e.Kind == ItemKind.Song;
+        var item = e.Lyrics.Length > 0
+            ? Make(e.Title, e.Kind, section, "Default", "Default", e.Lyrics.Select(l => (l.Group, l.Text)).ToArray(), null, default, default,
+                e.Lyrics.Select(l => GroupPalette.For(l.Group)).ToArray())
+            : Make(e.Title, e.Kind, section, song ? "Default" : "", song ? "Default" : $"{e.Slides} slides",
+                Enumerable.Range(1, Math.Max(1, e.Slides)).Select(n => ($"Slide {n}", $"{e.Title}\nSlide {n}")).ToArray(), GroupPalette.Slate, C(0x1f2937), C(0x111827));
+        if (ThemeCatalog.Find(e.Theme) is not null) item.Theme = e.Theme;
+        return item;
+    }
 
     /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null)
@@ -972,6 +983,18 @@ static class GroupPalette
 {
     public static readonly Color Blue = C(0x5476a8), Ochre = C(0xa08445), Sage = C(0x4f8a6c), Violet = C(0x7b67a3),
         Teal = C(0x468a8a), Plum = C(0x8a5f86), Slate = C(0x66707e);
+
+    /// <summary>The color for a group name, the same in every song: verses in order, then chorus and ending.</summary>
+    public static Color For(string group) => group switch
+    {
+        "Verse 1" or "Verse" => Blue,
+        "Verse 2" => Sage,
+        "Verse 3" => Teal,
+        "Verse 4" => Plum,
+        "Chorus" => Ochre,
+        "Ending" => Violet,
+        _ => Slate,
+    };
 
     static Color C(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 }

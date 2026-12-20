@@ -79,7 +79,7 @@
                             </StackPanel>
                             <!-- The kind is the icon; groups and arrangements are in the details pane. -->
                             <TextBlock Grid.Column="1" Text="{x:Bind SlidesText}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{x:Bind Theme}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="2" Text="{x:Bind ThemeText}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="3" Text="{x:Bind Modified}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
                         </Grid>
                     </DataTemplate>

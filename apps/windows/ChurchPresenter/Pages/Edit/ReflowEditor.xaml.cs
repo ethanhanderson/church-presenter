@@ -341,10 +341,14 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     {
         bool used = Selected is { } arr && arr.Name == PlayingName;
         ArrUseCheck.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
-        ArrUseText.Text = used ? "Used in the show" : "Use in the show";
+        // A library item is not in the show yet; its chosen arrangement is the one it plays once added.
+        bool library = _item is not null && Library.IsOpened(_item);
+        ArrUseText.Text = library ? (used ? "Default arrangement" : "Make default") : used ? "Used in the show" : "Use in the show";
         ArrUseText.Style = used ? (Style)Resources["ArrUsedTextStyle"] : null;
         ArrUse.IsEnabled = Selected is not null;
-        AutomationProperties.SetHelpText(ArrUse, used ? "This arrangement plays in the show" : "The show plays another arrangement");
+        AutomationProperties.SetHelpText(ArrUse, library
+            ? (used ? "This arrangement plays when the item is added to a service" : "Another arrangement plays when the item is added to a service")
+            : used ? "This arrangement plays in the show" : "The show plays another arrangement");
     }
 
     void RefreshButtons()
