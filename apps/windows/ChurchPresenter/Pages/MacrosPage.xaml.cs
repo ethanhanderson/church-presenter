@@ -200,6 +200,8 @@ public sealed partial class MacrosPage : Page, INotifyPropertyChanged
     // ---- Collections ----
     // The name box serves both a new collection (null) and a rename (the old name).
     string? _renaming;
+    // The macro that joins a new collection made from its Collections button.
+    Macro? _joining;
 
     void OnCollectionMenuOpening(object? sender, object e) => RenameCollectionItem.IsEnabled = DeleteCollectionItem.IsEnabled = Filter is not null;
 
@@ -215,12 +217,17 @@ public sealed partial class MacrosPage : Page, INotifyPropertyChanged
         MacroCommands.RemoveCollection(f);
     }
 
-    void AskCollectionName(string? renaming)
+    /// <summary>
+    /// Opens the name box. Ensures: nothing changes until the operator confirms, so a box that closes leaves no collection behind.
+    /// </summary>
+    void AskCollectionName(string? renaming, Macro? join = null)
     {
         _renaming = renaming;
+        _joining = join;
         CollectionNameBox.Text = renaming ?? MacroCommands.UniqueName("New collection", n => Live.MacroCollections.Contains(n));
         CollectionNameButton.Content = renaming is null ? "Add" : "Rename";
-        FlyoutBase.ShowAttachedFlyout(CollectionBox);
+        if (join is not null) CollectionNameFlyout.ShowAt(MemberButton);
+        else FlyoutBase.ShowAttachedFlyout(CollectionBox);
         DispatcherQueue.TryEnqueue(() => { CollectionNameBox.Focus(FocusState.Programmatic); CollectionNameBox.SelectAll(); });
     }
 
@@ -230,9 +237,15 @@ public sealed partial class MacrosPage : Page, INotifyPropertyChanged
         if (_renaming is { } old)
         {
             if (!MacroCommands.RenameCollection(old, name)) return; // An empty or taken name keeps the box open.
-            if (_filter == old) _filter = name; // A rename from the macro's Collections menu keeps the list the operator chose.
+            _filter = name; // Only the filtered collection can be renamed, so the filter follows the new name.
+        }
+        else if (_joining is { } m)
+        {
+            // The list keeps its filter, so the macro the operator is editing stays in view.
+            MacroCommands.SetMember(m, MacroCommands.AddCollection(name), true);
         }
         else _filter = MacroCommands.AddCollection(name);
+        _joining = null;
         CollectionNameFlyout.Hide();
         FillCollections();
         RebuildList();
@@ -266,12 +279,7 @@ public sealed partial class MacrosPage : Page, INotifyPropertyChanged
         }
         if (MemberMenu.Items.Count > 0) MemberMenu.Items.Add(new MenuFlyoutSeparator());
         var add = new MenuFlyoutItem { Text = "New collection", Icon = new FontIcon { Glyph = "" } };
-        add.Click += (_, _) =>
-        {
-            var name = MacroCommands.AddCollection();
-            MacroCommands.SetMember(m, name, true);
-            AskCollectionName(name); // Lets the operator name it at once; Rename keeps the membership.
-        };
+        add.Click += (_, _) => AskCollectionName(null, m);
         MemberMenu.Items.Add(add);
     }
 
