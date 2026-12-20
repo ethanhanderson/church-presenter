@@ -45,7 +45,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     public ReflowEditor()
     {
         InitializeComponent();
-        Switch.Current = EditorKind.Reflow;
+        Switch.Current = PresentationView.Reflow;
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(400);
         _timer.IsRepeating = false;
@@ -58,7 +58,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     public void Activated()
     {
         // Each editor has its own switch; it keeps the last choice while hidden, so set it again.
-        Switch.Current = EditorKind.Reflow;
+        Switch.Current = PresentationView.Reflow;
         Attach();
         LoadItem();
     }
@@ -130,7 +130,6 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         var item = EditSession.CurrentItem;
         HookItem(item);
         SongEdit.EnsureArrangements(item);
-        SyncPicker(item);
         ArrangementBox.ItemsSource = item.Arrangements;
         ReloadText();
         RebuildCards();
@@ -138,22 +137,6 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         RefreshHistory();
         _wantSelect = null;
         RefreshArrangements();
-    }
-
-    void SyncPicker(ServiceItem item)
-    {
-        _syncing = true;
-        EdItemPicker.ItemsSource = EditSession.TextItems;
-        EdItemPicker.SelectedItem = item;
-        _syncing = false;
-    }
-
-    void OnItemPicked(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing || EdItemPicker.SelectedItem is not ServiceItem picked) return;
-        FlushPending();
-        EditSession.CurrentItem = picked;
-        if (!ReferenceEquals(_item, EditSession.CurrentItem)) LoadItem();
     }
 
     void ReloadText()

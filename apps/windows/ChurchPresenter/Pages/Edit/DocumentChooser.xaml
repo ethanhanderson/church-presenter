@@ -1,0 +1,65 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.DocumentChooser"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Pages.Edit">
+    <!--
+        The new-tab page: the one place to pick what to edit. Search has focus when the page shows, as the Tab view guidance
+        asks for a tab whose content the user must choose. The filter is a SelectorBar: views of one set of results.
+    -->
+    <Grid Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <Grid MaxWidth="1100" Padding="32,28,32,0" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock Text="Open something to edit" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <AutoSuggestBox x:Name="Search" Grid.Row="1" QueryIcon="Find" PlaceholderText="Search songs, scripture, presentations, themes, props and stage layouts"
+                            AutomationProperties.AutomationId="ChooserSearch" AutomationProperties.Name="Search" />
+            <Grid Grid.Row="2" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <SelectorBar x:Name="Filter" AutomationProperties.Name="Show">
+                    <SelectorBarItem Text="All" IsSelected="True" AutomationProperties.AutomationId="ChooseAll" />
+                    <SelectorBarItem Text="This service" AutomationProperties.AutomationId="ChooseService" />
+                    <SelectorBarItem Text="Library" AutomationProperties.AutomationId="ChooseLibrary" />
+                    <SelectorBarItem Text="Themes" AutomationProperties.AutomationId="ChooseThemes" />
+                    <SelectorBarItem Text="Props" AutomationProperties.AutomationId="ChooseProps" />
+                    <SelectorBarItem Text="Stage layouts" AutomationProperties.AutomationId="ChooseStage" />
+                </SelectorBar>
+                <DropDownButton Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="ChooseNew" AutomationProperties.Name="New">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="16" /><TextBlock Text="New" /></StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem x:Name="NewPresentation" Text="Presentation" AutomationProperties.AutomationId="NewPresentation"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewTheme" Text="Theme" AutomationProperties.AutomationId="NewTheme"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewProp" Text="Prop" AutomationProperties.AutomationId="NewProp"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B9;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewStage" Text="Stage layout" AutomationProperties.AutomationId="NewStage"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </Grid>
+            <GridView x:Name="Results" Grid.Row="3" IsItemClickEnabled="True" SelectionMode="None" Padding="0,4,0,24"
+                      AutomationProperties.AutomationId="ChooserResults" AutomationProperties.Name="Results">
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="local:ChooserEntry">
+                        <StackPanel Width="200" Spacing="6" Padding="4" AutomationProperties.Name="{x:Bind Title}">
+                            <Border Height="112" CornerRadius="{StaticResource ThumbCornerRadius}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="28" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+            <TextBlock x:Name="Empty" Grid.Row="3" Visibility="Collapsed" Margin="0,12,0,0" Text="Nothing matches. Try another word, or make something new."
+                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        </Grid>
+    </Grid>
+</UserControl>

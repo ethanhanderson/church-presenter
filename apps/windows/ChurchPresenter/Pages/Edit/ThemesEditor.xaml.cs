@@ -26,8 +26,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     public ThemesEditor()
     {
         InitializeComponent();
-        Switch.Current = EditorKind.Themes;
-        ThemePicker.ItemsSource = ThemeCatalog.All;
         ThemeMedia.ItemsSource = MediaChoices;
         WireEvents();
         Loaded += (_, _) => Hook();
@@ -41,7 +39,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     void WireEvents()
     {
-        ThemePicker.SelectionChanged += OnThemePicked;
+        ThemeName.LostFocus += (_, _) => CommitThemeName();
+        ThemeName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitThemeName(); };
         ThemeSlideList.SelectionChanged += OnSlidePicked;
         ThemeInsertText.Click += (_, _) => InsertObject(true);
         ThemeInsertShape.Click += (_, _) => InsertObject(false);
@@ -85,10 +84,18 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         if (Visibility == Visibility.Collapsed) RestorePreview();
     }
 
+    /// <summary>Shows a theme; the Edit page calls Activated next. Returns this editor, for the page to show.</summary>
+    public ThemesEditor Open(Theme theme)
+    {
+        if (ReferenceEquals(theme, _theme)) return this;
+        RestorePreview();
+        (_theme, _slide, _selected) = (theme, null, null);
+        ThemeName.Text = theme.Name;
+        return this;
+    }
+
     public void Activated()
     {
-        // Each editor has its own switch; it keeps the last choice while hidden, so set it again.
-        Switch.Current = EditorKind.Themes;
         Hook();
         Refresh();
     }
@@ -118,7 +125,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     void SyncNavigator()
     {
-        if (!ReferenceEquals(ThemePicker.SelectedItem, _theme)) ThemePicker.SelectedItem = _theme;
+        if (ThemeName.FocusState == FocusState.Unfocused) ThemeName.Text = _theme?.Name ?? "";
         if (!ReferenceEquals(ThemeSlideList.ItemsSource, _theme?.Slides)) ThemeSlideList.ItemsSource = _theme?.Slides;
         if (!ReferenceEquals(ThemeSlideList.SelectedItem, _slide)) ThemeSlideList.SelectedItem = _slide;
         if (!ReferenceEquals(ObjList.Objects, _slide?.Objects)) ObjList.Objects = _slide?.Objects;
@@ -184,12 +191,22 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ToolTipService.SetToolTip(EdRedo, u.CanRedo ? $"Redo {u.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
     }
 
-    void OnThemePicked(object sender, SelectionChangedEventArgs e)
+    /// <summary>Renames the theme as one undo step. A blank or taken name is refused, because slides find theme slides by "Theme/Slide".</summary>
+    void CommitThemeName()
     {
-        if (_syncing || ThemePicker.SelectedItem is not Theme t || ReferenceEquals(t, _theme)) return;
-        RestorePreview();
-        (_theme, _slide, _selected) = (t, null, null);
-        Refresh();
+        if (_theme is not { } theme) return;
+        var name = ThemeName.Text.Trim();
+        var before = theme.Name;
+        if (name.Length == 0 || name == before || ThemeCatalog.All.Any(t => t != theme && t.Name == name)) { ThemeName.Text = before; return; }
+        UndoStack.Edit.Do("Rename theme", () => RenameTheme(theme, before, name), () => RenameTheme(theme, name, before));
+    }
+
+    /// <summary>Renames a theme and the items that use it, since an item names its theme slide as "Theme/Slide".</summary>
+    static void RenameTheme(Theme theme, string from, string to)
+    {
+        theme.Name = to;
+        foreach (var item in LiveState.Current.Items.Where(i => i.Theme.StartsWith(from + "/", StringComparison.Ordinal)))
+            item.Theme = to + item.Theme[from.Length..];
     }
 
     void OnSlidePicked(object sender, SelectionChangedEventArgs e)

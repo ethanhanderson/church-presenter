@@ -30,12 +30,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <editor:EditorSwitch x:Name="Switch" />
-            <TextBlock x:Name="PropTitle" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button x:Name="PropNew" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropNew" AutomationProperties.Name="New prop" ToolTipService.ToolTip="New prop">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="16" /><TextBlock Text="New prop" /></StackPanel>
-                </Button>
                 <Button x:Name="PropDuplicate" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropDuplicate" AutomationProperties.Name="Duplicate prop" ToolTipService.ToolTip="Duplicate prop">
                     <FontIcon Glyph="&#xE8C8;" FontSize="16" />
                 </Button>
@@ -60,45 +55,12 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{StaticResource EditorNavigatorWidth}" />
+                <ColumnDefinition Width="0" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
             </Grid.ColumnDefinitions>
 
-            <!-- Navigator: a card per prop, as on the Show page. -->
-            <Grid Style="{StaticResource EditorNavigatorStyle}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <TextBlock Text="Props" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
-                <ListView x:Name="PropList" Grid.Row="1" SelectionMode="Single" ItemContainerStyle="{StaticResource ThumbListItemStyle}" AutomationProperties.AutomationId="PropList" AutomationProperties.Name="Props">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="pages:PropItem">
-                            <Grid Style="{StaticResource CardGridStyle}" Padding="{StaticResource CardThumbPadding}" RowSpacing="6" AutomationProperties.Name="{x:Bind Name, Mode=OneWay}">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Border CornerRadius="{StaticResource ThumbCornerRadius}">
-                                    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF3A3552" Offset="0" /><GradientStop Color="#FF1C2236" Offset="1" /></LinearGradientBrush></Border.Background>
-                                    <Viewbox Stretch="Uniform">
-                                        <Grid Width="160" Height="90">
-                                            <Border Background="{x:Bind Fill, Mode=OneWay}" Width="{x:Bind W, Mode=OneWay}" Height="{x:Bind H, Mode=OneWay}" Margin="{x:Bind Place, Mode=OneWay}" HorizontalAlignment="{x:Bind HAlign, Mode=OneWay}" VerticalAlignment="{x:Bind VAlign, Mode=OneWay}" CornerRadius="2">
-                                                <TextBlock Text="{x:Bind Mark, Mode=OneWay}" FontSize="7" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            </Border>
-                                        </Grid>
-                                    </Viewbox>
-                                </Border>
-                                <TextBlock Grid.Row="1" Margin="4,0" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                <Border Grid.RowSpan="2" Style="{StaticResource LiveOutlineStyle}" Visibility="{x:Bind LiveVisibility, Mode=OneWay}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Grid>
-
-            <!-- Canvas -->
+            <!-- Canvas: a prop is one box, so its tab has no navigator. -->
             <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />

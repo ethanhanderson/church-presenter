@@ -2,12 +2,9 @@
     x:Class="ChurchPresenter.Controls.Editor.EditorSwitch"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- The editor switch at the left of every editor's header, so the five editors read as one page. -->
-    <SelectorBar x:Name="Bar" VerticalAlignment="Center" AutomationProperties.Name="Editor">
+    <!-- The two views of a presentation. Themes, props and stage layouts have one view each, so their editors show no switch. -->
+    <SelectorBar x:Name="Bar" VerticalAlignment="Center" AutomationProperties.Name="View">
         <SelectorBarItem Text="Slides" AutomationProperties.AutomationId="EdSlides" />
         <SelectorBarItem Text="Reflow" AutomationProperties.AutomationId="EdReflow" />
-        <SelectorBarItem Text="Props" AutomationProperties.AutomationId="EdProps" />
-        <SelectorBarItem Text="Themes" AutomationProperties.AutomationId="EdThemes" />
-        <SelectorBarItem Text="Stage" AutomationProperties.AutomationId="EdStage" />
     </SelectorBar>
 </UserControl>

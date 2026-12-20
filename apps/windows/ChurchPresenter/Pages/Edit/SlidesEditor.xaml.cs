@@ -30,7 +30,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     public SlidesEditor()
     {
         InitializeComponent();
-        Switch.Current = EditorKind.Slides;
+        Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
         ObjList.SelectionChanged += (_, o) => SetObject(o);
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
@@ -39,7 +39,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         Unloaded += (_, _) => Unhook();
     }
 
-    public void Activated() { Switch.Current = EditorKind.Slides; Hook(); Reload(); }
+    public void Activated() { Switch.Current = PresentationView.Slides; Hook(); Reload(); }
 
     static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
@@ -70,7 +70,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         var item = EditSession.CurrentItem;
         AttachItem(item);
-        FillPicker(item);
         RebuildRows(_slide);
     }
 
@@ -103,7 +102,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (_item is null || _slide is null) return;
         if (_obj is not null && !_slide.Objects.Contains(_obj)) SetObject(null);
-        FillPicker(_item);
         RefreshUndoButtons();
         RefreshSlideButtons();
         UpdateFit();
@@ -113,39 +111,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     }
 
     // ---- Header ----
-
-    void FillPicker(ServiceItem item)
-    {
-        var items = EditSession.TextItems;
-        _syncing = true;
-        if (!SamePicker(items))
-        {
-            ItemPicker.Items.Clear();
-            foreach (var i in items) ItemPicker.Items.Add(new ComboBoxItem { Content = i.Title, Tag = i });
-        }
-        ItemPicker.SelectedIndex = IndexOfItem(items, item);
-        _syncing = false;
-    }
-
-    static int IndexOfItem(IReadOnlyList<ServiceItem> items, ServiceItem item)
-    {
-        for (int i = 0; i < items.Count; i++) if (ReferenceEquals(items[i], item)) return i;
-        return -1;
-    }
-
-    bool SamePicker(IReadOnlyList<ServiceItem> items)
-    {
-        if (ItemPicker.Items.Count != items.Count) return false;
-        for (int i = 0; i < items.Count; i++)
-            if (ItemPicker.Items[i] is not ComboBoxItem c || !ReferenceEquals(c.Tag, items[i]) || (string)c.Content != items[i].Title) return false;
-        return true;
-    }
-
-    void OnPickerChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing || ItemPicker.SelectedItem is not ComboBoxItem { Tag: ServiceItem it }) return;
-        EditSession.CurrentItem = it;
-    }
 
     void RefreshUndoButtons()
     {
@@ -464,7 +429,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         Commit("Change arrangement", item.Arrangement, name, v => item.Arrangement = v);
     }
 
-    void OnEditArrangements(object sender, RoutedEventArgs e) => EditPage.Open(EditorKind.Reflow);
+    void OnEditArrangements(object sender, RoutedEventArgs e) => EditPage.Open(EditSession.CurrentItem, PresentationView.Reflow);
 
     void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {

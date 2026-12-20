@@ -17,24 +17,37 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <editor:EditorSwitch x:Name="Switch" />
-            <TextBlock x:Name="StageUsedBy" Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource SecondaryCaptionTextStyle}" />
-            <DropDownButton Grid.Column="2" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="StageAdd" AutomationProperties.Name="Add element">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <FontIcon Glyph="&#xE710;" FontSize="16" />
-                    <TextBlock Text="Add element" VerticalAlignment="Center" />
-                </StackPanel>
-                <DropDownButton.Flyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Text="Current slide" />
-                        <MenuFlyoutItem Text="Next slide" />
-                        <MenuFlyoutItem Text="Clock" />
-                        <MenuFlyoutItem Text="Timer" />
-                        <MenuFlyoutItem Text="Stage message" />
-                        <MenuFlyoutItem Text="Slide notes" />
-                    </MenuFlyout>
-                </DropDownButton.Flyout>
-            </DropDownButton>
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBox x:Name="StageName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="StageName" AutomationProperties.Name="Layout name" ToolTipService.ToolTip="Layout name" />
+                <TextBlock x:Name="StageUsedBy" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource SecondaryCaptionTextStyle}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <DropDownButton Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="StageAdd" AutomationProperties.Name="Add element">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="16" />
+                        <TextBlock Text="Add element" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Current slide" />
+                            <MenuFlyoutItem Text="Next slide" />
+                            <MenuFlyoutItem Text="Clock" />
+                            <MenuFlyoutItem Text="Timer" />
+                            <MenuFlyoutItem Text="Stage message" />
+                            <MenuFlyoutItem Text="Slide notes" />
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" Click="OnUndo" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                </Button>
+                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" Click="OnRedo" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                </Button>
+            </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1">
@@ -44,36 +57,14 @@
                 <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
             </Grid.ColumnDefinitions>
 
+            <!-- Navigator: the layout's elements, as a slide editor lists its slides. -->
             <Grid Style="{StaticResource EditorNavigatorStyle}">
-                <ListView x:Name="StageLayouts" SelectionMode="Single" Padding="0,6" SelectionChanged="OnStageLayoutChanged" ItemContainerStyle="{StaticResource ThumbListItemStyle}" AutomationProperties.AutomationId="StageLayouts" AutomationProperties.Name="Stage layouts">
-                    <ListView.Resources><x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean></ListView.Resources>
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="data:StageLayout">
-                            <StackPanel Spacing="4" Padding="4">
-                                <Border Background="Black" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                                    <controls:StageSchematic Layout="{x:Bind}" controls:RoundClip.Radius="3" />
-                                </Border>
-                                <TextBlock Style="{StaticResource CaptionTextBlockStyle}"><Run Text="{x:Bind Name}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" /><Run Text=" · " Foreground="{ThemeResource TextFillColorTertiaryBrush}" /><Run Text="{x:Bind Detail}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></TextBlock>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Grid>
-
-            <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
-                <Border Margin="32" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <controls:StageSchematic x:Name="StageCanvas" ShowBounds="True" controls:RoundClip.Radius="3" />
-                </Border>
-            </Grid>
-
-            <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="Elements" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
-                <ListView x:Name="StageElements" Grid.Row="1" MaxHeight="260" SelectionMode="Single" SelectionChanged="OnStageElementChanged" AutomationProperties.AutomationId="StageElements" AutomationProperties.Name="Elements">
+                <ListView x:Name="StageElements" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnStageElementChanged" AutomationProperties.AutomationId="StageElements" AutomationProperties.Name="Elements">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:RegionItem">
                             <Grid ColumnSpacing="10" Height="36">
@@ -89,7 +80,16 @@
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-                <ScrollViewer Grid.Row="2" Padding="16,8,16,16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            </Grid>
+
+            <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
+                <Border Margin="32" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <controls:StageSchematic x:Name="StageCanvas" ShowBounds="True" controls:RoundClip.Radius="3" />
+                </Border>
+            </Grid>
+
+            <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
+                <ScrollViewer Padding="16,8,16,16">
                     <StackPanel Spacing="14">
                         <TextBlock x:Name="StageElementName" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,4,0,0" />
                         <Grid ColumnSpacing="8" RowSpacing="10">

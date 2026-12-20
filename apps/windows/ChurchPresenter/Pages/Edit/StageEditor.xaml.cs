@@ -1,4 +1,5 @@
 using ChurchPresenter.Data;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -13,31 +14,66 @@ public sealed class RegionItem
     public string SizeText => $"{Region.W:0}×{Region.H:0}";
 }
 
+/// <summary>The Stage editor: one stage layout, its elements on the left, the selected element's place and size on the right.</summary>
 public sealed partial class StageEditor : UserControl, IEditorView
 {
+    StageLayout? _layout;
+
     public StageEditor()
     {
         InitializeComponent();
-        Switch.Current = EditorKind.Stage;
-        StageLayouts.ItemsSource = StageLayout.All;
-        StageLayouts.SelectedIndex = 0;
+        StageName.LostFocus += (_, _) => CommitName();
+        StageName.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) CommitName(); };
+        Loaded += (_, _) => UndoStack.Edit.Changed += RefreshUndo;
+        Unloaded += (_, _) => UndoStack.Edit.Changed -= RefreshUndo;
     }
 
-    public void Activated() { Switch.Current = EditorKind.Stage; }
-
-    /// <summary>Selects a stage layout by name.</summary>
-    public void OpenLayout(string name)
+    /// <summary>Shows a layout; the Edit page calls Activated next. Returns this editor, for the page to show.</summary>
+    public StageEditor Open(StageLayout layout)
     {
-        if (StageLayout.All.FirstOrDefault(l => l.Name == name) is { } layout) StageLayouts.SelectedItem = layout;
-    }
-
-    void OnStageLayoutChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (StageLayouts.SelectedItem is not StageLayout l) return;
-        StageCanvas.Layout = l;
-        StageUsedBy.Text = l.UsedBy.Length > 0 ? $"Used by the {l.UsedBy} screen" : "Not used by any screen";
-        StageElements.ItemsSource = l.Regions.Select(r => new RegionItem { Region = r }).ToList();
+        if (ReferenceEquals(layout, _layout)) return this;
+        _layout = layout;
+        StageCanvas.Layout = layout;
+        StageElements.ItemsSource = layout.Regions.Select(r => new RegionItem { Region = r }).ToList();
         StageElements.SelectedIndex = 0;
+        return this;
+    }
+
+    public void Activated()
+    {
+        if (_layout is not { } l) return;
+        StageName.Text = l.Name;
+        StageUsedBy.Text = l.UsedBy.Length > 0 ? $"Used by the {l.UsedBy} screen" : "Not used by any screen";
+        RefreshUndo();
+    }
+
+    void RefreshUndo()
+    {
+        var u = UndoStack.Edit;
+        EdUndo.IsEnabled = u.CanUndo;
+        EdRedo.IsEnabled = u.CanRedo;
+        ToolTipService.SetToolTip(EdUndo, u.CanUndo ? $"Undo {u.UndoName} (Ctrl+Z)" : "Undo (Ctrl+Z)");
+        ToolTipService.SetToolTip(EdRedo, u.CanRedo ? $"Redo {u.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
+        if (_layout is { } l && StageName.FocusState == FocusState.Unfocused) StageName.Text = l.Name;
+    }
+
+    void OnUndo(object sender, RoutedEventArgs e) => UndoStack.Edit.Undo();
+    void OnRedo(object sender, RoutedEventArgs e) => UndoStack.Edit.Redo();
+
+    /// <summary>Renames the layout as one undo step. Stage screens name their layout, so they follow the new name.</summary>
+    void CommitName()
+    {
+        if (_layout is not { } l) return;
+        var name = StageName.Text.Trim();
+        var before = l.Name;
+        if (name.Length == 0 || name == before || StageLayout.All.Any(x => x != l && x.Name == name)) { StageName.Text = before; return; }
+        UndoStack.Edit.Do("Rename stage layout", () => Rename(l, before, name), () => Rename(l, name, before));
+    }
+
+    static void Rename(StageLayout layout, string from, string to)
+    {
+        layout.Name = to;
+        foreach (var s in LiveState.Current.Screens.Where(s => s.Group == ScreenGroup.Stage && s.Look == from)) s.Look = to;
     }
 
     bool _loading;
@@ -55,7 +91,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
     /// <summary>Writes the four fields back to the selected region as one undo step. Regions are records, so the edit swaps in a copy.</summary>
     void OnRegionValue(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
-        if (_loading || double.IsNaN(sender.Value) || StageLayouts.SelectedItem is not StageLayout l) return;
+        if (_loading || double.IsNaN(sender.Value) || _layout is not { } l) return;
         int i = StageElements.SelectedIndex;
         if (i < 0 || i >= l.Regions.Count) return;
         var before = l.Regions[i];
@@ -69,7 +105,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
     void Put(StageLayout l, int i, StageRegion r)
     {
         l.Regions[i] = r;
-        if (!ReferenceEquals(StageLayouts.SelectedItem, l)) return;
+        if (!ReferenceEquals(_layout, l)) return;
         _loading = true;
         StageElements.ItemsSource = l.Regions.Select(x => new RegionItem { Region = x }).ToList();
         StageElements.SelectedIndex = i;

@@ -20,10 +20,18 @@ public sealed record StageRegion(RegionKind Kind, double X, double Y, double W, 
 
 public sealed class StageLayout
 {
-    public string Name { get; init; } = "";
+    public string Name { get; set; } = "";
     public string UsedBy { get; init; } = "";
     public List<StageRegion> Regions { get; init; } = [];
     public string Detail => $"{Regions.Count} element{(Regions.Count == 1 ? "" : "s")}{(UsedBy.Length > 0 ? " · " + UsedBy : "")}";
+
+    /// <summary>A new layout with the current and next slides, named so it does not clash with a layout that exists.</summary>
+    public static StageLayout Blank()
+    {
+        var name = "New layout";
+        for (var n = 2; All.Any(l => l.Name == name); n++) name = $"New layout {n}";
+        return new() { Name = name, Regions = [new(RegionKind.Current, 96, 96, 1728, 560), new(RegionKind.Next, 96, 700, 1728, 280)] };
+    }
 
     public static List<StageLayout> All { get; } =
     [

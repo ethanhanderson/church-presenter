@@ -542,8 +542,7 @@ public sealed partial class ShowPage : Page
 
     void OnEditClick(object sender, RoutedEventArgs e)
     {
-        if (_menuItem is { Kind: not ItemKind.Media } item) Edit.EditSession.CurrentItem = item;
-        EditPage.Open(Edit.EditorKind.Slides);
+        EditPage.Open(_menuItem is { Kind: not ItemKind.Media } item ? item : Edit.EditSession.CurrentItem, Edit.PresentationView.Slides);
     }
 
     /// <summary>Arrangements are edited in Reflow, beside the words.</summary>
@@ -551,8 +550,7 @@ public sealed partial class ShowPage : Page
     {
         // A flyout item may not inherit the header's data context; the selected item is the fallback.
         var item = sender is FrameworkElement { DataContext: RunGroup g } ? g.Item : _live.SelectedItem;
-        if (item is { Kind: not ItemKind.Media }) Edit.EditSession.CurrentItem = item;
-        EditPage.Open(Edit.EditorKind.Reflow);
+        EditPage.Open(item is { Kind: not ItemKind.Media } ? item : Edit.EditSession.CurrentItem, Edit.PresentationView.Reflow);
     }
 
     void OnOpenLibrary(object sender, RoutedEventArgs e)
@@ -1215,7 +1213,7 @@ public sealed partial class ShowPage : Page
         var edit = new MenuFlyoutItem { Text = "Edit layouts…", Icon = new FontIcon { Glyph = "\uE70F" } };
         edit.Click += (_, _) =>
         {
-            EditPage.Open(Edit.EditorKind.Stage, sc.Look);
+            EditPage.OpenLayout(sc.Look);
         };
         menu.Items.Add(edit);
 

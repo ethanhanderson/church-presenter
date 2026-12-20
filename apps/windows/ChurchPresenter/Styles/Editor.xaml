@@ -98,4 +98,21 @@
         <Setter Property="StrokeDashArray" Value="6,6" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
+
+    <!-- The tab header of a presentation that is on the audience screen: the Show page's live color. -->
+    <Style x:Key="EditorTabLiveTagStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource LiveBrush}" />
+        <Setter Property="CornerRadius" Value="3" />
+        <Setter Property="Padding" Value="5,0,5,1" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style x:Key="EditorTabLiveTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource OnLiveBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="EditorTabTitleStyle" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="MaxWidth" Value="220" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
 </ResourceDictionary>

@@ -25,7 +25,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     readonly Dictionary<PropItem, CanvasObject> _proxies = [];
     readonly Dictionary<string, (HorizontalAlignment H, VerticalAlignment V)> _anchors = [];
     PropItem? _prop;
-    List<PropItem> _shown = [];
     int _lastIndex, _mode = -1;
     bool _syncing, _hooked;
     string _underlayKey = "";
@@ -33,7 +32,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     public PropsEditor()
     {
         InitializeComponent();
-        Switch.Current = EditorKind.Props;
         PropTransition.ItemsSource = TransitionNames;
         PropClearAfter.ItemsSource = ClearChoices.Select(c => c.Text).ToList();
         PropPreviewBehind.ItemsSource = Behind;
@@ -57,13 +55,11 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 
     void WireEvents()
     {
-        PropNew.Click += (_, _) => AddProp(false);
-        PropDuplicate.Click += (_, _) => AddProp(true);
+        PropDuplicate.Click += (_, _) => Duplicate();
         PropDelete.Click += (_, _) => DeleteProp();
         PropShow.Click += (_, _) => ToggleShow();
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
-        PropList.SelectionChanged += OnListSelection;
         PropPreviewBehind.SelectionChanged += (_, _) => ApplyBackdrop();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         PropTabs.SelectionChanged += (_, _) => ShowTab();
@@ -100,10 +96,15 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         LiveState.Current.OutputChanged -= OnOutput;
     }
 
+    /// <summary>Shows a prop; the Edit page calls Activated next. Returns this editor, for the page to show.</summary>
+    public PropsEditor Open(PropItem prop)
+    {
+        _prop = prop;
+        return this;
+    }
+
     public void Activated()
     {
-        // Each editor has its own switch; it keeps the last choice while hidden, so set it again.
-        Switch.Current = EditorKind.Props;
         Hook();
         Refresh();
     }
@@ -208,10 +209,8 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         _syncing = true;
         try
         {
-            RefreshList(catalog);
             PullProxy(_prop);
             PullFields(_prop);
-            PropTitle.Text = _prop.Name;
             PropDelete.IsEnabled = catalog.Count > 1;
         }
         finally { _syncing = false; }
@@ -219,17 +218,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         UpdateLive();
         UpdateUndo();
         ApplyBackdrop();
-    }
-
-    // PropCatalog is a plain List, so the list view needs a new source after an add or a remove.
-    void RefreshList(List<PropItem> catalog)
-    {
-        if (!_shown.SequenceEqual(catalog))
-        {
-            _shown = [.. catalog];
-            PropList.ItemsSource = _shown;
-        }
-        if (!ReferenceEquals(PropList.SelectedItem, _prop)) PropList.SelectedItem = _prop;
     }
 
     void BindCanvas()
@@ -334,13 +322,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 
     // ---- Commands ----
 
-    void OnListSelection(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing || PropList.SelectedItem is not PropItem p || ReferenceEquals(p, _prop)) return;
-        _prop = p;
-        Refresh();
-    }
-
     void ShowTab()
     {
         var tab = PropTabs.Items.IndexOf(PropTabs.SelectedItem);
@@ -360,21 +341,23 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         UpdateLive();
     }
 
-    string UniqueName(string baseName)
+    static string UniqueName(string baseName)
     {
         var names = ShowPage.PropCatalog.Select(p => p.Name).ToHashSet();
         if (!names.Contains(baseName)) return baseName;
         for (var n = 2; ; n++) if (!names.Contains($"{baseName} {n}")) return $"{baseName} {n}";
     }
 
+    /// <summary>A new prop in the bottom-right corner, named so it does not clash with a prop that exists. It is not in the catalog yet.</summary>
+    public static PropItem Blank() => new()
+    {
+        Name = UniqueName("New prop"), Meta = "Bottom right", Mark = "TEXT", FillColor = Color.FromArgb(255, 0x25, 0x63, 0xEB),
+        W = 40, H = 12, Place = new Thickness(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom,
+    };
+
     PropItem MakeProp(bool copy)
     {
-        if (!copy || _prop is not { } o)
-            return new PropItem
-            {
-                Name = UniqueName("New prop"), Meta = "Bottom right", Mark = "TEXT", FillColor = Color.FromArgb(255, 0x25, 0x63, 0xEB),
-                W = 40, H = 12, Place = new Thickness(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom,
-            };
+        if (!copy || _prop is not { } o) return Blank();
         return new PropItem
         {
             Name = UniqueName(o.Name + " copy"), Meta = o.Meta, Mark = o.Mark, Fill = o.Fill, MarkColor = o.MarkColor,
@@ -382,16 +365,17 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         };
     }
 
-    void AddProp(bool copy)
+    /// <summary>Copies the prop after itself as one undo step, and opens the copy in its own tab.</summary>
+    void Duplicate()
     {
-        if (_prop is null) return;
-        var np = MakeProp(copy);
-        var seconds = copy ? LiveState.Current.PropAutoClear(_prop.Name) : 0;
-        var before = _prop;
+        if (_prop is not { } before) return;
+        var np = MakeProp(true);
+        var seconds = LiveState.Current.PropAutoClear(before.Name);
         var list = ShowPage.PropCatalog;
-        UndoStack.Edit.Do(copy ? "Duplicate prop" : "New prop",
-            () => { list.Insert(list.IndexOf(before) + 1, np); LiveState.Current.SetPropAutoClear(np.Name, seconds); np.AutoClear = seconds; _prop = np; },
-            () => { list.Remove(np); _prop = before; });
+        UndoStack.Edit.Do("Duplicate prop",
+            () => { list.Insert(list.IndexOf(before) + 1, np); LiveState.Current.SetPropAutoClear(np.Name, seconds); np.AutoClear = seconds; },
+            () => list.Remove(np));
+        EditSession.Open(np);
     }
 
     void DeleteProp()
@@ -403,7 +387,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         var wasOn = IsOn(p);
         UndoStack.Edit.Do("Delete prop",
             () => { list.Remove(p); if (wasOn) LiveState.Current.SetProp(""); },
-            () => { list.Insert(Math.Min(index, list.Count), p); _prop = p; });
+            () => { list.Insert(Math.Min(index, list.Count), p); EditSession.Open(p); });
     }
 
     // ---- Prop panel edits: each one is an undo step ----

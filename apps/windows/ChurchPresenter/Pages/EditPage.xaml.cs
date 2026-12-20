@@ -1,51 +1,206 @@
 using ChurchPresenter.Controls.Editor;
+using ChurchPresenter.Data;
 using ChurchPresenter.Pages.Edit;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 
 namespace ChurchPresenter.Pages;
 
+/// <summary>
+/// The Edit page: a tab for each open item in <see cref="EditSession.Documents"/>, and under the tabs the editor for the
+/// selected one. EditSession owns the tabs, so they survive page switches; this page mirrors them into the TabView.
+/// </summary>
 public sealed partial class EditPage : Page
 {
-    /// <summary>The editor the page opens next; set by <see cref="Open"/>. The last editor used is remembered across visits.</summary>
-    static EditorKind _pending = EditorKind.Slides;
-    static string? _pendingLayout;
+    readonly Dictionary<Type, UserControl> _editors = [];
+    bool _syncing;
 
-    readonly Dictionary<EditorKind, UserControl> _editors = [];
-
-    /// <summary>Opens the Edit page at an editor; for Stage, at a layout by name.</summary>
-    public static void Open(EditorKind kind, string? layout = null)
+    /// <summary>Opens the Edit page with a target in a tab: a ServiceItem, Theme, PropItem or StageLayout.</summary>
+    public static void Open(object target, PresentationView? view = null)
     {
-        _pending = kind;
-        _pendingLayout = layout;
+        EditSession.Open(target, view);
+        Navigate();
+    }
+
+    /// <summary>Opens a stage layout by name, for the Show page, which knows a screen's layout by name. An unknown name opens the chooser.</summary>
+    public static void OpenLayout(string name)
+    {
+        if (StageLayout.All.FirstOrDefault(l => l.Name == name) is { } layout) EditSession.Open(layout);
+        else EditSession.OpenChooser();
+        Navigate();
+    }
+
+    static void Navigate()
+    {
         if (App.Window?.Content is FrameworkElement root && root.FindName("Nav") is NavigationView nav) nav.SelectedItem = nav.MenuItems[1];
     }
 
     public EditPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => { EditorSwitch.Requested += Show; Show(_pending); };
-        Unloaded += (_, _) => EditorSwitch.Requested -= Show;
+        Chooser.Picked += target => EditSession.Open(target);
+        Tabs.TabItemsChanged += (_, _) => OnTabsReordered();
+        Loaded += (_, _) =>
+        {
+            EditSession.Documents.CollectionChanged += OnDocumentsChanged;
+            EditSession.SelectedChanged += ShowSelected;
+            EditorSwitch.Requested += OnViewRequested;
+            UndoStack.Edit.Changed += OnEdited;
+            LiveState.Current.OutputChanged += RefreshHeaders;
+            RebuildTabs();
+            ShowSelected();
+        };
+        Unloaded += (_, _) =>
+        {
+            EditSession.Documents.CollectionChanged -= OnDocumentsChanged;
+            EditSession.SelectedChanged -= ShowSelected;
+            EditorSwitch.Requested -= OnViewRequested;
+            UndoStack.Edit.Changed -= OnEdited;
+            LiveState.Current.OutputChanged -= RefreshHeaders;
+        };
     }
 
-    void Show(EditorKind kind)
+    // ---- Tabs ----
+
+    void OnDocumentsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RebuildTabs();
+
+    /// <summary>Makes the TabView match the open documents. Tabs are few, so the strip is rebuilt; kept tabs keep their item.</summary>
+    void RebuildTabs()
     {
-        _pending = kind;
-        if (!_editors.TryGetValue(kind, out var editor))
+        _syncing = true;
+        try
         {
-            editor = kind switch
+            var byDoc = Tabs.TabItems.OfType<TabViewItem>().ToDictionary(t => (EditDocument)t.Tag);
+            Tabs.TabItems.Clear();
+            foreach (var d in EditSession.Documents) Tabs.TabItems.Add(byDoc.TryGetValue(d, out var t) ? t : MakeTab(d));
+            Tabs.SelectedItem = Tabs.TabItems.OfType<TabViewItem>().FirstOrDefault(t => ReferenceEquals(t.Tag, EditSession.Selected));
+        }
+        finally { _syncing = false; }
+        RefreshHeaders();
+    }
+
+    static TabViewItem MakeTab(EditDocument d)
+    {
+        var title = new TextBlock { Style = (Style)Application.Current.Resources["EditorTabTitleStyle"] };
+        var live = new Border
+        {
+            Style = (Style)Application.Current.Resources["EditorTabLiveTagStyle"],
+            Child = new TextBlock { Text = "Live", Style = (Style)Application.Current.Resources["EditorTabLiveTextStyle"] },
+        };
+        var tab = new TabViewItem
+        {
+            Tag = d,
+            Header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { title, live } },
+            IconSource = new FontIconSource { Glyph = d.Glyph },
+        };
+        AutomationProperties.SetAutomationId(tab, "Tab_" + d.Kind);
+        return tab;
+    }
+
+    /// <summary>Redraws tab titles and live tags; the targets have no common change event, so edits and output changes call this.</summary>
+    void RefreshHeaders()
+    {
+        foreach (var tab in Tabs.TabItems.OfType<TabViewItem>())
+        {
+            var d = (EditDocument)tab.Tag;
+            var panel = (StackPanel)tab.Header;
+            ((TextBlock)panel.Children[0]).Text = d.Title;
+            panel.Children[1].Visibility = d.IsLive ? Visibility.Visible : Visibility.Collapsed;
+            AutomationProperties.SetName(tab, d.IsLive ? d.Title + ", live" : d.Title);
+            ToolTipService.SetToolTip(tab, d.Title);
+        }
+    }
+
+    void OnTabSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || Tabs.SelectedItem is not TabViewItem { Tag: EditDocument d }) return;
+        EditSession.Selected = d;
+    }
+
+    /// <summary>A drag reorders the TabView; the documents follow, so the order survives a page switch.</summary>
+    void OnTabsReordered()
+    {
+        if (_syncing) return;
+        var order = Tabs.TabItems.OfType<TabViewItem>().Select(t => (EditDocument)t.Tag).ToList();
+        if (order.Count != EditSession.Documents.Count || order.SequenceEqual(EditSession.Documents)) return;
+        _syncing = true;
+        try
+        {
+            for (var i = 0; i < order.Count; i++)
             {
-                EditorKind.Slides => new SlidesEditor(),
-                EditorKind.Reflow => new ReflowEditor(),
-                EditorKind.Props => new PropsEditor(),
-                EditorKind.Themes => new ThemesEditor(),
-                _ => new StageEditor(),
-            };
-            _editors[kind] = editor;
+                var from = EditSession.Documents.IndexOf(order[i]);
+                if (from != i) EditSession.Documents.Move(from, i);
+            }
+        }
+        finally { _syncing = false; }
+    }
+
+    void OnAddTab(TabView sender, object args) => EditSession.OpenChooser();
+
+    void OnTabClose(TabView sender, TabViewTabCloseRequestedEventArgs args) => EditSession.Close((EditDocument)args.Tab.Tag);
+
+    void OnNewTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; EditSession.OpenChooser(); }
+
+    void OnCloseTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; EditSession.Close(EditSession.Selected); }
+
+    void OnNextTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; Step(1); }
+
+    void OnPreviousTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; Step(-1); }
+
+    static void Step(int by)
+    {
+        var docs = EditSession.Documents;
+        EditSession.Selected = docs[(docs.IndexOf(EditSession.Selected) + by + docs.Count) % docs.Count];
+    }
+
+    // ---- The editor under the tabs ----
+
+    void OnViewRequested(PresentationView view)
+    {
+        if (EditSession.Selected is not { Kind: DocKind.Presentation } d) return;
+        d.View = view;
+        ShowSelected();
+    }
+
+    void OnEdited()
+    {
+        EditSession.Prune();
+        RefreshHeaders();
+    }
+
+    T Editor<T>() where T : UserControl, new()
+    {
+        if (!_editors.TryGetValue(typeof(T), out var editor))
+        {
+            editor = new T();
+            _editors[typeof(T)] = editor;
             Host.Children.Add(editor);
         }
-        foreach (var (k, e) in _editors) e.Visibility = k == kind ? Visibility.Visible : Visibility.Collapsed;
-        if (kind == EditorKind.Stage && _pendingLayout is { } layout) { ((StageEditor)editor).OpenLayout(layout); _pendingLayout = null; }
-        ((IEditorView)editor).Activated();
+        return (T)editor;
+    }
+
+    void ShowSelected()
+    {
+        var d = EditSession.Selected;
+        if (!_syncing && Tabs.SelectedItem is TabViewItem t && !ReferenceEquals(t.Tag, d))
+        {
+            _syncing = true;
+            Tabs.SelectedItem = Tabs.TabItems.OfType<TabViewItem>().FirstOrDefault(x => ReferenceEquals(x.Tag, d));
+            _syncing = false;
+        }
+        UIElement shown = d.Target switch
+        {
+            ServiceItem when d.View == PresentationView.Reflow => Editor<ReflowEditor>(),
+            ServiceItem => Editor<SlidesEditor>(),
+            Theme theme => Editor<ThemesEditor>().Open(theme),
+            PropItem prop => Editor<PropsEditor>().Open(prop),
+            StageLayout layout => Editor<StageEditor>().Open(layout),
+            _ => Chooser,
+        };
+        foreach (UIElement child in Host.Children) child.Visibility = ReferenceEquals(child, shown) ? Visibility.Visible : Visibility.Collapsed;
+        if (shown is IEditorView view) view.Activated();
+        else Chooser.Activated();
     }
 }

@@ -18,7 +18,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Header: the editor switch, the presentation picker, then the commands that add objects, undo and take the slide live. -->
+        <!-- Header: the Slides / Reflow switch, then the commands that add objects, undo and take the slide live. -->
         <Grid Style="{StaticResource EditorHeaderStyle}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -27,8 +27,6 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <editor:EditorSwitch x:Name="Switch" />
-            <ComboBox x:Name="ItemPicker" Grid.Column="1" MinWidth="220" Background="Transparent" BorderBrush="Transparent" VerticalAlignment="Center"
-                      AutomationProperties.AutomationId="EdItemPicker" AutomationProperties.Name="Presentation" SelectionChanged="OnPickerChanged" />
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                 <Button Style="{StaticResource BarButtonStyle}" Click="OnInsertText" AutomationProperties.AutomationId="InsertText" AutomationProperties.Name="Insert text"
                         ToolTipService.ToolTip="Add a text box to this slide">

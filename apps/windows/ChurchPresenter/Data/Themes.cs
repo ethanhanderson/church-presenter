@@ -73,6 +73,16 @@ public static class ThemeCatalog
 
     static ObservableCollection<Theme> Seed() => [Worship(), Clean()];
 
+    /// <summary>A new theme with one full-screen lyrics slide, named so it does not clash with a theme that exists.</summary>
+    public static Theme Blank()
+    {
+        var name = "New theme";
+        for (var n = 2; All.Any(t => t.Name == name); n++) name = $"New theme {n}";
+        var theme = new Theme { Name = name };
+        theme.Slides.Add(Layout("Lyrics full", "Amazing grace, how sweet the sound\nThat saved a wretch like me", Words(160, 240, 1600, 600, 96)));
+        return theme;
+    }
+
     static Theme Worship()
     {
         var bar = new CanvasObject { Kind = CanvasKind.Shape, Name = "Bar", X = 96, Y = 740, W = 1728, H = 280, Fill = Color.FromArgb(0xCC, 0x10, 0x10, 0x12), CornerRadius = 24 };

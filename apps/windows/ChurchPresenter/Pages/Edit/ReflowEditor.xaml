@@ -32,8 +32,6 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <editor:EditorSwitch x:Name="Switch" />
-            <ComboBox x:Name="EdItemPicker" Grid.Column="1" Width="240" DisplayMemberPath="Title" VerticalAlignment="Center"
-                      AutomationProperties.AutomationId="EdItemPicker" AutomationProperties.Name="Item" SelectionChanged="OnItemPicked" />
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                 <Button x:Name="ReflowBreak" Style="{StaticResource BarButtonStyle}" Click="OnInsertBreak"
                         AutomationProperties.AutomationId="ReflowBreak" AutomationProperties.Name="Insert slide break"

@@ -121,6 +121,6 @@ public sealed partial class ScreensPage : Page
     void OnLayoutInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
         if (args.InvokedItem is not StageLayout l) return;
-        EditPage.Open(ChurchPresenter.Pages.Edit.EditorKind.Stage, l.Name);
+        EditPage.Open(l);
     }
 }

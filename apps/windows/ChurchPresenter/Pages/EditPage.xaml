@@ -5,9 +5,28 @@
     xmlns:edit="using:ChurchPresenter.Pages.Edit"
     Background="Transparent">
     <!--
-        The Edit page: five editors that share one layout (a 48 px header, navigator, canvas, inspector), as ProPresenter's
-        Edit, Reflow, Props, Theme and Stage editors share theirs. Each editor's header carries the editor switch, so the page
-        has one bar of chrome, not a tab strip over a mode bar. Editors are made on first use and kept.
+        The Edit page is a document editor: one tab for each thing being edited (a presentation, theme, prop or stage layout),
+        as Windows Terminal and Notepad do. The + tab opens the chooser. Under the tabs, the editor for the selected tab fills
+        the page; a presentation's editor carries the Slides / Reflow switch in its header. Editors are made on first use and kept.
+        Ctrl+1 and Ctrl+2 switch app pages, so tabs do not use the Ctrl+number shortcuts that the Tab view guidance suggests.
     -->
-    <Grid x:Name="Host" />
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnNewTabKey" />
+        <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="OnCloseTabKey" />
+        <KeyboardAccelerator Key="F4" Modifiers="Control" Invoked="OnCloseTabKey" />
+        <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="OnNextTabKey" />
+        <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" Invoked="OnPreviousTabKey" />
+    </Page.KeyboardAccelerators>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TabView x:Name="Tabs" IsAddTabButtonVisible="True" CanReorderTabs="True" CanDragTabs="False" TabWidthMode="SizeToContent" CloseButtonOverlayMode="OnPointerOver"
+                 Padding="4,4,0,0" AddTabButtonClick="OnAddTab" TabCloseRequested="OnTabClose" SelectionChanged="OnTabSelected"
+                 AutomationProperties.AutomationId="EditTabs" AutomationProperties.Name="Open items" />
+        <Grid x:Name="Host" Grid.Row="1">
+            <edit:DocumentChooser x:Name="Chooser" Visibility="Collapsed" />
+        </Grid>
+    </Grid>
 </Page>
