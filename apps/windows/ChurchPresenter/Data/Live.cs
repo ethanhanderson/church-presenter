@@ -662,14 +662,20 @@ public sealed partial class LiveState : Observable
 
     /// <summary>
     /// Builds the item for a library entry without putting it in the service, so the Edit page can open it alone. Ensures: a
-    /// song with lyrics gets its words and a color for each group, and every item gets the entry's theme slide if it exists.
+    /// song gets its words and a color for each group, a scripture entry gets its KJV verses, a presentation gets its written
+    /// slides, and every item gets the entry's theme slide if it exists.
     /// </summary>
     public static ServiceItem FromLibrary(LibraryEntry e, string section)
     {
         var song = e.Kind == ItemKind.Song;
-        var item = e.Lyrics.Length > 0
-            ? Make(e.Title, e.Kind, section, "Default", "Default", e.Lyrics.Select(l => (l.Group, l.Text)).ToArray(), null, default, default,
-                e.Lyrics.Select(l => GroupPalette.For(l.Group)).ToArray())
+        var item = e.Kind == ItemKind.Scripture && Scripture.Match(e.Reference, out var verses) is { } passage
+            ? ScriptureItem(passage, "KJV", verses, new ScriptureOptions(), section)
+            : e.Parts.Length > 0 && song
+            ? Make(e.Title, e.Kind, section, "Default", "Default", e.Parts.Select(l => (l.Group, l.Text)).ToArray(), null, default, default,
+                e.Parts.Select(l => GroupPalette.For(l.Group)).ToArray())
+            : e.Parts.Length > 0
+            ? Make(e.Title, e.Kind, section, "", e.Parts.Length == 1 ? "1 slide" : $"{e.Parts.Length} slides", e.Parts.Select(l => (l.Group, l.Text)).ToArray(),
+                GroupPalette.Slate, C(0x1f2937), C(0x0b1220))
             : Make(e.Title, e.Kind, section, song ? "Default" : "", song ? "Default" : $"{e.Slides} slides",
                 Enumerable.Range(1, Math.Max(1, e.Slides)).Select(n => ($"Slide {n}", $"{e.Title}\nSlide {n}")).ToArray(), GroupPalette.Slate, C(0x1f2937), C(0x111827));
         if (ThemeCatalog.Find(e.Theme) is not null) item.Theme = e.Theme;
@@ -742,7 +748,7 @@ public sealed partial class LiveState : Observable
         if (showNow) TakeSlide(Slides.IndexOf(first));
     }
 
-    ServiceItem ScriptureItem(Passage passage, string translation, IList<Verse> verses, ScriptureOptions o, string section)
+    static ServiceItem ScriptureItem(Passage passage, string translation, IList<Verse> verses, ScriptureOptions o, string section)
     {
         var reference = Scripture.Reference(passage, verses);
         var made = Make($"{reference} ({translation})", ItemKind.Scripture, section, "", VerseCount(verses.Count),
