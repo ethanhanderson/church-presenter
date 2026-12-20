@@ -9,6 +9,8 @@
     Background="Transparent">
     <!-- Settings › Layer sets: which layers a screen shows. Each audience screen picks one; a look in the title bar switches them all. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
+        <Grid>
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="12">
             <BreadcrumbBar x:Name="Crumbs" Margin="0,0,0,0" AutomationProperties.AutomationId="SettingsCrumbs">
                 <BreadcrumbBar.Resources>
@@ -81,5 +83,6 @@
                 </StackPanel>
             </Button>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

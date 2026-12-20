@@ -6,6 +6,8 @@
     xmlns:controls="using:ChurchPresenter.Controls"
     Background="Transparent">
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
+        <Grid>
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
 
@@ -73,5 +75,6 @@
                 <ToggleSwitch />
             </tk:SettingsCard>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

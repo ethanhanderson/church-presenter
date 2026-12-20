@@ -7,6 +7,8 @@
     Background="Transparent">
     <!-- Settings › Audio › an output: its device, level, mute, delay, and a link to its channel routing. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
+        <Grid>
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
             <BreadcrumbBar x:Name="Crumbs" Margin="0,0,0,12" AutomationProperties.AutomationId="SettingsCrumbs">
                 <BreadcrumbBar.Resources>
@@ -52,5 +54,6 @@
                 <Button x:Name="TestButton" Content="Play" MinWidth="96" Click="OnTest" AutomationProperties.AutomationId="OutputTest" />
             </tk:SettingsCard>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

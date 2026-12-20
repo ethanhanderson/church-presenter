@@ -32,6 +32,8 @@
     </Page.Resources>
     <!-- Settings › Audio › an output › Channel routing: app channels down the side, device channels across the top. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
+        <Grid>
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="12">
             <BreadcrumbBar x:Name="Crumbs" AutomationProperties.AutomationId="SettingsCrumbs">
                 <BreadcrumbBar.Resources>
@@ -64,5 +66,6 @@
                 </ScrollViewer>
             </Border>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

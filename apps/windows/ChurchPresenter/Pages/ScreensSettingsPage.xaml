@@ -52,6 +52,8 @@
     </Page.Resources>
     <!-- Settings › Screens: two groups. The title bar buttons turn a whole group on or off; each screen also has its own switch. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
+        <Grid>
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
             <BreadcrumbBar x:Name="Crumbs" Margin="0,0,0,12" AutomationProperties.AutomationId="SettingsCrumbs">
                 <BreadcrumbBar.Resources>
@@ -124,5 +126,6 @@
                 </DropDownButton.Flyout>
             </DropDownButton>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>
