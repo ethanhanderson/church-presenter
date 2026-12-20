@@ -553,10 +553,17 @@ public sealed partial class ShowPage : Page
         EditPage.Open(item is { Kind: not ItemKind.Media } ? item : Edit.EditSession.CurrentItem, Edit.PresentationView.Reflow);
     }
 
-    void OnOpenLibrary(object sender, RoutedEventArgs e)
+    /// <summary>The full library, for what the quick search in "+" does not show: folders, themes, props, stage layouts and details.</summary>
+    async void OnOpenLibrary(object sender, RoutedEventArgs e)
     {
         AddFlyout.Hide();
-        if (App.Window?.Content is FrameworkElement root && root.FindName("Nav") is NavigationView nav) nav.SelectedItem = nav.MenuItems[2];
+        await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Show);
+    }
+
+    async void OnOpenServicesLibrary(object sender, RoutedEventArgs e)
+    {
+        PlanFlyout.Hide();
+        await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Show, services: true);
     }
 
     /// <summary>Cards fill the width: as many columns as fit the minimum card width, no gap at the right edge.</summary>

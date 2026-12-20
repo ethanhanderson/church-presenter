@@ -1,0 +1,98 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.LibraryBrowser"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!--
+        The full library: every kind of content in one list, by kind and folder, with what the operator checks before a
+        service (arrangements, media length, missing files, the services that use an item). The Show page and the Edit
+        page open the same control; the host decides which action is the main one.
+    -->
+    <Grid ColumnSpacing="0">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="280" />
+        </Grid.ColumnDefinitions>
+        <TreeView x:Name="Folders" Padding="0,0,4,0" SelectionMode="Single" ItemInvoked="OnFolderInvoked"
+                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0"
+                  AutomationProperties.Name="Library folders" AutomationProperties.AutomationId="LibraryFolders" />
+
+        <Grid Grid.Column="1" Padding="12,0" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <AutoSuggestBox x:Name="Filter" PlaceholderText="Filter" QueryIcon="Find" TextChanged="OnFilterChanged"
+                            AutomationProperties.Name="Filter the library" AutomationProperties.AutomationId="LibraryFilter" />
+            <ListView x:Name="Rows" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnRowChanged" DoubleTapped="OnRowDoubleTapped" Margin="-12,0"
+                      AutomationProperties.Name="Library items" AutomationProperties.AutomationId="LibraryRows">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="controls:LibraryRow">
+                        <Grid ColumnSpacing="12" Padding="0,6" AutomationProperties.Name="{x:Bind SpokenName}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind KindName}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <!-- Length and a missing file stay on the row: the operator checks them before the service. -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind MissingVisibility}" ToolTipService.ToolTip="File missing" />
+                                <TextBlock Text="{x:Bind Length}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock x:Name="Empty" Grid.Row="1" Text="Nothing matches the filter" Style="{StaticResource BodyStrongTextBlockStyle}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+        </Grid>
+
+        <!-- The selected item: its words, what it holds, where it is used, and what the host lets the operator do with it. -->
+        <ScrollViewer Grid.Column="2" Padding="16,0,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+            <StackPanel x:Name="Details" Spacing="16" Padding="0,0,4,0">
+                <Border x:Name="PreviewCard" CornerRadius="{StaticResource OverlayCornerRadius}" controls:RoundClip.Radius="8"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                    <Viewbox Stretch="Uniform">
+                        <Grid Width="320" Height="180">
+                            <!-- Program output: white words on the slide, whatever the app theme. -->
+                            <TextBlock x:Name="PreviewText" Foreground="White" FontSize="18" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="24,0"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="Segoe UI Variable Display" />
+                            <controls:StageSchematic x:Name="PreviewStage" Visibility="Collapsed" />
+                        </Grid>
+                    </Viewbox>
+                </Border>
+                <StackPanel Spacing="2">
+                    <TextBlock x:Name="DetailTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailTitle" />
+                    <TextBlock x:Name="DetailKind" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <InfoBar x:Name="MissingBar" Severity="Warning" IsClosable="False" Title="File missing" Message="Find the file before the service, or this item shows nothing." />
+                <StackPanel x:Name="ContentBlock" Spacing="2">
+                    <TextBlock Text="Content" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
+                    <TextBlock x:Name="DetailContent" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailContent" />
+                </StackPanel>
+                <StackPanel x:Name="ThemeBlock" Spacing="2">
+                    <TextBlock Text="Theme" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
+                    <TextBlock x:Name="DetailTheme" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel x:Name="UsedBlock" Spacing="2">
+                    <TextBlock Text="Used in" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
+                    <TextBlock x:Name="DetailUsedIn" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailUsedIn" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="AddButton" Click="OnAdd" AutomationProperties.AutomationId="LibraryAdd" />
+                    <Button x:Name="EditButton" Content="Edit" Click="OnEdit" AutomationProperties.AutomationId="LibraryEdit" />
+                    <Button x:Name="PlayButton" Click="OnPlay" AutomationProperties.AutomationId="LibraryPlay">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="14" /><TextBlock Text="Play" /></StackPanel>
+                    </Button>
+                </StackPanel>
+                <InfoBar x:Name="DoneBar" Severity="Success" IsClosable="True" AutomationProperties.AutomationId="LibraryDoneBar" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

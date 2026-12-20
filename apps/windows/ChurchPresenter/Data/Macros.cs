@@ -424,7 +424,8 @@ public sealed class Macro : Observable, ISelectable
 /// <summary>Named sources a macro can play: the media bin and the audio bin. The host fills it at start-up.</summary>
 public static class SourceCatalog
 {
-    public sealed record Entry(string Name, string Layer, LayerCue Cue, bool Missing);
+    /// <summary>A bin item. Folder and Detail ("Loop · 4K", an artist) let the library list it as the bin does.</summary>
+    public sealed record Entry(string Name, string Layer, LayerCue Cue, bool Missing, string Folder = "", string Detail = "", string Length = "");
     public static List<Entry> All { get; } = [];
     public static Entry? Find(string name) => All.FirstOrDefault(e => e.Name == name);
 }

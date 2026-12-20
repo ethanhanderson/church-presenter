@@ -22,6 +22,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <SelectorBar x:Name="Filter" AutomationProperties.Name="Show">
                     <SelectorBarItem Text="All" IsSelected="True" AutomationProperties.AutomationId="ChooseAll" />
@@ -31,7 +32,11 @@
                     <SelectorBarItem Text="Props" AutomationProperties.AutomationId="ChooseProps" />
                     <SelectorBarItem Text="Stage layouts" AutomationProperties.AutomationId="ChooseStage" />
                 </SelectorBar>
-                <DropDownButton Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="ChooseNew" AutomationProperties.Name="New">
+                <!-- The full library, shared with the Show page: folders, details and the services that use each item. -->
+                <Button x:Name="BrowseLibrary" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="ChooseBrowseLibrary" AutomationProperties.Name="Browse the library">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8F1;" FontSize="16" /><TextBlock Text="Library" /></StackPanel>
+                </Button>
+                <DropDownButton Grid.Column="2" VerticalAlignment="Center" AutomationProperties.AutomationId="ChooseNew" AutomationProperties.Name="New">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="16" /><TextBlock Text="New" /></StackPanel>
                     <DropDownButton.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">

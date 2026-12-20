@@ -174,9 +174,6 @@
                 <NavigationViewItem Content="Edit" Tag="edit" ToolTipService.ToolTip="Edit (Ctrl+2)">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE70F;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Library" Tag="library" ToolTipService.ToolTip="Library">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" />
         </NavigationView>

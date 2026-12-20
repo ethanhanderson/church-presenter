@@ -166,7 +166,6 @@ public sealed partial class MainWindow : Window
         Type page = args.IsSettingsSelected ? typeof(SettingsPage) : (args.SelectedItemContainer?.Tag as string) switch
         {
             "edit" => typeof(EditPage),
-            "library" => typeof(LibraryPage),
             _ => typeof(ShowPage),
         };
         if (args.IsSettingsSelected && _pendingSettings is { } pending) { page = pending.Page; parameter = pending.Parameter; }

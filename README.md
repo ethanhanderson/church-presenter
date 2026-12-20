@@ -11,12 +11,10 @@ Sunday operators need a desktop app that can take slides and media live, route a
 ## What the app has now
 
 - **Show** — the service plan, slide cards, take live, the media bin, transitions and clear groups.
-- **Show controls** — Audio, Layers, Macros, Messages and Timers panels.
+- **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design.
-- **Library** — presentations, songs and media.
-- **Screens** — audience and stage screens, looks and the stage layout.
-- **Macros** — the macro editor with steps, triggers, variables and collections.
-- **Settings** — theme, audio devices, outputs and routing.
+- **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
+- **Settings** — theme, content, clear groups, macros (steps, triggers, variables, collections), screens, layer sets, stage layouts, and audio devices, outputs and routing.
 
 All data is dummy data: public-domain hymns, KJV scripture and drawn media stills. The app plays no sound and saves nothing between launches.
 

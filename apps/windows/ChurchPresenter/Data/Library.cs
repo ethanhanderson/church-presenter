@@ -1,6 +1,6 @@
 namespace ChurchPresenter.Data;
 
-/// <summary>One presentation in the library. The Library page manages these; the Show page only adds them to a service.</summary>
+/// <summary>One presentation in the library. The shared library browser lists these; the Show page adds them to a service.</summary>
 public sealed class LibraryEntry
 {
     public string Title { get; init; } = "";

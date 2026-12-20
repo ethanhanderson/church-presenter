@@ -294,10 +294,10 @@ public sealed partial class ShowPage
             var (a, b) = Tints(m.Fill);
             var kind = m.KindGlyph == Still ? MediaKind.Image : MediaKind.Video;
             SourceCatalog.All.Add(new(m.Name, "media", new LayerCue(m.Name, kind, LayerCue.Seconds(m.Length), m.KindGlyph == Loop, TintA: a, TintB: b),
-                m.Meta.Contains("missing", StringComparison.OrdinalIgnoreCase)));
+                m.Meta.Contains("missing", StringComparison.OrdinalIgnoreCase), m.Folder, m.Meta, m.Length));
         }
         foreach (var t in AudioData())
-            SourceCatalog.All.Add(new(t.Title, "audio", new LayerCue($"{t.Title} · {t.Artist}", MediaKind.Audio, LayerCue.Seconds(t.Length), t.Glyph == Loop), false));
+            SourceCatalog.All.Add(new(t.Title, "audio", new LayerCue($"{t.Title} · {t.Artist}", MediaKind.Audio, LayerCue.Seconds(t.Length), t.Glyph == Loop), false, t.Folder, t.Artist, t.Length));
     }
 
     // ---- Props ----

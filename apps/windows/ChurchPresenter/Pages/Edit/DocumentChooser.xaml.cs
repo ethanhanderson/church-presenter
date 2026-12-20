@@ -29,6 +29,7 @@ public sealed partial class DocumentChooser : UserControl
         Search.QuerySubmitted += (_, _) => { if (Results.Items.FirstOrDefault() is ChooserEntry e) Choose(e); };
         Filter.SelectionChanged += (_, _) => Fill();
         Results.ItemClick += (_, e) => Choose((ChooserEntry)e.ClickedItem);
+        BrowseLibrary.Click += async (_, _) => await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
         NewPresentation.Click += (_, _) => Picked?.Invoke(MakePresentation());
         NewTheme.Click += (_, _) => Picked?.Invoke(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Picked?.Invoke(Make(ShowPage.PropCatalog, PropsEditor.Blank(), "New prop"));
