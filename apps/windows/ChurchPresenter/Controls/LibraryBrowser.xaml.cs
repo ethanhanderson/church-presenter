@@ -115,7 +115,7 @@ public sealed partial class LibraryBrowser : UserControl
         // Play is a live action, so only the Show page offers it; the main action is the accent button.
         AddButton.Style = (Style)Application.Current.Resources[Host == LibraryHost.Show ? "AccentButtonStyle" : "DefaultButtonStyle"];
         EditButton.Style = (Style)Application.Current.Resources[Host == LibraryHost.Edit ? "AccentButtonStyle" : "DefaultButtonStyle"];
-        AddButton.Content = $"Add to {LiveState.Current.ServiceName}";
+        AddButton.Content = $"Add to {OpenService}";
         Show(_node);
     }
 
@@ -163,13 +163,16 @@ public sealed partial class LibraryBrowser : UserControl
 
     static string Short(string service) => service.Split(" · ")[0];
 
+    /// <summary>The service the Show page picker has open, by the name the picker shows.</summary>
+    static string OpenService => Plans.Current.Name;
+
     /// <summary>The services that use an entry: the planned ones, and the open service once the entry is added to it.</summary>
     static List<string> UsedIn(LibraryRow r)
     {
         if (r.Target is not LibraryEntry e) return [];
         var used = e.UsedIn.ToList();
         var live = LiveState.Current;
-        if (live.Items.Any(i => i.Title == e.Title) && !used.Contains(live.ServiceName)) used.Add(live.ServiceName);
+        if (live.Items.Any(i => i.Title == e.Title) && !used.Contains(OpenService)) used.Add(OpenService);
         return used;
     }
 
@@ -286,7 +289,7 @@ public sealed partial class LibraryBrowser : UserControl
         LiveState.Current.AddToService(entry);
         _all = LibraryRow.All();
         Show(_node);
-        Done($"Added to {LiveState.Current.ServiceName}", "It is the last item of the service.");
+        Done($"Added to {OpenService}", "It is the last item of the service.");
     }
 
     /// <summary>Edits the item where it is: the service copy of an entry if the service has one, otherwise the library item alone.</summary>
@@ -308,8 +311,12 @@ public sealed partial class LibraryBrowser : UserControl
 /// <summary>Opens the library in a dialog over the page, wide enough for the folders, the list and the details.</summary>
 public static class LibraryDialog
 {
+    // WinUI allows one open ContentDialog per window; a second ShowAsync throws and ends the app.
+    static bool _open;
+
     public static async Task ShowAsync(XamlRoot root, LibraryHost host, bool services = false)
     {
+        if (_open) return;
         var browser = new LibraryBrowser
         {
             Host = host,
@@ -323,13 +330,17 @@ public static class LibraryDialog
             Title = "Library",
             Content = browser,
             CloseButtonText = "Close",
-            DefaultButton = ContentDialogButton.Close,
+            DefaultButton = ContentDialogButton.None,
+            // A dialog sits in the popup layer, so it does not inherit the theme that Settings puts on the window content.
+            RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
         };
         dialog.Resources["ContentDialogMaxWidth"] = 1040.0;
         dialog.Resources["ContentDialogMaxHeight"] = 860.0;
         browser.Opened += dialog.Hide;
         if (services) browser.Loaded += (_, _) => browser.ShowServices();
-        await dialog.ShowAsync();
+        _open = true;
+        try { await dialog.ShowAsync(); }
+        finally { _open = false; }
     }
 }

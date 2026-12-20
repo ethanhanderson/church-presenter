@@ -9,6 +9,8 @@
     Background="Transparent">
     <!-- Settings › Stage layouts: a card per layout with a live sample. A click opens the layout in the Edit page. -->
     <Grid Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+    <!-- The same 1000 px column as the other Settings pages, so the crumbs do not jump between pages. -->
+    <Grid MaxWidth="1000">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -61,5 +63,6 @@
                 </DataTemplate>
             </ItemsView.ItemTemplate>
         </ItemsView>
+    </Grid>
     </Grid>
 </Page>
