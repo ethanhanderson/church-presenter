@@ -197,15 +197,12 @@ public sealed partial class MacrosPanel : UserControl
         bool list = MacroViewMode.SelectedIndex == 1;
         // ItemsView keeps realized items when only the template changes, so one item kept the old look. Detaching the
         // items first makes every item build again with the new template.
-        var keep = _sel.Current;
         MacroList.ItemsSource = null;
         MacroList.Layout = list
             ? new StackLayout { Spacing = 2 }
             : new UniformGridLayout { MinItemWidth = 84, MinColumnSpacing = 8, MinRowSpacing = 8, ItemsStretch = UniformGridLayoutItemsStretch.Fill };
         MacroList.ItemTemplate = (DataTemplate)Resources[list ? "MacroRowTemplate" : "MacroCardTemplate"];
         MacroList.ItemsSource = Shown;
-        // Removing the items moves focus, and focus clears the selection; the selected macro stays selected in the new view.
-        if (keep is not null) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _sel.Select(null); _sel.Select(keep); });
     }
 
     // ---- New macro ----
