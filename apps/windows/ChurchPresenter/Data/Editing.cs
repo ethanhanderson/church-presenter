@@ -5,6 +5,9 @@ namespace ChurchPresenter.Data;
 
 public enum CanvasKind { Text, Shape, Media }
 public enum TextAlign { Left, Center, Right }
+public enum TextVAlign { Top, Middle, Bottom }
+/// <summary>How the screen writes the words: as typed, ALL CAPS, Title Case or lower case.</summary>
+public enum TextCase { AsTyped, Upper, Title, Lower }
 
 /// <summary>
 /// One object on an editor canvas: a slide, a prop or a theme slide. Coordinates are output pixels on a 1920×1080 frame.
@@ -17,9 +20,13 @@ public sealed class CanvasObject : Observable
     CanvasKind _kind;
     string _name = "", _text = "", _font = "Segoe UI Variable Display", _media = "";
     double _x, _y, _w = 400, _h = 200, _rotation, _opacity = 1, _fontSize = 96, _radius, _stroke;
-    bool _locked, _hidden, _bold = true, _caps, _fit = true, _shadow = true;
+    double _shadowDistance = 4, _shadowAngle = 45;
+    bool _locked, _hidden, _bold = true, _italic, _fit = true, _shadow = true;
     TextAlign _align = TextAlign.Center;
+    TextVAlign _valign = TextVAlign.Middle;
+    TextCase _case;
     Color _textColor = Color.FromArgb(255, 255, 255, 255), _fill = Color.FromArgb(0, 0, 0, 0);
+    Color _strokeColor = Color.FromArgb(255, 0, 0, 0), _shadowColor = Color.FromArgb(0x99, 0, 0, 0);
 
     public CanvasKind Kind { get => _kind; set => Set(ref _kind, value); }
     public string Name { get => _name; set => Set(ref _name, value); }
@@ -42,13 +49,25 @@ public sealed class CanvasObject : Observable
     public string FontFamily { get => _font; set => Set(ref _font, value); }
     public double FontSize { get => _fontSize; set => Set(ref _fontSize, Math.Max(8, value)); }
     public bool Bold { get => _bold; set => Set(ref _bold, value); }
+    public bool Italic { get => _italic; set => Set(ref _italic, value); }
     public TextAlign Align { get => _align; set => Set(ref _align, value); }
+    /// <summary>Where the words sit in the box when they do not fill it.</summary>
+    public TextVAlign VAlign { get => _valign; set => Set(ref _valign, value); }
     public Color TextColor { get => _textColor; set => Set(ref _textColor, value); }
-    public bool AllCaps { get => _caps; set => Set(ref _caps, value); }
+    public TextCase Case { get => _case; set { if (Set(ref _case, value)) Raise(nameof(AllCaps)); } }
+    /// <summary>Shorthand for Case == Upper, kept for the seed themes.</summary>
+    public bool AllCaps { get => _case == TextCase.Upper; set => Case = value ? TextCase.Upper : TextCase.AsTyped; }
     /// <summary>Shrink the words until they fit the box.</summary>
     public bool ScaleToFit { get => _fit; set => Set(ref _fit, value); }
     public bool Shadow { get => _shadow; set => Set(ref _shadow, value); }
-    public double StrokeWidth { get => _stroke; set => Set(ref _stroke, Math.Max(0, value)); }
+    /// <summary>Shadow offset in output pixels for 96 px text; it grows and shrinks with the text size.</summary>
+    public double ShadowDistance { get => _shadowDistance; set => Set(ref _shadowDistance, Math.Clamp(value, 0, 48)); }
+    /// <summary>Shadow direction in degrees: 0 is right, 90 is down.</summary>
+    public double ShadowAngle { get => _shadowAngle; set => Set(ref _shadowAngle, value); }
+    public Color ShadowColor { get => _shadowColor; set => Set(ref _shadowColor, value); }
+    /// <summary>The outline around the words of a text object, or the border of a shape. 0 is none.</summary>
+    public double StrokeWidth { get => _stroke; set => Set(ref _stroke, Math.Clamp(value, 0, 24)); }
+    public Color StrokeColor { get => _strokeColor; set => Set(ref _strokeColor, value); }
 
     /// <summary>The box fill. Transparent by default for text.</summary>
     public Color Fill { get => _fill; set => Set(ref _fill, value); }
@@ -64,26 +83,38 @@ public sealed class CanvasObject : Observable
     public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", _ => "\uEB9F" };
 
     /// <summary>A copy with no owner and no listeners.</summary>
-    public CanvasObject Clone() => new()
+    public CanvasObject Clone() => new CanvasObject
     {
         Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden,
-        FontFamily = FontFamily, FontSize = FontSize, Bold = Bold, Align = Align, TextColor = TextColor, AllCaps = AllCaps,
-        ScaleToFit = ScaleToFit, Shadow = Shadow, StrokeWidth = StrokeWidth, Fill = Fill, CornerRadius = CornerRadius,
-    };
+    }.WithStyleOf(this);
 
-    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, caps, fit, shadow, stroke, fill, radius) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
+    CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
+
+    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, fit, shadow, outline, fill, radius) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
     public void CopyStyleFrom(CanvasObject other, bool geometry)
     {
-        FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Align = other.Align;
-        TextColor = other.TextColor; AllCaps = other.AllCaps; ScaleToFit = other.ScaleToFit; Shadow = other.Shadow;
-        StrokeWidth = other.StrokeWidth; Fill = other.Fill; CornerRadius = other.CornerRadius;
+        FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic;
+        Align = other.Align; VAlign = other.VAlign; TextColor = other.TextColor; Case = other.Case; ScaleToFit = other.ScaleToFit;
+        Shadow = other.Shadow; ShadowDistance = other.ShadowDistance; ShadowAngle = other.ShadowAngle; ShadowColor = other.ShadowColor;
+        StrokeWidth = other.StrokeWidth; StrokeColor = other.StrokeColor; Fill = other.Fill; CornerRadius = other.CornerRadius;
         if (!geometry) return;
         X = other.X; Y = other.Y; W = other.W; H = other.H;
     }
 
-    /// <summary>The words as the screen shows them: upper case when AllCaps.</summary>
-    public string ShownText => AllCaps ? Text.ToUpperInvariant() : Text;
+    /// <summary>The words as the screen shows them, after Case.</summary>
+    public string ShownText => Case switch
+    {
+        TextCase.Upper => Text.ToUpperInvariant(),
+        TextCase.Lower => Text.ToLowerInvariant(),
+        TextCase.Title => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Text.ToLowerInvariant()),
+        _ => Text,
+    };
+
+    /// <summary>Every value the screen draws, in one string. When it changes, the object must draw again.</summary>
+    public string DrawKey =>
+        $"{Kind},{X},{Y},{W},{H},{Rotation},{Opacity},{FontFamily},{ShownSize},{Bold},{Italic},{Align},{VAlign},{TextColor},{ShownText},{ScaleToFit}," +
+        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile}";
 
     /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
     public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;

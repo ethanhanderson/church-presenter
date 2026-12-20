@@ -12,7 +12,9 @@ namespace ChurchPresenter.Controls.Editor;
 /// Shape and Text tabs for one CanvasObject. Each field writes the object at once (the canvas redraws from the object's
 /// change notifications) and records one undo step in UndoStack.Edit when the edit is committed.
 /// A locked object shows its values read-only. AutomationIds: InsShapeTab, InsTextTab, InsX, InsY, InsW, InsH, InsRotation,
-/// InsOpacity, InsRadius, InsFill, InsWords, InsFont, InsSize, InsBold, InsAlign, InsColor, InsCaps, InsFit, InsShadow, InsStroke.
+/// InsOpacity, InsRadius, InsFill, InsBorder, InsBorderColor, InsFrameLeft/Center/Right/Top/Middle/Bottom, InsKeepRatio,
+/// InsCopyStyle, InsPasteStyle, InsWords, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsCase, InsAlign, InsVAlign,
+/// InsColor, InsFit, InsStroke, InsStrokeColor, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor.
 /// </summary>
 public sealed partial class ObjectInspector : UserControl
 {
@@ -57,6 +59,13 @@ public sealed partial class ObjectInspector : UserControl
     readonly DispatcherQueueTimer _settle;
     readonly Control[] _fields;
 
+    /// <summary>The style that Copy style took, shared by every inspector, so a style can move from a slide to a prop.</summary>
+    static CanvasObject? s_copied;
+
+    /// <summary>The fonts on this computer, read once.</summary>
+    static readonly Lazy<string[]> s_fonts = new(() =>
+        [.. Microsoft.Graphics.Canvas.Text.CanvasTextFormat.GetSystemFontFamilies().Distinct().Order(StringComparer.CurrentCultureIgnoreCase)]);
+
     public ObjectInspector()
     {
         InitializeComponent();
@@ -64,7 +73,10 @@ public sealed partial class ObjectInspector : UserControl
         _settle.Interval = TimeSpan.FromMilliseconds(500);
         _settle.IsRepeating = false;
         _settle.Tick += (_, _) => Flush();
-        _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsRadius, InsFill, InsWords, InsFont, InsSize, InsBold, InsCaps, InsFit, InsShadow, InsStroke, InsColor];
+        InsFont.ItemsSource = s_fonts.Value;
+        _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsRadius, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
+            InsWords, InsFont, InsSize, InsBold, InsItalic, InsCase, InsFit, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor,
+            InsStroke, InsStrokeColor, InsColor];
         foreach (var s in new[] { InsRotation, InsOpacity, InsRadius })
             s.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => Flush()), true);
         Bar.SelectedItem = Bar.Items[0];
@@ -116,6 +128,10 @@ public sealed partial class ObjectInspector : UserControl
             bool open = !t.IsLocked;
             foreach (var f in _fields) f.IsEnabled = open;
             InsAlign.IsEnabled = open;
+            InsVAlign.IsEnabled = open;
+            InsAlignFrame.IsHitTestVisible = open;
+            InsAlignFrame.Opacity = open ? 1 : 0.5;
+            InsPasteStyle.IsEnabled = open && s_copied is not null;
         }
         finally { _loading = false; }
     }
@@ -125,18 +141,35 @@ public sealed partial class ObjectInspector : UserControl
         Put(InsX, t.X); Put(InsY, t.Y); Put(InsW, t.W); Put(InsH, t.H);
         Put(InsRotation, t.Rotation); Put(InsOpacity, t.Opacity * 100); Put(InsRadius, t.CornerRadius);
         InsFill.Color = t.Fill;
+        BorderPanel.Visibility = t.Kind == CanvasKind.Shape ? Visibility.Visible : Visibility.Collapsed;
+        Put(InsBorder, t.StrokeWidth);
+        InsBorderColor.Color = t.StrokeColor;
     }
 
     void LoadText(CanvasObject t)
     {
         if (Lines(InsWords.Text) != t.Text) InsWords.Text = t.Text;
-        if (!Equals(InsFont.SelectedItem, t.FontFamily)) InsFont.SelectedItem = t.FontFamily;
+        // A font that is not on this computer stays on the object (the show may run on another PC) and gets a warning.
+        bool installed = s_fonts.Value.Contains(t.FontFamily, StringComparer.OrdinalIgnoreCase);
+        InsFont.SelectedItem = installed ? s_fonts.Value.First(f => string.Equals(f, t.FontFamily, StringComparison.OrdinalIgnoreCase)) : null;
+        InsFont.PlaceholderText = t.FontFamily;
+        FontMissing.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
+        FontMissingText.Text = $"{t.FontFamily} is not on this computer, so the screens use a stand-in font.";
         Put(InsSize, t.FontSize);
         InsBold.IsChecked = t.Bold;
+        InsItalic.IsChecked = t.Italic;
+        InsCase.SelectedIndex = (int)t.Case;
         InsAlign.SelectedIndex = (int)t.Align;
+        InsVAlign.SelectedIndex = (int)t.VAlign;
         InsColor.Color = t.TextColor;
-        InsCaps.IsOn = t.AllCaps; InsFit.IsOn = t.ScaleToFit; InsShadow.IsOn = t.Shadow;
+        InsFit.IsOn = t.ScaleToFit;
+        InsShadow.IsOn = t.Shadow;
+        ShadowPanel.Visibility = t.Shadow ? Visibility.Visible : Visibility.Collapsed;
+        Put(InsShadowDistance, t.ShadowDistance);
+        Put(InsShadowAngle, t.ShadowAngle);
+        InsShadowColor.Color = t.ShadowColor;
         Put(InsStroke, t.StrokeWidth);
+        InsStrokeColor.Color = t.StrokeColor;
     }
 
     static void Put(NumberBox b, double v) { if (b.Value != v) b.Value = v; }
@@ -176,10 +209,63 @@ public sealed partial class ObjectInspector : UserControl
 
     void OnX(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("x", "Change X", o => o.X, (o, v) => o.X = v, s.Value, true); }
     void OnY(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("y", "Change Y", o => o.Y, (o, v) => o.Y = v, s.Value, true); }
-    void OnW(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("w", "Change width", o => o.W, (o, v) => o.W = v, s.Value, true); }
-    void OnH(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("h", "Change height", o => o.H, (o, v) => o.H = v, s.Value, true); }
+    void OnW(NumberBox s, NumberBoxValueChangedEventArgs e)
+    {
+        if (!Valid(s) || Target is not { } t) return;
+        if (InsKeepRatio.IsChecked == true && t.W > 0) Resize(t, s.Value, Math.Round(s.Value * t.H / t.W));
+        else Change("w", "Change width", o => o.W, (o, v) => o.W = v, s.Value, true);
+    }
+
+    void OnH(NumberBox s, NumberBoxValueChangedEventArgs e)
+    {
+        if (!Valid(s) || Target is not { } t) return;
+        if (InsKeepRatio.IsChecked == true && t.H > 0) Resize(t, Math.Round(s.Value * t.W / t.H), s.Value);
+        else Change("h", "Change height", o => o.H, (o, v) => o.H = v, s.Value, true);
+    }
+
+    /// <summary>Sets width and height together as one undo step (Keep proportions).</summary>
+    void Resize(CanvasObject t, double w, double h)
+    {
+        if (_loading || (t.W == w && t.H == h)) return;
+        Flush();
+        var (ow, oh) = (t.W, t.H);
+        t.W = w; t.H = h;
+        UndoStack.Edit.Record("Resize", () => { t.W = w; t.H = h; }, () => { t.W = ow; t.H = oh; });
+    }
+
+    /// <summary>Moves the object against an edge or the center of the 1920×1080 screen, as one undo step.</summary>
+    void OnAlignFrame(object s, RoutedEventArgs e)
+    {
+        if (Target is not { IsLocked: false } t || s is not Button { Tag: string where }) return;
+        Flush();
+        var (ox, oy) = (t.X, t.Y);
+        double x = where switch { "L" => 0, "C" => Math.Round((1920 - t.W) / 2), "R" => 1920 - t.W, _ => t.X };
+        double y = where switch { "T" => 0, "M" => Math.Round((1080 - t.H) / 2), "B" => 1080 - t.H, _ => t.Y };
+        if (x == ox && y == oy) return;
+        t.X = x; t.Y = y;
+        UndoStack.Edit.Record("Align to the screen", () => { t.X = x; t.Y = y; }, () => { t.X = ox; t.Y = oy; });
+    }
+
+    void OnCopyStyle(object s, RoutedEventArgs e)
+    {
+        if (Target is not { } t) return;
+        s_copied = t.Clone();
+        InsPasteStyle.IsEnabled = !t.IsLocked;
+    }
+
+    void OnPasteStyle(object s, RoutedEventArgs e)
+    {
+        if (Target is not { IsLocked: false } t || s_copied is not { } style) return;
+        Flush();
+        var before = t.Clone();
+        var after = style.Clone();
+        t.CopyStyleFrom(after, false);
+        UndoStack.Edit.Record("Paste style", () => t.CopyStyleFrom(after, false), () => t.CopyStyleFrom(before, false));
+    }
     void OnSize(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("size", "Change font size", o => o.FontSize, (o, v) => o.FontSize = v, s.Value, true); }
     void OnStroke(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("stroke", "Change outline width", o => o.StrokeWidth, (o, v) => o.StrokeWidth = v, s.Value, true); }
+    void OnShadowDistance(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("sdist", "Change shadow distance", o => o.ShadowDistance, (o, v) => o.ShadowDistance = v, s.Value, true); }
+    void OnShadowAngle(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("sangle", "Change shadow angle", o => o.ShadowAngle, (o, v) => o.ShadowAngle = v, s.Value, true); }
 
     void OnRotation(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("rot", "Change rotation", o => o.Rotation, (o, v) => o.Rotation = v, e.NewValue, false);
     void OnOpacity(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("opacity", "Change opacity", o => o.Opacity, (o, v) => o.Opacity = v, e.NewValue / 100, false);
@@ -187,6 +273,8 @@ public sealed partial class ObjectInspector : UserControl
 
     void OnFill(object? s, Color c) => Change("fill", "Change fill", o => o.Fill, (o, v) => o.Fill = v, c, false);
     void OnColor(object? s, Color c) => Change("color", "Change text color", o => o.TextColor, (o, v) => o.TextColor = v, c, false);
+    void OnStrokeColor(object? s, Color c) => Change("scolor", "Change outline color", o => o.StrokeColor, (o, v) => o.StrokeColor = v, c, false);
+    void OnShadowColor(object? s, Color c) => Change("shcolor", "Change shadow color", o => o.ShadowColor, (o, v) => o.ShadowColor = v, c, false);
 
     void OnFont(object s, SelectionChangedEventArgs e)
     {
@@ -195,7 +283,9 @@ public sealed partial class ObjectInspector : UserControl
 
     void OnBold(object s, RoutedEventArgs e) => Change("bold", "Change bold", o => o.Bold, (o, v) => o.Bold = v, InsBold.IsChecked == true, true);
     void OnAlign(object? s, EventArgs e) => Change("align", "Change alignment", o => o.Align, (o, v) => o.Align = v, (TextAlign)InsAlign.SelectedIndex, true);
-    void OnCaps(object s, RoutedEventArgs e) => Change("caps", "Change all caps", o => o.AllCaps, (o, v) => o.AllCaps = v, InsCaps.IsOn, true);
+    void OnItalic(object s, RoutedEventArgs e) => Change("italic", "Change italic", o => o.Italic, (o, v) => o.Italic = v, InsItalic.IsChecked == true, true);
+    void OnVAlign(object? s, EventArgs e) => Change("valign", "Change place in the box", o => o.VAlign, (o, v) => o.VAlign = v, (TextVAlign)Math.Max(0, InsVAlign.SelectedIndex), true);
+    void OnCase(object s, SelectionChangedEventArgs e) => Change("case", "Change capitalization", o => o.Case, (o, v) => o.Case = v, (TextCase)Math.Max(0, InsCase.SelectedIndex), true);
     void OnFit(object s, RoutedEventArgs e) => Change("fit", "Change shrink to fit", o => o.ScaleToFit, (o, v) => o.ScaleToFit = v, InsFit.IsOn, true);
     void OnShadow(object s, RoutedEventArgs e) => Change("shadow", "Change shadow", o => o.Shadow, (o, v) => o.Shadow = v, InsShadow.IsOn, true);
 

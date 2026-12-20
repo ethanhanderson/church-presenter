@@ -101,10 +101,10 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <NumberBox x:Name="RegX" Header="X" SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="StageX" />
-                            <NumberBox x:Name="RegY" Grid.Column="1" Header="Y" SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="StageY" />
-                            <NumberBox x:Name="RegW" Grid.Row="1" Header="Width" SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="StageW" />
-                            <NumberBox x:Name="RegH" Grid.Row="1" Grid.Column="1" Header="Height" SpinButtonPlacementMode="Compact" AutomationProperties.AutomationId="StageH" />
+                            <NumberBox x:Name="RegX" Header="X" SpinButtonPlacementMode="Compact" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageX" />
+                            <NumberBox x:Name="RegY" Grid.Column="1" Header="Y" SpinButtonPlacementMode="Compact" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageY" />
+                            <NumberBox x:Name="RegW" Grid.Row="1" Header="Width" SpinButtonPlacementMode="Compact" Minimum="16" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageW" />
+                            <NumberBox x:Name="RegH" Grid.Row="1" Grid.Column="1" Header="Height" SpinButtonPlacementMode="Compact" Minimum="16" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageH" />
                         </Grid>
                         <ComboBox Header="Text size" SelectedIndex="0" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="StageTextSize">
                             <x:String>Fit to box</x:String>

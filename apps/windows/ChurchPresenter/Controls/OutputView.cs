@@ -203,8 +203,7 @@ public sealed class OutputView : UserControl
     static string ObjectsKey(Slide? slide)
     {
         if (slide is null) return "";
-        return string.Join(";", slide.Objects.Select(o =>
-            $"{o.Kind},{o.X},{o.Y},{o.W},{o.H},{o.Rotation},{o.Opacity},{o.FontFamily},{o.FontSize},{o.Bold},{o.Align},{o.TextColor},{o.ShownText},{o.ScaleToFit},{o.Shadow},{o.StrokeWidth},{o.Fill},{o.CornerRadius}"));
+        return string.Join(";", slide.Objects.Select(o => o.DrawKey));
     }
 
     /// <summary>The slide's objects in order, on a 1920×1080 canvas. Editor-only flags (hidden, locked) do not apply here.</summary>
@@ -223,40 +222,10 @@ public sealed class OutputView : UserControl
 
     static Border ObjectBox(CanvasObject o, Slide slide)
     {
-        var box = new Border
-        {
-            Width = o.W, Height = o.H, Opacity = o.Opacity,
-            CornerRadius = new CornerRadius(o.CornerRadius),
-            Background = new SolidColorBrush(o.Fill),
-            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
-            RenderTransform = new RotateTransform { Angle = o.Rotation },
-        };
-        if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) { box.BorderThickness = new Thickness(o.StrokeWidth); box.BorderBrush = new SolidColorBrush(o.TextColor); }
-        if (o.Kind == CanvasKind.Media) box.Background = new SolidColorBrush(Color.FromArgb(0x55, 0x80, 0x80, 0x80));
-        if (o.Kind == CanvasKind.Text) box.Child = WordsView(o, slide is { IsMedia: true } && o.IsSlideText ? "" : o.ShownText);
-        return box;
-    }
-
-    /// <summary>The words of a text object. With ScaleToFit, long text shrinks to the box instead of running off it.</summary>
-    static UIElement WordsView(CanvasObject o, string words)
-    {
-        var weight = o.Bold ? FontWeights.SemiBold : FontWeights.Normal;
-        var align = o.Align switch { TextAlign.Left => TextAlignment.Left, TextAlign.Right => TextAlignment.Right, _ => TextAlignment.Center };
-        var text = Text(words, o.ShownSize, o.TextColor, align, weight);
-        text.FontFamily = new FontFamily(o.FontFamily);
-        text.Width = o.W;
-        UIElement content = text;
-        if (o.Shadow)
-        {
-            // A second copy under the words, shifted and dark, gives a shadow without a composition effect.
-            var shade = Text(words, o.ShownSize, Color.FromArgb(0x99, 0, 0, 0), align, weight);
-            shade.FontFamily = text.FontFamily;
-            shade.Width = o.W;
-            shade.RenderTransform = new TranslateTransform { X = o.ShownSize / 24, Y = o.ShownSize / 24 };
-            content = new Grid { Children = { shade, text } };
-        }
-        if (!o.ScaleToFit) return new Grid { VerticalAlignment = VerticalAlignment.Center, Children = { content } };
-        return new Viewbox { StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform, Child = content };
+        // A media slide's own picture is the words' backdrop, so its words object draws nothing over the media.
+        string words = slide is { IsMedia: true } && o.IsSlideText ? "" : o.ShownText;
+        var media = o.Kind == CanvasKind.Media ? new Border { Background = new SolidColorBrush(Color.FromArgb(0x55, 0x80, 0x80, 0x80)) } : null;
+        return ObjectVisual.Build(o, words, media);
     }
 
     UIElement Bumper(string content)
