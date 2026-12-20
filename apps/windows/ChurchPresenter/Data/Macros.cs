@@ -276,7 +276,7 @@ public enum TriggerKind { ClockTime, TimerEnds, MediaEnds, ItemLive, GroupLive, 
 
 /// <summary>
 /// Something that starts a macro by itself. ProPresenter starts macros by hand, from a slide, from its calendar or at
-/// startup. Here a macro can also start when the show opens, at a clock time, when a timer ends, when media ends, or
+/// startup. Here a macro can also start when a service opens (at load and when the operator opens a service), at a clock time, when a timer ends, when media ends, or
 /// when an item or group goes live.
 /// </summary>
 public sealed class MacroTrigger : Observable
@@ -287,7 +287,7 @@ public sealed class MacroTrigger : Observable
     public TriggerKind Kind { get => _kind; set { if (Set(ref _kind, value)) Raise(nameof(Summary)); } }
     public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(Summary)); } }
     public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
-    /// <summary>When the show opens takes no value, so its row shows no value editor.</summary>
+    /// <summary>When a service opens takes no value, so its row shows no value editor.</summary>
     public bool HasValue => Kind != TriggerKind.ShowOpens;
     public string Glyph => Kind switch { TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", _ => "\uE8FD" };
     public string Summary => Kind switch
@@ -296,13 +296,13 @@ public sealed class MacroTrigger : Observable
         TriggerKind.TimerEnds => $"When timer {Value} ends",
         TriggerKind.MediaEnds => $"When {MacroStep.LayerName(Value)} ends",
         TriggerKind.ItemLive => $"When {Value} goes live",
-        TriggerKind.ShowOpens => "Once, after the show loads",
+        TriggerKind.ShowOpens => "When a service opens",
         _ => $"When a {Value} slide goes live",
     };
     public static string KindName(TriggerKind k) => k switch
     {
         TriggerKind.ClockTime => "At a time of day", TriggerKind.TimerEnds => "When a timer ends", TriggerKind.MediaEnds => "When media ends",
-        TriggerKind.ItemLive => "When an item goes live", TriggerKind.ShowOpens => "When the show opens", _ => "When a group goes live",
+        TriggerKind.ItemLive => "When an item goes live", TriggerKind.ShowOpens => "When a service opens", _ => "When a group goes live",
     };
 }
 
@@ -344,7 +344,7 @@ public sealed class Macro : Observable, ISelectable
     public string MoreActions { get { int n = Steps.Count(s => !s.IsStructural) - StripLength; return n > 0 ? $"+{n}" : ""; } }
     /// <summary>A card shows this glyph when something starts the macro by itself, as ProPresenter marks startup and calendar macros.</summary>
     public string TriggerGlyph => Triggers.FirstOrDefault(t => t.IsEnabled)?.Glyph ?? "";
-    /// <summary>Turns the "When the show opens" trigger on or off, as ProPresenter's Trigger on Startup does.</summary>
+    /// <summary>Turns the "When a service opens" trigger on or off, as ProPresenter's Trigger on Startup does.</summary>
     public bool RunsWhenShowOpens
     {
         get => Triggers.Any(t => t.Kind == TriggerKind.ShowOpens && t.IsEnabled);

@@ -17,7 +17,7 @@
             <MenuFlyoutItem x:Name="MenuEdit" Text="Edit steps" Click="OnMenuEdit"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
             <MenuFlyoutItem x:Name="MenuLook" Text="Name, color and icon" Click="OnMenuLook"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
             <MenuFlyoutSubItem x:Name="MenuCollections" Text="Collections"><MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutSubItem.Icon></MenuFlyoutSubItem>
-            <ToggleMenuFlyoutItem x:Name="MenuShowOpens" Text="Run when the show opens" Click="OnMenuShowOpens"><ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE7E8;" /></ToggleMenuFlyoutItem.Icon></ToggleMenuFlyoutItem>
+            <ToggleMenuFlyoutItem x:Name="MenuShowOpens" Text="Run when a service opens" Click="OnMenuShowOpens"><ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE7E8;" /></ToggleMenuFlyoutItem.Icon></ToggleMenuFlyoutItem>
             <MenuFlyoutSeparator />
             <MenuFlyoutItem x:Name="MenuDuplicate" Text="Duplicate" Click="OnMenuDuplicate"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
             <MenuFlyoutItem x:Name="MenuDelete" Text="Delete" Click="OnMenuDelete"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

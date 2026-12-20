@@ -718,7 +718,7 @@ public sealed partial class ShowPage : Page
     void OnPlanClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not ServicePlan p) return;
-        foreach (var x in Plans.All) x.IsCurrent = x == p;
+        _live.OpenPlan(p);
         PlanFlyout.Hide();
         UpdatePlanButton();
     }

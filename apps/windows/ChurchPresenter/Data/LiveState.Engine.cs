@@ -401,6 +401,17 @@ public sealed partial class LiveState : IScriptHost
         Advance(run);
     }
 
+
+    /// <summary>
+    /// Opens a service plan from the Show page's picker. Ensures: the plan becomes current, and when it is a different
+    /// plan, macros with a "When a service opens" trigger run, as they do when the app loads a show.
+    /// </summary>
+    public void OpenPlan(ServicePlan plan)
+    {
+        if (plan.IsCurrent) return;
+        foreach (var p in Plans.All) p.IsCurrent = p == plan;
+        FireTriggers(TriggerKind.ShowOpens, "", $"the {plan.Name} service opened");
+    }
     public bool RunShortcut(string shortcut)
     {
         if (Macros.FirstOrDefault(m => m.Shortcut == shortcut) is not { } m) return false;
@@ -897,7 +908,7 @@ public sealed partial class LiveState : IScriptHost
 
         History.Clear();
         Commit(scenario == "Sunday worship" ? "Service opened" : $"Loaded {scenario}", "\uE8F1");
-        FireTriggers(TriggerKind.ShowOpens, "", "the show opened");
+        FireTriggers(TriggerKind.ShowOpens, "", "the service opened");
     }
 
     static Color Rgb(uint v) => Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v);

@@ -45,7 +45,3 @@ Warnings are errors. Fix a warning; do not suppress it.
 ## Out of scope
 
 No SongSelect, CCLI reporting, Planning Center, MultiTracks, ProContent, Resi, Syphon, licensing, seats or activation.
-
-## Known gaps
-
-- The "When the show opens" macro trigger never fires, because macros are not saved and no built-in macro has the trigger.
