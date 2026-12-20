@@ -1,7 +1,61 @@
 <UserControl
     x:Class="ChurchPresenter.Controls.Editor.ObjectList"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Controls.Editor">
     <!-- ProPresenter's Object List: the objects on the slide, top first, each with hide and lock toggles; buttons to reorder and delete. -->
-    <Grid x:Name="Root" />
+    <UserControl.Resources>
+        <Style x:Key="ObjectRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="MinHeight" Value="40" />
+        </Style>
+    </UserControl.Resources>
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ListView x:Name="ObjList" SelectionMode="Single" ItemContainerStyle="{StaticResource ObjectRowStyle}" SelectionChanged="OnPicked" AutomationProperties.AutomationId="ObjList" AutomationProperties.Name="Objects">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="data:CanvasObject">
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="16" Margin="0,0,8,0" Style="{StaticResource SecondaryIconStyle}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <ToggleButton Grid.Column="2" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                                      IsChecked="{x:Bind IsHidden, Mode=TwoWay}"
+                                      AutomationProperties.Name="{x:Bind local:ObjectList.HideName(Name), Mode=OneWay}"
+                                      ToolTipService.ToolTip="Hide in the editor">
+                            <FontIcon Glyph="{x:Bind local:ObjectList.EyeGlyph(IsHidden), Mode=OneWay}" FontSize="14" />
+                        </ToggleButton>
+                        <ToggleButton Grid.Column="3" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                                      IsChecked="{x:Bind IsLocked, Mode=TwoWay}"
+                                      AutomationProperties.Name="{x:Bind local:ObjectList.LockName(Name), Mode=OneWay}"
+                                      ToolTipService.ToolTip="Lock">
+                            <FontIcon Glyph="{x:Bind local:ObjectList.LockGlyph(IsLocked), Mode=OneWay}" FontSize="14" />
+                        </ToggleButton>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button x:Name="ObjForward" Style="{StaticResource BarButtonStyle}" Click="OnForward" ToolTipService.ToolTip="Bring forward" AutomationProperties.Name="Bring forward" AutomationProperties.AutomationId="ObjForward">
+                    <FontIcon Glyph="&#xE74A;" FontSize="16" />
+                </Button>
+                <Button x:Name="ObjBackward" Style="{StaticResource BarButtonStyle}" Click="OnBackward" ToolTipService.ToolTip="Send backward" AutomationProperties.Name="Send backward" AutomationProperties.AutomationId="ObjBackward">
+                    <FontIcon Glyph="&#xE74B;" FontSize="16" />
+                </Button>
+                <Button x:Name="ObjDelete" Style="{StaticResource BarButtonStyle}" Click="OnDelete" ToolTipService.ToolTip="Delete object" AutomationProperties.Name="Delete object" AutomationProperties.AutomationId="ObjDelete">
+                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
 </UserControl>

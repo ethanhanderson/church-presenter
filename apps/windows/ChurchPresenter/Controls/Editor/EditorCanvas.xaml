@@ -9,6 +9,8 @@
     -->
     <Viewbox x:Name="Fit" Stretch="Uniform">
         <Grid x:Name="Frame" Width="1920" Height="1080">
+            <!-- Catches clicks on empty frame, where there is no backdrop brush to hit. -->
+            <Rectangle x:Name="Hit" Fill="Transparent" />
             <Canvas x:Name="Layer" />
             <Rectangle x:Name="SafeArea" Style="{StaticResource EditorSafeAreaStyle}" Margin="96,54" Visibility="Collapsed" />
             <Canvas x:Name="SelectionLayer" IsHitTestVisible="False" />
