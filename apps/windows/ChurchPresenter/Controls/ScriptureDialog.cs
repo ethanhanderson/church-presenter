@@ -22,6 +22,8 @@ public static class ScriptureDialog
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+            // A dialog sits in the popup layer, so it does not inherit the theme that Settings puts on the window content.
+            RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
         };
         lookup.SelectionChanged += () => dialog.IsPrimaryButtonEnabled = lookup.HasSelection;
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
