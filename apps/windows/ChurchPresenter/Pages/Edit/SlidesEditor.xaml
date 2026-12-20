@@ -2,18 +2,281 @@
     x:Class="ChurchPresenter.Pages.Edit.SlidesEditor"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Pages"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/QuietToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <!-- Header: the editor switch, the presentation picker, then the commands that add objects, undo and take the slide live. -->
         <Grid Style="{StaticResource EditorHeaderStyle}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <editor:EditorSwitch x:Name="Switch" />
+            <ComboBox x:Name="ItemPicker" Grid.Column="1" MinWidth="220" Background="Transparent" BorderBrush="Transparent" VerticalAlignment="Center"
+                      AutomationProperties.AutomationId="EdItemPicker" AutomationProperties.Name="Presentation" SelectionChanged="OnPickerChanged" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Style="{StaticResource BarButtonStyle}" Click="OnInsertText" AutomationProperties.AutomationId="InsertText" AutomationProperties.Name="Insert text"
+                        ToolTipService.ToolTip="Add a text box to this slide">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8D2;" FontSize="16" />
+                        <TextBlock Text="Text" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarButtonStyle}" Click="OnInsertShape" AutomationProperties.AutomationId="InsertShape" AutomationProperties.Name="Insert shape"
+                        ToolTipService.ToolTip="Add a shape to this slide">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE739;" FontSize="16" />
+                        <TextBlock Text="Shape" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertMedia" AutomationProperties.Name="Insert media"
+                        ToolTipService.ToolTip="Add a picture or video to this slide">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xEB9F;" FontSize="16" />
+                        <TextBlock Text="Media" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Mountain_Dusk.jpg" Tag="Mountain_Dusk.jpg" Click="OnInsertMedia" AutomationProperties.AutomationId="InsertMediaMountain">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB9F;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Clouds_Loop.mp4" Tag="Clouds_Loop.mp4" Click="OnInsertMedia" AutomationProperties.AutomationId="InsertMediaClouds">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE714;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Bokeh_Lights_Loop.jpg" Tag="Bokeh_Lights_Loop.jpg" Click="OnInsertMedia" AutomationProperties.AutomationId="InsertMediaBokeh">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB9F;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+                <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" Click="OnUndo" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
+                    <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
+                </Button>
+                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" Click="OnRedo" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
+                    <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                </Button>
+                <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Button x:Name="EdShowSlide" Style="{StaticResource BarButtonStyle}" Click="OnShowSlide" AutomationProperties.AutomationId="EdShowSlide" AutomationProperties.Name="Show this slide"
+                        ToolTipService.ToolTip="Take this slide live">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE768;" FontSize="16" />
+                        <TextBlock Text="Show this slide" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource EditorNavigatorWidth}" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Navigator: the slides, the slide commands, then the objects on the selected slide. -->
+            <Grid Style="{StaticResource EditorNavigatorStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="40" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ListView x:Name="SlideList" SelectionMode="Single" Padding="0,6" ItemContainerStyle="{StaticResource ThumbListItemStyle}"
+                          AutomationProperties.AutomationId="SlideList" AutomationProperties.Name="Slides" SelectionChanged="OnSlideSelected">
+                    <!-- The card draws its own selection, so the list adds no fill on hover or select. -->
+                    <ListView.Resources>
+                        <ResourceDictionary>
+                            <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </ListView.Resources>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:SlideItem">
+                            <controls:SlideCard Item="{x:Bind}" Margin="0,3" AutomationProperties.Name="{x:Bind Name}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Grid Grid.Row="1" Padding="4,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="SlideNew" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideNew"
+                            AutomationProperties.AutomationId="SlideNew" AutomationProperties.Name="New slide" ToolTipService.ToolTip="New slide">
+                        <FontIcon Glyph="&#xE710;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="SlideDuplicate" Grid.Column="1" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideDuplicate"
+                            AutomationProperties.AutomationId="SlideDuplicate" AutomationProperties.Name="Duplicate slide" ToolTipService.ToolTip="Duplicate slide">
+                        <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="SlideSplit" Grid.Column="2" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideSplit"
+                            AutomationProperties.AutomationId="SlideSplit" AutomationProperties.Name="Split slide" ToolTipService.ToolTip="Split at the middle line">
+                        <FontIcon Glyph="&#xE8C6;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="SlideMerge" Grid.Column="3" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideMerge"
+                            AutomationProperties.AutomationId="SlideMerge" AutomationProperties.Name="Merge slide" ToolTipService.ToolTip="Merge with the slide before">
+                        <FontIcon Glyph="&#xE8C5;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="SlideUp" Grid.Column="4" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideUp"
+                            AutomationProperties.AutomationId="SlideUp" AutomationProperties.Name="Move slide up" ToolTipService.ToolTip="Move up">
+                        <FontIcon Glyph="&#xE74A;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="SlideDown" Grid.Column="5" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideDown"
+                            AutomationProperties.AutomationId="SlideDown" AutomationProperties.Name="Move slide down" ToolTipService.ToolTip="Move down">
+                        <FontIcon Glyph="&#xE74B;" FontSize="16" />
+                    </Button>
+                    <Button x:Name="SlideDelete" Grid.Column="6" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideDelete"
+                            AutomationProperties.AutomationId="SlideDelete" AutomationProperties.Name="Delete slide" ToolTipService.ToolTip="Delete slide">
+                        <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                    </Button>
+                </Grid>
+                <TextBlock Grid.Row="2" Text="Objects" Style="{StaticResource EditorSectionHeaderStyle}" Margin="12,8,12,4" />
+                <editor:ObjectList x:Name="ObjList" Grid.Row="3" MaxHeight="240" />
+            </Grid>
+
+            <!-- Canvas: the slide, the notes for the operator, then the checks before going live. -->
+            <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <editor:EditorCanvas x:Name="SlideCanvas" Margin="32" />
+                <Grid Grid.Row="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                    <TextBox x:Name="SlideNotes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120" BorderThickness="0" Background="Transparent" Padding="16,10"
+                             PlaceholderText="Notes for the operator and the stage screen" AutomationProperties.AutomationId="SlideNotes" AutomationProperties.Name="Slide notes"
+                             TextChanged="OnNotesChanged" />
+                </Grid>
+                <Grid Grid.Row="2" Style="{StaticResource EditorBottomBarStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleButton x:Name="SafeAreaToggle" Style="{StaticResource BarToggleStyle}" Click="OnSafeArea" AutomationProperties.AutomationId="SafeAreaToggle" AutomationProperties.Name="Safe area"
+                                  ToolTipService.ToolTip="Show the safe area">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE8A9;" FontSize="16" />
+                            <TextBlock Text="Safe area" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <StackPanel x:Name="FitWarning" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AutomationId="FitWarning">
+                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock x:Name="FitText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock x:Name="PositionText" Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"
+                               AutomationProperties.AutomationId="SlidePosition" />
+                </Grid>
+            </Grid>
+
+            <!-- Inspector: the presentation and the slide when no object is picked; the object's own inspector when one is. -->
+            <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
+                <Grid x:Name="PanelDocument">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <SelectorBar x:Name="InsTabs" Margin="8,4,8,0" SelectionChanged="OnInspectorTab">
+                        <SelectorBarItem x:Name="InsPresentationTab" Text="Presentation" IsSelected="True" AutomationProperties.AutomationId="InsPresentationTab" />
+                        <SelectorBarItem x:Name="InsSlideTab" Text="Slide" AutomationProperties.AutomationId="InsSlideTab" />
+                    </SelectorBar>
+                    <ScrollViewer x:Name="PresScroll" Grid.Row="1">
+                        <StackPanel Padding="16,8,16,16" Spacing="14">
+                            <TextBox x:Name="PresTitle" Header="Title" LostFocus="OnTitleLostFocus" AutomationProperties.AutomationId="PresTitle" />
+                            <StackPanel x:Name="ArrangementPanel" Spacing="4">
+                                <ComboBox x:Name="PresArrangement" Header="Arrangement" HorizontalAlignment="Stretch" SelectionChanged="OnArrangementChanged" AutomationProperties.AutomationId="PresArrangement" />
+                                <HyperlinkButton x:Name="PresEditArrangements" Content="Edit arrangements in Reflow" Padding="0" Click="OnEditArrangements" AutomationProperties.AutomationId="PresEditArrangements" />
+                            </StackPanel>
+                            <ComboBox x:Name="PresTheme" Header="Theme" HorizontalAlignment="Stretch" PlaceholderText="No theme" SelectionChanged="OnThemeChanged" AutomationProperties.AutomationId="PresTheme" />
+                            <Slider x:Name="PresTextScale" Header="Text size" Minimum="50" Maximum="200" StepFrequency="5" TickFrequency="25" TickPlacement="Outside" Value="100"
+                                    ValueChanged="OnScaleChanged" LostFocus="OnScaleLostFocus" KeyUp="OnScaleKeyUp" AutomationProperties.AutomationId="PresTextScale" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="SlideScroll" Grid.Row="1" Visibility="Collapsed">
+                        <StackPanel Padding="16,8,16,16" Spacing="14">
+                            <TextBox x:Name="SlideLabelBox" Header="Label" LostFocus="OnLabelLostFocus" AutomationProperties.AutomationId="SlideLabelBox" />
+                            <ComboBox x:Name="SlideGroupBox" Header="Group" IsEditable="True" HorizontalAlignment="Stretch" SelectionChanged="OnGroupChanged" TextSubmitted="OnGroupSubmitted"
+                                      AutomationProperties.AutomationId="SlideGroupBox" />
+                            <ToggleSwitch x:Name="SlideEnabled" Header="Enabled" OnContent="Played in the show" OffContent="Skipped in the show" Toggled="OnEnabledToggled" AutomationProperties.AutomationId="SlideEnabled" />
+                            <TextBox x:Name="SlideHotKey" Header="Hot key" MaxLength="1" Width="96" HorizontalAlignment="Left" LostFocus="OnHotKeyLostFocus" AutomationProperties.AutomationId="SlideHotKey" />
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Background" Style="{StaticResource EditorHintTextStyle}" />
+                                <TextBlock x:Name="SlideBackground" TextWrapping="Wrap" AutomationProperties.AutomationId="SlideBackground" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+                <Grid x:Name="PanelObject" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Grid Padding="16,8,12,8" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="ObjGlyph" FontSize="16" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ObjName" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Button x:Name="InsDeselect" Grid.Column="2" Content="Done" Click="OnDeselect" AutomationProperties.AutomationId="InsDeselect" ToolTipService.ToolTip="Back to the slide and presentation" />
+                    </Grid>
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel>
+                            <editor:ObjectInspector x:Name="ObjInspector" />
+                            <StackPanel x:Name="ApplyPanel" Padding="16,0,16,16" Spacing="8" Visibility="Collapsed">
+                                <Rectangle Style="{StaticResource EditorDividerStyle}" />
+                                <ComboBox x:Name="ApplyScope" Header="Apply this style to" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.AutomationId="ApplyScope">
+                                    <ComboBoxItem Content="This group's slides" />
+                                    <ComboBoxItem Content="Every slide in the presentation" />
+                                </ComboBox>
+                                <Button x:Name="ApplyStyle" Content="Apply style" Click="OnApplyStyle" AutomationProperties.AutomationId="ApplyStyle" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>

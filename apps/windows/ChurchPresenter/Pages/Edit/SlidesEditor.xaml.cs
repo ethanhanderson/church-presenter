@@ -1,14 +1,541 @@
+using ChurchPresenter.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using System.ComponentModel;
+using Windows.UI;
 
 namespace ChurchPresenter.Pages.Edit;
 
+/// <summary>
+/// The Slides editor: slides and objects on the left, the canvas and notes in the middle, and a context-aware inspector on the right.
+/// Every change goes through UndoStack.Edit, so Undo and Redo cover slide edits, objects and presentation settings.
+/// </summary>
 public sealed partial class SlidesEditor : UserControl, IEditorView
 {
+    sealed record ThemeChoice(Theme Theme, ThemeSlide Slide);
+
+    ServiceItem? _item;
+    Slide? _slide;
+    CanvasObject? _obj;
+    int _index;
+    List<SlideItem> _rows = [];
+    List<ThemeChoice> _themes = [];
+    // Set while code fills a control, so the control's own events do not write back.
+    bool _syncing, _hooked, _scaleDirty;
+    double _scaleStart = 1;
+
     public SlidesEditor()
     {
         InitializeComponent();
         Switch.Current = EditorKind.Slides;
+        SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
+        ObjList.SelectionChanged += (_, o) => SetObject(o);
+        // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
+        PresTextScale.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => CommitScale()), true);
+        Loaded += (_, _) => { Hook(); Reload(); };
+        Unloaded += (_, _) => Unhook();
     }
 
-    public void Activated() { }
+    public void Activated() { Hook(); Reload(); }
+
+    static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
+
+    // ---- Hooks and reload ----
+
+    void Hook()
+    {
+        if (_hooked) return;
+        _hooked = true;
+        EditSession.CurrentItemChanged += OnItemChanged;
+        UndoStack.Edit.Changed += OnUndoChanged;
+    }
+
+    // Events from shared singletons would keep this editor alive and run for a page that is gone.
+    void Unhook()
+    {
+        if (!_hooked) return;
+        _hooked = false;
+        EditSession.CurrentItemChanged -= OnItemChanged;
+        UndoStack.Edit.Changed -= OnUndoChanged;
+        AttachItem(null);
+        AttachSlide(null);
+    }
+
+    void OnItemChanged() => Reload();
+
+    void Reload()
+    {
+        var item = EditSession.CurrentItem;
+        AttachItem(item);
+        FillPicker(item);
+        RebuildRows(_slide);
+    }
+
+    void AttachItem(ServiceItem? item)
+    {
+        if (ReferenceEquals(_item, item)) return;
+        if (_item is not null) _item.SlidesChanged -= OnSlidesChanged;
+        _item = item;
+        if (item is not null) item.SlidesChanged += OnSlidesChanged;
+    }
+
+    void AttachSlide(Slide? slide)
+    {
+        if (ReferenceEquals(_slide, slide)) return;
+        if (_slide is not null) _slide.PropertyChanged -= OnSlideProperty;
+        _slide = slide;
+        if (slide is not null) slide.PropertyChanged += OnSlideProperty;
+    }
+
+    void OnSlidesChanged() => RebuildRows(_slide);
+
+    void OnSlideProperty(object? sender, PropertyChangedEventArgs e)
+    {
+        UpdateFit();
+        RefreshSlideButtons();
+        RefreshPosition();
+    }
+
+    void OnUndoChanged()
+    {
+        if (_item is null || _slide is null) return;
+        if (_obj is not null && !_slide.Objects.Contains(_obj)) SetObject(null);
+        FillPicker(_item);
+        RefreshUndoButtons();
+        RefreshSlideButtons();
+        UpdateFit();
+        FillInspector();
+    }
+
+    // ---- Header ----
+
+    void FillPicker(ServiceItem item)
+    {
+        var items = EditSession.TextItems;
+        _syncing = true;
+        if (!SamePicker(items))
+        {
+            ItemPicker.Items.Clear();
+            foreach (var i in items) ItemPicker.Items.Add(new ComboBoxItem { Content = i.Title, Tag = i });
+        }
+        ItemPicker.SelectedIndex = IndexOfItem(items, item);
+        _syncing = false;
+    }
+
+    static int IndexOfItem(IReadOnlyList<ServiceItem> items, ServiceItem item)
+    {
+        for (int i = 0; i < items.Count; i++) if (ReferenceEquals(items[i], item)) return i;
+        return -1;
+    }
+
+    bool SamePicker(IReadOnlyList<ServiceItem> items)
+    {
+        if (ItemPicker.Items.Count != items.Count) return false;
+        for (int i = 0; i < items.Count; i++)
+            if (ItemPicker.Items[i] is not ComboBoxItem c || !ReferenceEquals(c.Tag, items[i]) || (string)c.Content != items[i].Title) return false;
+        return true;
+    }
+
+    void OnPickerChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || ItemPicker.SelectedItem is not ComboBoxItem { Tag: ServiceItem it }) return;
+        EditSession.CurrentItem = it;
+    }
+
+    void RefreshUndoButtons()
+    {
+        var undo = UndoStack.Edit;
+        EdUndo.IsEnabled = undo.CanUndo;
+        EdRedo.IsEnabled = undo.CanRedo;
+        ToolTipService.SetToolTip(EdUndo, undo.CanUndo ? $"Undo {undo.UndoName} (Ctrl+Z)" : "Undo (Ctrl+Z)");
+        ToolTipService.SetToolTip(EdRedo, undo.CanRedo ? $"Redo {undo.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
+    }
+
+    void OnUndo(object sender, RoutedEventArgs e) => UndoStack.Edit.Undo();
+    void OnRedo(object sender, RoutedEventArgs e) => UndoStack.Edit.Redo();
+
+    void OnShowSlide(object sender, RoutedEventArgs e)
+    {
+        if (_slide is null) return;
+        int index = LiveState.Current.Slides.IndexOf(_slide);
+        if (index < 0) return;
+        LiveState.Current.TakeSlide(index);
+        UpdateLive();
+    }
+
+    // ---- Slide list ----
+
+    void RebuildRows(Slide? keep)
+    {
+        if (_item is not { Slides.Count: > 0 } item) return;
+        _syncing = true;
+        _rows = item.Slides.Select(s => new SlideItem { Slide = s }).ToList();
+        SlideList.ItemsSource = _rows;
+        _syncing = false;
+        var pick = keep is not null && item.Slides.Contains(keep) ? keep : item.Slides[Math.Clamp(_index, 0, item.Slides.Count - 1)];
+        SelectSlide(pick);
+    }
+
+    void SelectSlide(Slide slide)
+    {
+        if (_item is null) return;
+        bool same = ReferenceEquals(slide, _slide);
+        AttachSlide(slide);
+        _index = _item.Slides.IndexOf(slide);
+        var row = _rows.FirstOrDefault(r => ReferenceEquals(r.Slide, slide));
+        _syncing = true;
+        SlideList.SelectedItem = row;
+        _syncing = false;
+        foreach (var r in _rows) r.IsSelected = ReferenceEquals(r, row);
+        UpdateLive();
+        if (row is not null) SlideList.ScrollIntoView(row);
+        BindSlide(slide, same);
+    }
+
+    void BindSlide(Slide slide, bool same)
+    {
+        SlideCanvas.Objects = slide.Objects;
+        ObjList.Objects = slide.Objects;
+        SlideCanvas.Backdrop = BackdropOf(slide);
+        if (!same || (_obj is not null && !slide.Objects.Contains(_obj))) SetObject(null);
+        _syncing = true;
+        if (SlideNotes.Text != slide.Notes) SlideNotes.Text = slide.Notes;
+        _syncing = false;
+        RefreshUndoButtons();
+        RefreshSlideButtons();
+        RefreshPosition();
+        UpdateFit();
+        FillInspector();
+    }
+
+    // The row's backdrop already covers a media still, a shader and a transparent slide, as the card shows them.
+    Brush BackdropOf(Slide slide)
+    {
+        var row = _rows.FirstOrDefault(r => ReferenceEquals(r.Slide, slide));
+        if (row is not null) return row.ThumbBackdrop;
+        if (slide.IsTransparent) return ThumbView.TransparentBackdrop();
+        return new LinearGradientBrush
+        {
+            StartPoint = new(0, 0), EndPoint = new(1, 1),
+            GradientStops = { new() { Color = slide.BgA }, new() { Color = slide.BgB, Offset = 1 } },
+        };
+    }
+
+    void UpdateLive()
+    {
+        var live = LiveState.Current.LiveSlide;
+        foreach (var r in _rows) r.IsLive = ReferenceEquals(r.Slide, live);
+    }
+
+    void OnSlideSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || SlideList.SelectedItem is not SlideItem row) return;
+        SelectSlide(row.Slide);
+    }
+
+    // ---- Slide commands ----
+
+    void RefreshSlideButtons()
+    {
+        if (_item is null || _slide is null) return;
+        int count = _item.Slides.Count;
+        bool words = !_slide.IsMedia;
+        SlideSplit.IsEnabled = words && MiddleLine(_slide.Text) > 0;
+        SlideMerge.IsEnabled = words && _index > 0;
+        SlideUp.IsEnabled = _index > 0;
+        SlideDown.IsEnabled = _index < count - 1;
+        SlideDelete.IsEnabled = count > 1;
+        SlideDuplicate.IsEnabled = words;
+        EdShowSlide.IsEnabled = LiveState.Current.Slides.Contains(_slide);
+    }
+
+    /// <summary>The caret at the line break that halves the lines, or 0 for a slide of one line.</summary>
+    static int MiddleLine(string text)
+    {
+        var lines = text.Split('\n');
+        return string.Join('\n', lines.Take(lines.Length / 2)).Length;
+    }
+
+    void RefreshPosition()
+    {
+        if (_item is null || _slide is null) return;
+        PositionText.Text = $"Slide {_index + 1} of {_item.Slides.Count} · {_slide.Group}";
+    }
+
+    void UpdateFit()
+    {
+        bool bad = _item is not null && _slide is not null && SongEdit.TooLong(_item, 40, 4).Contains(_slide);
+        FitWarning.Visibility = Vis(bad);
+        if (!bad || _slide is null) return;
+        FitText.Text = FitReason(_slide.Text);
+        AutomationProperties.SetName(FitWarning, FitText.Text);
+    }
+
+    static string FitReason(string text)
+    {
+        var lines = text.Split('\n');
+        var reasons = new List<string>();
+        if (lines.Any(l => l.Length > 40)) reasons.Add("Line longer than 40 characters");
+        if (lines.Length > 4) reasons.Add("More than 4 lines");
+        return string.Join(" · ", reasons);
+    }
+
+    void OnNotesChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_syncing && _slide is not null) _slide.Notes = SlideNotes.Text;
+    }
+
+    void OnSafeArea(object sender, RoutedEventArgs e) => SlideCanvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
+
+    // Slide edits change order and groups, so one snapshot before and one after make each a single undo step.
+    void Edit(string name, Func<Slide?> op)
+    {
+        if (_item is not { } item) return;
+        var before = SongEdit.Take(item);
+        SongEdit.Snapshot? after = null;
+        Slide? made = null;
+        UndoStack.Edit.Do(name,
+            () => { if (after is null) { made = op(); after = SongEdit.Take(item); } else SongEdit.Restore(item, after); },
+            () => SongEdit.Restore(item, before));
+        if (made is not null && item.Slides.Contains(made)) SelectSlide(made);
+    }
+
+    void OnSlideOp(string name, Func<ServiceItem, Slide, Slide?> op)
+    {
+        if (_item is { } item && _slide is { } slide) Edit(name, () => op(item, slide));
+    }
+
+    void OnSlideNew(object sender, RoutedEventArgs e) => OnSlideOp("New slide", SongEdit.InsertAfter);
+    void OnSlideDuplicate(object sender, RoutedEventArgs e) => OnSlideOp("Duplicate slide", SongEdit.Duplicate);
+    void OnSlideSplit(object sender, RoutedEventArgs e) => OnSlideOp("Split slide", (i, s) => SongEdit.Split(i, s, MiddleLine(s.Text)));
+    void OnSlideMerge(object sender, RoutedEventArgs e) => OnSlideOp("Merge slides", SongEdit.MergeWithPrevious);
+    void OnSlideUp(object sender, RoutedEventArgs e) => OnSlideOp("Move slide up", (i, s) => { SongEdit.Move(i, s, -1); return s; });
+    void OnSlideDown(object sender, RoutedEventArgs e) => OnSlideOp("Move slide down", (i, s) => { SongEdit.Move(i, s, 1); return s; });
+    void OnSlideDelete(object sender, RoutedEventArgs e) => OnSlideOp("Delete slide", (i, s) => { SongEdit.Remove(i, s); return null; });
+
+    // ---- Objects ----
+
+    void SetObject(CanvasObject? o)
+    {
+        _obj = o;
+        SlideCanvas.SelectedObject = o;
+        ObjList.SelectedObject = o;
+        ObjInspector.Target = o;
+        PanelDocument.Visibility = Vis(o is null);
+        PanelObject.Visibility = Vis(o is not null);
+        if (o is null) return;
+        ObjGlyph.Glyph = o.Glyph;
+        ObjName.Text = o.Name;
+        ApplyPanel.Visibility = Vis(o.IsSlideText);
+    }
+
+    void OnDeselect(object sender, RoutedEventArgs e) => SetObject(null);
+
+    static CanvasObject NewObject(CanvasKind kind, string name, double w, double h) =>
+        new() { Kind = kind, Name = name, W = w, H = h, X = (1920 - w) / 2, Y = (1080 - h) / 2 };
+
+    void AddObject(CanvasObject obj)
+    {
+        if (_slide is not { } slide) return;
+        var list = slide.Objects;
+        UndoStack.Edit.Do($"Add {obj.Name}", () => list.Add(obj), () => list.Remove(obj));
+        SetObject(obj);
+    }
+
+    void OnInsertText(object sender, RoutedEventArgs e)
+    {
+        var o = NewObject(CanvasKind.Text, "Text", 800, 200);
+        o.Text = "New text";
+        o.FontSize = 72;
+        AddObject(o);
+    }
+
+    void OnInsertShape(object sender, RoutedEventArgs e)
+    {
+        var o = NewObject(CanvasKind.Shape, "Shape", 480, 320);
+        o.Fill = Color.FromArgb(255, 59, 130, 246);
+        o.CornerRadius = 24;
+        AddObject(o);
+    }
+
+    void OnInsertMedia(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { Tag: string file }) return;
+        var o = NewObject(CanvasKind.Media, file, 960, 540);
+        o.MediaFile = file;
+        AddObject(o);
+    }
+
+    void OnApplyStyle(object sender, RoutedEventArgs e)
+    {
+        if (_item is not { } item || _slide is not { } slide || _obj is not { IsSlideText: true } source) return;
+        var scope = ApplyScope.SelectedIndex == 0 ? item.Slides.Where(s => s.Group == slide.Group) : item.Slides;
+        var saved = scope.Select(WordsOf).OfType<CanvasObject>().Where(w => !ReferenceEquals(w, source)).Select(w => (Words: w, Style: w.Clone())).ToList();
+        var style = source.Clone();
+        UndoStack.Edit.Do("Apply style",
+            () => saved.ForEach(p => p.Words.CopyStyleFrom(style, true)),
+            () => saved.ForEach(p => p.Words.CopyStyleFrom(p.Style, true)));
+    }
+
+    static CanvasObject? WordsOf(Slide s) => s.Objects.FirstOrDefault(o => o.IsSlideText);
+
+    // ---- Inspector, no object picked ----
+
+    void OnInspectorTab(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (SlideScroll is null || PresScroll is null) return;
+        bool presentation = ReferenceEquals(sender.SelectedItem, InsPresentationTab);
+        PresScroll.Visibility = Vis(presentation);
+        SlideScroll.Visibility = Vis(!presentation);
+    }
+
+    void FillInspector()
+    {
+        if (_item is null || _slide is null) return;
+        _syncing = true;
+        FillPresentation(_item);
+        FillSlideTab(_item, _slide);
+        _syncing = false;
+    }
+
+    void FillPresentation(ServiceItem item)
+    {
+        if (PresTitle.Text != item.Title) PresTitle.Text = item.Title;
+        ArrangementPanel.Visibility = Vis(item.IsSong);
+        if (item.IsSong)
+        {
+            SongEdit.EnsureArrangements(item);
+            SetChoices(PresArrangement, item.Arrangements.Select(a => a.Name).ToList(), item.Arrangement);
+        }
+        _themes = ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => new ThemeChoice(t, s))).ToList();
+        SetChoices(PresTheme, _themes.Select(c => ThemeCatalog.PathOf(c.Theme, c.Slide)).ToList(), item.Theme);
+        PresTextScale.Value = Math.Round(item.TextScale * 100);
+        PresTextScale.Header = $"Text size · {PresTextScale.Value}%";
+        _scaleStart = item.TextScale;
+        _scaleDirty = false;
+    }
+
+    // A ComboBox rebuilt inside its own SelectionChanged misbehaves, so the list is only rewritten when it differs.
+    static void SetChoices(ComboBox box, IReadOnlyList<string> names, string selected)
+    {
+        if (!box.Items.OfType<string>().SequenceEqual(names))
+        {
+            box.Items.Clear();
+            foreach (var n in names) box.Items.Add(n);
+        }
+        int index = names.ToList().IndexOf(selected);
+        if (box.SelectedIndex != index) box.SelectedIndex = index;
+    }
+
+    void FillSlideTab(ServiceItem item, Slide slide)
+    {
+        if (SlideLabelBox.Text != slide.SlideLabel) SlideLabelBox.Text = slide.SlideLabel;
+        SetChoices(SlideGroupBox, SongEdit.Groups(item), slide.Group);
+        SlideEnabled.IsOn = slide.IsEnabled;
+        if (SlideHotKey.Text != slide.HotKey) SlideHotKey.Text = slide.HotKey;
+        SlideBackground.Text = BackgroundOf(slide);
+    }
+
+    static string BackgroundOf(Slide slide)
+    {
+        if (slide.Media is { } m) return string.Join(" · ", new[] { m.KindName, m.FileName, m.Length }.Where(x => x.Length > 0));
+        return slide.Shader.Length > 0 ? $"Shader · {slide.Shader}" : "Theme background";
+    }
+
+    void Commit<T>(string name, T before, T after, Action<T> set)
+    {
+        if (EqualityComparer<T>.Default.Equals(before, after)) return;
+        UndoStack.Edit.Do(name, () => set(after), () => set(before));
+    }
+
+    void OnTitleLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_item is { } item) Commit("Rename", item.Title, PresTitle.Text, v => item.Title = v);
+    }
+
+    void OnArrangementChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || _item is not { } item || PresArrangement.SelectedItem is not string name) return;
+        Commit("Change arrangement", item.Arrangement, name, v => item.Arrangement = v);
+    }
+
+    void OnEditArrangements(object sender, RoutedEventArgs e) => EditPage.Open(EditorKind.Reflow);
+
+    void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || PresTheme.SelectedIndex < 0 || PresTheme.SelectedIndex >= _themes.Count) return;
+        ApplyTheme(_themes[PresTheme.SelectedIndex]);
+    }
+
+    // Undo puts each words object back with Clone and CopyStyleFrom, because Apply changes style and geometry together.
+    void ApplyTheme(ThemeChoice choice)
+    {
+        if (_item is not { } item) return;
+        var slides = item.Slides.ToList();
+        var saved = slides.Select(WordsOf).OfType<CanvasObject>().Select(w => (Words: w, Style: w.Clone())).ToList();
+        string previous = item.Theme;
+        UndoStack.Edit.Do("Apply theme",
+            () => ThemeCatalog.Apply(choice.Theme, choice.Slide, slides),
+            () => { saved.ForEach(p => p.Words.CopyStyleFrom(p.Style, true)); item.Theme = previous; });
+    }
+
+    void OnScaleChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        PresTextScale.Header = $"Text size · {e.NewValue}%";
+        if (_syncing || _item is null) return;
+        _item.TextScale = e.NewValue / 100;
+        _scaleDirty = true;
+    }
+
+    void OnScaleLostFocus(object sender, RoutedEventArgs e) => CommitScale();
+    void OnScaleKeyUp(object sender, KeyRoutedEventArgs e) => CommitScale();
+
+    // The slider changes the size live; one undo step is recorded when the drag or key press ends.
+    void CommitScale()
+    {
+        if (!_scaleDirty || _item is not { } item) return;
+        _scaleDirty = false;
+        double before = _scaleStart, after = item.TextScale;
+        if (before == after) return;
+        _scaleStart = after;
+        UndoStack.Edit.Record("Change text size", () => item.TextScale = after, () => item.TextScale = before);
+    }
+
+    // ---- Inspector, Slide tab ----
+
+    void OnLabelLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_slide is { } s) Commit("Change label", s.SlideLabel, SlideLabelBox.Text, v => s.SlideLabel = v);
+    }
+
+    void OnHotKeyLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_slide is { } s) Commit("Change hot key", s.HotKey, SlideHotKey.Text.Trim(), v => s.HotKey = v);
+    }
+
+    void OnEnabledToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncing && _slide is { } s) Commit("Enable or disable slide", s.IsEnabled, SlideEnabled.IsOn, v => s.IsEnabled = v);
+    }
+
+    void OnGroupChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncing && SlideGroupBox.SelectedItem is string group) CommitGroup(group);
+    }
+
+    void OnGroupSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
+    {
+        args.Handled = true;
+        if (!_syncing) CommitGroup(args.Text);
+    }
+
+    void CommitGroup(string group)
+    {
+        group = group.Trim();
+        if (_item is not { } item || _slide is not { } slide || group.Length == 0 || group == slide.Group) return;
+        Edit("Change group", () => { SongEdit.SetGroup(item, slide, group); return slide; });
+    }
 }
