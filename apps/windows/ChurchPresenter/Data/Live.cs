@@ -342,7 +342,7 @@ public sealed partial class LiveState : Observable
 
     // ---- Output groups ----
     // Each screen's switch is the one store: a group is on while any of its screens is on, and switching a group
-    // switches every screen in it. The Screens page, macros and the title bar all write through SetGroup.
+    // switches every screen in it. Settings › Screens, macros and the title bar all write through SetGroup.
     public bool AudienceOn { get => IsGroupOn(ScreenGroup.Audience); set => SetGroup(ScreenGroup.Audience, value); }
     public bool StageOn { get => IsGroupOn(ScreenGroup.Stage); set => SetGroup(ScreenGroup.Stage, value); }
     public bool IsGroupOn(ScreenGroup g) => ScreensIn(g).Any(s => s.IsEnabled);

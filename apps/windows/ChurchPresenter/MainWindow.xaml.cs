@@ -27,10 +27,31 @@ public sealed partial class MainWindow : Window
     /// <summary>The one window, so a page can move to another page by its tag.</summary>
     public static new MainWindow? Current { get; private set; }
 
-    /// <summary>Selects the page with this tag in the navigation: show, edit, library, screens or macros.</summary>
+    /// <summary>Selects the page with this tag in the navigation: show or edit.</summary>
     public void GoTo(string tag)
     {
         if (Nav.MenuItems.OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == tag) is { } item) Nav.SelectedItem = item;
+    }
+
+    // The Settings sub-page that the next selection of Settings opens, so the frame goes there in one step.
+    (Type Page, object? Parameter)? _pendingSettings;
+
+    /// <summary>
+    /// Opens a Settings sub-page (Screens, Layer sets, Stage layouts, Macros) from any page. Ensures: Settings is the selected
+    /// navigation item and the frame shows <paramref name="page"/>, also when Settings was already selected and no
+    /// selection change comes.
+    /// </summary>
+    public void OpenSettings(Type page, object? parameter = null)
+    {
+        if (Nav.SelectedItem == Nav.SettingsItem)
+        {
+            SettingsNav.Open(ContentFrame, page, parameter);
+            return;
+        }
+        _pendingSettings = (page, parameter);
+        Nav.SelectedItem = Nav.SettingsItem;
+        // The selection change normally takes the pending page; this covers a NavigationView that raises no event.
+        if (_pendingSettings is { } left) { _pendingSettings = null; SettingsNav.Open(ContentFrame, left.Page, left.Parameter); }
     }
 
     public MainWindow()
@@ -126,7 +147,7 @@ public sealed partial class MainWindow : Window
         }
         LookMenu.Items.Add(new MenuFlyoutSeparator());
         var edit = new MenuFlyoutItem { Text = "Edit looks…" };
-        edit.Click += (_, _) => { ScreensPage.PendingTab = 1; Nav.SelectedItem = Nav.MenuItems[3]; };
+        edit.Click += (_, _) => OpenSettings(typeof(LayerSetsSettingsPage));
         LookMenu.Items.Add(edit);
     }
 
@@ -141,16 +162,17 @@ public sealed partial class MainWindow : Window
 
     void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        object? parameter = null;
         Type page = args.IsSettingsSelected ? typeof(SettingsPage) : (args.SelectedItemContainer?.Tag as string) switch
         {
             "edit" => typeof(EditPage),
             "library" => typeof(LibraryPage),
-            "screens" => typeof(ScreensPage),
-            "macros" => typeof(MacrosPage),
             _ => typeof(ShowPage),
         };
+        if (args.IsSettingsSelected && _pendingSettings is { } pending) { page = pending.Page; parameter = pending.Parameter; }
+        _pendingSettings = null;
         if (ContentFrame.CurrentSourcePageType != page)
-            ContentFrame.Navigate(page, null, new Microsoft.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo());
+            ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo());
     }
 
 
@@ -176,7 +198,7 @@ public sealed partial class MainWindow : Window
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
         var q = sender.Text.Trim();
         if (q.Length == 0) { sender.ItemsSource = null; return; }
-        var all = Library.All.Select(e => $"{e.Title} · {e.KindName}").Concat((string[])["Worship loop (blue) · Media", "Clear all · Command (F1)", "Go to Screens · Command", "Audience output · Command", "Stage output · Command"]);
+        var all = Library.All.Select(e => $"{e.Title} · {e.KindName}").Concat((string[])["Worship loop (blue) · Media", "Clear all · Command (F1)", "Screen settings · Command", "Audience output · Command", "Stage output · Command"]);
         var hits = all.Where(x => x.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(t => new SearchHit(t)).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.
         if (Scripture.Match(q, out var verses) is { } passage) hits.Insert(0, SearchHit.ForPassage(passage, verses, _live.PassageAction));

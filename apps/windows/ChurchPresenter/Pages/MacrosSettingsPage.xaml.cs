@@ -16,10 +16,10 @@ using Windows.UI;
 namespace ChurchPresenter.Pages;
 
 /// <summary>
-/// The macro editor: the macros on the left, the open macro's steps, triggers and dry run on the right.
+/// Settings › Macros, the macro editor: the macros on the left, the open macro's steps, triggers and dry run on the right.
 /// The page edits the engine's Macro objects in place, so the Show page and the shortcuts see each change at once.
 /// </summary>
-public sealed partial class MacrosPage : Page, INotifyPropertyChanged
+public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
 {
     /// <summary>Set before navigating here to open that macro, as the Show page's macro cards do.</summary>
     public static Macro? PendingMacro { get; set; }
@@ -62,7 +62,7 @@ public sealed partial class MacrosPage : Page, INotifyPropertyChanged
     readonly List<MacroTrigger> _watchedTriggers = [];
     readonly List<Macro> _watchedMacros = [];
 
-    public MacrosPage()
+    public MacrosSettingsPage()
     {
         InitializeComponent();
         _dryTimer = DispatcherQueue.CreateTimer();
@@ -90,6 +90,7 @@ public sealed partial class MacrosPage : Page, INotifyPropertyChanged
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        SettingsNav.Show(Crumbs, Frame, SettingsNav.Root, SettingsNav.Macros);
         Live.OutputChanged += OnOutputChanged;
         Live.Macros.CollectionChanged += OnMacrosChanged;
         Live.Variables.CollectionChanged += OnVariablesChanged;

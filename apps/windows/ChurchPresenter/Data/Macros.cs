@@ -263,7 +263,7 @@ public sealed class RunMacroStep : MacroStep
     public override string Summary => $"Run macro {Macro}";
 }
 
-/// <summary>A macro variable, listed on the Macros page so the operator can see and reset the show's state.</summary>
+/// <summary>A macro variable, listed in Settings › Macros so the operator can see and reset the show's state.</summary>
 public sealed class MacroVariable : Observable
 {
     public string Name { get; init; } = "";

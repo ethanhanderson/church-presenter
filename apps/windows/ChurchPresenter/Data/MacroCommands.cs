@@ -1,7 +1,7 @@
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// Macro list changes that the Show page's macro panel and the Macros page both offer, so both behave the same.
+/// Macro list changes that the Show page's macro panel and Settings › Macros both offer, so both behave the same.
 /// Deletes go to <see cref="Trash"/> under <see cref="Scope"/>, so "Undo delete" and Ctrl+Z bring a macro back.
 /// </summary>
 public static class MacroCommands

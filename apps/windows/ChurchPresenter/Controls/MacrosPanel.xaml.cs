@@ -10,7 +10,7 @@ namespace ChurchPresenter.Controls;
 /// <summary>
 /// The show controls' macro panel: the macros of one collection, or all of them, as cards or as rows with their steps.
 /// Running, stopping and undoing go through the engine. Name, color, icon, collections and "run when the show opens"
-/// change in place; steps and triggers open the Macros page.
+/// change in place; steps, triggers and variables open Settings › Macros.
 /// </summary>
 public sealed partial class MacrosPanel : UserControl
 {
@@ -186,8 +186,8 @@ public sealed partial class MacrosPanel : UserControl
 
     static void OpenEditor(Macro m)
     {
-        Pages.MacrosPage.PendingMacro = m;
-        MainWindow.Current?.GoTo("macros");
+        Pages.MacrosSettingsPage.PendingMacro = m;
+        MainWindow.Current?.OpenSettings(typeof(Pages.MacrosSettingsPage));
     }
 
     // ---- View ----

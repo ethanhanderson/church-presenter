@@ -2,7 +2,7 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A look: which visual layers a screen shows. Screens pick a look by name; a macro can change a screen's look live.
-/// Audio is never drawn, so it is not part of a look. The Screens page edits the layers; the screens follow at once.
+/// Audio is never drawn, so it is not part of a look. Settings › Layer sets edits the layers; the screens follow at once.
 /// </summary>
 public sealed class Look
 {

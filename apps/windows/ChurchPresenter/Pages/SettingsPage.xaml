@@ -49,6 +49,21 @@
                 <ToggleSwitch />
             </tk:SettingsCard>
 
+            <controls:NavCard Header="Macros" Description="Steps, triggers such as when a service opens, shortcuts, variables and collections. Run macros from the Show page's macro panel." Opened="OnMacrosClick" AutomationProperties.AutomationId="MacrosSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE945;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+
+            <TextBlock Text="Screens" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <controls:NavCard x:Name="ScreensCard" Header="Screens" Opened="OnScreensClick" AutomationProperties.AutomationId="ScreensSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <controls:NavCard Header="Layer sets" Description="Which layers each audience screen shows. A look in the title bar switches them all." Opened="OnLayerSetsClick" AutomationProperties.AutomationId="LayerSetsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE890;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <controls:NavCard Header="Stage layouts" Description="What stage screens and confidence monitors show. Layouts open in the Edit page." Opened="OnStageLayoutsClick" AutomationProperties.AutomationId="StageLayoutsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F8;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+
             <TextBlock Text="Audio and network" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <controls:NavCard Header="Audio" Description="Outputs, devices, volume, delay and channel routing" Opened="OnAudioClick" AutomationProperties.AutomationId="AudioSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></controls:NavCard.HeaderIcon>

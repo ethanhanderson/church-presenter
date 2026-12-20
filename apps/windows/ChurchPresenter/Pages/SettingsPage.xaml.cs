@@ -13,6 +13,9 @@ public sealed partial class SettingsPage : Page
         ScenarioBox.SelectedItem = LiveState.Current.Scenario;
         // Show the theme in use, so opening Settings again does not reset a Light or System choice to Dark.
         ThemeBox.SelectedIndex = App.Theme switch { ElementTheme.Dark => 0, ElementTheme.Light => 1, _ => 2 };
+        // The live state, as the output groups summarize it, so the card says what the screens are doing before it opens.
+        var live = LiveState.Current;
+        ScreensCard.Description = $"Audience: {live.GroupSummary(ScreenGroup.Audience)} · Stage: {live.GroupSummary(ScreenGroup.Stage)}";
     }
 
     void OnScenarioChanged(object sender, SelectionChangedEventArgs e)
@@ -21,6 +24,10 @@ public sealed partial class SettingsPage : Page
     }
 
     void OnAudioClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(AudioSettingsPage));
+    void OnScreensClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ScreensSettingsPage));
+    void OnLayerSetsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LayerSetsSettingsPage));
+    void OnStageLayoutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(StageLayoutsSettingsPage));
+    void OnMacrosClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MacrosSettingsPage));
 
     void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {

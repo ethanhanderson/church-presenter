@@ -27,9 +27,6 @@
             <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnSearchKey" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnPageKey" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnPageKey" />
-            <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="OnPageKey" />
-            <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="OnPageKey" />
-            <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="OnPageKey" />
             <KeyboardAccelerator Key="D" Modifiers="Control,Shift" Invoked="OnScenarioKey" />
         </Grid.KeyboardAccelerators>
 
@@ -96,7 +93,7 @@
                         </DropDownButton.Flyout>
                     </DropDownButton>
                     <Rectangle Width="1" Height="16" Margin="4,0" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" VerticalAlignment="Center" />
-                    <!-- Output groups: one click turns every screen in the group on or off. Single screens change on the Screens page. -->
+                    <!-- Output groups: one click turns every screen in the group on or off. Single screens change in Settings › Screens. -->
                     <StackPanel Orientation="Horizontal" Spacing="4">
                         <StackPanel.Resources>
                             <ResourceDictionary>
@@ -177,14 +174,8 @@
                 <NavigationViewItem Content="Edit" Tag="edit" ToolTipService.ToolTip="Edit (Ctrl+2)">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE70F;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem Content="Library" Tag="library" ToolTipService.ToolTip="Library (Ctrl+3)">
+                <NavigationViewItem Content="Library" Tag="library" ToolTipService.ToolTip="Library">
                     <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Screens" Tag="screens" ToolTipService.ToolTip="Screens (Ctrl+4)">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE7F4;" /></NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem Content="Macros" Tag="macros" ToolTipService.ToolTip="Macros (Ctrl+5)" AutomationProperties.AutomationId="NavMacros">
-                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE945;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" />
