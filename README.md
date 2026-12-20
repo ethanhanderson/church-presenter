@@ -48,6 +48,5 @@ No SongSelect, CCLI reporting, Planning Center, MultiTracks, ProContent, Resi, S
 
 ## Known gaps
 
-- In the macros panel, the selected macro loses its outline after a switch between Grid and List.
 - The "When the show opens" macro trigger never fires, because macros are not saved and no built-in macro has the trigger.
 - A collection made from a macro's Collections button stays as "New collection" if the name box closes without a name.
