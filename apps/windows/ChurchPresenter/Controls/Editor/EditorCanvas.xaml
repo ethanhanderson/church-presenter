@@ -1,0 +1,17 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.EditorCanvas"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        The editing canvas every editor uses: a 1920×1080 frame scaled to fit, with the backdrop, the objects in order
+        (first is bottom), the selection outline and handles, and the safe area guide. Program output inside the frame
+        keeps its own colors; the selection and guides are editor chrome.
+    -->
+    <Viewbox x:Name="Fit" Stretch="Uniform">
+        <Grid x:Name="Frame" Width="1920" Height="1080">
+            <Canvas x:Name="Layer" />
+            <Rectangle x:Name="SafeArea" Style="{StaticResource EditorSafeAreaStyle}" Margin="96,54" Visibility="Collapsed" />
+            <Canvas x:Name="SelectionLayer" IsHitTestVisible="False" />
+        </Grid>
+    </Viewbox>
+</UserControl>

@@ -1,0 +1,7 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.ObjectInspector"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The object tabs of the inspector, shared by every editor: Shape (place, size, fill) and Text (words and style). -->
+    <Grid x:Name="Root" />
+</UserControl>

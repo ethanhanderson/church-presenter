@@ -497,6 +497,7 @@ public sealed partial class ShowPage : Page
     void OnItemMenuOpening(object? sender, object e)
     {
         if (sender is not MenuFlyout { Target.DataContext: RunGroup g } menu) return;
+        _menuItem = g.Item;
         FillTextSize(menu, g.Item);
         if (menu.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(i => (string?)i.Tag == "shader") is not { } sub) return;
         sub.Items.Clear();
@@ -536,9 +537,22 @@ public sealed partial class ShowPage : Page
         ShowFlash(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
     }
 
+    /// <summary>The item whose header menu opened last, for Edit.</summary>
+    ServiceItem? _menuItem;
+
     void OnEditClick(object sender, RoutedEventArgs e)
     {
-        if (App.Window?.Content is FrameworkElement root && root.FindName("Nav") is NavigationView nav) nav.SelectedItem = nav.MenuItems[1];
+        if (_menuItem is { Kind: not ItemKind.Media } item) Edit.EditSession.CurrentItem = item;
+        EditPage.Open(Edit.EditorKind.Slides);
+    }
+
+    /// <summary>Arrangements are edited in Reflow, beside the words.</summary>
+    void OnEditArrangements(object sender, RoutedEventArgs e)
+    {
+        // A flyout item may not inherit the header's data context; the selected item is the fallback.
+        var item = sender is FrameworkElement { DataContext: RunGroup g } ? g.Item : _live.SelectedItem;
+        if (item is { Kind: not ItemKind.Media }) Edit.EditSession.CurrentItem = item;
+        EditPage.Open(Edit.EditorKind.Reflow);
     }
 
     void OnOpenLibrary(object sender, RoutedEventArgs e)
@@ -1201,9 +1215,7 @@ public sealed partial class ShowPage : Page
         var edit = new MenuFlyoutItem { Text = "Edit layouts…", Icon = new FontIcon { Glyph = "\uE70F" } };
         edit.Click += (_, _) =>
         {
-            EditPage.PendingTab = 2;
-            EditPage.PendingLayout = sc.Look;
-            if (App.Window?.Content is FrameworkElement root && root.FindName("Nav") is NavigationView nav) nav.SelectedItem = nav.MenuItems[1];
+            EditPage.Open(Edit.EditorKind.Stage, sc.Look);
         };
         menu.Items.Add(edit);
 

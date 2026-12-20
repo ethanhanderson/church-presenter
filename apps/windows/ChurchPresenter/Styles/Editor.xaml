@@ -1,0 +1,96 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        The Edit page's shared chrome, so every editor has the same panes as the Show page:
+        a 48 px header (the height of the Show bar and the media header), a 264 px navigator on the left (the Show sidebar),
+        the canvas on the Show page's center brush with a 48 px bottom bar, and a 336 px inspector on the right (the live column).
+    -->
+    <x:Double x:Key="EditorBarHeight">48</x:Double>
+    <GridLength x:Key="EditorNavigatorWidth">264</GridLength>
+    <GridLength x:Key="EditorInspectorWidth">336</GridLength>
+
+    <!-- The header across the top of an editor. -->
+    <Style x:Key="EditorHeaderStyle" TargetType="Grid">
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Padding" Value="8,0,12,0" />
+        <Setter Property="ColumnSpacing" Value="8" />
+        <Setter Property="BorderThickness" Value="0,1,0,1" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+    </Style>
+
+    <!-- The navigator (left) and inspector (right) panes. -->
+    <Style x:Key="EditorNavigatorStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,1,0" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+    </Style>
+    <Style x:Key="EditorInspectorStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="1,0,0,0" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- The canvas area: the Show page's center brush, so a slide reads the same on both pages. -->
+    <Style x:Key="EditorCanvasAreaStyle" TargetType="Grid">
+        <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}" />
+    </Style>
+
+    <!-- The bar under a canvas or a list: the Show bar's surface. -->
+    <Style x:Key="EditorBottomBarStyle" TargetType="Grid">
+        <Setter Property="Height" Value="48" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="ColumnSpacing" Value="8" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource LayerOnMicaBaseAltFillColorTertiaryBrush}" />
+    </Style>
+
+    <!-- A section label inside a pane, with room above, as the Show page's list headers. -->
+    <Style x:Key="EditorSectionHeaderStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="0,12,0,4" />
+    </Style>
+
+    <!-- A divider line between pane parts. -->
+    <Style x:Key="EditorDividerStyle" TargetType="Rectangle">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Fill" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+    </Style>
+
+    <!-- Secondary text in code-built editor UI. -->
+    <Style x:Key="EditorHintTextStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- The selection outline on a canvas object: accent, drawn by the canvas over the object. -->
+    <Style x:Key="EditorSelectionStyle" TargetType="Border">
+        <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="BorderThickness" Value="4" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <!-- A resize handle at a corner or edge of the selection. -->
+    <Style x:Key="EditorHandleStyle" TargetType="Border">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="BorderThickness" Value="3" />
+        <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <!-- The safe area guide: editor-only, drawn over program output, so a fixed light stroke reads on any slide. -->
+    <Style x:Key="EditorSafeAreaStyle" TargetType="Rectangle">
+        <Setter Property="Stroke" Value="#66FFFFFF" />
+        <Setter Property="StrokeThickness" Value="3" />
+        <Setter Property="StrokeDashArray" Value="6,6" />
+        <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+</ResourceDictionary>

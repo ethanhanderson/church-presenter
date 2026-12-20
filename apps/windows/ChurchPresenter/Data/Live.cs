@@ -126,13 +126,31 @@ public sealed class Screen : Observable
 public enum ItemKind { Song, Presentation, Scripture, Media }
 
 /// <summary>One slide of a service item. Media items have one card that plays the file.</summary>
-public sealed class Slide
+public sealed class Slide : Observable
 {
     public ServiceItem Item { get; set; } = null!;
-    public int Number { get; set; }
-    public string Group { get; init; } = "";
-    public string Text { get; init; } = "";
-    public Color GroupColor { get; init; }
+    int _number;
+    string _group = "", _text = "", _label = "", _hotKey = "";
+    Color _groupColor;
+    bool _enabled = true;
+    public int Number { get => _number; set { if (Set(ref _number, value)) { Raise(nameof(NumberText)); Raise(nameof(Label)); } } }
+    public string Group { get => _group; set { if (Set(ref _group, value)) Raise(nameof(Label)); } }
+    /// <summary>The words. The Edit page writes them through the slide's words object; see <see cref="CanvasObject.Owner"/>.</summary>
+    public string Text
+    {
+        get => _text;
+        set { if (Set(ref _text, value) && _objects?.FirstOrDefault(o => o.IsSlideText) is { } t && t.Text != value) t.Text = value; }
+    }
+    public Color GroupColor { get => _groupColor; set => Set(ref _groupColor, value); }
+    /// <summary>An optional label for the card, as ProPresenter's slide label.</summary>
+    public string SlideLabel { get => _label; set => Set(ref _label, value); }
+    /// <summary>A disabled slide is skipped by Next and Previous in the show.</summary>
+    public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
+    /// <summary>A single key that takes this slide live; empty for none.</summary>
+    public string HotKey { get => _hotKey; set => Set(ref _hotKey, value); }
+    ObservableCollection<CanvasObject>? _objects;
+    /// <summary>The objects on the slide, top last. Made on first use, with the words object first.</summary>
+    public ObservableCollection<CanvasObject> Objects => _objects ??= [CanvasObject.SlideText(this)];
     public Color BgA { get; init; }
     public Color BgB { get; init; }
     public bool IsMedia { get; init; }
@@ -173,7 +191,17 @@ public sealed class ServiceItem : Observable
     public string Detail { get; set; } = "";
     public string Section { get; init; } = "";
     public ItemKind Kind { get; init; }
-    public string Arrangement { get; init; } = "";
+    string _arrangement = "";
+    /// <summary>The arrangement the Show page plays, by name.</summary>
+    public string Arrangement { get => _arrangement; set { if (Set(ref _arrangement, value)) Raise(nameof(OutlineDetail)); } }
+    /// <summary>The item's arrangements; empty until <see cref="SongEdit.EnsureArrangements"/> makes them.</summary>
+    public ObservableCollection<SongArrangement> Arrangements { get; } = [];
+    string _theme = "";
+    /// <summary>The theme slide the item uses, as "Theme/Slide"; empty for none.</summary>
+    public string Theme { get => _theme; set => Set(ref _theme, value); }
+    /// <summary>Raised after an edit changes the item's slides, their order or their words.</summary>
+    public event Action? SlidesChanged;
+    public void RaiseSlidesChanged() => SlidesChanged?.Invoke();
     public bool IsMissing { get; init; }
     public List<Slide> Slides { get; init; } = [];
     public bool IsSong => Kind == ItemKind.Song;
@@ -711,7 +739,7 @@ public sealed partial class LiveState : Observable
     }
 
     /// <summary>Rebuilds the flat slide list after the running order or an item's slides change. The live slide keeps its place.</summary>
-    void RebuildSlides()
+    public void RebuildSlides()
     {
         var live = LiveSlide;
         Slides.Clear();

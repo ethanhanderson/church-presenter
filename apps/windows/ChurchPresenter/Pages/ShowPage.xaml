@@ -417,7 +417,7 @@
                                                     <RadioMenuFlyoutItem Text="Short" GroupName="arr" />
                                                     <RadioMenuFlyoutItem Text="Acoustic" GroupName="arr" />
                                                     <MenuFlyoutSeparator />
-                                                    <MenuFlyoutItem Text="Edit arrangements…" />
+                                                    <MenuFlyoutItem Text="Edit arrangements…" Click="OnEditArrangements" />
                                                 </MenuFlyout>
                                             </DropDownButton.Flyout>
                                         </DropDownButton>

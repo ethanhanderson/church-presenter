@@ -1,0 +1,7 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.ColorWell"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- A color well: a swatch and its hex value that open a ColorPicker, as the Show page's thumbnail color does. -->
+    <DropDownButton x:Name="Button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" />
+</UserControl>

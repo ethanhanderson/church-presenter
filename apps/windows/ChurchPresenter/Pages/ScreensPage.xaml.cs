@@ -121,8 +121,6 @@ public sealed partial class ScreensPage : Page
     void OnLayoutInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
         if (args.InvokedItem is not StageLayout l) return;
-        EditPage.PendingTab = 2;
-        EditPage.PendingLayout = l.Name;
-        if (App.Window?.Content is FrameworkElement root && root.FindName("Nav") is NavigationView nav) nav.SelectedItem = nav.MenuItems[1];
+        EditPage.Open(ChurchPresenter.Pages.Edit.EditorKind.Stage, l.Name);
     }
 }

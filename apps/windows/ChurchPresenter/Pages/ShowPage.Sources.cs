@@ -64,15 +64,32 @@ public sealed class PropItem : Observable, ISelectable
     bool _selected;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
-    public string Name { get; init; } = "";
-    public string Meta { get; init; } = "";
-    public string Mark { get; init; } = "";
-    public Brush Fill { get; init; } = null!;
-    public double W { get; init; }
-    public double H { get; init; }
-    public Thickness Place { get; init; }
-    public HorizontalAlignment HAlign { get; init; }
-    public VerticalAlignment VAlign { get; init; }
+    // Editable in the Props editor. The placement is an anchor (HAlign, VAlign) and a margin from it, so a corner
+    // prop stays in its corner on any screen size. Units are 1/12 of an output pixel on a 1920×1080 frame (160×90).
+    string _name = "", _meta = "", _mark = "", _transition = "Dissolve";
+    Brush _fill = null!;
+    double _w, _h;
+    Thickness _place;
+    HorizontalAlignment _hAlign;
+    VerticalAlignment _vAlign;
+    Windows.UI.Color _markColor = Microsoft.UI.Colors.White, _editorBackground = Microsoft.UI.Colors.Black;
+    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(Tip)); } }
+    public string Meta { get => _meta; set => Set(ref _meta, value); }
+    /// <summary>The words on the prop.</summary>
+    public string Mark { get => _mark; set => Set(ref _mark, value); }
+    public Brush Fill { get => _fill; set => Set(ref _fill, value); }
+    /// <summary>The fill as a color, for the editor. Setting it replaces <see cref="Fill"/>.</summary>
+    public Windows.UI.Color FillColor { get => (Fill as SolidColorBrush)?.Color ?? Microsoft.UI.Colors.Transparent; set { Fill = new SolidColorBrush(value); Raise(nameof(FillColor)); } }
+    public Windows.UI.Color MarkColor { get => _markColor; set => Set(ref _markColor, value); }
+    public double W { get => _w; set => Set(ref _w, Math.Max(1, value)); }
+    public double H { get => _h; set => Set(ref _h, Math.Max(1, value)); }
+    public Thickness Place { get => _place; set => Set(ref _place, value); }
+    public HorizontalAlignment HAlign { get => _hAlign; set => Set(ref _hAlign, value); }
+    public VerticalAlignment VAlign { get => _vAlign; set => Set(ref _vAlign, value); }
+    /// <summary>The prop's own transition, which replaces the Props panel transition, as in ProPresenter.</summary>
+    public string Transition { get => _transition; set => Set(ref _transition, value); }
+    /// <summary>Drawn behind the prop in the editor only, to see it better. Never on a screen.</summary>
+    public Windows.UI.Color EditorBackground { get => _editorBackground; set => Set(ref _editorBackground, value); }
     bool _live;
     public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(Tip)); Raise(nameof(Status)); Raise(nameof(Counting)); } } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;

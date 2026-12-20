@@ -1,0 +1,7 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.ObjectList"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- ProPresenter's Object List: the objects on the slide, top first, each with hide and lock toggles; buttons to reorder and delete. -->
+    <Grid x:Name="Root" />
+</UserControl>
