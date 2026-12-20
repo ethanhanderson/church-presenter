@@ -37,17 +37,85 @@ public static class ThemeCatalog
     public static ObservableCollection<Theme> All { get; } = Seed();
 
     /// <summary>The theme slide an item uses: its <see cref="ServiceItem.Theme"/> path "Theme/Slide", or null.</summary>
-    public static ThemeSlide? Find(string path) => throw new NotImplementedException();
+    public static ThemeSlide? Find(string path)
+    {
+        int cut = path.IndexOf('/');
+        if (cut <= 0) return null;
+        return All.FirstOrDefault(t => t.Name == path[..cut])?.Slides.FirstOrDefault(s => s.Name == path[(cut + 1)..]);
+    }
+
     public static string PathOf(Theme theme, ThemeSlide slide) => $"{theme.Name}/{slide.Name}";
 
     /// <summary>Service items whose Theme is this theme slide.</summary>
-    public static IReadOnlyList<ServiceItem> UsedBy(Theme theme, ThemeSlide slide) => throw new NotImplementedException();
+    public static IReadOnlyList<ServiceItem> UsedBy(Theme theme, ThemeSlide slide)
+    {
+        var path = PathOf(theme, slide);
+        return LiveState.Current.Items.Where(i => i.Theme == path).ToList();
+    }
 
     /// <summary>
     /// Applies a theme slide to slides: each slide's words object takes the theme text box's style and geometry, and the item's
     /// Theme is set when every slide of it is given. The words stay.
     /// </summary>
-    public static void Apply(Theme theme, ThemeSlide slide, IEnumerable<Slide> slides) => throw new NotImplementedException();
+    public static void Apply(Theme theme, ThemeSlide slide, IEnumerable<Slide> slides)
+    {
+        var given = slides.ToList();
+        var style = slide.TextBox;
+        foreach (var s in given) s.Objects.First(o => o.IsSlideText).CopyStyleFrom(style, geometry: true);
+        var path = PathOf(theme, slide);
+        foreach (var item in given.Select(s => s.Item).Distinct().ToList())
+        {
+            if (item.Slides.All(given.Contains)) item.Theme = path;
+            item.RaiseSlidesChanged();
+        }
+        LiveState.Current.RebuildSlides();
+    }
 
-    static ObservableCollection<Theme> Seed() => [];
+    static ObservableCollection<Theme> Seed() => [Worship(), Clean()];
+
+    static Theme Worship()
+    {
+        var bar = new CanvasObject { Kind = CanvasKind.Shape, Name = "Bar", X = 96, Y = 740, W = 1728, H = 280, Fill = Color.FromArgb(0xCC, 0x10, 0x10, 0x12), CornerRadius = 24 };
+        var lower = Layout("Lyrics lower third", "Amazing grace, how sweet the sound\nThat saved a wretch like me", bar, Words(160, 770, 1600, 220, 64));
+        var full = Layout("Lyrics full", "Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee", Words(160, 240, 1600, 600, 96));
+        var scripture = Words(160, 640, 1600, 300, 56);
+        scripture.Align = TextAlign.Left;
+        var title = Words(160, 380, 1600, 320, 120);
+        title.AllCaps = true;
+        var theme = new Theme { Name = "Worship" };
+        foreach (var s in new[]
+        {
+            lower, full,
+            Layout("Scripture", "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.", scripture),
+            Layout("Sermon title", "Grace upon grace", title),
+            Layout("Announcement", "Welcome to worship. Fellowship lunch follows in the hall.", Words(160, 96, 1600, 400, 72)),
+        }) theme.Slides.Add(s);
+        return theme;
+    }
+
+    static Theme Clean()
+    {
+        var full = Words(160, 240, 1600, 600, 88);
+        full.FontFamily = "Georgia";
+        full.Bold = false;
+        var theme = new Theme { Name = "Clean" };
+        theme.Slides.Add(Layout("Lyrics full", "Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee", full));
+        theme.Slides.Add(Layout("Lyrics lower third", "Amazing grace, how sweet the sound\nThat saved a wretch like me", Words(160, 800, 1600, 200, 60)));
+        return theme;
+    }
+
+    static CanvasObject Words(double x, double y, double w, double h, double size) =>
+        new() { Kind = CanvasKind.Text, Name = "Words", X = x, Y = y, W = w, H = h, FontSize = size };
+
+    /// <summary>A theme slide whose objects keep the given order. The text box shows the sample words.</summary>
+    static ThemeSlide Layout(string name, string sample, params CanvasObject[] objects)
+    {
+        var slide = new ThemeSlide { Name = name, Sample = sample };
+        foreach (var o in objects)
+        {
+            if (o.Kind == CanvasKind.Text) o.Text = sample;
+            slide.Objects.Add(o);
+        }
+        return slide;
+    }
 }

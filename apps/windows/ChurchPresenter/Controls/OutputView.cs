@@ -137,7 +137,7 @@ public sealed class OutputView : UserControl
             case LayerKind.Slide:
             {
                 var slide = _live.SlideAt(_o.LiveSlide);
-                return ($"{_o.LiveSlide}|{lowerThird}|{slide?.Text}|{slide?.Shader}|{slide?.Item.TextScale}", () => SlideLayer(slide, lowerThird));
+                return ($"{_o.LiveSlide}|{lowerThird}|{slide?.Text}|{slide?.Shader}|{slide?.Item.TextScale}|{ObjectsKey(slide)}", () => SlideLayer(slide, lowerThird));
             }
             case LayerKind.Announcements:
                 return (st.Content, () => Bumper(st.Content));
@@ -195,11 +195,68 @@ public sealed class OutputView : UserControl
         }
         // A slide's shader background draws behind its words, live on the GPU, and covers the media layer below.
         if (slide is { Shader.Length: > 0 }) g.Children.Add(new Viewbox { Stretch = Stretch.Fill, Child = Shader("slide", slide.Shader) });
-        var t = Text(slide is { IsMedia: false } ? slide.Text : "", 92 * (slide?.Item.TextScale ?? 1), Colors.White, TextAlignment.Center);
-        t.Width = 1600;
-        // Long text, such as two verses of scripture, shrinks to fit the screen instead of running off it.
-        g.Children.Add(new Viewbox { StretchDirection = StretchDirection.DownOnly, Margin = new Thickness(160, 60, 160, 60), Child = t });
+        if (slide is not null) g.Children.Add(ObjectsCanvas(slide));
         return g;
+    }
+
+    /// <summary>Every value of the slide's objects, as one string, so an edit changes the render cache key.</summary>
+    static string ObjectsKey(Slide? slide)
+    {
+        if (slide is null) return "";
+        return string.Join(";", slide.Objects.Select(o =>
+            $"{o.Kind},{o.X},{o.Y},{o.W},{o.H},{o.Rotation},{o.Opacity},{o.FontFamily},{o.FontSize},{o.Bold},{o.Align},{o.TextColor},{o.ShownText},{o.ScaleToFit},{o.Shadow},{o.StrokeWidth},{o.Fill},{o.CornerRadius}"));
+    }
+
+    /// <summary>The slide's objects in order, on a 1920×1080 canvas. Editor-only flags (hidden, locked) do not apply here.</summary>
+    static Canvas ObjectsCanvas(Slide slide)
+    {
+        var canvas = new Canvas { Width = 1920, Height = 1080 };
+        foreach (var o in slide.Objects)
+        {
+            var box = ObjectBox(o, slide);
+            Canvas.SetLeft(box, o.X);
+            Canvas.SetTop(box, o.Y);
+            canvas.Children.Add(box);
+        }
+        return canvas;
+    }
+
+    static Border ObjectBox(CanvasObject o, Slide slide)
+    {
+        var box = new Border
+        {
+            Width = o.W, Height = o.H, Opacity = o.Opacity,
+            CornerRadius = new CornerRadius(o.CornerRadius),
+            Background = new SolidColorBrush(o.Fill),
+            RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5),
+            RenderTransform = new RotateTransform { Angle = o.Rotation },
+        };
+        if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) { box.BorderThickness = new Thickness(o.StrokeWidth); box.BorderBrush = new SolidColorBrush(o.TextColor); }
+        if (o.Kind == CanvasKind.Media) box.Background = new SolidColorBrush(Color.FromArgb(0x55, 0x80, 0x80, 0x80));
+        if (o.Kind == CanvasKind.Text) box.Child = WordsView(o, slide is { IsMedia: true } && o.IsSlideText ? "" : o.ShownText);
+        return box;
+    }
+
+    /// <summary>The words of a text object. With ScaleToFit, long text shrinks to the box instead of running off it.</summary>
+    static UIElement WordsView(CanvasObject o, string words)
+    {
+        var weight = o.Bold ? FontWeights.SemiBold : FontWeights.Normal;
+        var align = o.Align switch { TextAlign.Left => TextAlignment.Left, TextAlign.Right => TextAlignment.Right, _ => TextAlignment.Center };
+        var text = Text(words, o.FontSize, o.TextColor, align, weight);
+        text.FontFamily = new FontFamily(o.FontFamily);
+        text.Width = o.W;
+        UIElement content = text;
+        if (o.Shadow)
+        {
+            // A second copy under the words, shifted and dark, gives a shadow without a composition effect.
+            var shade = Text(words, o.FontSize, Color.FromArgb(0x99, 0, 0, 0), align, weight);
+            shade.FontFamily = text.FontFamily;
+            shade.Width = o.W;
+            shade.RenderTransform = new TranslateTransform { X = o.FontSize / 24, Y = o.FontSize / 24 };
+            content = new Grid { Children = { shade, text } };
+        }
+        if (!o.ScaleToFit) return new Grid { VerticalAlignment = VerticalAlignment.Center, Children = { content } };
+        return new Viewbox { StretchDirection = StretchDirection.DownOnly, Stretch = Stretch.Uniform, Child = content };
     }
 
     UIElement Bumper(string content)
@@ -231,7 +288,7 @@ public sealed class OutputView : UserControl
             HorizontalAlignment = prop.HAlign, VerticalAlignment = prop.VAlign,
             CornerRadius = new CornerRadius(24),
             Background = prop.Fill,
-            Child = Text(prop.Mark, Math.Min(prop.H * k * 0.5, 72), prop.Name == "Giving QR" ? Color.FromArgb(255, 0x11, 0x11, 0x11) : Colors.White, TextAlignment.Center, FontWeights.Bold),
+            Child = Text(prop.Mark, Math.Min(prop.H * k * 0.5, 72), prop.MarkColor, TextAlignment.Center, FontWeights.Bold),
         };
     }
 

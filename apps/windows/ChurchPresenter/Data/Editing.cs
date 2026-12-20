@@ -64,15 +64,34 @@ public sealed class CanvasObject : Observable
     public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", _ => "\uEB9F" };
 
     /// <summary>A copy with no owner and no listeners.</summary>
-    public CanvasObject Clone() => throw new NotImplementedException();
+    public CanvasObject Clone() => new()
+    {
+        Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile,
+        X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden,
+        FontFamily = FontFamily, FontSize = FontSize, Bold = Bold, Align = Align, TextColor = TextColor, AllCaps = AllCaps,
+        ScaleToFit = ScaleToFit, Shadow = Shadow, StrokeWidth = StrokeWidth, Fill = Fill, CornerRadius = CornerRadius,
+    };
 
     /// <summary>Copies the text and box style (font, size, weight, alignment, colors, caps, fit, shadow, stroke, fill, radius) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
-    public void CopyStyleFrom(CanvasObject other, bool geometry) => throw new NotImplementedException();
+    public void CopyStyleFrom(CanvasObject other, bool geometry)
+    {
+        FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Align = other.Align;
+        TextColor = other.TextColor; AllCaps = other.AllCaps; ScaleToFit = other.ScaleToFit; Shadow = other.Shadow;
+        StrokeWidth = other.StrokeWidth; Fill = other.Fill; CornerRadius = other.CornerRadius;
+        if (!geometry) return;
+        X = other.X; Y = other.Y; W = other.W; H = other.H;
+    }
 
     /// <summary>The words as the screen shows them: upper case when AllCaps.</summary>
     public string ShownText => AllCaps ? Text.ToUpperInvariant() : Text;
 
-    public static CanvasObject SlideText(Slide owner) => throw new NotImplementedException();
+    /// <summary>The words object of a slide. Text is set before Owner so that the first value does not write back.</summary>
+    public static CanvasObject SlideText(Slide owner) => new()
+    {
+        Kind = CanvasKind.Text, Name = "Words", Text = owner.Text,
+        X = 160, Y = 300, W = 1600, H = 480, FontSize = 96 * (owner.Item?.TextScale ?? 1),
+        Owner = owner, IsSlideText = true,
+    };
 }
 
 /// <summary>A named order of a song's groups. Groups may repeat.</summary>
@@ -89,8 +108,22 @@ public sealed class SongArrangement : Observable
 /// </summary>
 public static class SongEdit
 {
+    static readonly Color[] Palette = [GroupPalette.Blue, GroupPalette.Ochre, GroupPalette.Sage, GroupPalette.Violet, GroupPalette.Teal, GroupPalette.Plum, GroupPalette.Slate];
+
     /// <summary>The words as Reflow shows them: "[Group]" lines start a group, a blank line between slides.</summary>
-    public static string ToReflow(ServiceItem item) => throw new NotImplementedException();
+    public static string ToReflow(ServiceItem item)
+    {
+        var lines = new List<string>();
+        string? previous = null;
+        foreach (var slide in item.Slides)
+        {
+            if (slide.Group != previous) { if (previous is not null) lines.Add(""); lines.Add($"[{slide.Group}]"); }
+            else lines.Add("");
+            lines.Add(slide.Text);
+            previous = slide.Group;
+        }
+        return string.Join("\n", lines);
+    }
 
     /// <summary>
     /// Rebuilds the slides from Reflow text. A "[Name]" line starts a group; a blank line starts a slide; other lines are words.
@@ -98,44 +131,256 @@ public static class SongEdit
     /// Ensures: existing slides are reused in order, so their style, notes and media stay; a known group keeps its color and a new
     /// group takes the next palette color; empty slides are dropped.
     /// </summary>
-    public static void ApplyReflow(ServiceItem item, string text) => throw new NotImplementedException();
+    public static void ApplyReflow(ServiceItem item, string text)
+    {
+        var colors = item.Slides.GroupBy(s => s.Group).ToDictionary(g => g.Key, g => g.First().GroupColor);
+        var parsed = ParseReflow(text, item.Slides.Count > 0 ? item.Slides[0].Group : "Verse 1");
+        if (parsed.Count == 0) parsed.Add((item.Slides.Count > 0 ? item.Slides[0].Group : "Verse 1", ""));
+        var old = item.Slides.ToList();
+        var template = old.Count > 0 ? old[0] : null;
+        var result = new List<Slide>();
+        for (int i = 0; i < parsed.Count; i++)
+        {
+            var (group, words) = parsed[i];
+            if (!colors.TryGetValue(group, out var color)) colors[group] = color = NextColor(colors.Values);
+            var slide = i < old.Count ? old[i] : NewSlide(item, template, group, color);
+            slide.Group = group;
+            slide.GroupColor = color;
+            slide.Text = words;
+            result.Add(slide);
+        }
+        item.Slides.Clear();
+        item.Slides.AddRange(result);
+        Finish(item);
+    }
+
+    /// <summary>Reads Reflow text into (group, words) pairs. Empty slides are dropped.</summary>
+    static List<(string Group, string Text)> ParseReflow(string text, string defaultGroup)
+    {
+        var result = new List<(string, string)>();
+        var group = defaultGroup;
+        var buffer = new List<string>();
+        void Flush()
+        {
+            if (buffer.Count > 0) result.Add((group, string.Join("\n", buffer)));
+            buffer.Clear();
+        }
+        foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            var line = raw.TrimEnd();
+            if (IsGroupLine(line)) { Flush(); group = line.Trim()[1..^1].Trim(); }
+            else if (line.Trim().Length == 0) Flush();
+            else buffer.Add(line);
+        }
+        Flush();
+        return result;
+    }
+
+    static bool IsGroupLine(string line)
+    {
+        var t = line.Trim();
+        return t.Length > 2 && t[0] == '[' && t[^1] == ']';
+    }
 
     /// <summary>Splits a slide at a caret position in its words. Requires: 0 &lt; caret &lt; Text.Length. Returns the new slide.</summary>
-    public static Slide Split(ServiceItem item, Slide slide, int caret) => throw new NotImplementedException();
+    public static Slide Split(ServiceItem item, Slide slide, int caret)
+    {
+        var right = slide.Text[caret..].TrimStart();
+        slide.Text = slide.Text[..caret].TrimEnd();
+        var added = CopyOf(item, slide, right, full: false);
+        item.Slides.Insert(item.Slides.IndexOf(slide) + 1, added);
+        Finish(item);
+        return added;
+    }
 
     /// <summary>Joins a slide's words onto the slide before it and removes it. Requires: slide is not the first. Returns the slide kept.</summary>
-    public static Slide MergeWithPrevious(ServiceItem item, Slide slide) => throw new NotImplementedException();
+    public static Slide MergeWithPrevious(ServiceItem item, Slide slide)
+    {
+        int index = item.Slides.IndexOf(slide);
+        var previous = item.Slides[index - 1];
+        var parts = new[] { previous.Text.TrimEnd(), slide.Text.TrimStart() }.Where(p => p.Length > 0);
+        previous.Text = string.Join("\n", parts);
+        item.Slides.RemoveAt(index);
+        Finish(item);
+        return previous;
+    }
 
-    public static Slide Duplicate(ServiceItem item, Slide slide) => throw new NotImplementedException();
+    public static Slide Duplicate(ServiceItem item, Slide slide)
+    {
+        var added = CopyOf(item, slide, slide.Text, full: true);
+        item.Slides.Insert(item.Slides.IndexOf(slide) + 1, added);
+        Finish(item);
+        return added;
+    }
+
     /// <summary>Inserts an empty slide after <paramref name="after"/> (or at the end), in the same group.</summary>
-    public static Slide InsertAfter(ServiceItem item, Slide? after) => throw new NotImplementedException();
+    public static Slide InsertAfter(ServiceItem item, Slide? after)
+    {
+        var reference = after ?? item.Slides.LastOrDefault();
+        var added = reference is null ? NewSlide(item, null, "Verse 1", Palette[0]) : CopyOf(item, reference, "", full: false);
+        int at = after is null ? item.Slides.Count : item.Slides.IndexOf(after) + 1;
+        item.Slides.Insert(at, added);
+        Finish(item);
+        return added;
+    }
+
     /// <summary>Requires: the item keeps at least one slide.</summary>
-    public static void Remove(ServiceItem item, Slide slide) => throw new NotImplementedException();
+    public static void Remove(ServiceItem item, Slide slide)
+    {
+        if (item.Slides.Count <= 1 || !item.Slides.Remove(slide)) return;
+        Finish(item);
+    }
+
     /// <summary>Moves a slide by <paramref name="delta"/> places, clamped to the list.</summary>
-    public static void Move(ServiceItem item, Slide slide, int delta) => throw new NotImplementedException();
+    public static void Move(ServiceItem item, Slide slide, int delta)
+    {
+        int from = item.Slides.IndexOf(slide);
+        if (from < 0) return;
+        int to = Math.Clamp(from + delta, 0, item.Slides.Count - 1);
+        if (to == from) return;
+        item.Slides.RemoveAt(from);
+        item.Slides.Insert(to, slide);
+        Finish(item);
+    }
+
     /// <summary>The slides of an item, their order, words and groups, for undo.</summary>
     public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, string Group, Color GroupColor, string Label, bool Enabled)> State);
-    public static Snapshot Take(ServiceItem item) => throw new NotImplementedException();
+
+    public static Snapshot Take(ServiceItem item) =>
+        new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList());
+
     /// <summary>Puts the item back as the snapshot had it: the same slide objects, in that order, with those words and groups.</summary>
-    public static void Restore(ServiceItem item, Snapshot snapshot) => throw new NotImplementedException();
+    public static void Restore(ServiceItem item, Snapshot snapshot)
+    {
+        item.Slides.Clear();
+        item.Slides.AddRange(snapshot.Slides);
+        for (int i = 0; i < snapshot.Slides.Count; i++)
+        {
+            var (text, group, color, label, enabled) = snapshot.State[i];
+            var slide = snapshot.Slides[i];
+            slide.Text = text; slide.Group = group; slide.GroupColor = color; slide.SlideLabel = label; slide.IsEnabled = enabled;
+        }
+        Finish(item);
+    }
+
     /// <summary>Moves a slide to a group; an existing group's color is reused, a new group takes the next palette color.</summary>
-    public static void SetGroup(ServiceItem item, Slide slide, string group) => throw new NotImplementedException();
+    public static void SetGroup(ServiceItem item, Slide slide, string group)
+    {
+        if (slide.Group == group) return;
+        var color = GroupColor(item, group);
+        slide.Group = group;
+        slide.GroupColor = color;
+        Finish(item);
+    }
 
     /// <summary>The group names of the item, in first-use order.</summary>
-    public static IReadOnlyList<string> Groups(ServiceItem item) => throw new NotImplementedException();
+    public static IReadOnlyList<string> Groups(ServiceItem item) => item.Slides.Select(s => s.Group).Distinct().ToList();
+
     /// <summary>The color a group has in this item, or the next free palette color for a new group.</summary>
-    public static Color GroupColor(ServiceItem item, string group) => throw new NotImplementedException();
+    public static Color GroupColor(ServiceItem item, string group) =>
+        item.Slides.FirstOrDefault(s => s.Group == group)?.GroupColor ?? NextColor(item.Slides.Select(s => s.GroupColor));
 
     /// <summary>Slides that have a line longer than <paramref name="maxChars"/> or more than <paramref name="maxLines"/> lines.</summary>
-    public static IReadOnlyList<Slide> TooLong(ServiceItem item, int maxChars, int maxLines) => throw new NotImplementedException();
+    public static IReadOnlyList<Slide> TooLong(ServiceItem item, int maxChars, int maxLines) =>
+        item.Slides.Where(s => LinesOf(s.Text) is var lines && (lines.Length > maxLines || lines.Any(l => l.Length > maxChars))).ToList();
+
     /// <summary>Breaks every line longer than <paramref name="maxChars"/> at the space nearest its middle. Returns the lines changed.</summary>
-    public static int SplitLongLines(ServiceItem item, int maxChars) => throw new NotImplementedException();
+    public static int SplitLongLines(ServiceItem item, int maxChars)
+    {
+        int changed = 0;
+        foreach (var slide in item.Slides)
+        {
+            var lines = LinesOf(slide.Text).SelectMany(l => l.Length > maxChars ? BreakLine(l) : new[] { l }).ToList();
+            int count = lines.Count - LinesOf(slide.Text).Length;
+            if (count == 0) continue;
+            changed += count;
+            slide.Text = string.Join("\n", lines);
+        }
+        if (changed > 0) Finish(item);
+        return changed;
+    }
 
     /// <summary>Creates the item's arrangements on first use: "Default" is the slide order's groups, as runs.</summary>
-    public static void EnsureArrangements(ServiceItem item) => throw new NotImplementedException();
+    public static void EnsureArrangements(ServiceItem item)
+    {
+        if (item.Arrangements.Count == 0)
+        {
+            item.Arrangements.Add(Arrangement("Default", GroupRuns(item)));
+            if (item.IsSong) item.Arrangements.Add(Arrangement("Short", Groups(item)));
+        }
+        if (item.Arrangement.Length == 0 || item.Arrangements.All(a => a.Name != item.Arrangement)) item.Arrangement = "Default";
+    }
 
     /// <summary>The slides an arrangement plays, in order (a group's slides each time the group appears).</summary>
-    public static IReadOnlyList<Slide> SlidesOf(ServiceItem item, SongArrangement arrangement) => throw new NotImplementedException();
+    public static IReadOnlyList<Slide> SlidesOf(ServiceItem item, SongArrangement arrangement) =>
+        arrangement.Order.SelectMany(name => item.Slides.Where(s => s.Group == name)).ToList();
+
+    // Helpers
+
+    /// <summary>Renumbers the slides, then tells the live list and the editors. Every edit ends here.</summary>
+    static void Finish(ServiceItem item)
+    {
+        for (int i = 0; i < item.Slides.Count; i++) { item.Slides[i].Number = i + 1; item.Slides[i].Item = item; }
+        if (item.Kind == ItemKind.Presentation && item.Detail.EndsWith("slides", StringComparison.Ordinal)) item.Detail = $"{item.Slides.Count} slides";
+        LiveState.Current.RebuildSlides();
+        item.RaiseSlidesChanged();
+    }
+
+    static Color NextColor(IEnumerable<Color> used)
+    {
+        var taken = used.ToHashSet();
+        return Palette.Cast<Color?>().FirstOrDefault(c => !taken.Contains(c!.Value)) ?? Palette[taken.Count % Palette.Length];
+    }
+
+    static string[] LinesOf(string text) => text.Replace("\r\n", "\n").Split('\n');
+
+    /// <summary>Two lines, cut at the space nearest the middle. A line with no space stays whole.</summary>
+    static string[] BreakLine(string line)
+    {
+        int middle = line.Length / 2, best = -1;
+        for (int i = 0; i < line.Length; i++)
+            if (line[i] == ' ' && (best < 0 || Math.Abs(i - middle) < Math.Abs(best - middle))) best = i;
+        if (best <= 0 || best >= line.Length - 1) return [line];
+        return [line[..best].TrimEnd(), line[(best + 1)..].TrimStart()];
+    }
+
+    static Slide NewSlide(ServiceItem item, Slide? template, string group, Color color) => new()
+    {
+        Item = item, Group = group, GroupColor = color,
+        BgA = template?.BgA ?? default, BgB = template?.BgB ?? default,
+        IsTransparent = template?.IsTransparent ?? false, Shader = template?.Shader ?? "",
+    };
+
+    /// <summary>A new slide in the group and look of <paramref name="source"/>, with its object styles. A full copy keeps media, notes and label.</summary>
+    static Slide CopyOf(ServiceItem item, Slide source, string text, bool full)
+    {
+        var copy = NewSlide(item, source, source.Group, source.GroupColor);
+        copy.Text = text;
+        foreach (var o in source.Objects)
+        {
+            if (o.IsSlideText) copy.Objects.First(x => x.IsSlideText).CopyStyleFrom(o, geometry: true);
+            else copy.Objects.Add(o.Clone());
+        }
+        if (!full) return copy;
+        copy.Media = source.Media; copy.Notes = source.Notes; copy.SlideLabel = source.SlideLabel; copy.IsEnabled = source.IsEnabled;
+        return copy;
+    }
+
+    static SongArrangement Arrangement(string name, IEnumerable<string> order)
+    {
+        var a = new SongArrangement { Name = name };
+        foreach (var g in order) a.Order.Add(g);
+        return a;
+    }
+
+    /// <summary>The groups in slide order, one entry for each run: Verse 1, Chorus, Verse 2, Chorus.</summary>
+    static List<string> GroupRuns(ServiceItem item)
+    {
+        var runs = new List<string>();
+        foreach (var slide in item.Slides)
+            if (runs.Count == 0 || runs[^1] != slide.Group) runs.Add(slide.Group);
+        return runs;
+    }
 }
 
 /// <summary>
@@ -144,20 +389,76 @@ public static class SongEdit
 /// </summary>
 public sealed class UndoStack : Observable
 {
+    const int Limit = 100;
+    readonly List<(string Name, Action Redo, Action Undo)> _undo = [], _redo = [];
+    // An undo action can change properties that the editors record again. This flag drops those records.
+    bool _running;
+
     public static UndoStack Edit { get; } = new();
 
-    public bool CanUndo => throw new NotImplementedException();
-    public bool CanRedo => throw new NotImplementedException();
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
     /// <summary>The name of the step Undo would undo, for the tooltip.</summary>
-    public string UndoName => throw new NotImplementedException();
-    public string RedoName => throw new NotImplementedException();
+    public string UndoName => _undo.Count > 0 ? _undo[^1].Name : "";
+    public string RedoName => _redo.Count > 0 ? _redo[^1].Name : "";
 
-    public void Do(string name, Action redo, Action undo) => throw new NotImplementedException();
+    public void Do(string name, Action redo, Action undo)
+    {
+        bool nested = _running;
+        Run(redo);
+        if (!nested) Push(name, redo, undo);
+    }
+
     /// <summary>Records a step that already happened (an edit typed in a field).</summary>
-    public void Record(string name, Action redo, Action undo) => throw new NotImplementedException();
-    public void Undo() => throw new NotImplementedException();
-    public void Redo() => throw new NotImplementedException();
+    public void Record(string name, Action redo, Action undo)
+    {
+        if (_running) return;
+        Push(name, redo, undo);
+    }
+
+    public void Undo()
+    {
+        if (_undo.Count == 0 || _running) return;
+        var step = _undo[^1];
+        _undo.RemoveAt(_undo.Count - 1);
+        _redo.Add(step);
+        Run(step.Undo);
+        Notify();
+    }
+
+    public void Redo()
+    {
+        if (_redo.Count == 0 || _running) return;
+        var step = _redo[^1];
+        _redo.RemoveAt(_redo.Count - 1);
+        _undo.Add(step);
+        Run(step.Redo);
+        Notify();
+    }
+
     /// <summary>Raised after Do, Record, Undo or Redo, so pages redraw.</summary>
     public event Action? Changed;
     void RaiseChanged() => Changed?.Invoke();
+
+    void Push(string name, Action redo, Action undo)
+    {
+        _undo.Add((name, redo, undo));
+        if (_undo.Count > Limit) _undo.RemoveAt(0);
+        _redo.Clear();
+        Notify();
+    }
+
+    void Run(Action action)
+    {
+        var was = _running;
+        _running = true;
+        try { action(); }
+        finally { _running = was; }
+    }
+
+    void Notify()
+    {
+        Raise(nameof(CanUndo)); Raise(nameof(CanRedo)); Raise(nameof(UndoName)); Raise(nameof(RedoName));
+        RaiseChanged();
+    }
 }

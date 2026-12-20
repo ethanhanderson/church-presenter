@@ -380,7 +380,7 @@ public sealed partial class ShowPage
     [
         new() { Name = "Lower-third logo", Meta = "Bottom left · all screens", Mark = "NCBF", Fill = Solid(0x2563eb), W = 40, H = 12, Place = new(12, 0, 0, 12), HAlign = HorizontalAlignment.Left, VAlign = VerticalAlignment.Bottom },
         new() { Name = "LIVE bug", Meta = "Top right · stream only", Mark = "LIVE", Fill = Solid(0xdc2626), W = 22, H = 10, Place = new(0, 10, 10, 0), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Top },
-        new() { Name = "Giving QR", Meta = "Bottom right · audience", Mark = "QR", Fill = Solid(0xf5f5f5), W = 22, H = 22, Place = new(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom },
+        new() { Name = "Giving QR", Meta = "Bottom right · audience", Mark = "QR", MarkColor = Color.FromArgb(255, 0x11, 0x11, 0x11), Fill = Solid(0xf5f5f5), W = 22, H = 22, Place = new(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom },
         new() { Name = "Sermon title bar", Meta = "Bottom · stream only", Mark = "Grace Upon Grace", Fill = Solid(0x0f766e), W = 120, H = 14, Place = new(0, 0, 0, 10), HAlign = HorizontalAlignment.Center, VAlign = VerticalAlignment.Bottom },
         new() { Name = "Lyrics backdrop", Meta = "Full frame · 40% black", Mark = "", Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), W = 144, H = 74, Place = new(0), HAlign = HorizontalAlignment.Center, VAlign = VerticalAlignment.Center },
         new() { Name = "Speaker name", Meta = "Lower third · stream only", Mark = "Pastor Dan Reyes", Fill = Solid(0x7c3aed), W = 70, H = 14, Place = new(12, 0, 0, 22), HAlign = HorizontalAlignment.Left, VAlign = VerticalAlignment.Bottom },

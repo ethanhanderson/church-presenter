@@ -889,6 +889,7 @@ public sealed partial class LiveState : Observable
         Shade("Welcome announcements", "Waves");
         Slides.Clear();
         Slides.AddRange(Items.SelectMany(i => i.Slides));
+        foreach (var themed in Items) themed.Theme = themed.Kind switch { ItemKind.Song => "Worship/Lyrics full", ItemKind.Scripture => "Worship/Scripture", _ => "" };
         _liveSlide = 9;
     }
 
