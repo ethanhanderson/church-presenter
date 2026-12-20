@@ -242,17 +242,17 @@ public sealed class OutputView : UserControl
     {
         var weight = o.Bold ? FontWeights.SemiBold : FontWeights.Normal;
         var align = o.Align switch { TextAlign.Left => TextAlignment.Left, TextAlign.Right => TextAlignment.Right, _ => TextAlignment.Center };
-        var text = Text(words, o.FontSize, o.TextColor, align, weight);
+        var text = Text(words, o.ShownSize, o.TextColor, align, weight);
         text.FontFamily = new FontFamily(o.FontFamily);
         text.Width = o.W;
         UIElement content = text;
         if (o.Shadow)
         {
             // A second copy under the words, shifted and dark, gives a shadow without a composition effect.
-            var shade = Text(words, o.FontSize, Color.FromArgb(0x99, 0, 0, 0), align, weight);
+            var shade = Text(words, o.ShownSize, Color.FromArgb(0x99, 0, 0, 0), align, weight);
             shade.FontFamily = text.FontFamily;
             shade.Width = o.W;
-            shade.RenderTransform = new TranslateTransform { X = o.FontSize / 24, Y = o.FontSize / 24 };
+            shade.RenderTransform = new TranslateTransform { X = o.ShownSize / 24, Y = o.ShownSize / 24 };
             content = new Grid { Children = { shade, text } };
         }
         if (!o.ScaleToFit) return new Grid { VerticalAlignment = VerticalAlignment.Center, Children = { content } };

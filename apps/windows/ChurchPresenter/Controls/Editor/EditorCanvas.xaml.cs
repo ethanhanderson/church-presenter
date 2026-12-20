@@ -162,7 +162,7 @@ public sealed partial class EditorCanvas : UserControl
     static TextBlock Words(CanvasObject o, Color color) => new()
     {
         Text = o.ShownText, Foreground = new SolidColorBrush(color),
-        FontFamily = new FontFamily(o.FontFamily), FontSize = o.FontSize,
+        FontFamily = new FontFamily(o.FontFamily), FontSize = o.ShownSize,
         FontWeight = o.Bold ? FontWeights.SemiBold : FontWeights.Normal,
         TextAlignment = o.Align switch { TextAlign.Left => TextAlignment.Left, TextAlign.Right => TextAlignment.Right, _ => TextAlignment.Center },
         TextWrapping = TextWrapping.Wrap,

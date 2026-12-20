@@ -108,6 +108,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         RefreshSlideButtons();
         UpdateFit();
         FillInspector();
+        // An undone text size changes no object, so the canvas does not redraw by itself.
+        SlideCanvas.Redraw();
     }
 
     // ---- Header ----
@@ -487,6 +489,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         PresTextScale.Header = $"Text size · {e.NewValue}%";
         if (_syncing || _item is null) return;
         _item.TextScale = e.NewValue / 100;
+        SlideCanvas.Redraw();
         _scaleDirty = true;
     }
 

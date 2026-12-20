@@ -431,7 +431,9 @@ public sealed partial class LiveState : Observable
 
     // ---- Slides ----
     int _liveSlide = 9;
-    public int LiveSlideIndex { get => _liveSlide; set { if (Set(ref _liveSlide, value)) RaiseOutput(); } }
+    public int LiveSlideIndex { get => _liveSlide; set { _liveWanted = null; if (Set(ref _liveSlide, value)) RaiseOutput(); } }
+    // A live slide that an edit removed. An undo can bring the same slide back, and then it goes on screen again.
+    Slide? _liveWanted;
     public Slide? LiveSlide => LiveSlideIndex >= 0 && LiveSlideIndex < Slides.Count ? Slides[LiveSlideIndex] : null;
     public Slide? NextSlide => LiveSlideIndex + 1 < Slides.Count ? Slides[LiveSlideIndex + 1] : null;
     public ServiceItem? LiveItem => LiveSlide?.Item;
@@ -742,11 +744,26 @@ public sealed partial class LiveState : Observable
     public void RebuildSlides()
     {
         var live = LiveSlide;
+        var wanted = _liveWanted ?? live;
         Slides.Clear();
         Slides.AddRange(Items.SelectMany(i => i.Slides));
-        if (live is not null) _liveSlide = Slides.IndexOf(live);
+        if (wanted is not null) KeepLive(wanted, live is not null);
         ServiceChanged?.Invoke();
         RaiseOutput();
+    }
+
+    /// <summary>
+    /// Keeps the screen on the live slide after an edit. If an edit removed it (typing in Reflow can), the screen shows the
+    /// slide now at its place in the same item, so the output does not go blank.
+    /// </summary>
+    void KeepLive(Slide wanted, bool wasOn)
+    {
+        int at = Slides.IndexOf(wanted);
+        if (at >= 0) { _liveSlide = at; _liveWanted = null; return; }
+        if (!wasOn) return;
+        _liveWanted = wanted;
+        var own = wanted.Item.Slides;
+        _liveSlide = own.Count == 0 ? -1 : Slides.IndexOf(own[Math.Clamp(wanted.Number - 1, 0, own.Count - 1)]);
     }
 
     static string VerseCount(int n) => n == 1 ? "1 verse" : $"{n} verses";

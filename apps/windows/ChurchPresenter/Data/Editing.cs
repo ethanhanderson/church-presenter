@@ -85,6 +85,9 @@ public sealed class CanvasObject : Observable
     /// <summary>The words as the screen shows them: upper case when AllCaps.</summary>
     public string ShownText => AllCaps ? Text.ToUpperInvariant() : Text;
 
+    /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
+    public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;
+
     // List rows and UI Automation read the name from ToString.
     public override string ToString() => Name;
 
@@ -92,7 +95,7 @@ public sealed class CanvasObject : Observable
     public static CanvasObject SlideText(Slide owner) => new()
     {
         Kind = CanvasKind.Text, Name = "Words", Text = owner.Text,
-        X = 160, Y = 300, W = 1600, H = 480, FontSize = 96 * (owner.Item?.TextScale ?? 1),
+        X = 160, Y = 300, W = 1600, H = 480, FontSize = 96,
         Owner = owner, IsSlideText = true,
     };
 }
