@@ -1,0 +1,36 @@
+using CPShell.Data;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
+
+namespace CPShell.Pages;
+
+/// <summary>
+/// The trail at the top of a settings sub-page, as Windows Settings shows it: "Settings › Audio › Main".
+/// Each crumb but the last opens its page again.
+/// </summary>
+public static class SettingsNav
+{
+    public sealed record Crumb(string Name, Type Page, object? Parameter = null)
+    {
+        public override string ToString() => Name;
+    }
+
+    public static readonly Crumb Root = new("Settings", typeof(SettingsPage));
+    public static readonly Crumb Audio = new("Audio", typeof(AudioSettingsPage));
+    public static Crumb Output(AudioOutput o) => new(o.Title, typeof(AudioOutputPage), o);
+
+    public static void Show(BreadcrumbBar bar, Frame frame, params Crumb[] trail)
+    {
+        bar.ItemsSource = trail;
+        bar.ItemClicked += (_, a) =>
+        {
+            if (a.Index < trail.Length - 1) Open(frame, trail[a.Index]);
+        };
+    }
+
+    public static void Open(Frame frame, Crumb c) =>
+        frame.Navigate(c.Page, c.Parameter, new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromLeft });
+
+    public static void Open(Frame frame, Type page, object? parameter = null) =>
+        frame.Navigate(page, parameter, new SlideNavigationTransitionInfo { Effect = SlideNavigationTransitionEffect.FromRight });
+}

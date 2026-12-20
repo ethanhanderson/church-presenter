@@ -1,0 +1,628 @@
+<Page
+    x:Class="CPShell.Pages.EditPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:CPShell.Pages"
+    xmlns:data="using:CPShell.Data"
+    xmlns:controls="using:CPShell.Controls"
+    Background="Transparent">
+    <Page.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/QuietToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Page.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TabView x:Name="DocTabs" IsAddTabButtonVisible="True" TabWidthMode="SizeToContent" CanReorderTabs="True" Padding="8,0,0,0" SelectionChanged="OnDocTabChanged">
+            <TabViewItem Header="Amazing Grace" IsSelected="True" AutomationProperties.AutomationId="DocSong">
+                <TabViewItem.IconSource><FontIconSource Glyph="&#xEC4F;" /></TabViewItem.IconSource>
+            </TabViewItem>
+            <TabViewItem Header="Theme: Lyrics lower third" AutomationProperties.AutomationId="DocTheme">
+                <TabViewItem.IconSource><FontIconSource Glyph="&#xE790;" /></TabViewItem.IconSource>
+            </TabViewItem>
+            <TabViewItem Header="Stage: Band layout" AutomationProperties.AutomationId="DocStage">
+                <TabViewItem.IconSource><FontIconSource Glyph="&#xE7F8;" /></TabViewItem.IconSource>
+            </TabViewItem>
+        </TabView>
+
+        <!-- ===================== Song editor ===================== -->
+        <Grid x:Name="SongDoc" Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Padding="12,4" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <SelectorBar x:Name="ModeTabs" VerticalAlignment="Center">
+                    <SelectorBarItem Text="Slides" IsSelected="True" />
+                    <SelectorBarItem Text="Reflow" />
+                    <SelectorBarItem Text="Arrange" />
+                </SelectorBar>
+                <CommandBar Grid.Column="1" DefaultLabelPosition="Right" Background="Transparent" HorizontalAlignment="Stretch">
+                    <AppBarButton Label="Text"><AppBarButton.Icon><FontIcon Glyph="&#xE8D2;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarButton Label="Shape"><AppBarButton.Icon><FontIcon Glyph="&#xE739;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarButton Label="Media"><AppBarButton.Icon><FontIcon Glyph="&#xEB9F;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarButton Label="Action"><AppBarButton.Icon><FontIcon Glyph="&#xE945;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarSeparator />
+                    <AppBarButton Icon="Undo" Label="Undo" LabelPosition="Collapsed" ToolTipService.ToolTip="Undo (Ctrl+Z)" />
+                    <AppBarButton Icon="Redo" Label="Redo" LabelPosition="Collapsed" ToolTipService.ToolTip="Redo (Ctrl+Y)" />
+                    <AppBarButton Icon="Play" Label="Show this slide" />
+                </CommandBar>
+            </Grid>
+
+            <!-- Slides mode: slide list, canvas, inspector. -->
+            <Grid x:Name="ModeSlides" Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="300" />
+                </Grid.ColumnDefinitions>
+                <!--
+                    The slide navigator uses the shared slide card, so a slide looks the same here as on the Show page.
+                    The slide being edited carries the accent selection; the list draws no fill of its own on hover or select.
+                -->
+                <ListView x:Name="SlideList" SelectionMode="Single" Padding="0,6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" ItemContainerStyle="{StaticResource ThumbListItemStyle}">
+                    <ListView.Resources>
+                        <ResourceDictionary>
+                            <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Default">
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="Transparent" />
+                                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="Transparent" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </ListView.Resources>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:SlideItem">
+                            <controls:SlideCard Item="{x:Bind}" Margin="0,3" AutomationProperties.Name="{x:Bind Name}" />
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Viewbox Margin="32" Stretch="Uniform">
+                        <Grid Width="1920" Height="1080">
+                            <Grid.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#FF4A2A14" Offset="0" />
+                                    <GradientStop Color="#FF21152B" Offset="1" />
+                                </LinearGradientBrush>
+                            </Grid.Background>
+                            <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="4" Padding="40,24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <TextBlock x:Name="CanvasText" Text="My chains are gone&#x0a;I've been set free" FontSize="96" FontWeight="SemiBold" Foreground="White" TextAlignment="Center" FontFamily="Segoe UI Variable Display" />
+                            </Border>
+                        </Grid>
+                    </Viewbox>
+                    <Border Grid.Row="1" Padding="16,10" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                        <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"><Run Text="Notes" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" /><Run Text="  Band repeats the chorus twice on Sunday." /></TextBlock>
+                    </Border>
+                </Grid>
+
+                <!-- Inspector: Slide, Text, Shape, Build. -->
+                <Grid Grid.Column="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <SelectorBar x:Name="InspectorTabs" Margin="8,0">
+                        <SelectorBarItem Text="Slide" />
+                        <SelectorBarItem Text="Text" IsSelected="True" />
+                        <SelectorBarItem Text="Shape" />
+                        <SelectorBarItem Text="Build" />
+                    </SelectorBar>
+                    <ScrollViewer Grid.Row="1" Padding="16,8,16,16">
+                        <Grid>
+                            <!-- Slide -->
+                            <StackPanel x:Name="InsSlide" Spacing="14">
+                                <TextBox Header="Label" PlaceholderText="Optional, shows on the slide card" />
+                                <ComboBox Header="Group" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                    <x:String>Verse 1</x:String>
+                                    <x:String>Chorus</x:String>
+                                    <x:String>Verse 2</x:String>
+                                    <x:String>Bridge</x:String>
+                                </ComboBox>
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Background" Style="{StaticResource BodyTextBlockStyle}" />
+                                    <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border Width="28" Height="16" CornerRadius="3">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                        <GradientStop Color="#FF4A2A14" Offset="0" />
+                                                        <GradientStop Color="#FF21152B" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                            </Border>
+                                            <TextBlock Text="Worship loop (blue)" />
+                                        </StackPanel>
+                                        <DropDownButton.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                                <MenuFlyoutItem Text="Use the theme background" />
+                                                <MenuFlyoutItem Text="Choose media…" />
+                                                <MenuFlyoutItem Text="Solid color…" />
+                                            </MenuFlyout>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                </StackPanel>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="96" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox Header="Transition" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                        <x:String>Cut</x:String>
+                                        <x:String>Dissolve</x:String>
+                                        <x:String>Push</x:String>
+                                        <x:String>Wipe</x:String>
+                                    </ComboBox>
+                                    <NumberBox Grid.Column="1" Header="Seconds" Value="0.5" SmallChange="0.1" SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                                <TextBox Header="Notes" Text="Band repeats the chorus twice on Sunday." AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
+                                <ToggleSwitch Header="Skip this slide in the show" />
+                            </StackPanel>
+
+                            <!-- Text -->
+                            <StackPanel x:Name="InsText" Spacing="14">
+                                <ComboBox Header="Font" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                    <x:String>Segoe UI Variable Display</x:String>
+                                    <x:String>Bahnschrift</x:String>
+                                    <x:String>Georgia</x:String>
+                                </ComboBox>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <NumberBox Header="Size" Value="96" SpinButtonPlacementMode="Compact" />
+                                    <ComboBox Grid.Column="1" Header="Weight" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                        <x:String>Regular</x:String>
+                                        <x:String>Semibold</x:String>
+                                        <x:String>Bold</x:String>
+                                    </ComboBox>
+                                </Grid>
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Alignment" Style="{StaticResource BodyTextBlockStyle}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <ToggleButton ToolTipService.ToolTip="Left" AutomationProperties.Name="Align left"><FontIcon Glyph="&#xE8E4;" FontSize="14" /></ToggleButton>
+                                        <ToggleButton IsChecked="True" ToolTipService.ToolTip="Center" AutomationProperties.Name="Align center"><FontIcon Glyph="&#xE8E3;" FontSize="14" /></ToggleButton>
+                                        <ToggleButton ToolTipService.ToolTip="Right" AutomationProperties.Name="Align right"><FontIcon Glyph="&#xE8E2;" FontSize="14" /></ToggleButton>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Fill" Style="{StaticResource BodyTextBlockStyle}" />
+                                    <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border Width="16" Height="16" CornerRadius="3" Background="White" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1" />
+                                            <TextBlock Text="#FFFFFF" />
+                                        </StackPanel>
+                                        <DropDownButton.Flyout>
+                                            <Flyout><ColorPicker IsAlphaEnabled="True" /></Flyout>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                </StackPanel>
+                                <ToggleSwitch Header="Shrink text to fit" IsOn="True" />
+                                <ToggleSwitch Header="Text shadow" IsOn="True" />
+                            </StackPanel>
+
+                            <!-- Shape -->
+                            <StackPanel x:Name="InsShape" Spacing="14">
+                                <TextBlock Text="Position and size" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <Grid ColumnSpacing="8" RowSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <NumberBox Header="X" Value="320" SpinButtonPlacementMode="Compact" />
+                                    <NumberBox Grid.Column="1" Header="Y" Value="380" SpinButtonPlacementMode="Compact" />
+                                    <NumberBox Grid.Row="1" Header="Width" Value="1280" SpinButtonPlacementMode="Compact" />
+                                    <NumberBox Grid.Row="1" Grid.Column="1" Header="Height" Value="320" SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                                <Slider Header="Rotation" Minimum="-180" Maximum="180" Value="0" />
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Fill" Style="{StaticResource BodyTextBlockStyle}" />
+                                    <DropDownButton HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border Width="16" Height="16" CornerRadius="3" Background="#66000000" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1" />
+                                            <TextBlock Text="Black · 40%" />
+                                        </StackPanel>
+                                        <DropDownButton.Flyout>
+                                            <Flyout><ColorPicker IsAlphaEnabled="True" /></Flyout>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                </StackPanel>
+                                <Slider Header="Corner radius" Maximum="64" Value="12" />
+                                <Slider Header="Opacity" Maximum="100" Value="100" />
+                                <ToggleSwitch Header="Outline" />
+                            </StackPanel>
+
+                            <!-- Build -->
+                            <StackPanel x:Name="InsBuild" Spacing="14">
+                                <ComboBox Header="Build in" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                    <x:String>None</x:String>
+                                    <x:String>Fade</x:String>
+                                    <x:String>Rise</x:String>
+                                    <x:String>Typewriter</x:String>
+                                </ComboBox>
+                                <ComboBox Header="Build out" SelectedIndex="1" HorizontalAlignment="Stretch">
+                                    <x:String>None</x:String>
+                                    <x:String>Fade</x:String>
+                                    <x:String>Drop</x:String>
+                                </ComboBox>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <NumberBox Header="Duration (s)" Value="0.4" SmallChange="0.1" SpinButtonPlacementMode="Compact" />
+                                    <NumberBox Grid.Column="1" Header="Delay (s)" Value="0" SmallChange="0.1" SpinButtonPlacementMode="Compact" />
+                                </Grid>
+                                <RadioButtons Header="Starts">
+                                    <x:String>With the slide</x:String>
+                                    <x:String>After the previous build</x:String>
+                                    <x:String>On the next click</x:String>
+                                </RadioButtons>
+                                <Button Content="Preview build" HorizontalAlignment="Stretch" />
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+
+            <!-- Reflow mode: the whole song as text. A blank line starts a new slide. -->
+            <Grid x:Name="ModeReflow" Grid.Row="1" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="300" />
+                </Grid.ColumnDefinitions>
+                <ListView x:Name="ReflowGroups" Padding="0,8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" SelectionMode="None" Header="Groups">
+                    <ListView.HeaderTemplate>
+                        <DataTemplate><TextBlock Text="Groups" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,4,0,8" /></DataTemplate>
+                    </ListView.HeaderTemplate>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:GroupItem">
+                            <Grid ColumnSpacing="10" Height="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{x:Bind Fill}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind SlidesText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Border Grid.Column="1" Margin="24" Style="{StaticResource CardBorderStyle}" Padding="4">
+                    <TextBox x:Name="ReflowText" AcceptsReturn="True" TextWrapping="Wrap" FontSize="16" BorderThickness="0" Background="Transparent" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Song text" Padding="20,16" />
+                </Border>
+                <StackPanel Grid.Column="2" Padding="16,24,16,16" Spacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                    <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Title="How reflow works" Message="A blank line starts a new slide. A line in brackets, like [Chorus], starts a new group." />
+                    <TextBlock Text="This song" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                    <Grid RowSpacing="6" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition /><RowDefinition /><RowDefinition />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Groups" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Column="1" Text="4" />
+                        <TextBlock Grid.Row="1" Text="Slides" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="8" />
+                        <TextBlock Grid.Row="2" Text="Longest slide" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="2 lines" />
+                    </Grid>
+                    <ToggleSwitch Header="Split long lines at 40 characters" />
+                </StackPanel>
+            </Grid>
+
+            <!-- Arrange mode: the order of groups for each arrangement. -->
+            <Grid x:Name="ModeArrange" Grid.Row="1" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="220" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ListView x:Name="GroupPool" Padding="0,8" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnAddGroup">
+                    <ListView.HeaderTemplate>
+                        <DataTemplate><TextBlock Text="Groups · click to add" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,4,0,8" /></DataTemplate>
+                    </ListView.HeaderTemplate>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:GroupItem">
+                            <Grid ColumnSpacing="10" Height="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{x:Bind Fill}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" />
+                                <FontIcon Grid.Column="2" Glyph="&#xE710;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <Grid Grid.Column="1" Padding="24,24,24,0" RowSpacing="12">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <StackPanel Spacing="16">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="240" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="ArrangementBox" Header="Arrangement" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="OnArrangementChanged">
+                                <x:String>Default</x:String>
+                                <x:String>Short</x:String>
+                                <x:String>Acoustic</x:String>
+                            </ComboBox>
+                            <Button Grid.Column="1" VerticalAlignment="Bottom" ToolTipService.ToolTip="New arrangement" AutomationProperties.Name="New arrangement"><FontIcon Glyph="&#xE710;" FontSize="14" /></Button>
+                        </Grid>
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Order · drag to reorder" Style="{StaticResource PaneHeaderTextStyle}" />
+                                <GridView x:Name="ArrangeOrder" CanReorderItems="True" CanDragItems="True" AllowDrop="True" SelectionMode="Single" MinHeight="60">
+                                    <GridView.ItemTemplate>
+                                        <DataTemplate x:DataType="local:GroupItem">
+                                            <Grid Width="132" Height="56" CornerRadius="6" Background="{ThemeResource ControlFillColorDefaultBrush}" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" BorderThickness="1" ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="4" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Rectangle Fill="{x:Bind Fill}" />
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind SlidesText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </GridView.ItemTemplate>
+                                </GridView>
+                            </StackPanel>
+                        </Border>
+                        <InfoBar x:Name="ArrangeSummary" IsOpen="True" IsClosable="False" Severity="Informational" />
+                        <TextBlock Text="The Show page uses the arrangement picked there. Editing slides changes every arrangement." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="Slides in this order" Style="{StaticResource PaneHeaderTextStyle}" Margin="2,8,0,0" />
+                    </StackPanel>
+                        <ItemsView x:Name="ArrangeSlides" Grid.Row="1" SelectionMode="None" Padding="0,0,0,24">
+                            <ItemsView.Layout>
+                                <UniformGridLayout MinItemWidth="168" MinColumnSpacing="10" MinRowSpacing="10" ItemsStretch="Fill" />
+                            </ItemsView.Layout>
+                            <ItemsView.ItemTemplate>
+                                <DataTemplate x:DataType="local:SlideItem">
+                                    <ItemContainer AutomationProperties.Name="{x:Bind Name}" CornerRadius="{StaticResource OverlayCornerRadius}">
+                                        <!-- The shared slide card: the group color fills it, so the order reads by color at a glance. -->
+                                        <controls:SlideCard Item="{x:Bind}" />
+                                    </ItemContainer>
+                                </DataTemplate>
+                            </ItemsView.ItemTemplate>
+                        </ItemsView>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- ===================== Theme editor ===================== -->
+        <Grid x:Name="ThemeDoc" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+            <Grid Grid.ColumnSpan="3" Padding="16,4,12,4" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"><Run Text="Used by" /><Run Text=" 41 presentations" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorPrimaryBrush}" /></TextBlock>
+                <CommandBar Grid.Column="1" DefaultLabelPosition="Right" Background="Transparent" HorizontalAlignment="Right">
+                    <AppBarButton Label="Text box"><AppBarButton.Icon><FontIcon Glyph="&#xE8D2;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarButton Label="Shape"><AppBarButton.Icon><FontIcon Glyph="&#xE739;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarToggleButton Label="Safe area" IsChecked="True"><AppBarToggleButton.Icon><FontIcon Glyph="&#xE7FB;" /></AppBarToggleButton.Icon></AppBarToggleButton>
+                    <AppBarSeparator />
+                    <AppBarButton Icon="Undo" Label="Undo" LabelPosition="Collapsed" ToolTipService.ToolTip="Undo (Ctrl+Z)" />
+                    <AppBarButton Icon="Redo" Label="Redo" LabelPosition="Collapsed" ToolTipService.ToolTip="Redo (Ctrl+Y)" />
+                </CommandBar>
+            </Grid>
+            <ListView x:Name="ThemeSlides" Grid.Row="1" SelectionMode="Single" Padding="0,6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" SelectionChanged="OnThemeSlideChanged" ItemContainerStyle="{StaticResource ThumbListItemStyle}">
+                    <ListView.Resources><x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean></ListView.Resources>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:ThemeSlide">
+                        <StackPanel Spacing="4" Padding="4">
+                            <!-- A theme has no background of its own: its thumbnail shows the checkerboard, as ProPresenter's Themes browser does. -->
+                            <Border CornerRadius="{StaticResource ThumbCornerRadius}" Background="{x:Bind Backdrop}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
+                                <Viewbox Stretch="Uniform">
+                                    <Grid Width="320" Height="180">
+                                        <Border Background="#CC101012" CornerRadius="6" Width="{x:Bind BoxW}" Height="{x:Bind BoxH}" VerticalAlignment="{x:Bind BoxV}" Margin="0,16">
+                                            <TextBlock Text="{x:Bind Sample}" Foreground="White" FontSize="13" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8,0" />
+                                        </Border>
+                                    </Grid>
+                                </Viewbox>
+                            </Border>
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Viewbox Grid.Row="1" Grid.Column="1" Margin="32" Stretch="Uniform">
+                <Grid Width="1920" Height="1080" Background="#FF26262B">
+                    <!-- Checker hint: the slide's own background shows through here. -->
+                    <TextBlock Text="Slide background shows here" FontSize="40" Foreground="#40FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,80,0,0" />
+                    <Rectangle Margin="96,54" Stroke="#40FFFFFF" StrokeThickness="2" StrokeDashArray="6,6" />
+                    <Border x:Name="ThemeBox" Background="#CC101012" CornerRadius="24" Width="1600" Height="250" VerticalAlignment="Bottom" Margin="0,0,0,96" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="4">
+                        <StackPanel VerticalAlignment="Center" Spacing="8">
+                            <TextBlock x:Name="ThemeSample" Text="Lyrics text goes here&#x0a;on up to two lines" FontSize="64" FontWeight="SemiBold" Foreground="White" TextAlignment="Center" FontFamily="Segoe UI Variable Display" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Viewbox>
+            <ScrollViewer Grid.Row="1" Grid.Column="2" Padding="16,12,16,16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Text" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <ComboBox Header="Font" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Segoe UI Variable Display</x:String>
+                        <x:String>Bahnschrift</x:String>
+                        <x:String>Georgia</x:String>
+                    </ComboBox>
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <NumberBox Header="Size" Value="64" SpinButtonPlacementMode="Compact" />
+                        <NumberBox Grid.Column="1" Header="Max lines" Value="2" SpinButtonPlacementMode="Compact" />
+                    </Grid>
+                    <ToggleSwitch Header="All caps" />
+                    <TextBlock Text="Box" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                    <ComboBox Header="Position" SelectedIndex="0" HorizontalAlignment="Stretch">
+                        <x:String>Bottom (lower third)</x:String>
+                        <x:String>Center</x:String>
+                        <x:String>Top</x:String>
+                    </ComboBox>
+                    <Slider Header="Background opacity" Maximum="100" Value="80" />
+                    <Slider Header="Corner radius" Maximum="48" Value="24" />
+                    <TextBlock Text="Applies to" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,8,0,0" />
+                    <RadioButtons SelectedIndex="0">
+                        <x:String>Every presentation with this theme</x:String>
+                        <x:String>Only new presentations</x:String>
+                    </RadioButtons>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ===================== Stage layout editor ===================== -->
+        <Grid x:Name="StageDoc" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="300" />
+            </Grid.ColumnDefinitions>
+            <Grid Grid.ColumnSpan="3" Padding="16,4,12,4" ColumnSpacing="12" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="StageUsedBy" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <CommandBar Grid.Column="1" DefaultLabelPosition="Right" Background="Transparent" HorizontalAlignment="Right">
+                    <AppBarButton Label="Add element" Icon="Add">
+                        <AppBarButton.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Current slide" />
+                                <MenuFlyoutItem Text="Next slide" />
+                                <MenuFlyoutItem Text="Clock" />
+                                <MenuFlyoutItem Text="Timer" />
+                                <MenuFlyoutItem Text="Stage message" />
+                                <MenuFlyoutItem Text="Slide notes" />
+                            </MenuFlyout>
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
+                    <AppBarButton Label="Send to Stage"><AppBarButton.Icon><FontIcon Glyph="&#xE7F8;" /></AppBarButton.Icon></AppBarButton>
+                    <AppBarSeparator />
+                    <AppBarButton Icon="Undo" Label="Undo" LabelPosition="Collapsed" ToolTipService.ToolTip="Undo (Ctrl+Z)" />
+                    <AppBarButton Icon="Redo" Label="Redo" LabelPosition="Collapsed" ToolTipService.ToolTip="Redo (Ctrl+Y)" />
+                </CommandBar>
+            </Grid>
+            <ListView x:Name="StageLayouts" Grid.Row="1" SelectionMode="Single" Padding="0,6" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" SelectionChanged="OnStageLayoutChanged" ItemContainerStyle="{StaticResource ThumbListItemStyle}">
+                    <ListView.Resources><x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean></ListView.Resources>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="data:StageLayout">
+                        <StackPanel Spacing="4" Padding="4">
+                            <Border Background="Black" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                <controls:StageSchematic Layout="{x:Bind}" controls:RoundClip.Radius="3" />
+                            </Border>
+                            <TextBlock Style="{StaticResource CaptionTextBlockStyle}"><Run Text="{x:Bind Name}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" /><Run Text=" · " Foreground="{ThemeResource TextFillColorTertiaryBrush}" /><Run Text="{x:Bind Detail}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" /></TextBlock>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Border Grid.Row="1" Grid.Column="1" Margin="32" VerticalAlignment="Center" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <controls:StageSchematic x:Name="StageCanvas" ShowBounds="True" controls:RoundClip.Radius="3" />
+            </Border>
+            <Grid Grid.Row="1" Grid.Column="2" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Elements" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <ListView x:Name="StageElements" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnStageElementChanged">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:RegionItem">
+                            <Grid ColumnSpacing="10" Height="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{x:Bind Fill}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <ScrollViewer Grid.Row="2" Padding="16,8,16,16" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                    <StackPanel Spacing="14">
+                        <TextBlock x:Name="StageElementName" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,4,0,0" />
+                        <Grid ColumnSpacing="8" RowSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <NumberBox x:Name="RegX" Header="X" SpinButtonPlacementMode="Compact" />
+                            <NumberBox x:Name="RegY" Grid.Column="1" Header="Y" SpinButtonPlacementMode="Compact" />
+                            <NumberBox x:Name="RegW" Grid.Row="1" Header="Width" SpinButtonPlacementMode="Compact" />
+                            <NumberBox x:Name="RegH" Grid.Row="1" Grid.Column="1" Header="Height" SpinButtonPlacementMode="Compact" />
+                        </Grid>
+                        <ComboBox Header="Text size" SelectedIndex="0" HorizontalAlignment="Stretch">
+                            <x:String>Fit to box</x:String>
+                            <x:String>Large</x:String>
+                            <x:String>Medium</x:String>
+                        </ComboBox>
+                        <ToggleSwitch Header="Show while the slide layer is clear" IsOn="True" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

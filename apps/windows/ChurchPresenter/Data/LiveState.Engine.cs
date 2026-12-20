@@ -1,0 +1,1003 @@
+using System.Collections.ObjectModel;
+using Windows.UI;
+
+namespace CPShell.Data;
+
+/// <summary>
+/// The show engine: snapshots and history, locks, props, stage message, timers, messages, the audio playlist, and macros
+/// with waits, triggers, a dry run and whole-run undo. Every change goes through these methods and TakeSlide, Cue and
+/// Clear, so locks and history see all of them. Tick runs from the window's timer, so it keeps time on every page.
+/// </summary>
+public sealed partial class LiveState : IScriptHost
+{
+    bool _quiet, _dry;
+    int _batch, _inMacro;
+
+    void RaiseOutput() { if (!_quiet) OutputChanged?.Invoke(); }
+
+    // ---- Notes: what the engine did not do, and why ----
+    /// <summary>Raised when the engine holds or skips something the operator should know about, such as a cue a lock stopped.</summary>
+    public event Action<string>? Noted;
+    List<string>? _runLog;
+    List<string>? _dryNotes;
+    void Log(string text) { if (_dry) _dryNotes?.Add(text); else _runLog?.Add(text); }
+    void Note(string text) { Log(text); if (!_dry && _inMacro == 0) Noted?.Invoke(text); }
+    /// <summary>A short notice for the operator from outside the engine, such as a delete that can be undone.</summary>
+    public void Announce(string text) => Noted?.Invoke(text);
+
+    /// <summary>
+    /// A step that will not do its work (a missing file, a locked layer, a name that does not exist). The dry run lists
+    /// these lines in DrySkips, so the editor warns about them by fact, not by guessing from the words of a log line.
+    /// </summary>
+    internal void Skip(string text) { if (_dry) _drySkips.Add(text); Note(text); }
+    readonly HashSet<string> _drySkips = [];
+    public IReadOnlyCollection<string> DrySkips => _drySkips;
+
+    // ---- Snapshots and history ----
+    public ObservableCollection<HistoryEntry> History { get; } = [];
+
+    public OutputSnapshot Snapshot() => new(
+        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds)),
+        _liveSlide, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled) };
+
+    public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
+
+    void Commit(string summary, string glyph, OutputSnapshot? beforeMacro = null)
+    {
+        if (_batch > 0 || _dry) return;
+        History.Insert(0, new HistoryEntry { Summary = summary, Glyph = glyph, After = Snapshot(), BeforeMacro = beforeMacro });
+        while (History.Count > 80) History.RemoveAt(History.Count - 1);
+    }
+
+    void RestoreCore(OutputSnapshot o)
+    {
+        foreach (var l in Layers)
+        {
+            if (!o.Layers.ContainsKey(l.Key)) continue; // Added after that moment: leave it as it is.
+            var st = o.Layer(l.Key);
+            l.Content = st.Content;
+            l.IsOn = st.On;
+            l.Opacity = st.Opacity;
+            l.FadeSeconds = st.Fade;
+            if (st.Cue is { } c)
+            {
+                bool changed = !_cues.TryGetValue(l.Key, out var old) || old.Title != c.Title;
+                _cues[l.Key] = c;
+                if (changed && !_dry) TrackCue(l.Key, c);
+            }
+            else _cues.Remove(l.Key);
+        }
+        _liveSlide = o.LiveSlide;
+        _stageMessage = o.StageMessage;
+        foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
+        foreach (var sc in Screens) if (o.Enabled.TryGetValue(sc.Key, out var on)) sc.IsEnabled = on;
+        var msg = L("msg");
+        foreach (var m in Messages) if (m.IsShowing && !(msg.IsOn && msg.Content == m.Preview)) { m.IsShowing = false; m.HideLeft = 0; }
+    }
+
+
+    /// <summary>Puts the screens back as they were at that moment. The return is itself a point in the history.</summary>
+    public void Restore(HistoryEntry e) { RestoreCore(e.After); AfterRestore($"Went back to {e.TimeText}"); }
+
+    /// <summary>Undoes a whole macro run in one step: the screens go back to the moment before it started.</summary>
+    public void UndoMacro(HistoryEntry e)
+    {
+        if (e.BeforeMacro is not { } before) return;
+        RestoreCore(before);
+        AfterRestore($"Undid {e.Summary}");
+    }
+
+    void AfterRestore(string why)
+    {
+        MarkLiveItem();
+        _lastClear = null;
+        Raise(nameof(CanUndo)); Raise(nameof(LiveSlideIndex)); Raise(nameof(StageMessage)); Raise(nameof(AudienceOn)); Raise(nameof(StageOn));
+        Commit(why, "\uE7A7");
+        RaiseOutput();
+    }
+
+    // ---- Custom layers ----
+    int _customCount;
+
+    /// <summary>
+    /// Adds a layer of the operator's own. A color wash goes on top, so it can fade the whole picture; text goes just
+    /// above the slide; other layers just above the media. A new layer thus starts where it is most often wanted.
+    /// </summary>
+    public Layer AddLayer(string name, LayerKind kind)
+    {
+        var key = $"c{++_customCount}";
+        var layer = new Layer
+        {
+            Key = key, Name = name.Trim().Length > 0 ? name.Trim() : $"Layer {_customCount}", Kind = kind, Glyph = Layer.KindGlyph(kind),
+            Content = kind switch { LayerKind.Shader => ShaderCatalog.All[0].Name, LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" },
+            Opacity = kind == LayerKind.Color ? 0.5 : 1,
+        };
+        int at = kind == LayerKind.Color ? 0 : Layers.IndexOf(L(kind == LayerKind.Text ? "slide" : "media"));
+        Layers.Insert(Math.Max(0, at), layer);
+        foreach (var g in ClearGroups.Where(g => g.TakesNewLayers && (layer.IsVisual))) g.Keys.Add(key);
+        NotifyClearGroups();
+        Commit($"Added layer {layer.Name}", layer.Glyph);
+        RaiseOutput();
+        return layer;
+    }
+
+    public void RemoveLayer(string key)
+    {
+        var l = L(key);
+        if (!l.IsCustom) return;
+        int at = Layers.IndexOf(l);
+        bool hadCue = _cues.TryGetValue(key, out var cue);
+        var groups = ClearGroups.Where(g => g.Keys.Contains(key)).ToList();
+        Layers.Remove(l);
+        _cues.Remove(key);
+        Transport.RemoveAll(t => t.LayerKey == key);
+        foreach (var g in groups) g.Keys.Remove(key);
+        NotifyClearGroups();
+        Commit($"Removed layer {l.Name}", "\uE74D");
+        RaiseOutput();
+        Trash.Push("layers", $"layer {l.Name}", () =>
+        {
+            if (Layers.Any(x => x.Key == key)) return;
+            Layers.Insert(Trash.At(at, Layers.Count), l);
+            if (hadCue) { _cues[key] = cue!; if (l.IsOn) TrackCue(key, cue!); }
+            foreach (var g in groups.Where(ClearGroups.Contains)) g.Keys.Add(key);
+            NotifyClearGroups();
+            Commit($"Restored layer {l.Name}", "\uE7A7");
+            RaiseOutput();
+        });
+    }
+
+    /// <summary>Moves a layer up (toward the top of the stack) or down. Audio stays last: it draws nothing.</summary>
+    /// <summary>After a drag in the layers list: audio goes back to the end, and the screens redraw in the new order.</summary>
+    public void LayersReordered()
+    {
+        var audio = L("audio");
+        if (Layers.IndexOf(audio) != Layers.Count - 1) Layers.Move(Layers.IndexOf(audio), Layers.Count - 1);
+        RaiseOutput();
+    }
+
+    public void MoveLayer(string key, int delta)
+    {
+        var l = L(key);
+        int from = Layers.IndexOf(l), to = Math.Clamp(from - delta, 0, Layers.Count - 2);
+        if (l.Key == "audio" || to == from) return;
+        Layers.Move(from, to);
+        RaiseOutput();
+    }
+
+    /// <summary>Sets what a custom layer shows (text, a shader name, a #color or a bin file) and turns it on.</summary>
+    public void SetLayer(string key, string content)
+    {
+        var l = L(key);
+        if (l.IsLocked && _inMacro > 0) { Skip($"{l.Name} is locked: not changed"); return; }
+        if (l.Kind == LayerKind.Video)
+        {
+            if (SourceCatalog.Find(content) is { Missing: false } e)
+            {
+                bool same = l.IsOn && _cues.TryGetValue(key, out var old) && old.Title == e.Cue.Title;
+                _cues[key] = e.Cue;
+                l.Content = e.Name;
+                if (!same && !_dry) TrackCue(key, e.Cue);
+            }
+            else { Skip($"{content}: not a playable file"); return; }
+        }
+        else l.Content = content;
+        l.IsOn = true;
+        _lastClear?.Remove(key);
+        Log($"{l.Name}: {content}");
+        Commit($"{l.Name}: {content}", l.Glyph);
+        RaiseOutput();
+    }
+
+    /// <summary>Changes a layer's opacity, over seconds when asked, so a macro can fade a layer in or out.</summary>
+    public void SetOpacity(string key, double value, double seconds = 0)
+    {
+        var l = L(key);
+        l.FadeSeconds = seconds;
+        l.Opacity = value;
+        Log($"{l.Name} opacity {l.Opacity:P0}{(seconds > 0 ? $" over {seconds:0.#} s" : "")}");
+        // A slider drag sends many values: keep one history entry for it, not one per step.
+        if (_batch == 0 && !_dry && History.Count > 0 && History[0].Summary.StartsWith($"{l.Name} opacity", StringComparison.Ordinal) && (DateTime.Now - History[0].Time).TotalSeconds < 3)
+            History.RemoveAt(0);
+        Commit($"{l.Name} opacity {l.Opacity:P0}", l.Glyph);
+        RaiseOutput();
+    }
+
+    // ---- Locks ----
+    public void SetLocked(string key, bool locked)
+    {
+        var l = L(key);
+        if (!l.CanLock || l.IsLocked == locked) return;
+        l.IsLocked = locked;
+        if (!locked && _inMacro == 0) Noted?.Invoke($"{l.Name} unlocked");
+        RaiseOutput();
+    }
+
+    /// <summary>Plays the cue a lock held back, and unlocks the layer: the operator chose it over what was locked.</summary>
+    public void PlayHeld(string key)
+    {
+        var l = L(key);
+        if (l.Held is not { } cue) return;
+        l.Held = null;
+        l.IsLocked = false;
+        Cue(key, cue);
+    }
+
+    public void DropHeld(string key) { L(key).Held = null; RaiseOutput(); }
+
+    // ---- Props and stage message ----
+    // ---- Prop auto-clear ----
+    readonly Dictionary<string, double> _propAutoClear = [];
+    double _propLeft;
+    string _propLeftFor = "";
+    /// <summary>Seconds a prop stays up before it clears by itself; 0 for until cleared.</summary>
+    public double PropAutoClear(string name) => _propAutoClear.GetValueOrDefault(name);
+    /// <summary>Seconds before the prop on air clears by itself; 0 when it stays.</summary>
+    public double PropClearLeft => _propLeft;
+
+    /// <summary>Sets a prop's auto-clear. Ensures: a prop already on air starts the new countdown now (or stops it, for 0).</summary>
+    public void SetPropAutoClear(string name, double seconds)
+    {
+        _propAutoClear[name] = Math.Max(0, seconds);
+        var p = L("props");
+        if (p.IsOn && p.Content == name) { _propLeft = seconds; _propLeftFor = name; RaiseOutput(); }
+    }
+
+    public void SetProp(string name)
+    {
+        var p = L("props");
+        if (p.IsLocked && _inMacro > 0) { Skip("Props is locked: prop not changed"); return; }
+        if (name.Length == 0) { if (!p.IsOn) return; p.IsOn = false; Log("Cleared the prop"); }
+        else { p.Content = name; p.IsOn = true; Log($"Showed prop {name}"); }
+        (_propLeft, _propLeftFor) = name.Length == 0 ? (0, "") : (PropAutoClear(name), name);
+        Commit(name.Length == 0 ? "Cleared Props" : $"Prop: {name}", "\uECA5");
+        RaiseOutput();
+    }
+
+    string _stageMessage = "";
+    public string StageMessage => _stageMessage;
+
+    public void SetStageMessage(string text)
+    {
+        text = text.Trim();
+        if (text == _stageMessage) return;
+        _stageMessage = text;
+        Log(text.Length == 0 ? "Cleared the stage message" : $"Stage message: {text}");
+        Raise(nameof(StageMessage));
+        Commit(text.Length == 0 ? "Cleared the stage message" : $"Stage: {text}", "\uE7F8");
+        RaiseOutput();
+    }
+
+    // ---- Timers ----
+    public ObservableCollection<ShowTimer> Timers { get; } = [];
+    public ShowTimer? Timer(string name) => Timers.FirstOrDefault(t => t.Name == name);
+    public string? TimerText(string name) => Timer(name)?.Text;
+
+    // ---- Messages ----
+    public ObservableCollection<ShowMessage> Messages { get; } = [];
+
+    /// <summary>Shows a message on the messages layer, replacing the one there.</summary>
+    public void ShowMessage(ShowMessage m)
+    {
+        var layer = L("msg");
+        if (layer.IsLocked && _inMacro > 0) { Skip($"Messages is locked: {m.Name} not shown"); return; }
+        foreach (var other in Messages) if (other != m) { other.IsShowing = false; other.HideLeft = 0; }
+        layer.Content = m.Render(TimerText);
+        layer.IsOn = true;
+        if (!_dry) { m.IsShowing = true; m.HideLeft = m.AutoHide; }
+        _lastClear?.Remove("msg");
+        Log($"Showed message {m.Name}");
+        Commit($"Message: {m.Name}", "\uE8BD");
+        RaiseOutput();
+    }
+
+    /// <summary>
+    /// Updates the text of a message already on screen, for a field edit. It is the same message, so it writes no
+    /// history entry and does not restart the auto-hide.
+    /// </summary>
+    public void RefreshMessage(ShowMessage m)
+    {
+        var text = m.Render(TimerText);
+        if (!m.IsShowing || L("msg").Content == text) return;
+        L("msg").Content = text;
+        RaiseOutput();
+    }
+
+    public void HideMessage()
+    {
+        if (!L("msg").IsOn) return;
+        ClearCore(["msg"], skipLocked: _inMacro > 0);
+    }
+
+    // ---- Audio playlists ----
+    /// <summary>Audio playlists of audio bin titles. Play-through and shuffle follow the playlist of the song that ended.</summary>
+    public ObservableCollection<AudioPlaylist> Playlists { get; } = [];
+    bool _playThrough = true;
+    /// <summary>When a song ends, the next one in its playlist starts. Off: the audio stops after each song.</summary>
+    public bool PlayThrough { get => _playThrough; set => Set(ref _playThrough, value); }
+    bool _shuffle;
+    /// <summary>With play-through, the next song is a random other song of the playlist, not the one below.</summary>
+    public bool Shuffle { get => _shuffle; set => Set(ref _shuffle, value); }
+
+    /// <summary>
+    /// Plays a playlist song on the audio layer, with that playlist's loop choice for it.
+    /// Requires: the name is in the playlist. Ensures: the same result as CueSource, with Loop from the playlist.
+    /// </summary>
+    public bool CueTrack(AudioPlaylist list, string name)
+    {
+        if (SourceCatalog.Find(name) is not { } e) { Skip($"{name}: not in the bins"); return false; }
+        if (e.Missing) { Skip($"{name}: file missing, nothing played"); return false; }
+        Cue(e.Layer, e.Cue with { Loop = list.Loops(name) });
+        _track = (list, name, list.Tracks.IndexOf(name));
+        return true;
+    }
+
+    /// <summary>The playlist song on air and where it was, so play-through still knows what comes next after it is removed.</summary>
+    (AudioPlaylist List, string Name, int Index)? _track;
+
+    /// <summary>The index play-through continues after: the song's place now, or the place before the song that took its slot.</summary>
+    static int PlaceOf((AudioPlaylist List, string Name, int Index) t)
+    {
+        int now = t.List.Tracks.IndexOf(t.Name);
+        return now >= 0 ? now : t.Index - 1;
+    }
+
+    /// <summary>The playlist song after <paramref name="current"/>, or a random other one with Shuffle. Null at the end.</summary>
+    string? NextTrack(AudioPlaylist list, int at)
+    {
+        if (!Shuffle) return at + 1 < list.Tracks.Count ? list.Tracks[at + 1] : null;
+        if (list.Tracks.Count < 2) return null;
+        int pick = Random.Shared.Next(list.Tracks.Count - 1);
+        return list.Tracks[pick >= at ? pick + 1 : pick];
+    }
+
+    /// <summary>Plays a named file from the media or audio bin on its layer. A missing file plays nothing.</summary>
+    public bool CueSource(string name)
+    {
+        if (SourceCatalog.Find(name) is not { } e) { Skip($"{name}: not in the bins"); return false; }
+        if (e.Missing) { Skip($"{name}: file missing, nothing played"); return false; }
+        if (_inMacro > 0 || _dry)
+        {
+            bool ok = PutCue(e.Layer, e.Cue);
+            if (ok) Log($"Played {name} on {L(e.Layer).Name}");
+            if (!_dry) RaiseOutput();
+            return ok;
+        }
+        Cue(e.Layer, e.Cue);
+        return true;
+    }
+
+    // ---- Macros ----
+    public ObservableCollection<Macro> Macros { get; } = [];
+    /// <summary>The macro collections, in the order the panel lists them. A macro names the ones it is in.</summary>
+    public ObservableCollection<string> MacroCollections { get; } = [];
+
+    sealed class MacroRun
+    {
+        public Macro M = null!;
+        public int Next;
+        public double WaitLeft;
+        public string? WaitLayer;
+        public OutputSnapshot Before = null!;
+        public string Reason = "";
+        /// <summary>Open Repeat blocks: the Repeat step's index and the passes left.</summary>
+        public Stack<(int Start, int Left)> Loops = new();
+        public int Passes;
+        public bool Waiting => WaitLeft > 0 || WaitLayer is not null;
+    }
+    int _callDepth;
+    readonly List<MacroRun> _runs = [];
+
+    /// <summary>Starts a macro. A macro already running starts over. The reason shows in its status and the history.</summary>
+    public void RunMacro(Macro m, string reason = "")
+    {
+        if (_runs.FirstOrDefault(r => r.M == m) is { } old) _runs.Remove(old);
+        m.Log.Clear();
+        if (reason.Length > 0) m.Log.Add($"Started: {reason}");
+        m.LastReason = reason;
+        var run = new MacroRun { M = m, Before = Snapshot(), Reason = reason };
+        _runs.Add(run);
+        m.IsRunning = true;
+        Advance(run);
+    }
+
+    public bool RunShortcut(string shortcut)
+    {
+        if (Macros.FirstOrDefault(m => m.Shortcut == shortcut) is not { } m) return false;
+        RunMacro(m, shortcut);
+        return true;
+    }
+
+    public void StopMacro(Macro m)
+    {
+        if (_runs.FirstOrDefault(r => r.M == m) is not { } r) return;
+        m.Log.Add($"Stopped by hand before step {r.Next + 1}");
+        Finish(r, stopped: true);
+    }
+
+    void Advance(MacroRun r)
+    {
+        var m = r.M;
+        r.WaitLeft = 0;
+        r.WaitLayer = null;
+        m.WaitText = "";
+        // A Run-a-macro step starts the other macro inside this one, so keep the outer log and put it back after.
+        var outer = _runLog;
+        _batch++; _inMacro++; _runLog = [.. m.Log]; _active.Push(m);
+        try { Interpret(r, dry: false); }
+        finally
+        {
+            var log = _runLog!;
+            _batch--; _inMacro--; _runLog = outer; _active.Pop();
+            m.Log.Clear();
+            foreach (var line in log) m.Log.Add(line);
+        }
+        if (!r.Waiting && r.Next >= m.Steps.Count) Finish(r, stopped: false);
+        RaiseOutput();
+    }
+
+    /// <summary>
+    /// Runs steps from where the run stands until it ends or waits. If, Else, Repeat and End steer the order.
+    /// In a dry run waits are listed and skipped, and Run-a-macro plays the other macro's steps inline.
+    /// </summary>
+    void Interpret(MacroRun r, bool dry)
+    {
+        var m = r.M;
+        while (r.Next < m.Steps.Count && !r.Waiting)
+        {
+            int at = r.Next;
+            var step = m.Steps[at];
+            if (!dry) m.CurrentStep = at;
+            r.Next++;
+            switch (step)
+            {
+                case WaitStep w when dry:
+                case WaitMediaStep when dry:
+                    Log(step.Summary);
+                    break;
+                case WaitStep w:
+                    r.WaitLeft = Math.Max(1, Math.Round(w.Seconds));
+                    m.WaitText = $"waiting {r.WaitLeft:0} s";
+                    Log($"Waiting {w.Seconds:0.#} s");
+                    break;
+                case WaitMediaStep wm when MediaPlaying(wm.Layer) is { } t:
+                    r.WaitLayer = wm.Layer;
+                    m.WaitText = $"waiting for {t.Title}";
+                    Log($"Waiting for {t.Title} to end");
+                    break;
+                case WaitMediaStep wm:
+                    Log($"Nothing ends on {MacroStep.LayerName(wm.Layer)}: went on");
+                    break;
+                case IfStep i:
+                    bool yes = Script.Truthy(Eval(i.Condition, at));
+                    Log($"If {i.Condition}: {(yes ? "yes" : "no")}");
+                    if (!yes) r.Next = BlockEnd(m, at, stopAtElse: true) + 1;
+                    break;
+                case ElseStep:
+                    // Reached by finishing the true branch: skip the false branch.
+                    r.Next = BlockEnd(m, at, stopAtElse: false) + 1;
+                    break;
+                case RepeatStep rp:
+                    int times = (int)Math.Floor(Script.Truthy(Eval(rp.Times, at)) ? ToNumber(Eval(rp.Times, at)) : 0);
+                    if (times <= 0) { r.Next = BlockEnd(m, at, stopAtElse: false) + 1; Log("Repeat 0 times: skipped"); }
+                    else r.Loops.Push((at, times));
+                    break;
+                case EndStep:
+                    if (r.Loops.Count > 0 && BlockEnd(m, r.Loops.Peek().Start, stopAtElse: false) == at)
+                    {
+                        var (start, left) = r.Loops.Pop();
+                        if (left > 1)
+                        {
+                            if (++r.Passes > 500) { Log("Stopped: more than 500 repeats"); r.Next = m.Steps.Count; break; }
+                            r.Loops.Push((start, left - 1));
+                            r.Next = start + 1;
+                        }
+                    }
+                    break;
+                case SetVariableStep sv:
+                    var value = Eval(sv.Value, at);
+                    SetVariable(sv.Name, value); // A dry run restores the variables afterwards.
+                    Log($"{sv.Name} = {Script.Text(value)}");
+                    break;
+                case ScriptStep sc:
+                    foreach (var line in Script.Run(sc.Code, this)) Log(line);
+                    break;
+                case RunMacroStep rm:
+                    RunNested(m, rm.Macro, dry);
+                    break;
+                default:
+                    Execute(step);
+                    break;
+            }
+        }
+    }
+
+    object Eval(string expr, int stepIndex)
+    {
+        try { return Script.Evaluate(expr, this); }
+        catch (ScriptError e) { Log($"Step {stepIndex + 1}: {e.Message}"); return false; }
+    }
+
+    static double ToNumber(object v) => v is double d ? d : double.TryParse(Script.Text(v), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
+
+    /// <summary>The index of the End (or, if asked, the Else) that closes the block opened at index open.</summary>
+    static int BlockEnd(Macro m, int open, bool stopAtElse)
+    {
+        int depth = 0;
+        for (int j = open + 1; j < m.Steps.Count; j++)
+        {
+            switch (m.Steps[j])
+            {
+                case IfStep or RepeatStep: depth++; break;
+                case ElseStep when depth == 0 && stopAtElse: return j;
+                case EndStep when depth == 0: return j;
+                case EndStep: depth--; break;
+            }
+        }
+        return m.Steps.Count - 1;
+    }
+
+    // The macros whose steps are running now, innermost on top; a macro may not start one of them again.
+    readonly Stack<Macro> _active = new();
+
+    void RunNested(Macro? caller, string name, bool dry)
+    {
+        if (Macros.FirstOrDefault(x => x.Name == name) is not { } other) { Skip($"No macro named {name}"); return; }
+        if (other == caller || _active.Contains(other) || _callDepth >= 4) { Skip($"Skipped {name}: a macro cannot run itself or nest more than 4 deep"); return; }
+        _callDepth++;
+        try
+        {
+            if (dry) { Log($"Runs {name}:"); _active.Push(other); try { Interpret(new MacroRun { M = other }, dry: true); } finally { _active.Pop(); } }
+            else { Log($"Started macro {name}"); RunMacro(other, $"run by {caller.Name}"); }
+        }
+        finally { _callDepth--; }
+    }
+
+    // ---- Variables and the script host ----
+    public ObservableCollection<MacroVariable> Variables { get; } = [];
+
+    public object? Variable(string name) => Variables.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase))?.Value;
+
+    public void SetVariable(string name, object value)
+    {
+        if (Variables.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)) is { } v) v.Value = value;
+        else Variables.Add(new MacroVariable { Name = name, Value = value });
+        // A message that shows {var:name} must follow the variable, as a {timer:name} message follows its timer.
+        foreach (var m in Messages) RefreshMessage(m);
+    }
+
+    public object Call(string name, IReadOnlyList<object> a, bool commandsAllowed)
+    {
+        string S(int i) => i < a.Count ? Script.Text(a[i]) : throw new ScriptError($"{name}() needs {i + 1} value{(i == 0 ? "" : "s")}");
+        Layer Lay(int i) => Layers.FirstOrDefault(l => l.Key == S(i) || string.Equals(l.Name, S(i), StringComparison.OrdinalIgnoreCase)) ?? throw new ScriptError($"No layer named {S(i)}");
+        ShowTimer Tim(int i) => Timer(S(i)) ?? throw new ScriptError($"No timer named {S(i)}");
+        var info = ScriptFunctions.All.FirstOrDefault(f => f.Name == name);
+        if (info.Name is null) throw new ScriptError($"Unknown function {name}()");
+        if (info.Command && !commandsAllowed) throw new ScriptError($"{name}() changes the show; use it in a Script step, not a condition");
+        var now = DateTime.Now;
+        switch (name)
+        {
+            case "on": return Lay(0).IsOn;
+            case "playing": { var l = Lay(0); return l.IsOn ? l.Content : ""; }
+            case "remaining": { var l = Lay(0); return Transport.FirstOrDefault(t => t.LayerKey == l.Key) is { } t && l.IsOn ? Math.Max(0, t.Duration - t.Position) : 0.0; }
+            case "locked": return Lay(0).IsLocked;
+            case "timer": return Math.Round(Tim(0).Value(now));
+            case "running": return Tim(0).IsRunning;
+            case "item": return LiveSlide?.Item.Title ?? "";
+            case "group": return LiveSlide?.Group ?? "";
+            case "slide": return (double)(LiveSlide?.Number ?? 0);
+            case "hour": return (double)now.Hour;
+            case "minute": return (double)now.Minute;
+            case "time": return now.ToString("h:mm");
+            case "contains": return S(0).Contains(S(1), StringComparison.OrdinalIgnoreCase);
+            case "random": return (double)Random.Shared.Next(1, Math.Max(1, (int)ToNumber(a.Count > 0 ? a[0] : 6.0)) + 1);
+            case "play": CueSource(S(0)); return true;
+            case "clear": Execute(new ClearStep { Layers = a.Count == 0 ? Layers.Select(l => l.Key).ToArray() : a.Select((_, i) => Lay(i).Key).ToArray() }); return true;
+            case "show": Execute(new MessageStep { Message = S(0), Show = true }); return true;
+            case "hide": Execute(new MessageStep { Show = false }); return true;
+            case "stage": SetStageMessage(a.Count == 0 ? "" : S(0)); return true;
+            case "prop": SetProp(a.Count == 0 ? "" : S(0)); return true;
+            // look("Teaching") switches a whole look; look("Lobby", "Full") sets one screen's layers.
+            case "look": Execute(a.Count == 1 ? new LookStep { Look = S(0) } : new LookStep { Screen = S(0), Look = S(1) }); return true;
+            case "lock": Execute(new LockStep { Layer = Lay(0).Key, Lock = true }); return true;
+            case "unlock": Execute(new LockStep { Layer = Lay(0).Key, Lock = false }); return true;
+            case "goto": Execute(new GoToStep { Item = S(0) }); return true;
+            case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Start }); return true;
+            case "stop": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Stop }); return true;
+            case "reset": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Reset }); return true;
+            case "run": RunNested(_active.Count > 0 ? _active.Peek() : null, S(0), _dry); return true;
+            case "layer": { var l = Lay(0); if (l.IsCustom) SetLayer(l.Key, S(1)); else Skip($"{l.Name} is built in: use play(), show() or prop()"); return true; }
+            case "opacity": SetOpacity(Lay(0).Key, ToNumber(a.Count > 1 ? a[1] : 1.0), a.Count > 2 ? ToNumber(a[2]) : 0); return true;
+            case "log": Log(string.Join(" ", a.Select(Script.Text))); return true;
+        }
+        throw new ScriptError($"Unknown function {name}()");
+    }
+
+    /// <summary>The transport that will end on a layer, or null when the layer is off, still, or looping.</summary>
+    TransportSource? MediaPlaying(string key) =>
+        L(key).IsOn && Transport.FirstOrDefault(t => t.LayerKey == key) is { IsPlaying: true, IsLooping: false } t ? t : null;
+
+    void Finish(MacroRun r, bool stopped)
+    {
+        _runs.Remove(r);
+        var m = r.M;
+        m.IsRunning = false;
+        m.CurrentStep = -1;
+        m.WaitText = "";
+        m.LastRun = DateTime.Now;
+        Commit($"Macro {m.Name}{(stopped ? " (stopped)" : "")}{(r.Reason.Length > 0 ? $" · {r.Reason}" : "")}", m.Glyph, r.Before);
+        RaiseOutput();
+    }
+
+    void Execute(MacroStep step)
+    {
+        switch (step)
+        {
+            case CueStep c:
+                if (c.Source.Length > 0) CueSource(c.Source);
+                else Skip("Play step has no file: skipped");
+                break;
+            case ClearStep c:
+                foreach (var k in c.Layers.Where(k => L(k).IsOn && L(k).IsLocked)) Log($"{L(k).Name} is locked: not cleared");
+                var clearing = c.Layers.Where(k => L(k).IsOn && !L(k).IsLocked).ToArray();
+                if (clearing.Length > 0) { ClearCore(clearing, skipLocked: true); Log("Cleared " + string.Join(", ", clearing.Select(k => L(k).Name))); }
+                if (clearing.Contains("msg")) foreach (var msg in Messages) msg.IsShowing = false;
+                break;
+            case MessageStep ms when ms.Show:
+                if (Messages.FirstOrDefault(x => x.Name == ms.Message) is { } found) ShowMessage(found);
+                else Skip($"No message named {ms.Message}");
+                break;
+            case MessageStep:
+                HideMessage();
+                Log("Hid the message");
+                break;
+            case TimerStep t:
+                if (Timer(t.Timer) is not { } timer) { Skip($"No timer named {t.Timer}"); break; }
+                if (_dry) { Log($"{t.Op} timer {t.Timer}"); break; }
+                switch (t.Op)
+                {
+                    case TimerOp.Start: timer.Start(); break;
+                    case TimerOp.Stop: timer.Stop(); break;
+                    case TimerOp.Reset: timer.Reset(); break;
+                    default: timer.Reset(); timer.Start(); break;
+                }
+                Log($"{t.Op} timer {t.Timer}");
+                break;
+            case PropStep p:
+                SetProp(p.Prop);
+                break;
+            case StageMessageStep s:
+                SetStageMessage(s.Text);
+                break;
+            case LookStep { Screen: "" } l:
+                if (!ApplyLook(l.Look)) Skip($"No look named {l.Look}");
+                break;
+            case LookStep l:
+                if (Screens.FirstOrDefault(x => x.Name == l.Screen || x.Key == l.Screen) is { } sc) { sc.Look = l.Look; Log($"Look {l.Look} on {sc.Name}"); }
+                else Skip($"No screen named {l.Screen}");
+                break;
+            case LockStep l:
+                L(l.Layer).IsLocked = l.Lock && L(l.Layer).CanLock;
+                Log($"{(l.Lock ? "Locked" : "Unlocked")} {L(l.Layer).Name}");
+                break;
+            case GoToStep g:
+                if (Items.FirstOrDefault(i => i.Title == g.Item) is { Slides.Count: > 0 } item) { TakeSlide(Slides.IndexOf(item.Slides[0])); Log($"Went to {item.Title}"); }
+                else Skip($"No item named {g.Item} in this service");
+                break;
+            case LayerStep ls:
+                if (Layers.FirstOrDefault(x => x.Key == ls.Layer || x.Name == ls.Layer) is { } target)
+                {
+                    if (ls.Content.Length > 0 && target.IsCustom) SetLayer(target.Key, ls.Content);
+                    if (ls.SetOpacity) SetOpacity(target.Key, ls.Opacity / 100.0, ls.Fade);
+                }
+                else Skip($"No layer named {ls.Layer}");
+                break;
+            case OutputStep o:
+                SetGroup(o.Group, o.On);
+                Log($"{o.Group} output {(o.On ? "on" : "off")}");
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Plays a macro on a copy of the output and returns what the screens would show, what changes, and every note,
+    /// without touching the live output. Waits are listed, not waited. ProPresenter has no way to see a macro before it fires.
+    /// </summary>
+    public (OutputSnapshot After, List<string> Changes, List<string> Notes) DryRun(Macro m)
+    {
+        var before = Snapshot();
+        var locks = Layers.ToDictionary(l => l.Key, l => (l.IsLocked, l.Held));
+        var messages = Messages.Select(x => (x, x.IsShowing, x.HideLeft)).ToList();
+        var lastClear = _lastClear?.ToList();
+        var variables = Variables.Select(v => (v.Name, v.Value)).ToList();
+        _drySkips.Clear();
+        var notes = new List<string>();
+        OutputSnapshot after;
+        _quiet = true; _dry = true; _batch++; _inMacro++; _dryNotes = notes;
+        try
+        {
+            if (m.Reindent() is { } problem) notes.Add(problem);
+            _active.Push(m);
+            try { Interpret(new MacroRun { M = m }, dry: true); } finally { _active.Pop(); }
+            after = Snapshot();
+        }
+        finally
+        {
+            RestoreCore(before);
+            foreach (var l in Layers) (l.IsLocked, l.Held) = locks[l.Key];
+            foreach (var (msg, showing, left) in messages) { msg.IsShowing = showing; msg.HideLeft = left; }
+            _lastClear = lastClear;
+            // Put the values back on the same objects, so lists bound to them stay put; drop variables the run made.
+            foreach (var v in Variables.ToList())
+            {
+                var old = variables.FirstOrDefault(x => x.Name == v.Name);
+                if (old.Name is null) Variables.Remove(v); else v.Value = old.Value;
+            }
+            _batch--; _inMacro--; _dry = false; _dryNotes = null;
+            MarkLiveItem();
+            _quiet = false;
+            // The dry run may have changed these through their setters; tell the switches the real values again.
+            Raise(nameof(AudienceOn)); Raise(nameof(StageOn)); Raise(nameof(StageMessage));
+        }
+        return (after, after.ChangesFrom(before, Layers), notes);
+    }
+
+    // ---- Triggers ----
+    string _lastClock = "";
+
+    /// <summary>
+    /// Starts every macro with a matching trigger. Changes a macro's own steps make never start other macros,
+    /// so two macros cannot set each other off in a loop.
+    /// </summary>
+    void FireTriggers(TriggerKind kind, string value, string why)
+    {
+        if (_batch > 0 || _dry) return;
+        foreach (var m in Macros.ToList())
+            if (m.Triggers.Any(t => t.IsEnabled && t.Kind == kind && Matches(kind, t.Value, value)))
+                RunMacro(m, why);
+    }
+
+    static bool Matches(TriggerKind kind, string want, string got)
+    {
+        if (kind != TriggerKind.ClockTime) return string.Equals(want.Trim(), got, StringComparison.OrdinalIgnoreCase);
+        return DateTime.TryParse(want, out var a) && DateTime.TryParse(got, out var b) && a.TimeOfDay == b.TimeOfDay;
+    }
+
+    // ---- Tick ----
+    void EngineTick(DateTime now)
+    {
+        var ended = new List<string>();
+        foreach (var t in Transport.Where(t => t.IsPlaying && L(t.LayerKey).IsOn))
+        {
+            var next = t.Position + 1;
+            if (next >= t.Duration) { if (t.IsLooping) next = 0; else { next = t.Duration; t.IsPlaying = false; ended.Add(t.LayerKey); } }
+            t.Position = next;
+        }
+
+        var timersEnded = Timers.Where(t => t.Tick(now)).Select(t => t.Name).ToList();
+
+        bool changed = false;
+        // The countdown belongs to the prop that started it: an undo or another cue that changed the prop stops it.
+        if (_propLeft > 0)
+        {
+            var props = L("props");
+            if (!props.IsOn || props.Content != _propLeftFor) _propLeft = 0;
+            else if (--_propLeft <= 0) SetProp("");
+            changed = true;
+        }
+        foreach (var m in Messages.Where(m => m.IsShowing).ToList())
+        {
+            if (m.TimerName is not null)
+            {
+                var text = m.Render(TimerText);
+                if (L("msg").Content != text) { L("msg").Content = text; changed = true; }
+            }
+            if (m.HideLeft > 0 && --m.HideLeft <= 0) HideMessage();
+        }
+
+        foreach (var r in _runs.ToList())
+        {
+            if (r.WaitLeft > 0)
+            {
+                r.WaitLeft--;
+                r.M.WaitText = $"waiting {r.WaitLeft:0} s";
+                if (r.WaitLeft <= 0) Advance(r);
+            }
+            else if (r.WaitLayer is { } key && MediaPlaying(key) is null) Advance(r);
+        }
+
+        foreach (var key in ended) OnMediaEnded(key);
+        foreach (var name in timersEnded) FireTriggers(TriggerKind.TimerEnds, name, $"timer {name} ended");
+
+        var clock = now.ToString("h:mm tt");
+        if (clock != _lastClock)
+        {
+            bool first = _lastClock.Length == 0;
+            _lastClock = clock;
+            if (!first) FireTriggers(TriggerKind.ClockTime, clock, $"clock reached {now:h:mm}");
+        }
+        if (changed) RaiseOutput();
+    }
+
+    void OnMediaEnded(string key)
+    {
+        if (key == "audio" && PlayThrough)
+        {
+            var current = L("audio").Content;
+            if (_track is { } t && current.StartsWith(t.Name, StringComparison.Ordinal) && Playlists.Contains(t.List))
+            {
+                if (NextTrack(t.List, PlaceOf(t)) is { } after) CueTrack(t.List, after);
+                FireTriggers(TriggerKind.MediaEnds, key, $"{L(key).Name} ended");
+                return;
+            }
+            foreach (var list in Playlists)
+            {
+                int at = list.Tracks.ToList().FindIndex(p => current.StartsWith(p, StringComparison.Ordinal));
+                if (at < 0) continue;
+                if (NextTrack(list, at) is { } next) CueTrack(list, next);
+                break;
+            }
+        }
+        FireTriggers(TriggerKind.MediaEnds, key, $"{L(key).Name} ended");
+    }
+
+    // ---- Load ----
+    void LoadEngine(string scenario)
+    {
+        _runs.Clear();
+        _track = null;
+        foreach (var m in Macros) { m.IsRunning = false; m.CurrentStep = -1; m.WaitText = ""; }
+        foreach (var l in Layers) { l.IsLocked = false; l.Held = null; }
+        _customCount = 0;
+        _stageMessage = "Repeat chorus ×2, then bridge";
+
+        Timers.Clear();
+        Timers.Add(new ShowTimer { Name = "Service countdown", Kind = TimerKind.CountdownTo, Target = DateTime.Now.AddSeconds(252).TimeOfDay, Shows = "Audience, Stage" });
+        Timers[^1].Start(); // The pre-service countdown is already running when the operator opens the show.
+        Timers.Add(new ShowTimer { Name = "Sermon", Kind = TimerKind.Elapsed, CueAt = 35 * 60, Shows = "Stage" });
+        Timers.Add(new ShowTimer { Name = "Walk-in", Kind = TimerKind.Countdown, Duration = 5 * 60, Shows = "Audience" });
+        foreach (var t in Timers) t.Tick(DateTime.Now);
+
+        Messages.Clear();
+        Messages.Add(new ShowMessage { Name = "Welcome guests", Template = "Welcome! Grab a coffee in the lobby." });
+        var pickup = new ShowMessage { Name = "Child pickup", Template = "Parents of #{Number}, please come to {Room}.", AutoHide = 30 };
+        pickup.Fields.Add(new MessageField { Name = "Number", Value = "214" });
+        pickup.Fields.Add(new MessageField { Name = "Room", Options = ["Nursery", "Toddlers", "Pre-K"], Value = "Nursery" });
+        Messages.Add(pickup);
+        var car = new ShowMessage { Name = "Car lights on", Template = "The car with plate {Plate} has its lights on.", AutoHide = 20 };
+        car.Fields.Add(new MessageField { Name = "Plate", Value = "7KX 214" });
+        Messages.Add(car);
+        Messages.Add(new ShowMessage { Name = "Service starting", Template = "Service begins in {timer:Service countdown}" });
+        // A macro variable in a message: Smart start counts the services, so the welcome names which one it is.
+        Messages.Add(new ShowMessage { Name = "Service number", Template = "Welcome to service {var:services} today" });
+        foreach (var m in Messages) m.Render(TimerText);
+        var msg = L("msg");
+        if (msg.Content == "Welcome guests") msg.Content = Messages[0].Preview;
+        Messages[0].IsShowing = msg.IsOn && msg.Content == Messages[0].Preview;
+
+        Playlists.Clear();
+        Playlists.Add(new AudioPlaylist("Pre-service", "Holy Forever", "Firm Foundation", "Gratitude", "Same God"));
+        Playlists.Add(new AudioPlaylist("Walk-in and out", "Walk-in pad (C major)", "Walk-out instrumental"));
+        Playlists.Add(new AudioPlaylist("Sound effects", "Countdown riser", "Soft chime"));
+
+        // A ready color wash, off, for fades to black. The operator can add more layers on the Show page.
+        var wash = AddLayer("Wash", LayerKind.Color);
+        wash.Opacity = 0;
+        Variables.Clear();
+        SetVariable("services", 0.0);
+        if (MacroCollections.Count == 0) { MacroCollections.Add("Service flow"); MacroCollections.Add("Logic"); }
+        if (Macros.Count == 0)
+            foreach (var m in DefaultMacros())
+            {
+                m.Collections.Add(m.Steps.Any(s => s is IfStep or RepeatStep or SetVariableStep) ? "Logic" : "Service flow");
+                Macros.Add(m);
+            }
+        foreach (var m in Macros) m.Reindent();
+        CPShell.Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
+
+        History.Clear();
+        Commit(scenario == "Sunday worship" ? "Service opened" : $"Loaded {scenario}", "\uE8F1");
+        FireTriggers(TriggerKind.ShowOpens, "", "the show opened");
+    }
+
+    static Color Rgb(uint v) => Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
+
+    static IEnumerable<Macro> DefaultMacros()
+    {
+        Macro M(string name, string glyph, uint color, string key, MacroStep[] steps, params MacroTrigger[] triggers)
+        {
+            var m = new Macro { Name = name, Glyph = glyph, Color = Rgb(color), Shortcut = key };
+            foreach (var s in steps) m.Steps.Add(s);
+            foreach (var t in triggers) m.Triggers.Add(t);
+            return m;
+        }
+        yield return M("Walk-in", "\uE916", 0x2563eb, "Ctrl+Alt+1",
+        [
+            new ClearStep { Layers = ["slide"] },
+            new CueStep { Source = "Countdown 5 min" },
+            new CueStep { Source = "Holy Forever" },
+            new TimerStep { Timer = "Walk-in", Op = TimerOp.Restart },
+            new MessageStep { Message = "Welcome guests" },
+        ], new MacroTrigger { Kind = TriggerKind.ClockTime, Value = "8:50 AM" });
+        yield return M("Worship", "\uEC4F", 0xd97706, "Ctrl+Alt+2",
+        [
+            new CueStep { Source = "Worship loop (blue)" },
+            new ClearStep { Layers = ["audio", "msg"] },
+            new LookStep { Look = "Default" },
+            new StageMessageStep { Text = "Repeat chorus ×2, then bridge" },
+        ], new MacroTrigger { Kind = TriggerKind.TimerEnds, Value = "Walk-in" });
+        yield return M("Sermon", "\uE736", 0x059669, "Ctrl+Alt+3",
+        [
+            new ClearStep { Layers = ["media"] },
+            new PropStep { Prop = "Sermon title bar" },
+            new LookStep { Look = "Teaching" },
+            new TimerStep { Timer = "Sermon", Op = TimerOp.Restart },
+            new StageMessageStep { Text = "" },
+            new LockStep { Layer = "props", Lock = true },
+        ], new MacroTrigger { Kind = TriggerKind.ItemLive, Value = "Sermon: Grace Upon Grace" });
+        yield return M("Baptism", "\uE714", 0x9333ea, "Ctrl+Alt+4",
+        [
+            new ClearStep { Layers = ["slide", "audio"] },
+            new CueStep { Source = "Welcome bumper" },
+            new WaitMediaStep { Layer = "media" },
+            new CueStep { Source = "Worship loop (blue)" },
+        ]);
+        yield return M("Response", "\uE706", 0xdc2626, "Ctrl+Alt+5",
+        [
+            new CueStep { Source = "Walk-in pad (C major)" },
+            new PropStep { Prop = "Lyrics backdrop" },
+            new StageMessageStep { Text = "Keep the pad going until the pastor closes" },
+        ], new MacroTrigger { Kind = TriggerKind.GroupLive, Value = "Ending" });
+        yield return M("Dismiss", "\uE894", 0x64748b, "Ctrl+Alt+6",
+        [
+            new LockStep { Layer = "props", Lock = false },
+            new ClearStep { Layers = ["msg", "props", "ann", "slide", "media", "audio"] },
+            new WaitStep { Seconds = 2 },
+            new CueStep { Source = "Same God" },
+            new MessageStep { Message = "Welcome guests" },
+        ]);
+        // Logic macros: ProPresenter cannot branch, loop, keep state or fade a layer.
+        yield return M("Fade to black", "\uE708", 0x111827, "Ctrl+Alt+7",
+        [
+            new IfStep { Condition = "on(\"Wash\")" },
+            new LayerStep { Layer = "Wash", SetOpacity = true, Opacity = 0, Fade = 2 },
+            new WaitStep { Seconds = 2 },
+            new ScriptStep { Code = "clear(\"Wash\")" },
+            new ElseStep(),
+            new ScriptStep { Code = "// Start clear, then fade up over 3 seconds\nopacity(\"Wash\", 0)\nlayer(\"Wash\", \"#000000\")\nopacity(\"Wash\", 1, 3)" },
+            new EndStep(),
+        ]);
+        yield return M("Smart start", "\uE8AB", 0x0d9488, "Ctrl+Alt+8",
+        [
+            new SetVariableStep { Name = "services", Value = "services + 1" },
+            new IfStep { Condition = "contains(playing(\"media\"), \"Countdown\")" },
+            new WaitMediaStep { Layer = "media" },
+            new EndStep(),
+            new IfStep { Condition = "services == 1" },
+            new CueStep { Source = "Welcome bumper" },
+            new WaitMediaStep { Layer = "media" },
+            new ElseStep(),
+            new ScriptStep { Code = "show(\"Welcome guests\")\nlog(\"Service \" + services + \": no welcome video this time\")" },
+            new EndStep(),
+            new GoToStep { Item = "Amazing Grace" },
+        ]);
+        // A loop: shows the welcome three times with a gap, counting each pass in a variable.
+        yield return M("Welcome loop", "\uE8EE", 0x9333ea, "",
+        [
+            new SetVariableStep { Name = "passes", Value = "0" },
+            new RepeatStep { Times = "3" },
+            new MessageStep { Message = "Welcome guests" },
+            new SetVariableStep { Name = "passes", Value = "passes + 1" },
+            new WaitStep { Seconds = 2 },
+            new MessageStep { Show = false },
+            new WaitStep { Seconds = 1 },
+            new EndStep(),
+            new ScriptStep { Code = "log(\"Showed the welcome \" + passes + \" times\")" },
+        ]);
+        yield return M("Pre-service", "\uE7C1", 0x7c3aed, "Ctrl+Alt+9",
+        [
+            new RunMacroStep { Macro = "Walk-in" },
+            new ScriptStep { Code = "stage(\"Walk-in running · service at \" + time())\nlog(\"Lobby ready at \" + time())" },
+        ]);
+    }
+}

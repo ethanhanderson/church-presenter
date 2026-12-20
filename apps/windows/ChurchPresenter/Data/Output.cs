@@ -1,0 +1,64 @@
+namespace CPShell.Data;
+
+/// <summary>One layer at one moment: whether it shows, its text or file name, and the media cue behind it.</summary>
+public sealed record LayerState(bool On, string Content, LayerCue? Cue, double Opacity = 1, double Fade = 0);
+
+/// <summary>
+/// Everything the screens show at one moment, frozen. The output views draw from a snapshot, so the same drawing
+/// code shows the live output, a macro's dry run and a moment in the history.
+/// </summary>
+public sealed record OutputSnapshot(
+    IReadOnlyDictionary<string, LayerState> Layers,
+    int LiveSlide,
+    string StageMessage,
+    IReadOnlyDictionary<string, string> Looks,
+    bool AudienceOn,
+    bool StageOn)
+{
+    public LayerState Layer(string key) => Layers.TryGetValue(key, out var l) ? l : new LayerState(false, "", null);
+    /// <summary>The stack, top first, as it was at that moment; a layer added later is not in an older snapshot.</summary>
+    public IReadOnlyList<string> Order { get; init; } = [];
+    /// <summary>Which screens were switched on; empty in a snapshot taken before screens were recorded.</summary>
+    public IReadOnlyDictionary<string, bool> Enabled { get; init; } = new Dictionary<string, bool>();
+    public bool IsOn(string key) => Layer(key).On;
+    public string LookOf(Screen s) => Looks.TryGetValue(s.Key, out var l) ? l : s.Look;
+
+    /// <summary>What differs from an earlier snapshot, in words, for the dry run and the history.</summary>
+    public List<string> ChangesFrom(OutputSnapshot before, IList<Layer> names)
+    {
+        var list = new List<string>();
+        foreach (var l in names)
+        {
+            var a = before.Layer(l.Key);
+            var b = Layer(l.Key);
+            if (a.On && !b.On) list.Add($"{l.Name}: clears {a.Content}");
+            else if (!a.On && b.On) list.Add($"{l.Name}: shows {b.Content}");
+            else if (a.On && b.On && a.Content != b.Content) list.Add($"{l.Name}: {a.Content} → {b.Content}");
+            if (b.On && Math.Abs(a.Opacity - b.Opacity) > 0.01) list.Add($"{l.Name}: opacity {a.Opacity:P0} → {b.Opacity:P0}");
+        }
+        foreach (var (key, look) in Looks)
+            if (before.Looks.TryGetValue(key, out var old) && old != look) list.Add($"Layers on {key}: {old} → {look}");
+        if (StageMessage != before.StageMessage) list.Add(StageMessage.Length == 0 ? "Stage message: cleared" : $"Stage message: {StageMessage}");
+        if (AudienceOn != before.AudienceOn) list.Add($"Audience output: {(AudienceOn ? "on" : "off")}");
+        if (StageOn != before.StageOn) list.Add($"Stage output: {(StageOn ? "on" : "off")}");
+        if (LiveSlide != before.LiveSlide) list.Add("Live slide changes");
+        return list;
+    }
+}
+
+/// <summary>
+/// One change to the output, kept so the operator can go back to any earlier moment of the service.
+/// ProPresenter undoes only the last clear; here every change is a point to return to.
+/// A macro run also keeps the moment before it, so the whole run undoes in one step.
+/// </summary>
+public sealed class HistoryEntry
+{
+    public DateTime Time { get; init; } = DateTime.Now;
+    public string Summary { get; init; } = "";
+    public string Glyph { get; init; } = "\uE8A5";
+    public OutputSnapshot After { get; init; } = null!;
+    public OutputSnapshot? BeforeMacro { get; init; }
+    public string TimeText => Time.ToString("h:mm:ss");
+    public bool IsMacro => BeforeMacro is not null;
+    public string Name => $"{TimeText} {Summary}";
+}

@@ -1,0 +1,183 @@
+<UserControl
+    x:Class="CPShell.Controls.MacrosPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:data="using:CPShell.Data"
+    xmlns:local="using:CPShell.Controls">
+    <UserControl.Resources>
+        <!--
+            One menu for all cards and rows: Opening reads the item it opened on, so every item acts on that macro.
+            The order follows ProPresenter's macro menu: run, then edit, then look and grouping, then copy and delete.
+        -->
+        <MenuFlyout x:Key="MacroMenu" Opening="OnMenuOpening">
+            <MenuFlyoutItem x:Name="MenuRun" Text="Run" Click="OnMenuRun"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuStop" Text="Stop" Click="OnMenuStop"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71A;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuUndo" Text="Undo last run" Click="OnMenuUndo"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7A7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="MenuEdit" Text="Edit steps" Click="OnMenuEdit"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuLook" Text="Name, color and icon" Click="OnMenuLook"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutSubItem x:Name="MenuCollections" Text="Collections"><MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutSubItem.Icon></MenuFlyoutSubItem>
+            <ToggleMenuFlyoutItem x:Name="MenuShowOpens" Text="Run when the show opens" Click="OnMenuShowOpens"><ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE7E8;" /></ToggleMenuFlyoutItem.Icon></ToggleMenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="MenuDuplicate" Text="Duplicate" Click="OnMenuDuplicate"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="MenuDelete" Text="Delete" Click="OnMenuDelete"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+        </MenuFlyout>
+
+        <!-- Name, color and icon of an existing macro, opened from its menu. Picks apply at once. -->
+        <Flyout x:Key="LookFlyout" x:Name="LookFlyout" Placement="Bottom" Closed="OnLookClosed">
+            <StackPanel Spacing="16">
+                <local:MacroSetup x:Name="LookSetup" />
+                <Button Content="Edit steps" HorizontalAlignment="Right" Click="OnLookEditSteps" AutomationProperties.AutomationId="MacroLookEditSteps" />
+            </StackPanel>
+        </Flyout>
+
+        <!-- A step in a row's action strip: its icon, with the step's summary on hover and for screen readers. -->
+        <DataTemplate x:Key="StepChipTemplate" x:DataType="data:MacroStep">
+            <Border Width="24" Height="24" CornerRadius="4" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                    ToolTipService.ToolTip="{x:Bind Summary}" AutomationProperties.Name="{x:Bind Summary}">
+                <FontIcon Glyph="{x:Bind Glyph}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Border>
+        </DataTemplate>
+
+        <!--
+            Grid view, as ProPresenter's: the icon and the name. While a macro runs, a progress bar shows how far it is.
+            A small glyph in the corner marks a macro that starts by itself. The key and steps are in the tooltip and the list view.
+        -->
+        <DataTemplate x:Key="MacroCardTemplate" x:DataType="data:Macro">
+            <ItemContainer AutomationProperties.Name="{x:Bind StateName, Mode=OneWay}" CornerRadius="{StaticResource OverlayCornerRadius}"
+                           ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}" ContextFlyout="{StaticResource MacroMenu}" Tag="{x:Bind}" UseSystemFocusVisuals="False">
+                <!-- Fixed height, so the grid stays even; the tile and name sit in the middle whether the name takes one line or two. -->
+                <Grid Style="{StaticResource CardGridStyle}" Padding="8,10" Height="112">
+                    <StackPanel Spacing="6" VerticalAlignment="Center">
+                        <!-- The tile color is the macro's own data color; the glyph stays white on it, as in the macro editor. -->
+                        <Border Width="36" Height="36" CornerRadius="8" HorizontalAlignment="Center" Background="{x:Bind Brush, Mode=OneWay}">
+                            <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="18" Foreground="White" />
+                        </Border>
+                        <TextBlock Text="{x:Bind Name, Mode=OneWay}" TextAlignment="Center" HorizontalAlignment="Center"
+                                   TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <FontIcon Glyph="{x:Bind TriggerGlyph, Mode=OneWay}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0"
+                              Style="{StaticResource SecondaryIconStyle}" Visibility="{x:Bind local:Ui.Has(TriggerGlyph), Mode=OneWay}"
+                              ToolTipService.ToolTip="{x:Bind TriggerSummary, Mode=OneWay}" AutomationProperties.Name="{x:Bind TriggerSummary, Mode=OneWay}" />
+                    <ProgressBar VerticalAlignment="Bottom" Value="{x:Bind Progress, Mode=OneWay}" Visibility="{x:Bind IsRunning, Mode=OneWay}" AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}" />
+                    <local:CueOverlay Margin="-8,-10" ShowCheck="False" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
+                </Grid>
+            </ItemContainer>
+        </DataTemplate>
+
+        <!--
+            List view: one row per macro, with its steps as a strip of icons, so the operator can check what a macro does
+            before running it, as ProPresenter's table view lists a macro's actions. While it runs, the strip gives way to
+            the step it is on.
+        -->
+        <DataTemplate x:Key="MacroRowTemplate" x:DataType="data:Macro">
+            <ItemContainer AutomationProperties.Name="{x:Bind RowName, Mode=OneWay}" CornerRadius="{StaticResource ControlCornerRadius}"
+                           ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}" ContextFlyout="{StaticResource MacroMenu}" Tag="{x:Bind}" UseSystemFocusVisuals="False">
+                <Grid Padding="8" ColumnSpacing="12" RowSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Border Grid.RowSpan="2" Width="36" Height="36" CornerRadius="6" VerticalAlignment="Center" Background="{x:Bind Brush, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="18" Foreground="White" />
+                    </Border>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <FontIcon Glyph="{x:Bind TriggerGlyph, Mode=OneWay}" FontSize="12" Style="{StaticResource SecondaryIconStyle}"
+                                  Visibility="{x:Bind local:Ui.Has(TriggerGlyph), Mode=OneWay}" ToolTipService.ToolTip="{x:Bind TriggerSummary, Mode=OneWay}" />
+                        <Border Style="{StaticResource KeyCapStyle}" Visibility="{x:Bind local:Ui.Has(Shortcut), Mode=OneWay}">
+                            <TextBlock Text="{x:Bind Shortcut, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="6" Visibility="{x:Bind local:Ui.Hide(IsRunning), Mode=OneWay}">
+                        <ItemsRepeater ItemsSource="{x:Bind ActionSteps, Mode=OneWay}" ItemTemplate="{StaticResource StepChipTemplate}" Visibility="{x:Bind HasActions, Mode=OneWay}">
+                            <ItemsRepeater.Layout>
+                                <StackLayout Orientation="Horizontal" Spacing="4" />
+                            </ItemsRepeater.Layout>
+                        </ItemsRepeater>
+                        <TextBlock Text="{x:Bind MoreActions, Mode=OneWay}" Style="{StaticResource SecondaryCaptionTextStyle}" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Has(MoreActions), Mode=OneWay}" />
+                        <TextBlock Text="No steps" Style="{StaticResource SecondaryCaptionTextStyle}" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Hide(HasActions), Mode=OneWay}" />
+                    </StackPanel>
+                    <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnSpacing="8" Visibility="{x:Bind IsRunning, Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" MaxWidth="180" />
+                        <ProgressBar Grid.Column="1" Value="{x:Bind Progress, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}" />
+                    </Grid>
+                    <local:CueOverlay Grid.RowSpan="2" Grid.ColumnSpan="3" Margin="-8" Radius="4" ShowCheck="False" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
+                </Grid>
+            </ItemContainer>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!-- Which collection shows, a new macro, and the view: the controls ProPresenter puts around its macro grid. -->
+        <Grid Padding="12,8,12,4" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox x:Name="CollectionBox" HorizontalAlignment="Stretch" SelectionChanged="OnCollectionPicked"
+                      AutomationProperties.Name="Macro collection" AutomationProperties.AutomationId="MacroCollection" />
+            <SplitButton x:Name="NewMacroButton" Grid.Column="1" Height="32" VerticalAlignment="Center" Click="OnNewMacro" ToolTipService.ToolTip="New macro"
+                         AutomationProperties.Name="New macro" AutomationProperties.AutomationId="NewMacroButton">
+                <FontIcon Glyph="&#xE710;" FontSize="14" />
+                <SplitButton.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="New macro" Click="OnNewMacroItem"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE945;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem Text="New collection" Click="OnNewCollectionItem"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                    </MenuFlyout>
+                </SplitButton.Flyout>
+                <FlyoutBase.AttachedFlyout>
+                    <!-- A new macro starts here: name, color and icon, then straight to its steps, or back to the panel. -->
+                    <Flyout x:Name="NewFlyout" Placement="BottomEdgeAlignedRight" Closed="OnNewClosed">
+                        <StackPanel Spacing="16">
+                            <TextBlock Text="New macro" Style="{StaticResource SubtitleTextBlockStyle}" />
+                            <local:MacroSetup x:Name="NewSetup" KeyDown="OnNewSetupKey" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                                <Button Content="Create" Click="OnCreate" AutomationProperties.AutomationId="MacroCreate" />
+                                <Button Content="Add steps" Style="{StaticResource AccentButtonStyle}" Click="OnCreateAndEdit" AutomationProperties.AutomationId="MacroCreateAndEdit" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Flyout>
+                </FlyoutBase.AttachedFlyout>
+            </SplitButton>
+            <local:ButtonGroup x:Name="MacroViewMode" Grid.Column="2" SelectedIndex="0" SelectionChanged="OnViewChanged" AutomationProperties.Name="Macro view" AutomationProperties.AutomationId="MacroViewMode">
+                <ToggleButton ToolTipService.ToolTip="Grid" AutomationProperties.Name="Grid"><FontIcon Glyph="&#xF0E2;" FontSize="16" /></ToggleButton>
+                <ToggleButton ToolTipService.ToolTip="List" AutomationProperties.Name="List"><FontIcon Glyph="&#xE8FD;" FontSize="16" /></ToggleButton>
+            </local:ButtonGroup>
+            <!-- A collection name, asked in place when the operator adds a collection. -->
+            <FlyoutBase.AttachedFlyout>
+                <Flyout x:Name="CollectionFlyout" Placement="Bottom">
+                    <StackPanel Spacing="12" Width="260">
+                        <TextBox x:Name="CollectionName" Header="Collection name" KeyDown="OnCollectionNameKey" AutomationProperties.AutomationId="CollectionName" />
+                        <Button Content="Add" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Right" Click="OnAddCollection" AutomationProperties.AutomationId="CollectionAdd" />
+                    </StackPanel>
+                </Flyout>
+            </FlyoutBase.AttachedFlyout>
+        </Grid>
+
+        <!-- Click runs a macro; right-click stops, undoes, edits, groups or copies it. -->
+        <ItemsView x:Name="MacroList" Grid.Row="1" Padding="12,4,12,12" ItemTemplate="{StaticResource MacroCardTemplate}" SelectionMode="None"
+                   IsItemInvokedEnabled="True" ItemInvoked="OnMacroInvoked" AutomationProperties.Name="Macros" AutomationProperties.AutomationId="MacroList">
+            <ItemsView.Layout>
+                <UniformGridLayout MinItemWidth="84" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+            </ItemsView.Layout>
+        </ItemsView>
+        <TextBlock x:Name="EmptyText" Grid.Row="1" Text="No macros in this collection" Style="{StaticResource SecondaryCaptionTextStyle}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+    </Grid>
+</UserControl>

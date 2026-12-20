@@ -1,0 +1,194 @@
+<Window
+    x:Class="CPShell.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:CPShell.Controls"
+    xmlns:local="using:CPShell"
+    Title="ChurchPresenter">
+    <Window.SystemBackdrop>
+        <MicaBackdrop />
+    </Window.SystemBackdrop>
+
+    <!-- Hidden: the shortcuts are in the tooltips already; WinUI otherwise floats a lone "F1" tip at the top of the screen. -->
+    <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="F1" Invoked="OnClearAllKey" />
+            <KeyboardAccelerator Key="F2" Invoked="OnLayerKey" />
+            <KeyboardAccelerator Key="F3" Invoked="OnLayerKey" />
+            <KeyboardAccelerator Key="F4" Invoked="OnLayerKey" />
+            <KeyboardAccelerator Key="F5" Invoked="OnLayerKey" />
+            <KeyboardAccelerator Key="F6" Invoked="OnLayerKey" />
+            <KeyboardAccelerator Key="F7" Invoked="OnLayerKey" />
+            <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
+            <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnSearchKey" />
+            <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnPageKey" />
+            <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnPageKey" />
+            <KeyboardAccelerator Key="Number3" Modifiers="Control" Invoked="OnPageKey" />
+            <KeyboardAccelerator Key="Number4" Modifiers="Control" Invoked="OnPageKey" />
+            <KeyboardAccelerator Key="Number5" Modifiers="Control" Invoked="OnPageKey" />
+            <KeyboardAccelerator Key="D" Modifiers="Control,Shift" Invoked="OnScenarioKey" />
+        </Grid.KeyboardAccelerators>
+
+        <TitleBar
+            x:Name="AppTitleBar"
+            Title="ChurchPresenter"
+            IsPaneToggleButtonVisible="False"
+            IsBackButtonVisible="False"
+            PaneToggleRequested="OnPaneToggle">
+            <TitleBar.IconSource>
+                <FontIconSource Glyph="&#xE7F4;" FontFamily="{StaticResource Icons}" />
+            </TitleBar.IconSource>
+            <TitleBar.Content>
+                <!-- Search is also the live scripture lookup: a typed reference ("jn 3:16") shows the passage with the one
+                     action it needs live, adding it to the selected item. Planned passages are added from the outline. -->
+                <AutoSuggestBox
+                    x:Name="Search"
+                    MinWidth="240"
+                    MaxWidth="620"
+                    HorizontalAlignment="Stretch"
+                    VerticalAlignment="Center"
+                    PlaceholderText="Search songs, scripture, media, commands"
+                    QueryIcon="Find"
+                    UpdateTextOnSelect="False"
+                    TextChanged="OnSearchTextChanged"
+                    QuerySubmitted="OnSearchSubmitted">
+                    <AutoSuggestBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:SearchHit">
+                            <!-- The list is as wide as the search box, so the action sits under the text, not beside it. -->
+                            <StackPanel Padding="0,6" Spacing="2">
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Detail}" Visibility="{x:Bind controls:Ui.Has(Detail)}" Style="{StaticResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                <!-- Add is the accent action, as Enter does it; Show now also takes the first passage slide live. -->
+                                <Grid Margin="0,6,0,0" ColumnSpacing="8" Visibility="{x:Bind controls:Ui.Has(Action)}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Tag="{x:Bind}" Click="OnPassageAdd"
+                                            AutomationProperties.Name="{x:Bind ActionName}" ToolTipService.ToolTip="{x:Bind Action}">
+                                        <TextBlock Text="{x:Bind Action}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                    <Button Grid.Column="1" Content="Show now" Tag="{x:Bind}" Click="OnPassageShow"
+                                            AutomationProperties.Name="{x:Bind ShowName}" />
+                                </Grid>
+                            </StackPanel>
+                        </DataTemplate>
+                    </AutoSuggestBox.ItemTemplate>
+                </AutoSuggestBox>
+            </TitleBar.Content>
+            <TitleBar.RightHeader>
+                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <!-- The live look: one name for the layer sets on every audience screen, as ProPresenter's toolbar Looks button. -->
+                    <!-- Title bar controls share one height (32, as the search box) and one inner layout: 16 px icon, 8 px gap, 12 px sides. -->
+                    <DropDownButton x:Name="LookButton" Height="32" Padding="12,0" AutomationProperties.AutomationId="LookButton">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE890;" FontSize="16" />
+                            <TextBlock x:Name="LookText" MaxWidth="140" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <DropDownButton.Flyout>
+                            <!-- As ProPresenter's Looks menu: the looks, the live one marked, then the way to edit them. -->
+                            <MenuFlyout x:Name="LookMenu" Placement="BottomEdgeAlignedLeft" Opening="OnLookMenuOpening" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <Rectangle Width="1" Height="16" Margin="4,0" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" VerticalAlignment="Center" />
+                    <!-- Output groups: one click turns every screen in the group on or off. Single screens change on the Screens page. -->
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <StackPanel.Resources>
+                            <ResourceDictionary>
+                                <!-- On and off look the same apart from the dot: the state is a signal, not a fill. -->
+                                <!-- Theme dictionaries, so the aliases follow a theme change; a plain alias resolves once. -->
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Light">
+                                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Dark">
+                                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast">
+                                        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="ControlFillColorDefaultBrush" />
+                                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="ControlFillColorSecondaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="ControlFillColorTertiaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="TextFillColorPrimaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="TextFillColorPrimaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="TextFillColorSecondaryBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushChecked" ResourceKey="ControlElevationBorderBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPointerOver" ResourceKey="ControlElevationBorderBrush" />
+                                        <StaticResource x:Key="ToggleButtonBorderBrushCheckedPressed" ResourceKey="ControlStrokeColorDefaultBrush" />
+                                    </ResourceDictionary>
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
+                        </StackPanel.Resources>
+                        <ToggleButton x:Name="AudienceButton" Click="OnGroupClick" Height="32" Padding="12,0" AutomationProperties.AutomationId="GroupAudience">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="AudienceDot" Width="12" Height="12" Margin="2,0" StrokeThickness="1.5" VerticalAlignment="Center" Style="{StaticResource SignalOffStyle}" />
+                                <TextBlock Text="Audience" VerticalAlignment="Center" />
+                                <TextBlock x:Name="AudienceCount" Style="{StaticResource SecondaryCaptionTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton x:Name="StageButton" Click="OnGroupClick" Height="32" Padding="12,0" AutomationProperties.AutomationId="GroupStage">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Ellipse x:Name="StageDot" Width="12" Height="12" Margin="2,0" StrokeThickness="1.5" VerticalAlignment="Center" Style="{StaticResource SignalOffStyle}" />
+                                <TextBlock Text="Stage" VerticalAlignment="Center" />
+                                <TextBlock x:Name="StageCount" Style="{StaticResource SecondaryCaptionTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </StackPanel>
+
+                </StackPanel>
+            </TitleBar.RightHeader>
+        </TitleBar>
+
+        <NavigationView
+            x:Name="Nav"
+            Grid.Row="1"
+            PaneDisplayMode="LeftCompact"
+            CompactModeThresholdWidth="0"
+            IsPaneToggleButtonVisible="False"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="True"
+            OpenPaneLength="200"
+            SelectionChanged="OnNavSelectionChanged"
+            ItemInvoked="OnNavItemInvoked">
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="Show" Tag="show" ToolTipService.ToolTip="Show (Ctrl+1)" IsSelected="True">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE768;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Edit" Tag="edit" ToolTipService.ToolTip="Edit (Ctrl+2)">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE70F;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Library" Tag="library" ToolTipService.ToolTip="Library (Ctrl+3)">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE8F1;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Screens" Tag="screens" ToolTipService.ToolTip="Screens (Ctrl+4)">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE7F4;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Macros" Tag="macros" ToolTipService.ToolTip="Macros (Ctrl+5)" AutomationProperties.AutomationId="NavMacros">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xE945;" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
+
+    </Grid>
+</Window>

@@ -1,0 +1,29 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace CPShell.Controls;
+
+/// <summary>
+/// Small functions for x:Bind function syntax. The engine types stay free of XAML types, so the show-control panels
+/// turn their data colors, flags and texts into brushes and visibility here.
+/// </summary>
+public static class Ui
+{
+    public static SolidColorBrush Brush(Color c) => new(c);
+    public static Visibility Vis(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
+    public static Visibility Hide(bool b) => b ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility Has(string? s) => string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern short GetKeyState(int virtualKey);
+
+    /// <summary>
+    /// Whether a key is held, from the window's own input state. InputKeyboardSource.GetKeyStateForCurrentThread
+    /// can miss Ctrl and Shift during a click in a desktop app, which took slides live on a Ctrl or Shift click.
+    /// </summary>
+    public static bool KeyHeld(Windows.System.VirtualKey key) => GetKeyState((int)key) < 0;
+
+    /// <summary>Ctrl or Shift: a click with either selects and never cues.</summary>
+    public static bool SelectModifier() => KeyHeld(Windows.System.VirtualKey.Control) || KeyHeld(Windows.System.VirtualKey.Shift);
+}

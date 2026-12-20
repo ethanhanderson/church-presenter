@@ -1,0 +1,30 @@
+using CPShell.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace CPShell.Controls;
+
+/// <summary>
+/// The planning form of the scripture lookup: a dialog that adds a passage to the end of the service.
+/// Live use goes through the title bar search instead, because a dialog would block the show.
+/// </summary>
+public static class ScriptureDialog
+{
+    public static async Task<ServiceItem?> AddAsync(XamlRoot root, string service)
+    {
+        var lookup = new ScriptureLookup { Width = 460, Height = 440 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = "Add scripture",
+            Content = lookup,
+            PrimaryButtonText = $"Add to {service}",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+        };
+        lookup.SelectionChanged += () => dialog.IsPrimaryButtonEnabled = lookup.HasSelection;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        return LiveState.Current.AddScripture(lookup.Reference, lookup.Translation, lookup.SelectedVerses, lookup.Options);
+    }
+}

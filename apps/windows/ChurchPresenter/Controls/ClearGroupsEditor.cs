@@ -1,0 +1,158 @@
+using CPShell.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+
+namespace CPShell.Controls;
+
+/// <summary>
+/// Edits the clear groups: name, icon, member layers, and whether new layers join. The same editor opens from the
+/// clear panel's right-click menu and sits in Settings, so there is one way to do it. Every edit goes straight to the
+/// live state, and the clear panel redraws its group buttons at once.
+/// </summary>
+public sealed partial class ClearGroupsEditor : UserControl
+{
+    readonly LiveState _live = LiveState.Current;
+    readonly StackPanel _list = new() { Spacing = 8 };
+
+    /// <summary>A group to scroll to and put the cursor in, as when the operator picks "Edit" on one group's button.</summary>
+    public ClearGroup? FocusGroup { get; set; }
+    public bool ShowTitle { get; set; } = true;
+    /// <summary>Show only <see cref="FocusGroup"/>: opened from one group's button, the operator came to edit that one.</summary>
+    public bool OnlyFocus { get; set; }
+
+    public ClearGroupsEditor()
+    {
+        Loaded += (_, _) => Build();
+    }
+
+    static Style Res(string key) => (Style)Application.Current.Resources[key];
+
+    void Build()
+    {
+        var root = new StackPanel { Spacing = 12 };
+        if (ShowTitle)
+        {
+            var head = new StackPanel { Spacing = 2 };
+            head.Children.Add(new TextBlock { Text = OnlyFocus ? "Clear group" : "Clear groups", Style = Res("BodyStrongTextBlockStyle") });
+            head.Children.Add(new TextBlock { Text = "Each group is a button beside Clear all. One click clears its layers; locked layers stay.", Style = Res("SecondaryCaptionTextStyle"), TextWrapping = TextWrapping.Wrap });
+            root.Children.Add(head);
+        }
+        root.Children.Add(_list);
+        var add = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new FontIcon { Glyph = "", FontSize = 14 }, new TextBlock { Text = "Add group" } } } };
+        AutomationProperties.SetAutomationId(add, "AddClearGroup");
+        add.Click += (_, _) =>
+        {
+            var g = ClearGroups.Create(_live);
+            _live.ClearGroups.Add(g);
+            _live.NotifyClearGroups();
+            FocusGroup = g;
+            Rebuild();
+        };
+        if (!OnlyFocus) root.Children.Add(add);
+        Content = root;
+        Rebuild();
+    }
+
+    void Rebuild()
+    {
+        _list.Children.Clear();
+        if (_live.ClearGroups.Count == 0)
+            _list.Children.Add(new TextBlock { Text = "No groups. Clear all is still there.", Style = Res("SecondaryCaptionTextStyle") });
+        for (int i = 0; i < _live.ClearGroups.Count; i++)
+            if (!OnlyFocus || _live.ClearGroups[i] == FocusGroup) _list.Children.Add(GroupCard(_live.ClearGroups[i], i));
+        if (OnlyFocus && !_live.ClearGroups.Contains(FocusGroup!))
+            _list.Children.Add(new TextBlock { Text = "Group removed.", Style = Res("SecondaryCaptionTextStyle") });
+    }
+
+    FrameworkElement GroupCard(ClearGroup g, int index)
+    {
+        var card = new Border { Style = (Style)Application.Current.Resources["CardBorderStyle"], Padding = new Thickness(12) };
+        var body = new StackPanel { Spacing = 8 };
+
+        // Icon, name, then order and remove.
+        var top = new Grid { ColumnSpacing = 8 };
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition());
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var icon = new FontIcon { Glyph = g.Glyph, FontSize = 16 };
+        var pick = new Button { Width = 36, Height = 32, Padding = new Thickness(0), Content = icon, Flyout = GlyphPicker(g, icon) };
+        ToolTipService.SetToolTip(pick, "Choose the icon");
+        AutomationProperties.SetName(pick, $"Icon for {g.Name}");
+        var name = new TextBox { Text = g.Name, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(name, "Group name");
+        name.TextChanged += (_, _) => { g.Name = name.Text.Trim().Length > 0 ? name.Text.Trim() : "Group"; _live.NotifyClearGroups(); };
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+        tools.Children.Add(Tool("", "Move up", index > 0, () => Move(index, index - 1)));
+        tools.Children.Add(Tool("", "Move down", index < _live.ClearGroups.Count - 1, () => Move(index, index + 1)));
+        tools.Children.Add(Tool("", "Remove group", true, () => { _live.RemoveClearGroup(g); Rebuild(); }));
+        Grid.SetColumn(name, 1);
+        Grid.SetColumn(tools, 2);
+        top.Children.Add(pick);
+        top.Children.Add(name);
+        top.Children.Add(tools);
+        body.Children.Add(top);
+
+        // Member layers as toggle chips, in stack order: checked means this group clears it.
+        var chips = new FlowPanel { Spacing = 4 };
+        foreach (var l in _live.Layers)
+        {
+            var key = l.Key;
+            var chip = new ToggleButton
+            {
+                IsChecked = g.Keys.Contains(key), Height = 32, Padding = new Thickness(8, 0, 10, 0),
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { new FontIcon { Glyph = l.Glyph, FontSize = 14 }, new TextBlock { Text = l.Name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } },
+            };
+            AutomationProperties.SetName(chip, $"{l.Name} in {g.Name}");
+            chip.Click += (_, _) =>
+            {
+                if (chip.IsChecked == true) { if (!g.Keys.Contains(key)) g.Keys.Add(key); }
+                else g.Keys.Remove(key);
+                _live.NotifyClearGroups();
+            };
+            chips.Children.Add(chip);
+        }
+        body.Children.Add(chips);
+
+        var takesNew = new CheckBox { Content = "Add new visual layers to this group", IsChecked = g.TakesNewLayers };
+        takesNew.Click += (_, _) => g.TakesNewLayers = takesNew.IsChecked == true;
+        body.Children.Add(takesNew);
+
+        card.Child = body;
+        if (g == FocusGroup)
+            card.Loaded += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); card.StartBringIntoView(); };
+        return card;
+    }
+
+    static Button Tool(string glyph, string tip, bool enabled, Action act)
+    {
+        var b = new Button { Width = 32, Height = 32, Padding = new Thickness(0), IsEnabled = enabled, Content = new FontIcon { Glyph = glyph, FontSize = 14 } };
+        ToolTipService.SetToolTip(b, tip);
+        AutomationProperties.SetName(b, tip);
+        b.Click += (_, _) => act();
+        return b;
+    }
+
+    void Move(int from, int to)
+    {
+        _live.ClearGroups.Move(from, to);
+        _live.NotifyClearGroups();
+        Rebuild();
+    }
+
+    Flyout GlyphPicker(ClearGroup g, FontIcon shown)
+    {
+        var flyout = new Flyout();
+        var grid = new FlowPanel { Spacing = 4, Width = 4 * 36 + 3 * 4 };
+        foreach (var glyph in ClearGroups.Glyphs)
+        {
+            var b = new Button { Width = 36, Height = 36, Padding = new Thickness(0), Content = new FontIcon { Glyph = glyph, FontSize = 16 } };
+            AutomationProperties.SetName(b, $"Icon {Array.IndexOf(ClearGroups.Glyphs, glyph) + 1}");
+            b.Click += (_, _) => { g.Glyph = glyph; shown.Glyph = glyph; _live.NotifyClearGroups(); flyout.Hide(); };
+            grid.Children.Add(b);
+        }
+        flyout.Content = grid;
+        return flyout;
+    }
+}

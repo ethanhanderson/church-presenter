@@ -1,0 +1,66 @@
+<UserControl
+    x:Class="CPShell.Controls.ScriptureLookup"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:data="using:CPShell.Data">
+    <!-- One lookup for every place scripture comes from: live in the title bar, planned in the service and the library. -->
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="88" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <AutoSuggestBox x:Name="RefBox" PlaceholderText="Book chapter:verse, for example jn 3:16" QueryIcon="Find"
+                            TextChanged="OnRefTextChanged" QuerySubmitted="OnRefSubmitted" AutomationProperties.Name="Passage" />
+            <ComboBox x:Name="TranslationBox" Grid.Column="1" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.Name="Translation" ToolTipService.ToolTip="Translation" />
+            <!-- How the verses become slides. The count under the list follows these, before anything goes live. -->
+            <DropDownButton x:Name="OptionsButton" Grid.Column="2" ToolTipService.ToolTip="Slide options" AutomationProperties.Name="Slide options" AutomationProperties.AutomationId="ScriptureOptions">
+                <FontIcon Glyph="&#xE8A9;" FontSize="16" />
+                <DropDownButton.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <RadioMenuFlyoutItem x:Name="Per1" Text="1 verse per slide" GroupName="per" Tag="1" Click="OnOptionChanged" />
+                        <RadioMenuFlyoutItem x:Name="Per2" Text="2 verses per slide" GroupName="per" Tag="2" Click="OnOptionChanged" />
+                        <RadioMenuFlyoutItem x:Name="Per3" Text="3 verses per slide" GroupName="per" Tag="3" Click="OnOptionChanged" />
+                        <MenuFlyoutSeparator />
+                        <ToggleMenuFlyoutItem x:Name="NumbersItem" Text="Verse numbers" Click="OnOptionChanged" />
+                        <ToggleMenuFlyoutItem x:Name="ReferenceItem" Text="Reference on each slide" Click="OnOptionChanged" />
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+        </Grid>
+        <!-- Passages used this session: a verse read again later, or the same passage in the second service. -->
+        <StackPanel x:Name="RecentRow" Grid.Row="1" Orientation="Horizontal" Spacing="4" Visibility="Collapsed">
+            <TextBlock Text="Recent" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+            <ItemsRepeater x:Name="RecentList">
+                <ItemsRepeater.Layout>
+                    <StackLayout Orientation="Horizontal" Spacing="4" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <Button Content="{x:Bind}" Tag="{x:Bind}" Click="OnRecentClick" Padding="8,2" FontSize="12" />
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
+        <Grid Grid.Row="2" Margin="4,4,0,0">
+            <TextBlock x:Name="Heading" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+            <TextBlock x:Name="CountText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" AutomationProperties.AutomationId="ScriptureCount" />
+        </Grid>
+        <ListView x:Name="VerseList" Grid.Row="3" SelectionMode="Multiple" SelectionChanged="OnVersesChanged" Margin="-12,0" AutomationProperties.Name="Verses">
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="data:Verse">
+                    <TextBlock TextWrapping="Wrap" Padding="0,6" Style="{StaticResource BodyTextBlockStyle}">
+                        <Run Text="{x:Bind NumberText}" FontWeight="SemiBold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" FontSize="11" /><Run Text=" " /><Run Text="{x:Bind Text}" />
+                    </TextBlock>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</UserControl>

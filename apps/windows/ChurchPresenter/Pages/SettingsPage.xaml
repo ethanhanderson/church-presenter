@@ -1,0 +1,62 @@
+<Page
+    x:Class="CPShell.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    xmlns:controls="using:CPShell.Controls"
+    Background="Transparent">
+    <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
+            <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
+
+            <TextBlock Text="Demo data" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,8,0,4" />
+            <tk:SettingsCard Header="Scenario" Description="Dummy data that stresses the design: empty output, many screens, long names. Ctrl+Shift+D cycles.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D5;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="ScenarioBox" MinWidth="200" SelectionChanged="OnScenarioChanged" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="App theme">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="ThemeBox" MinWidth="200" SelectedIndex="2" SelectionChanged="OnThemeChanged">
+                    <x:String>Dark</x:String>
+                    <x:String>Light</x:String>
+                    <x:String>Use system setting</x:String>
+                </ComboBox>
+            </tk:SettingsCard>
+
+            <TextBlock Text="Content" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <tk:SettingsCard Header="Content folder" Description="D:\ChurchPresenter · watched for changes">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B7;" /></tk:SettingsCard.HeaderIcon>
+                <Button Content="Change" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Bibles" Description="3 translations installed" IsClickEnabled="True">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE82D;" /></tk:SettingsCard.HeaderIcon>
+            </tk:SettingsCard>
+
+            <TextBlock Text="Show" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <tk:SettingsExpander x:Name="ClearGroupsExpander" Header="Clear groups" Description="Buttons beside Clear all on the Show page. Each clears its layers in one click. You can also right-click the clear panel." AutomationProperties.AutomationId="ClearGroupsSetting">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE75C;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard ContentAlignment="Left">
+                        <controls:ClearGroupsEditor ShowTitle="False" HorizontalAlignment="Stretch" MaxWidth="720" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsCard Header="Keyboard shortcuts" Description="F1–F7 clear layers · arrows advance slides · Ctrl+Z restores a clear" IsClickEnabled="True">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></tk:SettingsCard.HeaderIcon>
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Focus mode for volunteers" Description="Start in Show with only the service, slides and clears">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B3;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch />
+            </tk:SettingsCard>
+
+            <TextBlock Text="Audio and network" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <controls:NavCard Header="Audio" Description="Outputs, devices, volume, delay and channel routing" Opened="OnAudioClick" AutomationProperties.AutomationId="AudioSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <tk:SettingsCard Header="Remote control" Description="Allow phones on this network to run the show">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EA;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch />
+            </tk:SettingsCard>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

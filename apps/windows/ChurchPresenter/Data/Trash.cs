@@ -1,0 +1,62 @@
+namespace CPShell.Data;
+
+/// <summary>
+/// An item a list can select apart from keyboard focus. Selected draws the accent overlay that the slide cards use;
+/// it never cues the item.
+/// </summary>
+public interface ISelectable
+{
+    bool IsSelected { get; set; }
+}
+
+/// <summary>One delete that can be undone: what it was, where it came from, and how to put it back.</summary>
+public sealed class Deleted
+{
+    /// <summary>The list it came from, such as "messages" or "timers". A list's menu offers only its own deletes.</summary>
+    public required string Scope { get; init; }
+    public required string Name { get; init; }
+    public required Action Restore { get; init; }
+    public DateTime Time { get; } = DateTime.Now;
+}
+
+/// <summary>
+/// The undo stack for deletes across the app. Ctrl+Z and each list's "Undo delete" item restore from here.
+/// Ensures: a restore puts back the same object, so its settings, triggers and shortcut come back with it.
+/// </summary>
+public static class Trash
+{
+    const int Limit = 30;
+    static readonly List<Deleted> _items = [];
+
+    public static event Action? Changed;
+
+    public static Deleted? Latest => _items.Count > 0 ? _items[^1] : null;
+
+    public static Deleted? LatestIn(string scope) => _items.LastOrDefault(d => d.Scope == scope);
+
+    public static void Push(string scope, string name, Action restore)
+    {
+        _items.Add(new Deleted { Scope = scope, Name = name, Restore = restore });
+        if (_items.Count > Limit) _items.RemoveAt(0);
+        Changed?.Invoke();
+        LiveState.Current.Announce($"Deleted {name}. Press Ctrl+Z to undo.");
+    }
+
+    /// <summary>Restores the newest delete of this scope, or the newest of all when scope is null. Returns what came back.</summary>
+    public static Deleted? Undo(string? scope = null)
+    {
+        var d = scope is null ? Latest : LatestIn(scope);
+        if (d is null) return null;
+        _items.Remove(d);
+        d.Restore();
+        Changed?.Invoke();
+        LiveState.Current.Announce($"Restored {d.Name}");
+        return d;
+    }
+
+    /// <summary>A scenario load replaces the lists, so old deletes would restore into lists that no longer show.</summary>
+    public static void Clear() { _items.Clear(); Changed?.Invoke(); }
+
+    /// <summary>Clamps an old index into a list that may have changed since the delete.</summary>
+    public static int At(int index, int count) => Math.Clamp(index, 0, count);
+}
