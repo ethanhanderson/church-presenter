@@ -73,6 +73,14 @@
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
                 </Button>
                 <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Button x:Name="EdAddToService" Style="{StaticResource BarButtonStyle}" Click="OnAddToService" Visibility="Collapsed"
+                        AutomationProperties.AutomationId="EdAddToService" AutomationProperties.Name="Add to service"
+                        ToolTipService.ToolTip="This item is in the library only. Add it to the end of this service.">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="16" />
+                        <TextBlock Text="Add to service" />
+                    </StackPanel>
+                </Button>
                 <Button x:Name="EdShowSlide" Style="{StaticResource BarButtonStyle}" Click="OnShowSlide" AutomationProperties.AutomationId="EdShowSlide" AutomationProperties.Name="Show this slide"
                         ToolTipService.ToolTip="Take this slide live">
                     <StackPanel Orientation="Horizontal" Spacing="8">

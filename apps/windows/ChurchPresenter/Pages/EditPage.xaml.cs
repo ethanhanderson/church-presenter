@@ -119,7 +119,7 @@ public sealed partial class EditPage : Page
             ((TextBlock)panel.Children[0]).Text = d.Title;
             panel.Children[1].Visibility = d.IsLive ? Visibility.Visible : Visibility.Collapsed;
             AutomationProperties.SetName(tab, d.IsLive ? d.Title + ", live" : d.Title);
-            ToolTipService.SetToolTip(tab, d.Title);
+            ToolTipService.SetToolTip(tab, d.Target is ServiceItem i && Library.IsOpened(i) ? $"{d.Title} · library only, not in this service" : d.Title);
         }
     }
 

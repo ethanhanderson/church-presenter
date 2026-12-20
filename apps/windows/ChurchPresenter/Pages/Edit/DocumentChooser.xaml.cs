@@ -62,7 +62,7 @@ public sealed partial class DocumentChooser : UserControl
         foreach (var i in items)
             yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Open = () => i };
         foreach (var e in Library.All.Where(e => e.Kind != ItemKind.Media && !items.Any(i => i.Title == e.Title)))
-            yield return new() { Title = e.Title, Detail = $"{e.KindName} · opens into this service", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Open = () => AddFromLibrary(e) };
+            yield return new() { Title = e.Title, Detail = $"{e.KindName} · in the library", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Open = () => Library.Open(e) };
         foreach (var t in ThemeCatalog.All)
             yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Open = () => t };
         foreach (var p in ShowPage.PropCatalog)
@@ -84,18 +84,9 @@ public sealed partial class DocumentChooser : UserControl
         var live = LiveState.Current;
         var title = "New presentation";
         for (var n = 2; live.Items.Any(i => i.Title == title); n++) title = $"New presentation {n}";
-        return AddUndoable(new LibraryEntry { Title = title, Kind = ItemKind.Presentation, Slides = 1 }, "New presentation");
-    }
-
-    /// <summary>Opening a library entry adds it to the service; undo takes it out again, which also closes its tab.</summary>
-    static ServiceItem AddFromLibrary(LibraryEntry e) => AddUndoable(e, $"Add {e.Title}");
-
-    static ServiceItem AddUndoable(LibraryEntry e, string name)
-    {
-        var live = LiveState.Current;
-        var item = live.AddToService(e);
+        var item = live.AddToService(new LibraryEntry { Title = title, Kind = ItemKind.Presentation, Slides = 1 });
         var section = live.Service.First(s => s.Contains(item));
-        UndoStack.Edit.Record(name,
+        UndoStack.Edit.Record("New presentation",
             () => { if (!section.Contains(item)) section.Add(item); live.RebuildSlides(); },
             () => { section.Remove(item); live.RebuildSlides(); });
         return item;

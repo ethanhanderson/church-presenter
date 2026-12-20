@@ -71,6 +71,21 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         var item = EditSession.CurrentItem;
         AttachItem(item);
         RebuildRows(_slide);
+        RefreshPlacement();
+    }
+
+    /// <summary>A library item cannot go live until it is in the service, so its header offers that step instead.</summary>
+    void RefreshPlacement()
+    {
+        var inLibrary = _item is not null && Library.IsOpened(_item);
+        EdAddToService.Visibility = inLibrary ? Visibility.Visible : Visibility.Collapsed;
+        EdShowSlide.Visibility = inLibrary ? Visibility.Collapsed : Visibility.Visible;
+        if (_slide is not null) EdShowSlide.IsEnabled = LiveState.Current.Slides.Contains(_slide);
+    }
+
+    void OnAddToService(object sender, RoutedEventArgs e)
+    {
+        if (_item is not null) EditSession.AddToService(_item);
     }
 
     void AttachItem(ServiceItem? item)
@@ -100,6 +115,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnUndoChanged()
     {
+        RefreshPlacement();
         if (_item is null || _slide is null) return;
         if (_obj is not null && !_slide.Objects.Contains(_obj)) SetObject(null);
         RefreshUndoButtons();

@@ -23,6 +23,32 @@ public sealed class LibraryEntry
 
 public static class Library
 {
+    public const string SectionName = "Library";
+    static readonly Dictionary<LibraryEntry, ServiceItem> _opened = [];
+
+    /// <summary>
+    /// The editable item for a library entry that is not in the service. Ensures: the same entry gives the same item, so its
+    /// tab and its edits stay until it is added to a service.
+    /// </summary>
+    public static ServiceItem Open(LibraryEntry e)
+    {
+        if (!_opened.TryGetValue(e, out var item)) _opened[e] = item = LiveState.FromLibrary(e, SectionName);
+        return item;
+    }
+
+    /// <summary>True for an item opened from the library that is not in the service.</summary>
+    public static bool IsOpened(ServiceItem item) => _opened.ContainsValue(item);
+
+    /// <summary>Lets go of an opened item once it joins the service; Reopen puts it back when that is undone.</summary>
+    public static void Release(ServiceItem item)
+    {
+        foreach (var k in _opened.Where(p => ReferenceEquals(p.Value, item)).Select(p => p.Key).ToList()) _opened.Remove(k);
+    }
+
+    public static void Reopen(LibraryEntry e, ServiceItem item) => _opened[e] = item;
+
+    public static LibraryEntry? EntryOf(ServiceItem item) => _opened.FirstOrDefault(p => ReferenceEquals(p.Value, item)).Key;
+
     public static readonly string[] Services = ["Sunday 9:00 · Dec 20", "Sunday 11:00 · Dec 20", "Christmas Eve · Dec 24"];
 
     public static List<LibraryEntry> All { get; } =

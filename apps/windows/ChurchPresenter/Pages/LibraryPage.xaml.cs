@@ -109,7 +109,13 @@ public sealed partial class LibraryPage : Page
         }
     }
 
-    void OnEdit(object sender, RoutedEventArgs e) => Go(1);
+    /// <summary>Edits the entry where it is: the service copy if the service has one, otherwise the library item on its own.</summary>
+    void OnEdit(object sender, RoutedEventArgs e)
+    {
+        if (Rows.SelectedItem is not LibraryEntry r) { Go(1); return; }
+        var inService = Edit.EditSession.TextItems.FirstOrDefault(i => i.Title == r.Title);
+        EditPage.Open(inService ?? Library.Open(r));
+    }
     void OnOpenInShow(object sender, RoutedEventArgs e) => Go(0);
 
     static void Go(int page)

@@ -109,7 +109,7 @@ public static class EditSession
     /// <summary>The presentation that the Slides and Reflow editors show: the target of the last presentation tab selected.</summary>
     public static ServiceItem CurrentItem
     {
-        get => _item is { } i && TextItems.Contains(i) ? i : TextItems.FirstOrDefault(i => i.IsSong) ?? TextItems[0];
+        get => _item is { } i && (TextItems.Contains(i) || Library.IsOpened(i)) ? i : TextItems.FirstOrDefault(i => i.IsSong) ?? TextItems[0];
         set { if (ReferenceEquals(_item, value)) return; _item = value; CurrentItemChanged?.Invoke(); }
     }
 
@@ -167,12 +167,27 @@ public static class EditSession
 
     static bool Exists(object target) => target switch
     {
-        ServiceItem i => LiveState.Current.Items.Contains(i),
+        ServiceItem i => LiveState.Current.Items.Contains(i) || Library.IsOpened(i),
         Theme t => ThemeCatalog.All.Contains(t),
         PropItem p => ShowPage.PropCatalog.Contains(p),
         StageLayout l => StageLayout.All.Contains(l),
         _ => false,
     };
+
+    /// <summary>
+    /// Puts a library item that is open on its own at the end of the service, as one undo step. Its tab stays open on the same
+    /// item. Requires: Library.IsOpened(item).
+    /// </summary>
+    public static void AddToService(ServiceItem item)
+    {
+        var live = LiveState.Current;
+        var entry = Library.EntryOf(item);
+        if (entry is null) return;
+        var section = live.Service[^1];
+        UndoStack.Edit.Do($"Add {item.Title} to the service",
+            () => { Library.Release(item); item.Section = section.Name; section.Add(item); live.RebuildSlides(); },
+            () => { section.Remove(item); item.Section = Library.SectionName; Library.Reopen(entry, item); live.RebuildSlides(); });
+    }
 
     /// <summary>Call after any edit to the current item's slides: rebuilds the live slide list and tells listeners.</summary>
     public static void SlidesEdited(ServiceItem item)

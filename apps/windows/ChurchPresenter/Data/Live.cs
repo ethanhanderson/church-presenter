@@ -189,7 +189,8 @@ public sealed class ServiceItem : Observable
     public string Title { get; set; } = "";
     public string Glyph { get; init; } = "";
     public string Detail { get; set; } = "";
-    public string Section { get; init; } = "";
+    /// <summary>The service section that holds the item; "Library" for an item opened from the library and not in the service.</summary>
+    public string Section { get; set; } = "";
     public ItemKind Kind { get; init; }
     string _arrangement = "";
     /// <summary>The arrangement the Show page plays, by name.</summary>
@@ -652,13 +653,17 @@ public sealed partial class LiveState : Observable
     public ServiceItem AddToService(LibraryEntry e)
     {
         var section = Service[^1];
-        var item = Make(e.Title, e.Kind, section.Name, e.Kind == ItemKind.Song ? "Default" : "", e.Kind == ItemKind.Song ? "Default" : $"{e.Slides} slides",
-            Enumerable.Range(1, Math.Max(1, e.Slides)).Select(n => ($"Slide {n}", $"{e.Title}\nSlide {n}")).ToArray(), GroupPalette.Slate, C(0x1f2937), C(0x111827));
+        var item = FromLibrary(e, section.Name);
         section.Add(item);
         Slides.AddRange(item.Slides);
         ServiceChanged?.Invoke();
         return item;
     }
+
+    /// <summary>Builds the item for a library entry without putting it in the service, so the Edit page can open it alone.</summary>
+    public static ServiceItem FromLibrary(LibraryEntry e, string section) =>
+        Make(e.Title, e.Kind, section, e.Kind == ItemKind.Song ? "Default" : "", e.Kind == ItemKind.Song ? "Default" : $"{e.Slides} slides",
+            Enumerable.Range(1, Math.Max(1, e.Slides)).Select(n => ($"Slide {n}", $"{e.Title}\nSlide {n}")).ToArray(), GroupPalette.Slate, C(0x1f2937), C(0x111827));
 
     /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null)
