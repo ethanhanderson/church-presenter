@@ -966,7 +966,7 @@ public sealed partial class ShowPage : Page
         if (layer.CanLock) b.ContextFlyout = LayerMenu(layer);
         b.Click += (_, _) => { LayerAction(layer); b.IsChecked = layer.IsOn; };
         // A single layer's button clears it even when locked, so it dims the layer whenever it is on.
-        DimOnHover(b, () => layer.IsOn ? [layer.Key] : []);
+        DimOnHover(b, () => layer.IsOn ? new[] { layer.Key } : []);
         // Badges sit on the corners, over the button edge, as WinUI places an InfoBadge on a control.
         // One corner badge: neutral for a lock, accent for a held cue, which asks for the operator's action. It reaches only
         // into the gap after the button, so neighbours never collide.

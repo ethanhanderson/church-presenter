@@ -25,6 +25,6 @@ public static class ScriptureDialog
         };
         lookup.SelectionChanged += () => dialog.IsPrimaryButtonEnabled = lookup.HasSelection;
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
-        return LiveState.Current.AddScripture(lookup.Reference, lookup.Translation, lookup.SelectedVerses, lookup.Options);
+        return LiveState.Current.AddScripture(lookup.Reference, lookup.TranslationName, lookup.SelectedVerses, lookup.Options);
     }
 }

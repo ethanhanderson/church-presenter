@@ -31,10 +31,10 @@ public enum LayerKind { Messages, Props, Announcements, Slide, Media, Audio, Tex
 
 public sealed class Layer : Observable
 {
-    public string Key { get; init; }
+    public string Key { get; init; } = "";
     string _name = "";
     public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(ToolTip)); } }
-    public string Glyph { get; init; }
+    public string Glyph { get; init; } = "";
     public LayerKind Kind { get; init; }
     public bool IsCustom => Kind >= LayerKind.Text;
     public bool IsText => Kind == LayerKind.Text;
@@ -220,7 +220,7 @@ public sealed class ServiceItem : Observable
 
 public sealed class ServiceSection : List<ServiceItem>
 {
-    public ServiceSection(string name, IEnumerable<ServiceItem> items) : base(items) => Name = name;
+    public ServiceSection(string name, List<ServiceItem> items) : base(items) => Name = name;
     public string Name { get; }
 }
 
@@ -633,9 +633,9 @@ public sealed partial class LiveState : Observable
     /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null)
     {
-        var placed = ScriptureItem(ChurchPresenter.Data.Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, Service[^1].Name);
+        var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, Service[^1].Name);
         Service[^1].Add(placed);
-        ChurchPresenter.Data.Scripture.Remember(placed.Scripture!.Reference);
+        Scripture.Remember(placed.Scripture!.Reference);
         RebuildSlides();
         return placed;
     }
@@ -674,7 +674,7 @@ public sealed partial class LiveState : Observable
             var live = LiveSlide;
             int at = live?.Item == target ? live.Number : target.Slides.Count;
             var look = target.Slides.Count > 0 ? target.Slides[Math.Min(at, target.Slides.Count - 1)] : null;
-            var added = ChurchPresenter.Data.Scripture.Slides(passage, verses, o).Select(s => new Slide
+            var added = Scripture.Slides(passage, verses, o).Select(s => new Slide
             {
                 Item = target, Group = s.Group, Text = s.Text, GroupColor = GroupPalette.Plum,
                 BgA = look?.BgA ?? C(0x1f2937), BgB = look?.BgB ?? C(0x111827), Shader = look?.Shader ?? "",
@@ -691,16 +691,16 @@ public sealed partial class LiveState : Observable
             section.Insert(target is null ? section.Count : section.IndexOf(target) + 1, item);
             first = item.Slides[0];
         }
-        ChurchPresenter.Data.Scripture.Remember(ChurchPresenter.Data.Scripture.Reference(passage, verses));
+        Scripture.Remember(Scripture.Reference(passage, verses));
         RebuildSlides();
         if (showNow) TakeSlide(Slides.IndexOf(first));
     }
 
     ServiceItem ScriptureItem(Passage passage, string translation, IList<Verse> verses, ScriptureOptions o, string section)
     {
-        var reference = ChurchPresenter.Data.Scripture.Reference(passage, verses);
+        var reference = Scripture.Reference(passage, verses);
         var made = Make($"{reference} ({translation})", ItemKind.Scripture, section, "", VerseCount(verses.Count),
-            ChurchPresenter.Data.Scripture.Slides(passage, verses, o), GroupPalette.Plum, C(0x3b1220), C(0x1a1030));
+            Scripture.Slides(passage, verses, o), GroupPalette.Plum, C(0x3b1220), C(0x1a1030));
         var item = new ServiceItem
         {
             Title = made.Title, Kind = made.Kind, Section = section, Glyph = made.Glyph, Detail = made.Detail, Slides = made.Slides,

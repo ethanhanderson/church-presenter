@@ -7,7 +7,7 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
-        // Test builds only: write every unhandled exception next to the exe, so a crash leaves its stack behind.
+        // Writes every unhandled exception to crash.log next to the exe, so a crash leaves its stack behind.
         UnhandledException += (_, e) => LogCrash("UI", e.Exception);
         System.AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("Domain", e.ExceptionObject as System.Exception);
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => LogCrash("Task", e.Exception);
@@ -24,7 +24,7 @@ public partial class App : Application
     }
     public static MainWindow? Window { get; private set; }
 
-    /// <summary>The app theme chosen in Settings. Dark is the default, whatever the Windows app mode is.</summary>
+    /// <summary>The app theme chosen in Settings. Default follows the Windows app mode.</summary>
     public static ElementTheme Theme { get; set; } = ElementTheme.Default;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

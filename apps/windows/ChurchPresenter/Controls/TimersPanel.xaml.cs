@@ -107,7 +107,8 @@ public sealed partial class TimersPanel : UserControl
 
     FrameworkElement? FindCard(ShowTimer t)
     {
-        var stack = new Stack<DependencyObject>([this]);
+        var stack = new Stack<DependencyObject>();
+        stack.Push(this);
         while (stack.Count > 0)
         {
             var d = stack.Pop();

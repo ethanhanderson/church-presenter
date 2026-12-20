@@ -26,7 +26,7 @@ public sealed partial class ScriptureLookup : UserControl
 
     void OnRecentChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => UpdateRecent();
 
-    public string Translation => (string)TranslationBox.SelectedItem;
+    public string TranslationName => (string)TranslationBox.SelectedItem;
     public List<Verse> SelectedVerses => VerseList.SelectedItems.Cast<Verse>().OrderBy(v => v.Number).ToList();
     public string Reference => Scripture.Reference(_passage, SelectedVerses);
     public bool HasSelection => VerseList.SelectedItems.Count > 0;

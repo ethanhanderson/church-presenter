@@ -25,7 +25,7 @@ public sealed partial class MainWindow : Window
     };
 
     /// <summary>The one window, so a page can move to another page by its tag.</summary>
-    public static MainWindow? Current { get; private set; }
+    public static new MainWindow? Current { get; private set; }
 
     /// <summary>Selects the page with this tag in the navigation: show, edit, library, screens or macros.</summary>
     public void GoTo(string tag)
@@ -176,7 +176,7 @@ public sealed partial class MainWindow : Window
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
         var q = sender.Text.Trim();
         if (q.Length == 0) { sender.ItemsSource = null; return; }
-        var all = Library.All.Select(e => $"{e.Title} · {e.KindName}").Concat(["Worship loop (blue) · Media", "Clear all · Command (F1)", "Go to Screens · Command", "Audience output · Command", "Stage output · Command"]);
+        var all = Library.All.Select(e => $"{e.Title} · {e.KindName}").Concat((string[])["Worship loop (blue) · Media", "Clear all · Command (F1)", "Go to Screens · Command", "Audience output · Command", "Stage output · Command"]);
         var hits = all.Where(x => x.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(t => new SearchHit(t)).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.
         if (Scripture.Match(q, out var verses) is { } passage) hits.Insert(0, SearchHit.ForPassage(passage, verses, _live.PassageAction));

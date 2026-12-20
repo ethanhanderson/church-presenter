@@ -186,7 +186,7 @@ public sealed partial class MacrosPanel : UserControl
 
     static void OpenEditor(Macro m)
     {
-        ChurchPresenter.Pages.MacrosPage.PendingMacro = m;
+        Pages.MacrosPage.PendingMacro = m;
         MainWindow.Current?.GoTo("macros");
     }
 
@@ -205,7 +205,7 @@ public sealed partial class MacrosPanel : UserControl
         MacroList.ItemTemplate = (DataTemplate)Resources[list ? "MacroRowTemplate" : "MacroCardTemplate"];
         MacroList.ItemsSource = Shown;
         // Removing the items moves focus, and focus clears the selection; the selected macro stays selected in the new view.
-        if (keep is not null) DispatcherQueue.TryEnqueue(() => { _sel.Select(null); _sel.Select(keep); });
+        if (keep is not null) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _sel.Select(null); _sel.Select(keep); });
     }
 
     // ---- New macro ----

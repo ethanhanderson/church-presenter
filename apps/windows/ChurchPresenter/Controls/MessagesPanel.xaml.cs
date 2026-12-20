@@ -135,7 +135,8 @@ public sealed partial class MessagesPanel : UserControl
 
     IEnumerable<FrameworkElement> Cards()
     {
-        var stack = new Stack<DependencyObject>([this]);
+        var stack = new Stack<DependencyObject>();
+        stack.Push(this);
         while (stack.Count > 0)
         {
             var d = stack.Pop();

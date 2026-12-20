@@ -171,7 +171,7 @@ public sealed class AudioSetup : Observable
     public int PairCount => Math.Max(1, ChannelCount / 2);
     /// <summary>The choices for a source: Off, then each channel pair by its channel names.</summary>
     public IReadOnlyList<string> PairNames =>
-        ["Off", .. Enumerable.Range(0, PairCount).Select(PairName)];
+        (string[])["Off", .. Enumerable.Range(0, PairCount).Select(PairName)];
 
     /// <summary>"Channels 1 and 2" while both have their default names, else the names: "Click and Tracks".</summary>
     string PairName(int i)
@@ -195,10 +195,10 @@ public sealed class AudioSetup : Observable
         var preview = new AudioOutput
         {
             Setup = this, Key = "preview", Title = "Preview", Glyph = "",
-            Devices = [new AudioDevice("Listen on Main", 0), .. Hardware.Where(d => d.Channels > 0)],
+            Devices = (AudioDevice[])[new AudioDevice("Listen on Main", 0), .. Hardware.Where(d => d.Channels > 0)],
         };
         preview.Device = preview.Devices[0];
-        var sdi = new AudioOutput { Setup = this, Key = "sdi", Title = "SDI and NDI", Glyph = "", Devices = [new("Video output 1", 16), new("NDI: ChurchPresenter", 8)], IsOn = false };
+        var sdi = new AudioOutput { Setup = this, Key = "sdi", Title = "SDI and NDI", Glyph = "", Devices = (AudioDevice[])[new("Video output 1", 16), new("NDI: ChurchPresenter", 8)], IsOn = false };
         sdi.Device = sdi.Devices[0];
         foreach (var o in new[] { main, preview, sdi }) { o.AutoRoute(); Outputs.Add(o); }
     }

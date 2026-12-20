@@ -26,7 +26,7 @@ public partial class NavCard : SettingsCard
 
     sealed partial class NavCardPeer(NavCard owner) : SettingsCardAutomationPeer(owner), IInvokeProvider
     {
-        protected override object GetPatternCore(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPatternCore(p);
+        protected override object? GetPatternCore(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPatternCore(p);
         public void Invoke() => owner.Open();
     }
 }

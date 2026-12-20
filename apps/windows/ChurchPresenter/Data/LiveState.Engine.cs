@@ -548,7 +548,7 @@ public sealed partial class LiveState : IScriptHost
         try
         {
             if (dry) { Log($"Runs {name}:"); _active.Push(other); try { Interpret(new MacroRun { M = other }, dry: true); } finally { _active.Pop(); } }
-            else { Log($"Started macro {name}"); RunMacro(other, $"run by {caller.Name}"); }
+            else { Log($"Started macro {name}"); RunMacro(other, $"run by {caller?.Name ?? "a macro"}"); }
         }
         finally { _callDepth--; }
     }
@@ -893,7 +893,7 @@ public sealed partial class LiveState : IScriptHost
                 Macros.Add(m);
             }
         foreach (var m in Macros) m.Reindent();
-        ChurchPresenter.Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
+        Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
 
         History.Clear();
         Commit(scenario == "Sunday worship" ? "Service opened" : $"Loaded {scenario}", "\uE8F1");
