@@ -1,1 +1,0 @@
-{ "macros": [ { "id": "m", "actions": [ { "kind": "clearAll", "id": "a1" } ], "commandIds": ["grp1"] } ] }

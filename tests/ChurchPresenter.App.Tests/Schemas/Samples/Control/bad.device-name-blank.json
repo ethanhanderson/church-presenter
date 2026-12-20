@@ -1,4 +1,0 @@
-{
-  "schemaVersion": 1,
-  "midiBindings": [ { "deviceId": "pad", "channel": 1, "kind": "noteOn", "number": 60, "macroId": "m-walk-in", "deviceName": " " } ]
-}

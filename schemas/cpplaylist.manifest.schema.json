@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://churchpresenter.local/schemas/cpplaylist.manifest.schema.json",
-  "title": ".cpplaylist manifest.json (TARGET shape, v1)",
-  "$comment": "Archive layout: manifest.json, playlist.json, presentations/<Title>.cpres only for presentation rows. A headers/placeholders-only package has no presentations/ folder.",
-  "allOf": [{ "$ref": "cpcollection.common.schema.json#/$defs/collectionManifest" }],
-  "properties": { "packageType": { "const": "playlist" } }
-}

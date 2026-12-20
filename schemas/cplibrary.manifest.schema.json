@@ -1,8 +1,0 @@
-{
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://churchpresenter.local/schemas/cplibrary.manifest.schema.json",
-  "title": ".cplibrary manifest.json (TARGET shape, v1)",
-  "$comment": "Archive layout: manifest.json, library.json, presentations/<Title>.cpres (one per distinct presentation). Never playlists, media-bin catalogs, .cpsupport, MachineState/, or credentials.",
-  "allOf": [{ "$ref": "cpcollection.common.schema.json#/$defs/collectionManifest" }],
-  "properties": { "packageType": { "const": "library" } }
-}

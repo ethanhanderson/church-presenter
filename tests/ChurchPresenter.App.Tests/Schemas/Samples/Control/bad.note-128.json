@@ -1,1 +1,0 @@
-{ "schemaVersion": 1, "midiBindings": [ { "kind": "noteOn", "number": 128, "macroId": "m" } ] }
