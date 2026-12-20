@@ -49,6 +49,9 @@ public sealed partial class EditPage : Page
             EditorSwitch.Requested += OnViewRequested;
             UndoStack.Edit.Changed += OnEdited;
             LiveState.Current.OutputChanged += RefreshHeaders;
+            LiveState.Current.ServiceChanged += OnServiceChanged;
+            // The Show page can remove items or open another service while this page is away.
+            EditSession.Prune();
             RebuildTabs();
             ShowSelected();
         };
@@ -59,12 +62,19 @@ public sealed partial class EditPage : Page
             EditorSwitch.Requested -= OnViewRequested;
             UndoStack.Edit.Changed -= OnEdited;
             LiveState.Current.OutputChanged -= RefreshHeaders;
+            LiveState.Current.ServiceChanged -= OnServiceChanged;
         };
     }
 
     // ---- Tabs ----
 
-    void OnDocumentsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RebuildTabs();
+    void OnDocumentsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        // A drag reorder moves the documents to match the TabView; rebuilding the strip inside its own event would re-enter it.
+        if (!_syncing) RebuildTabs();
+    }
+
+    void OnServiceChanged() { EditSession.Prune(); RefreshHeaders(); }
 
     /// <summary>Makes the TabView match the open documents. Tabs are few, so the strip is rebuilt; kept tabs keep their item.</summary>
     void RebuildTabs()

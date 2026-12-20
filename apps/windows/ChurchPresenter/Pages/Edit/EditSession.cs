@@ -129,7 +129,12 @@ public static class EditSession
             if (Selected.Kind == DocKind.Chooser) Documents[at] = doc;
             else Documents.Insert(at + 1, doc);
         }
-        else if (view is { } v) doc.View = v;
+        else if (view is { } v && doc.View != v)
+        {
+            doc.View = v;
+            // The setter below ignores a doc that is already selected, so a view change on it must announce itself.
+            if (ReferenceEquals(Selected, doc)) SelectedChanged?.Invoke();
+        }
         Selected = doc;
         return doc;
     }
