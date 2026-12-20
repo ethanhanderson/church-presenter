@@ -115,4 +115,34 @@
         <Setter Property="MaxWidth" Value="220" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
+
+    <!-- Reflow: one section per run of a group, with one text box per slide, as ProPresenter's Reflow lists them. -->
+    <Style x:Key="ReflowGroupStyle" TargetType="Grid">
+        <Setter Property="ColumnSpacing" Value="12" />
+        <Setter Property="Margin" Value="0,0,0,20" />
+    </Style>
+    <Style x:Key="ReflowGroupBarStyle" TargetType="Rectangle">
+        <Setter Property="Width" Value="4" />
+        <Setter Property="RadiusX" Value="2" />
+        <Setter Property="RadiusY" Value="2" />
+    </Style>
+    <Style x:Key="ReflowGroupLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style x:Key="ReflowSlideRowStyle" TargetType="Grid">
+        <Setter Property="ColumnSpacing" Value="8" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+    </Style>
+    <Style x:Key="ReflowSlideNumberStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Margin" Value="0,10,0,0" />
+        <Setter Property="HorizontalTextAlignment" Value="Right" />
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+    </Style>
+    <Style x:Key="ReflowSlideBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+        <Setter Property="AcceptsReturn" Value="True" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Padding" Value="12,8" />
+    </Style>
 </ResourceDictionary>

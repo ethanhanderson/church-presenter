@@ -22,7 +22,8 @@ public sealed class ChipItem
 }
 
 /// <summary>
-/// The Reflow editor: the words as text on the left, the live slides and the song's arrangements on the right.
+/// The Reflow editor: one text box per slide on the left, grouped under its group label in slide order, as ProPresenter's
+/// Reflow lists them; the live slides and the song's arrangements on the right.
 /// Requires: the Edit page calls Activated each time it shows this editor.
 /// </summary>
 public sealed partial class ReflowEditor : UserControl, IEditorView
@@ -32,9 +33,14 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
     readonly ObservableCollection<ChipItem> _chips = [];
     ServiceItem? _item;
-    /// <summary>The text the slides were last built from; the "before" of the next typing step.</summary>
-    string _baseline = "";
-    /// <summary>True while this editor changes the slides itself, so the TextBox keeps its caret.</summary>
+    /// <summary>The slide boxes in slide order; box i edits slide i.</summary>
+    readonly List<TextBox> _boxes = [];
+    /// <summary>The group of each box's run, or null when the box continues the run above it.</summary>
+    readonly List<string?> _runStarts = [];
+    /// <summary>The last slide box that had focus, so the header's "Insert slide break" knows where the caret is.</summary>
+    TextBox? _lastBox;
+    double _fontSize = 16;
+    /// <summary>True while this editor changes the slides itself, so the boxes keep focus and caret.</summary>
     bool _applying;
     /// <summary>True while code sets controls, so their events do nothing.</summary>
     bool _syncing;
@@ -119,7 +125,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         RebuildCards();
         RefreshIssues();
         RefreshOrder();
-        if (!_applying && !_timer.IsRunning) ReloadText();
+        if (!_applying && !_timer.IsRunning) SyncBoxes();
     }
 
     // ===== Loading =====
@@ -131,7 +137,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         HookItem(item);
         SongEdit.EnsureArrangements(item);
         ArrangementBox.ItemsSource = item.Arrangements;
-        ReloadText();
+        RebuildBoxes(focus: -1);
         RebuildCards();
         RefreshIssues();
         RefreshHistory();
@@ -139,15 +145,104 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         RefreshArrangements();
     }
 
-    void ReloadText()
+    // ===== Slide boxes =====
+
+    /// <summary>True when the boxes already stand for the item's slides: one box per slide and the same group runs.</summary>
+    bool BoxesMatch()
+    {
+        if (_item is null || _boxes.Count != _item.Slides.Count) return false;
+        for (int i = 0; i < _boxes.Count; i++)
+            if (_runStarts[i] != RunStart(_item, i)) return false;
+        return true;
+    }
+
+    static string? RunStart(ServiceItem item, int i) => i == 0 || item.Slides[i - 1].Group != item.Slides[i].Group ? item.Slides[i].Group : null;
+
+    /// <summary>Puts changed words into the boxes in place, so focus and caret stay; rebuilds when slides or groups changed.</summary>
+    void SyncBoxes()
     {
         if (_item is null) return;
-        var text = SongEdit.ToReflow(_item);
-        _baseline = text;
-        if (ReflowText.Text == text) return;
+        if (!BoxesMatch()) { RebuildBoxes(focus: FocusedIndex()); return; }
         _syncing = true;
-        ReflowText.Text = text;
+        for (int i = 0; i < _boxes.Count; i++)
+        {
+            var text = _item.Slides[i].Text;
+            if (Normalize(_boxes[i].Text) != text) _boxes[i].Text = text;
+        }
         _syncing = false;
+    }
+
+    int FocusedIndex() => _boxes.FindIndex(b => b.FocusState != FocusState.Unfocused);
+
+    /// <summary>
+    /// Builds one section per run of a group: a bar in the group color, the group name and a box for each slide.
+    /// Ensures: _boxes[i] edits _item.Slides[i]; the box at focus (if any) gets focus with the caret at caretAt.
+    /// </summary>
+    void RebuildBoxes(int focus, int caretAt = 0)
+    {
+        _boxes.Clear();
+        _runStarts.Clear();
+        SlideBoxes.Children.Clear();
+        _lastBox = null;
+        if (_item is not { } item) return;
+        StackPanel? run = null;
+        for (int i = 0; i < item.Slides.Count; i++)
+        {
+            var slide = item.Slides[i];
+            var start = RunStart(item, i);
+            if (start is not null || run is null)
+            {
+                run = new StackPanel();
+                run.Children.Add(new TextBlock { Text = slide.Group, Style = (Style)Application.Current.Resources["ReflowGroupLabelStyle"] });
+                var section = new Grid { Style = (Style)Application.Current.Resources["ReflowGroupStyle"] };
+                section.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                section.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                // The group color comes from the song's data, like the slide cards' group bars.
+                section.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle
+                {
+                    Style = (Style)Application.Current.Resources["ReflowGroupBarStyle"],
+                    Fill = new SolidColorBrush(slide.GroupColor),
+                });
+                Grid.SetColumn(run, 1);
+                section.Children.Add(run);
+                AutomationProperties.SetName(section, slide.Group);
+                SlideBoxes.Children.Add(section);
+            }
+            run.Children.Add(MakeRow(i, slide));
+            _runStarts.Add(start ?? (i == 0 ? slide.Group : null));
+        }
+        if (focus >= 0 && focus < _boxes.Count)
+        {
+            var box = _boxes[focus];
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                box.Focus(FocusState.Programmatic);
+                box.SelectionStart = Math.Clamp(caretAt, 0, box.Text.Length);
+                box.StartBringIntoView();
+            });
+        }
+    }
+
+    Grid MakeRow(int index, Slide slide)
+    {
+        var row = new Grid { Style = (Style)Application.Current.Resources["ReflowSlideRowStyle"] };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(new TextBlock { Text = (index + 1).ToString(), Style = (Style)Application.Current.Resources["ReflowSlideNumberStyle"] });
+        // The style sets AcceptsReturn, so it must come before Text: a single-line box drops the line breaks.
+        var box = new TextBox { Style = (Style)Application.Current.Resources["ReflowSlideBoxStyle"] };
+        box.FontSize = _fontSize;
+        box.Text = slide.Text;
+        AutomationProperties.SetAutomationId(box, $"ReflowSlide{index + 1}");
+        AutomationProperties.SetName(box, $"Slide {index + 1}, {slide.Group}");
+        box.TextChanged += OnBoxTextChanged;
+        box.PreviewKeyDown += OnBoxKeyDown;
+        box.GotFocus += (_, _) => _lastBox = box;
+        box.LostFocus += (_, _) => FlushPending();
+        Grid.SetColumn(box, 1);
+        row.Children.Add(box);
+        _boxes.Add(box);
+        return row;
     }
 
     void RebuildCards()
@@ -171,7 +266,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     // ===== Typing =====
 
-    void OnTextChanged(object sender, TextChangedEventArgs e)
+    void OnBoxTextChanged(object sender, TextChangedEventArgs e)
     {
         if (_syncing) return;
         _timer.Stop();
@@ -187,18 +282,50 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     static string Normalize(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
-    /// <summary>Builds the slides from the typed text and records one undo step for it.</summary>
+    /// <summary>
+    /// The boxes as Reflow text: each run starts with its "[Group]" line and each box is one slide. A blank line or a
+    /// "[Group]" line typed inside a box still splits or regroups, because the whole text goes through ApplyReflow.
+    /// </summary>
+    string ComposeBoxes()
+    {
+        var parts = new List<string>();
+        for (int i = 0; i < _boxes.Count; i++)
+        {
+            var words = Normalize(_boxes[i].Text);
+            parts.Add(_runStarts[i] is { } group ? $"[{group}]\n{words}" : words);
+        }
+        return string.Join("\n\n", parts);
+    }
+
+    /// <summary>Builds the slides from the boxes and records one undo step for it.</summary>
     void ApplyTyped()
     {
-        if (_item is not { } item) return;
-        string before = _baseline, after = Normalize(ReflowText.Text);
-        if (Normalize(before) == after) return;
-        var snapshot = SongEdit.Take(item);
-        RunOwn(() => SongEdit.ApplyReflow(item, after));
-        _baseline = ReflowText.Text;
-        UndoStack.Edit.Record("Reflow",
-            () => SongEdit.ApplyReflow(item, after),
-            () => SongEdit.Restore(item, snapshot));
+        if (_item is not { } item || _boxes.Count != item.Slides.Count) return;
+        int focused = FocusedIndex();
+        // An emptied box removes its slide, but only once the operator leaves it, so retyping a slide does not lose the box.
+        if (focused >= 0 && Normalize(_boxes[focused].Text).Trim().Length == 0) return;
+        bool changed = false;
+        for (int i = 0; i < _boxes.Count && !changed; i++) changed = Normalize(_boxes[i].Text) != item.Slides[i].Text;
+        if (!changed) return;
+        int caret = focused >= 0 ? _boxes[focused].SelectionStart : 0;
+        string focusedText = focused >= 0 ? Normalize(_boxes[focused].Text) : "";
+        // Emptied boxes above the focused one lose their slides, which moves the focused slide up.
+        int removedAbove = focused < 0 ? 0 : _boxes.Take(focused).Count(b => Normalize(b.Text).Trim().Length == 0);
+        var before = SongEdit.Take(item);
+        RunOwn(() => SongEdit.ApplyReflow(item, ComposeBoxes()));
+        var after = SongEdit.Take(item);
+        UndoStack.Edit.Record("Typing", () => SongEdit.Restore(item, after), () => SongEdit.Restore(item, before));
+        if (BoxesMatch()) { RefreshBoxLabels(); return; }
+        // A blank line or a group line split the box: keep the caret on the slide that now holds it.
+        int target = focused < 0 ? -1 : focused - removedAbove + focusedText[..Math.Min(caret, focusedText.Length)].Split("\n\n").Length - 1;
+        RebuildBoxes(Math.Min(target, item.Slides.Count - 1));
+    }
+
+    /// <summary>Box names follow their slide's group after an edit that kept the slides and runs.</summary>
+    void RefreshBoxLabels()
+    {
+        if (_item is null) return;
+        for (int i = 0; i < _boxes.Count; i++) AutomationProperties.SetName(_boxes[i], $"Slide {i + 1}, {_item.Slides[i].Group}");
     }
 
     void RunOwn(Action change)
@@ -208,7 +335,11 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         finally { _applying = false; }
     }
 
-    void OnTextSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => ReflowText.FontSize = e.NewValue;
+    void OnTextSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        _fontSize = e.NewValue;
+        foreach (var box in _boxes) box.FontSize = _fontSize;
+    }
 
     void OnCardSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
@@ -219,21 +350,50 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     void OnInsertBreak(object sender, RoutedEventArgs e) => InsertBreak();
 
+    /// <summary>Splits the slide of the last focused box at its caret, as one undo step, and moves focus to the new slide.</summary>
     void InsertBreak()
     {
-        ReflowText.SelectedText = "\r\n\r\n";
-        ReflowText.SelectionStart += ReflowText.SelectionLength;
-        ReflowText.SelectionLength = 0;
-        ReflowText.Focus(FocusState.Programmatic);
+        if (_item is not { } item || _lastBox is not { } box) return;
+        int index = _boxes.IndexOf(box);
+        if (index < 0) return;
+        int caret = box.SelectionStart;
+        FlushPending();
+        if (_boxes.Count != item.Slides.Count || index >= item.Slides.Count) return;
+        var slide = item.Slides[index];
+        caret = Math.Clamp(caret, 0, slide.Text.Length);
+        var before = SongEdit.Take(item);
+        RunOwn(() => SongEdit.Split(item, slide, caret));
+        var after = SongEdit.Take(item);
+        UndoStack.Edit.Record("Insert slide break", () => SongEdit.Restore(item, after), () => SongEdit.Restore(item, before));
+        RebuildBoxes(index + 1);
     }
 
-    void OnTextKeyDown(object sender, KeyRoutedEventArgs e)
+    /// <summary>Ctrl+Enter splits the slide; Up at the start and Down at the end move to the box above or below.</summary>
+    void OnBoxKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter) return;
-        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
-        if (!ctrl.HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) return;
-        e.Handled = true;
-        InsertBreak();
+        if (sender is not TextBox box) return;
+        int index = _boxes.IndexOf(box);
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key == VirtualKey.Enter && ctrl)
+        {
+            e.Handled = true;
+            _lastBox = box;
+            InsertBreak();
+        }
+        else if (e.Key == VirtualKey.Up && !ctrl && box.SelectionLength == 0 && box.SelectionStart == 0 && index > 0)
+        {
+            e.Handled = true;
+            var prev = _boxes[index - 1];
+            prev.Focus(FocusState.Keyboard);
+            prev.SelectionStart = prev.Text.Length;
+        }
+        else if (e.Key == VirtualKey.Down && !ctrl && box.SelectionLength == 0 && box.SelectionStart == box.Text.Length && index < _boxes.Count - 1)
+        {
+            e.Handled = true;
+            var next = _boxes[index + 1];
+            next.Focus(FocusState.Keyboard);
+            next.SelectionStart = 0;
+        }
     }
 
     void OnSplitLong(object sender, RoutedEventArgs e)

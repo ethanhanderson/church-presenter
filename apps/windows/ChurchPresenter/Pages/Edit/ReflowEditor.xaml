@@ -80,19 +80,17 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Border Style="{StaticResource CardBorderStyle}" Margin="16">
-                    <TextBox x:Name="ReflowText" AcceptsReturn="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
-                             Padding="20,16" FontSize="16" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             AutomationProperties.AutomationId="ReflowText" AutomationProperties.Name="Song text"
-                             TextChanged="OnTextChanged" PreviewKeyDown="OnTextKeyDown" />
-                </Border>
+                <!-- One text box per slide, under its group, in slide order. Built in code from the item's slides. -->
+                <ScrollViewer x:Name="SlideScroll" VerticalScrollBarVisibility="Auto" Padding="16,16,20,8">
+                    <StackPanel x:Name="SlideBoxes" AutomationProperties.AutomationId="ReflowSlideBoxes" AutomationProperties.Name="Slide words" />
+                </ScrollViewer>
                 <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}" Padding="16,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource EditorHintTextStyle}" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis"
-                               Text="A blank line starts a slide. [Group] starts a group." />
+                               Text="Ctrl+Enter splits a slide at the caret. Clear a box to remove its slide. A [Group] line starts a group." />
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
                         <FontIcon Glyph="&#xE8E9;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         <Slider x:Name="ReflowTextSize" Width="140" Minimum="12" Maximum="28" StepFrequency="1" Value="16" VerticalAlignment="Center"
