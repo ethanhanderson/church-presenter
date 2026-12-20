@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// The live outline and the selection overlay, as the slide cards draw them, for media, audio, prop, playlist,

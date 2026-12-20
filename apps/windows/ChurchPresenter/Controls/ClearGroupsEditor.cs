@@ -1,10 +1,10 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Edits the clear groups: name, icon, member layers, and whether new layers join. The same editor opens from the

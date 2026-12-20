@@ -1,10 +1,10 @@
-using CPShell.Controls;
-using CPShell.Data;
+using ChurchPresenter.Controls;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 /// <summary>Settings › Audio › one output. The parameter is the <see cref="AudioOutput"/>.</summary>
 public sealed partial class AudioOutputPage : Page

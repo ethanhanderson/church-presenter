@@ -1,12 +1,12 @@
 using System.ComponentModel;
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// One transport for every timed source on the output layers. It shows the source cued last; a tab shows another until

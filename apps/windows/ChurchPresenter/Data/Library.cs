@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>One presentation in the library. The Library page manages these; the Show page only adds them to a service.</summary>
 public sealed class LibraryEntry

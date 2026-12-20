@@ -1,9 +1,9 @@
 <UserControl
-    x:Class="CPShell.Controls.MessagesPanel"
+    x:Class="ChurchPresenter.Controls.MessagesPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data"
-    xmlns:local="using:CPShell.Controls">
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Controls">
     <UserControl.Resources>
         <!-- One editor for new and existing messages. Fields come from the {Field} tokens in the text. -->
         <Flyout x:Key="MessageEditor" x:Name="Editor" Placement="Top">

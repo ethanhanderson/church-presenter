@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A look: which visual layers a screen shows. Screens pick a look by name; a macro can change a screen's look live.

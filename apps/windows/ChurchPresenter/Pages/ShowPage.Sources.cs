@@ -1,11 +1,11 @@
-using CPShell.Controls;
-using CPShell.Data;
+using ChurchPresenter.Controls;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 // ---- Item models for the source panes, the media bin and props ----
 

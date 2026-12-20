@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>A field the operator fills in before showing a message, for example a child's number.</summary>
 public sealed class MessageField : Observable

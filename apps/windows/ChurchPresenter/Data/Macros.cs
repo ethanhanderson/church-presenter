@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using Windows.UI;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// One step of a macro. Steps are data, not code, so the editor can show and change them, the card can summarize them,

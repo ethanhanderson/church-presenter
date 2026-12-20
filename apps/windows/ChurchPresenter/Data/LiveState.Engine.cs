@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using Windows.UI;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// The show engine: snapshots and history, locks, props, stage message, timers, messages, the audio playlist, and macros
@@ -893,7 +893,7 @@ public sealed partial class LiveState : IScriptHost
                 Macros.Add(m);
             }
         foreach (var m in Macros) m.Reindent();
-        CPShell.Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
+        ChurchPresenter.Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
 
         History.Clear();
         Commit(scenario == "Sunday worship" ? "Service opened" : $"Loaded {scenario}", "\uE8F1");

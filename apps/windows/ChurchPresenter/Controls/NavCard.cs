@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// A settings card that opens a page. The toolkit's clickable card has no UI Automation invoke pattern, so a screen

@@ -2,7 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Small functions for x:Bind function syntax. The engine types stay free of XAML types, so the show-control panels

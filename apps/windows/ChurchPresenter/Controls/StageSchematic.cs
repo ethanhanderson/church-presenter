@@ -1,4 +1,4 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using Windows.UI.Text;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Draws a stage layout with sample content at 1920×1080 inside a Viewbox. The same control is the

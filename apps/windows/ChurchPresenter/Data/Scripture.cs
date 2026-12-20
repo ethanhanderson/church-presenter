@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 public sealed class Verse
 {

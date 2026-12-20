@@ -1,10 +1,10 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 /// <summary>A folder in the library tree: a filter over <see cref="Library.All"/>, or a service.</summary>
 public sealed record LibNode(string Label, Func<LibraryEntry, bool> Match, string[] Path, string? Service = null, int? Count = null)

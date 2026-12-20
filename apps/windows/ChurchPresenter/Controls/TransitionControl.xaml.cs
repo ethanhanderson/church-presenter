@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>The transition for one layer. Two controls with the same Layer share one setting, so moving the group between bars keeps it.</summary>
 public sealed partial class TransitionControl : UserControl

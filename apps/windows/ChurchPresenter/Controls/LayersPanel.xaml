@@ -1,9 +1,9 @@
 <UserControl
-    x:Class="CPShell.Controls.LayersPanel"
+    x:Class="ChurchPresenter.Controls.LayersPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data"
-    xmlns:local="using:CPShell.Controls">
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Controls">
     <!-- The output stack, top first. Drag to reorder; every layer has an opacity; added layers can be edited and removed. -->
     <Grid RowSpacing="8" Width="420">
         <Grid.RowDefinitions>

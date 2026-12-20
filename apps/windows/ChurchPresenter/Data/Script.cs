@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A small expression and script language for macros. ProPresenter macros are a fixed list of actions with no logic;

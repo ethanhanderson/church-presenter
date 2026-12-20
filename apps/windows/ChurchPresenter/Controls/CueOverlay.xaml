@@ -1,5 +1,5 @@
 <UserControl
-    x:Class="CPShell.Controls.CueOverlay"
+    x:Class="ChurchPresenter.Controls.CueOverlay"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     IsHitTestVisible="False"

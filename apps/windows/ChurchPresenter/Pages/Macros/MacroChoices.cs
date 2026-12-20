@@ -1,7 +1,7 @@
 using System.Globalization;
-using CPShell.Data;
+using ChurchPresenter.Data;
 
-namespace CPShell.Pages.Macros;
+namespace ChurchPresenter.Pages.Macros;
 
 /// <summary>
 /// One entry of an editor ComboBox: the value the step stores and the label the operator reads.

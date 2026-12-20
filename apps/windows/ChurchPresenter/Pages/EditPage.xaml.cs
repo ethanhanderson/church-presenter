@@ -1,11 +1,11 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System.Collections.ObjectModel;
 using System.Text;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 public sealed class GroupItem
 {

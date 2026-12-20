@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A named set of layers the operator clears with one button. Clear all is not a group: it is always there and always

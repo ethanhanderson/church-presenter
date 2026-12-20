@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 public enum TimerKind { Countdown, CountdownTo, Elapsed }
 

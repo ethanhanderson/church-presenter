@@ -1,10 +1,10 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Edits the output stack. ProPresenter has a fixed set of layers; here the operator adds text, shader, color wash

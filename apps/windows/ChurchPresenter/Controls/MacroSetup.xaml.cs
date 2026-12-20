@@ -1,10 +1,10 @@
-using CPShell.Data;
-using CPShell.Pages.Macros;
+using ChurchPresenter.Data;
+using ChurchPresenter.Pages.Macros;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Edits one macro's name, color and icon in place. Requires: <see cref="Edit"/> before the control shows.

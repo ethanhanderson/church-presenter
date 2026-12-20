@@ -1,8 +1,8 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 /// <summary>
 /// The trail at the top of a settings sub-page, as Windows Settings shows it: "Settings › Audio › Main".

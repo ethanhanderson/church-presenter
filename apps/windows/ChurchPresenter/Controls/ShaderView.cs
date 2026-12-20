@@ -1,5 +1,5 @@
 using System.Numerics;
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Draws one GPU pixel shader from ShaderCatalog, live, every frame. All views share one clock, so the preview,

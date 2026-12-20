@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>A Windows sound device the prototype offers. The names and channel counts are dummy data.</summary>
 public sealed record AudioDevice(string Name, int Channels)

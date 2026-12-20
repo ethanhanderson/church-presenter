@@ -1,10 +1,10 @@
 <Page
-    x:Class="CPShell.Pages.ShowPage"
+    x:Class="ChurchPresenter.Pages.ShowPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data"
-    xmlns:local="using:CPShell.Pages"
-    xmlns:controls="using:CPShell.Controls"
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Pages"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     Background="Transparent">
 

@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
-using CPShell.Data;
+using ChurchPresenter.Data;
 
-namespace CPShell.Pages.Macros;
+namespace ChurchPresenter.Pages.Macros;
 
 /// <summary>
 /// One row of the step list. The row holds what only the page knows (the number and the running mark)
@@ -265,7 +265,7 @@ public sealed class ScriptRow : StepRow
     }
 }
 
-public sealed class RunMacroRow(RunMacroStep s, CPShell.Data.Macro? owner) : StepRow(s)
+public sealed class RunMacroRow(RunMacroStep s, ChurchPresenter.Data.Macro? owner) : StepRow(s)
 {
     public ChoiceSlot Macro { get; } = new(MacroChoices.MacrosExcept(owner), () => s.Macro, v => s.Macro = (string)v);
 }
@@ -296,7 +296,7 @@ public sealed class LayerRow : StepRow
     }
 
     public LayerStep S { get; }
-    public CPShell.Data.Layer? Target { get; }
+    public ChurchPresenter.Data.Layer? Target { get; }
     public ChoiceSlot Layer { get; }
     public ChoiceSlot Shader { get; }
     public ChoiceSlot Video { get; }

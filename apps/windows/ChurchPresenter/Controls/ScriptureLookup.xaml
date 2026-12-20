@@ -1,8 +1,8 @@
 <UserControl
-    x:Class="CPShell.Controls.ScriptureLookup"
+    x:Class="ChurchPresenter.Controls.ScriptureLookup"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data">
+    xmlns:data="using:ChurchPresenter.Data">
     <!-- One lookup for every place scripture comes from: live in the title bar, planned in the service and the library. -->
     <Grid RowSpacing="8">
         <Grid.RowDefinitions>

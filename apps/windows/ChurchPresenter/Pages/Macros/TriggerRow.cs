@@ -1,8 +1,8 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Pages.Macros;
+namespace ChurchPresenter.Pages.Macros;
 
 /// <summary>
 /// One trigger in the "Starts by itself" list. The row is built for one kind: when the kind changes,

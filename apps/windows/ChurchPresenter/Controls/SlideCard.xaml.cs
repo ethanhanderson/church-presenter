@@ -1,8 +1,8 @@
-using CPShell.Pages;
+using ChurchPresenter.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>The shared slide card. Set Item; set Words for Easy view's plain words tile.</summary>
 public sealed partial class SlideCard : UserControl

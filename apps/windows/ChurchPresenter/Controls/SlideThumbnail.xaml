@@ -1,8 +1,8 @@
 <UserControl
-    x:Class="CPShell.Controls.SlideThumbnail"
+    x:Class="ChurchPresenter.Controls.SlideThumbnail"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:CPShell.Controls">
+    xmlns:controls="using:ChurchPresenter.Controls">
     <!--
         The one slide thumbnail every page uses, so a slide looks the same wherever it appears.
         It stacks what the screen would show: the backdrop (a media action's still, the slide's own background, or for a

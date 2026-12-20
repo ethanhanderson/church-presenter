@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>One service plan: a dated running order, or a template that new services start from.</summary>
 public sealed class ServicePlan

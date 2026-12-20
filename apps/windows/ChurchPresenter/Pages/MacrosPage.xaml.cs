@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using CPShell.Data;
-using CPShell.Controls;
-using CPShell.Pages.Macros;
+using ChurchPresenter.Data;
+using ChurchPresenter.Controls;
+using ChurchPresenter.Pages.Macros;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -13,7 +13,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Windows.UI;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 /// <summary>
 /// The macro editor: the macros on the left, the open macro's steps, triggers and dry run on the right.

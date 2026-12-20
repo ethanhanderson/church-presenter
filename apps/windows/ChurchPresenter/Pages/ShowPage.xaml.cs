@@ -1,5 +1,5 @@
-using CPShell.Controls;
-using CPShell.Data;
+using ChurchPresenter.Controls;
+using ChurchPresenter.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,7 +14,7 @@ using System.Collections.ObjectModel;
 using Windows.System;
 using Windows.UI;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 public sealed class SlideItem : Observable
 {

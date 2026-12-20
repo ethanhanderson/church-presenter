@@ -1,6 +1,6 @@
 using Windows.UI;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 public enum RegionKind { Current, Next, Clock, Timer, Message, Notes }
 

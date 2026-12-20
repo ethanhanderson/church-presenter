@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A named, ordered list of audio bin titles. A song's loop choice belongs to the playlist: by default a song loops

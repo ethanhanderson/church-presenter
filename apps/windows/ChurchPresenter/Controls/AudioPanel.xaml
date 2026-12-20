@@ -1,8 +1,8 @@
 <UserControl
-    x:Class="CPShell.Controls.AudioPanel"
+    x:Class="ChurchPresenter.Controls.AudioPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:CPShell.Controls">
+    xmlns:local="using:ChurchPresenter.Controls">
     <!--
         Audio playlists, with the controls of ProPresenter's audio bin: pick or make a playlist, add audio to it, filter
         it, shuffle it, and set how long one song fades into the next. The transport bar above plays, pauses and scrubs

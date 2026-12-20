@@ -1,8 +1,8 @@
 <UserControl
-    x:Class="CPShell.Controls.SlideCard"
+    x:Class="ChurchPresenter.Controls.SlideCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:CPShell.Controls">
+    xmlns:controls="using:ChurchPresenter.Controls">
     <!--
         The one slide card every page uses: a WinUI card filled with the slide's group color, as ProPresenter fills its
         slide footers, with the thumbnail inset (8 px card corners, 4 px padding, 4 px thumbnail corners).

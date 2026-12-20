@@ -1,9 +1,9 @@
 <Page
-    x:Class="CPShell.Pages.LibraryPage"
+    x:Class="ChurchPresenter.Pages.LibraryPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data"
-    xmlns:controls="using:CPShell.Controls"
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:controls="using:ChurchPresenter.Controls"
     Background="Transparent">
     <!--
         The Library page is the one place that manages presentations and services: folders, metadata, import and use.

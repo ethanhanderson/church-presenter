@@ -1,11 +1,11 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// The show controls' messages panel. A field edit renders the preview at once; if that message is on screen, the

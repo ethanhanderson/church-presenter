@@ -1,10 +1,10 @@
 using CommunityToolkit.WinUI.Controls;
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 /// <summary>Settings › Audio. Each output opens its own page; channel count and source channels are set here.</summary>
 public sealed partial class AudioSettingsPage : Page

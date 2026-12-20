@@ -1,9 +1,9 @@
 <Page
-    x:Class="CPShell.Pages.AudioOutputPage"
+    x:Class="ChurchPresenter.Pages.AudioOutputPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
-    xmlns:controls="using:CPShell.Controls"
+    xmlns:controls="using:ChurchPresenter.Controls"
     Background="Transparent">
     <!-- Settings › Audio › an output: its device, level, mute, delay, and a link to its channel routing. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">

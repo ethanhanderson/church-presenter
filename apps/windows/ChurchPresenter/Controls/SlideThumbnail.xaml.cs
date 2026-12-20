@@ -1,8 +1,8 @@
-using CPShell.Pages;
+using ChurchPresenter.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>The shared slide thumbnail. Set Item; set Compact for a small thumbnail such as a Table row.</summary>
 public sealed partial class SlideThumbnail : UserControl

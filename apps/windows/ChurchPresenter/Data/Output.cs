@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>One layer at one moment: whether it shows, its text or file name, and the media cue behind it.</summary>
 public sealed record LayerState(bool On, string Content, LayerCue? Cue, double Opacity = 1, double Fade = 0);

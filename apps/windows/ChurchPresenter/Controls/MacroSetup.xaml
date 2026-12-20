@@ -1,8 +1,8 @@
 <UserControl
-    x:Class="CPShell.Controls.MacroSetup"
+    x:Class="ChurchPresenter.Controls.MacroSetup"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:mac="using:CPShell.Pages.Macros">
+    xmlns:mac="using:ChurchPresenter.Pages.Macros">
     <!--
         A macro's name, color and icon: what ProPresenter sets with Rename, Change Color and Change Icon. The tile beside the
         name shows the result as the operator picks. Picks apply to the macro at once; the host decides what Create means.

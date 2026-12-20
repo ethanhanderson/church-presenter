@@ -1,8 +1,8 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>The show controls' timer panel: a card per engine timer, and a flyout that adds a timer.</summary>
 public sealed partial class TimersPanel : UserControl

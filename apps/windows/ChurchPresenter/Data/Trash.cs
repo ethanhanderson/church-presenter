@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// An item a list can select apart from keyboard focus. Selected draws the accent overlay that the slide cards use;

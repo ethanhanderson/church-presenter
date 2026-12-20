@@ -1,8 +1,8 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Pages;
+namespace ChurchPresenter.Pages;
 
 public sealed partial class SettingsPage : Page
 {

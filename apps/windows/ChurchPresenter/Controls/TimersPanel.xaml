@@ -1,9 +1,9 @@
 <UserControl
-    x:Class="CPShell.Controls.TimersPanel"
+    x:Class="ChurchPresenter.Controls.TimersPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data"
-    xmlns:local="using:CPShell.Controls">
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Controls">
     <!-- One card per show timer. The engine tick moves the timers, so the cards follow their properties and need no timer of their own. -->
     <StackPanel x:Name="Root" Spacing="12" Background="Transparent">
         <ItemsRepeater x:Name="TimerList" ItemsSource="{x:Bind Live.Timers}">

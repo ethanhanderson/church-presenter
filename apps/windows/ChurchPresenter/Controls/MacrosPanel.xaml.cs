@@ -1,11 +1,11 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using CPShell.Data;
-using CPShell.Pages.Macros;
+using ChurchPresenter.Data;
+using ChurchPresenter.Pages.Macros;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// The show controls' macro panel: the macros of one collection, or all of them, as cards or as rows with their steps.
@@ -186,7 +186,7 @@ public sealed partial class MacrosPanel : UserControl
 
     static void OpenEditor(Macro m)
     {
-        CPShell.Pages.MacrosPage.PendingMacro = m;
+        ChurchPresenter.Pages.MacrosPage.PendingMacro = m;
         MainWindow.Current?.GoTo("macros");
     }
 

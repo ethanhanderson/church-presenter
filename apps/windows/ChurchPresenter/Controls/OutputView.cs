@@ -1,4 +1,4 @@
-using CPShell.Data;
+using ChurchPresenter.Data;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using Windows.UI.Text;
 
-namespace CPShell.Controls;
+namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Draws one screen's output at 1920×1080 inside a Viewbox, so the large preview and the small

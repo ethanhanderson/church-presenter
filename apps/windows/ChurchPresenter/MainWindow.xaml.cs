@@ -1,5 +1,5 @@
-using CPShell.Data;
-using CPShell.Pages;
+using ChurchPresenter.Data;
+using ChurchPresenter.Pages;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -7,7 +7,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
-namespace CPShell;
+namespace ChurchPresenter;
 
 public sealed partial class MainWindow : Window
 {

@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Windows.UI;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>Minimal change notification, so the prototype needs no MVVM package.</summary>
 public abstract class Observable : INotifyPropertyChanged
@@ -633,9 +633,9 @@ public sealed partial class LiveState : Observable
     /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null)
     {
-        var placed = ScriptureItem(CPShell.Data.Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, Service[^1].Name);
+        var placed = ScriptureItem(ChurchPresenter.Data.Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, Service[^1].Name);
         Service[^1].Add(placed);
-        CPShell.Data.Scripture.Remember(placed.Scripture!.Reference);
+        ChurchPresenter.Data.Scripture.Remember(placed.Scripture!.Reference);
         RebuildSlides();
         return placed;
     }
@@ -674,7 +674,7 @@ public sealed partial class LiveState : Observable
             var live = LiveSlide;
             int at = live?.Item == target ? live.Number : target.Slides.Count;
             var look = target.Slides.Count > 0 ? target.Slides[Math.Min(at, target.Slides.Count - 1)] : null;
-            var added = CPShell.Data.Scripture.Slides(passage, verses, o).Select(s => new Slide
+            var added = ChurchPresenter.Data.Scripture.Slides(passage, verses, o).Select(s => new Slide
             {
                 Item = target, Group = s.Group, Text = s.Text, GroupColor = GroupPalette.Plum,
                 BgA = look?.BgA ?? C(0x1f2937), BgB = look?.BgB ?? C(0x111827), Shader = look?.Shader ?? "",
@@ -691,16 +691,16 @@ public sealed partial class LiveState : Observable
             section.Insert(target is null ? section.Count : section.IndexOf(target) + 1, item);
             first = item.Slides[0];
         }
-        CPShell.Data.Scripture.Remember(CPShell.Data.Scripture.Reference(passage, verses));
+        ChurchPresenter.Data.Scripture.Remember(ChurchPresenter.Data.Scripture.Reference(passage, verses));
         RebuildSlides();
         if (showNow) TakeSlide(Slides.IndexOf(first));
     }
 
     ServiceItem ScriptureItem(Passage passage, string translation, IList<Verse> verses, ScriptureOptions o, string section)
     {
-        var reference = CPShell.Data.Scripture.Reference(passage, verses);
+        var reference = ChurchPresenter.Data.Scripture.Reference(passage, verses);
         var made = Make($"{reference} ({translation})", ItemKind.Scripture, section, "", VerseCount(verses.Count),
-            CPShell.Data.Scripture.Slides(passage, verses, o), GroupPalette.Plum, C(0x3b1220), C(0x1a1030));
+            ChurchPresenter.Data.Scripture.Slides(passage, verses, o), GroupPalette.Plum, C(0x3b1220), C(0x1a1030));
         var item = new ServiceItem
         {
             Title = made.Title, Kind = made.Kind, Section = section, Glyph = made.Glyph, Detail = made.Detail, Slides = made.Slides,

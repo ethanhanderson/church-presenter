@@ -1,4 +1,4 @@
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// Macro list changes that the Show page's macro panel and the Macros page both offer, so both behave the same.

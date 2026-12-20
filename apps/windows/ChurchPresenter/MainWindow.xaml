@@ -1,9 +1,9 @@
 <Window
-    x:Class="CPShell.MainWindow"
+    x:Class="ChurchPresenter.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="using:CPShell.Controls"
-    xmlns:local="using:CPShell"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:local="using:ChurchPresenter"
     Title="ChurchPresenter">
     <Window.SystemBackdrop>
         <MicaBackdrop />

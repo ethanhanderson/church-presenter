@@ -1,8 +1,8 @@
 <UserControl
-    x:Class="CPShell.Controls.TransitionControl"
+    x:Class="ChurchPresenter.Controls.TransitionControl"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:local="using:CPShell.Controls">
+    xmlns:local="using:ChurchPresenter.Controls">
     <!--
         One layer's transition, as in ProPresenter's bar: Cut, Dissolve or Advanced, then the duration.
         The label names the layer, so the slide and media groups never look the same.

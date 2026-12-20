@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml;
 
-namespace CPShell;
+namespace ChurchPresenter;
 
 public partial class App : Application
 {

@@ -1,6 +1,6 @@
 using Windows.UI;
 
-namespace CPShell.Data;
+namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A GPU pixel shader the app can draw as a slide background or on a shader layer. Each is compiled HLSL in

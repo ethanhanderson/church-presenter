@@ -1,9 +1,9 @@
 <UserControl
-    x:Class="CPShell.Controls.MacrosPanel"
+    x:Class="ChurchPresenter.Controls.MacrosPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:CPShell.Data"
-    xmlns:local="using:CPShell.Controls">
+    xmlns:data="using:ChurchPresenter.Data"
+    xmlns:local="using:ChurchPresenter.Controls">
     <UserControl.Resources>
         <!--
             One menu for all cards and rows: Opening reads the item it opened on, so every item acts on that macro.
