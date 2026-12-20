@@ -161,7 +161,7 @@
                                 <TextBlock Text="Only in this editor. The screens never show it." Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
                         </StackPanel>
-                        <editor:ObjectInspector x:Name="Ins" Visibility="Collapsed" />
+                        <editor:ObjectInspector x:Name="Ins" ShowTabs="False" Visibility="Collapsed" />
                     </Grid>
                 </ScrollViewer>
             </Grid>

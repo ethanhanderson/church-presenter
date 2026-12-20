@@ -42,8 +42,15 @@ public sealed partial class ObjectInspector : UserControl
         public Action Redo { get; set; } = () => { };
     }
 
+    /// <summary>When false, the Shape and Text tabs are hidden, for a page that shows its own tabs and sets SelectedTab.</summary>
+    public bool ShowTabs
+    {
+        get => _showTabs;
+        set { _showTabs = value; Refresh(); }
+    }
+
     int _tab;
-    bool _showWords = true, _loading;
+    bool _showWords = true, _showTabs = true, _loading;
     CanvasObject? _wordsTarget;
     string _wordsBefore = "";
     readonly Dictionary<string, Step> _steps = [];
@@ -69,6 +76,10 @@ public sealed partial class ObjectInspector : UserControl
     void OnTargetChanged(CanvasObject? old, CanvasObject? now)
     {
         Flush();
+        // Only a text object has words, so a shape or a picture opens on the Shape tab and hides the Text tab.
+        bool words = now is null || now.Kind == CanvasKind.Text;
+        TextTabItem.Visibility = words ? Visibility.Visible : Visibility.Collapsed;
+        if (!words) SelectedTab = 0;
         if (old is not null) old.PropertyChanged -= OnTargetProperty;
         if (now is not null) now.PropertyChanged += OnTargetProperty;
         Refresh();
@@ -97,7 +108,7 @@ public sealed partial class ObjectInspector : UserControl
         {
             var t = Target;
             Hint.Visibility = t is null ? Visibility.Visible : Visibility.Collapsed;
-            Bar.Visibility = t is null ? Visibility.Collapsed : Visibility.Visible;
+            Bar.Visibility = t is null || !_showTabs ? Visibility.Collapsed : Visibility.Visible;
             ShowTab();
             if (t is null) return;
             LoadShape(t);
@@ -118,7 +129,7 @@ public sealed partial class ObjectInspector : UserControl
 
     void LoadText(CanvasObject t)
     {
-        if (InsWords.Text != t.Text) InsWords.Text = t.Text;
+        if (Lines(InsWords.Text) != t.Text) InsWords.Text = t.Text;
         if (!Equals(InsFont.SelectedItem, t.FontFamily)) InsFont.SelectedItem = t.FontFamily;
         Put(InsSize, t.FontSize);
         InsBold.IsChecked = t.Bold;
@@ -192,8 +203,11 @@ public sealed partial class ObjectInspector : UserControl
 
     void OnWords(object s, TextChangedEventArgs e)
     {
-        if (!_loading && Target is { } t && t.Text != InsWords.Text) t.Text = InsWords.Text;
+        if (!_loading && Target is { } t && t.Text != Lines(InsWords.Text)) t.Text = Lines(InsWords.Text);
     }
+
+    // A TextBox gives "\r" line breaks. Slides keep "\n", so the line checks and Reflow see each line.
+    static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 
     void OnWordsFocus(object s, RoutedEventArgs e)
     {

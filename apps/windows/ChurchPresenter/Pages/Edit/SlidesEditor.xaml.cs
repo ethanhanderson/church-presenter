@@ -39,7 +39,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         Unloaded += (_, _) => Unhook();
     }
 
-    public void Activated() { Hook(); Reload(); }
+    public void Activated() { Switch.Current = EditorKind.Slides; Hook(); Reload(); }
 
     static Visibility Vis(bool on) => on ? Visibility.Visible : Visibility.Collapsed;
 
@@ -255,7 +255,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     /// <summary>The caret at the line break that halves the lines, or 0 for a slide of one line.</summary>
     static int MiddleLine(string text)
     {
-        var lines = text.Split('\n');
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         return string.Join('\n', lines.Take(lines.Length / 2)).Length;
     }
 
@@ -276,7 +276,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     static string FitReason(string text)
     {
-        var lines = text.Split('\n');
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
         var reasons = new List<string>();
         if (lines.Any(l => l.Length > 40)) reasons.Add("Line longer than 40 characters");
         if (lines.Length > 4) reasons.Add("More than 4 lines");

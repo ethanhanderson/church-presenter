@@ -57,6 +57,8 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     public void Activated()
     {
+        // Each editor has its own switch; it keeps the last choice while hidden, so set it again.
+        Switch.Current = EditorKind.Reflow;
         Attach();
         LoadItem();
     }

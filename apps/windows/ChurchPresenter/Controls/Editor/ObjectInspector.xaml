@@ -13,7 +13,7 @@
         <TextBlock x:Name="Hint" Grid.RowSpan="2" Text="Select an object on the canvas" Style="{StaticResource EditorHintTextStyle}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
         <SelectorBar x:Name="Bar" Margin="12,8,12,0" SelectionChanged="OnTabChanged" AutomationProperties.Name="Object tabs">
             <SelectorBarItem Text="Shape" AutomationProperties.AutomationId="InsShapeTab" />
-            <SelectorBarItem Text="Text" AutomationProperties.AutomationId="InsTextTab" />
+            <SelectorBarItem x:Name="TextTabItem" Text="Text" AutomationProperties.AutomationId="InsTextTab" />
         </SelectorBar>
 
         <ScrollViewer x:Name="ShapeTab" Grid.Row="1" Padding="16,8,16,16">

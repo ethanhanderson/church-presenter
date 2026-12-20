@@ -23,7 +23,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
         StageLayouts.SelectedIndex = 0;
     }
 
-    public void Activated() { }
+    public void Activated() { Switch.Current = EditorKind.Stage; }
 
     /// <summary>Selects a stage layout by name.</summary>
     public void OpenLayout(string name)

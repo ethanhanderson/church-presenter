@@ -85,6 +85,9 @@ public sealed class CanvasObject : Observable
     /// <summary>The words as the screen shows them: upper case when AllCaps.</summary>
     public string ShownText => AllCaps ? Text.ToUpperInvariant() : Text;
 
+    // List rows and UI Automation read the name from ToString.
+    public override string ToString() => Name;
+
     /// <summary>The words object of a slide. Text is set before Owner so that the first value does not write back.</summary>
     public static CanvasObject SlideText(Slide owner) => new()
     {
@@ -332,7 +335,7 @@ public static class SongEdit
         return Palette.Cast<Color?>().FirstOrDefault(c => !taken.Contains(c!.Value)) ?? Palette[taken.Count % Palette.Length];
     }
 
-    static string[] LinesOf(string text) => text.Replace("\r\n", "\n").Split('\n');
+    static string[] LinesOf(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 
     /// <summary>Two lines, cut at the space nearest the middle. A line with no space stays whole.</summary>
     static string[] BreakLine(string line)
