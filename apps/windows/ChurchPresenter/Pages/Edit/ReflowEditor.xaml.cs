@@ -1,5 +1,4 @@
 using ChurchPresenter.Data;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -11,19 +10,26 @@ using Windows.System;
 
 namespace ChurchPresenter.Pages.Edit;
 
-/// <summary>One group in an arrangement's order, drawn as a chip.</summary>
+/// <summary>One group in an arrangement's order, drawn as a chip. A group can play more than once, so the place is part of its name.</summary>
 public sealed class ChipItem
 {
     public string Name { get; init; } = "";
+    public int Index { get; init; }
     public Brush Fill { get; init; } = null!;
     /// <summary>True when the song no longer has this group, for example after a reflow renamed it.</summary>
     public bool Missing { get; init; }
     public Visibility MissingVisibility => Missing ? Visibility.Visible : Visibility.Collapsed;
+    public string Label => Missing ? $"{Name}, position {Index + 1}, not in the song" : $"{Name}, position {Index + 1}";
+    public string RemoveName => $"Remove {Name}, position {Index + 1}";
+    public string Tip => Missing ? "This group is not in the song, so it plays nothing" : Name;
+    // A list row reads ToString() for UI Automation; the label is the useful name.
+    public override string ToString() => Label;
 }
 
 /// <summary>
-/// The Reflow editor: one text box per slide on the left, grouped under its group label in slide order, as ProPresenter's
-/// Reflow lists them; the live slides and the song's arrangements on the right.
+/// The Reflow editor. Left: one card per slide, grouped under its group label in slide order, each with its words in a text box,
+/// as ProPresenter's Reflow lists them. Right: a compact arrangement strip (which arrangement, whether the show plays it, and its
+/// group order as chips) over the slides that arrangement plays.
 /// Requires: the Edit page calls Activated each time it shows this editor.
 /// </summary>
 public sealed partial class ReflowEditor : UserControl, IEditorView
@@ -37,8 +43,12 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     readonly List<TextBox> _boxes = [];
     /// <summary>The group of each box's run, or null when the box continues the run above it.</summary>
     readonly List<string?> _runStarts = [];
+    /// <summary>The cards in the grid, rebuilt from the selected arrangement.</summary>
+    List<SlideItem> _cards = [];
     /// <summary>The last slide box that had focus, so the header's "Insert slide break" knows where the caret is.</summary>
     TextBox? _lastBox;
+    /// <summary>The slide whose words have focus; its cards in the grid are marked.</summary>
+    Slide? _focusedSlide;
     double _fontSize = 16;
     /// <summary>True while this editor changes the slides itself, so the boxes keep focus and caret.</summary>
     bool _applying;
@@ -119,10 +129,9 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         if (e.PropertyName == nameof(ServiceItem.Arrangement)) RefreshUse();
     }
 
-    /// <summary>Slides changed. Cards always rebuild; the text reloads only when this editor did not cause the change.</summary>
+    /// <summary>Slides changed. The order strip and cards always rebuild; the text reloads only when this editor did not cause the change.</summary>
     void OnSlidesChanged()
     {
-        RebuildCards();
         RefreshIssues();
         RefreshOrder();
         if (!_applying && !_timer.IsRunning) SyncBoxes();
@@ -137,15 +146,15 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         HookItem(item);
         SongEdit.EnsureArrangements(item);
         ArrangementBox.ItemsSource = item.Arrangements;
+        _focusedSlide = null;
         RebuildBoxes(focus: -1);
-        RebuildCards();
         RefreshIssues();
         RefreshHistory();
         _wantSelect = null;
         RefreshArrangements();
     }
 
-    // ===== Slide boxes =====
+    // ===== Slide cards (left) =====
 
     /// <summary>True when the boxes already stand for the item's slides: one box per slide and the same group runs.</summary>
     bool BoxesMatch()
@@ -174,8 +183,10 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     int FocusedIndex() => _boxes.FindIndex(b => b.FocusState != FocusState.Unfocused);
 
+    static Style S(string key) => (Style)Application.Current.Resources[key];
+
     /// <summary>
-    /// Builds one section per run of a group: a bar in the group color, the group name and a box for each slide.
+    /// Builds one section per run of a group: a bar in the group color, the group name and a card for each slide.
     /// Ensures: _boxes[i] edits _item.Slides[i]; the box at focus (if any) gets focus with the caret at caretAt.
     /// </summary>
     void RebuildBoxes(int focus, int caretAt = 0)
@@ -193,22 +204,18 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
             if (start is not null || run is null)
             {
                 run = new StackPanel();
-                run.Children.Add(new TextBlock { Text = slide.Group, Style = (Style)Application.Current.Resources["ReflowGroupLabelStyle"] });
-                var section = new Grid { Style = (Style)Application.Current.Resources["ReflowGroupStyle"] };
+                run.Children.Add(new TextBlock { Text = slide.Group, Style = S("ReflowGroupLabelStyle") });
+                var section = new Grid { Style = S("ReflowGroupStyle") };
                 section.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 section.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 // The group color comes from the song's data, like the slide cards' group bars.
-                section.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle
-                {
-                    Style = (Style)Application.Current.Resources["ReflowGroupBarStyle"],
-                    Fill = new SolidColorBrush(slide.GroupColor),
-                });
+                section.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Style = S("ReflowGroupBarStyle"), Fill = new SolidColorBrush(slide.GroupColor) });
                 Grid.SetColumn(run, 1);
                 section.Children.Add(run);
                 AutomationProperties.SetName(section, slide.Group);
                 SlideBoxes.Children.Add(section);
             }
-            run.Children.Add(MakeRow(i, slide));
+            run.Children.Add(MakeCard(i, slide));
             _runStarts.Add(start ?? (i == 0 ? slide.Group : null));
         }
         if (focus >= 0 && focus < _boxes.Count)
@@ -223,36 +230,109 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         }
     }
 
-    Grid MakeRow(int index, Slide slide)
+    /// <summary>A slide card: header with the number, the slide label and a menu, then the words.</summary>
+    Grid MakeCard(int index, Slide slide)
     {
-        var row = new Grid { Style = (Style)Application.Current.Resources["ReflowSlideRowStyle"] };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.Children.Add(new TextBlock { Text = (index + 1).ToString(), Style = (Style)Application.Current.Resources["ReflowSlideNumberStyle"] });
+        var card = new Grid { Style = S("ReflowSlideCardStyle") };
+        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var header = new Grid { Style = S("ReflowSlideHeaderStyle") };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(new TextBlock { Text = (index + 1).ToString(), Style = S("ReflowSlideNumberStyle") });
+        var label = new TextBlock { Text = slide.IsEnabled ? slide.SlideLabel : JoinLabel(slide.SlideLabel, "disabled"), Style = S("ReflowSlideLabelStyle") };
+        Grid.SetColumn(label, 1);
+        header.Children.Add(label);
+        var menu = new Button { Style = S("ReflowSlideMenuStyle"), Content = new FontIcon { Glyph = "\uE712", FontSize = 14 } };
+        AutomationProperties.SetAutomationId(menu, $"ReflowSlideMenu{index + 1}");
+        AutomationProperties.SetName(menu, $"Slide {index + 1} options");
+        ToolTipService.SetToolTip(menu, "Slide options");
+        var flyout = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        flyout.Opening += (_, _) => FillSlideMenu(flyout, slide);
+        menu.Flyout = flyout;
+        Grid.SetColumn(menu, 2);
+        header.Children.Add(menu);
+        card.Children.Add(header);
+
         // The style sets AcceptsReturn, so it must come before Text: a single-line box drops the line breaks.
-        var box = new TextBox { Style = (Style)Application.Current.Resources["ReflowSlideBoxStyle"] };
+        var box = new TextBox { Style = S("ReflowSlideBoxStyle") };
         box.FontSize = _fontSize;
         box.Text = slide.Text;
         AutomationProperties.SetAutomationId(box, $"ReflowSlide{index + 1}");
         AutomationProperties.SetName(box, $"Slide {index + 1}, {slide.Group}");
         box.TextChanged += OnBoxTextChanged;
         box.PreviewKeyDown += OnBoxKeyDown;
-        box.GotFocus += (_, _) => _lastBox = box;
+        box.GotFocus += (_, _) => { _lastBox = box; MarkCards(SlideOfBox(box)); };
         box.LostFocus += (_, _) => FlushPending();
-        Grid.SetColumn(box, 1);
-        row.Children.Add(box);
+        Grid.SetRow(box, 1);
+        card.Children.Add(box);
         _boxes.Add(box);
-        return row;
+        return card;
     }
 
-    void RebuildCards()
+    static string JoinLabel(string a, string b) => a.Length == 0 ? b : $"{a} · {b}";
+
+    Slide? SlideOfBox(TextBox box)
     {
-        if (_item is null) return;
-        double offset = ReflowSlides.ScrollView?.VerticalOffset ?? 0;
-        ReflowSlides.ItemsSource = _item.Slides.Select(s => new SlideItem { Slide = s }).ToList();
-        if (offset <= 0) return;
-        // Typing rebuilds the cards often; keep the place the operator was looking at.
-        DispatcherQueue.TryEnqueue(() => ReflowSlides.ScrollView?.ScrollTo(0, offset, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled)));
+        int i = _boxes.IndexOf(box);
+        return _item is { } item && i >= 0 && i < item.Slides.Count ? item.Slides[i] : null;
+    }
+
+    /// <summary>The slide menu: the edits that change slides, with the group list built when it opens.</summary>
+    void FillSlideMenu(MenuFlyout menu, Slide slide)
+    {
+        menu.Items.Clear();
+        if (_item is not { } item) return;
+        int index = item.Slides.IndexOf(slide);
+        if (index < 0) return;
+        var box = index < _boxes.Count ? _boxes[index] : null;
+        int caret = box?.SelectionStart ?? 0;
+        bool canSplit = box is not null && ReferenceEquals(_lastBox, box) && caret > 0 && caret < Normalize(box.Text).Length;
+
+        menu.Items.Add(Item("Insert slide break at the caret", "\uE8C6", "ReflowMenuBreak", canSplit, () => { _lastBox = box; InsertBreak(); }));
+        menu.Items.Add(Item("Add slide after", "\uE710", "ReflowMenuAdd", true, () => EditSlides("Add slide", () => item.Slides.IndexOf(SongEdit.InsertAfter(item, slide)))));
+        menu.Items.Add(Item("Duplicate slide", "\uE8C8", "ReflowMenuDuplicate", true, () => EditSlides("Duplicate slide", () => item.Slides.IndexOf(SongEdit.Duplicate(item, slide)))));
+        menu.Items.Add(Item("Merge with the slide above", "\uE8C4", "ReflowMenuMerge", index > 0, () => EditSlides("Merge slides", () => item.Slides.IndexOf(SongEdit.MergeWithPrevious(item, slide)))));
+
+        var group = new MenuFlyoutSubItem { Text = "Group", Icon = new FontIcon { Glyph = "\uE8EC" } };
+        AutomationProperties.SetAutomationId(group, "ReflowMenuGroup");
+        foreach (var g in SongEdit.Groups(item))
+        {
+            var gi = new RadioMenuFlyoutItem { Text = g, GroupName = "ReflowSlideGroup", IsChecked = g == slide.Group };
+            AutomationProperties.SetAutomationId(gi, "ReflowMenuGroup_" + g.Replace(" ", ""));
+            gi.Click += (_, _) => { if (g != slide.Group) EditSlides("Change group", () => { SongEdit.SetGroup(item, slide, g); return item.Slides.IndexOf(slide); }); };
+            group.Items.Add(gi);
+        }
+        menu.Items.Add(group);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item("Delete slide", "\uE74D", "ReflowMenuDelete", item.Slides.Count > 1, () => EditSlides("Delete slide", () =>
+        {
+            SongEdit.Remove(item, slide);
+            return Math.Min(index, item.Slides.Count - 1);
+        })));
+    }
+
+    static MenuFlyoutItem Item(string text, string glyph, string id, bool enabled, Action click)
+    {
+        var mi = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+        AutomationProperties.SetAutomationId(mi, id);
+        mi.Click += (_, _) => click();
+        return mi;
+    }
+
+    /// <summary>Runs a slide edit from the menu as one undo step, then rebuilds the cards with focus on the slide it returns.</summary>
+    void EditSlides(string name, Func<int> change)
+    {
+        FlushPending();
+        if (_item is not { } item) return;
+        var before = SongEdit.Take(item);
+        int focus = -1;
+        RunOwn(() => focus = change());
+        var after = SongEdit.Take(item);
+        UndoStack.Edit.Record(name, () => SongEdit.Restore(item, after), () => SongEdit.Restore(item, before));
+        RebuildBoxes(focus);
     }
 
     void RefreshIssues()
@@ -427,11 +507,51 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         ToolTipService.SetToolTip(EdRedo, h.CanRedo ? $"Redo {h.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
     }
 
+    // ===== Slide grid (right) =====
+
+    /// <summary>The grid shows what the selected arrangement plays, repeats included, so an order change shows at once.</summary>
+    void RebuildCards()
+    {
+        if (_item is not { } item) return;
+        double offset = ReflowSlides.ScrollView?.VerticalOffset ?? 0;
+        var slides = Selected is { } arr ? SongEdit.SlidesOf(item, arr) : item.Slides;
+        _cards = slides.Select(s => new SlideItem { Slide = s, IsSelected = ReferenceEquals(s, _focusedSlide) }).ToList();
+        ReflowSlides.ItemsSource = _cards;
+        ReflowEmpty.Visibility = _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (offset <= 0) return;
+        // Typing rebuilds the cards often; keep the place the operator was looking at.
+        DispatcherQueue.TryEnqueue(() => ReflowSlides.ScrollView?.ScrollTo(0, offset, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled)));
+    }
+
+    /// <summary>Marks the cards of the slide being edited and brings the first one into view.</summary>
+    void MarkCards(Slide? slide)
+    {
+        _focusedSlide = slide;
+        int first = -1;
+        for (int i = 0; i < _cards.Count; i++)
+        {
+            bool on = slide is not null && ReferenceEquals(_cards[i].Slide, slide);
+            _cards[i].IsSelected = on;
+            if (on && first < 0) first = i;
+        }
+        if (first >= 0) ReflowSlides.StartBringItemIntoView(first, new BringIntoViewOptions { AnimationDesired = false });
+    }
+
+    /// <summary>Clicking a card puts the caret at the end of that slide's words.</summary>
+    void OnCardInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItem is not SlideItem card || _item is not { } item) return;
+        int index = item.Slides.IndexOf(card.Slide);
+        if (index < 0 || index >= _boxes.Count) return;
+        var box = _boxes[index];
+        box.Focus(FocusState.Programmatic);
+        box.SelectionStart = box.Text.Length;
+        box.StartBringIntoView();
+    }
+
     // ===== Arrangements =====
 
     SongArrangement? Selected => ArrangementBox.SelectedItem as SongArrangement;
-
-    ChipItem? SelectedChip => ArrOrder.SelectedItem as ChipItem;
 
     /// <summary>The name of the arrangement the show plays. An item with no choice yet plays its first one.</summary>
     string PlayingName => _item is null ? "" : _item.Arrangement.Length > 0 ? _item.Arrangement : _item.Arrangements.FirstOrDefault()?.Name ?? "";
@@ -458,18 +578,25 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     {
         RebuildChips();
         RebuildAddMenu();
+        RebuildUnused();
         RefreshSummary();
         RefreshUse();
         RefreshButtons();
+        RebuildCards();
     }
 
     void RebuildChips()
     {
+        // An edit rebuilds the strip more than once (slides change, then history); keep the chip the operator works on.
+        if (_wantChip < 0 && ArrOrder.SelectedIndex >= 0) _wantChip = ArrOrder.SelectedIndex;
         _chips.Clear();
         if (_item is not { } item || Selected is not { } arr) return;
         var groups = SongEdit.Groups(item);
-        foreach (var g in arr.Order)
-            _chips.Add(new ChipItem { Name = g, Fill = new SolidColorBrush(SongEdit.GroupColor(item, g)), Missing = !groups.Contains(g) });
+        for (int i = 0; i < arr.Order.Count; i++)
+        {
+            var g = arr.Order[i];
+            _chips.Add(new ChipItem { Name = g, Index = i, Fill = new SolidColorBrush(SongEdit.GroupColor(item, g)), Missing = !groups.Contains(g) });
+        }
         if (_wantChip >= 0 && _chips.Count > 0) ArrOrder.SelectedIndex = Math.Min(_wantChip, _chips.Count - 1);
         _wantChip = -1;
     }
@@ -484,6 +611,25 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
             AutomationProperties.SetAutomationId(mi, "ArrAdd_" + g.Replace(" ", ""));
             mi.Click += OnAddGroup;
             ArrAddMenu.Items.Add(mi);
+        }
+    }
+
+    /// <summary>The song's groups that the selected arrangement never plays, each as a one-click "+ name" button.</summary>
+    void RebuildUnused()
+    {
+        ArrUnused.Children.Clear();
+        if (_item is not { } item || Selected is not { } arr) return;
+        foreach (var g in SongEdit.Groups(item).Where(g => !arr.Order.Contains(g)))
+        {
+            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            content.Children.Add(new FontIcon { Glyph = "\uE710", FontSize = 10 });
+            content.Children.Add(new TextBlock { Text = g, VerticalAlignment = VerticalAlignment.Center });
+            var button = new Button { Style = S("ReflowUnusedGroupStyle"), Content = content, Tag = g };
+            AutomationProperties.SetAutomationId(button, "ArrUnused_" + g.Replace(" ", ""));
+            AutomationProperties.SetName(button, $"Add {g}, not in this arrangement");
+            ToolTipService.SetToolTip(button, $"{g} is not in this arrangement, so its slides do not play. Click to add it.");
+            button.Click += OnAddGroup;
+            ArrUnused.Children.Add(button);
         }
     }
 
@@ -506,6 +652,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         ArrUseText.Text = library ? (used ? "Default arrangement" : "Make default") : used ? "Used in the show" : "Use in the show";
         ArrUseText.Style = used ? (Style)Resources["ArrUsedTextStyle"] : null;
         ArrUse.IsEnabled = Selected is not null;
+        AutomationProperties.SetName(ArrUse, ArrUseText.Text);
         AutomationProperties.SetHelpText(ArrUse, library
             ? (used ? "This arrangement plays when the item is added to a service" : "Another arrangement plays when the item is added to a service")
             : used ? "This arrangement plays in the show" : "The show plays another arrangement");
@@ -518,10 +665,10 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         int at = ArrOrder.SelectedIndex;
         ArrNew.IsEnabled = _item is not null;
         ArrDuplicate.IsEnabled = has;
+        ArrRename.IsEnabled = has;
         ArrDelete.IsEnabled = has && count > 1;
         ArrLeft.IsEnabled = at > 0;
         ArrRight.IsEnabled = at >= 0 && at < _chips.Count - 1;
-        ArrRemove.IsEnabled = at >= 0;
         ArrAdd.IsEnabled = has && ArrAddMenu.Items.Count > 0;
     }
 
@@ -542,17 +689,30 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         EditOrder("Move group", order => { (order[at], order[to]) = (order[to], order[at]); });
     }
 
-    void OnArrRemove(object sender, RoutedEventArgs e)
+    void OnChipRemove(object sender, RoutedEventArgs e)
     {
-        int at = ArrOrder.SelectedIndex;
-        if (at < 0) return;
-        _wantChip = at;
+        if (sender is Button { Tag: int at }) RemoveChip(at);
+    }
+
+    void RemoveChip(int at)
+    {
+        if (at < 0 || at >= _chips.Count) return;
+        _wantChip = Math.Min(at, _chips.Count - 2);
         EditOrder("Remove group", order => order.RemoveAt(at));
+    }
+
+    /// <summary>Delete removes the selected chip; Ctrl+Left and Ctrl+Right move it.</summary>
+    void OnOrderKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (e.Key is VirtualKey.Delete or VirtualKey.Back) { e.Handled = true; RemoveChip(ArrOrder.SelectedIndex); }
+        else if (ctrl && e.Key == VirtualKey.Left) { e.Handled = true; MoveChip(-1); }
+        else if (ctrl && e.Key == VirtualKey.Right) { e.Handled = true; MoveChip(1); }
     }
 
     void OnAddGroup(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuFlyoutItem { Tag: string group }) return;
+        if ((sender as FrameworkElement)?.Tag is not string group) return;
         int at = ArrOrder.SelectedIndex;
         int insert = at < 0 ? _chips.Count : at + 1;
         _wantChip = insert;
@@ -634,5 +794,42 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         UndoStack.Edit.Do("Delete arrangement",
             () => { item.Arrangements.Remove(arr); if (playing == arr.Name) UseArrangement(item, fallback); },
             () => { item.Arrangements.Insert(index, arr); _wantSelect = arr; if (playing == arr.Name) UseArrangement(item, playing); });
+    }
+
+    // ===== Rename =====
+
+    Flyout RenameFlyout => (Flyout)Resources["RenameFlyout"];
+    TextBox RenameText => (TextBox)((StackPanel)RenameFlyout.Content).Children[1];
+
+    void OnArrRename(object sender, RoutedEventArgs e)
+    {
+        if (Selected is not { } arr) return;
+        RenameText.Text = arr.Name;
+        RenameText.SelectAll();
+        RenameFlyout.ShowAt(ArrangementBox);
+    }
+
+    void OnRenameKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter) return;
+        e.Handled = true;
+        Rename();
+    }
+
+    void OnRenameSave(object sender, RoutedEventArgs e) => Rename();
+
+    /// <summary>Renames the selected arrangement as one undo step. The show keeps playing it under the new name.</summary>
+    void Rename()
+    {
+        RenameFlyout.Hide();
+        if (_item is not { } item || Selected is not { } arr) return;
+        string old = arr.Name, wanted = RenameText.Text.Trim();
+        if (wanted.Length == 0 || wanted == old) return;
+        string name = item.Arrangements.Any(a => a != arr && a.Name == wanted) ? UniqueName(item, wanted) : wanted;
+        bool playing = item.Arrangement == old;
+        _wantSelect = arr;
+        UndoStack.Edit.Do("Rename arrangement",
+            () => { arr.Name = name; if (playing) item.Arrangement = name; _wantSelect = arr; },
+            () => { arr.Name = old; if (playing) item.Arrangement = old; _wantSelect = arr; });
     }
 }

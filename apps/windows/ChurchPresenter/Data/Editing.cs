@@ -137,6 +137,8 @@ public sealed class SongArrangement : Observable
     string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
     public ObservableCollection<string> Order { get; } = [];
+    // A ComboBox reads ToString() for its UI Automation value; the name is the useful one.
+    public override string ToString() => Name;
 }
 
 /// <summary>
