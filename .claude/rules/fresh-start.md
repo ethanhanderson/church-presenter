@@ -18,3 +18,4 @@ This branch is a new attempt at the app on `master`. `README.md` states the goal
 2. Publish to a folder outside the repo, then start `ChurchPresenter.exe` there.
 3. Drive the changed feature with `winapp ui` (UI Automation). Confirm that no `crash.log` appears next to the exe.
 4. For visual changes, capture the window with `winapp ui screenshot` and read the image. Popups (menus, flyouts) can draw wrong in these captures.
+5. After each commit that reaches `fresh-start`, run `apps/windows/Install-Local.ps1` from that commit. The script updates the copy that the Start menu shortcut opens, closes only that copy, and starts it again. The installed app must always be the last commit.
