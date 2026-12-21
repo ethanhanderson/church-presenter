@@ -63,7 +63,7 @@
             <!-- Two rings, as a WinUI focus visual has: the accent outside, a 1 px ring in the window color inside it. -->
             <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" CornerRadius="{StaticResource OverlayCornerRadius}" />
             <Border Margin="3" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1" CornerRadius="5" />
-            <Border Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
+            <Border x:Name="SelectionCheck" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
                 <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
             </Border>
         </Grid>

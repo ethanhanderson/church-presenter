@@ -250,7 +250,7 @@
                     <ItemsView.ItemTemplate>
                         <DataTemplate x:DataType="pages:SlideItem">
                             <ItemContainer AutomationProperties.Name="{x:Bind Name}" CornerRadius="{StaticResource OverlayCornerRadius}" UseSystemFocusVisuals="False">
-                                <controls:SlideCard Item="{x:Bind}" />
+                                <controls:SlideCard Item="{x:Bind}" ShowCheck="False" />
                             </ItemContainer>
                         </DataTemplate>
                     </ItemsView.ItemTemplate>

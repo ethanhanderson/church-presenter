@@ -17,6 +17,13 @@ public sealed partial class SlideCard : UserControl
     /// <summary>Shows the group key on a group's first card. Only the Show page has group keys.</summary>
     public bool ShowGroupKey { get => (bool)GetValue(ShowGroupKeyProperty); set => SetValue(ShowGroupKeyProperty, value); }
 
+    public static readonly DependencyProperty ShowCheckProperty = DependencyProperty.Register(nameof(ShowCheck), typeof(bool), typeof(SlideCard), new PropertyMetadata(true, OnShowCheckChanged));
+    /// <summary>Shows the check badge on a selected card. The Edit page turns it off, because its rings already mark the selection.</summary>
+    public bool ShowCheck { get => (bool)GetValue(ShowCheckProperty); set => SetValue(ShowCheckProperty, value); }
+
+    static void OnShowCheckChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+        ((SlideCard)d).SelectionCheck.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed;
+
     public Visibility KeyVisibility(string? key, bool show) => show && !string.IsNullOrEmpty(key) ? Visibility.Visible : Visibility.Collapsed;
 
     public SlideCard() => InitializeComponent();

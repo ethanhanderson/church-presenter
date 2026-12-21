@@ -134,7 +134,7 @@
                     </ListView.Resources>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:SlideItem">
-                            <controls:SlideCard Item="{x:Bind}" Margin="0,3" AutomationProperties.Name="{x:Bind Name}" />
+                            <controls:SlideCard Item="{x:Bind}" ShowCheck="False" Margin="0,3" AutomationProperties.Name="{x:Bind Name}" />
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
