@@ -12,6 +12,9 @@ public sealed class RegionItem
     public string Label => Region.Label;
     public Brush Fill => new SolidColorBrush(StageLayout.RegionAccent(Region.Kind));
     public string SizeText => $"{Region.W:0}×{Region.H:0}";
+
+    // A list row without a name reads ToString() for UI Automation and screen readers; the label is the useful name.
+    public override string ToString() => Label;
 }
 
 /// <summary>The Stage editor: one stage layout, its elements on the left, the selected element's place and size on the right.</summary>
