@@ -116,51 +116,65 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
-    <!-- Reflow: one section per run of a group, with one text box per slide, as ProPresenter's Reflow lists them. -->
-    <Style x:Key="ReflowGroupStyle" TargetType="Grid">
-        <Setter Property="ColumnSpacing" Value="12" />
+    <!--
+        Reflow uses the Show page's group colors. A run of a group gets the heading that "Slides by group" uses: a dot in the
+        card color and the group name. Each slide is a Table row: the number cell in the full card color, the body in its deep
+        shade with white text. The colors come from the slide data, so these rows look the same in both themes, as Table rows do.
+    -->
+    <Style x:Key="ReflowGroupStyle" TargetType="StackPanel">
         <Setter Property="Margin" Value="0,0,0,20" />
+        <Setter Property="Spacing" Value="4" />
     </Style>
-    <Style x:Key="ReflowGroupBarStyle" TargetType="Rectangle">
-        <Setter Property="Width" Value="4" />
-        <Setter Property="RadiusX" Value="2" />
-        <Setter Property="RadiusY" Value="2" />
+    <Style x:Key="ReflowGroupHeadingStyle" TargetType="StackPanel">
+        <Setter Property="Orientation" Value="Horizontal" />
+        <Setter Property="Spacing" Value="8" />
+        <Setter Property="Margin" Value="2,0,0,6" />
     </Style>
-    <Style x:Key="ReflowGroupLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
-        <Setter Property="Margin" Value="0,0,0,8" />
+    <Style x:Key="ReflowGroupDotStyle" TargetType="Ellipse">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="Height" Value="10" />
+        <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
-    <!-- One slide: a card with a slim header (number, label, menu) over the slide's words, as ProPresenter heads each Reflow box. -->
+    <Style x:Key="ReflowGroupLabelStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+    <!-- Rows sit 4 px apart (the group's Spacing), as Table rows do. -->
     <Style x:Key="ReflowSlideCardStyle" TargetType="Grid">
-        <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
-        <Setter Property="Margin" Value="0,0,0,8" />
-        <Setter Property="Padding" Value="4,0,4,4" />
+        <Setter Property="MinHeight" Value="76" />
     </Style>
-    <Style x:Key="ReflowSlideHeaderStyle" TargetType="Grid">
-        <Setter Property="Height" Value="30" />
-        <Setter Property="Padding" Value="8,0,0,0" />
-        <Setter Property="ColumnSpacing" Value="8" />
+    <Style x:Key="ReflowSlideNumberCellStyle" TargetType="Grid">
+        <Setter Property="CornerRadius" Value="7,0,0,7" />
     </Style>
-    <Style x:Key="ReflowSlideNumberStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
+    <Style x:Key="ReflowSlideNumberStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Margin" Value="0,12,0,0" />
+    </Style>
+    <Style x:Key="ReflowSlideBodyStyle" TargetType="StackPanel">
+        <Setter Property="Padding" Value="4,4,6,6" />
     </Style>
     <Style x:Key="ReflowSlideLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
-        <Setter Property="VerticalAlignment" Value="Center" />
-        <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
+        <Setter Property="Foreground" Value="#E6FFFFFF" />
+        <Setter Property="Margin" Value="12,4,0,0" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
+    <!-- White on the number cell in every state: ReflowEditor.OnColor sets the button's colors for that. -->
     <Style x:Key="ReflowSlideMenuStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Width" Value="28" />
-        <Setter Property="Height" Value="26" />
-        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
+    <!-- The words read as Table text until the box has focus; then it is a normal themed field (see ReflowEditor.OnColor). -->
     <Style x:Key="ReflowSlideBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
         <Setter Property="AcceptsReturn" Value="True" />
         <Setter Property="TextWrapping" Value="Wrap" />

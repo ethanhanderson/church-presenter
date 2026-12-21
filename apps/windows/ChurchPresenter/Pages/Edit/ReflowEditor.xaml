@@ -202,12 +202,12 @@
                                     <DataTemplate x:DataType="local:ChipItem">
                                         <Grid Style="{StaticResource ReflowChipStyle}" AutomationProperties.Name="{x:Bind Label}" ToolTipService.ToolTip="{x:Bind Tip}">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="4" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <Rectangle Fill="{x:Bind Fill}" />
+                                            <Ellipse Style="{StaticResource ReflowGroupDotStyle}" Fill="{x:Bind Fill}" Margin="10,0,0,0" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind Name}" Margin="8,0,2,1" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis" />
                                             <FontIcon Grid.Column="2" Glyph="&#xE7BA;" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"
                                                       Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind MissingVisibility}" />

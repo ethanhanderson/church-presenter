@@ -203,17 +203,14 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
             var start = RunStart(item, i);
             if (start is not null || run is null)
             {
-                run = new StackPanel();
-                run.Children.Add(new TextBlock { Text = slide.Group, Style = S("ReflowGroupLabelStyle") });
-                var section = new Grid { Style = S("ReflowGroupStyle") };
-                section.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                section.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                // The group color comes from the song's data, like the slide cards' group bars.
-                section.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Style = S("ReflowGroupBarStyle"), Fill = new SolidColorBrush(slide.GroupColor) });
-                Grid.SetColumn(run, 1);
-                section.Children.Add(run);
-                AutomationProperties.SetName(section, slide.Group);
-                SlideBoxes.Children.Add(section);
+                // The heading that the Show page's "Slides by group" view uses: a dot in the card color, then the name.
+                run = new StackPanel { Style = S("ReflowGroupStyle") };
+                var heading = new StackPanel { Style = S("ReflowGroupHeadingStyle") };
+                heading.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = S("ReflowGroupDotStyle"), Fill = new SolidColorBrush(SlideItem.Readable(slide.GroupColor)) });
+                heading.Children.Add(new TextBlock { Text = slide.Group, Style = S("ReflowGroupLabelStyle") });
+                run.Children.Add(heading);
+                AutomationProperties.SetName(run, slide.Group);
+                SlideBoxes.Children.Add(run);
             }
             run.Children.Add(MakeCard(i, slide));
             _runStarts.Add(start ?? (i == 0 ? slide.Group : null));
@@ -230,34 +227,39 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         }
     }
 
-    /// <summary>A slide card: header with the number, the slide label and a menu, then the words.</summary>
+    /// <summary>
+    /// A slide as a Show page Table row: the number cell in the full card color (with the slide menu under the number),
+    /// then the label and the words on the deep shade.
+    /// </summary>
     Grid MakeCard(int index, Slide slide)
     {
-        var card = new Grid { Style = S("ReflowSlideCardStyle") };
-        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        card.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var color = SlideItem.Readable(slide.GroupColor);
+        var card = new Grid { Style = S("ReflowSlideCardStyle"), Background = new SolidColorBrush(SlideItem.Shade(color)) };
+        card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
+        card.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-        var header = new Grid { Style = S("ReflowSlideHeaderStyle") };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(new TextBlock { Text = (index + 1).ToString(), Style = S("ReflowSlideNumberStyle") });
-        var label = new TextBlock { Text = slide.IsEnabled ? slide.SlideLabel : JoinLabel(slide.SlideLabel, "disabled"), Style = S("ReflowSlideLabelStyle") };
-        Grid.SetColumn(label, 1);
-        header.Children.Add(label);
+        var cell = new Grid { Style = S("ReflowSlideNumberCellStyle"), Background = new SolidColorBrush(color) };
+        cell.Children.Add(new TextBlock { Text = (index + 1).ToString(), Style = S("ReflowSlideNumberStyle") });
         var menu = new Button { Style = S("ReflowSlideMenuStyle"), Content = new FontIcon { Glyph = "\uE712", FontSize = 14 } };
+        OnColor(menu.Resources, "Button");
+        cell.Children.Add(menu);
+        card.Children.Add(cell);
+
+        var body = new StackPanel { Style = S("ReflowSlideBodyStyle") };
+        Grid.SetColumn(body, 1);
+        string labelText = slide.IsEnabled ? slide.SlideLabel : JoinLabel(slide.SlideLabel, "disabled");
+        if (labelText.Length > 0) body.Children.Add(new TextBlock { Text = labelText, Style = S("ReflowSlideLabelStyle") });
+        card.Children.Add(body);
         AutomationProperties.SetAutomationId(menu, $"ReflowSlideMenu{index + 1}");
         AutomationProperties.SetName(menu, $"Slide {index + 1} options");
         ToolTipService.SetToolTip(menu, "Slide options");
         var flyout = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         flyout.Opening += (_, _) => FillSlideMenu(flyout, slide);
         menu.Flyout = flyout;
-        Grid.SetColumn(menu, 2);
-        header.Children.Add(menu);
-        card.Children.Add(header);
 
         // The style sets AcceptsReturn, so it must come before Text: a single-line box drops the line breaks.
         var box = new TextBox { Style = S("ReflowSlideBoxStyle") };
+        OnColor(box.Resources, "TextControl");
         box.FontSize = _fontSize;
         box.Text = slide.Text;
         AutomationProperties.SetAutomationId(box, $"ReflowSlide{index + 1}");
@@ -266,10 +268,31 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         box.PreviewKeyDown += OnBoxKeyDown;
         box.GotFocus += (_, _) => { _lastBox = box; MarkCards(SlideOfBox(box)); };
         box.LostFocus += (_, _) => FlushPending();
-        Grid.SetRow(box, 1);
-        card.Children.Add(box);
+        body.Children.Add(box);
         _boxes.Add(box);
         return card;
+    }
+
+    static readonly SolidColorBrush White = new(Microsoft.UI.Colors.White);
+    static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
+    static readonly SolidColorBrush Hover = new(Windows.UI.Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
+    static readonly SolidColorBrush Press = new(Windows.UI.Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+    static readonly SolidColorBrush Hint = new(Windows.UI.Color.FromArgb(0xB3, 0xFF, 0xFF, 0xFF));
+
+    /// <summary>
+    /// White text and see-through fills for a control that sits on a group color, like the Show page's Table text.
+    /// Only the rest, hover and press states change: a focused text box keeps the theme's field colors, so the box being
+    /// edited reads as a normal field. Requires: called before the control applies its template.
+    /// </summary>
+    static void OnColor(ResourceDictionary r, string prefix)
+    {
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            r[$"{prefix}Foreground{state}"] = White;
+            r[$"{prefix}Background{state}"] = state switch { "PointerOver" => Hover, "Pressed" => Press, _ => Clear };
+            r[$"{prefix}BorderBrush{state}"] = state == "PointerOver" ? Hover : Clear;
+        }
+        if (prefix == "TextControl") r["TextControlPlaceholderForeground"] = Hint;
     }
 
     static string JoinLabel(string a, string b) => a.Length == 0 ? b : $"{a} · {b}";
@@ -595,7 +618,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         for (int i = 0; i < arr.Order.Count; i++)
         {
             var g = arr.Order[i];
-            _chips.Add(new ChipItem { Name = g, Index = i, Fill = new SolidColorBrush(SongEdit.GroupColor(item, g)), Missing = !groups.Contains(g) });
+            _chips.Add(new ChipItem { Name = g, Index = i, Fill = new SolidColorBrush(SlideItem.Readable(SongEdit.GroupColor(item, g))), Missing = !groups.Contains(g) });
         }
         if (_wantChip >= 0 && _chips.Count > 0) ArrOrder.SelectedIndex = Math.Min(_wantChip, _chips.Count - 1);
         _wantChip = -1;
@@ -623,6 +646,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         {
             var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             content.Children.Add(new FontIcon { Glyph = "\uE710", FontSize = 10 });
+            content.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Style = S("ReflowGroupDotStyle"), Fill = new SolidColorBrush(SlideItem.Readable(SongEdit.GroupColor(item, g))) });
             content.Children.Add(new TextBlock { Text = g, VerticalAlignment = VerticalAlignment.Center });
             var button = new Button { Style = S("ReflowUnusedGroupStyle"), Content = content, Tag = g };
             AutomationProperties.SetAutomationId(button, "ArrUnused_" + g.Replace(" ", ""));

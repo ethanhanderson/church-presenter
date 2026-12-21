@@ -43,9 +43,13 @@ public sealed class SlideItem : Observable
     /// <summary>A deeper shade of the card color, for the larger part of a Table row, so long text sits on a calm surface.</summary>
     public Brush CardBrush => new SolidColorBrush(CardColor);
     public Visibility MissingVisibility => Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
-    public Color CardShadeColor => Color.FromArgb(255, (byte)(CardColor.R * 0.42), (byte)(CardColor.G * 0.42), (byte)(CardColor.B * 0.42));
+    public Color CardShadeColor => Shade(CardColor);
 
-    static Color Readable(Color c)
+    /// <summary>The deep shade of a card color that Table rows use under white text.</summary>
+    public static Color Shade(Color c) => Color.FromArgb(255, (byte)(c.R * 0.42), (byte)(c.G * 0.42), (byte)(c.B * 0.42));
+
+    /// <summary>A group color darkened until white text on it meets the 4.5:1 contrast ratio. Editors use it to match the Show page.</summary>
+    public static Color Readable(Color c)
     {
         var r = c;
         for (double f = 1; Contrast(r) < 4.5 && f > 0.2; f -= 0.04)
