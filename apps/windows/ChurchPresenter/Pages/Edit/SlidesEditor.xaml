@@ -4,7 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ChurchPresenter.Pages"
     xmlns:controls="using:ChurchPresenter.Controls"
-    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    xmlns:data="using:ChurchPresenter.Data">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
@@ -249,6 +250,49 @@
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Background" Style="{StaticResource EditorHintTextStyle}" />
                                 <TextBlock x:Name="SlideBackground" TextWrapping="Wrap" AutomationProperties.AutomationId="SlideBackground" />
+                            </StackPanel>
+                            <!--
+                                Slide actions, after the media action. A ListView, so the actions reorder by drag as in the
+                                WinUI Gallery's reorder sample; each row has a More menu (Change, Move up, Move down, Remove)
+                                for keyboard users. Add is a DropDownButton with the shared action menu.
+                            -->
+                            <StackPanel Spacing="4">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Actions" Style="{StaticResource EditorHintTextStyle}" VerticalAlignment="Center" />
+                                    <DropDownButton x:Name="SlideAddAction" Grid.Column="1" AutomationProperties.AutomationId="SlideAddAction" AutomationProperties.Name="Add action">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                            <TextBlock Text="Add" />
+                                        </StackPanel>
+                                        <DropDownButton.Flyout>
+                                            <MenuFlyout x:Name="SlideAddActionMenu" Placement="BottomEdgeAlignedRight" Opening="OnAddActionOpening" />
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                </Grid>
+                                <TextBlock x:Name="SlideNoActions" Text="Nothing else happens when this slide goes live." Style="{StaticResource EditorHintTextStyle}" TextWrapping="Wrap" />
+                                <ListView x:Name="SlideActionsList" SelectionMode="None" CanDragItems="True" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnActionsReordered"
+                                          AutomationProperties.AutomationId="SlideActionsList" AutomationProperties.Name="Slide actions">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="data:MacroStep">
+                                            <Grid ColumnSpacing="10" Padding="0,6" AutomationProperties.Name="{x:Bind Summary, Mode=OneWay}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="14" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Summary, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="OnActionMore" Tag="{x:Bind}" AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                                                    <FontIcon Glyph="&#xE712;" FontSize="12" />
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
                             </StackPanel>
                         </StackPanel>
                     </ScrollViewer>

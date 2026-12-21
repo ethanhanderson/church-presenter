@@ -640,6 +640,37 @@ public sealed partial class LiveState : IScriptHost
         RaiseOutput();
     }
 
+    /// <summary>
+    /// Fires a slide's actions as it goes live, inside the slide's own history entry, so one undo takes back the slide
+    /// and what its actions did.
+    /// Requires: s is the slide that TakeSlide just took live.
+    /// Ensures: each action runs once, in order, through the same code as a macro step; locked layers stay as they are;
+    /// a step that cannot run (no such timer, prop, message, look or macro) is skipped with a note, and the actions
+    /// after it still run.
+    /// Returns the macros that the slide's Run-macro actions start. TakeSlide starts them after it commits the slide,
+    /// because a macro run inside this batch could not write its own history entry. A macro whose steps are running
+    /// now is left out with a note: a macro that goes to a slide that runs the same macro would never end.
+    /// </summary>
+    List<Macro> RunSlideActions(Slide s)
+    {
+        var start = new List<Macro>();
+        if (s.Actions.Count == 0) return start;
+        _batch++;
+        try
+        {
+            foreach (var step in s.Actions.Steps.ToList())
+            {
+                if (step is not RunMacroStep rm) { Execute(step); continue; }
+                if (Macros.FirstOrDefault(x => x.Name == rm.Macro) is not { } m) Skip($"No macro named {rm.Macro}");
+                else if (_active.Contains(m) || start.Contains(m)) Skip($"Skipped macro {m.Name}: it is running this slide");
+                else if (_dry) Log($"Runs macro {m.Name}");
+                else start.Add(m);
+            }
+        }
+        finally { _batch--; }
+        return start;
+    }
+
     void Execute(MacroStep step)
     {
         switch (step)

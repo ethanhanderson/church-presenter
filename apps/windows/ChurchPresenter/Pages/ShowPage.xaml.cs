@@ -79,6 +79,22 @@ public sealed class SlideItem : Observable
     /// <summary>The action icon in the thumbnail's top-left corner, as ProPresenter marks a slide that fires media.</summary>
     public Visibility ActionVisibility => Slide.Media is null ? Visibility.Collapsed : Visibility.Visible;
     public string ActionGlyph => Slide.Media?.Glyph ?? "";
+    /// <summary>
+    /// A second badge, next to the media badge, for the slide's other actions: the first action's glyph, and a count
+    /// when there are more. Its tooltip lists them all. Collapsed when the slide has none.
+    /// </summary>
+    public Visibility ActionsVisibility => Slide.Actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string ActionsGlyph => Slide.Actions.Count > 0 ? Slide.Actions.Steps[0].Glyph : "";
+    /// <summary>"+2" when the slide has three actions; empty for one.</summary>
+    public string ActionsMore => Slide.Actions.Count > 1 ? $"+{Slide.Actions.Count - 1}" : "";
+    public Visibility ActionsMoreVisibility => Slide.Actions.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    public string ActionsTip => SlideActions.Describe(Slide.Actions);
+    /// <summary>Raises the action badge properties after the slide's actions change.</summary>
+    public void RefreshActions()
+    {
+        Raise(nameof(ActionsVisibility)); Raise(nameof(ActionsGlyph)); Raise(nameof(ActionsMore));
+        Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip));
+    }
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
     public string ActionLength => Slide.Media?.Length ?? "";
@@ -221,6 +237,7 @@ public sealed partial class ShowPage : Page
             _live.Noted += OnNoted;
             _live.Layers.CollectionChanged += OnLayersChanged;
             _live.ClearGroupsChanged += OnClearGroupsChanged;
+            UndoStack.Edit.Changed += RefreshCardActions;
             Rebuild();
         };
         Unloaded += (_, _) =>
@@ -231,6 +248,7 @@ public sealed partial class ShowPage : Page
             _live.Noted -= OnNoted;
             _live.Layers.CollectionChanged -= OnLayersChanged;
             _live.ClearGroupsChanged -= OnClearGroupsChanged;
+            UndoStack.Edit.Changed -= RefreshCardActions;
         };
     }
 
@@ -326,6 +344,36 @@ public sealed partial class ShowPage : Page
     /// A plain click takes the slide live and clears any selection. Ctrl click adds or removes one slide from the selection,
     /// and Shift click selects the run from the last picked slide; neither changes what is live.
     /// </summary>
+    // ---- Slide actions ----
+
+    /// <summary>An undo or redo on the Edit page can change any slide's actions, so every card redraws its badges.</summary>
+    void RefreshCardActions()
+    {
+        foreach (var s in _slides) s.RefreshActions();
+    }
+
+    /// <summary>
+    /// Right-click or the menu key on a slide card opens the slide's action menu, the same one the Edit page uses.
+    /// The card's DataContext is its SlideItem, so the source walks up to it.
+    /// </summary>
+    void OnSlideContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        DependencyObject? d = e.OriginalSource as DependencyObject;
+        while (d is not null && !(d is FrameworkElement { DataContext: SlideItem })) d = VisualTreeHelper.GetParent(d);
+        if (d is not FrameworkElement { DataContext: SlideItem card } anchor) return;
+        e.Handled = true;
+        var menu = SlideActionMenu.ForSlide(card.Slide, _live, anchor, card.RefreshActions, () => OpenSlideInEditor(card.Slide));
+        if (e.TryGetPosition(anchor, out var at)) menu.ShowAt(anchor, new FlyoutShowOptions { Position = at });
+        else menu.ShowAt(anchor);
+    }
+
+    /// <summary>Opens the slide's presentation on the Edit page with the slide picked and the Slide inspector showing.</summary>
+    static void OpenSlideInEditor(Slide slide)
+    {
+        Edit.SlidesEditor.PendingSlide = slide;
+        EditPage.Open(slide.Item, Edit.PresentationView.Slides);
+    }
+
     void OnSlideClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SlideItem item) return;

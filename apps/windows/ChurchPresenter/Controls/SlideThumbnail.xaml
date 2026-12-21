@@ -17,9 +17,19 @@
                 <FontIcon Glyph="{x:Bind Item.Slide.Item.Glyph, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" Visibility="{x:Bind Item.MissingMediaVisibility, Mode=OneWay}" />
             </Grid>
         </Viewbox>
-        <Border x:Name="ActionBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5" Visibility="{x:Bind Item.ActionVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.ActionLine, Mode=OneWay}">
-            <FontIcon x:Name="ActionIcon" Glyph="{x:Bind Item.ActionGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
-        </Border>
+        <!-- The media badge, then the badge for the slide's other actions: the first action's icon and a "+N" count. -->
+        <StackPanel x:Name="Badges" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
+            <Border x:Name="ActionBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.ActionVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.ActionLine, Mode=OneWay}">
+                <FontIcon x:Name="ActionIcon" Glyph="{x:Bind Item.ActionGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
+            </Border>
+            <Border x:Name="ActionsBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.ActionsVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.ActionsTip, Mode=OneWay}"
+                    AutomationProperties.AutomationId="SlideActionsBadge" AutomationProperties.Name="{x:Bind Item.ActionsTip, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="3">
+                    <FontIcon x:Name="ActionsIcon" Glyph="{x:Bind Item.ActionsGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
+                    <TextBlock x:Name="ActionsCount" Text="{x:Bind Item.ActionsMore, Mode=OneWay}" Visibility="{x:Bind Item.ActionsMoreVisibility, Mode=OneWay}" FontSize="11" Foreground="White" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
         <Border x:Name="LengthBadge" Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5" Visibility="{x:Bind Item.ActionLengthVisibility, Mode=OneWay}">
             <TextBlock Text="{x:Bind Item.ActionLength, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
         </Border>

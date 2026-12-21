@@ -162,6 +162,8 @@ public sealed class Slide : Observable
     public bool IsTransparent { get; init; }
     /// <summary>The media action that fires with this slide, if any. Its picture shows behind the slide in the thumbnail.</summary>
     public SlideMedia? Media { get; set; }
+    /// <summary>The other actions that fire, in order, after the words and the media action when the slide goes live.</summary>
+    public SlideActionList Actions { get; } = new();
     /// <summary>A GPU shader drawn behind the slide's words, by name in ShaderCatalog; empty for none.</summary>
     public string Shader { get; set; } = "";
     public string Label => $"{Number} · {Group}";
@@ -634,11 +636,13 @@ public sealed partial class LiveState : Observable
             var (key, cue) = LayerCue.From(m);
             PutCue(key, cue);
         }
+        var macros = RunSlideActions(s);
         Raise(nameof(CanUndo));
         MarkLiveItem();
         Raise(nameof(LiveSlideIndex));
         Commit($"Slide: {s.Item.Title} · {s.Group}", "\uE8A5");
         RaiseOutput();
+        foreach (var macro in macros) RunMacro(macro, $"slide {s.Number} of {s.Item.Title}");
         if (s.Item != previousItem) FireTriggers(TriggerKind.ItemLive, s.Item.Title, $"{s.Item.Title} went live");
         if (s.IsGroupStart) FireTriggers(TriggerKind.GroupLive, s.Group, $"{s.Group} of {s.Item.Title} went live");
     }
@@ -918,6 +922,11 @@ public sealed partial class LiveState : Observable
         Act("It Is Well with My Soul", 1, new(MediaKind.Image, "Mountain_Dusk.jpg", "", "Media/Mountain_Dusk.jpg"));
         Act("Holy, Holy, Holy", 1, new(MediaKind.Video, "Bokeh_Lights_Loop.mp4", "0:45", "Media/Bokeh_Lights_Loop.jpg"));
         Act("Doxology", 1, new(MediaKind.Audio, "Doxology_Intro.wav", "0:12"));
+        // Slide actions: the sermon's first slide starts its timer, shows the title bar and tells the band.
+        Do("Sermon: Grace Upon Grace", 1, new TimerStep { Timer = "Sermon", Op = TimerOp.Restart });
+        Do("Sermon: Grace Upon Grace", 1, new PropStep { Prop = "Sermon title bar" });
+        Do("Sermon: Grace Upon Grace", 1, new StageMessageStep { Text = "Pastor is up" });
+        Do("Welcome announcements", 1, new MessageStep { Message = "Welcome guests", Show = true });
         Note("Amazing Grace", 1, "Band starts alone; lyrics on the first sung word");
         Note("It Is Well with My Soul", 6, "Repeat the chorus twice, then hold");
         Note("Sermon: Grace Upon Grace", 1, "Pastor walks up after the last song");
@@ -937,6 +946,10 @@ public sealed partial class LiveState : Observable
         if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item && number <= item.Slides.Count) item.Slides[number - 1].Media = media;
     }
 
+    void Do<T>(string titleStart, int number, T action) where T : MacroStep, ISlideAction
+    {
+        if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item && number <= item.Slides.Count) item.Slides[number - 1].Actions.Add(action);
+    }
     void Shade(string titleStart, string shader)
     {
         if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item) foreach (var sl in item.Slides) sl.Shader = shader;

@@ -28,10 +28,14 @@ public sealed partial class SlideThumbnail : UserControl
     {
         var t = (SlideThumbnail)d;
         bool c = (bool)e.NewValue;
-        t.ActionBadge.Margin = new Thickness(c ? 3 : 5);
-        t.ActionBadge.Padding = c ? new Thickness(3, 1, 3, 1) : new Thickness(4, 2, 4, 2);
-        t.ActionBadge.MinHeight = c ? 0 : 20;
-        t.ActionIcon.FontSize = c ? 9 : 11;
+        t.Badges.Margin = new Thickness(c ? 3 : 5);
+        t.Badges.Spacing = c ? 2 : 4;
+        foreach (var b in new[] { t.ActionBadge, t.ActionsBadge })
+        {
+            b.Padding = c ? new Thickness(3, 1, 3, 1) : new Thickness(4, 2, 4, 2);
+            b.MinHeight = c ? 0 : 20;
+        }
+        t.ActionIcon.FontSize = t.ActionsIcon.FontSize = t.ActionsCount.FontSize = c ? 9 : 11;
         t.LengthBadge.Opacity = c ? 0 : 1;
     }
 }

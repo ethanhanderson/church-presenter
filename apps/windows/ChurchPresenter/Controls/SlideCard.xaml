@@ -26,9 +26,17 @@
                     <FontIcon Glyph="{x:Bind Item.Slide.Item.Glyph, Mode=OneWay}" FontSize="22" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock Text="{x:Bind Item.TableText, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
-                <Border Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5" Visibility="{x:Bind Item.ActionVisibility, Mode=OneWay}">
-                    <FontIcon Glyph="{x:Bind Item.ActionGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
-                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
+                    <Border Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.ActionVisibility, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind Item.ActionGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
+                    </Border>
+                    <Border Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.ActionsVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.ActionsTip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <FontIcon Glyph="{x:Bind Item.ActionsGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
+                            <TextBlock Text="{x:Bind Item.ActionsMore, Mode=OneWay}" Visibility="{x:Bind Item.ActionsMoreVisibility, Mode=OneWay}" FontSize="11" Foreground="White" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
             </Grid>
             <Grid Grid.Row="1" Height="30" Margin="2,0" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>

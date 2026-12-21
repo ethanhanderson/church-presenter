@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -70,10 +71,28 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         var item = EditSession.CurrentItem;
         AttachItem(item);
-        RebuildRows(_slide);
+        var pending = PendingSlide;
+        PendingSlide = null;
+        bool asked = pending is not null && item is not null && item.Slides.Contains(pending);
+        RebuildRows(asked ? pending : _slide);
+        if (asked) ShowSlideTab();
         RefreshPlacement();
     }
 
+    // The Edit page builds this editor before it is in the window. A SelectorBar that is not in the window yet applies
+    // its XAML selection (Presentation) when it loads, so the Slide tab is set again after the bar's first layout.
+    void ShowSlideTab()
+    {
+        InsPresentationTab.IsSelected = false;
+        InsSlideTab.IsSelected = true;
+        if (InsTabs.IsLoaded) return;
+        void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            InsTabs.Loaded -= OnLoaded;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => InsTabs.SelectedItem = InsSlideTab);
+        }
+        InsTabs.Loaded += OnLoaded;
+    }
     /// <summary>A library item cannot go live until it is in the service, so its header offers that step instead.</summary>
     void RefreshPlacement()
     {
@@ -420,6 +439,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SlideEnabled.IsOn = slide.IsEnabled;
         if (SlideHotKey.Text != slide.HotKey) SlideHotKey.Text = slide.HotKey;
         SlideBackground.Text = BackgroundOf(slide);
+        FillActions(slide);
     }
 
     static string BackgroundOf(Slide slide)
@@ -514,6 +534,67 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         args.Handled = true;
         if (!_syncing) CommitGroup(args.Text);
+    }
+
+    // ---- Inspector, Slide tab: actions ----
+
+    /// <summary>
+    /// A slide that the Show page's "Edit actions…" asks for. The next reload picks it and shows the Slide inspector.
+    /// </summary>
+    public static Slide? PendingSlide { get; set; }
+
+    // The list shows a copy, so a drag reorders the copy and the slide's own list changes only through an undo step.
+    readonly System.Collections.ObjectModel.ObservableCollection<MacroStep> _actionRows = [];
+
+    /// <summary>Shows the slide's actions in the list, and the empty hint when it has none.</summary>
+    void FillActions(Slide slide)
+    {
+        if (SlideActionsList.ItemsSource is null) SlideActionsList.ItemsSource = _actionRows;
+        if (!_actionRows.SequenceEqual(slide.Actions.Steps))
+        {
+            _actionRows.Clear();
+            foreach (var a in slide.Actions.Steps) _actionRows.Add(a);
+        }
+        bool any = slide.Actions.Count > 0;
+        SlideActionsList.Visibility = Vis(any);
+        SlideNoActions.Visibility = Vis(!any);
+        _rows.FirstOrDefault(r => ReferenceEquals(r.Slide, slide))?.RefreshActions();
+    }
+
+    /// <summary>Fills the Add menu from the show's current timers, props, looks, messages, macros and media.</summary>
+    void OnAddActionOpening(object sender, object e)
+    {
+        SlideAddActionMenu.Items.Clear();
+        if (_slide is not { } slide) return;
+        SlideActionMenu.AddChoices(SlideAddActionMenu.Items, LiveState.Current, step =>
+        {
+            SlideActionMenu.Add(slide, step);
+            // A new stage message has no words yet: ask for them at once, under the Add button.
+            if (step is StageMessageStep words) SlideActionMenu.EditWords(SlideAddAction, words);
+        });
+    }
+
+    /// <summary>Opens a row's menu: Change (the shared menu, replacing this action), Move up, Move down, Remove.</summary>
+    void OnActionMore(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: MacroStep step } button || _slide is not { } slide) return;
+        var menu = new MenuFlyout();
+        SlideActionMenu.AddActionCommands(menu.Items, slide, step, LiveState.Current, button);
+        menu.ShowAt(button);
+    }
+
+    /// <summary>
+    /// A drag in the list has moved an action. Requires: the ListView shows a copy of the list, so the drag changes the
+    /// copy. Ensures: the slide's list is put in the copy's order through <see cref="SlideActionList.Move"/>, as one undo step.
+    /// </summary>
+    void OnActionsReordered(ListViewBase sender, DragItemsCompletedEventArgs args)
+    {
+        if (_slide is not { } slide || args.DropResult != Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move) return;
+        if (args.Items.FirstOrDefault() is not MacroStep step) return;
+        int to = _actionRows.IndexOf(step);
+        if (to >= 0) SlideActionMenu.Move(slide, step, to);
+        // A drop that changed nothing still leaves the copy in the slide's order.
+        FillActions(slide);
     }
 
     void CommitGroup(string group)

@@ -44,7 +44,7 @@ public abstract class MacroStep : Observable
 }
 
 /// <summary>Plays a media or audio file on its layer, replacing what played there.</summary>
-public sealed class CueStep : MacroStep
+public sealed class CueStep : MacroStep, ISlideAction
 {
     string _source = "";
     public string Source { get => _source; set => Edit(ref _source, value); }
@@ -54,7 +54,7 @@ public sealed class CueStep : MacroStep
 }
 
 /// <summary>Clears layers. Locked layers stay; the run log says so.</summary>
-public sealed class ClearStep : MacroStep
+public sealed class ClearStep : MacroStep, ISlideAction
 {
     string[] _layers = [];
     public string[] Layers { get => _layers; set => Edit(ref _layers, value); }
@@ -63,7 +63,7 @@ public sealed class ClearStep : MacroStep
     public override string Summary => Layers.Length == 0 ? "Clear: choose layers" : Layers.Length >= 6 ? "Clear all layers" : "Clear " + string.Join(", ", Layers.Select(LayerName));
 }
 
-public sealed class MessageStep : MacroStep
+public sealed class MessageStep : MacroStep, ISlideAction
 {
     string _message = "";
     bool _show = true;
@@ -76,7 +76,7 @@ public sealed class MessageStep : MacroStep
 
 public enum TimerOp { Start, Stop, Reset, Restart }
 
-public sealed class TimerStep : MacroStep
+public sealed class TimerStep : MacroStep, ISlideAction
 {
     string _timer = "";
     TimerOp _op = TimerOp.Restart;
@@ -87,7 +87,7 @@ public sealed class TimerStep : MacroStep
     public override string Summary => $"{Op} timer {Timer}";
 }
 
-public sealed class PropStep : MacroStep
+public sealed class PropStep : MacroStep, ISlideAction
 {
     string _prop = "";
     public string Prop { get => _prop; set => Edit(ref _prop, value); }
@@ -96,7 +96,7 @@ public sealed class PropStep : MacroStep
     public override string Summary => Prop.Length == 0 ? "Clear the prop" : $"Show prop {Prop}";
 }
 
-public sealed class StageMessageStep : MacroStep
+public sealed class StageMessageStep : MacroStep, ISlideAction
 {
     string _text = "";
     public string Text { get => _text; set => Edit(ref _text, value); }
@@ -106,7 +106,7 @@ public sealed class StageMessageStep : MacroStep
 }
 
 /// <summary>With no screen, switches a whole look, as ProPresenter macros do. With a screen, sets only that screen's layers.</summary>
-public sealed class LookStep : MacroStep
+public sealed class LookStep : MacroStep, ISlideAction
 {
     string _screen = "";
     string _look = "Full";
@@ -254,7 +254,7 @@ public sealed class ScriptStep : MacroStep
 }
 
 /// <summary>Runs another macro, so shared step lists live in one place.</summary>
-public sealed class RunMacroStep : MacroStep
+public sealed class RunMacroStep : MacroStep, ISlideAction
 {
     string _macro = "";
     public string Macro { get => _macro; set => Edit(ref _macro, value); }

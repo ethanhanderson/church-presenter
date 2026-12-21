@@ -345,6 +345,7 @@
                 SelectionMode="None"
                 IsItemClickEnabled="True"
                 ItemClick="OnSlideClick"
+                ContextRequested="OnSlideContextRequested"
                 SizeChanged="OnRunListSizeChanged"
                 ItemsPanel="{StaticResource RunWrapPanel}"
                 ItemContainerStyle="{StaticResource RunCardItemStyle}"
