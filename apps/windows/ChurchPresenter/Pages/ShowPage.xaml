@@ -973,17 +973,7 @@
                                           <RowDefinition Height="Auto" />
                                           <RowDefinition Height="Auto" />
                                       </Grid.RowDefinitions>
-                                      <Border CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
-                                          <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF3A3552" Offset="0" /><GradientStop Color="#FF1C2236" Offset="1" /></LinearGradientBrush></Border.Background>
-                                          <Viewbox Stretch="Uniform">
-                                              <Grid Width="160" Height="90">
-                                                  <Rectangle Fill="#14FFFFFF" Margin="8" RadiusX="2" RadiusY="2" StrokeDashArray="2,2" Stroke="#33FFFFFF" StrokeThickness="0.5" />
-                                                  <Border Background="{x:Bind Fill}" Width="{x:Bind W}" Height="{x:Bind H}" Margin="{x:Bind Place}" HorizontalAlignment="{x:Bind HAlign}" VerticalAlignment="{x:Bind VAlign}" CornerRadius="2">
-                                                      <TextBlock Text="{x:Bind Mark}" FontSize="7" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                  </Border>
-                                              </Grid>
-                                          </Viewbox>
-                                      </Border>
+                                      <controls:PropThumbnail Prop="{x:Bind}" />
                                       <!-- Marks a prop that clears by itself. While it is up, the badge counts down instead, so the card never changes size. -->
                                       <Border Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4" Visibility="{x:Bind AutoVisibility, Mode=OneWay}"
                                               ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}">

@@ -1,0 +1,21 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.PropThumbnail"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!--
+        The one prop thumbnail: the prop at its place on a 160×90 frame, over a sample program background. The dashed line is
+        the safe area. Colors here are program output, not app chrome. It keeps 16:9 at any width.
+    -->
+    <Border CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
+        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF3A3552" Offset="0" /><GradientStop Color="#FF1C2236" Offset="1" /></LinearGradientBrush></Border.Background>
+        <Viewbox Stretch="Uniform">
+            <Grid Width="160" Height="90">
+                <Rectangle Fill="#14FFFFFF" Margin="8" RadiusX="2" RadiusY="2" StrokeDashArray="2,2" Stroke="#33FFFFFF" StrokeThickness="0.5" />
+                <Border Background="{x:Bind Prop.Fill, Mode=OneWay}" Width="{x:Bind Prop.W, Mode=OneWay}" Height="{x:Bind Prop.H, Mode=OneWay}" Margin="{x:Bind Prop.Place, Mode=OneWay}" HorizontalAlignment="{x:Bind Prop.HAlign, Mode=OneWay}" VerticalAlignment="{x:Bind Prop.VAlign, Mode=OneWay}" CornerRadius="2">
+                    <TextBlock Text="{x:Bind Prop.Mark, Mode=OneWay}" FontSize="7" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </Grid>
+        </Viewbox>
+    </Border>
+</UserControl>

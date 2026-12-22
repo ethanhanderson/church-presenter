@@ -14,7 +14,29 @@ public sealed class ChooserEntry
     public string Detail { get; init; } = "";
     public string Glyph { get; init; } = "";
     public ChooserSource Source { get; init; }
+    /// <summary>What the card draws: a SlideItem, ThemeSlide, PropItem or StageLayout, or null for a target with nothing to draw.</summary>
+    public object? Look { get; init; }
     public Func<object> Open { get; init; } = null!;
+}
+
+/// <summary>Picks the preview for a card's Look, so each kind draws as it does on its own page.</summary>
+public sealed partial class LookSelector : DataTemplateSelector
+{
+    public DataTemplate? Slide { get; set; }
+    public DataTemplate? Theme { get; set; }
+    public DataTemplate? Prop { get; set; }
+    public DataTemplate? Stage { get; set; }
+
+    protected override DataTemplate? SelectTemplateCore(object item) => item switch
+    {
+        SlideItem => Slide,
+        ThemeSlide => Theme,
+        PropItem => Prop,
+        StageLayout => Stage,
+        _ => null,
+    };
+
+    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
 /// <summary>The new-tab page. Raises <see cref="Picked"/> with the target the user chose or made.</summary>
@@ -56,20 +78,23 @@ public sealed partial class DocumentChooser : UserControl
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The first slide that an item plays, as its preview.</summary>
+    static SlideItem? FirstSlide(ServiceItem item) => SongEdit.Playing(item).FirstOrDefault() is { } s ? new SlideItem { Slide = s } : null;
+
     static IEnumerable<ChooserEntry> Entries()
     {
         var live = LiveState.Current;
         var items = EditSession.TextItems;
         foreach (var i in items)
-            yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Open = () => i };
+            yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i };
         foreach (var e in Library.All.Where(e => e.Kind != ItemKind.Media && !items.Any(i => i.Title == e.Title)))
-            yield return new() { Title = e.Title, Detail = $"{e.KindName} · in the library", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Open = () => Library.Open(e) };
+            yield return new() { Title = e.Title, Detail = $"{e.KindName} · in the library", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
         foreach (var t in ThemeCatalog.All)
-            yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Open = () => t };
+            yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Look = t.Slides.FirstOrDefault(), Open = () => t };
         foreach (var p in ShowPage.PropCatalog)
-            yield return new() { Title = p.Name, Detail = $"Prop · {p.Meta}", Glyph = Glyphs.Prop, Source = ChooserSource.Props, Open = () => p };
+            yield return new() { Title = p.Name, Detail = $"Prop · {p.Meta}", Glyph = Glyphs.Prop, Source = ChooserSource.Props, Look = p, Open = () => p };
         foreach (var l in StageLayout.All)
-            yield return new() { Title = l.Name, Detail = $"Stage layout · {l.Detail}", Glyph = Glyphs.Stage, Source = ChooserSource.Stage, Open = () => l };
+            yield return new() { Title = l.Name, Detail = $"Stage layout · {l.Detail}", Glyph = Glyphs.Stage, Source = ChooserSource.Stage, Look = l, Open = () => l };
     }
 
     /// <summary>Adds a new item to the end of its list as one undo step. Undo removes it, and the Edit page then closes its tab.</summary>

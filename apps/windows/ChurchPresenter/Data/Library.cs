@@ -44,6 +44,19 @@ public static class Library
         return item;
     }
 
+    static readonly Dictionary<LibraryEntry, ServiceItem> _looks = [];
+
+    /// <summary>
+    /// An item to draw a library entry with. Ensures: an entry that was opened shows its edits, and looking at another
+    /// entry does not open it.
+    /// </summary>
+    public static ServiceItem Look(LibraryEntry e)
+    {
+        if (_opened.TryGetValue(e, out var item)) return item;
+        if (!_looks.TryGetValue(e, out item)) _looks[e] = item = LiveState.FromLibrary(e, SectionName);
+        return item;
+    }
+
     /// <summary>True for an item opened from the library that is not in the service.</summary>
     public static bool IsOpened(ServiceItem item) => _opened.ContainsValue(item);
 
