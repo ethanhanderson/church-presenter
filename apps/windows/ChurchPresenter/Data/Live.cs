@@ -170,7 +170,7 @@ public sealed class Slide : Observable
     public string NumberText => Number.ToString();
     /// <summary>An operator note, shown in Table view only. Never sent to a screen.</summary>
     public string Notes { get; set; } = "";
-    /// <summary>The first slide of a run of one group. The views name the group here only; the color marks the rest.</summary>
+    /// <summary>The first slide of a run of one group, in the order the slides are written. The show has its own order: see LiveState.StartsGroup.</summary>
     public bool IsGroupStart => Number == 1 || Item.Slides[Number - 2].Group != Group;
 }
 
@@ -199,6 +199,8 @@ public sealed class ServiceItem : Observable
     public string Arrangement { get => _arrangement; set { if (Set(ref _arrangement, value)) Raise(nameof(OutlineDetail)); } }
     /// <summary>The item's arrangements; empty until <see cref="SongEdit.EnsureArrangements"/> makes them.</summary>
     public ObservableCollection<SongArrangement> Arrangements { get; } = [];
+    /// <summary>The groups the item had after its last edit, so the next edit can tell which group is new.</summary>
+    public IReadOnlyList<string>? KnownGroups { get; set; }
     string _theme = "";
     /// <summary>The theme slide the item uses, as "Theme/Slide"; empty for none.</summary>
     public string Theme { get => _theme; set => Set(ref _theme, value); }
@@ -328,6 +330,7 @@ public sealed partial class LiveState : Observable
     }
     public ObservableCollection<Screen> Screens { get; } = [];
     /// <summary>Every slide of the service, item after item. Next on an item's last slide takes the next item's first.</summary>
+    /// <summary>The slides the show plays, in order. A song follows its arrangement, so a slide can be here more than once: use the index, not IndexOf.</summary>
     public List<Slide> Slides { get; } = [];
     public List<ServiceSection> Service { get; } = [];
     public IEnumerable<ServiceItem> Items => Service.SelectMany(s => s);
@@ -435,11 +438,32 @@ public sealed partial class LiveState : Observable
     // ---- Slides ----
     int _liveSlide = 9;
     public int LiveSlideIndex { get => _liveSlide; set { _liveWanted = null; if (Set(ref _liveSlide, value)) RaiseOutput(); } }
-    // A live slide that an edit removed. An undo can bring the same slide back, and then it goes on screen again.
-    Slide? _liveWanted;
+    /// <summary>Where a live slide stood: the slide, how many times it had already played in its item, and its place in the item.</summary>
+    sealed record LivePlace(Slide Slide, int Nth, int At);
+    // A live slide that an edit or another arrangement removed. An undo can bring it back, and then it goes on screen again.
+    LivePlace? _liveWanted;
     public Slide? LiveSlide => LiveSlideIndex >= 0 && LiveSlideIndex < Slides.Count ? Slides[LiveSlideIndex] : null;
     public Slide? NextSlide => LiveSlideIndex + 1 < Slides.Count ? Slides[LiveSlideIndex + 1] : null;
     public ServiceItem? LiveItem => LiveSlide?.Item;
+
+    /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides.</summary>
+    public int NumberOf(int index) => index - FirstOf(Slides[index].Item) + 1;
+
+    /// <summary>
+    /// True for the first slide each time the show plays a group, also when the same group plays twice in a row.
+    /// Requires: index is in Slides.
+    /// </summary>
+    public bool StartsGroup(int index)
+    {
+        var s = Slides[index];
+        return index == 0 || Slides[index - 1].Item != s.Item || Slides[index - 1].Group != s.Group
+            || s.Item.IsSong && s.Item.Slides.First(x => x.Group == s.Group) == s;
+    }
+
+    /// <summary>Takes the first slide that the show plays of an item.</summary>
+    public void TakeItem(ServiceItem item) => TakeSlide(FirstOf(item));
+
+    int FirstOf(ServiceItem item) => Slides.FindIndex(s => s.Item == item);
 
     /// <summary>Slides of the song the Edit page opens.</summary>
     public List<Slide> EditSlides => Items.First(i => i.IsSong).Slides;
@@ -621,6 +645,7 @@ public sealed partial class LiveState : Observable
         if (index < 0 || index >= Slides.Count) return;
         var previousItem = LiveSlide?.Item;
         _liveSlide = index;
+        _liveWanted = null;
         var s = Slides[index];
         var slide = L("slide");
         if (s.IsMedia && s.Item.IsMissing) Note($"{s.Item.Title}: file missing, output did not change");
@@ -636,15 +661,16 @@ public sealed partial class LiveState : Observable
             var (key, cue) = LayerCue.From(m);
             PutCue(key, cue);
         }
+        bool startsGroup = StartsGroup(index);
         var macros = RunSlideActions(s);
         Raise(nameof(CanUndo));
         MarkLiveItem();
         Raise(nameof(LiveSlideIndex));
         Commit($"Slide: {s.Item.Title} · {s.Group}", "\uE8A5");
         RaiseOutput();
-        foreach (var macro in macros) RunMacro(macro, $"slide {s.Number} of {s.Item.Title}");
+        foreach (var macro in macros) RunMacro(macro, $"slide {NumberOf(index)} of {s.Item.Title}");
         if (s.Item != previousItem) FireTriggers(TriggerKind.ItemLive, s.Item.Title, $"{s.Item.Title} went live");
-        if (s.IsGroupStart) FireTriggers(TriggerKind.GroupLive, s.Group, $"{s.Group} of {s.Item.Title} went live");
+        if (startsGroup) FireTriggers(TriggerKind.GroupLive, s.Group, $"{s.Group} of {s.Item.Title} went live");
     }
 
     void MarkLiveItem()
@@ -659,7 +685,7 @@ public sealed partial class LiveState : Observable
         var section = Service[^1];
         var item = FromLibrary(e, section.Name);
         section.Add(item);
-        Slides.AddRange(item.Slides);
+        Slides.AddRange(SongEdit.Playing(item));
         ServiceChanged?.Invoke();
         return item;
     }
@@ -770,26 +796,32 @@ public sealed partial class LiveState : Observable
     public void RebuildSlides()
     {
         var live = LiveSlide;
-        var wanted = _liveWanted ?? live;
+        var wanted = _liveWanted;
+        if (wanted is null && live is not null)
+        {
+            int start = FirstOf(live.Item);
+            wanted = new(live, Slides.GetRange(start, _liveSlide - start).Count(s => s == live), _liveSlide - start);
+        }
         Slides.Clear();
-        Slides.AddRange(Items.SelectMany(i => i.Slides));
+        Slides.AddRange(Items.SelectMany(SongEdit.Playing));
         if (wanted is not null) KeepLive(wanted, live is not null);
         ServiceChanged?.Invoke();
         RaiseOutput();
     }
 
     /// <summary>
-    /// Keeps the screen on the live slide after an edit. If an edit removed it (typing in Reflow can), the screen shows the
-    /// slide now at its place in the same item, so the output does not go blank.
+    /// Keeps the screen on the live slide after an edit, on the same repeat of it. If an edit removed the slide (typing in
+    /// Reflow can) or the new arrangement leaves it out, the screen shows the slide now at its place in the same item, so
+    /// the output does not go blank.
     /// </summary>
-    void KeepLive(Slide wanted, bool wasOn)
+    void KeepLive(LivePlace wanted, bool wasOn)
     {
-        int at = Slides.IndexOf(wanted);
-        if (at >= 0) { _liveSlide = at; _liveWanted = null; return; }
+        var at = Enumerable.Range(0, Slides.Count).Where(i => Slides[i] == wanted.Slide).ToList();
+        if (at.Count > 0) { _liveSlide = at[Math.Min(wanted.Nth, at.Count - 1)]; _liveWanted = null; return; }
         if (!wasOn) return;
         _liveWanted = wanted;
-        var own = wanted.Item.Slides;
-        _liveSlide = own.Count == 0 ? -1 : Slides.IndexOf(own[Math.Clamp(wanted.Number - 1, 0, own.Count - 1)]);
+        int start = FirstOf(wanted.Slide.Item);
+        _liveSlide = start < 0 ? -1 : start + Math.Min(wanted.At, Slides.Count(s => s.Item == wanted.Slide.Item) - 1);
     }
 
     static string VerseCount(int n) => n == 1 ? "1 verse" : $"{n} verses";
@@ -928,7 +960,7 @@ public sealed partial class LiveState : Observable
         Do("Sermon: Grace Upon Grace", 1, new StageMessageStep { Text = "Pastor is up" });
         Do("Welcome announcements", 1, new MessageStep { Message = "Welcome guests", Show = true });
         Note("Amazing Grace", 1, "Band starts alone; lyrics on the first sung word");
-        Note("It Is Well with My Soul", 6, "Repeat the chorus twice, then hold");
+        Note("It Is Well with My Soul", 3, "After verse 2, repeat the chorus twice, then hold");
         Note("Sermon: Grace Upon Grace", 1, "Pastor walks up after the last song");
         Note("Sermon: Grace Upon Grace", 5, "Hold until the pastor says \"forms us\"");
         Note("Doxology", 1, "Congregation stands");
@@ -936,7 +968,8 @@ public sealed partial class LiveState : Observable
         Shade("Doxology", "Light rays");
         Shade("Welcome announcements", "Waves");
         Slides.Clear();
-        Slides.AddRange(Items.SelectMany(i => i.Slides));
+        Slides.AddRange(Items.SelectMany(SongEdit.Playing));
+        _liveWanted = null;
         foreach (var themed in Items) themed.Theme = themed.Kind switch { ItemKind.Song => "Worship/Lyrics full", ItemKind.Scripture => "Worship/Scripture", _ => "" };
         _liveSlide = 9;
     }
@@ -976,6 +1009,7 @@ public sealed partial class LiveState : Observable
             item.Slides.Add(new Slide { Item = item, Number = i + 1, Group = slides[i].group, Text = slides[i].text, GroupColor = c, BgA = ba, BgB = bb,
                 IsTransparent = kind is ItemKind.Song or ItemKind.Scripture });
         }
+        if (item.IsSong) SongEdit.EnsureArrangements(item);
         return item;
     }
 

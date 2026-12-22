@@ -145,6 +145,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         var item = EditSession.CurrentItem;
         HookItem(item);
         SongEdit.EnsureArrangements(item);
+        ArrStrip.Visibility = item.IsSong ? Visibility.Visible : Visibility.Collapsed;
         ArrangementBox.ItemsSource = item.Arrangements;
         _focusedSlide = null;
         RebuildBoxes(focus: -1);
@@ -574,7 +575,8 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     // ===== Arrangements =====
 
-    SongArrangement? Selected => ArrangementBox.SelectedItem as SongArrangement;
+    /// <summary>The arrangement shown; none for an item that is not a song, because the show plays its slides as written.</summary>
+    SongArrangement? Selected => _item is not { IsSong: true } ? null : ArrangementBox.SelectedItem as SongArrangement;
 
     /// <summary>The name of the arrangement the show plays. An item with no choice yet plays its first one.</summary>
     string PlayingName => _item is null ? "" : _item.Arrangement.Length > 0 ? _item.Arrangement : _item.Arrangements.FirstOrDefault()?.Name ?? "";
@@ -659,10 +661,11 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     void RefreshSummary()
     {
-        if (_item is not { } item || Selected is not { } arr) { ArrSummary.Text = ""; return; }
+        if (_item is not { } item) { ArrSummary.Text = ""; return; }
+        if (Selected is not { } arr) { ArrSummary.Text = item.Slides.Count == 1 ? "Plays 1 slide" : $"Plays {item.Slides.Count} slides"; return; }
         int count = SongEdit.SlidesOf(item, arr).Count;
         var repeats = arr.Order.GroupBy(g => g).Where(g => g.Count() > 1).Select(g => $"{g.Key} ×{g.Count()}");
-        string plays = count == 1 ? "Plays 1 slide" : $"Plays {count} slides";
+        string plays = count == 0 ? "Plays every slide in order" : count == 1 ? "Plays 1 slide" : $"Plays {count} slides";
         ArrSummary.Text = string.Join(" · ", new[] { plays }.Concat(repeats));
     }
 
@@ -746,26 +749,26 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     /// <summary>Changes the selected arrangement's order as one undo step that restores the previous order.</summary>
     void EditOrder(string name, Action<List<string>> change)
     {
-        if (Selected is not { } arr) return;
+        if (_item is not { } item || Selected is not { } arr) return;
         var before = arr.Order.ToList();
         var after = before.ToList();
         change(after);
         if (after.SequenceEqual(before)) { _wantChip = -1; RefreshOrder(); return; }
-        UndoStack.Edit.Do(name, () => SetOrder(arr, after), () => SetOrder(arr, before));
+        UndoStack.Edit.Do(name, () => SetOrder(item, arr, after), () => SetOrder(item, arr, before));
     }
 
-    void SetOrder(SongArrangement arr, IReadOnlyList<string> order)
+    void SetOrder(ServiceItem item, SongArrangement arr, IReadOnlyList<string> order)
     {
         arr.Order.Clear();
         foreach (var g in order) arr.Order.Add(g);
-        if (arr.Name == PlayingName) RebuildLiveSlides();
+        if (arr.Name == item.Arrangement) RebuildLiveSlides(item);
     }
 
-    /// <summary>The Show page plays the arrangement, so it must rebuild its slide list. Not a text change, so the TextBox stays.</summary>
-    void RebuildLiveSlides()
-    {
-        if (_item is { } item) RunOwn(() => EditSession.SlidesEdited(item));
-    }
+    /// <summary>
+    /// The Show page plays the arrangement, so it must rebuild its slide list. Not a text change, so the TextBox stays.
+    /// An undo step can run after this editor closed, when it has no item, so the step names its item.
+    /// </summary>
+    void RebuildLiveSlides(ServiceItem item) => RunOwn(() => EditSession.SlidesEdited(item));
 
     void OnArrUse(object sender, RoutedEventArgs e)
     {
@@ -777,7 +780,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     void UseArrangement(ServiceItem item, string name)
     {
         item.Arrangement = name;
-        RebuildLiveSlides();
+        RebuildLiveSlides(item);
     }
 
     void OnArrNew(object sender, RoutedEventArgs e)

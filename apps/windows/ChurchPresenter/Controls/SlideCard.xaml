@@ -44,7 +44,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{x:Bind Item.Slide.NumberText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
+                <TextBlock Text="{x:Bind Item.NumberText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind Item.MissingVisibility, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" TextTrimming="CharacterEllipsis" />

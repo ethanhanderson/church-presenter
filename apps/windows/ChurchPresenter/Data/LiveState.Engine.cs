@@ -68,6 +68,7 @@ public sealed partial class LiveState : IScriptHost
             else _cues.Remove(l.Key);
         }
         _liveSlide = o.LiveSlide;
+        _liveWanted = null;
         _stageMessage = o.StageMessage;
         foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
         foreach (var sc in Screens) if (o.Enabled.TryGetValue(sc.Key, out var on)) sc.IsEnabled = on;
@@ -596,7 +597,7 @@ public sealed partial class LiveState : IScriptHost
             case "running": return Tim(0).IsRunning;
             case "item": return LiveSlide?.Item.Title ?? "";
             case "group": return LiveSlide?.Group ?? "";
-            case "slide": return (double)(LiveSlide?.Number ?? 0);
+            case "slide": return (double)(LiveSlide is null ? 0 : NumberOf(LiveSlideIndex));
             case "hour": return (double)now.Hour;
             case "minute": return (double)now.Minute;
             case "time": return now.ToString("h:mm");
@@ -723,7 +724,7 @@ public sealed partial class LiveState : IScriptHost
                 Log($"{(l.Lock ? "Locked" : "Unlocked")} {L(l.Layer).Name}");
                 break;
             case GoToStep g:
-                if (Items.FirstOrDefault(i => i.Title == g.Item) is { Slides.Count: > 0 } item) { TakeSlide(Slides.IndexOf(item.Slides[0])); Log($"Went to {item.Title}"); }
+                if (Items.FirstOrDefault(i => i.Title == g.Item) is { Slides.Count: > 0 } item) { TakeItem(item); Log($"Went to {item.Title}"); }
                 else Skip($"No item named {g.Item} in this service");
                 break;
             case LayerStep ls:

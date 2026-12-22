@@ -282,11 +282,13 @@ public static class SongEdit
         Finish(item);
     }
 
-    /// <summary>The slides of an item, their order, words and groups, for undo.</summary>
-    public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, string Group, Color GroupColor, string Label, bool Enabled)> State);
+    /// <summary>The slides of an item, their order, words and groups, and the order of each arrangement, for undo.</summary>
+    public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, string Group, Color GroupColor, string Label, bool Enabled)> State,
+        IReadOnlyList<(SongArrangement Arrangement, IReadOnlyList<string> Order)> Orders);
 
     public static Snapshot Take(ServiceItem item) =>
-        new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList());
+        new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList(),
+            item.Arrangements.Select(a => (a, (IReadOnlyList<string>)a.Order.ToList())).ToList());
 
     /// <summary>Puts the item back as the snapshot had it: the same slide objects, in that order, with those words and groups.</summary>
     public static void Restore(ServiceItem item, Snapshot snapshot)
@@ -299,6 +301,13 @@ public static class SongEdit
             var slide = snapshot.Slides[i];
             slide.Text = text; slide.Group = group; slide.GroupColor = color; slide.SlideLabel = label; slide.IsEnabled = enabled;
         }
+        foreach (var (arrangement, order) in snapshot.Orders)
+        {
+            if (arrangement.Order.SequenceEqual(order)) continue;
+            arrangement.Order.Clear();
+            foreach (var g in order) arrangement.Order.Add(g);
+        }
+        item.KnownGroups = Groups(item); // The orders above are complete, so no group here is new.
         Finish(item);
     }
 
@@ -339,15 +348,32 @@ public static class SongEdit
         return changed;
     }
 
-    /// <summary>Creates the item's arrangements on first use: "Default" is the slide order's groups, as runs.</summary>
+    /// <summary>
+    /// Creates the item's arrangements on first use. "Default" plays the slides as they were written, and a song's "Short"
+    /// plays each group once.
+    /// </summary>
     public static void EnsureArrangements(ServiceItem item)
     {
         if (item.Arrangements.Count == 0)
         {
-            item.Arrangements.Add(Arrangement("Default", GroupRuns(item)));
+            item.Arrangements.Add(Arrangement("Default", item.IsSong ? FoldRepeats(item) : Groups(item)));
             if (item.IsSong) item.Arrangements.Add(Arrangement("Short", Groups(item)));
         }
-        if (item.Arrangement.Length == 0 || item.Arrangements.All(a => a.Name != item.Arrangement)) item.Arrangement = "Default";
+        if (item.Arrangement.Length == 0 || item.Arrangements.All(a => a.Name != item.Arrangement)) item.Arrangement = item.Arrangements[0].Name;
+        item.KnownGroups ??= Groups(item);
+    }
+
+    /// <summary>
+    /// The slides the show plays for an item, in order. A song follows its arrangement, so one slide can appear more than
+    /// once; other items play their slides as written. Ensures: an arrangement with nothing to play gives every slide, so
+    /// an item never disappears from the show.
+    /// </summary>
+    public static IReadOnlyList<Slide> Playing(ServiceItem item)
+    {
+        if (!item.IsSong) return item.Slides;
+        EnsureArrangements(item);
+        var slides = SlidesOf(item, item.Arrangements.First(a => a.Name == item.Arrangement));
+        return slides.Count > 0 ? slides : item.Slides;
     }
 
     /// <summary>The slides an arrangement plays, in order (a group's slides each time the group appears).</summary>
@@ -360,9 +386,27 @@ public static class SongEdit
     static void Finish(ServiceItem item)
     {
         for (int i = 0; i < item.Slides.Count; i++) { item.Slides[i].Number = i + 1; item.Slides[i].Item = item; }
+        PlayNewGroups(item);
         if (item.Kind == ItemKind.Presentation && item.Detail.EndsWith("slides", StringComparison.Ordinal)) item.Detail = $"{item.Slides.Count} slides";
         LiveState.Current.RebuildSlides();
         item.RaiseSlidesChanged();
+    }
+
+    /// <summary>
+    /// Adds a group that an edit just made to the arrangement the show plays, after the group before it in the slides.
+    /// Without this, a new verse would not reach the screens until someone also edited the arrangement.
+    /// </summary>
+    static void PlayNewGroups(ServiceItem item)
+    {
+        var groups = Groups(item);
+        if (item.KnownGroups is { } known && item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) is { } playing)
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (known.Contains(groups[i]) || playing.Order.Contains(groups[i])) continue;
+                int before = i == 0 ? -1 : playing.Order.ToList().LastIndexOf(groups[i - 1]);
+                playing.Order.Insert(i == 0 ? 0 : before < 0 ? playing.Order.Count : before + 1, groups[i]);
+            }
+        item.KnownGroups = groups;
     }
 
     static Color NextColor(IEnumerable<Color> used)
@@ -421,6 +465,7 @@ public static class SongEdit
             item.Slides.Add(copy);
         }
         foreach (var a in source.Arrangements) item.Arrangements.Add(Arrangement(a.Name, a.Order));
+        item.KnownGroups = Groups(item);
         return item;
     }
 
@@ -431,13 +476,31 @@ public static class SongEdit
         return a;
     }
 
-    /// <summary>The groups in slide order, one entry for each run: Verse 1, Chorus, Verse 2, Chorus.</summary>
-    static List<string> GroupRuns(ServiceItem item)
+    /// <summary>
+    /// Returns the groups in the order the slides play them: Verse 1, Chorus, Verse 2, Chorus. A song written out in full
+    /// repeats a group's slides, and those copies are removed here: the order plays the one group again, and an edit to it
+    /// changes every repeat. A later run of a group with other words stays, and plays with the rest of its group.
+    /// </summary>
+    static List<string> FoldRepeats(ServiceItem item)
     {
-        var runs = new List<string>();
-        foreach (var slide in item.Slides)
-            if (runs.Count == 0 || runs[^1] != slide.Group) runs.Add(slide.Group);
-        return runs;
+        var order = new List<string>();
+        var first = new Dictionary<string, List<string>>();
+        var kept = new List<Slide>();
+        for (int i = 0; i < item.Slides.Count;)
+        {
+            var group = item.Slides[i].Group;
+            var run = item.Slides.Skip(i).TakeWhile(s => s.Group == group).ToList();
+            i += run.Count;
+            var words = run.Select(s => s.Text).ToList();
+            bool repeat = first.TryGetValue(group, out var before) && before.SequenceEqual(words);
+            if (before is null) first[group] = words;
+            if (before is null || repeat) order.Add(group);
+            if (!repeat) kept.AddRange(run);
+        }
+        item.Slides.Clear();
+        item.Slides.AddRange(kept);
+        for (int i = 0; i < kept.Count; i++) kept[i].Number = i + 1;
+        return order;
     }
 }
 

@@ -462,7 +462,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void OnArrangementChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing || _item is not { } item || PresArrangement.SelectedItem is not string name) return;
-        Commit("Change arrangement", item.Arrangement, name, v => item.Arrangement = v);
+        Commit("Change arrangement", item.Arrangement, name, v => { item.Arrangement = v; EditSession.SlidesEdited(item); });
     }
 
     void OnEditArrangements(object sender, RoutedEventArgs e) => EditPage.Open(EditSession.CurrentItem, PresentationView.Reflow);

@@ -43,7 +43,7 @@ public sealed partial class ShowPage
         var items = menu.Items;
         items.Clear();
         bool words = item.Kind != ItemKind.Media;
-        items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeSlide(_live.Slides.IndexOf(item.Slides[0]))));
+        items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeItem(item)));
         if (words)
         {
             items.Add(MenuCommand("Edit", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Slides)));
@@ -95,7 +95,7 @@ public sealed partial class ShowPage
             {
                 string before = item.Arrangement;
                 if (before == name) return;
-                void Use(string arrangement) { item.Arrangement = arrangement; _live.RebuildSlides(); }
+                void Use(string arrangement) { item.Arrangement = arrangement; Edit.EditSession.SlidesEdited(item); }
                 UndoStack.Edit.Do("Use arrangement", () => Use(name), () => Use(before));
             });
         items.Add(new MenuFlyoutSeparator());

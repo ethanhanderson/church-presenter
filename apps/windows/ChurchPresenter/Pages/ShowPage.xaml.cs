@@ -19,13 +19,20 @@ namespace ChurchPresenter.Pages;
 public sealed class SlideItem : Observable
 {
     public Slide Slide { get; init; } = null!;
-    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Slide.Number}, {Slide.Group}: {Slide.Text.Replace('\n', ' ')}";
+    int? _number;
+    /// <summary>The number on the card. The Show page counts the slides as they play; the editors use the slide's own number.</summary>
+    public int Number { get => _number ?? Slide.Number; init => _number = value; }
+    public string NumberText => Number.ToString();
+    bool? _start;
+    /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
+    public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
+    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}: {Slide.Text.Replace('\n', ' ')}";
     public string RowText => Slide.IsMedia ? $"{Slide.Item.Title} · {Slide.Length}" : Slide.Text;
     public Visibility MediaVisibility => Slide.IsMedia ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SwatchVisibility => Slide.Item.IsMissing ? Visibility.Collapsed : Visibility.Visible;
     public Visibility TextVisibility => Slide.IsMedia ? Visibility.Collapsed : Visibility.Visible;
     /// <summary>The group name, on the first slide of each group only; media shows its kind (or "file missing") instead.</summary>
-    public string GroupCaption => Slide.IsMedia || Slide.IsGroupStart ? Slide.Group : "";
+    public string GroupCaption => Slide.IsMedia || IsGroupStart ? Slide.Group : "";
     /// <summary>
     /// The card's label row caption. A media item's card names its file at the right instead, since the header already
     /// says what it is; a missing file keeps its caption beside the warning.
@@ -119,7 +126,7 @@ public sealed class SlideItem : Observable
     public bool IsSelected { get => _selected; set { if (Set(ref _selected, value)) Raise(nameof(SelectionVisibility)); } }
     public Visibility SelectionVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The group key, shown on the first card of each group so the operator can see which key jumps there.</summary>
-    public string GroupKey => Slide.IsGroupStart && Slide.Item.GroupKeys().TryGetValue(Slide.Group, out var k) ? k.ToString() : "";
+    public string GroupKey => IsGroupStart && Slide.Item.GroupKeys().TryGetValue(Slide.Group, out var k) ? k.ToString() : "";
 }
 
 /// <summary>
@@ -172,7 +179,7 @@ public sealed class RunGroup : List<SlideItem>
     public Visibility ArrangementVisibility => Item.IsSong ? Visibility.Visible : Visibility.Collapsed;
     public string Summary => Item.Kind switch
     {
-        ItemKind.Song => $"Song · {Item.Slides.Count} slides",
+        ItemKind.Song => $"Song · {SongEdit.Playing(Item).Count} slides",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
         _ => $"Presentation · {Item.Slides.Count} slides",
@@ -290,7 +297,10 @@ public sealed partial class ShowPage : Page
         string? section = null;
         foreach (var item in _live.Items)
         {
-            var cards = item.Slides.Select(sl => new SlideItem { Slide = sl }).ToList();
+            // The cards follow the live list, so a card's index is the index of the slide it takes.
+            var cards = new List<SlideItem>();
+            for (int i = _slides.Count; i < _live.Slides.Count && _live.Slides[i].Item == item; i++)
+                cards.Add(new SlideItem { Slide = _live.Slides[i], Number = cards.Count + 1, IsGroupStart = _live.StartsGroup(i) });
             _slides.AddRange(cards);
             bool newSection = item.Section != section;
             // Slides by Group splits songs only: other items label each slide on its own (a verse, a point),
@@ -300,7 +310,7 @@ public sealed partial class ShowPage : Page
                 int start = 0;
                 for (int i = 1; i <= cards.Count; i++)
                 {
-                    if (i < cards.Count && cards[i].Slide.Group == cards[start].Slide.Group) continue;
+                    if (i < cards.Count && !cards[i].IsGroupStart) continue;
                     _groups.Add(new RunGroup(item, newSection, cards.GetRange(start, i - start), firstOfItem: start == 0, groupHeading: true));
                     start = i;
                 }
@@ -532,7 +542,7 @@ public sealed partial class ShowPage : Page
         var item = _live.LiveItem ?? ServiceList.SelectedItem as ServiceItem;
         if (item?.GroupForKey(key) is not { } group) return false;
         var starts = Enumerable.Range(0, _live.Slides.Count)
-            .Where(i => _live.Slides[i] is var s && s.Item == item && s.Group == group && s.IsGroupStart).ToList();
+            .Where(i => _live.Slides[i] is var s && s.Item == item && s.Group == group && _live.StartsGroup(i)).ToList();
         if (starts.Count == 0) return false;
         int live = _live.LiveItem == item ? _live.LiveSlideIndex : -1;
         int target = starts.FirstOrDefault(i => i > live, starts[0]);

@@ -85,7 +85,7 @@
                     </Grid.ColumnDefinitions>
                     <Grid CornerRadius="7,0,0,7">
                         <Grid.Background><SolidColorBrush Color="{x:Bind CardColor}" /></Grid.Background>
-                        <TextBlock Text="{x:Bind Slide.NumberText}" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        <TextBlock Text="{x:Bind NumberText}" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <controls:SlideThumbnail Grid.Column="1" Width="96" Height="54" Margin="8,6,0,6" VerticalAlignment="Center" Compact="True" Item="{x:Bind}" />
                     <StackPanel Grid.Column="2" Margin="16,10,16,10" Spacing="2" VerticalAlignment="Center">

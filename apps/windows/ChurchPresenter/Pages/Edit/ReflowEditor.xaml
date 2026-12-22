@@ -127,8 +127,9 @@
                 <!--
                     The arrangement strip: which arrangement, whether the show plays it, and its group order as chips.
                     Two compact rows over the slides, so reordering and removing groups is one step from the result.
+                    Songs only: the show plays any other item's slides as written.
                 -->
-                <Grid Padding="12,8,12,6" RowSpacing="6" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                <Grid x:Name="ArrStrip" Padding="12,8,12,6" RowSpacing="6" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                       Background="{ThemeResource LayerFillColorDefaultBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -256,7 +257,7 @@
                     </ItemsView.ItemTemplate>
                 </ItemsView>
                 <TextBlock x:Name="ReflowEmpty" Grid.Row="2" Visibility="Collapsed" Style="{StaticResource EditorHintTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           TextAlignment="Center" MaxWidth="320" Text="This arrangement plays no slides. Add a group with + above." AutomationProperties.AutomationId="ReflowEmpty" />
+                           TextAlignment="Center" MaxWidth="320" Text="This arrangement has no slides, so the show plays every slide in order. Add a group with + above." AutomationProperties.AutomationId="ReflowEmpty" />
 
                 <Grid Grid.Row="3" Style="{StaticResource EditorBottomBarStyle}" Padding="16,0,8,0">
                     <Grid.ColumnDefinitions>
