@@ -9,6 +9,12 @@ public enum DocKind { Chooser, Presentation, Theme, Prop, Stage }
 /// <summary>The two views of a presentation: its slides on the canvas, or its words as text with arrangements.</summary>
 public enum PresentationView { Slides, Reflow }
 
+/// <summary>
+/// The arrangement Reflow starts on when a song opens: the one the show plays, for a song opened from the service, or the
+/// song's default, for one chosen in a picker.
+/// </summary>
+public enum StartArrangement { Playing, Default }
+
 /// <summary>An editor on the Edit page. The page calls Activated each time it shows the editor, so it redraws after edits made elsewhere.</summary>
 public interface IEditorView
 {
@@ -26,6 +32,8 @@ public sealed class EditDocument : Observable
     public DocKind Kind { get; init; }
     public object? Target { get; init; }
     public PresentationView View { get => _view; set => Set(ref _view, value); }
+    /// <summary>The arrangement that Reflow shows for a song. It is this tab's own choice: changing it does not change what the show plays.</summary>
+    public SongArrangement? Arrangement { get; set; }
 
     public string Title => Target switch
     {
@@ -117,27 +125,39 @@ public static class EditSession
 
     /// <summary>
     /// Shows a target in a tab and selects it. A target that is already open selects its tab. Otherwise the target takes the
-    /// place of the chooser tab, if one is selected, or opens a new tab after the selected one.
+    /// place of the chooser tab, if one is selected, or opens a new tab after the selected one. A song's tab goes to the
+    /// arrangement that <paramref name="start"/> names, also when the tab was open: the last place it was opened from decides.
     /// </summary>
-    public static EditDocument Open(object target, PresentationView? view = null)
+    public static EditDocument Open(object target, PresentationView? view = null, StartArrangement start = StartArrangement.Playing)
     {
-        var doc = Documents.FirstOrDefault(d => ReferenceEquals(d.Target, target));
+        var doc = DocumentOf(target);
+        SongArrangement? arrangement = null;
+        if (target is ServiceItem { IsSong: true } song)
+        {
+            SongEdit.EnsureArrangements(song);
+            arrangement = start == StartArrangement.Playing ? SongEdit.PlayingArrangement(song) : SongEdit.DefaultArrangement(song);
+        }
         if (doc is null)
         {
             doc = EditDocument.For(target, view ?? PresentationView.Slides);
+            doc.Arrangement = arrangement;
             var at = Documents.IndexOf(Selected);
             if (Selected.Kind == DocKind.Chooser) Documents[at] = doc;
             else Documents.Insert(at + 1, doc);
         }
-        else if (view is { } v && doc.View != v)
+        else if ((view is { } v && doc.View != v) || !ReferenceEquals(doc.Arrangement, arrangement))
         {
-            doc.View = v;
-            // The setter below ignores a doc that is already selected, so a view change on it must announce itself.
+            doc.View = view ?? doc.View;
+            doc.Arrangement = arrangement;
+            // The setter below ignores a doc that is already selected, so a change on it must announce itself.
             if (ReferenceEquals(Selected, doc)) SelectedChanged?.Invoke();
         }
         Selected = doc;
         return doc;
     }
+
+    /// <summary>The open tab for a target, or null.</summary>
+    public static EditDocument? DocumentOf(object target) => Documents.FirstOrDefault(d => ReferenceEquals(d.Target, target));
 
     /// <summary>Opens a chooser tab after the selected tab, or selects the chooser tab that is already open.</summary>
     public static void OpenChooser()

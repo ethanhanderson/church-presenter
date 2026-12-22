@@ -16,14 +16,6 @@
         <Style x:Key="ArrUsedIconStyle" TargetType="FontIcon">
             <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
         </Style>
-        <!-- Chips sit close together in one row; the list item adds no padding or minimum size of its own. -->
-        <Style x:Key="ArrChipContainerStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="Margin" Value="0,0,6,0" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        </Style>
         <Flyout x:Key="RenameFlyout" Placement="BottomEdgeAlignedLeft">
             <StackPanel Spacing="8" Width="260">
                 <TextBlock Text="Rename arrangement" Style="{StaticResource BodyStrongTextBlockStyle}" />
@@ -90,7 +82,7 @@
                 <ColumnDefinition Width="*" MinWidth="420" />
             </Grid.ColumnDefinitions>
 
-            <!-- Words: one card per slide, under its group, in slide order. Built in code from the item's slides. -->
+            <!-- Words: one card per slide, under its group, in the arrangement's order. Built in code from the item's slides. -->
             <Grid Style="{StaticResource EditorNavigatorStyle}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -125,8 +117,8 @@
                 </Grid.RowDefinitions>
 
                 <!--
-                    The arrangement strip: which arrangement, whether the show plays it, and its group order as chips.
-                    Two compact rows over the slides, so reordering and removing groups is one step from the result.
+                    The arrangement strip: which arrangement this tab shows and whether the show plays it. Choosing one here does not
+                    change the show. The second row shows only when the arrangement leaves groups out; one click adds one.
                     Songs only: the show plays any other item's slides as written.
                 -->
                 <Grid x:Name="ArrStrip" Padding="12,8,12,6" RowSpacing="6" BorderThickness="0,0,0,1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -141,28 +133,18 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <ComboBox x:Name="ArrangementBox" Width="200" DisplayMemberPath="Name" VerticalAlignment="Center"
                                   AutomationProperties.AutomationId="ArrangementBox" AutomationProperties.Name="Arrangement"
                                   SelectionChanged="OnArrangementChanged" />
                         <Button x:Name="ArrUse" Grid.Column="1" Style="{StaticResource BarButtonStyle}" Margin="4,0,0,0" Click="OnArrUse"
-                                AutomationProperties.AutomationId="ArrUse" ToolTipService.ToolTip="The Show page plays the arrangement marked here">
+                                AutomationProperties.AutomationId="ArrUse" ToolTipService.ToolTip="Make the Show page play this arrangement">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <FontIcon x:Name="ArrUseCheck" Glyph="&#xE73E;" FontSize="14" Visibility="Collapsed" Style="{StaticResource ArrUsedIconStyle}" />
                                 <TextBlock x:Name="ArrUseText" Text="Use in the show" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button x:Name="ArrLeft" Grid.Column="3" Style="{StaticResource IconButtonStyle}" Click="OnArrLeft"
-                                AutomationProperties.AutomationId="ArrLeft" AutomationProperties.Name="Move group earlier" ToolTipService.ToolTip="Move the selected group earlier (Ctrl+Left)">
-                            <FontIcon Glyph="&#xE72B;" FontSize="14" />
-                        </Button>
-                        <Button x:Name="ArrRight" Grid.Column="4" Style="{StaticResource IconButtonStyle}" Click="OnArrRight"
-                                AutomationProperties.AutomationId="ArrRight" AutomationProperties.Name="Move group later" ToolTipService.ToolTip="Move the selected group later (Ctrl+Right)">
-                            <FontIcon Glyph="&#xE72A;" FontSize="14" />
-                        </Button>
-                        <Button x:Name="ArrMore" Grid.Column="5" Style="{StaticResource IconButtonStyle}"
+                        <Button x:Name="ArrMore" Grid.Column="3" Style="{StaticResource IconButtonStyle}"
                                 AutomationProperties.AutomationId="ArrMore" AutomationProperties.Name="Arrangement options" ToolTipService.ToolTip="New, duplicate, rename or delete">
                             <FontIcon Glyph="&#xE712;" FontSize="14" />
                             <Button.Flyout>
@@ -185,50 +167,10 @@
                         </Button>
                     </Grid>
 
-                    <!-- The order: drag a chip to move it, × removes it, + adds any group (a group can play more than once). -->
-                    <ScrollViewer Grid.Row="1" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                        <StackPanel Orientation="Horizontal" Spacing="6" Padding="0,0,0,4">
-                            <ListView x:Name="ArrOrder" SelectionMode="Single" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
-                                      ItemContainerStyle="{StaticResource ArrChipContainerStyle}"
-                                      ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.VerticalScrollMode="Disabled"
-                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                      AutomationProperties.AutomationId="ArrOrder" AutomationProperties.Name="Group order"
-                                      SelectionChanged="OnChipSelected" DragItemsCompleted="OnChipsReordered" KeyDown="OnOrderKeyDown">
-                                <ListView.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <ItemsStackPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ListView.ItemsPanel>
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="local:ChipItem">
-                                        <Grid Style="{StaticResource ReflowChipStyle}" AutomationProperties.Name="{x:Bind Label}" ToolTipService.ToolTip="{x:Bind Tip}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Ellipse Style="{StaticResource ReflowGroupDotStyle}" Fill="{x:Bind Fill}" Margin="10,0,0,0" />
-                                            <TextBlock Grid.Column="1" Text="{x:Bind Name}" Margin="8,0,2,1" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis" />
-                                            <FontIcon Grid.Column="2" Glyph="&#xE7BA;" FontSize="12" Margin="4,0,0,0" VerticalAlignment="Center"
-                                                      Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind MissingVisibility}" />
-                                            <Button Grid.Column="3" Style="{StaticResource ReflowChipRemoveStyle}" Tag="{x:Bind Index}" Click="OnChipRemove"
-                                                    AutomationProperties.Name="{x:Bind RemoveName}" ToolTipService.ToolTip="Remove from the order (Delete)">
-                                                <FontIcon Glyph="&#xE711;" FontSize="10" />
-                                            </Button>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                            <DropDownButton x:Name="ArrAdd" Height="32" Padding="8,0" VerticalAlignment="Top"
-                                            AutomationProperties.AutomationId="ArrAdd" AutomationProperties.Name="Add group" ToolTipService.ToolTip="Add a group after the selected one">
-                                <FontIcon Glyph="&#xE710;" FontSize="12" />
-                                <DropDownButton.Flyout>
-                                    <MenuFlyout x:Name="ArrAddMenu" Placement="BottomEdgeAlignedLeft" />
-                                </DropDownButton.Flyout>
-                            </DropDownButton>
-                            <!-- Groups the song has that this arrangement never plays: one click adds them, and they say why a slide is not in the grid. -->
-                            <StackPanel x:Name="ArrUnused" Orientation="Horizontal" Spacing="2" Margin="6,0,0,0" VerticalAlignment="Top"
+                    <ScrollViewer x:Name="ArrUnusedRow" Grid.Row="1" Visibility="Collapsed" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="0,0,0,4">
+                            <TextBlock Text="Not in this arrangement" Style="{StaticResource EditorHintTextStyle}" VerticalAlignment="Center" />
+                            <StackPanel x:Name="ArrUnused" Orientation="Horizontal" Spacing="4"
                                         AutomationProperties.AutomationId="ArrUnused" AutomationProperties.Name="Groups not in this arrangement" />
                         </StackPanel>
                     </ScrollViewer>
@@ -242,22 +184,23 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
 
-                <!-- The slides the selected arrangement plays, in its order. Clicking a card puts the caret in its words. -->
-                <ItemsView x:Name="ReflowSlides" Grid.Row="2" Padding="16" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnCardInvoked"
-                           AutomationProperties.AutomationId="ReflowSlides" AutomationProperties.Name="Slides in the arrangement">
-                    <ItemsView.Layout>
-                        <UniformGridLayout MinItemWidth="220" MinColumnSpacing="10" MinRowSpacing="10" ItemsStretch="Fill" />
-                    </ItemsView.Layout>
-                    <ItemsView.ItemTemplate>
-                        <DataTemplate x:DataType="pages:SlideItem">
-                            <ItemContainer AutomationProperties.Name="{x:Bind Name}" CornerRadius="{StaticResource OverlayCornerRadius}" UseSystemFocusVisuals="False">
-                                <controls:SlideCard Item="{x:Bind}" ShowCheck="False" />
-                            </ItemContainer>
-                        </DataTemplate>
-                    </ItemsView.ItemTemplate>
-                </ItemsView>
+                <!--
+                    The slides the arrangement plays, in blocks of one group. Dragging any slide moves its block, and the line shows where it
+                    lands. Clicking a card puts the caret in its words. Built in code.
+                -->
+                <Grid Grid.Row="2" Background="Transparent" AllowDrop="True" DragOver="OnBlockDragOver" DragLeave="OnBlockDragLeave" Drop="OnBlockDrop">
+                    <ScrollViewer x:Name="OrderScroll" VerticalScrollBarVisibility="Auto" Padding="16">
+                        <Grid>
+                            <tk:WrapPanel x:Name="ReflowSlides" HorizontalSpacing="20" VerticalSpacing="20" XYFocusKeyboardNavigation="Enabled"
+                                          AutomationProperties.AutomationId="ReflowSlides" AutomationProperties.Name="Slides in the arrangement" />
+                            <Canvas IsHitTestVisible="False">
+                                <Rectangle x:Name="DropLine" Width="3" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                            </Canvas>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
                 <TextBlock x:Name="ReflowEmpty" Grid.Row="2" Visibility="Collapsed" Style="{StaticResource EditorHintTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                           TextAlignment="Center" MaxWidth="320" Text="This arrangement has no slides, so the show plays every slide in order. Add a group with + above." AutomationProperties.AutomationId="ReflowEmpty" />
+                           TextAlignment="Center" MaxWidth="320" Text="This arrangement has no slides, so the show plays every slide in order. Add a group with the buttons above." AutomationProperties.AutomationId="ReflowEmpty" />
 
                 <Grid Grid.Row="3" Style="{StaticResource EditorBottomBarStyle}" Padding="16,0,8,0">
                     <Grid.ColumnDefinitions>

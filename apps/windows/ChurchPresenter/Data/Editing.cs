@@ -363,6 +363,17 @@ public static class SongEdit
         item.KnownGroups ??= Groups(item);
     }
 
+    /// <summary>The arrangement the show plays. Requires: EnsureArrangements ran for the item.</summary>
+    public static SongArrangement PlayingArrangement(ServiceItem item) =>
+        item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) ?? item.Arrangements[0];
+
+    /// <summary>
+    /// The song's default arrangement: the one named "Default", or the first one. A library item plays nowhere yet, so its
+    /// default is the arrangement marked for it. Requires: EnsureArrangements ran for the item.
+    /// </summary>
+    public static SongArrangement DefaultArrangement(ServiceItem item) =>
+        Library.IsOpened(item) ? PlayingArrangement(item) : item.Arrangements.FirstOrDefault(a => a.Name == "Default") ?? item.Arrangements[0];
+
     /// <summary>
     /// The slides the show plays for an item, in order. A song follows its arrangement, so one slide can appear more than
     /// once; other items play their slides as written. Ensures: an arrangement with nothing to play gives every slide, so
@@ -372,7 +383,7 @@ public static class SongEdit
     {
         if (!item.IsSong) return item.Slides;
         EnsureArrangements(item);
-        var slides = SlidesOf(item, item.Arrangements.First(a => a.Name == item.Arrangement));
+        var slides = SlidesOf(item, PlayingArrangement(item));
         return slides.Count > 0 ? slides : item.Slides;
     }
 
@@ -386,27 +397,28 @@ public static class SongEdit
     static void Finish(ServiceItem item)
     {
         for (int i = 0; i < item.Slides.Count; i++) { item.Slides[i].Number = i + 1; item.Slides[i].Item = item; }
-        PlayNewGroups(item);
+        if (item.KnownGroups is { } known && item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) is { } playing) AddNewGroups(item, playing, known);
+        item.KnownGroups = Groups(item);
         if (item.Kind == ItemKind.Presentation && item.Detail.EndsWith("slides", StringComparison.Ordinal)) item.Detail = $"{item.Slides.Count} slides";
         LiveState.Current.RebuildSlides();
         item.RaiseSlidesChanged();
     }
 
     /// <summary>
-    /// Adds a group that an edit just made to the arrangement the show plays, after the group before it in the slides.
-    /// Without this, a new verse would not reach the screens until someone also edited the arrangement.
+    /// Adds the groups that an edit just made (those not in <paramref name="known"/>) to an arrangement, each after the group
+    /// before it in the slides. The arrangement the show plays gets them after every edit, so a new verse reaches the screens;
+    /// Reflow also adds them to the arrangement it shows. An empty arrangement plays every slide, so it stays empty.
     /// </summary>
-    static void PlayNewGroups(ServiceItem item)
+    public static void AddNewGroups(ServiceItem item, SongArrangement arrangement, IReadOnlyList<string> known)
     {
+        if (arrangement.Order.Count == 0) return;
         var groups = Groups(item);
-        if (item.KnownGroups is { } known && item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) is { } playing)
-            for (int i = 0; i < groups.Count; i++)
-            {
-                if (known.Contains(groups[i]) || playing.Order.Contains(groups[i])) continue;
-                int before = i == 0 ? -1 : playing.Order.ToList().LastIndexOf(groups[i - 1]);
-                playing.Order.Insert(i == 0 ? 0 : before < 0 ? playing.Order.Count : before + 1, groups[i]);
-            }
-        item.KnownGroups = groups;
+        for (int i = 0; i < groups.Count; i++)
+        {
+            if (known.Contains(groups[i]) || arrangement.Order.Contains(groups[i])) continue;
+            int before = i == 0 ? -1 : arrangement.Order.ToList().LastIndexOf(groups[i - 1]);
+            arrangement.Order.Insert(i == 0 ? 0 : before < 0 ? arrangement.Order.Count : before + 1, groups[i]);
+        }
     }
 
     static Color NextColor(IEnumerable<Color> used)

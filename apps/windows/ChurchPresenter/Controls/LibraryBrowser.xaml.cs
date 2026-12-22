@@ -297,7 +297,7 @@ public sealed partial class LibraryBrowser : UserControl
     {
         object target = r.Target is LibraryEntry e ? EditSession.TextItems.FirstOrDefault(i => i.Title == e.Title) ?? (object)Library.Open(e) : r.Target;
         Opened?.Invoke();
-        EditPage.Open(target);
+        EditPage.Open(target, start: StartArrangement.Default);
     }
 
     void Done(string title, string message)

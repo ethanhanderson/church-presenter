@@ -18,9 +18,9 @@ public sealed partial class EditPage : Page
     bool _syncing;
 
     /// <summary>Opens the Edit page with a target in a tab: a ServiceItem, Theme, PropItem or StageLayout.</summary>
-    public static void Open(object target, PresentationView? view = null)
+    public static void Open(object target, PresentationView? view = null, StartArrangement start = StartArrangement.Playing)
     {
-        EditSession.Open(target, view);
+        EditSession.Open(target, view, start);
         Navigate();
     }
 
@@ -55,7 +55,7 @@ public sealed partial class EditPage : Page
     public EditPage()
     {
         InitializeComponent();
-        Chooser.Picked += target => EditSession.Open(target);
+        Chooser.Picked += target => EditSession.Open(target, start: StartArrangement.Default);
         Tabs.TabItemsChanged += (_, _) => OnTabsReordered();
         Loaded += (_, _) =>
         {
