@@ -297,6 +297,7 @@
                 ItemsSource="{x:Bind ServiceSource.View, Mode=OneWay}"
                 SelectionMode="Single"
                 SelectionChanged="OnServiceSelectionChanged"
+                ContextRequested="OnServiceContextRequested"
                 Padding="0,0,0,8"
                 AutomationProperties.Name="Service order">
                 <ListView.GroupStyle>
@@ -413,35 +414,13 @@
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                         <DropDownButton Content="{x:Bind Item.Arrangement}" Visibility="{x:Bind ArrangementVisibility}" Background="Transparent" BorderBrush="Transparent" Height="32" ToolTipService.ToolTip="Arrangement" AutomationProperties.Name="Arrangement">
                                             <DropDownButton.Flyout>
-                                                <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                    <RadioMenuFlyoutItem Text="Default" GroupName="arr" IsChecked="True" />
-                                                    <RadioMenuFlyoutItem Text="Short" GroupName="arr" />
-                                                    <RadioMenuFlyoutItem Text="Acoustic" GroupName="arr" />
-                                                    <MenuFlyoutSeparator />
-                                                    <MenuFlyoutItem Text="Edit arrangements…" Click="OnEditArrangements" />
-                                                </MenuFlyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnArrangementMenuOpening" />
                                             </DropDownButton.Flyout>
                                         </DropDownButton>
                                         <Button Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
                                             <FontIcon Glyph="&#xE712;" FontSize="14" />
                                             <Button.Flyout>
-                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnItemMenuOpening">
-                                                    <MenuFlyoutItem Text="Edit" Icon="Edit" Click="OnEditClick" />
-                                                    <MenuFlyoutSubItem Text="Text size" Tag="textsize">
-                                                        <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8D2;" /></MenuFlyoutSubItem.Icon>
-                                                    </MenuFlyoutSubItem>
-                                                    <MenuFlyoutSubItem Text="Background shader" Tag="shader">
-                                                        <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutSubItem.Icon>
-                                                    </MenuFlyoutSubItem>
-                                                    <MenuFlyoutSeparator />
-                                                    <MenuFlyoutItem Text="Move up" Icon="Up" />
-                                                    <MenuFlyoutItem Text="Move down">
-                                                        <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74B;" /></MenuFlyoutItem.Icon>
-                                                    </MenuFlyoutItem>
-                                                    <MenuFlyoutItem Text="Duplicate" Icon="Copy" />
-                                                    <MenuFlyoutSeparator />
-                                                    <MenuFlyoutItem Text="Remove from service" Icon="Remove" />
-                                                </MenuFlyout>
+                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnItemMenuOpening" />
                                             </Button.Flyout>
                                         </Button>
                                     </StackPanel>

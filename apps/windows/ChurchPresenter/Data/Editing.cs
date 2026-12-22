@@ -387,7 +387,7 @@ public static class SongEdit
     {
         Item = item, Group = group, GroupColor = color,
         BgA = template?.BgA ?? default, BgB = template?.BgB ?? default,
-        IsTransparent = template?.IsTransparent ?? false, Shader = template?.Shader ?? "",
+        IsTransparent = template?.IsTransparent ?? false, IsMedia = template?.IsMedia ?? false, Length = template?.Length ?? "", Shader = template?.Shader ?? "",
     };
 
     /// <summary>A new slide in the group and look of <paramref name="source"/>, with its object styles. A full copy keeps media, notes and label.</summary>
@@ -403,6 +403,25 @@ public static class SongEdit
         if (!full) return copy;
         copy.Media = source.Media; copy.Notes = source.Notes; copy.SlideLabel = source.SlideLabel; copy.IsEnabled = source.IsEnabled;
         return copy;
+    }
+
+    /// <summary>An independent copy of an item for the same service: slides, actions, arrangements, theme and text size.</summary>
+    public static ServiceItem CopyOf(ServiceItem source)
+    {
+        var item = new ServiceItem
+        {
+            Title = source.Title, Glyph = source.Glyph, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
+            Arrangement = source.Arrangement, Theme = source.Theme, IsMissing = source.IsMissing, Scripture = source.Scripture, TextScale = source.TextScale,
+        };
+        foreach (var slide in source.Slides)
+        {
+            var copy = CopyOf(item, slide, slide.Text, full: true);
+            copy.Number = slide.Number;
+            foreach (var step in slide.Actions.Steps) copy.Actions.InsertExisting(copy.Actions.Count, step.Copy());
+            item.Slides.Add(copy);
+        }
+        foreach (var a in source.Arrangements) item.Arrangements.Add(Arrangement(a.Name, a.Order));
+        return item;
     }
 
     static SongArrangement Arrangement(string name, IEnumerable<string> order)

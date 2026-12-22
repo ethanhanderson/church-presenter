@@ -1,0 +1,168 @@
+using ChurchPresenter.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+
+namespace ChurchPresenter.Pages;
+
+/// <summary>The service item menu. The outline's right-click and the "More options" button over an item's slides share it.</summary>
+public sealed partial class ShowPage
+{
+    /// <summary>
+    /// Right-click or the menu key on a row of the outline. The row that was clicked is the target; the selection stays,
+    /// because a new selection scrolls the run list.
+    /// </summary>
+    void OnServiceContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var d = e.OriginalSource as DependencyObject;
+        while (d is not null and not ListViewItem) d = VisualTreeHelper.GetParent(d);
+        if (d is not ListViewItem row || ServiceList.ItemFromContainer(row) is not ServiceItem item) return;
+        e.Handled = true;
+        var menu = new MenuFlyout();
+        FillItemMenu(menu, item);
+        if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, new FlyoutShowOptions { Position = at });
+        else menu.ShowAt(row);
+    }
+
+    void OnItemMenuOpening(object? sender, object e)
+    {
+        if (sender is MenuFlyout { Target.DataContext: RunGroup g } menu) FillItemMenu(menu, g.Item);
+    }
+
+    void OnArrangementMenuOpening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout { Target.DataContext: RunGroup g } menu) return;
+        menu.Items.Clear();
+        AddArrangements(menu.Items, g.Item);
+    }
+
+    void FillItemMenu(MenuFlyout menu, ServiceItem item)
+    {
+        var items = menu.Items;
+        items.Clear();
+        bool words = item.Kind != ItemKind.Media;
+        items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeSlide(_live.Slides.IndexOf(item.Slides[0]))));
+        if (words)
+        {
+            items.Add(MenuCommand("Edit", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Slides)));
+            items.Add(MenuCommand("Edit in Reflow", "\uE8D2", true, () => EditPage.Open(item, Edit.PresentationView.Reflow)));
+            items.Add(new MenuFlyoutSeparator());
+            if (item.IsSong) AddArrangements(AddSub(items, "Arrangement", "\uE8FD"), item);
+            AddThemes(AddSub(items, "Theme", "\uE790"), item);
+            AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
+            AddShaders(AddSub(items, "Background shader", "\uE706"), item);
+        }
+        items.Add(new MenuFlyoutSeparator());
+        items.Add(MoveCommand("Move up", "\uE74A", item, -1));
+        items.Add(MoveCommand("Move down", "\uE74B", item, 1));
+        var sections = AddSub(items, "Move to", "\uE8DE");
+        foreach (var section in _live.Service)
+            sections.Add(MenuCommand(section.Name, null, !section.Contains(item), () => _live.MoveItem(item, section, section.Count)));
+        items.Add(MenuCommand("Duplicate", "\uE8C8", true, () => _live.DuplicateItem(item)));
+        items.Add(MenuCommand("Rename…", "\uE8AC", true, () => RenameItem(item)));
+        items.Add(new MenuFlyoutSeparator());
+        // The text gives the reason, because a disabled menu item shows no tooltip.
+        items.Add(MenuCommand(_live.IsOnAir(item) ? "Remove from service (on screen now)" : "Remove from service", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item)));
+    }
+
+    static IList<MenuFlyoutItemBase> AddSub(IList<MenuFlyoutItemBase> items, string text, string glyph)
+    {
+        var sub = new MenuFlyoutSubItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+        items.Add(sub);
+        return sub.Items;
+    }
+
+    static void AddChoice(IList<MenuFlyoutItemBase> items, string text, string group, bool on, Action pick)
+    {
+        var choice = new RadioMenuFlyoutItem { Text = text, GroupName = group, IsChecked = on };
+        choice.Click += (_, _) => pick();
+        items.Add(choice);
+    }
+
+    MenuFlyoutItem MoveCommand(string text, string glyph, ServiceItem item, int by)
+    {
+        var place = _live.PlaceBeside(item, by);
+        return MenuCommand(text, glyph, place is not null, () => { if (place is { } p) _live.MoveItem(item, p.Section, p.Index); });
+    }
+
+    void AddArrangements(IList<MenuFlyoutItemBase> items, ServiceItem item)
+    {
+        SongEdit.EnsureArrangements(item);
+        foreach (var name in item.Arrangements.Select(a => a.Name))
+            AddChoice(items, name, "arrangement", name == item.Arrangement, () =>
+            {
+                string before = item.Arrangement;
+                if (before == name) return;
+                void Use(string arrangement) { item.Arrangement = arrangement; _live.RebuildSlides(); }
+                UndoStack.Edit.Do("Use arrangement", () => Use(name), () => Use(before));
+            });
+        items.Add(new MenuFlyoutSeparator());
+        items.Add(MenuCommand("Edit arrangements…", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Reflow)));
+    }
+
+    static void AddThemes(IList<MenuFlyoutItemBase> items, ServiceItem item)
+    {
+        foreach (var theme in ThemeCatalog.All)
+        {
+            var sub = new MenuFlyoutSubItem { Text = theme.Name };
+            foreach (var slide in theme.Slides)
+                AddChoice(sub.Items, slide.Name, "theme", item.Theme == ThemeCatalog.PathOf(theme, slide), () => ThemeCatalog.ApplyTo(item, theme, slide));
+            items.Add(sub);
+        }
+    }
+
+    static readonly (string Name, double Scale)[] TextSizes = [("Smaller", 0.8), ("Default", 1), ("Larger", 1.25)];
+
+    void AddTextSizes(IList<MenuFlyoutItemBase> items, ServiceItem item)
+    {
+        foreach (var (name, scale) in TextSizes)
+            AddChoice(items, name, "textsize", Math.Abs(item.TextScale - scale) < 0.01, () =>
+            {
+                item.TextScale = scale;
+                _live.NotifyOutput();
+                ShowFlash($"{item.Title}: {name.ToLowerInvariant()} text");
+            });
+    }
+
+    /// <summary>
+    /// ProPresenter needs a video file for every moving background; here an item can use a GPU shader, drawn live at the
+    /// screen's own resolution.
+    /// </summary>
+    void AddShaders(IList<MenuFlyoutItemBase> items, ServiceItem item)
+    {
+        var current = item.Slides.FirstOrDefault()?.Shader ?? "";
+        foreach (var name in new[] { "" }.Concat(ShaderCatalog.All.Select(x => x.Name)))
+            AddChoice(items, name.Length == 0 ? "None" : name, "shader", name == current, () => SetItemShader(item, name));
+    }
+
+    void SetItemShader(ServiceItem item, string shader)
+    {
+        foreach (var sl in item.Slides) sl.Shader = shader;
+        foreach (var si in _slides.Where(x => x.Slide.Item == item)) si.RefreshBackdrop();
+        _live.NotifyOutput();
+        ShowFlash(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
+    }
+
+    async void RenameItem(ServiceItem item)
+    {
+        var name = new TextBox { Header = "Name", Text = item.Title };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(name, "ItemName");
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Rename item",
+            Content = name,
+            PrimaryButtonText = "Rename",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+            // A dialog sits in the popup layer, so it does not inherit the theme that Settings puts on the window content.
+            RequestedTheme = ActualTheme,
+        };
+        name.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0;
+        name.Loaded += (_, _) => name.SelectAll();
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) _live.RenameItem(item, name.Text.Trim());
+    }
+}

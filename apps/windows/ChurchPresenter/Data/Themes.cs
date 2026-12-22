@@ -71,6 +71,18 @@ public static class ThemeCatalog
         LiveState.Current.RebuildSlides();
     }
 
+    /// <summary>Applies a theme slide to a whole item, as one undo step.</summary>
+    public static void ApplyTo(ServiceItem item, Theme theme, ThemeSlide slide)
+    {
+        var slides = item.Slides.ToList();
+        // Undo puts each words object back with Clone and CopyStyleFrom, because Apply changes style and geometry together.
+        var saved = slides.Select(s => s.Objects.First(o => o.IsSlideText)).Select(w => (Words: w, Style: w.Clone())).ToList();
+        string previous = item.Theme;
+        UndoStack.Edit.Do("Apply theme",
+            () => Apply(theme, slide, slides),
+            () => { saved.ForEach(p => p.Words.CopyStyleFrom(p.Style, true)); item.Theme = previous; });
+    }
+
     static ObservableCollection<Theme> Seed() => [Worship(), Clean()];
 
     /// <summary>A new theme with one full-screen lyrics slide, named so it does not clash with a theme that exists.</summary>

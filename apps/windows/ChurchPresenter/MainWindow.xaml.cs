@@ -170,6 +170,7 @@ public sealed partial class MainWindow : Window
         };
         if (args.IsSettingsSelected && _pendingSettings is { } pending) { page = pending.Page; parameter = pending.Parameter; }
         _pendingSettings = null;
+        if (page == typeof(EditPage) && ContentFrame.CurrentSourcePageType == typeof(ShowPage)) EditPage.OpenShowSelection();
         if (ContentFrame.CurrentSourcePageType != page)
             ContentFrame.Navigate(page, parameter, new Microsoft.UI.Xaml.Media.Animation.EntranceNavigationTransitionInfo());
     }

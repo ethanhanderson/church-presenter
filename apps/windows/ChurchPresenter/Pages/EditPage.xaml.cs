@@ -34,7 +34,22 @@ public sealed partial class EditPage : Page
 
     static void Navigate()
     {
-        if (App.Window?.Content is FrameworkElement root && root.FindName("Nav") is NavigationView nav) nav.SelectedItem = nav.MenuItems[1];
+        if (App.Window?.Content is not FrameworkElement root || root.FindName("Nav") is not NavigationView nav) return;
+        _opening = true;
+        try { nav.SelectedItem = nav.MenuItems[1]; }
+        finally { _opening = false; }
+    }
+
+    // True while Open brings the page forward for a target of its own.
+    static bool _opening;
+
+    /// <summary>
+    /// Call when the user goes from the Show page to this page: the item selected in the service opens in a tab, or its open
+    /// tab is selected. A media item has nothing to edit here, so the tabs stay as they were.
+    /// </summary>
+    public static void OpenShowSelection()
+    {
+        if (!_opening && LiveState.Current.SelectedItem is { Kind: not ItemKind.Media } item) EditSession.Open(item);
     }
 
     public EditPage()

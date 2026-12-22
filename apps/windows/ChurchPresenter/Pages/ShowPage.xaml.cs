@@ -312,8 +312,9 @@ public sealed partial class ShowPage : Page
         ServiceSource.Source = _live.Service;
         RunSource.Source = _groups;
         _syncingOutline = true;
-        // A change to the running order keeps the row the operator picked; a new scenario has none of the old rows.
-        ServiceList.SelectedItem = selected is not null && _live.Items.Contains(selected) ? selected : _live.LiveItem;
+        // A change to the running order keeps the row the operator picked, and so does a visit to another page, which makes
+        // this page anew. A new scenario has none of the old rows, so SelectedItem gives the live item.
+        ServiceList.SelectedItem = selected is not null && _live.Items.Contains(selected) ? selected : _live.SelectedItem;
         _syncingOutline = false;
         _shownLive = -1;
         BuildClearBar();
@@ -540,69 +541,6 @@ public sealed partial class ShowPage : Page
         KeepLiveInView();
         if (Within(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject, RunList)) FocusLiveCard();
         return true;
-    }
-
-    /// <summary>
-    /// Fills the item menu's shader list. ProPresenter needs a video file for every moving background; here an item
-    /// can use a GPU shader, drawn live at the screen's own resolution.
-    /// </summary>
-    void OnItemMenuOpening(object? sender, object e)
-    {
-        if (sender is not MenuFlyout { Target.DataContext: RunGroup g } menu) return;
-        _menuItem = g.Item;
-        FillTextSize(menu, g.Item);
-        if (menu.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(i => (string?)i.Tag == "shader") is not { } sub) return;
-        sub.Items.Clear();
-        var current = g.Item.Slides.FirstOrDefault()?.Shader ?? "";
-        foreach (var name in new[] { "" }.Concat(ShaderCatalog.All.Select(x => x.Name)))
-        {
-            var item = new RadioMenuFlyoutItem { Text = name.Length == 0 ? "None" : name, GroupName = "shader", IsChecked = name == current };
-            item.Click += (_, _) => SetItemShader(g.Item, name);
-            sub.Items.Add(item);
-        }
-    }
-
-    static readonly (string Name, double Scale)[] TextSizes = [("Smaller", 0.8), ("Default", 1), ("Larger", 1.25)];
-
-    void FillTextSize(MenuFlyout menu, ServiceItem item)
-    {
-        if (menu.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(i => (string?)i.Tag == "textsize") is not { } sub) return;
-        sub.Items.Clear();
-        foreach (var (name, scale) in TextSizes)
-        {
-            var choice = new RadioMenuFlyoutItem { Text = name, GroupName = "textsize", IsChecked = Math.Abs(item.TextScale - scale) < 0.01 };
-            choice.Click += (_, _) =>
-            {
-                item.TextScale = scale;
-                _live.NotifyOutput();
-                ShowFlash($"{item.Title}: {name.ToLowerInvariant()} text");
-            };
-            sub.Items.Add(choice);
-        }
-    }
-
-    void SetItemShader(ServiceItem item, string shader)
-    {
-        foreach (var sl in item.Slides) sl.Shader = shader;
-        foreach (var si in _slides.Where(x => x.Slide.Item == item)) si.RefreshBackdrop();
-        _live.NotifyOutput();
-        ShowFlash(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
-    }
-
-    /// <summary>The item whose header menu opened last, for Edit.</summary>
-    ServiceItem? _menuItem;
-
-    void OnEditClick(object sender, RoutedEventArgs e)
-    {
-        EditPage.Open(_menuItem is { Kind: not ItemKind.Media } item ? item : Edit.EditSession.CurrentItem, Edit.PresentationView.Slides);
-    }
-
-    /// <summary>Arrangements are edited in Reflow, beside the words.</summary>
-    void OnEditArrangements(object sender, RoutedEventArgs e)
-    {
-        // A flyout item may not inherit the header's data context; the selected item is the fallback.
-        var item = sender is FrameworkElement { DataContext: RunGroup g } ? g.Item : _live.SelectedItem;
-        EditPage.Open(item is { Kind: not ItemKind.Media } ? item : Edit.EditSession.CurrentItem, Edit.PresentationView.Reflow);
     }
 
     /// <summary>The full library, for what the quick search in "+" does not show: folders, themes, props, stage layouts and details.</summary>

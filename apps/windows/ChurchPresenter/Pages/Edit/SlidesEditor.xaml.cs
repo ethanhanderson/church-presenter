@@ -469,20 +469,9 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing || PresTheme.SelectedIndex < 0 || PresTheme.SelectedIndex >= _themes.Count) return;
-        ApplyTheme(_themes[PresTheme.SelectedIndex]);
-    }
-
-    // Undo puts each words object back with Clone and CopyStyleFrom, because Apply changes style and geometry together.
-    void ApplyTheme(ThemeChoice choice)
-    {
-        if (_item is not { } item) return;
-        var slides = item.Slides.ToList();
-        var saved = slides.Select(WordsOf).OfType<CanvasObject>().Select(w => (Words: w, Style: w.Clone())).ToList();
-        string previous = item.Theme;
-        UndoStack.Edit.Do("Apply theme",
-            () => ThemeCatalog.Apply(choice.Theme, choice.Slide, slides),
-            () => { saved.ForEach(p => p.Words.CopyStyleFrom(p.Style, true)); item.Theme = previous; });
+        if (_syncing || _item is not { } item || PresTheme.SelectedIndex < 0 || PresTheme.SelectedIndex >= _themes.Count) return;
+        var choice = _themes[PresTheme.SelectedIndex];
+        ThemeCatalog.ApplyTo(item, choice.Theme, choice.Slide);
     }
 
     void OnScaleChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
