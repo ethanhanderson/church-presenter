@@ -1,21 +1,17 @@
 # ChurchPresenter fresh-start branch
 
-This branch is a new attempt at the app on `master`. `README.md` states the goal, the layout and the known gaps. The app is one WinUI 3 project in `apps/windows/ChurchPresenter`.
+This branch is a new attempt at the app on `master`. `README.md` has the goal, the layout, the build commands and the features that are out of scope. The app is the one project in `apps/windows/ChurchPresenter`; the other projects in `apps/windows` are not part of it.
 
-## Rules
+## Decisions
 
 - Use only dummy data, public-domain hymns and KJV text.
-- Do not add SongSelect, CCLI reporting, Planning Center, MultiTracks, ProContent, Resi, Syphon, licensing, seats or activation.
-- Keep the app on the system theme. Take colors from ThemeResource brushes. UI built in code applies a Style.
-- Ctrl+1 and Ctrl+2 switch pages. Do not give them another use.
 - The Edit page is the design reference for canvas pages.
-- Warnings are errors. Fix the cause; do not suppress the warning.
+- Keep the app on the system theme. Take colors from ThemeResource brushes. UI built in code applies a Style, because a brush that code looks up does not change with the theme.
+- Ctrl+1 and Ctrl+2 switch pages. Do not give them another use.
 - Do not add layers, projects or frameworks without a reason that the user gave.
 
-## Build and check
+## Check a change
 
-1. Build: `dotnet build apps/windows/ChurchPresenter/ChurchPresenter.csproj -c Release -p:Platform=x64`.
-2. Publish to a folder outside the repo, then start `ChurchPresenter.exe` there.
-3. Drive the changed feature with `winapp ui` (UI Automation). Confirm that no `crash.log` appears next to the exe.
-4. For visual changes, capture the window with `winapp ui screenshot` and read the image. Popups (menus, flyouts) can draw wrong in these captures.
-5. After each commit that reaches `fresh-start`, run `apps/windows/Install-Local.ps1` from that commit. The script updates the copy that the Start menu shortcut opens, closes only that copy, and starts it again. The installed app must always be the last commit.
+- Publish to a folder outside the repo and start `ChurchPresenter.exe` there. A crash writes `crash.log` next to the exe.
+- Drive the changed feature with `winapp ui`. `winapp ui screenshot` draws menus and flyouts wrong, so judge their colors from a real screen capture.
+- After each commit that reaches `fresh-start`, run `apps/windows/Install-Local.ps1` from that commit. The app in the Start menu must always be the last commit.
