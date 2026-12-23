@@ -175,7 +175,7 @@ public static class SongEdit
     /// Rebuilds the slides from Reflow text. A "[Name]" line starts a group; a blank line starts a slide; other lines are words.
     /// Text before any group line goes in a group named "Verse 1" if the item has no group yet.
     /// Ensures: existing slides are reused in order, so their style, notes and media stay; a known group keeps its color and a new
-    /// group takes the next palette color; empty slides are dropped.
+    /// group takes the next palette color; a new slide has the word style of the slide before it; empty slides are dropped.
     /// </summary>
     public static void ApplyReflow(ServiceItem item, string text)
     {
@@ -190,6 +190,7 @@ public static class SongEdit
             var (group, words) = parsed[i];
             if (!colors.TryGetValue(group, out var color)) colors[group] = color = NextColor(colors.Values);
             var slide = i < old.Count ? old[i] : NewSlide(item, template, group, color);
+            if (i >= old.Count && old.Count > 0) slide.Objects.First(o => o.IsSlideText).CopyStyleFrom(old[^1].Objects.First(o => o.IsSlideText), geometry: true);
             slide.Group = group;
             slide.GroupColor = color;
             slide.Text = words;
@@ -201,7 +202,7 @@ public static class SongEdit
     }
 
     /// <summary>Reads Reflow text into (group, words) pairs. Empty slides are dropped.</summary>
-    static List<(string Group, string Text)> ParseReflow(string text, string defaultGroup)
+    internal static List<(string Group, string Text)> ParseReflow(string text, string defaultGroup)
     {
         var result = new List<(string, string)>();
         var group = defaultGroup;
@@ -531,7 +532,7 @@ public static class SongEdit
 public sealed class UndoStack : Observable
 {
     const int Limit = 100;
-    readonly List<(string Name, Action Redo, Action Undo)> _undo = [], _redo = [];
+    readonly List<(string Name, Action Redo, Action Undo, object? By)> _undo = [], _redo = [];
     // An undo action can change properties that the editors record again. This flag drops those records.
     bool _running;
 
@@ -542,12 +543,15 @@ public sealed class UndoStack : Observable
     /// <summary>The name of the step Undo would undo, for the tooltip.</summary>
     public string UndoName => _undo.Count > 0 ? _undo[^1].Name : "";
     public string RedoName => _redo.Count > 0 ? _redo[^1].Name : "";
+    /// <summary>Who made the step that Undo would undo; null for the operator.</summary>
+    public object? UndoBy => _undo.Count > 0 ? _undo[^1].By : null;
 
-    public void Do(string name, Action redo, Action undo)
+    /// <summary>Does a step. One that throws is not recorded.</summary>
+    public void Do(string name, Action redo, Action undo, object? by = null)
     {
         bool nested = _running;
         Run(redo);
-        if (!nested) Push(name, redo, undo);
+        if (!nested) Push(name, redo, undo, by);
     }
 
     /// <summary>Records a step that already happened (an edit typed in a field).</summary>
@@ -591,9 +595,9 @@ public sealed class UndoStack : Observable
     public event Action? Changed;
     void RaiseChanged() => Changed?.Invoke();
 
-    void Push(string name, Action redo, Action undo)
+    void Push(string name, Action redo, Action undo, object? by = null)
     {
-        _undo.Add((name, redo, undo));
+        _undo.Add((name, redo, undo, by));
         if (_undo.Count > Limit) _undo.RemoveAt(0);
         _redo.Clear();
         Notify();

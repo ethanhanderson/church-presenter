@@ -17,7 +17,6 @@ public sealed partial class MainWindow : Window
 
     readonly LiveState _live = LiveState.Current;
     public LiveState Live => _live;
-    readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     static readonly Dictionary<VirtualKey, string> LayerKeys = new()
     {
@@ -81,10 +80,7 @@ public sealed partial class MainWindow : Window
             acc.Invoked += (_, a) => a.Handled = _live.RunShortcut(name);
             if (Content is UIElement host) host.KeyboardAccelerators.Add(acc);
         }
-        _timer.Tick += (_, _) => { _live.Tick(); AppLibrary.Tick(); };
         AppWindow.Closing += OnClosing;
-        Closed += (_, _) => { _timer.Stop(); AppLibrary.Close(); };
-        _timer.Start();
         UpdateGroupTips();
         // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
         if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";

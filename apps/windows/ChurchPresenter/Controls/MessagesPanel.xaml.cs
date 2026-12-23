@@ -215,24 +215,10 @@ public sealed partial class MessagesPanel : UserControl
 
     void Delete(ShowMessage m) => Ask.Delete(Ask.CardOf(MessageList, m), m, () => Remove(m));
 
-    /// <summary>
-    /// Takes the message down if it is up, then deletes it. Ctrl+Z or the menu puts it back in its place, off screen:
-    /// a restore never shows a message by itself.
-    /// </summary>
     void Remove(ShowMessage m)
     {
-        if (m.IsShowing) Live.HideMessage();
         _sel.Select(null);
-        int at = Live.Messages.IndexOf(m);
-        if (at < 0) return;
-        Live.Messages.RemoveAt(at);
-        Trash.Push(Scope, m.Name, () =>
-        {
-            if (Live.Messages.Contains(m)) return;
-            m.IsShowing = false;
-            m.Name = UniqueName(m.Name, m);
-            Live.Messages.Insert(Trash.At(at, Live.Messages.Count), m);
-        }, m.Id);
+        Live.RemoveMessage(m);
     }
 
     void OnCardMenuOpening(object? sender, object e) { if (sender is MenuFlyout menu) UndoMenu.Fill(menu, Scope); }

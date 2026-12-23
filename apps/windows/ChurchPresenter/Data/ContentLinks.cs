@@ -124,7 +124,7 @@ public static partial class ContentLinks
     });
 
     [GeneratedRegex(@"\{timer:([^}]+)\}")] private static partial Regex TimerToken();
-    [GeneratedRegex("""\b(?<name>[A-Za-z]+)\s*\(\s*"(?<text>[^"]*)"(?:\s*,\s*"(?<text>[^"]*)")?\s*\)""")] private static partial Regex Call();
+    [GeneratedRegex("""\b(?<name>[A-Za-z]+)\s*\(\s*"(?<text>[^"]*)"(?:\s*,\s*(?:"(?<text>[^"]*)"|\d+))?\s*\)""")] private static partial Regex Call();
 
     // ---- The stored form ----
 

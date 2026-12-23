@@ -65,6 +65,18 @@ public static class Trash
         return d;
     }
 
+    /// <summary>Restores one deleted item in its place. Returns false when its delete is not in this list any more.</summary>
+    public static bool Restore(Guid item)
+    {
+        if (_items.FindLast(d => d.Item == item) is not { } d) return false;
+        d.Restore();
+        _items.Remove(d);
+        ContentNames.Refresh();
+        Changed?.Invoke();
+        LiveState.Current.Announce($"Restored {d.Name}");
+        return true;
+    }
+
     /// <summary>Drops the undo of an item that came back in another way.</summary>
     public static void Forget(Guid item) { if (_items.RemoveAll(d => d.Item == item) > 0) Changed?.Invoke(); }
 

@@ -70,6 +70,16 @@
                 <ToggleSwitch />
             </tk:SettingsCard>
 
+            <TextBlock Text="Agents" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <tk:SettingsCard x:Name="AgentEditCard" Header="Read and edit content" Description="Agents on this PC can use cpres.exe, in the app's folder, to work on your library and settings. Undo on the Edit page takes a change back.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE99A;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="AgentEditSwitch" AutomationProperties.Name="Read and edit content" AutomationProperties.AutomationId="AgentEditSwitch" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Name="AgentLiveCard" Header="Control the live output" Description="Agents can take slides live, clear layers and change what is on the screens. Keep this off during a service unless you want that.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="AgentLiveSwitch" AutomationProperties.Name="Control the live output" AutomationProperties.AutomationId="AgentLiveSwitch" />
+            </tk:SettingsCard>
+
             <TextBlock Text="Demo data" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <tk:SettingsCard Header="Content" Description="My library, or a sample that stresses the design: empty output, many screens, long names. Changes to a sample are not saved. Ctrl+Shift+D cycles.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D5;" /></tk:SettingsCard.HeaderIcon>

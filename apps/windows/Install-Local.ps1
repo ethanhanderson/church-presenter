@@ -17,6 +17,9 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXIT
 
 # Close only the installed copy. Test copies that run from other folders stay open.
 $installedExe = Join-Path $InstallDir 'ChurchPresenter.exe'
+# An installed copy that runs without a window, for an agent, has nothing to close. This saves and ends it.
+$cli = Join-Path $InstallDir 'cpres.exe'
+if (Test-Path $cli) { cmd /c "`"$cli`" stop >nul 2>&1"; Start-Sleep -Seconds 1 }
 $running = Get-Process ChurchPresenter -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -and ($_.Path -ieq $installedExe) }
 foreach ($p in $running) {

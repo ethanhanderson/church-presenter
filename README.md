@@ -14,7 +14,8 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), screens, looks and layer sets, stage layouts, and audio devices, outputs and routing.
+- **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), screens, looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. The app does not play sound or video yet: an output shows a still of a video.
 
@@ -36,6 +37,26 @@ The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
 - `--data <folder>`, or the environment variable `CHURCHPRESENTER_DATA`, opens another library. Use it for each test, so a test never touches the real library.
 - To change the schema, change `Storage/LibraryContext.cs`, then run `dotnet tool restore` and `dotnet ef migrations add <Name>` in the app folder.
 
+## Agents
+
+`cpres.exe` sends commands to the app over a named pipe that only the same Windows user can open. When the app is closed, it starts the app with no window (`--background`), and that app ends itself after 5 minutes without a command. The same checks and the same undo apply as in the app. `cpres help` lists the commands.
+
+```powershell
+cpres kinds                                # what there is: presentation, playlist, theme, macro, setting ...
+cpres describe theme                       # the format of a kind, with its rules
+cpres get theme Worship --out worship.json # a working copy; the library stays the only original
+cpres apply worship.json --dry-run         # check it and see what changes
+cpres apply worship.json                   # one undo step, also for many items
+cpres render theme Worship --out worship.png
+cpres set presentation Doxology "Slides[0].Text=Amen"
+cpres undo
+```
+
+- `apply` refuses a copy that is older than the item in the app (exit code 3). Get the item again.
+- Exit codes: 0 done, 1 failed, 2 wrong use, 3 conflict, 4 not allowed, 5 no answer from the app.
+- Settings > Agents has two switches. Agents can edit content from the start. To change what the screens show, they need "Control the live output", which is off.
+- To let agents work with a new kind of content, add it to `Commands/Kinds.cs`.
+
 ## Build and run
 
 ```powershell
@@ -48,7 +69,7 @@ The publish output is portable: no MSIX, and it carries .NET and the Windows App
 
 Warnings are errors. Fix a warning; do not suppress it.
 
-Run the tests of the library. They use the real database and real files in the temp folder:
+Run the tests. They use the real database and real files in the temp folder:
 
 ```powershell
 cd apps/windows/ChurchPresenter.Tests
@@ -60,12 +81,15 @@ dotnet run
 | Folder | Holds |
 | --- | --- |
 | `apps/windows/ChurchPresenter/Data` | Live state, the macro engine, and the content that the library stores. `AppLibrary` loads and saves it. |
+| `apps/windows/ChurchPresenter/Commands` | The commands of agents: one class or one entry for each kind of content, and the pipe that `cpres.exe` uses. |
 | `apps/windows/ChurchPresenter/Storage` | The database, its migrations, backups, and the media folder. It knows nothing of the interface. |
 | `apps/windows/ChurchPresenter/Controls` | Panels and controls that pages share. |
 | `apps/windows/ChurchPresenter/Pages` | One page for each navigation item. |
 | `apps/windows/ChurchPresenter/Styles` | Shared styles (toggle buttons, button groups). |
 | `apps/windows/ChurchPresenter/Assets` | Compiled shaders, the media of a new library, and the stills of the demo content. |
-| `apps/windows/ChurchPresenter.Tests` | Tests of the library. |
+| `apps/windows/ChurchPresenter.Cli` | `cpres.exe`. It has no code for content; it sends the command and shows the answer. |
+| `apps/windows/ChurchPresenter.Tests` | Tests of the library and of the commands. |
+| `docs` | The missing ProPresenter features, and the roadmap for real screens, the GPU output and the other large systems. |
 
 ## Out of scope
 

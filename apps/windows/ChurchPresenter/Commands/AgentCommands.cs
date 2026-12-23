@@ -1,0 +1,355 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text.Json.Nodes;
+using ChurchPresenter.Controls.Rendering;
+using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
+
+namespace ChurchPresenter.Commands;
+
+/// <summary>One command as it came in. See <see cref="AgentProtocol"/> for the names and the options.</summary>
+public sealed record Request(string Command, string[] Args, Dictionary<string, string> Flags, (string Name, string Text)[] Inputs)
+{
+    public bool Has(string flag) => Flags.TryGetValue(flag, out var v) && v != "false";
+    public string? Flag(string name) => Flags.GetValueOrDefault(name);
+}
+
+/// <summary>
+/// The commands of agents. Every way in goes through here: cpres.exe now, and an MCP server later. A command never opens a
+/// dialog, and either does all that it says or throws a CommandException. Runs on the UI thread, one command at a time.
+/// </summary>
+public static class AgentCommands
+{
+    static LiveState Live => LiveState.Current;
+    static readonly SemaphoreSlim _one = new(1);
+
+    /// <summary>These answer also when agents may not edit, so that an agent can tell the user why it cannot work.</summary>
+    static readonly string[] Free = ["status", "show", "stop"];
+
+    public static async Task<JsonNode> Run(Request r)
+    {
+        await _one.WaitAsync();
+        try
+        {
+            if (AgentProtocol.Commands.FirstOrDefault(c => c.Name == r.Command) is not { } info) throw CommandException.Usage($"There is no command \"{r.Command}\". The commands are {string.Join(", ", AgentProtocol.Commands.Select(c => c.Name))}.");
+            if (!Free.Contains(info.Name) && !AgentAccess.CanEdit) throw new CommandException("denied", $"Agents may not use this library. The user can allow that with the switch \"Read and edit content\" in {AgentAccess.Page}.");
+            return info.Name switch
+            {
+                "status" => Status(),
+                "kinds" => List(Kinds.All, k => new() { ["kind"] = k.Key, ["count"] = k.List().Count(), ["help"] = k.Help }),
+                "describe" => Describe(r),
+                "list" => ListItems(r),
+                "get" => Get(r),
+                "apply" => Editor.Apply(Editor.Parse(r.Inputs), r.Has("dry-run"), r.Has("force")),
+                "set" => Set(r),
+                "delete" => Delete(r),
+                "restore" => r.Args.Length == 0 ? Editor.Deleted() : Editor.Restore(string.Join(' ', r.Args)),
+                "undo" => Editor.UndoLast(),
+                "text" => Text(r),
+                "set-text" => SetText(r),
+                "apply-theme" => ApplyTheme(r),
+                "import" => await Import(r),
+                "render" => await Render(r),
+                "live" => RunLive(r),
+                "open" => Open(r),
+                "show" => App.ShowWindow() ? new JsonObject { ["window"] = true } : throw new CommandException("not-open", "The app is closing."),
+                "stop" => Stop(),
+                _ => throw new InvalidOperationException($"{info.Name} has no code."),
+            };
+        }
+        finally { _one.Release(); }
+    }
+
+    static JsonArray List<T>(IEnumerable<T> items, Func<T, JsonObject> item) => new(items.Select(i => (JsonNode?)item(i)).ToArray());
+    static CommandException Usage(Request r) => CommandException.Usage($"Usage: cpres {r.Command} {AgentProtocol.Commands.First(c => c.Name == r.Command).Usage}");
+    static Kind KindArg(Request r) => r.Args.Length > 0 ? Kinds.Of(r.Args[0]) : throw Usage(r);
+    static void NeedLibrary() { if (AppLibrary.IsOpen) { ContentNames.Sync(); AppLibrary.ReadCurrentPlan(); } else Editor.SaveFirst(); }
+
+    // ---- Read ----
+
+    static JsonObject Status()
+    {
+        var on = Live.Layers.Where(l => l.IsOn).ToList();
+        var result = new JsonObject
+        {
+            ["version"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3),
+            ["library"] = AppLibrary.Store?.Paths.Root ?? "",
+            ["window"] = App.Window is not null,
+            ["saved"] = AppLibrary.Store is not null && AppLibrary.SaveError.Length == 0,
+            ["permissions"] = new JsonObject { ["edit"] = AgentAccess.CanEdit, ["live"] = AgentAccess.CanGoLive },
+        };
+        if (AppLibrary.Problem.Length > 0) result["problem"] = AppLibrary.Problem;
+        if (AppLibrary.SaveError.Length > 0) result["saveError"] = AppLibrary.SaveError;
+        if (!AgentAccess.CanEdit) return result;
+        result["service"] = Plans.All.FirstOrDefault(p => p.IsCurrent) is { } plan ? new JsonObject { ["name"] = plan.Name, ["date"] = plan.Date.ToString("s"), ["id"] = plan.Id.ToString() } : null;
+        if (Live.LiveSlide is { } s) result["live"] = new JsonObject { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
+        result["layers"] = List(on, l => new() { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.Content });
+        result["screens"] = List(Live.Screens, x => new() { ["key"] = x.Key, ["name"] = x.Name, ["on"] = x.IsEnabled && Live.IsGroupOn(x.Group), ["look"] = x.Look });
+        return result;
+    }
+
+    static JsonNode Describe(Request r)
+    {
+        if (r.Args is ["live"]) return List(ScriptFunctions.All, f => new() { ["use"] = f.Usage, ["help"] = f.Help, ["does"] = f.Command ? "changes the output" : "gives a value" });
+        var kind = KindArg(r);
+        var result = new JsonObject { ["kind"] = kind.Key, ["help"] = kind.Help, ["canCreate"] = kind.CanCreate, ["canDelete"] = kind.CanDelete };
+        if (kind.Rules.Length > 0) result["rules"] = Editor.Lines(kind.Rules);
+        if (kind is SettingKind)
+        {
+            result["settings"] = List(kind.List().Where(s => r.Args.Length < 2 || s.Id == r.Args[1]), s => new() { ["name"] = s.Id, ["help"] = s.Detail, ["content"] = ContentJson.Schema(SettingKind.TypeOf(s.Id)) });
+            return result;
+        }
+        result["document"] = $"{{\"kind\":\"{kind.Key}\", \"id\":…, \"revision\":…, \"name\":…, {(kind.Folders is null ? "" : "\"folder\":…, ")}\"content\":{{…}}}} from get. A new item has no id and no revision. A property of content that you leave out stays as it is; a list replaces the whole list.";
+        var schema = ContentJson.Schema(kind.ContentType);
+        foreach (var p in kind.Hidden.Append("Id").Append(kind.Key == "presentation" ? "Title" : "Name"))
+        {
+            (schema["properties"] as JsonObject)?.Remove(p);
+            if (schema["required"] is JsonArray required && required.FirstOrDefault(n => n?.ToString() == p) is { } name) required.Remove(name);
+        }
+        result["content"] = schema;
+        return result;
+    }
+
+    static JsonArray ListItems(Request r)
+    {
+        var kind = KindArg(r);
+        NeedLibrary();
+        var items = kind.List();
+        if (r.Flag("folder") is { } folder) items = items.Where(i => i.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase));
+        if ((r.Flag("find") ?? (r.Args.Length > 1 ? string.Join(' ', r.Args[1..]) : null)) is { } find) items = items.Where(i => i.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || i.Detail.Contains(find, StringComparison.OrdinalIgnoreCase));
+        return List(items, i =>
+        {
+            var o = new JsonObject { ["name"] = i.Name, ["id"] = i.Id };
+            if (i.Folder.Length > 0) o["folder"] = i.Folder;
+            if (i.Detail.Length > 0) o["detail"] = i.Detail;
+            return o;
+        });
+    }
+
+    static JsonNode Get(Request r)
+    {
+        var kind = KindArg(r);
+        NeedLibrary();
+        if (r.Has("all")) return new JsonArray(kind.List().ToList().Select(i => (JsonNode?)kind.Read(i.Id)).ToArray());
+        if (r.Args.Length < 2) throw Usage(r);
+        var found = r.Args[1..].Select(kind.Find).ToList();
+        return found.Count == 1 ? kind.Read(found[0].Id) : new JsonArray(found.Select(i => (JsonNode?)kind.Read(i.Id)).ToArray());
+    }
+
+    static JsonObject Text(Request r)
+    {
+        if (r.Args.Length == 0) throw Usage(r);
+        NeedLibrary();
+        var found = Kinds.Presentation.Find(string.Join(' ', r.Args));
+        return new() { ["text"] = SongEdit.ToReflow(PresentationKind.Open(found.Id)) + "\n", ["revision"] = Kinds.Presentation.Revision(found.Id) };
+    }
+
+    // ---- Edit ----
+
+    static JsonObject Set(Request r)
+    {
+        // The name can come without quotes: what has an = starts the values.
+        int values = Array.FindIndex(r.Args, a => a.Contains('='));
+        if (values < 2) throw Usage(r);
+        var kind = KindArg(r);
+        Editor.SaveFirst();
+        var item = kind.Find(string.Join(' ', r.Args[1..values]));
+        var content = kind.Content(item.Id);
+        string? name = null, folder = null;
+        foreach (var a in r.Args[values..])
+        {
+            int cut = a.IndexOf('=');
+            if (cut <= 0) throw CommandException.Usage($"\"{a}\" is not path=value.");
+            var (path, value) = (a[..cut].Trim(), a[(cut + 1)..]);
+            if (path.Equals("name", StringComparison.OrdinalIgnoreCase)) name = value;
+            else if (path.Equals("folder", StringComparison.OrdinalIgnoreCase)) folder = value;
+            else Json.Set(content, path, value);
+        }
+        return Editor.Apply([new(kind, item.Id, kind.Revision(item.Id), name, folder, content, item.Name)], r.Has("dry-run"), r.Has("force"));
+    }
+
+    static JsonObject Delete(Request r)
+    {
+        var kind = KindArg(r);
+        if (r.Args.Length < 2) throw Usage(r);
+        Editor.SaveFirst();
+        return Editor.Delete(kind, r.Args[1..].Select(kind.Find).DistinctBy(i => i.Id).ToList(), r.Has("force"));
+    }
+
+    static JsonObject SetText(Request r)
+    {
+        if (r.Args.Length == 0) throw Usage(r);
+        if (r.Inputs is not [var (_, text)]) throw CommandException.Usage("set-text takes one text.");
+        if (text.Trim().Length == 0) throw CommandException.Invalid("The text is empty.");
+        Editor.SaveFirst();
+        var title = string.Join(' ', r.Args);
+        var now = Kinds.Presentation.List().Any(i => i.Name.Equals(title, StringComparison.OrdinalIgnoreCase) || i.Id == title) ? Kinds.Presentation.Find(title) : null;
+        var kind = ItemKind.Song;
+        if (r.Flag("kind") is { } word && (!Enum.TryParse(word, true, out kind) || kind is ItemKind.Media or ItemKind.Scripture || int.TryParse(word, out _))) throw CommandException.Usage("--kind is song or presentation.");
+        var batch = new Batch { Force = r.Has("force") };
+        if (now is not null)
+        {
+            if (r.Flag("revision") is { } seen && seen != Kinds.Presentation.Revision(now.Id) && !batch.Force) throw new CommandException("conflict", $"Someone changed {now.Name} after you read it. Read the text again and repeat your change.");
+            if (r.Flag("kind") is not null && PresentationKind.Open(now.Id).Kind != kind) throw CommandException.Invalid($"{now.Name} is a {PresentationKind.Open(now.Id).Kind}, and that cannot change.");
+        }
+        else if (r.Flag("revision") is not null) throw CommandException.NotFound($"No presentation has the name \"{title}\".");
+
+        ServiceItem copy;
+        if (now is not null) copy = PresentationKind.Copy(now.Id);
+        else
+        {
+            var words = SongEdit.ParseReflow(text, kind == ItemKind.Song ? "Verse 1" : "Slide");
+            copy = LiveState.Make(title, kind, Library.SectionName, "", words.ToArray(), groupColors: kind == ItemKind.Song ? words.Select(w => GroupPalette.For(w.Group)).ToArray() : null);
+        }
+        if (now is not null) SongEdit.ApplyReflow(copy, text);
+        if (r.Flag("theme") is { } theme) Style(copy, theme);
+        return Editor.Commit([Change(copy, now, r.Flag("folder"), batch)], batch, r.Has("dry-run"));
+    }
+
+    static JsonObject ApplyTheme(Request r)
+    {
+        var folder = r.Flag("folder");
+        if (r.Args.Length == 0 || r.Args.Length == 1 && folder is null) throw Usage(r);
+        Editor.SaveFirst();
+        var items = r.Args[1..].Select(Kinds.Presentation.Find).ToList();
+        if (folder is not null)
+        {
+            var there = Kinds.Presentation.List().Where(i => i.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (there.Count == 0) throw CommandException.NotFound($"No presentation is in a folder \"{folder}\".");
+            items.AddRange(there);
+        }
+        var batch = new Batch();
+        return Editor.Commit(items.DistinctBy(i => i.Id).ToList().Select(now =>
+        {
+            var copy = PresentationKind.Copy(now.Id);
+            Style(copy, r.Args[0]);
+            return Change(copy, now, null, batch);
+        }).ToList(), batch, r.Has("dry-run"));
+    }
+
+    static void Style(ServiceItem copy, string path)
+    {
+        var theme = Kinds.All.First(k => k.Key == "theme");
+        // A theme with one slide needs only its name.
+        if (!path.Contains('/')) path = ThemeCatalog.All.First(t => t.Id.ToString() == theme.Find(path).Id) is { Slides: [var only] } t ? ThemeCatalog.PathOf(t, only)
+            : throw CommandException.Usage($"The theme {path} has more than one slide. Name one of them: {string.Join(", ", ThemeCatalog.All.First(x => x.Name.Equals(path, StringComparison.OrdinalIgnoreCase)).Slides.Select(s => $"{path}/{s.Name}"))}.");
+        var found = ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (Theme: t, Slide: s))).Where(x => ThemeCatalog.PathOf(x.Theme, x.Slide).Equals(path, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (found.Count == 0) throw CommandException.NotFound($"No theme slide is \"{path}\". They are {string.Join(", ", ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => ThemeCatalog.PathOf(t, s))))}.");
+        ThemeCatalog.Apply(found[0].Theme, found[0].Slide, copy.Slides);
+    }
+
+    static Change Change(ServiceItem copy, Listed? now, string? folder, Batch batch)
+    {
+        var doc = new Document(Kinds.Presentation, now?.Id, null, copy.Title, folder, Json.Object(), now?.Name ?? copy.Title);
+        return Kinds.Presentation.ChangeTo(doc, now, copy, now?.Name ?? copy.Title, Kinds.Presentation.FolderOf(doc, now, batch), batch);
+    }
+
+    static async Task<JsonNode> Import(Request r)
+    {
+        if (r.Args.Length == 0) throw Usage(r);
+        Editor.SaveFirst();
+        foreach (var f in r.Args)
+        {
+            if (!Path.IsPathFullyQualified(f)) throw CommandException.Usage($"{f}: give the full path.");
+            if (!File.Exists(f)) throw CommandException.NotFound($"{f}: there is no such file.");
+            if (!MediaStore.Types.ContainsKey(Path.GetExtension(f))) throw CommandException.Invalid($"{f}: the app cannot play this type. It can play {string.Join(", ", MediaStore.Types.Keys.Order())}.");
+        }
+        Guid? media = null, audio = null;
+        if (r.Flag("folder") is { Length: > 0 } name)
+        {
+            media = Library.FoldersOf(FolderKind.Media).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
+            audio = Library.FoldersOf(FolderKind.Audio).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
+            foreach (var f in r.Args)
+                if ((MediaStore.Types[Path.GetExtension(f)] == MediaType.Audio ? audio : media) is null)
+                    throw CommandException.NotFound($"There is no folder \"{name}\" for {(MediaStore.Types[Path.GetExtension(f)] == MediaType.Audio ? "audio" : "media")}. Make it with apply and a document of the kind folder.");
+        }
+        var (added, failed) = await MediaBin.ImportAsync(r.Args, media, audio);
+        if (added.Count == 0) throw CommandException.Invalid($"Nothing was imported. {string.Join(" ", failed)}");
+        Live.Announce(added.Count == 1 ? $"An agent imported {added[0].Name}" : $"An agent imported {added.Count} files");
+        var result = new JsonObject { ["imported"] = List(added, i => new() { ["kind"] = "media", ["name"] = i.Name, ["id"] = i.Id.ToString(), ["folder"] = i.Folder }) };
+        if (failed.Count > 0) result["failed"] = Editor.Lines(failed);
+        return result;
+    }
+
+    // ---- Pictures ----
+
+    static async Task<JsonNode> Render(Request r)
+    {
+        if (r.Args.Length < 2) throw Usage(r);
+        if (!int.TryParse(r.Flag("width") ?? "1280", NumberStyles.None, CultureInfo.InvariantCulture, out var width) || width is < 160 or > 3840) throw CommandException.Usage("--width goes from 160 to 3840.");
+        var name = string.Join(' ', r.Args[1..]);
+        NeedLibrary();
+        if (r.Args[0].ToLowerInvariant() is "screen" or "screens")
+        {
+            var screen = Live.Screens.FirstOrDefault(s => s.Key.Equals(name, StringComparison.OrdinalIgnoreCase) || s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw CommandException.NotFound($"No screen has the name \"{name}\". They are {string.Join(", ", Live.Screens.Select(s => s.Name))}.");
+            return await Picture(() => ItemPicture.OfScreen(screen), width);
+        }
+        var kind = Kinds.Of(r.Args[0]);
+        var item = kind.Find(name);
+        Func<Microsoft.UI.Xaml.FrameworkElement> picture = kind.Key switch
+        {
+            "presentation" => Pick(PresentationKind.Open(item.Id).Slides, s => s.Number.ToString(), ItemPicture.OfSlide),
+            "theme" => Pick(ThemeCatalog.All.First(t => t.Id.ToString() == item.Id).Slides, s => s.Name, ItemPicture.OfThemeSlide),
+            "prop" => () => ItemPicture.OfProp(PropCatalog.All.First(p => p.Id.ToString() == item.Id)),
+            "stage-layout" => () => ItemPicture.OfStage(StageLayout.All.First(l => l.Id.ToString() == item.Id)),
+            "shader" => () => ItemPicture.OfShader(ShaderCatalog.Find(item.Id)!),
+            _ => throw CommandException.Invalid($"A {kind.Key} has no picture. render works for a presentation, theme, prop, stage-layout, shader and screen."),
+        };
+        return await Picture(picture, width);
+
+        // The slide is checked now, before a window opens for it.
+        Func<Microsoft.UI.Xaml.FrameworkElement> Pick<T>(IList<T> slides, Func<T, string> named, Func<T, Microsoft.UI.Xaml.FrameworkElement> draw)
+        {
+            var want = r.Flag("slide") ?? "1";
+            var slide = int.TryParse(want, out var n) && n >= 1 && n <= slides.Count ? slides[n - 1] : slides.FirstOrDefault(s => named(s).Equals(want, StringComparison.OrdinalIgnoreCase)) ?? throw CommandException.NotFound($"{item.Name} has no slide {want}. It has {slides.Count}, counted from 1.");
+            return () => draw(slide);
+        }
+    }
+
+    static async Task<JsonNode> Picture(Func<Microsoft.UI.Xaml.FrameworkElement> make, int width)
+    {
+        var (png, w, h) = await OffscreenHost.Draw(make, width, width * 9 / 16);
+        return new JsonObject { ["file"] = Convert.ToBase64String(png), ["type"] = "image/png", ["width"] = w, ["height"] = h };
+    }
+
+    // ---- The live show ----
+
+    static JsonObject RunLive(Request r)
+    {
+        var code = r.Args.Length > 0 ? string.Join('\n', r.Args) : r.Inputs is [var (_, text)] ? text : throw Usage(r);
+        bool dry = r.Has("dry-run");
+        if (!dry && !AgentAccess.CanGoLive) throw CommandException.Live("This command changes the screens.");
+        if (!dry && App.Window is null) throw new CommandException("not-open", "The app has no window open, so nobody sees the live output. Use show first.");
+        if (Script.Check(code, script: true) is { } wrong) throw CommandException.Invalid($"{wrong}. See describe live.");
+        var macro = new Macro { Name = "Agent" };
+        macro.Steps.Add(new ScriptStep { Code = code });
+        var (_, changes, notes) = Live.DryRun(macro);
+        var bad = notes.Where(n => n.StartsWith("Line ", StringComparison.Ordinal)).Concat(Live.DrySkips).Distinct().ToList();
+        if (bad.Count > 0 && !r.Has("force")) throw CommandException.Invalid($"Nothing changed. {string.Join(" ", bad)}");
+        if (dry) return new() { ["dryRun"] = true, ["changes"] = Editor.Lines(changes), ["notes"] = Editor.Lines(notes) };
+        Live.RunMacro(macro, "an agent");
+        return new() { ["done"] = Editor.Lines(macro.Log), ["live"] = Status()["live"]?.DeepClone() };
+    }
+
+    static JsonObject Open(Request r)
+    {
+        if (r.Args.Length == 0) throw Usage(r);
+        Editor.SaveFirst();
+        var id = Kinds.Of("playlist").Find(string.Join(' ', r.Args)).Id;
+        var plan = Plans.All.First(p => p.Id.ToString() == id);
+        if (plan.IsTemplate) throw CommandException.Invalid($"{plan.Name} is a template. Make a playlist from it first.");
+        // With a window, this changes the running order that the operator works with.
+        if (!plan.IsCurrent && App.Window is not null && !AgentAccess.CanGoLive) throw CommandException.Live("The operator has another service open.");
+        Live.OpenPlan(plan);
+        return new() { ["open"] = plan.Name, ["date"] = plan.Date.ToString("s") };
+    }
+
+    static JsonObject Stop()
+    {
+        if (App.Window is not null) throw new CommandException("in-use", "The app has its window open, so the user closes it.");
+        if (AppLibrary.IsOpen) Editor.SaveFirst();
+        App.EndSoon();
+        return new() { ["stopped"] = true };
+    }
+}

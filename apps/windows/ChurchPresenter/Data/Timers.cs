@@ -18,13 +18,13 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     string _name = "";
     /// <summary>Set only before the timer is in the list: a restore renames it when its name was taken meanwhile.</summary>
     public string Name { get => _name; set => Set(ref _name, value); }
-    public TimerKind Kind { get; init; }
+    public TimerKind Kind { get; set; }
     /// <summary>Countdown length in seconds.</summary>
-    public double Duration { get; init; }
+    public double Duration { get; set; }
     /// <summary>Countdown target, as a time of day.</summary>
-    public TimeSpan Target { get; init; }
+    public TimeSpan Target { get; set; }
     /// <summary>Elapsed: the point at which the stage sees a warning, in seconds. 0 for none.</summary>
-    public double CueAt { get; init; }
+    public double CueAt { get; set; }
     bool _overrun = true;
     /// <summary>
     /// Countdowns only: true keeps counting below zero (shown with a minus, in red); false holds at 00:00, and a
@@ -42,7 +42,7 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     }
     /// <summary>True for the kinds that reach zero, where <see cref="AllowOverrun"/> applies.</summary>
     public bool HasEnd => Kind != TimerKind.Elapsed;
-    public string Shows { get; init; } = "";
+    public string Shows { get; set; } = "";
 
     double _elapsed;
     bool _running, _ended;
@@ -162,6 +162,9 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
         if (ends) _ended = true;
         return ends;
     }
+
+    /// <summary>Call after a change to the kind, the length or the target. The timer keeps what it has counted.</summary>
+    public void Edited() { Raise(nameof(HasEnd)); Raise(nameof(TargetText)); Paint(DateTime.Now); }
 
     void Paint(DateTime now)
     {

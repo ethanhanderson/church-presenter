@@ -1,3 +1,4 @@
+using ChurchPresenter.Commands;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,6 +17,12 @@ public sealed partial class SettingsPage : Page
         // Attach after the index is set: a handler in XAML runs during InitializeComponent and writes the default theme first.
         ThemeBox.SelectionChanged += OnThemeChanged;
         ShowLibrary();
+        (AgentEditSwitch.IsOn, AgentLiveSwitch.IsOn) = (AgentAccess.CanEdit, AgentAccess.CanGoLive);
+        // An agent that may not read the library cannot run the show either.
+        AgentLiveCard.IsEnabled = AgentAccess.CanEdit;
+        AgentEditSwitch.Toggled += (_, _) => AgentLiveCard.IsEnabled = AgentAccess.CanEdit = AgentEditSwitch.IsOn;
+        AgentLiveSwitch.Toggled += (_, _) => AgentAccess.CanGoLive = AgentLiveSwitch.IsOn;
+        if (AgentServer.Problem.Length > 0) AgentEditCard.Description = AgentServer.Problem;
         // The live state, as the output groups summarize it, so the card says what the screens are doing before it opens.
         var live = LiveState.Current;
         ScreensCard.Description = $"Audience: {live.GroupSummary(ScreenGroup.Audience)} · Stage: {live.GroupSummary(ScreenGroup.Stage)}";

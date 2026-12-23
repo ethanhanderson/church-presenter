@@ -209,7 +209,7 @@ public static class MediaBin
         AppLibrary.SaveNow(); // What uses the item is linked to its id before the item goes.
         Store.Delete(ids);
         Reload();
-        Trash.Push("media", items.Count == 1 ? items.First().Name : $"{items.Count} media items", () => { if (CanChange) { Store.Restore(ids); Reload(); } });
+        Trash.Push("media", items.Count == 1 ? items.First().Name : $"{items.Count} media items", () => { if (CanChange) { Store.Restore(ids); Reload(); } }, ids.Count == 1 ? ids[0] : default);
     }
 
     /// <summary>Gives an item with a missing file a new one.</summary>

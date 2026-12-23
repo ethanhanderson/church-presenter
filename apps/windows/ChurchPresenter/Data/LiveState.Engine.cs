@@ -124,6 +124,52 @@ public sealed partial class LiveState : IScriptHost
         return layer;
     }
 
+    /// <summary>
+    /// Makes the stack equal to a list, top first: it adds, renames, moves and removes layers of the operator's own, and sets each
+    /// opacity. A layer that stays is the same object, so what it shows goes on. Requires: the list has every built-in layer once.
+    /// </summary>
+    internal void ArrangeLayers(IReadOnlyList<LayerSetting> wanted)
+    {
+        foreach (var gone in Layers.Where(l => wanted.All(w => w.Key != l.Key)).ToList())
+        {
+            Layers.Remove(gone);
+            _cues.Remove(gone.Key);
+            Transport.RemoveAll(t => t.LayerKey == gone.Key);
+            foreach (var g in ClearGroups) g.Keys.Remove(gone.Key);
+        }
+        int at = 0;
+        foreach (var w in wanted.OrderBy(w => w.Key == "audio"))
+        {
+            var layer = Layers.FirstOrDefault(l => l.Key == w.Key);
+            if (layer is null)
+            {
+                Layers.Insert(at, layer = new Layer { Key = w.Key, Name = w.Name, Kind = w.Kind, Glyph = Layer.KindGlyph(w.Kind), Content = w.Content });
+                foreach (var g in ClearGroups.Where(g => g.TakesNewLayers && !g.Keys.Contains(w.Key))) g.Keys.Add(w.Key);
+                if (int.TryParse(w.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
+            }
+            else if (Layers.IndexOf(layer) != at) Layers.Move(Layers.IndexOf(layer), at);
+            if (layer.IsCustom)
+            {
+                layer.Name = w.Name;
+                if (layer.Content != w.Content) { if (layer.IsVideo) { _cues.Remove(w.Key); layer.IsOn = false; } layer.Content = w.Content; }
+            }
+            (layer.FadeSeconds, layer.Opacity) = (0, w.Opacity);
+            at++;
+        }
+        NotifyClearGroups();
+        Commit("Changed the layers", "\uE81E");
+        RaiseOutput();
+    }
+
+    /// <summary>A key for a new layer that no layer has.</summary>
+    internal string FreeLayerKey(IEnumerable<string> also)
+    {
+        var used = Layers.Select(l => l.Key).Concat(also).ToHashSet();
+        int n = _customCount + 1;
+        while (used.Contains($"c{n}")) n++;
+        return $"c{n}";
+    }
+
     /// <summary>Puts the stored layer stack back. Ensures: every built-in layer is there, and audio is last.</summary>
     internal void RestoreLayers(IReadOnlyList<LayerSetting> saved)
     {
@@ -223,6 +269,44 @@ public sealed partial class LiveState : IScriptHost
             History.RemoveAt(0);
         Commit($"{l.Name} opacity {l.Opacity:P0}", l.Glyph);
         RaiseOutput();
+    }
+
+    // ---- Deletes that the panels and the commands share ----
+    /// <summary>
+    /// Deletes a timer. Ctrl+Z puts it back in its place, stopped where it was, under a free name. Messages and macros that name
+    /// it work again once it is back.
+    /// </summary>
+    public void RemoveTimer(ShowTimer t)
+    {
+        int at = Timers.IndexOf(t);
+        if (at < 0) return;
+        if (t.IsRunning) t.Stop();
+        Timers.RemoveAt(at);
+        Trash.Push("timers", t.Name, () =>
+        {
+            if (Timers.Contains(t)) return;
+            t.Name = MacroCommands.UniqueName(t.Name, n => Timer(n) is not null);
+            Timers.Insert(Trash.At(at, Timers.Count), t);
+        }, t.Id);
+    }
+
+    /// <summary>
+    /// Takes a message down if it is up, then deletes it. Ctrl+Z puts it back in its place, off screen: a restore never shows a
+    /// message by itself.
+    /// </summary>
+    public void RemoveMessage(ShowMessage m)
+    {
+        int at = Messages.IndexOf(m);
+        if (at < 0) return;
+        if (m.IsShowing) HideMessage();
+        Messages.RemoveAt(at);
+        Trash.Push("messages", m.Name, () =>
+        {
+            if (Messages.Contains(m)) return;
+            m.IsShowing = false;
+            m.Name = MacroCommands.UniqueName(m.Name.Length > 0 ? m.Name : "Message", n => Messages.Any(x => x.Name == n));
+            Messages.Insert(Trash.At(at, Messages.Count), m);
+        }, m.Id);
     }
 
     // ---- Locks ----
@@ -356,6 +440,8 @@ public sealed partial class LiveState : IScriptHost
 
     /// <summary>The playlist song on air and where it was, so play-through still knows what comes next after it is removed.</summary>
     (AudioPlaylist List, string Name, int Index)? _track;
+    /// <summary>The audio playlist that plays now, or null.</summary>
+    internal AudioPlaylist? PlayingList => L("audio").IsOn ? _track?.List : null;
 
     /// <summary>The index play-through continues after: the song's place now, or the place before the song that took its slot.</summary>
     static int PlaceOf((AudioPlaylist List, string Name, int Index) t)
@@ -654,7 +740,25 @@ public sealed partial class LiveState : IScriptHost
             case "look": Execute(a.Count == 1 ? new LookStep { Look = S(0) } : new LookStep { Screen = S(0), Look = S(1) }); return true;
             case "lock": Execute(new LockStep { Layer = Lay(0).Key, Lock = true }); return true;
             case "unlock": Execute(new LockStep { Layer = Lay(0).Key, Lock = false }); return true;
+            case "goto" when a.Count > 1:
+            {
+                if (Items.FirstOrDefault(i => i.Title == S(0)) is not { } to) { Skip($"No item named {S(0)} in this service"); return true; }
+                int first = FirstOf(to), n = (int)ToNumber(a[1]);
+                if (n < 1 || n > Slides.Count(s => s.Item == to)) { Skip($"{to.Title} has no slide {n}"); return true; }
+                TakeSlide(first + n - 1);
+                Log($"Went to slide {n} of {to.Title}");
+                return true;
+            }
             case "goto": Execute(new GoToStep { Item = S(0) }); return true;
+            case "next": Step(1); return true;
+            case "back": Step(-1); return true;
+            case "screen":
+            {
+                if (Screens.FirstOrDefault(x => x.Key == S(0) || string.Equals(x.Name, S(0), StringComparison.OrdinalIgnoreCase)) is not { } sc) { Skip($"No screen named {S(0)}"); return true; }
+                sc.IsEnabled = a.Count < 2 || Script.Truthy(a[1]);
+                Log($"{sc.Name} {(sc.IsEnabled ? "on" : "off")}");
+                return true;
+            }
             case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Start }); return true;
             case "stop": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Stop }); return true;
             case "reset": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Reset }); return true;
@@ -664,6 +768,16 @@ public sealed partial class LiveState : IScriptHost
             case "log": Log(string.Join(" ", a.Select(Script.Text))); return true;
         }
         throw new ScriptError($"Unknown function {name}()");
+    }
+
+    /// <summary>Takes the next or the previous slide that is not disabled, as the arrow keys do.</summary>
+    void Step(int by)
+    {
+        int at = LiveSlideIndex + by;
+        while (at >= 0 && at < Slides.Count && !Slides[at].IsEnabled) at += by;
+        if (at < 0 || at >= Slides.Count) { Skip(by > 0 ? "There is no next slide" : "There is no slide before this one"); return; }
+        TakeSlide(at);
+        Log($"Went to slide {NumberOf(at)} of {Slides[at].Item.Title}");
     }
 
     /// <summary>The transport that will end on a layer, or null when the layer is off, still, or looping.</summary>
@@ -827,6 +941,22 @@ public sealed partial class LiveState : IScriptHost
     }
 
     // ---- Triggers ----
+    bool _attended = true;
+    /// <summary>
+    /// False while the app runs with no window, for an agent. Macros then do not start by themselves, because no operator sees
+    /// what they do. The macros for "when a service opens" run when the window comes.
+    /// </summary>
+    public bool IsAttended
+    {
+        get => _attended;
+        set
+        {
+            if (_attended == value) return;
+            _attended = value;
+            if (value) FireTriggers(TriggerKind.ShowOpens, "", $"the {ServiceName} service opened");
+        }
+    }
+
     string _lastClock = "";
 
     /// <summary>
@@ -835,7 +965,7 @@ public sealed partial class LiveState : IScriptHost
     /// </summary>
     void FireTriggers(TriggerKind kind, string value, string why)
     {
-        if (_batch > 0 || _dry) return;
+        if (_batch > 0 || _dry || !_attended) return;
         foreach (var m in Macros.ToList())
             if (m.Triggers.Any(t => t.IsEnabled && t.Kind == kind && Matches(kind, t.Value, value)))
                 RunMacro(m, why);

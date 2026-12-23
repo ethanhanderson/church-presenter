@@ -1,0 +1,206 @@
+using System.Text.Json.Nodes;
+using ChurchPresenter.Data;
+using ChurchPresenter.Pages.Macros;
+using ChurchPresenter.Storage;
+
+namespace ChurchPresenter.Commands;
+
+/// <summary>
+/// Every kind of thing that agents can read and edit. To add one, such as a mask or a calendar event, add an entry here: the
+/// commands, the checks for conflicts, undo and help then work for it.
+/// </summary>
+static class Kinds
+{
+    static LiveState Live => LiveState.Current;
+    static readonly string[] VisualLayers = ["msg", "props", "ann", "slide", "media"];
+
+    /// <summary>True when a layer shows or plays something, so a change can be seen or heard.</summary>
+    public static bool AnyOn => Live.Layers.Any(l => l.IsOn);
+
+    static string? ShownOn(ScreenGroup group, string name) => AnyOn && Live.ScreensIn(group).FirstOrDefault(s => s.IsEnabled && s.Look == name) is { } screen ? $"The screen {screen.Name} uses it now." : null;
+
+    public static PresentationKind Presentation { get; } = new()
+    {
+        Key = "presentation", Order = 3, Folders = FolderKind.Presentations, Hidden = ["KnownGroups", "Glyph", "Detail"],
+        Help = "A song, a scripture reading, a presentation or a media item, with its slides",
+        Rules =
+        [
+            "For words only, the commands text and set-text are shorter.",
+            "Kind is Song, Presentation, Scripture or Media. It cannot change later.",
+            "A slide needs Group and Text. The app gives a new slide its colors. Keep the Id of a slide that stays, and leave out the Id of a new one.",
+            "A song plays its groups in the Order of an arrangement. Put a new group in the arrangements too, or the show does not play it.",
+            "Objects are the boxes on the slide, on a frame of 1920×1080, the top one last. Leave out Objects for the default words box. One text object has IsSlideText true: it shows the slide's Text.",
+            "Theme is \"Theme/Slide\" and only names the theme. Use apply-theme to give the slides its style.",
+            "Actions run when the slide goes live. Each one has a $type, as in a macro, but no waits and no logic.",
+        ],
+    };
+
+    public static readonly Kind[] All =
+    [
+        new FolderKindOfAgents { Key = "folder", Order = 0, Help = "A folder for presentations, media or audio", Rules = ["Holds is Presentations, Media or Audio, and cannot change.", "A folder that is deleted leaves its items in no folder."] },
+        new MediaKindOfAgents
+        {
+            Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image, a sound or a live input in the bins",
+            Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch."],
+        },
+        new ListKind<Theme>
+        {
+            Key = "theme", Order = 2, Stored = ContentKind.Theme, Items = () => ThemeCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = t => string.Join(", ", t.Slides.Select(s => s.Name)),
+            Help = "A theme: named layouts that give slides their text style and place",
+            Rules = ["The first text object of a slide is the style that apply-theme gives. Sample is the text that the editor shows in it.", "Objects are on a frame of 1920×1080, the top one last.", "A change to a theme does not change slides that have its style already. Use apply-theme for that."],
+            Check = (t, wrong) =>
+            {
+                if (t.Name.Contains('/')) wrong("a theme's name has no /, because \"Theme/Slide\" names a slide of it.");
+                if (t.Slides.Count == 0) wrong("a theme needs at least one slide.");
+                if (t.Slides.Any(s => s.Name.Trim().Length == 0) || t.Slides.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() < t.Slides.Count) wrong("each slide of a theme needs a Name of its own.");
+                if (t.Slides.Select(s => s.Id).Distinct().Count() < t.Slides.Count) wrong("two slides have the same Id. Leave out the Id of a new slide.");
+                if (t.Slides.FirstOrDefault(s => s.Objects.All(o => o.Kind != CanvasKind.Text)) is { } bare) wrong($"the slide \"{bare.Name}\" needs an object of the Kind Text, for the words.");
+            },
+        },
+        new ListKind<PropItem>
+        {
+            Key = "prop", Stored = ContentKind.Prop, Items = () => PropCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = p => p.Meta,
+            Help = "A logo, a bug or a title bar on top of the slides", Live = p => p.IsLive ? "It is on the screens." : null,
+            Rules = ["Sizes and Place are in units of 1/160 of the screen's width: the frame is 160×90.", "HAlign and VAlign choose the corner, and Place is the margin from it: left,top,right,bottom.", "AutoClear is in seconds; 0 keeps the prop until it is cleared.", "Transition is Cut, Dissolve, Push or Wipe."],
+            Check = (p, wrong) => { if (p.W <= 0 || p.H <= 0) wrong("a prop needs its size in content.W and content.H."); if (p.AutoClear < 0) wrong("content.AutoClear is 0 or more."); if (p.Transition is not ("Cut" or "Dissolve" or "Push" or "Wipe")) wrong("content.Transition is Cut, Dissolve, Push or Wipe."); },
+        },
+        new ListKind<StageLayout>
+        {
+            Key = "stage-layout", Stored = ContentKind.StageLayout, Items = () => StageLayout.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => l.Detail,
+            Help = "What a stage screen shows: slides, clock, timer, notes", Live = l => ShownOn(ScreenGroup.Stage, l.Name),
+            Rules = ["Regions are on a frame of 1920×1080. Kind is Current, Next, Clock, Timer, Message or Notes."],
+            Check = (l, wrong) => { if (l.Regions.Any(r => r.W < 1 || r.H < 1)) wrong("each region needs a W and an H above 0."); },
+        },
+        new ListKind<Look>
+        {
+            Key = "layer-set", Stored = ContentKind.LayerSet, Items = () => LookCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => string.Join(", ", l.Shows),
+            Help = "Which layers one audience screen shows", Live = l => ShownOn(ScreenGroup.Audience, l.Name),
+            Rules = ["Shows has the keys of the built-in layers: msg, props, ann, slide, media. A layer of the user's own shows in every set."],
+            Check = (l, wrong) => { if (l.Shows.Except(VisualLayers).FirstOrDefault() is { } key) wrong($"content.Shows: \"{key}\" is not one of {string.Join(", ", VisualLayers)}."); },
+        },
+        new ListKind<LookPreset>
+        {
+            Key = "look", Order = 6, Stored = ContentKind.Look, Items = () => LookPresets.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => l.Describe(Live.ScreensIn(ScreenGroup.Audience)),
+            Help = "The layer set of each audience screen, switched as one", Live = l => Live.LiveLook == l && AnyOn && Live.AudienceOn ? "It is the look on the screens now." : null,
+            Rules = ["Layers has a layer set for the key of each audience screen. See get setting screens for the keys."],
+            Changed = (l, was) => { if (was) Live.ApplyLook(l.Name); },
+        },
+        new ListKind<ClearGroup>
+        {
+            Key = "clear-group", Stored = ContentKind.ClearGroup, Items = () => Live.ClearGroups, Remove = Live.RemoveClearGroup, Detail = g => string.Join(", ", g.Keys),
+            Help = "A button that clears some layers", Rules = ["Keys has the keys of layers. See get setting layers.", "Glyph is one character of the font Segoe Fluent Icons."],
+            Check = (g, wrong) => { if (g.Keys.FirstOrDefault(k => Live.Layers.All(l => l.Key != k)) is { } key) wrong($"content.Keys: no layer has the key \"{key}\"."); if (g.Glyph.Length != 1) wrong("content.Glyph is one character."); },
+        },
+        new ListKind<ShowTimer>
+        {
+            Key = "timer", Stored = ContentKind.Timer, Items = () => Live.Timers, Remove = Live.RemoveTimer, Detail = t => $"{t.Kind}, {(t.Kind == TimerKind.CountdownTo ? t.TargetText : t.Text)}",
+            Help = "A countdown, a countdown to a time of day, or a count up", Live = t => t.IsRunning ? "It runs now." : null, Changed = (t, _) => t.Edited(),
+            Rules = ["Kind is Countdown, CountdownTo or Elapsed. Duration and CueAt are seconds. Target is a time of day, such as 09:30:00.", "Shows is a word on where the timer is seen, such as Stage."],
+            Check = (t, wrong) => { if (t.Duration < 0 || t.CueAt < 0) wrong("Duration and CueAt are 0 or more."); if (t.Kind == TimerKind.Countdown && t.Duration <= 0) wrong("a Countdown needs a Duration above 0."); if (t.Target < TimeSpan.Zero || t.Target >= TimeSpan.FromDays(1)) wrong("content.Target is a time of day."); },
+        },
+        new ListKind<ShowMessage>
+        {
+            Key = "message", Order = 6, Stored = ContentKind.Message, Items = () => Live.Messages, Remove = Live.RemoveMessage, Detail = m => m.Template, Hidden = [],
+            Help = "A text on the messages layer, with fields to fill in", Live = m => m.IsShowing ? "It is on the screens." : null,
+            Rules = ["Template can have {Field} for a value, {timer:Name} for a timer and {var:name} for a macro variable.", "Fields follows the template: a field that the template does not have goes.", "AutoHide is in seconds; 0 keeps the message until it is hidden."],
+            Check = (m, wrong) => { if (m.AutoHide < 0) wrong("content.AutoHide is 0 or more."); m.SetTemplate(m.Template); },
+            Changed = (m, _) => { if (m.IsShowing) Live.RefreshMessage(m); else m.Render(Live.TimerText); },
+        },
+        new ListKind<AudioPlaylist>
+        {
+            Key = "audio-playlist", Order = 6, Stored = ContentKind.AudioPlaylist, Items = () => Live.Playlists, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => $"{l.Tracks.Count} tracks",
+            Help = "Songs of the audio bin that play one after another", Live = l => Live.PlayingList == l ? "It plays now." : null,
+            Rules = ["Tracks has the names of audio items, in order. LoopChoices says for a name whether it plays again at its end."],
+        },
+        new ListKind<Macro>
+        {
+            Key = "macro", Order = 7, Stored = ContentKind.Macro, Items = () => Live.Macros, Remove = m => MacroCommands.Delete(m), Detail = m => m.Summary, Hidden = ["RunsWhenShowOpens"],
+            Help = "Steps that run as one: play, clear, looks, timers, logic and script", Live = m => m.IsRunning ? "It runs now." : null, Changed = MacroChanged,
+            Rules =
+            [
+                "Each step has a $type: cue, clear, message, timer, prop, stage, look, lock, goto, wait, waitMedia, layer, output, if, else, end, repeat, set, script or macro.",
+                "An if or a repeat needs an end after its steps. See describe live for the functions that script, if and repeat can use.",
+                "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive or ShowOpens. IsEnabled false turns one off.",
+                "Shortcut is Ctrl+Alt+1 to Ctrl+Alt+9, or empty. Collections names the groups of macros on the Show page.",
+            ],
+            Check = CheckMacro,
+        },
+        Presentation,
+        new PlaylistKind
+        {
+            Key = "playlist", Order = 8, Help = "A service, or a template for one: which presentations, in which order",
+            Rules =
+            [
+                "Date is the local time of the service, such as 2026-12-27T09:00:00. A template has IsTemplate true and no date.",
+                "An item needs a Title or a Presentation id. The title can be of a presentation that the same apply makes.",
+                "Arrangement is the name of the arrangement that this service plays. Leave it out for the one that the song marks.",
+            ],
+        },
+        new SettingKind { Key = "setting", Order = 9, CanCreate = false, CanDelete = false, Help = "The screens, the layer stack, transitions, audio and other choices" },
+        new ShaderKind { Key = "shader", CanCreate = false, CanDelete = false, Help = "A moving background that the GPU draws" },
+    ];
+
+    public static Kind Of(string word)
+    {
+        var key = word.Trim().ToLowerInvariant().Replace('_', '-').Replace(' ', '-');
+        // "themes" and "services" are what a person says.
+        return All.FirstOrDefault(k => k.Key == key || k.Key.Replace("-", "") == key || k.Key + "s" == key || k.Key == "playlist" && (key is "service" or "services"))
+            ?? throw CommandException.NotFound($"There is no kind \"{word}\". The kinds are {string.Join(", ", All.Select(k => k.Key))}.");
+    }
+
+    public static Kind Of(ContentKind kind) => All.First(k => k.Key == WordFor(kind));
+
+    public static string WordFor(ContentKind kind) => kind switch
+    {
+        ContentKind.StageLayout => "stage-layout", ContentKind.LayerSet => "layer-set", ContentKind.ClearGroup => "clear-group", ContentKind.AudioPlaylist => "audio-playlist", ContentKind.MediaCue => "media",
+        _ => kind.ToString().ToLowerInvariant(),
+    };
+
+    static void CheckMacro(Macro m, Action<string> wrong)
+    {
+        if (m.Reindent() is { } structure) wrong($"content.Steps: {structure}.");
+        for (int i = 0; i < m.Steps.Count; i++)
+        {
+            var problem = m.Steps[i] switch
+            {
+                ScriptStep s => Script.Check(s.Code, script: true),
+                IfStep s => Script.Check(s.Condition, script: false),
+                RepeatStep s => Script.Check(s.Times, script: false),
+                SetVariableStep s => Script.Check(s.Value, script: false) ?? Script.Check($"{s.Name} = 1", script: true),
+                ClearStep s when s.Layers.FirstOrDefault(k => Live.Layers.All(l => l.Key != k)) is { } key => $"no layer has the key \"{key}\"",
+                LockStep s when Live.Layers.All(l => l.Key != s.Layer) => $"no layer has the key \"{s.Layer}\"",
+                WaitMediaStep s when Live.Layers.All(l => l.Key != s.Layer) => $"no layer has the key \"{s.Layer}\"",
+                WaitStep s when s.Seconds < 0 => "Seconds is 0 or more",
+                _ => null,
+            };
+            if (problem is not null) wrong($"content.Steps[{i}]: {problem}.");
+        }
+        if (m.Shortcut.Length == 0) return;
+        if (!MacroChoices.Shortcuts.Contains(m.Shortcut)) wrong("content.Shortcut is Ctrl+Alt+1 to Ctrl+Alt+9, or empty.");
+        if (Live.Macros.FirstOrDefault(x => x.Id != m.Id && x.Shortcut == m.Shortcut) is { } other) wrong($"content.Shortcut: the macro {other.Name} has {m.Shortcut}.");
+    }
+
+    static void MacroChanged(Macro m, bool was)
+    {
+        foreach (var c in m.Collections.Where(c => !Live.MacroCollections.Contains(c)).ToList()) Live.MacroCollections.Add(c);
+        m.Touch();
+    }
+
+    /// <summary>New ids for a copy of content, the same new one in each place. Two items must never share the id of a part.</summary>
+    public static JsonObject NewIds(JsonObject json)
+    {
+        var ids = new HashSet<string>();
+        Collect(json);
+        if (ids.Count == 0) return json;
+        var text = json.ToJsonString();
+        foreach (var id in ids) text = text.Replace(id, Guid.CreateVersion7().ToString(), StringComparison.OrdinalIgnoreCase);
+        return (JsonObject)Json.Parse(text)!;
+
+        void Collect(JsonNode? n)
+        {
+            if (n is JsonArray a) foreach (var x in a) Collect(x);
+            if (n is not JsonObject o) return;
+            foreach (var (name, v) in o) if (name.Equals("Id", StringComparison.OrdinalIgnoreCase) && Guid.TryParse(v?.ToString(), out _)) ids.Add(v!.ToString()); else Collect(v);
+        }
+    }
+}

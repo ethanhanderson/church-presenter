@@ -40,6 +40,16 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ChurchPresenter.Tests" />
   </ItemGroup>
+  <!-- cpres.exe goes beside the app and shares its .NET. It is a program of its own, so nothing here uses its code. -->
+  <ItemGroup>
+    <ProjectReference Include="..\ChurchPresenter.Cli\ChurchPresenter.Cli.csproj" ReferenceOutputAssembly="false" OutputItemType="CliAssembly" Private="false" />
+  </ItemGroup>
+  <Target Name="AddCli" AfterTargets="ResolveProjectReferences" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems">
+    <ItemGroup>
+      <CliFile Include="@(CliAssembly->'%(RootDir)%(Directory)cpres.exe');@(CliAssembly->'%(RootDir)%(Directory)cpres.dll');@(CliAssembly->'%(RootDir)%(Directory)cpres.deps.json');@(CliAssembly->'%(RootDir)%(Directory)cpres.runtimeconfig.json')" />
+      <None Include="@(CliFile)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
   <!-- Unpackaged publish leaves out the app .pri and compiled XAML; without them the exe exits at start. -->
   <Target Name="CopyXamlOutputs" AfterTargets="Publish">
     <ItemGroup>

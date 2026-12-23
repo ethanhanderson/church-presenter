@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
-using System.Text;
+using ChurchPresenter.Commands;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -11,7 +10,8 @@ namespace ChurchPresenter;
 
 /// <summary>
 /// The start of the app. It allows one window: a second start brings the open window to the front and ends. The check
-/// comes before any XAML, as Microsoft's single-instance guide says, so the second start never shows a window.
+/// comes before any XAML, as Microsoft's single-instance guide says, so the second start never shows a window. With
+/// --background the app starts for an agent and shows no window until the user starts it.
 /// </summary>
 public static class Program
 {
@@ -20,17 +20,18 @@ public static class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
         // The key names the library folder. Only a start with --data, for development, can thus open beside the user's window.
-        var root = LibraryPaths.Resolve(Environment.GetCommandLineArgs()).Root.ToUpperInvariant();
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root)));
+        var key = AgentProtocol.KeyOf(LibraryPaths.Resolve(Environment.GetCommandLineArgs()).Root);
         using var shown = new Semaphore(0, int.MaxValue, $"ChurchPresenter shown {key}");
         AppInstance first;
         while (!(first = AppInstance.FindOrRegisterForKey(key)).IsCurrent)
-            if (HandOver(first, shown)) return 0;
+            // An agent needs only that the app runs, so its start must not bring the window to the front.
+            if (args.Contains(App.Background) || HandOver(first, shown)) return 0;
         first.Activated += (_, _) =>
         {
             if (App.IsClosed) return;
-            if (App.Window is not { } window) shown.Release(); // This app is still starting, so its window comes.
-            else window.DispatcherQueue.TryEnqueue(() => { if (App.ShowWindow()) shown.Release(); });
+            App.WindowAsked = true;
+            if (App.Queue is not { } queue) shown.Release(); // This app is still starting, so its window comes.
+            else queue.TryEnqueue(() => { if (App.ShowWindow()) shown.Release(); });
         };
         Application.Start(p =>
         {

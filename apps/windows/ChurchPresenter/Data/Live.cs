@@ -163,14 +163,14 @@ public sealed class Slide : Observable
         get => _objects is [{ IsSlideText: true } words] && ContentJson.Write(words) == ContentJson.Write(CanvasObject.SlideText(this)) ? null : _objects;
         set { _objects = value; if (value?.FirstOrDefault(o => o.IsSlideText) is { } words) words.Owner = this; }
     }
-    public Color BgA { get; init; }
-    public Color BgB { get; init; }
-    public bool IsMedia { get; init; }
+    public Color BgA { get; set; }
+    public Color BgB { get; set; }
+    public bool IsMedia { get; set; }
     /// <summary>
     /// The slide has no background of its own: what is on the layers behind it shows through on the screens.
     /// Thumbnails draw a checkerboard there, or the operator's thumbnail background color.
     /// </summary>
-    public bool IsTransparent { get; init; }
+    public bool IsTransparent { get; set; }
     /// <summary>The media action that fires with this slide, if any. Its picture shows behind the slide in the thumbnail.</summary>
     public SlideMedia? Media { get; set; }
     /// <summary>The other actions that fire, in order, after the words and the media action when the slide goes live.</summary>
@@ -194,7 +194,15 @@ public sealed class Slide : Observable
     {
         Text = other.Text; Group = other.Group; GroupColor = other.GroupColor; SlideLabel = other.SlideLabel; IsEnabled = other.IsEnabled;
         HotKey = other.HotKey; Media = other.Media; Shader = other.Shader; Notes = other.Notes;
-        StoredObjects = other.StoredObjects;
+        BgA = other.BgA; BgB = other.BgB; IsMedia = other.IsMedia; IsTransparent = other.IsTransparent;
+        // The editor and its undo steps hold the objects, so those stay the same objects too.
+        if (_objects is null) StoredObjects = other.StoredObjects;
+        else if (_objects != other._objects)
+        {
+            ContentCopy.List(_objects, other.Objects);
+            foreach (var words in _objects.Where(o => o.IsSlideText)) { words.Owner = this; words.Text = _text; }
+        }
+        if (ContentJson.Write(Actions.Steps) == ContentJson.Write(other.Actions.Steps)) return;
         foreach (var step in Actions.Steps.ToList()) Actions.Remove(step);
         StoredActions = other.StoredActions;
     }
@@ -1043,6 +1051,27 @@ public sealed partial class LiveState : Observable
     /// <summary>Puts a plan's presentations in the running order. One that is in it twice gets an object for each place.</summary>
     internal void FillService(ServicePlan plan)
     {
+        FillSections(plan);
+        Slides.Clear();
+        Slides.AddRange(Items.SelectMany(SongEdit.Playing));
+    }
+
+    /// <summary>
+    /// Shows a new running order of the open service. The live slide keeps its place. Requires: the item on the screen is still
+    /// in the plan.
+    /// </summary>
+    internal void RefillService(ServicePlan plan)
+    {
+        AppLibrary.Read(() => FillSections(plan, Items.OrderByDescending(i => i == LiveItem).ToList()));
+        RebuildSlides();
+        MarkLiveItem();
+        Raise(nameof(ServiceName));
+    }
+
+    /// <param name="plan">The running order.</param>
+    /// <param name="keep">Items that a place takes before the library's own, so that an item on the screen stays the same object.</param>
+    void FillSections(ServicePlan plan, List<ServiceItem>? keep = null)
+    {
         var before = Items.ToList();
         Service.Clear();
         foreach (var s in plan.Sections)
@@ -1051,15 +1080,15 @@ public sealed partial class LiveState : Observable
             Service.Add(section);
             foreach (var entry in s.Items)
             {
-                var item = Library.ForService(entry.Presentation, entry.Title);
+                var item = keep?.Find(i => i.Id == entry.Presentation);
+                if (item is null) item = Library.ForService(entry.Presentation, entry.Title);
+                else { keep!.Remove(item); item.UseDefaultArrangement(); }
                 item.Section = section.Name;
                 if (item.Arrangements.FirstOrDefault(a => a.Id == entry.Arrangement) is { } chosen) item.Arrangement = chosen.Name;
                 section.Add(item);
             }
         }
         foreach (var left in before.Where(i => !Items.Contains(i))) Library.LeaveService(left);
-        Slides.Clear();
-        Slides.AddRange(Items.SelectMany(SongEdit.Playing));
     }
 
     /// <summary>Follows renamed items in what the screens show now and in the history.</summary>

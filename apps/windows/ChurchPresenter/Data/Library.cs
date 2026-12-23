@@ -280,10 +280,10 @@ public static class Library
             foreach (var e in entries.Where(e => e.FolderId is null)) e.FolderId = f.Id;
             FoldersChanged(f);
             MediaBin.Move(cues.Where(c => c.FolderId is null && MediaBin.Items.Contains(c)).ToList(), f.Id);
-        });
+        }, f.Id);
     }
 
-    static void FoldersChanged(StoredFolder f)
+    internal static void FoldersChanged(StoredFolder f)
     {
         // The files of a bin folder are in a folder of the same name on the disk, so the rows go first, then the files.
         if (f.Kind != FolderKind.Presentations) MediaBin.FoldersChanged();

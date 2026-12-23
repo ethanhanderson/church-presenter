@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ChurchPresenter.Commands;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
@@ -6,6 +7,9 @@ using Microsoft.UI.Xaml;
 namespace ChurchPresenter.Data;
 
 public sealed record LayerSetting(string Key, string Name, LayerKind Kind, string Content, double Opacity);
+sealed record ScreenSetting(string Key, string Look, bool Enabled);
+sealed record OutputSetting(string Key, string Device, double Volume, double Delay, bool On, string[] Routes);
+sealed record AudioSettings(int Channels, string[] Names, double Transition, OutputSetting[] Outputs, Dictionary<string, int> Pairs);
 
 /// <summary>
 /// The choices that are not content: the screens, the layer stack, the audio setup, the transitions and what was open. Each
@@ -16,15 +20,22 @@ static class LibrarySettings
 {
     sealed record AppSettings(ElementTheme Theme);
     sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages);
-    sealed record ScreenSetting(string Key, string Look, bool Enabled);
-    sealed record OutputSetting(string Key, string Device, double Volume, double Delay, bool On, string[] Routes);
-    sealed record AudioSettings(int Channels, string[] Names, double Transition, OutputSetting[] Outputs, Dictionary<string, int> Pairs);
+    /// <summary>The audio setup as it is now.</summary>
+    public static AudioSettings Audio
+    {
+        get
+        {
+            var audio = AudioSetup.Current;
+            return new(audio.ChannelCount, [.. audio.Channels.Select(c => c.Name)], audio.TransitionSeconds,
+                [.. audio.Outputs.Select(o => new OutputSetting(o.Key, o.Device.Name, o.Volume, o.DelayMs, o.IsOn, [.. o.Routes.Order().Select(r => $"{r.App}>{r.Device}")]))],
+                audio.Pairs.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
+        }
+    }
 
     /// <summary>Every setting as it is now.</summary>
     public static IEnumerable<StoredSetting> Read()
     {
         var live = LiveState.Current;
-        var audio = AudioSetup.Current;
         StoredSetting Row(string key, object value) => new() { Key = key, Json = ContentJson.Write(value) };
         yield return Row("app", new AppSettings(App.Theme));
         yield return Row("show", new ShowSettings(Plans.Current.Id, live.PlayThrough, live.Shuffle, ScriptureOptions.Last, [.. Scripture.Recent]));
@@ -32,9 +43,8 @@ static class LibrarySettings
         yield return Row("layers", live.Layers.Select(l => new LayerSetting(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : "", l.Opacity)).ToArray());
         yield return Row("macros", live.MacroCollections.ToArray());
         yield return Row("transitions", TransitionControl.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
-        yield return Row("audio", new AudioSettings(audio.ChannelCount, [.. audio.Channels.Select(c => c.Name)], audio.TransitionSeconds,
-            [.. audio.Outputs.Select(o => new OutputSetting(o.Key, o.Device.Name, o.Volume, o.DelayMs, o.IsOn, [.. o.Routes.Order().Select(r => $"{r.App}>{r.Device}")]))],
-            audio.Pairs.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value)));
+        yield return Row("audio", Audio);
+        yield return Row("agents", AgentAccess.Now);
     }
 
     /// <summary>Puts the stored settings back. Requires: the library's content is loaded. Returns the service that was open.</summary>
@@ -53,6 +63,7 @@ static class LibrarySettings
         foreach (var name in Get<string[]>("macros") ?? []) live.MacroCollections.Add(name);
         TransitionControl.Restore(Get<Dictionary<string, TransitionSetting>>("transitions") ?? []);
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
+        AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
         if (Get<ShowSettings>("show") is not { } show) return null;
         (live.PlayThrough, live.Shuffle, ScriptureOptions.Last) = (show.PlayThrough, show.Shuffle, show.Scripture ?? new());
         Scripture.Recent.Clear();
@@ -60,7 +71,7 @@ static class LibrarySettings
         return show.Plan;
     }
 
-    static void Apply(AudioSettings a)
+    public static void Apply(AudioSettings a)
     {
         var audio = AudioSetup.Current;
         audio.ChannelCount = a.Channels;

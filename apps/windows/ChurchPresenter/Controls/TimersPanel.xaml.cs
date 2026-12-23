@@ -23,25 +23,10 @@ public sealed partial class TimersPanel : UserControl
 
     void Delete(ShowTimer t) => Ask.Delete(Ask.CardOf(TimerList, t), t, () => Remove(t));
 
-    /// <summary>
-    /// Deletes the timer. Ctrl+Z or the menu puts it back in its place, stopped where it was, under a free name.
-    /// Messages and macros that name it work again once it is back.
-    /// </summary>
     void Remove(ShowTimer t)
     {
         _sel.Select(null);
-        int at = Live.Timers.IndexOf(t);
-        if (at < 0) return;
-        if (t.IsRunning) t.Stop();
-        Live.Timers.RemoveAt(at);
-        Trash.Push(Scope, t.Name, () =>
-        {
-            if (Live.Timers.Contains(t)) return;
-            var name = t.Name;
-            for (int n = 2; Live.Timer(name) is not null; n++) name = $"{t.Name} {n}";
-            t.Name = name;
-            Live.Timers.Insert(Trash.At(at, Live.Timers.Count), t);
-        }, t.Id);
+        Live.RemoveTimer(t);
     }
 
     public static string ResetName(string name) => $"Reset {name}";

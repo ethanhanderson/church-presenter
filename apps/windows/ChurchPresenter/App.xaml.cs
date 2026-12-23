@@ -1,5 +1,7 @@
+using ChurchPresenter.Commands;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 
@@ -30,6 +32,16 @@ public partial class App : Application
     /// <summary>True after the window closed, while the app ends.</summary>
     internal static bool IsClosed { get; private set; }
 
+    /// <summary>The start option for an app with no window. An agent uses it when the app is closed.</summary>
+    public const string Background = "--background";
+    /// <summary>The UI thread's queue; null until the app has started.</summary>
+    internal static DispatcherQueue? Queue { get; private set; }
+    /// <summary>True when the user started the app while it was still starting for an agent.</summary>
+    internal static volatile bool WindowAsked;
+    internal static bool EndAsked { get; private set; }
+    static readonly TimeSpan IdleEnd = TimeSpan.FromMinutes(5);
+    static DispatcherQueueTimer? _clock;
+
     /// <summary>The app theme chosen in Settings. Default follows the Windows app mode.</summary>
     public static ElementTheme Theme { get; set { field = value; if (Window is { } w) ShowTheme(w); } } = ElementTheme.Default;
 
@@ -45,11 +57,15 @@ public partial class App : Application
         };
     }
 
-    /// <summary>Brings the window to the front, also when it is minimized. Returns false when the window is closed.</summary>
+    /// <summary>
+    /// Brings the window to the front, also when it is minimized. An app that runs without one gets its window now. Returns false
+    /// when the app is closing.
+    /// </summary>
     internal static bool ShowWindow()
     {
-        if (Window is null) return false;
-        if (Window.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
+        if (IsClosed) return false;
+        if (Window is null) OpenWindow();
+        if (Window!.AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } p) p.Restore();
         Window.Activate();
         Program.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(Window));
         return true;
@@ -57,9 +73,51 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        AppLibrary.Open(LibraryPaths.Resolve(Environment.GetCommandLineArgs()));
+        // The app can run with no window, and it draws pictures in windows of their own. So the end is always a decision here.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        Queue = DispatcherQueue.GetForCurrentThread();
+        bool background = Environment.GetCommandLineArgs().Contains(Background) && !WindowAsked;
+        // Before the library opens: a macro for "when a service opens" waits for the window.
+        LiveState.Current.IsAttended = !background;
+        var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
+        AppLibrary.Open(paths);
+        // A DispatcherTimer of XAML does not tick in an app that never had a window. This one does.
+        _clock = Queue.CreateTimer();
+        _clock.Interval = TimeSpan.FromSeconds(1);
+        _clock.Tick += (_, _) => Tick();
+        _clock.Start();
+        if (!background) OpenWindow();
+        AgentServer.Start(paths.Root, Queue);
+    }
+
+    static void OpenWindow()
+    {
         Window = new MainWindow();
-        Window.Closed += (_, _) => (Window, IsClosed) = (null, true);
+        Window.Closed += (_, _) => { Window = null; End(); };
         Window.Activate();
+        LiveState.Current.IsAttended = true;
+    }
+
+    /// <summary>The one clock of the app: timers, macros and the automatic save go on also with no window.</summary>
+    static void Tick()
+    {
+        LiveState.Current.Tick();
+        AppLibrary.Tick();
+        // Nobody closes an app with no window, so it ends itself, but never with changes that are only in memory.
+        if (Window is null && !AgentServer.IsBusy && DateTime.Now - AgentServer.LastUsed > IdleEnd && AppLibrary.SaveNow()) End();
+    }
+
+    /// <summary>Ends an app that has no window, after the answer to the command that asked for it.</summary>
+    internal static void EndSoon() => EndAsked = true;
+
+    /// <summary>Saves, closes the library and ends the process.</summary>
+    internal static void End()
+    {
+        if (IsClosed || Window is not null) return;
+        IsClosed = true;
+        _clock?.Stop();
+        AgentServer.Stop();
+        AppLibrary.Close();
+        Current.Exit();
     }
 }
