@@ -13,7 +13,7 @@
             <Grid Width="160" Height="90">
                 <Rectangle Fill="#14FFFFFF" Margin="8" RadiusX="2" RadiusY="2" StrokeDashArray="2,2" Stroke="#33FFFFFF" StrokeThickness="0.5" />
                 <Border Background="{x:Bind Prop.Fill, Mode=OneWay}" Width="{x:Bind Prop.W, Mode=OneWay}" Height="{x:Bind Prop.H, Mode=OneWay}" Margin="{x:Bind Prop.Place, Mode=OneWay}" HorizontalAlignment="{x:Bind Prop.HAlign, Mode=OneWay}" VerticalAlignment="{x:Bind Prop.VAlign, Mode=OneWay}" CornerRadius="2">
-                    <TextBlock Text="{x:Bind Prop.Mark, Mode=OneWay}" FontSize="7" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Prop.Mark, Mode=OneWay}" FontSize="7" FontWeight="SemiBold" Foreground="{x:Bind controls:Ui.Brush(Prop.MarkColor), Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
             </Grid>
         </Viewbox>
