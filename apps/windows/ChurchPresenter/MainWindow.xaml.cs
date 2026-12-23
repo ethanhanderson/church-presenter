@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
 using Microsoft.UI.Windowing;
@@ -37,7 +38,7 @@ public sealed partial class MainWindow : Window
     (Type Page, object? Parameter)? _pendingSettings;
 
     /// <summary>
-    /// Opens a Settings sub-page (Screens, Layer sets, Stage layouts, Macros) from any page. Ensures: Settings is the selected
+    /// Opens a Settings sub-page (Screens, Looks and layer sets, Stage layouts, Macros) from any page. Ensures: Settings is the selected
     /// navigation item and the frame shows <paramref name="page"/>, also when Settings was already selected and no
     /// selection change comes.
     /// </summary>
@@ -59,7 +60,7 @@ public sealed partial class MainWindow : Window
         Current = this;
         InitializeComponent();
         // Apply the Settings theme at startup; without this the app follows the Windows app mode until Settings opens.
-        if (Content is FrameworkElement root) root.RequestedTheme = App.Theme;
+        App.ShowTheme(this);
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -72,7 +73,6 @@ public sealed partial class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = (int)(1100 * scale); p.PreferredMinimumHeight = (int)(700 * scale); }
 
         _live.OutputChanged += UpdateGroupTips;
-        ShowPage.BuildSourceCatalog();
         // Macro shortcuts: Ctrl+Alt+1 to 9 run the macro that owns that shortcut, from any page.
         for (int i = 1; i <= 9; i++)
         {
@@ -81,12 +81,108 @@ public sealed partial class MainWindow : Window
             acc.Invoked += (_, a) => a.Handled = _live.RunShortcut(name);
             if (Content is UIElement host) host.KeyboardAccelerators.Add(acc);
         }
-        _timer.Tick += (_, _) => _live.Tick();
+        _timer.Tick += (_, _) => { _live.Tick(); AppLibrary.Tick(); };
+        AppWindow.Closing += OnClosing;
+        Closed += (_, _) => { _timer.Stop(); AppLibrary.Close(); };
         _timer.Start();
         UpdateGroupTips();
         // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
         if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";
         ContentFrame.Navigate(typeof(ShowPage));
+        AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
+        ShowLibraryState();
+    }
+
+    // ---- Close ----
+    bool _closing, _askingClose;
+
+    /// <summary>
+    /// Saves before the window closes. When the disk refuses that, the window stays and asks, or the last changes would be lost
+    /// with no word.
+    /// </summary>
+    async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_closing) return;
+        args.Cancel = true;
+        if (_askingClose) return;
+        _askingClose = true;
+        try
+        {
+            await LeaveBox();
+            while (!AppLibrary.SaveNow())
+            {
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot, Title = "Your last changes are not saved", Content = new TextBlock { Text = $"{AppLibrary.SaveError}\n\nIf you close ChurchPresenter now, those changes are lost.", TextWrapping = TextWrapping.Wrap },
+                    PrimaryButtonText = "Try again", SecondaryButtonText = "Close without saving", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+                    Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
+                };
+                var answer = await dialog.ShowAsync();
+                if (answer == ContentDialogResult.None) return;
+                if (answer == ContentDialogResult.Secondary) break;
+            }
+            _closing = true;
+            Close();
+        }
+        // Another dialog is open, and WinUI shows one at a time. The red bar says that the changes are not saved.
+        catch (System.Runtime.InteropServices.COMException) { }
+        finally { _askingClose = false; }
+    }
+
+    /// <summary>
+    /// A name box stores its text when it loses the focus. Ensures: the box that had the focus did that. WinUI raises LostFocus
+    /// after the focus moved, so this waits until the waiting events ran.
+    /// </summary>
+    async Task LeaveBox()
+    {
+        (Nav.SelectedItem as Control)?.Focus(FocusState.Programmatic);
+        var idle = new TaskCompletionSource();
+        if (DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, idle.SetResult)) await idle.Task;
+    }
+
+    // ---- Library state ----
+    bool _reportRead;
+    string _backupErrorRead = "";
+
+    /// <summary>
+    /// Shows the worst library problem there is. One that lasts cannot be closed: a library that is not open, or a save that
+    /// fails. What happened at the start can be closed once it is read.
+    /// </summary>
+    void ShowLibraryState()
+    {
+        void Say(InfoBarSeverity severity, string title, string message, string? action, bool canClose)
+        {
+            (LibraryBar.Severity, LibraryBar.Title, LibraryBar.Message, LibraryBar.IsClosable) = (severity, title, message, canClose);
+            LibraryBarButton.Content = action;
+            LibraryBarButton.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+            LibraryBar.Visibility = Visibility.Visible;
+            LibraryBar.IsOpen = true;
+        }
+        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, "Your library did not open", $"{AppLibrary.Problem} The app shows samples now, and saves nothing.", "Try again", false); return; }
+        if (AppLibrary.SaveError.Length > 0) { Say(InfoBarSeverity.Error, "Your changes are not saved", $"{AppLibrary.SaveError} The app tries again every few seconds. Do not close it until this message goes away.", "Library settings", false); return; }
+        if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, "No backup was made today", $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
+        if (!_reportRead)
+        {
+            var from = store.Report.RestoredFrom is { } at ? $"The app went back to the backup of {at:MMM d, h:mm tt}. Changes made after that are not in it." : "The app found no backup, so it started a new library.";
+            if (store.Report.DamagedCopy is { } copy) { Say(InfoBarSeverity.Warning, "Your library was damaged", $"{from} The damaged file is in {copy}.", "Library settings", true); return; }
+            if (store.Report.RestoredFrom is not null) { Say(InfoBarSeverity.Warning, "The library file was gone", from, "Library settings", true); return; }
+            if (AppLibrary.Unreadable.Count is > 0 and var n) { Say(InfoBarSeverity.Warning, n == 1 ? "1 item cannot be read" : $"{n} items cannot be read", "They stay in the library, but the app does not show them.", "Library settings", true); return; }
+        }
+        LibraryBar.IsOpen = false;
+        LibraryBar.Visibility = Visibility.Collapsed; // A closed bar still keeps its margin.
+    }
+
+    void OnLibraryBarClosed(InfoBar sender, object args) 
+    {
+        if (AppLibrary.BackupError != _backupErrorRead) _backupErrorRead = AppLibrary.BackupError; else _reportRead = true;
+        ShowLibraryState();
+    }
+
+    void OnLibraryBarAction(object sender, RoutedEventArgs e)
+    {
+        if (AppLibrary.Store is not null) { OpenSettings(typeof(LibrarySettingsPage)); return; }
+        AppLibrary.Retry();
+        ShowLibraryState();
     }
 
     /// <summary>
@@ -146,6 +242,9 @@ public sealed partial class MainWindow : Window
             LookMenu.Items.Add(item);
         }
         LookMenu.Items.Add(new MenuFlyoutSeparator());
+        var save = new MenuFlyoutItem { Text = "Save as new look…" };
+        save.Click += (_, _) => Ask.Name(LookButton, "Name of the look", "", "Save", name => _live.SaveLook(Library.FreeName(name, LookPresets.All.Select(l => l.Name))));
+        LookMenu.Items.Add(save);
         var edit = new MenuFlyoutItem { Text = "Edit looks…" };
         edit.Click += (_, _) => OpenSettings(typeof(LayerSetsSettingsPage));
         LookMenu.Items.Add(edit);
@@ -198,8 +297,18 @@ public sealed partial class MainWindow : Window
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
         var q = sender.Text.Trim();
         if (q.Length == 0) { sender.ItemsSource = null; return; }
-        var all = Library.All.Select(e => $"{e.Title} · {e.KindName}").Concat((string[])["Worship loop (blue) · Media", "Clear all · Command (F1)", "Screen settings · Command", "Audience output · Command", "Stage output · Command"]);
-        var hits = all.Where(x => x.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(t => new SearchHit(t)).ToList();
+        var all = Library.All.Select(e => new SearchHit(e.Title) { Detail = $"{e.KindName} · add to {_live.ServiceName}", Run = () => _live.AddToService(e) })
+            .Concat(MediaBin.Items.Select(i => i.IsMissing ? new SearchHit(i.Name) { Detail = "File missing" }
+                : new SearchHit(i.Name) { Detail = $"{(i.IsAudio ? "Audio" : "Media")} · play", Run = () => _live.Cue(i.Layer, i.ToCue()) }))
+            .Concat(new SearchHit[]
+            {
+                new("Clear all") { Detail = "Command · F1", Run = _live.ClearAll },
+                new("Screen settings") { Detail = "Command", Run = () => OpenSettings(typeof(ScreensSettingsPage)) },
+                new("Library settings") { Detail = "Command", Run = () => OpenSettings(typeof(LibrarySettingsPage)) },
+                new("Audience output") { Detail = "Command · turn every audience screen on or off", Run = () => OnGroupClick(AudienceButton, new()) },
+                new("Stage output") { Detail = "Command · turn every stage screen on or off", Run = () => OnGroupClick(StageButton, new()) },
+            });
+        var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(30).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.
         if (Scripture.Match(q, out var verses) is { } passage) hits.Insert(0, SearchHit.ForPassage(passage, verses, _live.PassageAction));
         sender.ItemsSource = hits.Count > 0 ? hits : [new SearchHit("No results")];
@@ -211,6 +320,7 @@ public sealed partial class MainWindow : Window
         var hit = args.ChosenSuggestion as SearchHit
             ?? (Scripture.Match(args.QueryText, out var verses) is { } p ? SearchHit.ForPassage(p, verses, _live.PassageAction) : null);
         if (hit?.Passage is not null) AddPassage(hit);
+        else if (hit?.Run is { } run) { CloseSearch(); run(); }
     }
 
     void OnPassageAdd(object sender, RoutedEventArgs e)
@@ -226,6 +336,11 @@ public sealed partial class MainWindow : Window
     void AddPassage(SearchHit hit, bool showNow = false)
     {
         _live.AddPassage(hit.Passage!, hit.Verses, showNow);
+        CloseSearch();
+    }
+
+    void CloseSearch()
+    {
         Search.Text = "";
         Search.ItemsSource = null;
         Search.IsSuggestionListOpen = false;
@@ -233,12 +348,14 @@ public sealed partial class MainWindow : Window
 }
 
 /// <summary>
-/// One search result. A passage result carries its verses and the action that adds them; other results are text only.
+/// One search result. A passage result carries its verses and the action that adds them. Another result does what its detail
+/// line says when it is chosen.
 /// </summary>
 public sealed class SearchHit(string title)
 {
     public string Title { get; } = title;
-    public string Detail { get; private init; } = "";
+    public string Detail { get; init; } = "";
+    public Action? Run { get; init; }
     /// <summary>The button text: "Add to Sermon: Grace Upon Grace". Empty when the result has no action.</summary>
     public string Action { get; private init; } = "";
     public string ActionName => $"{Action}: {Title}";

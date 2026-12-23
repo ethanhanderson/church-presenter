@@ -18,10 +18,12 @@ public sealed record StageRegion(RegionKind Kind, double X, double Y, double W, 
     };
 }
 
-public sealed class StageLayout
+public sealed class StageLayout : IContent
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     public string Name { get; set; } = "";
-    public string UsedBy { get; init; } = "";
+    /// <summary>The stage screens that show this layout now.</summary>
+    public string UsedBy => string.Join(", ", LiveState.Current.ScreensIn(ScreenGroup.Stage).Where(s => s.Look == Name).Select(s => s.Name));
     public List<StageRegion> Regions { get; init; } = [];
     public string Detail => $"{Regions.Count} element{(Regions.Count == 1 ? "" : "s")}{(UsedBy.Length > 0 ? " · " + UsedBy : "")}";
 
@@ -33,9 +35,12 @@ public sealed class StageLayout
         return new() { Name = name, Regions = [new(RegionKind.Current, 96, 96, 1728, 560), new(RegionKind.Next, 96, 700, 1728, 280)] };
     }
 
-    public static List<StageLayout> All { get; } =
+    public static List<StageLayout> All { get; } = [];
+
+    /// <summary>The layouts a new library starts with.</summary>
+    public static List<StageLayout> Samples() =>
     [
-        new() { Name = "Band", UsedBy = "Stage", Regions =
+        new() { Name = "Band", Regions =
         [
             new(RegionKind.Current, 60, 60, 1800, 560),
             new(RegionKind.Next, 60, 660, 1180, 300),
@@ -43,7 +48,7 @@ public sealed class StageLayout
             new(RegionKind.Timer, 1280, 820, 580, 140),
             new(RegionKind.Message, 0, 990, 1920, 90),
         ] },
-        new() { Name = "Pastor", UsedBy = "Confidence", Regions =
+        new() { Name = "Pastor", Regions =
         [
             new(RegionKind.Notes, 60, 60, 1200, 900),
             new(RegionKind.Clock, 1320, 60, 540, 200),

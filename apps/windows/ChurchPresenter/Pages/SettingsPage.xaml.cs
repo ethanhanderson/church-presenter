@@ -15,6 +15,7 @@ public sealed partial class SettingsPage : Page
         ThemeBox.SelectedIndex = App.Theme switch { ElementTheme.Dark => 0, ElementTheme.Light => 1, _ => 2 };
         // Attach after the index is set: a handler in XAML runs during InitializeComponent and writes the default theme first.
         ThemeBox.SelectionChanged += OnThemeChanged;
+        ShowLibrary();
         // The live state, as the output groups summarize it, so the card says what the screens are doing before it opens.
         var live = LiveState.Current;
         ScreensCard.Description = $"Audience: {live.GroupSummary(ScreenGroup.Audience)} · Stage: {live.GroupSummary(ScreenGroup.Stage)}";
@@ -22,9 +23,22 @@ public sealed partial class SettingsPage : Page
 
     void OnScenarioChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (ScenarioBox.SelectedItem is string s && s != LiveState.Current.Scenario) LiveState.Current.Load(s);
+        if (ScenarioBox.SelectedItem is not string s || s == LiveState.Current.Scenario) return;
+        LiveState.Current.Load(s);
+        // A library that cannot save stays open, so the box goes back to what is shown.
+        ScenarioBox.SelectedItem = LiveState.Current.Scenario;
+        ShowLibrary();
     }
 
+    void ShowLibrary()
+    {
+        int missing = MediaBin.Items.Count(i => i.IsMissing);
+        LibraryCard.Description = AppLibrary.Store is null ? $"Not open. {AppLibrary.Problem}"
+            : !AppLibrary.IsOpen ? "Covered by a sample now"
+            : $"{Library.All.Count} presentations, {MediaBin.Items.Count} media items{(missing > 0 ? $", {missing} missing" : "")}. Backups, deleted items and file checks.";
+    }
+
+    void OnLibraryClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LibrarySettingsPage));
     void OnAudioClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(AudioSettingsPage));
     void OnScreensClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ScreensSettingsPage));
     void OnLayerSetsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LayerSetsSettingsPage));
@@ -34,6 +48,5 @@ public sealed partial class SettingsPage : Page
     void OnThemeChanged(object sender, SelectionChangedEventArgs e)
     {
         App.Theme = ThemeBox.SelectedIndex switch { 0 => ElementTheme.Dark, 1 => ElementTheme.Light, _ => ElementTheme.Default };
-        if (App.Window?.Content is FrameworkElement root) root.RequestedTheme = App.Theme;
     }
 }

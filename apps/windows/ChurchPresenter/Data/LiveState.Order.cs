@@ -46,6 +46,7 @@ public sealed partial class LiveState
     {
         if (SectionOf(item) is not { } section) return null;
         var copy = SongEdit.CopyOf(item);
+        Library.Keep(copy);
         UndoStack.Edit.Do($"Duplicate {item.Title}",
             () =>
             {
@@ -62,7 +63,7 @@ public sealed partial class LiveState
     {
         string before = item.Title;
         if (before == title) return;
-        void Set(string name) { item.Title = name; RebuildSlides(); }
+        void Set(string name) => Library.Rename(item, name);
         UndoStack.Edit.Do("Rename", () => Set(title), () => Set(before));
     }
 
@@ -78,11 +79,14 @@ public sealed partial class LiveState
     {
         if (!CanRemoveItem(item) || SectionOf(item) is not { } section) return;
         int at = section.IndexOf(item);
+        var arrangement = item.Arrangement;
         section.RemoveAt(at);
+        Library.LeaveService(item);
         RebuildSlides();
         Trash.Push("service", item.Title, () =>
         {
             if (!Service.Contains(section) || section.Contains(item)) return;
+            Library.Join(item, arrangement);
             section.Insert(Trash.At(at, section.Count), item);
             item.Section = section.Name;
             RebuildSlides();

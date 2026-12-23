@@ -15,11 +15,13 @@ public sealed partial class TimersPanel : UserControl
     public TimersPanel()
     {
         InitializeComponent();
-        _sel = new CueSelection(TimerList, item => Remove((ShowTimer)item));
+        _sel = new CueSelection(TimerList, item => Delete((ShowTimer)item));
         Root.ContextFlyout = UndoMenu.Background(Scope);
     }
 
     void OnCardMenuOpening(object? sender, object e) { if (sender is MenuFlyout menu) UndoMenu.Fill(menu, Scope); }
+
+    void Delete(ShowTimer t) => Ask.Delete(Ask.CardOf(TimerList, t), t, () => Remove(t));
 
     /// <summary>
     /// Deletes the timer. Ctrl+Z or the menu puts it back in its place, stopped where it was, under a free name.
@@ -39,7 +41,7 @@ public sealed partial class TimersPanel : UserControl
             for (int n = 2; Live.Timer(name) is not null; n++) name = $"{t.Name} {n}";
             t.Name = name;
             Live.Timers.Insert(Trash.At(at, Live.Timers.Count), t);
-        });
+        }, t.Id);
     }
 
     public static string ResetName(string name) => $"Reset {name}";
@@ -102,7 +104,7 @@ public sealed partial class TimersPanel : UserControl
 
     void OnDeleteTimer(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is ShowTimer t) Remove(t);
+        if ((sender as FrameworkElement)?.Tag is ShowTimer t) Delete(t);
     }
 
     FrameworkElement? FindCard(ShowTimer t)
@@ -134,11 +136,12 @@ public sealed partial class TimersPanel : UserControl
     void OnAddTimer(object sender, RoutedEventArgs e)
     {
         double minutes = double.IsNaN(NewMinutes.Value) ? 0 : Math.Max(0, NewMinutes.Value);
+        var id = _editing?.Id ?? Guid.CreateVersion7();
         var timer = NewKind.SelectedIndex switch
         {
-            1 => new ShowTimer { Name = UniqueName(), Kind = TimerKind.CountdownTo, Target = NewTime.SelectedTime ?? DateTime.Now.AddMinutes(10).TimeOfDay },
-            2 => new ShowTimer { Name = UniqueName(), Kind = TimerKind.Elapsed, CueAt = minutes * 60 },
-            _ => new ShowTimer { Name = UniqueName(), Kind = TimerKind.Countdown, Duration = Math.Max(1, minutes * 60) },
+            1 => new ShowTimer { Id = id, Name = UniqueName(), Kind = TimerKind.CountdownTo, Target = NewTime.SelectedTime ?? DateTime.Now.AddMinutes(10).TimeOfDay },
+            2 => new ShowTimer { Id = id, Name = UniqueName(), Kind = TimerKind.Elapsed, CueAt = minutes * 60 },
+            _ => new ShowTimer { Id = id, Name = UniqueName(), Kind = TimerKind.Countdown, Duration = Math.Max(1, minutes * 60) },
         };
         timer.AllowOverrun = NewOverrun.IsChecked == true;
         // Reset paints the first value without a tick, so the card does not show 00:00 for a second.
@@ -148,7 +151,8 @@ public sealed partial class TimersPanel : UserControl
             // The timer's settings are fixed when it is made, so an edit puts a new timer in the old one's place.
             Live.Timers[at] = timer;
             if (old.IsRunning) timer.Start();
-            if (timer.Name != old.Name) RenameUses(old.Name, timer.Name);
+            // It has the old id, so messages and triggers that name the timer follow a new name.
+            ContentNames.Sync();
         }
         else Live.Timers.Add(timer);
         NewTimerFlyout.Hide();
@@ -166,15 +170,5 @@ public sealed partial class TimersPanel : UserControl
         int n = 2;
         while (Taken($"{name} {n}")) n++;
         return $"{name} {n}";
-    }
-
-    /// <summary>Messages and macro triggers find a timer by name, so a rename carries over to them.</summary>
-    void RenameUses(string from, string to)
-    {
-        foreach (var m in Live.Messages)
-            if (m.Template.Contains("{timer:" + from + "}")) m.SetTemplate(m.Template.Replace("{timer:" + from + "}", "{timer:" + to + "}"));
-        foreach (var macro in Live.Macros)
-            foreach (var t in macro.Triggers)
-                if (t.Kind == TriggerKind.TimerEnds && t.Value == from) t.Value = to;
     }
 }

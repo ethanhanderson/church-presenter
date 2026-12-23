@@ -1,24 +1,32 @@
+using System.Text.Json.Serialization;
+
 namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A look: which visual layers a screen shows. Screens pick a look by name; a macro can change a screen's look live.
-/// Audio is never drawn, so it is not part of a look. Settings › Layer sets edits the layers; the screens follow at once.
+/// Audio is never drawn, so it is not part of a look. Settings › Looks and layer sets edits the layers; the screens follow at once.
 /// </summary>
-public sealed class Look
+public sealed class Look : IContent
 {
-    public Look(string name, string note, params string[] shows) { Name = name; Note = note; foreach (var s in shows) _shows.Add(s); }
-    readonly HashSet<string> _shows = [];
-    public string Name { get; set; }
-    public string Note { get; set; }
+    [JsonConstructor] public Look() { }
+    public Look(string name, string note, params string[] shows) { Name = name; Note = note; foreach (var s in shows) Shows.Add(s); }
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    /// <summary>The built-in visual layers that show, by key. The order has no meaning.</summary>
+    [Stored] public SortedSet<string> Shows { get; } = new(StringComparer.Ordinal);
+    public string Name { get; set; } = "";
+    public string Note { get; set; } = "";
     static readonly string[] BuiltIn = ["msg", "props", "ann", "slide", "media"];
     /// <summary>Audio always plays; a layer the operator added shows in every look.</summary>
-    public bool ShowsLayer(string key) => key == "audio" || !BuiltIn.Contains(key) || _shows.Contains(key);
-    public void Set(string key, bool show) { if (show) _shows.Add(key); else _shows.Remove(key); }
+    public bool ShowsLayer(string key) => key == "audio" || !BuiltIn.Contains(key) || Shows.Contains(key);
+    public void Set(string key, bool show) { if (show) Shows.Add(key); else Shows.Remove(key); }
 }
 
 public static class LookCatalog
 {
-    public static readonly List<Look> All =
+    public static readonly List<Look> All = [];
+
+    /// <summary>The layer sets a new library starts with.</summary>
+    public static List<Look> Samples() =>
     [
         new("Full", "Every visual layer", "msg", "props", "ann", "slide", "media"),
         new("Lyrics only", "Text on black", "slide"),
@@ -27,7 +35,9 @@ public static class LookCatalog
         new("Clean feed", "Media without text", "media"),
     ];
 
-    public static Look Find(string name) => All.FirstOrDefault(l => l.Name == name) ?? All[0];
+    static readonly Look Everything = new("Full", "Every visual layer", "msg", "props", "ann", "slide", "media");
+    /// <summary>The layer set with this name. A screen whose set is gone shows every layer, so it does not go blank.</summary>
+    public static Look Find(string name) => All.FirstOrDefault(l => l.Name == name) ?? Everything;
 
     /// <summary>The layers a look hides; the clear bar marks them for the previewed screen.</summary>
     public static string[] Hides(string look) => new[] { "msg", "props", "ann", "slide", "media" }.Where(k => !Find(look).ShowsLayer(k)).ToArray();
@@ -37,12 +47,15 @@ public static class LookCatalog
 /// A look: the layer set for each audience screen, switched as one. ProPresenter calls this a look preset; the title
 /// bar shows the live one by name. A screen the look does not name keeps its layer set.
 /// </summary>
-public sealed class LookPreset(string name, string note, Dictionary<string, string> layers)
+public sealed class LookPreset : IContent
 {
-    public string Name { get; set; } = name;
-    public string Note { get; set; } = note;
+    [JsonConstructor] public LookPreset() { }
+    public LookPreset(string name, string note, Dictionary<string, string> layers) { Name = name; Note = note; foreach (var (k, v) in layers) Layers[k] = v; }
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public string Name { get; set; } = "";
+    public string Note { get; set; } = "";
     /// <summary>Screen key → layer set name (see <see cref="LookCatalog"/>).</summary>
-    public Dictionary<string, string> Layers { get; } = layers;
+    [Stored] public Dictionary<string, string> Layers { get; } = [];
 
     /// <summary>True when every named screen that exists shows this look's layer set, and at least one exists.</summary>
     public bool IsLive(IEnumerable<Screen> audience)
@@ -64,8 +77,10 @@ public sealed class LookPreset(string name, string note, Dictionary<string, stri
 
 public static class LookPresets
 {
-    /// <summary>Default matches the screens as they start, so the title bar names a look from the first frame.</summary>
-    public static readonly System.Collections.ObjectModel.ObservableCollection<LookPreset> All =
+    public static readonly System.Collections.ObjectModel.ObservableCollection<LookPreset> All = [];
+
+    /// <summary>The looks a new library starts with. Default matches the screens as they start, so the title bar names a look from the first frame.</summary>
+    public static List<LookPreset> Samples() =>
     [
         new("Default", "Worship: full screens in the room, lyrics in the lobby, lower thirds on the stream",
             new() { ["main"] = "Full", ["lobby"] = "Lyrics only", ["stream"] = "Lower third", ["kids"] = "Full" }),

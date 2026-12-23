@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace ChurchPresenter.Data;
@@ -18,10 +19,11 @@ public sealed class MessageField : Observable
 /// A message for the messages layer. Its text has tokens: {Field} takes a field's value and {timer:Name} a running
 /// timer, which stays live on screen while the message shows. AutoHide takes it down by itself after that many seconds.
 /// </summary>
-public sealed partial class ShowMessage : Observable, ISelectable
+public sealed partial class ShowMessage : Observable, ISelectable, IContent
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    [JsonIgnore] public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
     string _name = "", _template = "";
     double _autoHide;
@@ -50,14 +52,14 @@ public sealed partial class ShowMessage : Observable, ISelectable
             else if (at != i) Fields.Move(at, i);
         }
     }
-    public ObservableCollection<MessageField> Fields { get; } = [];
+    [Stored] public ObservableCollection<MessageField> Fields { get; } = [];
 
     bool _showing;
-    public bool IsShowing { get => _showing; set { if (Set(ref _showing, value)) { Raise(nameof(ShowLabel)); Raise(nameof(StateName)); Raise(nameof(Footer)); } } }
+    [JsonIgnore] public bool IsShowing { get => _showing; set { if (Set(ref _showing, value)) { Raise(nameof(ShowLabel)); Raise(nameof(StateName)); Raise(nameof(Footer)); } } }
     public string ShowLabel => IsShowing ? "Hide" : "Show";
     double _left;
     /// <summary>Seconds before an auto-hide message comes down; 0 when it stays.</summary>
-    public double HideLeft { get => _left; set { if (Set(ref _left, value)) Raise(nameof(Footer)); } }
+    [JsonIgnore] public double HideLeft { get => _left; set { if (Set(ref _left, value)) Raise(nameof(Footer)); } }
 
     string _preview = "";
     public string Preview { get => _preview; private set { if (Set(ref _preview, value)) Raise(nameof(StateName)); } }

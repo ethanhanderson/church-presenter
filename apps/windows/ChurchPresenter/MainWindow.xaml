@@ -13,6 +13,7 @@
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
@@ -156,9 +157,16 @@
             </TitleBar.RightHeader>
         </TitleBar>
 
+        <!-- What the user has to know about the library: it did not open, a save failed, or a backup took its place. -->
+        <InfoBar x:Name="LibraryBar" Grid.Row="1" IsOpen="False" Margin="8,0,8,8" CloseButtonClick="OnLibraryBarClosed" AutomationProperties.AutomationId="LibraryBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="LibraryBarButton" Click="OnLibraryBarAction" AutomationProperties.AutomationId="LibraryBarAction" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
         <NavigationView
             x:Name="Nav"
-            Grid.Row="1"
+            Grid.Row="2"
             PaneDisplayMode="LeftCompact"
             CompactModeThresholdWidth="0"
             IsPaneToggleButtonVisible="False"

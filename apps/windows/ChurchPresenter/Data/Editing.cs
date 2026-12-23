@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 using Windows.UI;
 
 namespace ChurchPresenter.Data;
@@ -56,7 +57,7 @@ public sealed class CanvasObject : Observable
     public Color TextColor { get => _textColor; set => Set(ref _textColor, value); }
     public TextCase Case { get => _case; set { if (Set(ref _case, value)) Raise(nameof(AllCaps)); } }
     /// <summary>Shorthand for Case == Upper, kept for the seed themes.</summary>
-    public bool AllCaps { get => _case == TextCase.Upper; set => Case = value ? TextCase.Upper : TextCase.AsTyped; }
+    [JsonIgnore] public bool AllCaps { get => _case == TextCase.Upper; set => Case = value ? TextCase.Upper : TextCase.AsTyped; }
     /// <summary>Shrink the words until they fit the box.</summary>
     public bool ScaleToFit { get => _fit; set => Set(ref _fit, value); }
     public bool Shadow { get => _shadow; set => Set(ref _shadow, value); }
@@ -72,11 +73,11 @@ public sealed class CanvasObject : Observable
     /// <summary>The box fill. Transparent by default for text.</summary>
     public Color Fill { get => _fill; set => Set(ref _fill, value); }
     public double CornerRadius { get => _radius; set => Set(ref _radius, Math.Max(0, value)); }
-    /// <summary>A media object's file name.</summary>
+    /// <summary>The media bin item that a media object shows, by name. ContentLinks keeps it right after a rename.</summary>
     public string MediaFile { get => _media; set => Set(ref _media, value); }
 
     /// <summary>The slide whose words this object holds; null for other objects.</summary>
-    public Slide? Owner { get; set; }
+    [JsonIgnore] public Slide? Owner { get; set; }
     /// <summary>True for the one text object that holds the slide's words.</summary>
     public bool IsSlideText { get; set; }
 
@@ -102,13 +103,18 @@ public sealed class CanvasObject : Observable
         X = other.X; Y = other.Y; W = other.W; H = other.H;
     }
 
+    string? _preview;
+    /// <summary>Words that the Themes editor shows in place of Text, to try a style on a real slide. They are never stored.</summary>
+    [JsonIgnore] public string? PreviewText { get => _preview; set => Set(ref _preview, value); }
+
     /// <summary>The words as the screen shows them, after Case.</summary>
-    public string ShownText => Case switch
+    public string ShownText => ShowCase(PreviewText ?? Text);
+    string ShowCase(string text) => Case switch
     {
-        TextCase.Upper => Text.ToUpperInvariant(),
-        TextCase.Lower => Text.ToLowerInvariant(),
-        TextCase.Title => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(Text.ToLowerInvariant()),
-        _ => Text,
+        TextCase.Upper => text.ToUpperInvariant(),
+        TextCase.Lower => text.ToLowerInvariant(),
+        TextCase.Title => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant()),
+        _ => text,
     };
 
     /// <summary>Every value the screen draws, in one string. When it changes, the object must draw again.</summary>
@@ -134,9 +140,10 @@ public sealed class CanvasObject : Observable
 /// <summary>A named order of a song's groups. Groups may repeat.</summary>
 public sealed class SongArrangement : Observable
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
-    public ObservableCollection<string> Order { get; } = [];
+    [Stored] public ObservableCollection<string> Order { get; } = [];
     // A ComboBox reads ToString() for its UI Automation value; the name is the useful one.
     public override string ToString() => Name;
 }
@@ -368,11 +375,12 @@ public static class SongEdit
         item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) ?? item.Arrangements[0];
 
     /// <summary>
-    /// The song's default arrangement: the one named "Default", or the first one. A library item plays nowhere yet, so its
-    /// default is the arrangement marked for it. Requires: EnsureArrangements ran for the item.
+    /// The song's default arrangement: the one marked in the library, else the one named "Default", else the first one.
+    /// Requires: EnsureArrangements ran for the item.
     /// </summary>
     public static SongArrangement DefaultArrangement(ServiceItem item) =>
-        Library.IsOpened(item) ? PlayingArrangement(item) : item.Arrangements.FirstOrDefault(a => a.Name == "Default") ?? item.Arrangements[0];
+        Library.IsOpened(item) ? PlayingArrangement(item)
+            : item.MarkedArrangement!;
 
     /// <summary>
     /// The slides the show plays for an item, in order. A song follows its arrangement, so one slide can appear more than
@@ -443,7 +451,7 @@ public static class SongEdit
     {
         Item = item, Group = group, GroupColor = color,
         BgA = template?.BgA ?? default, BgB = template?.BgB ?? default,
-        IsTransparent = template?.IsTransparent ?? false, IsMedia = template?.IsMedia ?? false, Length = template?.Length ?? "", Shader = template?.Shader ?? "",
+        IsTransparent = template?.IsTransparent ?? false, IsMedia = template?.IsMedia ?? false, Shader = template?.Shader ?? "",
     };
 
     /// <summary>A new slide in the group and look of <paramref name="source"/>, with its object styles. A full copy keeps media, notes and label.</summary>
@@ -467,7 +475,7 @@ public static class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Glyph = source.Glyph, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, IsMissing = source.IsMissing, Scripture = source.Scripture, TextScale = source.TextScale,
+            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale,
         };
         foreach (var slide in source.Slides)
         {
@@ -556,6 +564,7 @@ public sealed class UndoStack : Observable
         _undo.RemoveAt(_undo.Count - 1);
         _redo.Add(step);
         Run(step.Undo);
+        ContentNames.Refresh(); // A step holds the names of its time.
         Notify();
     }
 
@@ -566,6 +575,15 @@ public sealed class UndoStack : Observable
         _redo.RemoveAt(_redo.Count - 1);
         _undo.Add(step);
         Run(step.Redo);
+        ContentNames.Refresh();
+        Notify();
+    }
+
+    /// <summary>Forgets every step, because the content that they change is not open any more.</summary>
+    public void Clear()
+    {
+        _undo.Clear();
+        _redo.Clear();
         Notify();
     }
 

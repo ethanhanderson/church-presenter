@@ -127,7 +127,7 @@ public sealed partial class EditorCanvas : UserControl
     static FrameworkElement Build(CanvasObject o)
     {
         // The screens' own drawing, so the editor is exactly what the audience sees.
-        var box = ObjectVisual.Build(o, o.ShownText, o.Kind == CanvasKind.Media ? MediaContent(o) : null);
+        var box = ObjectVisual.Build(o, o.ShownText, o.Kind == CanvasKind.Media ? NoPicture(o) : null);
         Canvas.SetLeft(box, o.X);
         Canvas.SetTop(box, o.Y);
         AutomationProperties.SetName(box, o.Name);
@@ -145,12 +145,14 @@ public sealed partial class EditorCanvas : UserControl
         e.RenderTransform = new RotateTransform { Angle = o.Rotation };
     }
 
-    static UIElement MediaContent(CanvasObject o)
+    /// <summary>Tells the user which media item has no picture. Only the editor shows it.</summary>
+    static UIElement NoPicture(CanvasObject o)
     {
+        var why = SourceCatalog.Find(o.MediaFile) switch { null => "not in the library", { Missing: true } => "file missing", _ => "no picture" };
         var light = new SolidColorBrush(Color.FromArgb(255, 220, 220, 225));
         var stack = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         stack.Children.Add(new FontIcon { Glyph = "\uEB9F", FontSize = 96, Foreground = light });
-        stack.Children.Add(new TextBlock { Text = o.MediaFile, FontSize = 40, Foreground = light, TextTrimming = TextTrimming.CharacterEllipsis });
+        stack.Children.Add(new TextBlock { Text = $"{o.MediaFile} · {why}", FontSize = 40, Foreground = light, TextTrimming = TextTrimming.CharacterEllipsis });
         return new Border { Background = new SolidColorBrush(Color.FromArgb(255, 28, 28, 32)), Child = stack, Padding = new Thickness(Pad) };
     }
 

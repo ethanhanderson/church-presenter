@@ -117,9 +117,12 @@ public static class EditSession
     /// <summary>The presentation that the Slides and Reflow editors show: the target of the last presentation tab selected.</summary>
     public static ServiceItem CurrentItem
     {
-        get => _item is { } i && (TextItems.Contains(i) || Library.IsOpened(i)) ? i : TextItems.FirstOrDefault(i => i.IsSong) ?? TextItems[0];
+        get => _item is { } i && (TextItems.Contains(i) || Library.IsOpened(i)) ? i : TextItems.FirstOrDefault(i => i.IsSong) ?? TextItems.FirstOrDefault() ?? NoItem;
         set { if (ReferenceEquals(_item, value)) return; _item = value; CurrentItemChanged?.Invoke(); }
     }
+
+    /// <summary>Stands in while no presentation is open and the service has none. It is never saved.</summary>
+    static ServiceItem NoItem { get; } = LiveState.Make("", ItemKind.Presentation, Library.SectionName, "", [("Slide", "")]);
 
     public static event Action? CurrentItemChanged;
 
@@ -187,9 +190,9 @@ public static class EditSession
 
     static bool Exists(object target) => target switch
     {
-        ServiceItem i => LiveState.Current.Items.Contains(i) || Library.IsOpened(i),
+        ServiceItem i => LiveState.Current.Items.Contains(i) || (Library.IsOpened(i) && !Library.Deleted.ContainsKey(i.Id)),
         Theme t => ThemeCatalog.All.Contains(t),
-        PropItem p => ShowPage.PropCatalog.Contains(p),
+        PropItem p => PropCatalog.All.Contains(p),
         StageLayout l => StageLayout.All.Contains(l),
         _ => false,
     };
@@ -201,12 +204,11 @@ public static class EditSession
     public static void AddToService(ServiceItem item)
     {
         var live = LiveState.Current;
-        var entry = Library.EntryOf(item);
-        if (entry is null) return;
-        var section = live.Service[^1];
+        if (!Library.IsOpened(item)) return;
+        var section = live.LastSection;
         UndoStack.Edit.Do($"Add {item.Title} to the service",
-            () => { Library.Release(item); item.Section = section.Name; section.Add(item); live.RebuildSlides(); },
-            () => { section.Remove(item); item.Section = Library.SectionName; Library.Reopen(entry, item); live.RebuildSlides(); });
+            () => { Library.Join(item, item.Arrangement); item.Section = section.Name; section.Add(item); live.RebuildSlides(); },
+            () => { section.Remove(item); Library.LeaveService(item); live.RebuildSlides(); });
     }
 
     /// <summary>Call after any edit to the current item's slides: rebuilds the live slide list and tells listeners.</summary>

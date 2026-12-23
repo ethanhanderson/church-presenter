@@ -53,8 +53,8 @@ public sealed class OutputView : UserControl
         _root.Children.Add(_offPanel);
         _root.Background = new SolidColorBrush(Colors.Black);
         Content = _root;
-        Loaded += (_, _) => { _live.OutputChanged += Render; Render(); };
-        Unloaded += (_, _) => _live.OutputChanged -= Render;
+        Loaded += (_, _) => { _live.OutputChanged += Render; SourceCatalog.Changed += Render; Render(); };
+        Unloaded += (_, _) => { _live.OutputChanged -= Render; SourceCatalog.Changed -= Render; };
     }
 
     void Render()
@@ -136,7 +136,7 @@ public sealed class OutputView : UserControl
                 return ($"{st.Cue?.Title}|{st.Cue?.Picture}", () => new Border { Background = MediaFill(st.Cue) });
             case LayerKind.Slide:
             {
-                var slide = _live.SlideAt(_o.LiveSlide);
+                var slide = _o.Carried ?? _live.SlideAt(_o.LiveSlide);
                 return ($"{_o.LiveSlide}|{lowerThird}|{slide?.Text}|{slide?.Shader}|{slide?.Item.TextScale}|{ObjectsKey(slide)}", () => SlideLayer(slide, lowerThird));
             }
             case LayerKind.Announcements:
@@ -203,7 +203,7 @@ public sealed class OutputView : UserControl
     static string ObjectsKey(Slide? slide)
     {
         if (slide is null) return "";
-        return string.Join(";", slide.Objects.Select(o => o.DrawKey));
+        return string.Join(";", slide.Objects.Select(o => o.Kind == CanvasKind.Media ? $"{o.DrawKey},{ObjectVisual.PictureOf(o)}" : o.DrawKey));
     }
 
     /// <summary>The slide's objects in order, on a 1920×1080 canvas. Editor-only flags (hidden, locked) do not apply here.</summary>
@@ -224,8 +224,7 @@ public sealed class OutputView : UserControl
     {
         // A media slide's own picture is the words' backdrop, so its words object draws nothing over the media.
         string words = slide is { IsMedia: true } && o.IsSlideText ? "" : o.ShownText;
-        var media = o.Kind == CanvasKind.Media ? new Border { Background = new SolidColorBrush(Color.FromArgb(0x55, 0x80, 0x80, 0x80)) } : null;
-        return ObjectVisual.Build(o, words, media);
+        return ObjectVisual.Build(o, words);
     }
 
     UIElement Bumper(string content)
@@ -248,7 +247,7 @@ public sealed class OutputView : UserControl
     UIElement? PropLayer(string content, bool lowerThird)
     {
         // Props: the prop that is on, at its own place and size (its card is a 160×90 picture of the frame).
-        if (Pages.ShowPage.PropCatalog.FirstOrDefault(p => p.Name == content) is not { } prop) return null;
+        if (PropCatalog.Find(content) is not { } prop) return null;
         const double k = 1920 / 160.0;
         return new Border
         {
@@ -272,7 +271,7 @@ public sealed class OutputView : UserControl
     static Brush MediaFill(LayerCue? cue)
     {
         if (cue is { Picture.Length: > 0 })
-            return new ImageBrush { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri($"ms-appx:///Assets/{cue.Picture}")), Stretch = Stretch.UniformToFill };
+            return new ImageBrush { ImageSource = Pictures.Load(cue.Picture), Stretch = cue.Scale switch { "Fit" => Stretch.Uniform, "Stretch" => Stretch.Fill, _ => Stretch.UniformToFill } };
         var a = cue?.TintA ?? Color.FromArgb(255, 0x4a, 0x2a, 0x14);
         var b = cue?.TintB ?? Color.FromArgb(255, 0x21, 0x15, 0x2b);
         if (cue is { Kind: MediaKind.Video, TintA: null }) (a, b) = (Color.FromArgb(255, 0x1d, 0x2b, 0x53), Color.FromArgb(255, 0x3b, 0x1f, 0x4f));
@@ -287,7 +286,7 @@ public sealed class OutputView : UserControl
     void DrawStage()
     {
         _canvas.Background = new SolidColorBrush(Colors.Black);
-        var slide = _live.SlideAt(_o.LiveSlide);
+        var slide = _o.Carried ?? _live.SlideAt(_o.LiveSlide);
         var next = _live.SlideAt(_o.LiveSlide + 1);
         var clock = Text(DateTime.Now.ToString("h:mm"), 56, Color.FromArgb(255, 0xFF, 0xD8, 0x4D), TextAlignment.Left, FontWeights.SemiBold);
         clock.Margin = new Thickness(90, 60, 0, 0);

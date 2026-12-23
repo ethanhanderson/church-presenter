@@ -39,7 +39,33 @@ public static class MacroCommands
             foreach (var c in m.Collections.Where(c => !Live.MacroCollections.Contains(c)).ToList()) m.Collections.Remove(c);
             Live.Macros.Insert(Trash.At(at, Live.Macros.Count), m);
             restored?.Invoke(m);
-        });
+        }, m.Id);
+    }
+
+    static Macro? _naming;
+    static string _nameBefore = "";
+
+    /// <summary>Call when the caret goes into a macro's name box. Steps and scripts keep the name of now until <see cref="EndName"/>.</summary>
+    public static void BeginName(Macro m)
+    {
+        if (_naming == m) return;
+        EndName();
+        ContentNames.Sync();
+        (_naming, _nameBefore, ContentNames.Typing) = (m, m.Name, m.Id);
+    }
+
+    /// <summary>
+    /// Call when the name is typed. Ensures: the macro has a name, and no other macro has it, because steps find a macro by its
+    /// name; every step that ran it follows.
+    /// </summary>
+    /// <param name="typed">The text of the name box; null when the macro has it already.</param>
+    public static void EndName(string? typed = null)
+    {
+        if (_naming is not { } m) return;
+        var name = (typed ?? m.Name).Trim();
+        m.Name = UniqueName(name.Length > 0 ? name : _nameBefore, n => Live.Macros.Any(x => x != m && x.Name == n));
+        (_naming, ContentNames.Typing) = (null, null);
+        ContentNames.Sync();
     }
 
     /// <summary>Adds a copy right after the macro and returns it. The copy has no key, so two macros never share one.</summary>

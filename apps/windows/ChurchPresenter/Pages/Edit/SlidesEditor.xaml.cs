@@ -1,5 +1,6 @@
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -363,11 +364,29 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         AddObject(o);
     }
 
-    void OnInsertMedia(object sender, RoutedEventArgs e)
+    /// <summary>Lists the pictures and videos of the library: one submenu for each folder, then the items in no folder.</summary>
+    void OnMediaMenuOpening(object sender, object e)
     {
-        if (sender is not MenuFlyoutItem { Tag: string file }) return;
-        var o = NewObject(CanvasKind.Media, file, 960, 540);
-        o.MediaFile = file;
+        MediaMenu.Items.Clear();
+        var media = MediaBin.Items.Where(i => !i.IsAudio && i.Input.Length == 0).ToLookup(i => i.FolderId);
+        foreach (var f in Library.FoldersOf(FolderKind.Media).Where(f => media.Contains(f.Id)))
+        {
+            var sub = new MenuFlyoutSubItem { Text = f.Name, Icon = new FontIcon { Glyph = "\uE8B7" } };
+            foreach (var i in media[f.Id]) sub.Items.Add(Choice(i));
+            MediaMenu.Items.Add(sub);
+        }
+        foreach (var i in media.Where(g => g.Key is not { } id || Library.Folders.All(f => f.Id != id)).SelectMany(g => g)) MediaMenu.Items.Add(Choice(i));
+        if (MediaMenu.Items.Count == 0) MediaMenu.Items.Add(new MenuFlyoutItem { Text = "No media. Import files on the Show page.", IsEnabled = false });
+
+        MenuFlyoutItem Choice(BinItem i) => Controls.BinMenu.Command(i.Name, i.Kind == MediaKind.Image ? "\uEB9F" : "\uE714", !i.IsMissing, () => InsertMedia(i));
+    }
+
+    void InsertMedia(BinItem i)
+    {
+        // Half the slide at most, in the shape of the picture.
+        double fit = i.Width > 0 && i.Height > 0 ? Math.Min(960.0 / i.Width, 540.0 / i.Height) : 0;
+        var o = fit > 0 ? NewObject(CanvasKind.Media, i.Name, i.Width * fit, i.Height * fit) : NewObject(CanvasKind.Media, i.Name, 960, 540);
+        o.MediaFile = i.Name;
         AddObject(o);
     }
 
@@ -444,7 +463,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     static string BackgroundOf(Slide slide)
     {
-        if (slide.Media is { } m) return string.Join(" · ", new[] { m.KindName, m.FileName, m.Length }.Where(x => x.Length > 0));
+        if (slide.Media is { } m) return string.Join(" · ", new[] { m.KindName, m.Name, m.Length }.Where(x => x.Length > 0));
         return slide.Shader.Length > 0 ? $"Shader · {slide.Shader}" : "Theme background";
     }
 
@@ -456,7 +475,10 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnTitleLostFocus(object sender, RoutedEventArgs e)
     {
-        if (_item is { } item) Commit("Rename", item.Title, PresTitle.Text, v => item.Title = v);
+        if (_item is { } item) {
+            if (PresTitle.Text.Trim().Length == 0) { PresTitle.Text = item.Title; return; }
+            Commit("Rename", item.Title, PresTitle.Text.Trim(), v => Library.Rename(item, v));
+        }
     }
 
     void OnArrangementChanged(object sender, SelectionChangedEventArgs e)

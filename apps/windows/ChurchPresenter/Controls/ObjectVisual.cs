@@ -16,8 +16,8 @@ public static class ObjectVisual
 {
     /// <summary>The object's box at its size, opacity, corner radius, fill and turn. The caller places it with Canvas.Left and Top.</summary>
     /// <param name="words">The words to draw for a text object; normally <see cref="CanvasObject.ShownText"/>.</param>
-    /// <param name="media">What a media object shows inside its box.</param>
-    public static Border Build(CanvasObject o, string words, UIElement? media = null)
+    /// <param name="noPicture">What a media object shows when it has no picture. The screens show nothing.</param>
+    public static Border Build(CanvasObject o, string words, UIElement? noPicture = null)
     {
         var box = new Border
         {
@@ -32,14 +32,20 @@ public static class ObjectVisual
             box.BorderThickness = new Thickness(o.StrokeWidth);
             box.BorderBrush = new SolidColorBrush(o.StrokeColor);
         }
-        box.Child = o.Kind switch
-        {
-            CanvasKind.Text => Words(o, words),
-            CanvasKind.Media => media,
-            _ => null,
-        };
+        if (o.Kind == CanvasKind.Media && PictureOf(o) is { Length: > 0 } picture)
+            box.Background = new ImageBrush { ImageSource = Pictures.Load(picture), Stretch = Stretch.UniformToFill };
+        else
+            box.Child = o.Kind switch
+            {
+                CanvasKind.Text => Words(o, words),
+                CanvasKind.Media => noPicture,
+                _ => null,
+            };
         return box;
     }
+
+    /// <summary>The picture a media object shows: the image itself, or the still of a video. Empty when the file is missing or the item is deleted.</summary>
+    public static string PictureOf(CanvasObject o) => SourceCatalog.Find(o.MediaFile) is { Missing: false } e ? e.Cue.Picture : "";
 
     /// <summary>
     /// The words with their outline and shadow. XAML text has no stroke, so the outline is eight copies around the words,

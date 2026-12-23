@@ -1,0 +1,652 @@
+using System.Text.Json;
+using ChurchPresenter.Storage;
+using Microsoft.EntityFrameworkCore;
+
+namespace ChurchPresenter.Data;
+
+/// <summary>A document that could not be read. It stays in the database as it is, and the app does not show it.</summary>
+public sealed record UnreadableItem(Guid Id, ContentKind Kind, string Name, string Problem);
+
+/// <summary>
+/// Connects the objects that the pages show to the library on the disk. Opening reads them; from then on this class compares
+/// them with what was saved last, once each second, and writes only what is different. The pages need no save call, and an edit
+/// made in any way is saved: by hand, by undo or by a rename somewhere else.
+///
+/// Ensures: one save is one transaction, so a stop in the middle leaves the library as it was; what is marked as saved is in
+/// the database; a save that fails is shown and tried again; a design scenario never writes here.
+/// Runs on the UI thread, except for the write itself.
+/// </summary>
+public static class AppLibrary
+{
+    public static LibraryStore? Store { get; private set; }
+    public static MediaStore? Media { get; private set; }
+    /// <summary>Why there is no library, for the user; empty when it is open.</summary>
+    public static string Problem { get; private set; } = "";
+    public static IReadOnlyList<UnreadableItem> Unreadable => _unreadable;
+
+    static bool _suspended;
+    /// <summary>
+    /// True while content comes in from the disk. A save compares what the pages show with what was saved, and what is not
+    /// there counts as deleted, so a save must never see a library that is half there.
+    /// </summary>
+    public static bool IsReading { get; private set; }
+    /// <summary>True when edits are saved: a library is open, all of it is loaded, and no design scenario covers it.</summary>
+    public static bool IsOpen => Store is not null && !_suspended && !IsReading;
+
+    /// <summary>Runs a step that empties and fills what the pages show. Nothing is saved until all of it is done.</summary>
+    internal static void Read(Action fill)
+    {
+        bool outer = IsReading;
+        IsReading = true;
+        try { fill(); }
+        finally { IsReading = outer; }
+    }
+
+    /// <summary>The last save error; empty when everything is saved.</summary>
+    public static string SaveError { get; private set; } = "";
+    /// <summary>Why the last automatic backup was not made; empty when it was.</summary>
+    public static string BackupError { get; private set; } = "";
+    /// <summary>Raised on any thread when an error changes, and when the library was read again.</summary>
+    public static event Action? StatusChanged;
+
+    // ---- Open ----
+
+    /// <summary>
+    /// Opens the library, or makes it with sample content, and opens the nearest service. When the folder cannot be used,
+    /// the app starts with the samples and saves nothing; Problem says why.
+    /// </summary>
+    public static void Open(LibraryPaths paths)
+    {
+        (_paths, Problem, _suspended) = (paths, "", false);
+        Forget(); // What another library had says nothing about this one.
+        try
+        {
+            Store = new LibraryStore(paths);
+            Media = new MediaStore(Store, new MediaFiles());
+            Housekeep(() => { Media.CleanIncoming(); Media.Find(); });
+            if (IsNew(Store)) Samples.Seed(Store, Media);
+            Backup();
+            Housekeep(() => { CleanUp(); Media.Organize(); });
+        }
+        catch (Exception e) when (e is LibraryInUseException or LibraryTooNewException || IsDiskError(e))
+        {
+            Problem = e.Message;
+            Store?.Dispose();
+            (Store, Media) = (null, null);
+            LiveState.Current.Load("Nothing on air"); // A failure must not put samples on the screens.
+            return;
+        }
+        LoadAll(null);
+    }
+
+    /// <summary>
+    /// Runs work on the media folder that a later start can do as well. A folder or file that Windows refuses now must not keep
+    /// the library from opening.
+    /// </summary>
+    static void Housekeep(Action work)
+    {
+        try { work(); }
+        catch (Exception e) when (IsDiskError(e)) { App.LogCrash("Media folder", e); }
+    }
+
+    /// <summary>True for what a disk or the database can refuse: a full disk, a locked file, a folder that is gone.</summary>
+    public static bool IsDiskError(Exception e) =>
+        e is IOException or InvalidDataException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or DbUpdateException;
+
+    static void Forget()
+    {
+        _saved.Clear(); _savedFolders.Clear(); _savedSettings.Clear(); _unreadable.Clear();
+        ContentNames.Clear();
+    }
+
+    static LibraryPaths? _paths;
+
+    /// <summary>Tries to open the library again, for example after the other window that had it is closed.</summary>
+    public static void Retry()
+    {
+        if (Store is not null || _paths is null) return;
+        Open(_paths);
+    }
+
+    /// <summary>True until the samples are in: a stop during the first start makes the next start do it again.</summary>
+    static bool IsNew(LibraryStore store) => !store.Read(db => db.Settings.Any(s => s.Key == "show"));
+
+    /// <summary>
+    /// Shows design samples in place of the library. Ensures: the library is saved first, and nothing the scenario does
+    /// reaches it. Returns false, and changes nothing, when the save fails.
+    /// </summary>
+    public static bool Suspend()
+    {
+        MediaImport.Cancel();
+        if (IsOpen && !SaveNow()) return false;
+        _suspended = true;
+        return true;
+    }
+
+    /// <summary>Shows the library again, read fresh.</summary>
+    public static void Resume() { _suspended = false; LoadAll(null); }
+
+    /// <summary>Puts a backup in place of the library and shows it. The library of now becomes a backup first.</summary>
+    public static void Restore(string backup)
+    {
+        if (!SaveNow()) throw new IOException(SaveError);
+        var places = Store!.Read(db => db.Files.ToDictionary(f => f.Id, f => f.Path));
+        Store.Restore(backup);
+        // The files kept their new places while the rows went back, so join them again by content. The library has changed by
+        // now, so whatever happens to a file, the pages must show it.
+        Housekeep(() => { Media!.Find(places); Media.Organize(); });
+        LoadAll(null);
+        if (!IsOpen) throw new IOException(Problem);
+    }
+
+    static readonly List<UnreadableItem> _unreadable = [];
+
+    static T? Try<T>(Guid id, ContentKind kind, string name, string json) where T : class
+    {
+        try { return ContentLinks.Unpack<T>(json); }
+        // Any failure here is a document this version cannot read. One bad document must not keep the others from opening.
+        catch (Exception e) when (e is not OutOfMemoryException) { _unreadable.Add(new(id, kind, name, e.Message)); return null; }
+    }
+
+    /// <summary>
+    /// Reads all of the library. When that fails, the library is closed as it is on the disk, the app shows samples, and
+    /// Problem says why: a half-loaded library that stays open would be saved as if the rest was deleted.
+    /// </summary>
+    static void LoadAll(Guid? plan)
+    {
+        try { Read(() => LoadContent(plan)); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            App.LogCrash("Library", e);
+            Problem = $"The library cannot be read: {e.Message}";
+            Store!.Dispose();
+            (Store, Media) = (null, null);
+            LiveState.Current.Load("Nothing on air"); // A failure must not put samples on the screens.
+        }
+        StatusChanged?.Invoke();
+        if (Store is { } store) _ = FillStillsAsync(store);
+    }
+
+    static void LoadContent(Guid? plan)
+    {
+        var store = Store!;
+        Forget();
+        var live = LiveState.Current;
+        live.Reset();
+
+        Library.Folders.AddRange(store.Read(db => db.Folders.OrderBy(f => f.Order).ToList()));
+        var rows = store.Read(db => db.Documents.Where(d => d.DeletedAt == null && d.Kind != ContentKind.Presentation).OrderBy(d => d.Order).ToList());
+        var heads = store.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation && (d.InLibrary || d.DeletedAt != null))
+            .Select(d => new { d.Id, d.Name, d.FolderId, d.Summary, d.ModifiedAt, d.DeletedAt }).ToList());
+        foreach (var h in heads)
+        {
+            if (h.DeletedAt is { } gone) { Library.Deleted[h.Id] = gone; continue; }
+            Library.Insert(HeadOf(h.Id, h.Name, h.FolderId, h.Summary, h.ModifiedAt));
+        }
+
+        // A stop while someone retyped a name can leave it empty, and content that uses the item then has no name to find it by.
+        foreach (var r in rows.Where(r => r.Name.Length == 0)) r.Name = "No name";
+        // Names come first: reading content looks up the present name of everything it links to. Themes come before the
+        // rest, because their slides have names of their own.
+        MediaBin.Reload();
+        ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind, r.Id, (Guid?)null, r.Name)));
+        foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
+        ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s)))));
+        foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
+        ContentNames.Sync();
+
+        var settings = store.Read(db => db.Settings.ToDictionary(s => s.Key, s => s.Json));
+        var current = LibrarySettings.Apply(settings);
+        Remember(rows);
+        if (Plans.All.Count(p => !p.IsTemplate) == 0) Plans.Create("New service", NextSunday(), null);
+        live.StartLibrary(Plans.All.FirstOrDefault(p => p.Id == (plan ?? current) && !p.IsTemplate) ?? Plans.Nearest!);
+    }
+
+    /// <summary>Reads one stored item and adds it to its list. Returns null when it cannot be read.</summary>
+    static IContent? Place(StoredDocument row)
+    {
+        var live = LiveState.Current;
+        return row.Kind switch
+        {
+            ContentKind.Theme => Into<Theme>(ThemeCatalog.All),
+            ContentKind.Prop => Into<PropItem>(PropCatalog.All),
+            ContentKind.StageLayout => Into<StageLayout>(StageLayout.All),
+            ContentKind.LayerSet => Into<Look>(LookCatalog.All),
+            ContentKind.Look => Into<LookPreset>(LookPresets.All),
+            ContentKind.ClearGroup => Into<ClearGroup>(live.ClearGroups),
+            ContentKind.Timer => Into<ShowTimer>(live.Timers),
+            ContentKind.Message => Into<ShowMessage>(live.Messages),
+            ContentKind.AudioPlaylist => Into<AudioPlaylist>(live.Playlists),
+            ContentKind.Macro => Into<Macro>(live.Macros),
+            ContentKind.Playlist => Into<ServicePlan>(Plans.All),
+            _ => null,
+        };
+        IContent? Into<T>(ICollection<T> list) where T : class, IContent
+        {
+            if (Try<T>(row.Id, row.Kind, row.Name, row.Json) is not { } item) return null;
+            if (item.Name.Length == 0) item.Name = "No name";
+            list.Add(item);
+            return item;
+        }
+    }
+
+    public static DateTime NextSunday() => DateTime.Today.AddDays((7 - (int)DateTime.Today.DayOfWeek) % 7).AddHours(9);
+
+    static async Task FillStillsAsync(LibraryStore store)
+    {
+        try { if (await Task.Run(() => MediaProbe.FillCacheAsync(store)) && Store == store && IsOpen) MediaBin.Reload(); }
+        // Stills are extra. A full disk must not stop the app over one.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Makes stills for new files, then shows them.</summary>
+    public static Task RefreshStillsAsync() => Store is { } s ? FillStillsAsync(s) : Task.CompletedTask;
+
+    /// <summary>Reads one presentation, also a deleted one that a service still uses.</summary>
+    internal static ServiceItem LoadPresentation(Guid id, string title)
+    {
+        var row = Store is null || _suspended ? null : Store.Read(db => db.Documents.FirstOrDefault(d => d.Id == id));
+        var item = row is null ? null : Try<ServiceItem>(id, ContentKind.Presentation, row.Name, row.Json);
+        if (item is null)
+        {
+            if (row is null) _unreadable.Add(new(id, ContentKind.Presentation, title, "It is not in the library."));
+            item = new ServiceItem { Id = id, Title = title, Kind = ItemKind.Presentation, Glyph = "\uE7BA", Detail = "Cannot be read" };
+            item.Slides.Add(new Slide { Group = "Problem", Text = "" });
+        }
+        else
+        {
+            // The list has the present name: a rename of the last second is not on the disk yet.
+            item.Title = Library.Find(id)?.Title ?? row!.Name;
+            _saved[id] = SavedRow.Of(row!);
+        }
+        Prepare(item);
+        return item;
+    }
+
+    /// <summary>Sets what is not stored on an item that was just read: its section, and each slide's item and number.</summary>
+    internal static void Prepare(ServiceItem item)
+    {
+        item.Section = Library.SectionName;
+        for (int i = 0; i < item.Slides.Count; i++) { item.Slides[i].Item = item; item.Slides[i].Number = i + 1; }
+        if (item.IsSong) SongEdit.EnsureArrangements(item);
+        item.UseDefaultArrangement();
+    }
+
+    // ---- Clean up ----
+
+    /// <summary>How long a deleted item stays in Recently deleted.</summary>
+    public static readonly TimeSpan KeepDeleted = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Runs at each start: removes what nobody can miss. That is an item deleted more than 30 days ago, and a presentation that
+    /// was only ever in services and is in none now. Ensures: what a service, a slide or a playlist still uses stays, however
+    /// old its delete is. Items that only use each other all go.
+    /// </summary>
+    static void CleanUp()
+    {
+        var before = DateTime.UtcNow - KeepDeleted;
+        Store!.Write(db =>
+        {
+            var old = db.Documents.Where(d => d.DeletedAt != null && d.DeletedAt < before || d.Kind == ContentKind.Presentation && !d.InLibrary && d.DeletedAt == null).Select(d => d.Id).ToHashSet();
+            var uses = db.References.Select(r => new { r.DocumentId, r.TargetId }).ToLookup(r => r.DocumentId, r => r.TargetId);
+            // What stays, and then all that it uses, and what that uses.
+            var used = new HashSet<Guid>();
+            var next = new Stack<Guid>(db.Documents.Select(d => d.Id).AsEnumerable().Where(id => !old.Contains(id)));
+            while (next.TryPop(out var id)) foreach (var target in uses[id]) if (used.Add(target)) next.Push(target);
+            foreach (var id in old.Where(id => !used.Contains(id))) db.Documents.Where(d => d.Id == id).ExecuteDelete();
+            db.Cues.RemoveRange(db.Cues.Where(c => c.DeletedAt != null && c.DeletedAt < before).AsEnumerable().Where(c => !used.Contains(c.Id)));
+        });
+    }
+
+    static DateTime _backupCheck;
+
+    /// <summary>Makes the daily backup when it is due. An app that stays open for days looks once an hour.</summary>
+    static void Backup()
+    {
+        _backupCheck = DateTime.Now.AddHours(1);
+        var error = "";
+        try { Store!.BackupIfDue(); } catch (Exception e) when (IsDiskError(e)) { error = e.Message; }
+        if (BackupError == error) return;
+        BackupError = error;
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>The names of what uses an item: presentations, themes, services, playlists and macros. Empty in a design scenario.</summary>
+    public static IReadOnlyList<string> UsedBy(Guid id)
+    {
+        if (!IsOpen) return [];
+        SaveNow();
+        return Store!.Read(db => db.References.Where(r => r.TargetId == id && r.DocumentId != id)
+            .Join(db.Documents.Where(d => d.DeletedAt == null), r => r.DocumentId, d => d.Id, (r, d) => d.Name).OrderBy(n => n).ToList());
+    }
+
+    /// <summary>One deleted item, for the Recently deleted list.</summary>
+    public sealed record DeletedItem(Guid Id, ContentKind Kind, string Name, DateTime At, int UsedBy);
+
+    public static List<DeletedItem> RecentlyDeleted()
+    {
+        SaveNow();
+        return Store!.Read(db =>
+        {
+            var used = db.References.Where(r => db.Documents.Any(d => d.Id == r.DocumentId && d.DeletedAt == null)).GroupBy(r => r.TargetId).Select(g => new { g.Key, Count = g.Count() }).ToDictionary(g => g.Key, g => g.Count);
+            return db.Documents.Where(d => d.DeletedAt != null).Select(d => new { d.Id, d.Kind, d.Name, d.DeletedAt }).ToList().Select(d => new DeletedItem(d.Id, d.Kind, d.Name, d.DeletedAt!.Value, used.GetValueOrDefault(d.Id)))
+                .Concat(db.Cues.Where(c => c.DeletedAt != null).ToList().Select(c => new DeletedItem(c.Id, ContentKind.MediaCue, c.Name, c.DeletedAt!.Value, used.GetValueOrDefault(c.Id))))
+                .OrderByDescending(d => d.At).ToList();
+        });
+    }
+
+    /// <summary>
+    /// Brings a deleted item back. A name that is in use now gets a number, because content names each item. Throws when the
+    /// item cannot be read; it then stays deleted.
+    /// </summary>
+    public static void RestoreDeleted(DeletedItem item)
+    {
+        SaveNow();
+        if (item.Kind == ContentKind.MediaCue) { Media!.Restore(new[] { item.Id }); MediaBin.Reload(); return; }
+        var row = Store!.Read(db => db.Documents.FirstOrDefault(d => d.Id == item.Id));
+        if (row is null) throw new InvalidDataException("It is not in the library any more.");
+        if (row.Kind == ContentKind.Presentation)
+        {
+            Library.Deleted.Remove(row.Id);
+            Library.Insert(HeadOf(row.Id, row.Name, row.FolderId, row.Summary, row.ModifiedAt));
+            Library.RaiseChanged();
+        }
+        else if (Place(row) is { } back)
+        {
+            // Services may have the same name; the other kinds are found by it.
+            if (row.Kind != ContentKind.Playlist) back.Name = Library.FreeName(back.Name, Catalog().Where(c => c.Kind == row.Kind && c.Item != back).Select(c => c.Item.Name));
+            ContentNames.Sync();
+            if (row.Kind == ContentKind.ClearGroup) LiveState.Current.NotifyClearGroups();
+        }
+        else
+        {
+            _unreadable.RemoveAll(u => u.Id == row.Id); // That list is for items that are not deleted.
+            throw new InvalidDataException("This version of the app cannot read it.");
+        }
+        Trash.Forget(row.Id); // Ctrl+Z would put a second one beside it.
+        SaveNow();
+    }
+
+    static LibraryEntry HeadOf(Guid id, string name, Guid? folder, string summary, DateTime modified)
+    {
+        var e = new LibraryEntry { Id = id, Title = name, FolderId = Library.Folders.Any(f => f.Id == folder) ? folder : null, ModifiedAt = DateTime.SpecifyKind(modified, DateTimeKind.Utc) };
+        // The summary is only a copy of the content, so a bad one is no loss: it comes back when the item opens.
+        try { e.Summary = ContentJson.Read<PresentationSummary>(summary); e.SummaryJson = summary; } catch (JsonException) { }
+        return e;
+    }
+
+    /// <summary>
+    /// Removes deleted items for good, with the media files that nothing else plays. A presentation that a service still uses
+    /// leaves the list and stays in that service.
+    /// </summary>
+    public static void Purge(IEnumerable<DeletedItem> items)
+    {
+        SaveNow();
+        var list = items.ToList();
+        Store!.Write(db =>
+        {
+            var used = db.References.Select(r => r.TargetId).ToHashSet();
+            foreach (var d in list.Where(d => d.Kind != ContentKind.MediaCue))
+                if (d.Kind == ContentKind.Presentation && used.Contains(d.Id))
+                    db.Documents.Where(x => x.Id == d.Id && x.DeletedAt != null).ExecuteUpdate(s => s.SetProperty(x => x.DeletedAt, (DateTime?)null).SetProperty(x => x.InLibrary, false));
+                else db.Documents.Where(x => x.Id == d.Id && x.DeletedAt != null).ExecuteDelete();
+        });
+        foreach (var d in list.Where(d => d.Kind == ContentKind.Presentation)) Library.Deleted.Remove(d.Id);
+        foreach (var d in list) _saved.TryRemove(d.Id, out _);
+        Media!.Purge(list.Where(d => d.Kind == ContentKind.MediaCue).Select(d => d.Id).ToList());
+        // An undo of one of these deletes would bring back something that no longer has its file.
+        Trash.Clear();
+        MediaBin.Reload();
+    }
+
+    // ---- Save ----
+
+    /// <summary>A document as it was last saved. Json is null for a presentation that is not loaded: its content cannot have changed.</summary>
+    sealed record SavedRow(ContentKind Kind, string Name, string? Json, string Summary, Guid? FolderId, bool InLibrary, int Order, DateTime? DeletedAt)
+    {
+        public static SavedRow Of(StoredDocument d) => new(d.Kind, d.Name, d.Json, d.Summary, d.FolderId, d.InLibrary, d.Order, d.DeletedAt);
+    }
+
+    sealed record Change(Guid Id, SavedRow Row, IReadOnlyList<ContentLink>? Links, bool Edited);
+
+    sealed record Batch(List<Change> Changes, List<StoredFolder> Folders, List<Guid> GoneFolders, List<StoredSetting> Settings)
+    {
+        public bool IsEmpty => Changes.Count + Folders.Count + GoneFolders.Count + Settings.Count == 0;
+    }
+
+    // What the database has. The writer changes these after its commit, and a new comparison waits for the writer.
+    // _saved also takes a presentation that opens while a save runs.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SavedRow> _saved = [];
+    static readonly Dictionary<Guid, (FolderKind Kind, string Name, int Order)> _savedFolders = [];
+    static readonly Dictionary<string, string> _savedSettings = [];
+    static Task? _writing;
+    static DateTime _retryAt;
+
+    static void Remember(List<StoredDocument> rows)
+    {
+        var bad = _unreadable.Select(u => u.Id).ToHashSet();
+        foreach (var r in rows.Where(r => !bad.Contains(r.Id))) _saved[r.Id] = SavedRow.Of(r);
+        foreach (var e in Library.All)
+            _saved[e.Id] = new(ContentKind.Presentation, e.Title, null, e.SummaryJson, e.FolderId, true, 0, null);
+        foreach (var f in Library.Folders) _savedFolders[f.Id] = (f.Kind, f.Name, f.Order);
+        foreach (var (key, json) in Store!.Read(db => db.Settings.ToDictionary(s => s.Key, s => s.Json))) _savedSettings[key] = json;
+    }
+
+    /// <summary>All content in memory, for a rename that must reach every name.</summary>
+    public static IEnumerable<object> Loaded()
+    {
+        var live = LiveState.Current;
+        foreach (var i in live.Items.Concat(Library.Loaded).Distinct()) yield return i;
+        // An item that is loaded gives its entry a new summary at each save.
+        foreach (var e in Library.All) if (!Library.IsLoaded(e.Id)) { yield return e.Summary; e.SummaryEdited(); }
+        foreach (var (_, item) in Catalog()) yield return item;
+    }
+
+    /// <summary>The items that are always loaded, in list order.</summary>
+    static IEnumerable<(ContentKind Kind, IContent Item)> Catalog()
+    {
+        var live = LiveState.Current;
+        foreach (var x in ThemeCatalog.All) yield return (ContentKind.Theme, x);
+        foreach (var x in PropCatalog.All) yield return (ContentKind.Prop, x);
+        foreach (var x in StageLayout.All) yield return (ContentKind.StageLayout, x);
+        foreach (var x in LookCatalog.All) yield return (ContentKind.LayerSet, x);
+        foreach (var x in LookPresets.All) yield return (ContentKind.Look, x);
+        foreach (var x in live.ClearGroups) yield return (ContentKind.ClearGroup, x);
+        foreach (var x in live.Timers) yield return (ContentKind.Timer, x);
+        foreach (var x in live.Messages) yield return (ContentKind.Message, x);
+        foreach (var x in live.Playlists) yield return (ContentKind.AudioPlaylist, x);
+        foreach (var x in live.Macros) yield return (ContentKind.Macro, x);
+        foreach (var x in Plans.All) yield return (ContentKind.Playlist, x);
+    }
+
+    /// <summary>Writes the running order on screen into the open plan.</summary>
+    public static void ReadCurrentPlan()
+    {
+        if (Plans.All.FirstOrDefault(p => p.IsCurrent) is not { } plan) return;
+        plan.Sections = [.. LiveState.Current.Service.Select(s => new PlanSection(s.Name,
+            [.. s.Select(i => new PlanEntry(i.Id, i.Title, i.Arrangements.FirstOrDefault(a => a.Name == i.Arrangement)?.Id))]))];
+    }
+
+    /// <summary>Everything that differs from what the database has.</summary>
+    static Batch Compare()
+    {
+        ContentNames.Sync();
+        ReadCurrentPlan();
+        var live = LiveState.Current;
+        var bad = _unreadable.Select(u => u.Id).ToHashSet();
+        var changes = new List<Change>();
+        var seen = new HashSet<Guid>();
+        var folders = Library.Folders.Select(f => f.Id).ToHashSet();
+
+        void Add(Guid id, SavedRow row, IReadOnlyList<ContentLink>? links)
+        {
+            if (!seen.Add(id)) return;
+            // The database empties this column itself when the folder goes, so what is remembered must do the same.
+            if (row.FolderId is { } folder && !folders.Contains(folder)) row = row with { FolderId = null };
+            var was = _saved.GetValueOrDefault(id);
+            if (row.Json is null && was is not null) row = row with { Json = was.Json };
+            if (was != row) changes.Add(new(id, row, links, was is null || was.Name != row.Name || was.Json is not null && was.Json != row.Json));
+        }
+
+        var order = new Dictionary<ContentKind, int>();
+        foreach (var (kind, item) in Catalog())
+        {
+            int at = order[kind] = order.GetValueOrDefault(kind) + 1;
+            var (json, links) = ContentLinks.Pack(item);
+            Add(item.Id, new(kind, item.Name, json, "", null, true, at, null), links);
+        }
+
+        MatchTwins(live);
+        foreach (var item in live.Items.Concat(Library.Loaded))
+        {
+            if (seen.Contains(item.Id) || bad.Contains(item.Id)) continue;
+            var entry = Library.Find(item.Id);
+            var (json, links) = PackPresentation(item);
+            var summary = PresentationSummary.Of(item);
+            var text = ContentJson.Write(summary);
+            bool deleted = Library.Deleted.TryGetValue(item.Id, out var at);
+            if (entry is not null)
+            {
+                if (_saved.GetValueOrDefault(item.Id) is { Json: { } was } && was != json) entry.ModifiedAt = DateTime.UtcNow;
+                if (entry.SummaryJson != text) { entry.Summary = summary; entry.SummaryJson = text; }
+                if (entry.Title != item.Title) Library.Rename(entry, item.Title);
+            }
+            Add(item.Id, new(ContentKind.Presentation, item.Title, json, text, entry is not null ? entry.FolderId : _saved.GetValueOrDefault(item.Id)?.FolderId, entry is not null || deleted, 0, deleted ? at : null), links);
+        }
+        // A presentation that is not loaded can still move to another folder, get a new name, or go.
+        foreach (var e in Library.All) Add(e.Id, new(ContentKind.Presentation, e.Title, null, e.SummaryJson, e.FolderId, true, 0, null), null);
+        foreach (var (id, was) in _saved.Where(p => !seen.Contains(p.Key)).ToList())
+        {
+            if (was.Kind == ContentKind.Presentation)
+            {
+                if (Library.Deleted.TryGetValue(id, out var at)) Add(id, was with { DeletedAt = at }, null);
+            }
+            else if (was.DeletedAt is null) Add(id, was with { DeletedAt = DateTime.UtcNow }, null);
+        }
+
+        var changedFolders = Library.Folders.Where(f => _savedFolders.GetValueOrDefault(f.Id) != (f.Kind, f.Name, f.Order))
+            .Select(f => new StoredFolder { Id = f.Id, Kind = f.Kind, Name = f.Name, Order = f.Order }).ToList();
+        var goneFolders = _savedFolders.Keys.Except(Library.Folders.Select(f => f.Id)).ToList();
+        var settings = LibrarySettings.Read().Where(s => _savedSettings.GetValueOrDefault(s.Key) != s.Json).ToList();
+        return new(changes, changedFolders, goneFolders, settings);
+    }
+
+    /// <summary>
+    /// The stored form of a presentation. Which arrangement plays belongs to the service, so for an item of a service only the
+    /// arrangement marked in the library is stored here.
+    /// </summary>
+    static (string Json, IReadOnlyList<ContentLink> Links) PackPresentation(ServiceItem item)
+    {
+        // Written only when it says something new, so that a look at a song does not count as an edit.
+        if (item.IsSong && !LiveState.Current.Items.Contains(item) && item.MarkedArrangement?.Name != item.Arrangement)
+            item.DefaultArrangement = item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement)?.Id;
+        return ContentLinks.Pack(item);
+    }
+
+    /// <summary>
+    /// A service can play one presentation in two places. Each place has its own object, because its arrangement and its
+    /// position are its own, but the slides are the same content. So a change in one place goes to the others here.
+    /// </summary>
+    static void MatchTwins(LiveState live)
+    {
+        bool copied = false;
+        foreach (var twins in live.Items.GroupBy(i => i.Id).Where(g => g.Count() > 1))
+        {
+            var saved = _saved.GetValueOrDefault(twins.Key)?.Json;
+            var packed = twins.Select(i => (Item: i, Json: PackPresentation(i).Json)).ToList();
+            var edited = packed.FirstOrDefault(p => p.Json != saved);
+            if (edited.Item is null) continue;
+            foreach (var other in packed.Where(p => p.Json != edited.Json)) { other.Item.CopyFrom(ContentLinks.Unpack<ServiceItem>(edited.Json)); copied = true; }
+        }
+        if (copied) live.RebuildSlides();
+    }
+
+    static void Write(Batch batch)
+    {
+        var now = DateTime.UtcNow;
+        Store!.Write(db =>
+        {
+            foreach (var f in batch.Folders)
+                if (db.Folders.Find(f.Id) is { } known) (known.Name, known.Order) = (f.Name, f.Order); else db.Folders.Add(f);
+            foreach (var id in batch.GoneFolders) if (db.Folders.Find(id) is { } gone) db.Folders.Remove(gone);
+            db.SaveChanges(); // The documents below can be in a folder that is new here.
+            foreach (var c in batch.Changes)
+            {
+                var row = db.Documents.Find(c.Id);
+                if (row is null)
+                {
+                    if (c.Row.Json is null || c.Links is null) continue; // It was removed for good meanwhile, and there is no content to write.
+                    db.Documents.Add(row = new StoredDocument { Id = c.Id, Kind = c.Row.Kind, CreatedAt = now, ModifiedAt = now });
+                }
+                (row.Name, row.Summary, row.FolderId, row.InLibrary, row.Order, row.DeletedAt) = (c.Row.Name, c.Row.Summary, c.Row.FolderId, c.Row.InLibrary, c.Row.Order, c.Row.DeletedAt);
+                if (c.Edited) row.ModifiedAt = now;
+                if (c.Row.Json is null || c.Links is null) continue;
+                row.Json = c.Row.Json;
+                db.References.Where(r => r.DocumentId == c.Id).ExecuteDelete();
+                db.SaveChanges();
+                foreach (var target in ReferencesOf(c)) db.References.Add(new() { DocumentId = c.Id, TargetId = target.Id, TargetKind = target.Kind });
+            }
+            foreach (var s in batch.Settings) if (db.Settings.Find(s.Key) is { } known) known.Json = s.Json; else db.Settings.Add(s);
+        });
+        foreach (var c in batch.Changes) _saved[c.Id] = c.Row;
+        foreach (var f in batch.Folders) _savedFolders[f.Id] = (f.Kind, f.Name, f.Order);
+        foreach (var id in batch.GoneFolders) _savedFolders.Remove(id);
+        foreach (var s in batch.Settings) _savedSettings[s.Key] = s.Json;
+    }
+
+    static IEnumerable<(ContentKind Kind, Guid Id)> ReferencesOf(Change c)
+    {
+        var links = c.Links!.Select(l => (l.Kind, l.Id));
+        if (c.Row.Kind == ContentKind.Playlist)
+            links = links.Concat(ContentLinks.Unpack<ServicePlan>(c.Row.Json!).Sections.SelectMany(s => s.Items).Select(i => (ContentKind.Presentation, i.Presentation)));
+        return links.DistinctBy(l => l.Id);
+    }
+
+    static void SetError(string text)
+    {
+        if (SaveError == text) return;
+        SaveError = text;
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>Once each second, from the window's timer: saves what changed, on another thread.</summary>
+    public static void Tick()
+    {
+        if (!IsOpen || _writing is { IsCompleted: false } || DateTime.Now < _retryAt) return;
+        var batch = Compare();
+        if (!batch.IsEmpty) { _writing = Task.Run(() => TryWrite(batch)); return; }
+        SetError("");
+        if (DateTime.Now >= _backupCheck) _writing = Task.Run(Backup);
+    }
+
+    static bool TryWrite(Batch batch)
+    {
+        try { Write(batch); SetError(""); return true; }
+        // The database refused: a full disk, a folder that is gone. What the pages show stays, and the next try is soon.
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            _retryAt = DateTime.Now.AddSeconds(5);
+            SetError((e as DbUpdateException)?.InnerException?.Message ?? e.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Saves everything now and waits for it. Returns false when it could not; SaveError then says why.</summary>
+    public static bool SaveNow()
+    {
+        if (!IsOpen) return true;
+        _writing?.Wait();
+        var batch = Compare();
+        return batch.IsEmpty || TryWrite(batch);
+    }
+
+    /// <summary>Saves and closes, for the end of the app.</summary>
+    public static void Close()
+    {
+        MediaImport.Cancel();
+        SaveNow();
+        Store?.Dispose();
+        Store = null;
+        Media = null;
+    }
+}

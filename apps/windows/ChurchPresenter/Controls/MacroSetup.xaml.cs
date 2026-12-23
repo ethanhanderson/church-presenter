@@ -27,6 +27,7 @@ public sealed partial class MacroSetup : UserControl
     /// <summary>Shows this macro's values. A color or icon from outside the lists shows with nothing selected.</summary>
     public void Edit(Macro m)
     {
+        if (_macro != m) MacroCommands.EndName(_macro is null ? null : NameBox.Text);
         _macro = m;
         _sync = true;
         NameBox.Text = m.Name;
@@ -55,6 +56,15 @@ public sealed partial class MacroSetup : UserControl
         if (_sync || _macro is not { } m) return;
         var name = NameBox.Text.Trim();
         if (name.Length > 0) m.Name = name;
+    }
+
+    void OnNameEntered(object sender, RoutedEventArgs e) { if (_macro is { } m) MacroCommands.BeginName(m); }
+
+    void OnNameLeft(object sender, RoutedEventArgs e)
+    {
+        if (_macro is not { } m) return;
+        MacroCommands.EndName(NameBox.Text);
+        NameBox.Text = m.Name;
     }
 
     void OnColorChanged(object sender, SelectionChangedEventArgs e)

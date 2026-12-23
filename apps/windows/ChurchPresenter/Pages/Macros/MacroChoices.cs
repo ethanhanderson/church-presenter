@@ -42,7 +42,7 @@ public static class MacroChoices
     ];
 
     /// <summary>An empty prop name clears the props layer, so it has its own choice.</summary>
-    public static List<Choice> Props => [new("", "(none, clears)"), .. ShowPage.PropCatalog.Select(p => new Choice(p.Name, p.Name))];
+    public static List<Choice> Props => [new("", "(none, clears)"), .. PropCatalog.All.Select(p => new Choice(p.Name, p.Name))];
 
     /// <summary>Looks apply to audience screens only; stage screens use stage layouts.</summary>
     public static List<Choice> AudienceScreens => Live.Screens.Where(s => s.Group == ScreenGroup.Audience).Select(s => new Choice(s.Name, s.Name)).ToList();

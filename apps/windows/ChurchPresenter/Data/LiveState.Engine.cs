@@ -38,8 +38,9 @@ public sealed partial class LiveState : IScriptHost
 
     public OutputSnapshot Snapshot() => new(
         Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds)),
-        _liveSlide, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled) };
+        _liveSlide, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _liveSlide < 0 ? _carried : null };
 
+    /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
 
     void Commit(string summary, string glyph, OutputSnapshot? beforeMacro = null)
@@ -68,6 +69,7 @@ public sealed partial class LiveState : IScriptHost
             else _cues.Remove(l.Key);
         }
         _liveSlide = o.LiveSlide;
+        _carried = o.Carried;
         _liveWanted = null;
         _stageMessage = o.StageMessage;
         foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
@@ -120,6 +122,25 @@ public sealed partial class LiveState : IScriptHost
         Commit($"Added layer {layer.Name}", layer.Glyph);
         RaiseOutput();
         return layer;
+    }
+
+    /// <summary>Puts the stored layer stack back. Ensures: every built-in layer is there, and audio is last.</summary>
+    internal void RestoreLayers(IReadOnlyList<LayerSetting> saved)
+    {
+        var builtIn = Layers.Where(l => !l.IsCustom).ToDictionary(l => l.Key);
+        var order = new List<Layer>();
+        foreach (var s in saved.DistinctBy(s => s.Key))
+        {
+            // A macro can leave a layer faded out. A built-in layer that starts out invisible would look like a broken app.
+            if (builtIn.Remove(s.Key, out var l)) l.Opacity = s.Opacity > 0 ? s.Opacity : 1;
+            else if (s.Kind >= LayerKind.Text) l = new Layer { Key = s.Key, Name = s.Name, Kind = s.Kind, Glyph = Layer.KindGlyph(s.Kind), Content = s.Content, Opacity = s.Opacity };
+            else continue;
+            order.Add(l);
+            if (s.Key.StartsWith('c') && int.TryParse(s.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
+        }
+        order.AddRange(builtIn.Values);
+        Layers.Clear();
+        foreach (var l in order.OrderBy(l => l.Key == "audio")) Layers.Add(l);
     }
 
     public void RemoveLayer(string key)
@@ -228,18 +249,18 @@ public sealed partial class LiveState : IScriptHost
 
     // ---- Props and stage message ----
     // ---- Prop auto-clear ----
-    readonly Dictionary<string, double> _propAutoClear = [];
     double _propLeft;
     string _propLeftFor = "";
     /// <summary>Seconds a prop stays up before it clears by itself; 0 for until cleared.</summary>
-    public double PropAutoClear(string name) => _propAutoClear.GetValueOrDefault(name);
+    public double PropAutoClear(string name) => PropCatalog.Find(name)?.AutoClear ?? 0;
     /// <summary>Seconds before the prop on air clears by itself; 0 when it stays.</summary>
     public double PropClearLeft => _propLeft;
 
     /// <summary>Sets a prop's auto-clear. Ensures: a prop already on air starts the new countdown now (or stops it, for 0).</summary>
     public void SetPropAutoClear(string name, double seconds)
     {
-        _propAutoClear[name] = Math.Max(0, seconds);
+        if (PropCatalog.Find(name) is not { } prop) return;
+        prop.AutoClear = seconds = Math.Max(0, seconds);
         var p = L("props");
         if (p.IsOn && p.Content == name) { _propLeft = seconds; _propLeftFor = name; RaiseOutput(); }
     }
@@ -404,15 +425,35 @@ public sealed partial class LiveState : IScriptHost
 
 
     /// <summary>
-    /// Opens a service plan from the Show page's picker. Ensures: the plan becomes current, and when it is a different
-    /// plan, macros with a "When a service opens" trigger run, as they do when the app loads a show.
+    /// Opens a service plan from the Show page's picker. Ensures: the plan becomes current and its items are the running order;
+    /// what is on the screens stays there until the operator takes something new; macros with a "When a service opens" trigger
+    /// run, as they do when the app starts.
     /// </summary>
     public void OpenPlan(ServicePlan plan)
     {
-        if (plan.IsCurrent) return;
-        foreach (var p in Plans.All) p.IsCurrent = p == plan;
+        if (plan.IsCurrent || plan.IsTemplate) return;
+        AppLibrary.ReadCurrentPlan();
+        AppLibrary.SaveNow();
+        var live = LiveSlide;
+        // Between these two lines the new service is the current one with no items, and a save would keep it so.
+        AppLibrary.Read(() => { foreach (var p in Plans.All) p.IsCurrent = p == plan; FillService(plan); });
+        _liveWanted = null;
+        _selected = null;
+        _liveSlide = live is null ? -1 : Slides.IndexOf(live);
+        _carried = _liveSlide < 0 ? live : null;
+        // The history points to places in the old running order, and an old delete or edit would come back into this one.
+        Trash.Clear();
+        UndoStack.Edit.Clear();
+        History.Clear();
+        MarkLiveItem();
+        Commit($"{plan.Name} opened", "\uE8F1");
+        Raise(nameof(ServiceName));
+        Raise(nameof(LiveSlideIndex));
+        ServiceChanged?.Invoke();
+        RaiseOutput();
         FireTriggers(TriggerKind.ShowOpens, "", $"the {plan.Name} service opened");
     }
+
     public bool RunShortcut(string shortcut)
     {
         if (Macros.FirstOrDefault(m => m.Shortcut == shortcut) is not { } m) return false;
@@ -884,68 +925,10 @@ public sealed partial class LiveState : IScriptHost
         FireTriggers(TriggerKind.MediaEnds, key, $"{L(key).Name} ended");
     }
 
-    // ---- Load ----
-    void LoadEngine(string scenario)
-    {
-        _runs.Clear();
-        _track = null;
-        foreach (var m in Macros) { m.IsRunning = false; m.CurrentStep = -1; m.WaitText = ""; }
-        foreach (var l in Layers) { l.IsLocked = false; l.Held = null; }
-        _customCount = 0;
-        _stageMessage = "Repeat chorus ×2, then bridge";
-
-        Timers.Clear();
-        Timers.Add(new ShowTimer { Name = "Service countdown", Kind = TimerKind.CountdownTo, Target = DateTime.Now.AddSeconds(252).TimeOfDay, Shows = "Audience, Stage" });
-        Timers[^1].Start(); // The pre-service countdown is already running when the operator opens the show.
-        Timers.Add(new ShowTimer { Name = "Sermon", Kind = TimerKind.Elapsed, CueAt = 35 * 60, Shows = "Stage" });
-        Timers.Add(new ShowTimer { Name = "Walk-in", Kind = TimerKind.Countdown, Duration = 5 * 60, Shows = "Audience" });
-        foreach (var t in Timers) t.Tick(DateTime.Now);
-
-        Messages.Clear();
-        Messages.Add(new ShowMessage { Name = "Welcome guests", Template = "Welcome! Grab a coffee in the lobby." });
-        var pickup = new ShowMessage { Name = "Child pickup", Template = "Parents of #{Number}, please come to {Room}.", AutoHide = 30 };
-        pickup.Fields.Add(new MessageField { Name = "Number", Value = "214" });
-        pickup.Fields.Add(new MessageField { Name = "Room", Options = ["Nursery", "Toddlers", "Pre-K"], Value = "Nursery" });
-        Messages.Add(pickup);
-        var car = new ShowMessage { Name = "Car lights on", Template = "The car with plate {Plate} has its lights on.", AutoHide = 20 };
-        car.Fields.Add(new MessageField { Name = "Plate", Value = "7KX 214" });
-        Messages.Add(car);
-        Messages.Add(new ShowMessage { Name = "Service starting", Template = "Service begins in {timer:Service countdown}" });
-        // A macro variable in a message: Smart start counts the services, so the welcome names which one it is.
-        Messages.Add(new ShowMessage { Name = "Service number", Template = "Welcome to service {var:services} today" });
-        foreach (var m in Messages) m.Render(TimerText);
-        var msg = L("msg");
-        if (msg.Content == "Welcome guests") msg.Content = Messages[0].Preview;
-        Messages[0].IsShowing = msg.IsOn && msg.Content == Messages[0].Preview;
-
-        Playlists.Clear();
-        Playlists.Add(new AudioPlaylist("Pre-service", "Holy Forever", "Firm Foundation", "Gratitude", "Same God"));
-        Playlists.Add(new AudioPlaylist("Walk-in and out", "Walk-in pad (C major)", "Walk-out instrumental"));
-        Playlists.Add(new AudioPlaylist("Sound effects", "Countdown riser", "Soft chime"));
-
-        // A ready color wash, off, for fades to black. The operator can add more layers on the Show page.
-        var wash = AddLayer("Wash", LayerKind.Color);
-        wash.Opacity = 0;
-        Variables.Clear();
-        SetVariable("services", 0.0);
-        if (MacroCollections.Count == 0) { MacroCollections.Add("Service flow"); MacroCollections.Add("Logic"); }
-        if (Macros.Count == 0)
-            foreach (var m in DefaultMacros())
-            {
-                m.Collections.Add(m.Steps.Any(s => s is IfStep or RepeatStep or SetVariableStep) ? "Logic" : "Service flow");
-                Macros.Add(m);
-            }
-        foreach (var m in Macros) m.Reindent();
-        Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
-
-        History.Clear();
-        Commit(scenario == "Sunday worship" ? "Service opened" : $"Loaded {scenario}", "\uE8F1");
-        FireTriggers(TriggerKind.ShowOpens, "", "the service opened");
-    }
-
+    // ---- Sample macros ----
     static Color Rgb(uint v) => Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v);
 
-    static IEnumerable<Macro> DefaultMacros()
+    internal static IEnumerable<Macro> DefaultMacros()
     {
         Macro M(string name, string glyph, uint color, string key, MacroStep[] steps, params MacroTrigger[] triggers)
         {
@@ -958,13 +941,13 @@ public sealed partial class LiveState : IScriptHost
         [
             new ClearStep { Layers = ["slide"] },
             new CueStep { Source = "Countdown 5 min" },
-            new CueStep { Source = "Holy Forever" },
+            new CueStep { Source = "Walk-in pad (C major)" },
             new TimerStep { Timer = "Walk-in", Op = TimerOp.Restart },
             new MessageStep { Message = "Welcome guests" },
         ], new MacroTrigger { Kind = TriggerKind.ClockTime, Value = "8:50 AM" });
         yield return M("Worship", "\uEC4F", 0xd97706, "Ctrl+Alt+2",
         [
-            new CueStep { Source = "Worship loop (blue)" },
+            new CueStep { Source = "Clouds loop" },
             new ClearStep { Layers = ["audio", "msg"] },
             new LookStep { Look = "Default" },
             new StageMessageStep { Text = "Repeat chorus ×2, then bridge" },
@@ -983,7 +966,7 @@ public sealed partial class LiveState : IScriptHost
             new ClearStep { Layers = ["slide", "audio"] },
             new CueStep { Source = "Welcome bumper" },
             new WaitMediaStep { Layer = "media" },
-            new CueStep { Source = "Worship loop (blue)" },
+            new CueStep { Source = "Clouds loop" },
         ]);
         yield return M("Response", "\uE706", 0xdc2626, "Ctrl+Alt+5",
         [
@@ -996,7 +979,7 @@ public sealed partial class LiveState : IScriptHost
             new LockStep { Layer = "props", Lock = false },
             new ClearStep { Layers = ["msg", "props", "ann", "slide", "media", "audio"] },
             new WaitStep { Seconds = 2 },
-            new CueStep { Source = "Same God" },
+            new CueStep { Source = "Walk-in pad (C major)" },
             new MessageStep { Message = "Welcome guests" },
         ]);
         // Logic macros: ProPresenter cannot branch, loop, keep state or fade a layer.

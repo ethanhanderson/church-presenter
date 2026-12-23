@@ -17,7 +17,7 @@
                 <DataTemplate x:DataType="data:ThemeSlide"><editor:EditorCanvas Objects="{x:Bind Objects}" Backdrop="{x:Bind local:ThemesEditor.BackdropFor(Background)}" /></DataTemplate>
             </local:LookSelector.Theme>
             <local:LookSelector.Prop>
-                <DataTemplate x:DataType="pages:PropItem"><controls:PropThumbnail Prop="{x:Bind}" /></DataTemplate>
+                <DataTemplate x:DataType="data:PropItem"><controls:PropThumbnail Prop="{x:Bind}" /></DataTemplate>
             </local:LookSelector.Prop>
             <local:LookSelector.Stage>
                 <DataTemplate x:DataType="data:StageLayout"><controls:StageSchematic Layout="{x:Bind}" /></DataTemplate>

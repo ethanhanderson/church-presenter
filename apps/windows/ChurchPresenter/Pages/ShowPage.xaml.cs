@@ -27,7 +27,7 @@ public sealed class SlideItem : Observable
     /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
     public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
     public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}: {Slide.Text.Replace('\n', ' ')}";
-    public string RowText => Slide.IsMedia ? $"{Slide.Item.Title} · {Slide.Length}" : Slide.Text;
+    public string RowText => Slide.IsMedia ? $"{Slide.Item.Title} · {Slide.Media?.Length}" : Slide.Text;
     public Visibility MediaVisibility => Slide.IsMedia ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SwatchVisibility => Slide.Item.IsMissing ? Visibility.Collapsed : Visibility.Visible;
     public Visibility TextVisibility => Slide.IsMedia ? Visibility.Collapsed : Visibility.Visible;
@@ -81,12 +81,12 @@ public sealed class SlideItem : Observable
         // A shader is drawn live only on the outputs; a thumbnail shows its two colors, so a long slide list stays light.
         Slide.Shader.Length > 0 && ShaderCatalog.Find(Slide.Shader) is { } sh && Slide.Media is not { Picture.Length: > 0 }
             ? new LinearGradientBrush { StartPoint = new(0, 1), EndPoint = new(1, 0), GradientStops = { new() { Color = Dim(sh.B) }, new() { Color = Dim(sh.A), Offset = 1 } } }
-        : Slide.Media is { Picture.Length: > 0 } m ? _picture ??= new ImageBrush { ImageSource = new BitmapImage(new Uri($"ms-appx:///Assets/{m.Picture}")) { DecodePixelWidth = 480 }, Stretch = Stretch.UniformToFill }
+        : Slide.Media is { Picture.Length: > 0 } m ? _picture ??= new ImageBrush { ImageSource = Controls.Pictures.Load(m.Picture, 480), Stretch = Stretch.UniformToFill }
         : !Slide.IsTransparent ? new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Color = Slide.BgA }, new() { Color = Slide.BgB, Offset = 1 } } }
         : ThumbView.UseColor && Slide.Media is null ? new SolidColorBrush(ThumbView.Color) : ThumbView.Checker;
     ImageBrush? _picture;
     static Color Dim(Color c) => Color.FromArgb(255, (byte)(c.R * 0.55), (byte)(c.G * 0.55), (byte)(c.B * 0.55));
-    public void RefreshBackdrop() => Raise(nameof(ThumbBackdrop));
+    public void RefreshBackdrop() { _picture = null; Raise(nameof(ThumbBackdrop)); }
     /// <summary>The action icon in the thumbnail's top-left corner, as ProPresenter marks a slide that fires media.</summary>
     public Visibility ActionVisibility => Slide.Media is null ? Visibility.Collapsed : Visibility.Visible;
     public string ActionGlyph => Slide.Media?.Glyph ?? "";
@@ -109,15 +109,17 @@ public sealed class SlideItem : Observable
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
     public string ActionLength => Slide.Media?.Length ?? "";
+    /// <summary>Raises what depends on the media file, after the bin changed: its still, its length and whether it is missing.</summary>
+    public void RefreshMedia() { _picture = null; Raise(""); }
     /// <summary>The media file name, at the right of the label row, as ProPresenter's footer shows it.</summary>
-    public string MediaFileName => Slide.Media?.FileName ?? "";
+    public string MediaFileName => Slide.Media?.Name ?? "";
     /// <summary>A large icon in place of the picture, for a media item whose file is missing.</summary>
     public Visibility MissingMediaVisibility => Slide.IsMedia && Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>Table: one line under the words for a slide's media action. Media items show the length as their text instead.</summary>
     public Visibility ActionLineVisibility => Slide.Media is not null && !Slide.IsMedia ? Visibility.Visible : Visibility.Collapsed;
-    public string ActionLine => Slide.Media is { } m ? string.Join(" · ", new[] { m.KindName, m.FileName, m.Length }.Where(x => x.Length > 0)) : "";
+    public string ActionLine => Slide.Media is { } m ? string.Join(" · ", new[] { m.KindName, m.Name, m.Length }.Where(x => x.Length > 0)) : "";
     /// <summary>Table text: the words, or for media its length (the header already names it).</summary>
-    public string TableText => Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Length) : Slide.Text;
+    public string TableText => Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Media?.Length ?? "") : Slide.Text;
     bool _live;
     public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
@@ -249,6 +251,12 @@ public sealed partial class ShowPage : Page
             _live.Layers.CollectionChanged += OnLayersChanged;
             _live.ClearGroupsChanged += OnClearGroupsChanged;
             UndoStack.Edit.Changed += RefreshCardActions;
+            MediaBin.Changed += OnBinsChanged;
+            Library.Changed += OnBinsChanged;
+            MediaImport.Changed += ShowImport;
+            AppLibrary.StatusChanged += OnLibraryStatus;
+            ShowImport();
+            OnBinsChanged(); // The bins can change while another page is open.
             Rebuild();
         };
         Unloaded += (_, _) =>
@@ -260,6 +268,10 @@ public sealed partial class ShowPage : Page
             _live.Layers.CollectionChanged -= OnLayersChanged;
             _live.ClearGroupsChanged -= OnClearGroupsChanged;
             UndoStack.Edit.Changed -= RefreshCardActions;
+            MediaBin.Changed -= OnBinsChanged;
+            Library.Changed -= OnBinsChanged;
+            MediaImport.Changed -= ShowImport;
+            AppLibrary.StatusChanged -= OnLibraryStatus;
         };
     }
 
@@ -321,6 +333,8 @@ public sealed partial class ShowPage : Page
         ServiceSource.Source = null;
         ServiceSource.Source = _live.Service;
         RunSource.Source = _groups;
+        ShowProps();
+        UpdatePlanButton();
         _syncingOutline = true;
         // A change to the running order keeps the row the operator picked, and so does a visit to another page, which makes
         // this page anew. A new scenario has none of the old rows, so SelectedItem gives the live item.
@@ -703,6 +717,7 @@ public sealed partial class ShowPage : Page
     // ---- Service picker ----
     void UpdatePlanButton()
     {
+        if (!AppLibrary.IsReading) AppLibrary.ReadCurrentPlan(); // The count is the one of now, not of the last save.
         var p = Plans.Current;
         PlanWeekday.Text = p.IsTemplate ? "" : p.Date.ToString("MMM").ToUpperInvariant();
         PlanDay.Text = p.DayText;
@@ -733,12 +748,13 @@ public sealed partial class ShowPage : Page
         PlanEmpty.Visibility = groups.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Opens a plan. Only the current service has demo content, so other plans change the name and date only.</summary>
     void OnPlanClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not ServicePlan p) return;
-        _live.OpenPlan(p);
         PlanFlyout.Hide();
+        // A template is not a service: a click on it starts one.
+        if (p.IsTemplate) { NewPlan(p); return; }
+        _live.OpenPlan(p);
         UpdatePlanButton();
     }
 

@@ -48,7 +48,7 @@
 
     <!-- One card per message: its preview, a field editor per token, and Show or Hide. Right-click to edit or delete. -->
     <StackPanel x:Name="Root" Spacing="8" Background="Transparent">
-    <ItemsRepeater x:Name="MessageList" ItemsSource="{x:Bind Live.Messages}">
+    <ItemsRepeater x:Name="MessageList" local:ShownItems.Source="{x:Bind Live.Messages}">
         <ItemsRepeater.Layout>
             <StackLayout Spacing="8" />
         </ItemsRepeater.Layout>

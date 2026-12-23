@@ -1,151 +1,299 @@
+using System.Globalization;
+using ChurchPresenter.Storage;
+using Microsoft.UI.Xaml;
+
 namespace ChurchPresenter.Data;
 
-/// <summary>One presentation in the library. The shared library browser lists these; the Show page adds them to a service.</summary>
-public sealed class LibraryEntry
+/// <summary>What a list shows of a presentation without its slides. Stored beside the content, so a list reads no content.</summary>
+public sealed record PresentationSummary(ItemKind Kind, int Slides, string Groups, int Arrangements, string Theme, Slide? First)
 {
-    public string Title { get; init; } = "";
-    public ItemKind Kind { get; init; }
-    /// <summary>Folder inside its kind, for example "Hymns" or "Christmas".</summary>
-    public string Folder { get; init; } = "";
-    int _slides;
-    /// <summary>The slide count: one slide per part for an entry with written slides, otherwise the stored count.</summary>
-    public int Slides { get => Parts.Length > 0 ? Parts.Length : _slides; init => _slides = value; }
-    /// <summary>A song's words or a presentation's slides, one entry per slide, each with its group name.</summary>
-    public (string Group, string Text)[] Parts { get; init; } = [];
-    /// <summary>A scripture entry's passage, such as "John 3:16–21", which <see cref="Scripture.Match"/> resolves.</summary>
-    public string Reference { get; init; } = "";
-    public string Groups { get; init; } = "";
-    public int Arrangements { get; init; } = 1;
-    /// <summary>The theme slide the entry uses, as a "Theme/Slide" path that <see cref="ThemeCatalog.Find"/> resolves.</summary>
-    public string Theme { get; init; } = "";
-    public string ThemeText => Theme.Replace("/", " · ");
-    public string Modified { get; init; } = "";
-    public string[] UsedIn { get; init; } = [];
+    /// <summary>Settable, because a renamed theme changes it.</summary>
+    public string Theme { get; set; } = Theme;
 
-    public string KindName => Kind switch { ItemKind.Song => "Song", ItemKind.Scripture => "Scripture", ItemKind.Media => "Media", _ => Folder.Length > 0 ? Folder.TrimEnd('s') : "Presentation" };
-    public string Glyph => Kind switch { ItemKind.Song => "", ItemKind.Scripture => "", _ => "" };
-    public string SlidesText => Slides == 1 ? "1 slide" : $"{Slides} slides";
-    public string Detail => Kind == ItemKind.Song ? $"{Groups} · {Arrangements} arrangement{(Arrangements == 1 ? "" : "s")}" : SlidesText;
-    public string UsedInText => UsedIn.Length == 0 ? "Not in a service" : string.Join(", ", UsedIn);
+    public static PresentationSummary Of(ServiceItem i) => new(i.Kind, i.Slides.Count, string.Join(" ", SongEdit.Groups(i).Select(Short)),
+        Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault());
+
+    /// <summary>"Verse 2" as "V2", "Chorus" as "C".</summary>
+    static string Short(string group) => string.Concat(group.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => char.IsDigit(w[0]) ? w : w[..1].ToUpperInvariant()));
 }
 
+/// <summary>One presentation in the library. The shared library browser lists these; the Show page adds them to a service.</summary>
+public sealed class LibraryEntry : IContent
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public string Title { get; set; } = "";
+    string IContent.Name { get => Title; set => Title = value; }
+    public Guid? FolderId { get; set; }
+    PresentationSummary _summary = new(ItemKind.Presentation, 0, "", 1, "", null);
+    string? _summaryJson;
+    public PresentationSummary Summary { get => _summary; set { _summary = value; _summaryJson = null; } }
+    /// <summary>The summary as it is stored. Kept, because the app compares each entry with what is saved once each second.</summary>
+    public string SummaryJson { get => _summaryJson ??= ContentJson.Write(_summary); set => _summaryJson = value; }
+    /// <summary>Call after a name inside the summary changed.</summary>
+    public void SummaryEdited() => _summaryJson = null;
+    public DateTime ModifiedAt { get; set; } = DateTime.UtcNow;
+
+    public ItemKind Kind => Summary.Kind;
+    /// <summary>Folder inside its kind, for example "Hymns" or "Christmas"; empty when it is in none.</summary>
+    public string Folder => Library.FolderName(FolderId);
+    public int Slides => Summary.Slides;
+    public string Groups => Summary.Groups;
+    public int Arrangements => Summary.Arrangements;
+    /// <summary>The theme slide the entry uses, as a "Theme/Slide" path that <see cref="ThemeCatalog.Find"/> resolves.</summary>
+    public string Theme => Summary.Theme;
+    public string ThemeText => Theme.Replace("/", " · ");
+
+    /// <summary>"Today", "Yesterday", or the date.</summary>
+    public string Modified
+    {
+        get
+        {
+            var d = ModifiedAt.ToLocalTime().Date;
+            return d == DateTime.Today ? "today" : d == DateTime.Today.AddDays(-1) ? "yesterday"
+                : d.ToString(d.Year == DateTime.Today.Year ? "MMM d" : "MMM d, yyyy", CultureInfo.CurrentCulture);
+        }
+    }
+
+    /// <summary>The services that use it, from today on, soonest first.</summary>
+    public IReadOnlyList<string> UsedIn => Plans.Using(Id).Where(p => !p.IsTemplate && p.Date >= DateTime.Today).OrderBy(p => p.Date).Select(p => p.ShortName).ToList();
+
+    public string KindName => Kind switch { ItemKind.Song => "Song", ItemKind.Scripture => "Scripture", ItemKind.Media => "Media", _ => "Presentation" };
+    public string Glyph => Kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" };
+    public string SlidesText => Slides == 1 ? "1 slide" : $"{Slides} slides";
+    public string Detail => Kind == ItemKind.Song ? $"{Groups} · {Arrangements} arrangement{(Arrangements == 1 ? "" : "s")}" : SlidesText;
+    public string UsedInText => UsedIn switch
+    {
+        [] => "Not in a service",
+        { Count: > 3 } many => $"{string.Join(", ", many.Take(3))} and {many.Count - 3} more",
+        var few => string.Join(", ", few),
+    };
+}
+
+/// <summary>
+/// The presentations of the open library and its folders. The list holds a summary of each one; the slides load when
+/// something opens it. Ensures: one ServiceItem object per presentation, so a tab, the service and the library edit the
+/// same thing. Only a second place in one service has its own object (see <see cref="AppLibrary"/>).
+/// </summary>
 public static class Library
 {
     public const string SectionName = "Library";
-    static readonly Dictionary<LibraryEntry, ServiceItem> _opened = [];
 
-    /// <summary>
-    /// The editable item for a library entry that is not in the service. Ensures: the same entry gives the same item, so its
-    /// tab and its edits stay until it is added to a service.
-    /// </summary>
-    public static ServiceItem Open(LibraryEntry e)
+    /// <summary>In title order.</summary>
+    public static List<LibraryEntry> All { get; } = [];
+    /// <summary>The folders for presentations, media and audio.</summary>
+    public static List<StoredFolder> Folders { get; } = [];
+    /// <summary>The presentations that were deleted, with the time. A service that uses one keeps it.</summary>
+    public static Dictionary<Guid, DateTime> Deleted { get; } = [];
+    static readonly Dictionary<Guid, ServiceItem> _loaded = [];
+
+    /// <summary>Raised after an item or a folder is added, renamed, moved or deleted.</summary>
+    public static event Action? Changed;
+    public static void RaiseChanged() => Changed?.Invoke();
+
+    public static LibraryEntry? Find(Guid id) => _index.GetValueOrDefault(id);
+    static readonly Dictionary<Guid, LibraryEntry> _index = [];
+
+    public static string FolderName(Guid? id) => id is { } i ? Folders.FirstOrDefault(f => f.Id == i)?.Name ?? "" : "";
+    public static IEnumerable<StoredFolder> FoldersOf(FolderKind kind) => Folders.Where(f => f.Kind == kind).OrderBy(f => f.Order);
+
+    public static void Clear() { All.Clear(); _index.Clear(); Folders.Clear(); Deleted.Clear(); _loaded.Clear(); }
+
+    public static void Insert(LibraryEntry e)
     {
-        if (!_opened.TryGetValue(e, out var item)) _opened[e] = item = LiveState.FromLibrary(e, SectionName);
-        return item;
+        if (!_index.TryAdd(e.Id, e)) return;
+        int at = All.FindIndex(x => string.Compare(x.Title, e.Title, StringComparison.CurrentCultureIgnoreCase) > 0);
+        All.Insert(at < 0 ? All.Count : at, e);
     }
 
-    static readonly Dictionary<LibraryEntry, ServiceItem> _looks = [];
+    static void Take(LibraryEntry e) { All.Remove(e); _index.Remove(e.Id); }
+
+    // ---- Items ----
+
+    /// <summary>All presentations that are in memory.</summary>
+    public static IReadOnlyCollection<ServiceItem> Loaded => _loaded.Values;
+
+    public static ServiceItem Open(LibraryEntry e) => Open(e.Id, e.Title);
 
     /// <summary>
-    /// An item to draw a library entry with. Ensures: an entry that was opened shows its edits, and looking at another
-    /// entry does not open it.
+    /// The editable item. Ensures: the same id gives the same object. Content that cannot be read gives an item that says so,
+    /// and that is never saved over the original.
     /// </summary>
+    public static ServiceItem Open(Guid id, string title)
+    {
+        if (_loaded.TryGetValue(id, out var item)) return item;
+        return _loaded[id] = AppLibrary.LoadPresentation(id, title);
+    }
+
+    /// <summary>An item to draw a library entry with: its first slide, without a load of the content.</summary>
     public static ServiceItem Look(LibraryEntry e)
     {
-        if (_opened.TryGetValue(e, out var item)) return item;
-        if (!_looks.TryGetValue(e, out item)) _looks[e] = item = LiveState.FromLibrary(e, SectionName);
+        if (_loaded.TryGetValue(e.Id, out var item)) return item;
+        var look = new ServiceItem { Id = e.Id, Title = e.Title, Kind = e.Kind, Theme = e.Theme, Section = SectionName };
+        if (e.Summary.First is { } first) { first.Item = look; first.Number = 1; look.Slides.Add(first); }
+        return look;
+    }
+
+    public static bool IsLoaded(Guid id) => _loaded.ContainsKey(id);
+    /// <summary>True for an item opened from the library that is not in the service.</summary>
+    public static bool IsOpened(ServiceItem item) => _loaded.TryGetValue(item.Id, out var known) && ReferenceEquals(known, item) && !LiveState.Current.Items.Contains(item);
+
+    /// <summary>
+    /// The object for a new place in the open service: the library's own item, or a second object when the service has that
+    /// one already. Ensures: it has the library's arrangement.
+    /// </summary>
+    public static ServiceItem ForService(Guid id, string title)
+    {
+        var item = Open(id, title);
+        if (LiveState.Current.Items.Contains(item))
+        {
+            item = ContentLinks.Unpack<ServiceItem>(ContentLinks.Pack(item).Json);
+            AppLibrary.Prepare(item);
+        }
+        else item.UseDefaultArrangement();
         return item;
     }
 
-    /// <summary>True for an item opened from the library that is not in the service.</summary>
-    public static bool IsOpened(ServiceItem item) => _opened.ContainsValue(item);
-
-    /// <summary>Lets go of an opened item once it joins the service; Reopen puts it back when that is undone.</summary>
-    public static void Release(ServiceItem item)
+    /// <summary>Call after an item left the service. The library then shows it with its own arrangement again.</summary>
+    public static void LeaveService(ServiceItem item)
     {
-        foreach (var k in _opened.Where(p => ReferenceEquals(p.Value, item)).Select(p => p.Key).ToList()) _opened.Remove(k);
+        item.Section = SectionName;
+        // When the same presentation is still in the service in another place, that object is the one to edit from now on.
+        if (LiveState.Current.Items.FirstOrDefault(i => i.Id == item.Id) is { } twin) { if (_loaded.TryGetValue(item.Id, out var known) && !LiveState.Current.Items.Contains(known)) _loaded[item.Id] = twin; }
+        else { _loaded[item.Id] = item; item.UseDefaultArrangement(); }
     }
 
-    public static void Reopen(LibraryEntry e, ServiceItem item) => _opened[e] = item;
+    /// <summary>Call before an item goes back in the service. Ensures: it has the edits made while it was out.</summary>
+    public static void Join(ServiceItem item, string arrangement)
+    {
+        if (_loaded.TryGetValue(item.Id, out var known) && !ReferenceEquals(known, item)) item.CopyFrom(ContentLinks.Unpack<ServiceItem>(ContentLinks.Pack(known).Json));
+        else _loaded[item.Id] = item;
+        if (item.Arrangements.Any(a => a.Name == arrangement)) item.Arrangement = arrangement;
+    }
 
-    public static LibraryEntry? EntryOf(ServiceItem item) => _opened.FirstOrDefault(p => ReferenceEquals(p.Value, item)).Key;
+    /// <summary>Makes a new item known, so it is saved. Without an entry in the list, only services show it.</summary>
+    public static void Keep(ServiceItem item) => _loaded.TryAdd(item.Id, item);
 
-    public static readonly string[] Services = ["Sunday 9:00 · Dec 20", "Sunday 11:00 · Dec 20", "Christmas Eve · Dec 24"];
+    /// <summary>Puts a new presentation in the library list.</summary>
+    public static LibraryEntry Add(ServiceItem item, Guid? folder = null)
+    {
+        Keep(item);
+        if (Find(item.Id) is { } known) return known;
+        var e = new LibraryEntry { Id = item.Id, Title = item.Title, FolderId = folder, Summary = PresentationSummary.Of(item) };
+        Insert(e);
+        RaiseChanged();
+        return e;
+    }
 
-    public static List<LibraryEntry> All { get; } =
-    [
-        new() { Title = "Amazing Grace", Kind = ItemKind.Song, Folder = "Hymns", Groups = "V1 V2 V3 E", Arrangements = 3, Theme = "Worship/Lyrics full", Modified = "Dec 14", UsedIn = ["Sunday 9:00", "Sunday 11:00"],
-            Parts = [("Verse 1", "Amazing grace, how sweet the sound\nThat saved a wretch like me"), ("Verse 1", "I once was lost, but now am found\nWas blind, but now I see"),
-                      ("Verse 2", "'Twas grace that taught my heart to fear\nAnd grace my fears relieved"), ("Verse 2", "How precious did that grace appear\nThe hour I first believed"),
-                      ("Verse 3", "Through many dangers, toils and snares\nI have already come"), ("Verse 3", "'Tis grace hath brought me safe thus far\nAnd grace will lead me home"),
-                      ("Ending", "The earth shall soon dissolve like snow\nThe sun forbear to shine"), ("Ending", "But God, who called me here below\nWill be forever mine")] },
-        new() { Title = "Be Thou My Vision", Kind = ItemKind.Song, Folder = "Hymns", Groups = "V1 V2 V3 V4", Theme = "Clean/Lyrics full", Modified = "Nov 9",
-            Parts = [("Verse 1", "Be Thou my vision, O Lord of my heart\nNaught be all else to me, save that Thou art"), ("Verse 1", "Thou my best thought, by day or by night\nWaking or sleeping, Thy presence my light"),
-                      ("Verse 2", "Be Thou my wisdom, and Thou my true word\nI ever with Thee and Thou with me, Lord"), ("Verse 2", "Thou my great Father, I Thy true son\nThou in me dwelling, and I with Thee one"),
-                      ("Verse 3", "Riches I heed not, nor man's empty praise\nThou mine inheritance, now and always"), ("Verse 3", "Thou and Thou only, first in my heart\nHigh King of heaven, my treasure Thou art"),
-                      ("Verse 4", "High King of heaven, my victory won\nMay I reach heaven's joys, O bright heaven's Sun"), ("Verse 4", "Heart of my own heart, whatever befall\nStill be my vision, O Ruler of all")] },
-        new() { Title = "Come Thou Fount", Kind = ItemKind.Song, Folder = "Hymns", Groups = "V1 V2 V3", Arrangements = 2, Theme = "Clean/Lyrics full", Modified = "Oct 19",
-            Parts = [("Verse 1", "Come, Thou Fount of every blessing\nTune my heart to sing Thy grace\nStreams of mercy, never ceasing\nCall for songs of loudest praise"),
-                      ("Verse 1", "Teach me some melodious sonnet\nSung by flaming tongues above\nPraise the mount! I'm fixed upon it\nMount of Thy redeeming love"),
-                      ("Verse 2", "Here I raise mine Ebenezer\nHither by Thy help I'm come\nAnd I hope, by Thy good pleasure\nSafely to arrive at home"),
-                      ("Verse 2", "Jesus sought me when a stranger\nWandering from the fold of God\nHe, to rescue me from danger\nInterposed His precious blood"),
-                      ("Verse 3", "O to grace how great a debtor\nDaily I'm constrained to be!\nLet Thy goodness, like a fetter\nBind my wandering heart to Thee"),
-                      ("Verse 3", "Prone to wander, Lord, I feel it\nProne to leave the God I love\nHere's my heart, O take and seal it\nSeal it for Thy courts above")] },
-        new() { Title = "Doxology", Kind = ItemKind.Song, Folder = "Hymns", Groups = "V", Theme = "Clean/Lyrics full", Modified = "Sep 7", UsedIn = ["Sunday 9:00", "Sunday 11:00"],
-            Parts = [("Verse", "Praise God, from whom all blessings flow\nPraise Him, all creatures here below"), ("Verse", "Praise Him above, ye heavenly host\nPraise Father, Son, and Holy Ghost")] },
-        new() { Title = "Holy, Holy, Holy", Kind = ItemKind.Song, Folder = "Hymns", Groups = "V1 V2", Theme = "Clean/Lyrics full", Modified = "Nov 2", UsedIn = ["Sunday 9:00"],
-            Parts = [("Verse 1", "Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee"), ("Verse 1", "Holy, holy, holy! Merciful and mighty!\nGod in three Persons, blessed Trinity!"),
-                      ("Verse 2", "Holy, holy, holy! All the saints adore Thee\nCasting down their golden crowns around the glassy sea"), ("Verse 2", "Cherubim and seraphim falling down before Thee\nWhich wert, and art, and evermore shalt be")] },
-        new() { Title = "It Is Well with My Soul", Kind = ItemKind.Song, Folder = "Hymns", Groups = "V1 C V2", Arrangements = 2, Theme = "Worship/Lyrics lower third", Modified = "Dec 7", UsedIn = ["Sunday 9:00"],
-            Parts = [("Verse 1", "When peace like a river attendeth my way\nWhen sorrows like sea billows roll"), ("Verse 1", "Whatever my lot, Thou hast taught me to say\nIt is well, it is well with my soul"),
-                      ("Chorus", "It is well with my soul\nIt is well, it is well with my soul"),
-                      ("Verse 2", "Though Satan should buffet, though trials should come\nLet this blest assurance control"), ("Verse 2", "That Christ has regarded my helpless estate\nAnd hath shed His own blood for my soul"),
-                      ("Chorus", "It is well with my soul\nIt is well, it is well with my soul")] },
-        new() { Title = "O Come, All Ye Faithful", Kind = ItemKind.Song, Folder = "Christmas", Groups = "V1 C V2", Theme = "Clean/Lyrics lower third", Modified = "Dec 1", UsedIn = ["Christmas Eve"],
-            Parts = [("Verse 1", "O come, all ye faithful\nJoyful and triumphant"), ("Verse 1", "O come ye, O come ye to Bethlehem\nCome and behold Him, born the King of angels"),
-                      ("Chorus", "O come, let us adore Him\nO come, let us adore Him"), ("Chorus", "O come, let us adore Him\nChrist the Lord"),
-                      ("Verse 2", "Sing, choirs of angels\nSing in exultation"), ("Verse 2", "Sing, all ye citizens of heaven above\nGlory to God in the highest")] },
-        new() { Title = "Silent Night", Kind = ItemKind.Song, Folder = "Christmas", Groups = "V1 V2 V3", Theme = "Clean/Lyrics full", Modified = "Dec 1", UsedIn = ["Christmas Eve"],
-            Parts = [("Verse 1", "Silent night, holy night\nAll is calm, all is bright\nRound yon virgin mother and child\nHoly infant so tender and mild"), ("Verse 1", "Sleep in heavenly peace\nSleep in heavenly peace"),
-                      ("Verse 2", "Silent night, holy night\nShepherds quake at the sight\nGlories stream from heaven afar\nHeavenly hosts sing Alleluia"), ("Verse 2", "Christ the Saviour is born\nChrist the Saviour is born"),
-                      ("Verse 3", "Silent night, holy night\nSon of God, love's pure light\nRadiant beams from Thy holy face\nWith the dawn of redeeming grace"), ("Verse 3", "Jesus, Lord, at Thy birth\nJesus, Lord, at Thy birth")] },
-        new() { Title = "Joy to the World", Kind = ItemKind.Song, Folder = "Christmas", Groups = "V1 V2 V3 V4", Theme = "Worship/Lyrics full", Modified = "Nov 30", UsedIn = ["Christmas Eve"],
-            Parts = [("Verse 1", "Joy to the world! The Lord is come\nLet earth receive her King"), ("Verse 1", "Let every heart prepare Him room\nAnd heaven and nature sing"),
-                      ("Verse 2", "Joy to the earth! The Saviour reigns\nLet men their songs employ"), ("Verse 2", "While fields and floods, rocks, hills and plains\nRepeat the sounding joy"),
-                      ("Verse 3", "No more let sins and sorrows grow\nNor thorns infest the ground"), ("Verse 3", "He comes to make His blessings flow\nFar as the curse is found"),
-                      ("Verse 4", "He rules the world with truth and grace\nAnd makes the nations prove"), ("Verse 4", "The glories of His righteousness\nAnd wonders of His love")] },
-        new() { Title = "Jesus Loves Me", Kind = ItemKind.Song, Folder = "Kids", Groups = "V C", Theme = "Worship/Lyrics full", Modified = "Aug 3",
-            Parts = [("Verse", "Jesus loves me! This I know\nFor the Bible tells me so"), ("Verse", "Little ones to Him belong\nThey are weak, but He is strong"),
-                      ("Chorus", "Yes, Jesus loves me!\nYes, Jesus loves me!"), ("Chorus", "Yes, Jesus loves me!\nThe Bible tells me so")] },
-        new() { Title = "Sermon: Grace Upon Grace", Kind = ItemKind.Presentation, Folder = "Sermons", Theme = "Worship/Sermon title", Modified = "Thursday", UsedIn = ["Sunday 9:00", "Sunday 11:00"],
-            Parts = [("Title", "Grace Upon Grace"), ("Text", "John 1:16"), ("Point 1", "1. Grace finds us"), ("Point 2", "2. Grace frees us"), ("Point 3", "3. Grace forms us"), ("Close", "Grace upon grace,\nevery day")] },
-        new() { Title = "Sermon: The Word Became Flesh", Kind = ItemKind.Presentation, Folder = "Sermons", Theme = "Worship/Sermon title", Modified = "Dec 10", UsedIn = ["Christmas Eve"],
-            Parts = [("Title", "The Word Became Flesh"), ("Text", "John 1:1–14"),
-                     ("Scripture", "And the Word was made flesh, and dwelt among us, (and we beheld his glory, the glory as of the only begotten of the Father,) full of grace and truth.\nJohn 1:14 (KJV)"),
-                     ("Intro", "God did not stay far away"),
-                     ("Point 1", "1. The Word was with God"), ("Point 1", "In the beginning was the Word, and the Word was with God, and the Word was God.\nJohn 1:1 (KJV)"),
-                     ("Point 2", "2. The Word became flesh"), ("Point 2", "He came unto his own, and his own received him not.\nJohn 1:11 (KJV)"),
-                     ("Point 3", "3. The Word dwelt among us"), ("Point 3", "\"Dwelt\" means \"pitched his tent\"\nGod moved into the neighborhood"),
-                     ("Point 4", "4. We beheld his glory"),
-                     ("Response", "Where is God making his home\nin you this Christmas?"),
-                     ("Close", "Full of grace and truth"), ("Prayer", "Let us pray")] },
-        new() { Title = "Sermon: Rooted", Kind = ItemKind.Presentation, Folder = "Sermons", Theme = "Worship/Sermon title", Modified = "Nov 23",
-            Parts = [("Title", "Rooted"), ("Title", "Growing deep in Christ"), ("Text", "Colossians 2:6–7"),
-                     ("Scripture", "As ye have therefore received Christ Jesus the Lord, so walk ye in him:\nColossians 2:6 (KJV)"),
-                     ("Scripture", "Rooted and built up in him, and stablished in the faith, as ye have been taught, abounding therein with thanksgiving.\nColossians 2:7 (KJV)"),
-                     ("Intro", "Trees grow down\nbefore they grow up"),
-                     ("Point 1", "1. Rooted in grace"), ("Point 1", "You received Christ as a gift\nYou walk with him the same way"),
-                     ("Point 2", "2. Rooted in the Word"),
-                     ("Point 2", "And he shall be like a tree planted by the rivers of water, that bringeth forth his fruit in his season; his leaf also shall not wither.\nPsalm 1:3 (KJV)"),
-                     ("Point 3", "3. Rooted in community"), ("Point 3", "Roots hold the soil together"),
-                     ("Point 4", "4. Rooted in thanksgiving"), ("Point 4", "Abounding therein with thanksgiving"),
-                     ("Recap", "Grace · Word · Community · Thanksgiving"),
-                     ("Response", "Where do your roots\nneed to go deeper?"),
-                     ("Close", "Rooted and built up in him"), ("Prayer", "Let us pray")] },
-        new() { Title = "Welcome announcements", Kind = ItemKind.Presentation, Folder = "Announcements", Slides = 6, Theme = "Worship/Announcement", Modified = "Yesterday", UsedIn = ["Sunday 9:00", "Sunday 11:00"] },
-        new() { Title = "Christmas Eve candlelight", Kind = ItemKind.Presentation, Folder = "Announcements", Slides = 24, Theme = "Worship/Announcement", Modified = "Draft", UsedIn = ["Christmas Eve"] },
-        new() { Title = "Baptism Sunday order", Kind = ItemKind.Presentation, Folder = "Announcements", Slides = 9, Theme = "Worship/Announcement", Modified = "Nov 30" },
-        new() { Title = "John 3:16–21 (KJV)", Kind = ItemKind.Scripture, Folder = "Scripture", Reference = "John 3:16–21", Slides = 6, Theme = "Worship/Scripture", Modified = "Dec 18", UsedIn = ["Sunday 9:00"] },
-        new() { Title = "Luke 2:1–20 (KJV)", Kind = ItemKind.Scripture, Folder = "Scripture", Reference = "Luke 2:1–20", Slides = 20, Theme = "Worship/Scripture", Modified = "Dec 16", UsedIn = ["Christmas Eve"] },
-    ];
+    /// <summary>Takes an entry that was never meant to stay out again, for the undo of "New presentation".</summary>
+    public static void Withdraw(LibraryEntry e) { Take(e); Deleted[e.Id] = DateTime.UtcNow; RaiseChanged(); }
+    public static void PutBack(LibraryEntry e) { Deleted.Remove(e.Id); Insert(e); RaiseChanged(); }
+
+    /// <summary>
+    /// Deletes a presentation from the library. It stays in Recently deleted, and each service that uses it keeps it. Ctrl+Z
+    /// brings it back.
+    /// </summary>
+    public static void Delete(LibraryEntry e)
+    {
+        if (Find(e.Id) is null) return;
+        AppLibrary.SaveNow(); // A rename of the last second goes to the disk with the entry still there.
+        Withdraw(e);
+        Trash.Push("library", e.Title, () => PutBack(e), e.Id);
+    }
+
+    public static void Rename(LibraryEntry e, string title) => Rename(e.Id, title);
+    public static void Rename(ServiceItem item, string title) { Keep(item); Rename(item.Id, title); }
+
+    /// <summary>Renames a presentation everywhere it is: in the library, in the open service and in what goes to it by name.</summary>
+    static void Rename(Guid id, string title)
+    {
+        title = title.Trim();
+        if (title.Length == 0) return;
+        if (Find(id) is { } e && e.Title != title)
+        {
+            Take(e);
+            e.Title = title;
+            e.ModifiedAt = DateTime.UtcNow;
+            Insert(e);
+        }
+        foreach (var i in LiveState.Current.Items.Concat(_loaded.Values).Where(i => i.Id == id).ToList()) i.Title = title;
+        ContentNames.Sync();
+        LiveState.Current.RebuildSlides();
+        RaiseChanged();
+    }
+
+    /// <summary>A copy in the same folder, named "… copy".</summary>
+    public static LibraryEntry Duplicate(LibraryEntry e)
+    {
+        var item = Open(e);
+        var copy = SongEdit.CopyOf(item);
+        // The arrangement on the item can be the choice of the open service. A copy starts with the one marked in the library.
+        if (item.MarkedArrangement is { } marked) copy.Arrangement = marked.Name;
+        copy.Section = SectionName;
+        copy.Title = FreeName($"{e.Title} copy", All.Select(x => x.Title));
+        return Add(copy, e.FolderId);
+    }
+
+    public static string FreeName(string name, IEnumerable<string> taken)
+    {
+        var used = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!used.Contains(name)) return name;
+        for (int n = 2; ; n++) if (!used.Contains($"{name} {n}")) return $"{name} {n}";
+    }
+
+    // ---- Folders ----
+
+    public static StoredFolder AddFolder(FolderKind kind, string name)
+    {
+        var f = new StoredFolder
+        {
+            Id = Guid.CreateVersion7(), Kind = kind, Name = FreeName(name.Trim().Length > 0 ? name.Trim() : "New folder", FoldersOf(kind).Select(f => f.Name)),
+            Order = Folders.Where(f => f.Kind == kind).Select(f => f.Order + 1).DefaultIfEmpty(0).Max(),
+        };
+        Folders.Add(f);
+        FoldersChanged(f);
+        return f;
+    }
+
+    public static void RenameFolder(StoredFolder f, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name == f.Name) return;
+        f.Name = FreeName(name, FoldersOf(f.Kind).Where(x => x != f).Select(x => x.Name));
+        FoldersChanged(f);
+    }
+
+    /// <summary>Deletes a folder, not what is in it: its items are then in no folder. Ctrl+Z puts the folder and its items back.</summary>
+    public static void DeleteFolder(StoredFolder f)
+    {
+        if (!Folders.Contains(f)) return;
+        var entries = All.Where(e => e.FolderId == f.Id).ToList();
+        var cues = MediaBin.Items.Where(c => c.FolderId == f.Id).ToList();
+        Folders.Remove(f);
+        foreach (var e in entries) e.FolderId = null;
+        foreach (var c in cues) c.FolderId = null;
+        FoldersChanged(f);
+        Trash.Push("folders", $"folder {f.Name}", () =>
+        {
+            if (Folders.Any(x => x.Id == f.Id)) return;
+            f.Name = FreeName(f.Name, FoldersOf(f.Kind).Select(x => x.Name));
+            Folders.Add(f);
+            foreach (var e in entries.Where(e => e.FolderId is null)) e.FolderId = f.Id;
+            FoldersChanged(f);
+            MediaBin.Move(cues.Where(c => c.FolderId is null && MediaBin.Items.Contains(c)).ToList(), f.Id);
+        });
+    }
+
+    static void FoldersChanged(StoredFolder f)
+    {
+        // The files of a bin folder are in a folder of the same name on the disk, so the rows go first, then the files.
+        if (f.Kind != FolderKind.Presentations) MediaBin.FoldersChanged();
+        RaiseChanged();
+    }
+
+    public static void MoveTo(LibraryEntry e, Guid? folder)
+    {
+        if (e.FolderId == folder) return;
+        e.FolderId = folder;
+        RaiseChanged();
+    }
 }

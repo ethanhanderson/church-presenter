@@ -6,14 +6,15 @@ namespace ChurchPresenter.Data;
 /// A named set of layers the operator clears with one button. Clear all is not a group: it is always there and always
 /// means every unlocked layer. Groups are edited from the clear panel's right-click menu and in Settings.
 /// </summary>
-public sealed class ClearGroup : Observable
+public sealed class ClearGroup : Observable, IContent
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
     string _glyph = ClearGroups.Glyphs[0];
     public string Glyph { get => _glyph; set => Set(ref _glyph, value); }
     /// <summary>Layer keys, in no order; the stack order decides how they show.</summary>
-    public ObservableCollection<string> Keys { get; } = [];
+    [Stored] public ObservableCollection<string> Keys { get; } = [];
     bool _takesNew;
     /// <summary>When a layer is added later, it joins this group. "Everything but audio" wants every new visual layer.</summary>
     public bool TakesNewLayers { get => _takesNew; set => Set(ref _takesNew, value); }

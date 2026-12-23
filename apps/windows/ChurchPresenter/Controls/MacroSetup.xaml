@@ -16,7 +16,7 @@
             <Border x:Name="Tile" Width="40" Height="40" CornerRadius="8" VerticalAlignment="Bottom">
                 <FontIcon x:Name="TileGlyph" FontSize="20" Foreground="White" />
             </Border>
-            <TextBox x:Name="NameBox" Grid.Column="1" Header="Name" PlaceholderText="Macro name" TextChanged="OnNameChanged"
+            <TextBox x:Name="NameBox" Grid.Column="1" Header="Name" PlaceholderText="Macro name" TextChanged="OnNameChanged" GotFocus="OnNameEntered" LostFocus="OnNameLeft"
                      AutomationProperties.AutomationId="MacroSetupName" />
         </Grid>
         <StackPanel Spacing="4">

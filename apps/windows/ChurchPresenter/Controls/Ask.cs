@@ -1,0 +1,111 @@
+using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.Windows.Storage.Pickers;
+
+namespace ChurchPresenter.Controls;
+
+/// <summary>
+/// The short questions of the library commands: a name, a yes, a file. They are flyouts beside the item, so they also work
+/// inside the Library dialog, where WinUI allows no second dialog.
+/// </summary>
+public static class Ask
+{
+    /// <summary>
+    /// Asks for a name in a flyout. Enter or the button accepts it; Escape or a click outside cancels.
+    /// Ensures: <paramref name="done"/> gets a name that is not empty.
+    /// </summary>
+    public static void Name(FrameworkElement at, string header, string current, string action, Action<string> done)
+    {
+        var box = new TextBox { Header = header, Text = current };
+        AutomationProperties.SetAutomationId(box, "AskName");
+        Show(at, box, action, () => box.Text.Trim().Length > 0, () => done(box.Text.Trim()), flyout =>
+        {
+            box.TextChanged += (_, _) => flyout.Enable(box.Text.Trim().Length > 0);
+            flyout.Flyout.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
+        });
+    }
+
+    /// <summary>Asks before a step that Ctrl+Z does not cover, or that other content feels.</summary>
+    public static void Confirm(FrameworkElement at, string text, string action, Action done) =>
+        Show(at, new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, action, () => true, done,
+            // Enter must not do what cannot be undone, so the focus starts on Cancel.
+            open => open.Flyout.Opened += (_, _) => open.Cancel.Focus(FocusState.Programmatic));
+
+    /// <summary>Deletes an item. When other content uses it, this first says what, because that content loses it.</summary>
+    public static void Delete(FrameworkElement at, IContent item, Action delete)
+    {
+        void Go() => Try("Delete", delete);
+        var used = AppLibrary.UsedBy(item.Id);
+        if (used.Count == 0) { Go(); return; }
+        var names = string.Join(", ", used.Take(4)) + (used.Count > 4 ? $" and {used.Count - 4} more" : "");
+        var then = item switch { Theme => "those slides lose its style", Look => "every layer shows in its place", _ => "that content goes on without it" };
+        Confirm(at, $"{names} {(used.Count == 1 ? "uses" : "use")} “{item.Name}”. If you delete it, {then}.", "Delete", Go);
+    }
+
+    /// <summary>The card of a list that shows this item, for a question beside it; the list itself when the card is not on screen.</summary>
+    public static FrameworkElement CardOf(FrameworkElement list, object item)
+    {
+        FrameworkElement? In(DependencyObject d)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var child = VisualTreeHelper.GetChild(d, i);
+                if (child is FrameworkElement f && (ReferenceEquals(f.Tag, item) || ReferenceEquals(f.DataContext, item))) return f;
+                if (In(child) is { } found) return found;
+            }
+            return null;
+        }
+        return In(list) ?? list;
+    }
+
+    public sealed record Open(Flyout Flyout, Button Accept, Button Cancel) { public void Enable(bool on) => Accept.IsEnabled = on; }
+
+    /// <summary>A flyout with this content, a button that accepts and one that cancels.</summary>
+    public static void Show(FrameworkElement at, FrameworkElement content, string action, Func<bool> valid, Action done, Action<Open>? setUp = null)
+    {
+        var accept = new Button { Content = action, HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        var cancel = new Button { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Stretch };
+        AutomationProperties.SetAutomationId(accept, "AskAccept");
+        AutomationProperties.SetAutomationId(cancel, "AskCancel");
+        var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(), new() }, Children = { accept, cancel } };
+        Grid.SetColumn(cancel, 1);
+        var flyout = new Flyout { Content = new StackPanel { Width = 280, Spacing = 12, Children = { content, row } }, Placement = FlyoutPlacementMode.Bottom };
+        void Accept() { if (!valid()) return; flyout.Hide(); done(); }
+        accept.Click += (_, _) => Accept();
+        cancel.Click += (_, _) => flyout.Hide();
+        content.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Accept(); } };
+        setUp?.Invoke(new(flyout, accept, cancel));
+        // A menu item asks: the menu closes first, or it would take this flyout down with it.
+        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+    }
+
+    /// <summary>The Windows file picker for media files. Returns their paths; none when the user cancels.</summary>
+    public static async Task<IReadOnlyList<string>> MediaFilesAsync(FrameworkElement from, bool many, bool? audio = null)
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId)
+        {
+            SuggestedStartLocation = audio == true ? PickerLocationId.MusicLibrary : PickerLocationId.VideosLibrary,
+            CommitButtonText = many ? "Import" : "Use this file",
+        };
+        foreach (var (extension, type) in MediaStore.Types)
+            if (audio is null || audio == (type == MediaType.Audio)) picker.FileTypeFilter.Add(extension);
+        if (many) return (await picker.PickMultipleFilesAsync()).Select(f => f.Path).ToList();
+        return await picker.PickSingleFileAsync() is { } one ? new[] { one.Path } : Array.Empty<string>();
+    }
+
+    /// <summary>Runs a library change and says why when the disk refuses it. The lists keep what is stored.</summary>
+    public static void Try(string what, Action change)
+    {
+        try { change(); }
+        catch (Exception e) when (AppLibrary.IsDiskError(e)) { LiveState.Current.Announce($"{what} did not work: {(e.InnerException ?? e).Message}"); }
+    }
+
+    /// <summary>Opens File Explorer with this file selected, or on this folder.</summary>
+    public static void ShowInExplorer(string path) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = false })?.Dispose();
+}

@@ -29,6 +29,8 @@ public sealed class CueSelection
         list.GotFocus += OnGotFocus;
         list.AddHandler(UIElement.RightTappedEvent, new RightTappedEventHandler(OnRightTapped), true);
         list.KeyDown += OnKeyDown;
+        // The items outlive the page. A mark left on one would stay for good, and a drag would take that item along.
+        list.Unloaded += (_, _) => { if (!list.IsLoaded) Select(null); };
     }
 
     public void Select(ISelectable? item)

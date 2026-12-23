@@ -1,6 +1,8 @@
+using ChurchPresenter.Storage;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using Windows.UI;
 
 namespace ChurchPresenter.Data;
@@ -128,12 +130,13 @@ public enum ItemKind { Song, Presentation, Scripture, Media }
 /// <summary>One slide of a service item. Media items have one card that plays the file.</summary>
 public sealed class Slide : Observable
 {
-    public ServiceItem Item { get; set; } = null!;
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    [JsonIgnore] public ServiceItem Item { get; set; } = null!;
     int _number;
     string _group = "", _text = "", _label = "", _hotKey = "";
     Color _groupColor;
     bool _enabled = true;
-    public int Number { get => _number; set { if (Set(ref _number, value)) { Raise(nameof(NumberText)); Raise(nameof(Label)); } } }
+    [JsonIgnore] public int Number { get => _number; set { if (Set(ref _number, value)) { Raise(nameof(NumberText)); Raise(nameof(Label)); } } }
     public string Group { get => _group; set { if (Set(ref _group, value)) Raise(nameof(Label)); } }
     /// <summary>The words. The Edit page writes them through the slide's words object; see <see cref="CanvasObject.Owner"/>.</summary>
     public string Text
@@ -150,11 +153,19 @@ public sealed class Slide : Observable
     public string HotKey { get => _hotKey; set => Set(ref _hotKey, value); }
     ObservableCollection<CanvasObject>? _objects;
     /// <summary>The objects on the slide, top last. Made on first use, with the words object first.</summary>
-    public ObservableCollection<CanvasObject> Objects => _objects ??= [CanvasObject.SlideText(this)];
+    [JsonIgnore] public ObservableCollection<CanvasObject> Objects => _objects ??= [CanvasObject.SlideText(this)];
+    /// <summary>
+    /// The objects as they are stored: none while they are the default, which can be made again. A slide that a screen drew
+    /// has the default objects too, and that must not count as an edit of the presentation.
+    /// </summary>
+    [JsonInclude, JsonPropertyName("Objects")] internal ObservableCollection<CanvasObject>? StoredObjects
+    {
+        get => _objects is [{ IsSlideText: true } words] && ContentJson.Write(words) == ContentJson.Write(CanvasObject.SlideText(this)) ? null : _objects;
+        set { _objects = value; if (value?.FirstOrDefault(o => o.IsSlideText) is { } words) words.Owner = this; }
+    }
     public Color BgA { get; init; }
     public Color BgB { get; init; }
     public bool IsMedia { get; init; }
-    public string Length { get; init; } = "";
     /// <summary>
     /// The slide has no background of its own: what is on the layers behind it shows through on the screens.
     /// Thumbnails draw a checkerboard there, or the operator's thumbnail background color.
@@ -163,7 +174,12 @@ public sealed class Slide : Observable
     /// <summary>The media action that fires with this slide, if any. Its picture shows behind the slide in the thumbnail.</summary>
     public SlideMedia? Media { get; set; }
     /// <summary>The other actions that fire, in order, after the words and the media action when the slide goes live.</summary>
-    public SlideActionList Actions { get; } = new();
+    [JsonIgnore] public SlideActionList Actions { get; } = new();
+    [JsonInclude, JsonPropertyName("Actions")] internal MacroStep[]? StoredActions
+    {
+        get => Actions.Count == 0 ? null : [.. Actions.Steps];
+        set { foreach (var step in value ?? []) if (step is ISlideAction) Actions.InsertExisting(Actions.Count, step); }
+    }
     /// <summary>A GPU shader drawn behind the slide's words, by name in ShaderCatalog; empty for none.</summary>
     public string Shader { get; set; } = "";
     public string Label => $"{Number} · {Group}";
@@ -172,33 +188,58 @@ public sealed class Slide : Observable
     public string Notes { get; set; } = "";
     /// <summary>The first slide of a run of one group, in the order the slides are written. The show has its own order: see LiveState.StartsGroup.</summary>
     public bool IsGroupStart => Number == 1 || Item.Slides[Number - 2].Group != Group;
+
+    /// <summary>Takes everything from another copy of the same slide. Ensures: this stays the same object, so a live slide stays live.</summary>
+    public void CopyFrom(Slide other)
+    {
+        Text = other.Text; Group = other.Group; GroupColor = other.GroupColor; SlideLabel = other.SlideLabel; IsEnabled = other.IsEnabled;
+        HotKey = other.HotKey; Media = other.Media; Shader = other.Shader; Notes = other.Notes;
+        StoredObjects = other.StoredObjects;
+        foreach (var step in Actions.Steps.ToList()) Actions.Remove(step);
+        StoredActions = other.StoredActions;
+    }
 }
 
 public enum MediaKind { Video, Image, Audio }
 
 /// <summary>
-/// A media action on a slide: the file it plays and, for video and images, a still for the thumbnail.
-/// Picture is an app asset path; empty for audio, or when the file is missing.
+/// A media action on a slide: the name of the media bin item it plays. What the item is now (its length, its picture, or
+/// that its file is missing) comes from the bin, so a change there shows on every slide.
 /// </summary>
-public sealed record SlideMedia(MediaKind Kind, string FileName, string Length = "", string Picture = "")
+public sealed record SlideMedia(MediaKind Kind, string Name)
 {
+    SourceCatalog.Entry? Source => SourceCatalog.Find(Name);
+    public bool IsMissing => Source is not { Missing: false };
+    public string Length => Source?.Length ?? "";
+    /// <summary>A still for the thumbnail; empty for audio, or when the file is missing.</summary>
+    public string Picture => Source is { Missing: false } e ? e.Cue.Picture : "";
     public string Glyph => Kind switch { MediaKind.Video => "\uE714", MediaKind.Image => "\uEB9F", _ => "\uE8D6" };
     public string KindName => Kind switch { MediaKind.Video => "Video", MediaKind.Image => "Image", _ => "Audio" };
 }
 
-public sealed class ServiceItem : Observable
+public sealed class ServiceItem : Observable, IContent
 {
+    /// <summary>The presentation's id. When a service plays one presentation twice, both items have the same id.</summary>
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    string IContent.Name { get => Title; set => Title = value; }
     public string Title { get; set; } = "";
     public string Glyph { get; init; } = "";
-    public string Detail { get; set; } = "";
+    string _detail = "";
+    public string Detail
+    {
+        get => Kind != ItemKind.Media ? _detail : IsMissing ? "Missing" : Slides.FirstOrDefault()?.Media?.Length ?? "";
+        set => _detail = value;
+    }
     /// <summary>The service section that holds the item; "Library" for an item opened from the library and not in the service.</summary>
-    public string Section { get; set; } = "";
+    [JsonIgnore] public string Section { get; set; } = "";
     public ItemKind Kind { get; init; }
     string _arrangement = "";
-    /// <summary>The arrangement the Show page plays, by name.</summary>
-    public string Arrangement { get => _arrangement; set { if (Set(ref _arrangement, value)) Raise(nameof(OutlineDetail)); } }
+    /// <summary>The arrangement the Show page plays, by name. It belongs to the service: each service can play the same song its own way.</summary>
+    [JsonIgnore] public string Arrangement { get => _arrangement; set { if (Set(ref _arrangement, value)) Raise(nameof(OutlineDetail)); } }
+    /// <summary>The arrangement a service plays when it did not choose one: the one marked in the library.</summary>
+    public Guid? DefaultArrangement { get; set; }
     /// <summary>The item's arrangements; empty until <see cref="SongEdit.EnsureArrangements"/> makes them.</summary>
-    public ObservableCollection<SongArrangement> Arrangements { get; } = [];
+    [Stored] public ObservableCollection<SongArrangement> Arrangements { get; } = [];
     /// <summary>The groups the item had after its last edit, so the next edit can tell which group is new.</summary>
     public IReadOnlyList<string>? KnownGroups { get; set; }
     string _theme = "";
@@ -207,7 +248,8 @@ public sealed class ServiceItem : Observable
     /// <summary>Raised after an edit changes the item's slides, their order or their words.</summary>
     public event Action? SlidesChanged;
     public void RaiseSlidesChanged() => SlidesChanged?.Invoke();
-    public bool IsMissing { get; init; }
+    /// <summary>True for a media item whose file is not in the library now.</summary>
+    public bool IsMissing => Kind == ItemKind.Media && Slides.FirstOrDefault()?.Media is not { IsMissing: false };
     public List<Slide> Slides { get; init; } = [];
     public bool IsSong => Kind == ItemKind.Song;
     /// <summary>The passage behind a scripture item; null for other items.</summary>
@@ -226,7 +268,51 @@ public sealed class ServiceItem : Observable
     public string OutlineDetail => Kind switch { ItemKind.Song => Arrangement, ItemKind.Media => Detail, _ => "" };
     bool _live;
     /// <summary>True for the item that holds the live slide. The outline shows it as the selected row.</summary>
-    public bool IsLive { get => _live; set => Set(ref _live, value); }
+    [JsonIgnore] public bool IsLive { get => _live; set => Set(ref _live, value); }
+
+    /// <summary>The arrangement that the library marks for this song, else the one named "Default", else the first one.</summary>
+    internal SongArrangement? MarkedArrangement =>
+        Arrangements.FirstOrDefault(a => a.Id == DefaultArrangement) ?? Arrangements.FirstOrDefault(a => a.Name == "Default") ?? Arrangements.FirstOrDefault();
+
+    /// <summary>Goes back to the library's arrangement, for an item that is in no service.</summary>
+    public void UseDefaultArrangement() { if (MarkedArrangement is { } marked) Arrangement = marked.Name; }
+
+    /// <summary>
+    /// Takes the content of another copy of the same presentation. Ensures: a slide or an arrangement that both have stays the
+    /// same object here, so a live slide stays live; the section and the arrangement that plays stay as they are.
+    /// </summary>
+    public void CopyFrom(ServiceItem other)
+    {
+        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale;
+        Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
+        var mine = Slides.ToDictionary(s => s.Id);
+        var next = other.Slides.ToList();
+        for (int i = 0; i < next.Count; i++)
+        {
+            if (mine.TryGetValue(next[i].Id, out var known)) { known.CopyFrom(next[i]); next[i] = known; }
+            next[i].Item = this;
+            next[i].Number = i + 1;
+        }
+        Slides.Clear();
+        Slides.AddRange(next);
+        var playing = Arrangements.FirstOrDefault(a => a.Name == Arrangement)?.Id;
+        var lists = Arrangements.ToDictionary(a => a.Id);
+        var order = other.Arrangements.ToList();
+        Arrangements.Clear();
+        foreach (var a in order)
+        {
+            var keep = a;
+            if (lists.TryGetValue(a.Id, out var known))
+            {
+                keep = known;
+                known.Name = a.Name;
+                if (!known.Order.SequenceEqual(a.Order)) { known.Order.Clear(); foreach (var g in a.Order) known.Order.Add(g); }
+            }
+            Arrangements.Add(keep);
+        }
+        if (Arrangements.FirstOrDefault(a => a.Id == playing) is { } still) Arrangement = still.Name; else UseDefaultArrangement();
+        RaiseSlidesChanged();
+    }
 
     /// <summary>
     /// The key that jumps to each group, as ProPresenter's group hotkeys do. A numbered group takes its number
@@ -259,10 +345,15 @@ public sealed class ServiceSection : List<ServiceItem>
 
 /// <summary>
 /// What one media-type layer (media, announcements, audio) plays. A new cue on a layer replaces the one before it.
-/// Picture is an app asset path for the output; without one the output draws the two tint colors.
+/// Picture is a still for the output (see <see cref="Controls.Pictures"/>); without one the output draws the two tint colors.
 /// </summary>
 public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0, bool Loop = false, string Picture = "", Color? TintA = null, Color? TintB = null)
 {
+    /// <summary>The name of the bin item it came from, so that a rename of the item reaches a cue that is playing.</summary>
+    public string Source { get; init; } = "";
+    /// <summary>How the picture sits on the screen: Fill crops it, Fit leaves bars, Stretch changes its shape.</summary>
+    public string Scale { get; init; } = "Fill";
+
     /// <summary>"m:ss" to seconds; empty for an image or a live input.</summary>
     public static double Seconds(string length)
     {
@@ -272,7 +363,7 @@ public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0,
 
     /// <summary>The cue for a slide's media action. Video and images go to the media layer; audio to the audio layer.</summary>
     public static (string Layer, LayerCue Cue) From(SlideMedia m) =>
-        (m.Kind == MediaKind.Audio ? "audio" : "media", new LayerCue(m.FileName, m.Kind, Seconds(m.Length), m.FileName.Contains("Loop", StringComparison.OrdinalIgnoreCase), m.Picture));
+        SourceCatalog.Find(m.Name) is { } e ? (e.Layer, e.Cue) : (m.Kind == MediaKind.Audio ? "audio" : "media", new LayerCue(m.Name, m.Kind));
 }
 
 /// <summary>A timed source the transport card drives: media, announcements or audio.</summary>
@@ -326,7 +417,7 @@ public sealed partial class LiveState : Observable
             foreach (var k in g.Keys.Where(k => Layers.All(l => l.Key != k)).ToList()) g.Keys.Remove(k);
             ClearGroups.Insert(Trash.At(at, ClearGroups.Count), g);
             NotifyClearGroups();
-        });
+        }, g.Id);
     }
     public ObservableCollection<Screen> Screens { get; } = [];
     /// <summary>Every slide of the service, item after item. Next on an item's last slide takes the next item's first.</summary>
@@ -335,7 +426,7 @@ public sealed partial class LiveState : Observable
     public List<ServiceSection> Service { get; } = [];
     public IEnumerable<ServiceItem> Items => Service.SelectMany(s => s);
     public List<TransportSource> Transport { get; } = [];
-    public string ServiceName { get; private set; } = "Sunday 9:00";
+    public string ServiceName => Plans.All.FirstOrDefault(p => p.IsCurrent)?.Name ?? "";
 
     /// <summary>Raised after any change that alters what an output shows.</summary>
     public event Action? OutputChanged;
@@ -422,6 +513,14 @@ public sealed partial class LiveState : Observable
         return true;
     }
 
+    /// <summary>Changes the layer set a look gives one screen; null leaves that screen as it is. The live look changes the screens at once.</summary>
+    public void SetLookLayers(LookPreset look, string screen, string? set)
+    {
+        bool live = LiveLook == look;
+        if (set is null) look.Layers.Remove(screen); else look.Layers[screen] = set;
+        if (live) ApplyLook(look.Name); else RaiseOutput();
+    }
+
     /// <summary>Saves the audience screens' layer sets as a look. A look of the same name is replaced.</summary>
     public LookPreset SaveLook(string name)
     {
@@ -436,18 +535,20 @@ public sealed partial class LiveState : Observable
     }
 
     // ---- Slides ----
-    int _liveSlide = 9;
-    public int LiveSlideIndex { get => _liveSlide; set { _liveWanted = null; if (Set(ref _liveSlide, value)) RaiseOutput(); } }
+    int _liveSlide = -1;
+    public int LiveSlideIndex { get => _liveSlide; set { _liveWanted = null; _carried = null; if (Set(ref _liveSlide, value)) RaiseOutput(); } }
     /// <summary>Where a live slide stood: the slide, how many times it had already played in its item, and its place in the item.</summary>
     sealed record LivePlace(Slide Slide, int Nth, int At);
     // A live slide that an edit or another arrangement removed. An undo can bring it back, and then it goes on screen again.
     LivePlace? _liveWanted;
-    public Slide? LiveSlide => LiveSlideIndex >= 0 && LiveSlideIndex < Slides.Count ? Slides[LiveSlideIndex] : null;
+    // The slide on screen from the service that was open before. It has no place in this one, and stays up until the next slide is taken.
+    Slide? _carried;
+    public Slide? LiveSlide => _carried ?? SlideAt(_liveSlide);
     public Slide? NextSlide => LiveSlideIndex + 1 < Slides.Count ? Slides[LiveSlideIndex + 1] : null;
     public ServiceItem? LiveItem => LiveSlide?.Item;
 
     /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides.</summary>
-    public int NumberOf(int index) => index - FirstOf(Slides[index].Item) + 1;
+    public int NumberOf(int index) => index < 0 ? _carried?.Number ?? 0 : index - FirstOf(Slides[index].Item) + 1;
 
     /// <summary>
     /// True for the first slide each time the show plays a group, also when the same group plays twice in a row.
@@ -464,9 +565,6 @@ public sealed partial class LiveState : Observable
     public void TakeItem(ServiceItem item) => TakeSlide(FirstOf(item));
 
     int FirstOf(ServiceItem item) => Slides.FindIndex(s => s.Item == item);
-
-    /// <summary>Slides of the song the Edit page opens.</summary>
-    public List<Slide> EditSlides => Items.First(i => i.IsSong).Slides;
 
     readonly HashSet<string> _dimmed = [];
     object? _dimOwner;
@@ -579,7 +677,7 @@ public sealed partial class LiveState : Observable
     }
     public void NotifyOutput() => RaiseOutput();
 
-    LiveState() => Load("Sunday worship");
+    LiveState() { }
 
     /// <summary>Clears the named layers, locked or not: the operator asked for exactly these.</summary>
     public void Clear(params string[] keys) => ClearCore(keys, skipLocked: false);
@@ -646,6 +744,7 @@ public sealed partial class LiveState : Observable
         var previousItem = LiveSlide?.Item;
         _liveSlide = index;
         _liveWanted = null;
+        _carried = null;
         var s = Slides[index];
         var slide = L("slide");
         if (s.IsMedia && s.Item.IsMissing) Note($"{s.Item.Title}: file missing, output did not change");
@@ -656,7 +755,8 @@ public sealed partial class LiveState : Observable
             slide.IsOn = true;
             _lastClear?.Remove("slide");
         }
-        if (s.Media is { } m && !s.Item.IsMissing)
+        if (!s.IsMedia && s.Media is { IsMissing: true } gone) Note($"{gone.Name}: file missing, nothing played");
+        if (s.Media is { IsMissing: false } m)
         {
             var (key, cue) = LayerCue.From(m);
             PutCue(key, cue);
@@ -679,44 +779,36 @@ public sealed partial class LiveState : Observable
         foreach (var i in Items) i.IsLive = i == live;
     }
 
-    /// <summary>Adds a library presentation to the end of the service.</summary>
+    /// <summary>
+    /// Adds a library presentation to the end of the service. It is the library's own item, so an edit in either place is an
+    /// edit of the same presentation. A second use in one service gets its own object, with its own arrangement.
+    /// </summary>
     public ServiceItem AddToService(LibraryEntry e)
     {
-        var section = Service[^1];
-        var item = FromLibrary(e, section.Name);
+        var item = Library.ForService(e.Id, e.Title);
+        var section = LastSection;
+        item.Section = section.Name;
         section.Add(item);
-        Slides.AddRange(SongEdit.Playing(item));
-        ServiceChanged?.Invoke();
+        RebuildSlides();
         return item;
     }
 
-    /// <summary>
-    /// Builds the item for a library entry without putting it in the service, so the Edit page can open it alone. Ensures: a
-    /// song gets its words and a color for each group, a scripture entry gets its KJV verses, a presentation gets its written
-    /// slides, and every item gets the entry's theme slide if it exists.
-    /// </summary>
-    public static ServiceItem FromLibrary(LibraryEntry e, string section)
+    /// <summary>The section that new items join. A service that lost all its sections gets one.</summary>
+    internal ServiceSection LastSection
     {
-        var song = e.Kind == ItemKind.Song;
-        var item = e.Kind == ItemKind.Scripture && Scripture.Match(e.Reference, out var verses) is { } passage
-            ? ScriptureItem(passage, "KJV", verses, new ScriptureOptions(), section)
-            : e.Parts.Length > 0 && song
-            ? Make(e.Title, e.Kind, section, "Default", "Default", e.Parts.Select(l => (l.Group, l.Text)).ToArray(), null, default, default,
-                e.Parts.Select(l => GroupPalette.For(l.Group)).ToArray())
-            : e.Parts.Length > 0
-            ? Make(e.Title, e.Kind, section, "", e.Parts.Length == 1 ? "1 slide" : $"{e.Parts.Length} slides", e.Parts.Select(l => (l.Group, l.Text)).ToArray(),
-                GroupPalette.Slate, C(0x1f2937), C(0x0b1220))
-            : Make(e.Title, e.Kind, section, song ? "Default" : "", song ? "Default" : $"{e.Slides} slides",
-                Enumerable.Range(1, Math.Max(1, e.Slides)).Select(n => ($"Slide {n}", $"{e.Title}\nSlide {n}")).ToArray(), GroupPalette.Slate, C(0x1f2937), C(0x111827));
-        if (ThemeCatalog.Find(e.Theme) is not null) item.Theme = e.Theme;
-        return item;
+        get
+        {
+            if (Service.Count == 0) Service.Add(new("Service", []));
+            return Service[^1];
+        }
     }
 
     /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null)
     {
-        var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, Service[^1].Name);
-        Service[^1].Add(placed);
+        var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, LastSection.Name);
+        Library.Keep(placed);
+        LastSection.Add(placed);
         Scripture.Remember(placed.Scripture!.Reference);
         RebuildSlides();
         return placed;
@@ -768,8 +860,9 @@ public sealed partial class LiveState : Observable
         }
         else
         {
-            var section = target is null ? Service[^1] : Service.First(s => s.Contains(target));
+            var section = target is null ? LastSection : Service.First(s => s.Contains(target));
             var item = ScriptureItem(passage, translation, verses, o, section.Name);
+            Library.Keep(item);
             section.Insert(target is null ? section.Count : section.IndexOf(target) + 1, item);
             first = item.Slides[0];
         }
@@ -778,10 +871,10 @@ public sealed partial class LiveState : Observable
         if (showNow) TakeSlide(Slides.IndexOf(first));
     }
 
-    static ServiceItem ScriptureItem(Passage passage, string translation, IList<Verse> verses, ScriptureOptions o, string section)
+    internal static ServiceItem ScriptureItem(Passage passage, string translation, IList<Verse> verses, ScriptureOptions o, string section)
     {
         var reference = Scripture.Reference(passage, verses);
-        var made = Make($"{reference} ({translation})", ItemKind.Scripture, section, "", VerseCount(verses.Count),
+        var made = Make($"{reference} ({translation})", ItemKind.Scripture, section, VerseCount(verses.Count),
             Scripture.Slides(passage, verses, o), GroupPalette.Plum, C(0x3b1220), C(0x1a1030));
         var item = new ServiceItem
         {
@@ -795,7 +888,7 @@ public sealed partial class LiveState : Observable
     /// <summary>Rebuilds the flat slide list after the running order or an item's slides change. The live slide keeps its place.</summary>
     public void RebuildSlides()
     {
-        var live = LiveSlide;
+        var live = _liveSlide < 0 ? null : LiveSlide;
         var wanted = _liveWanted;
         if (wanted is null && live is not null)
         {
@@ -829,33 +922,85 @@ public sealed partial class LiveState : Observable
 
     public void Tick() => EngineTick(DateTime.Now);
 
-    public static readonly string[] Scenarios = ["Sunday worship", "Nothing on air", "Many screens", "Long names"];
+    /// <summary>The user's own library, then the design scenarios, which are samples in memory.</summary>
+    public static readonly string[] Scenarios = ["My library", "Sunday worship", "Nothing on air", "Many screens", "Long names"];
 
-    /// <summary>Loads dummy data. Scenarios stress the design: empty, crowded and long text.</summary>
+    /// <summary>
+    /// Shows the library or a design scenario. Scenarios stress the design: empty, crowded and long text. Ensures: the library
+    /// is saved before a scenario covers it. When that save fails, nothing changes.
+    /// </summary>
     public void Load(string scenario)
     {
-        Scenario = scenario;
-        Trash.Clear();
-        bool longNames = scenario == "Long names";
-        LoadService(longNames);
+        if (scenario == Scenarios[0])
+        {
+            if (AppLibrary.Store is null) Announce($"The library is not open: {AppLibrary.Problem}");
+            else AppLibrary.Resume();
+            return;
+        }
+        if (!AppLibrary.Suspend()) { Announce($"The library is not saved, so the scenario did not open: {AppLibrary.SaveError}"); return; }
+        Reset(scenario == "Many screens", scenario == "Long names");
+        Samples.Fill(this, library: false, longNames: scenario == "Long names");
+
+        // What is on air when the operator looks.
+        _liveSlide = Math.Min(9, Slides.Count - 1);
+        void On(string key, string content) { L(key).Content = content; L(key).IsOn = true; }
+        Messages[0].Render(TimerText);
+        On("msg", scenario == "Long names" ? "Welcome! Grab a coffee in the lobby and say hello to someone new today" : Messages[0].Preview);
+        Messages[0].IsShowing = L("msg").Content == Messages[0].Preview;
+        On("props", "Lower-third logo");
+        On("slide", $"{LiveSlide!.Item.Title} · {LiveSlide.Group}");
+        void Play(string name, double position)
+        {
+            var (_, layer, cue, _, _, _, _) = SourceCatalog.Find(name)!;
+            PutCue(layer, cue);
+            Transport.First(t => t.LayerKey == layer).Position = position;
+        }
+        Play("Worship loop (blue)", 17);
+        Play("Abide with Me", 134);
+        LastCued = null;
+        _stageMessage = "Repeat chorus ×2, then bridge";
+        if (scenario == "Many screens") { _cues["ann"] = SourceCatalog.Find("Welcome bumper")!.Cue; On("ann", "Welcome bumper"); }
+        if (scenario == "Nothing on air")
+        {
+            foreach (var l in Layers) l.IsOn = false;
+            foreach (var sc in ScreensIn(ScreenGroup.Stage)) sc.IsEnabled = false;
+        }
+        Finish(scenario, scenario == "Sunday worship" ? "Service opened" : $"Loaded {scenario}");
+    }
+
+    /// <summary>Empties the live state and every list of content, and puts back the built-in layers and the screens.</summary>
+    internal void Reset(bool manyScreens = false, bool longNames = false)
+    {
+        _runs.Clear();
+        _track = null; _selected = null; _liveWanted = null; _carried = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
+        _liveSlide = -1; _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
+        _dimmed.Clear(); _cues.Clear(); Transport.Clear();
+        Service.Clear(); Slides.Clear(); Variables.Clear();
+        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear();
+        ClearGroups.Clear();
+        Timers.Clear();
+        Messages.Clear();
+        Playlists.Clear();
+        Macros.Clear();
+        MacroCollections.Clear();
+        Plans.All.Clear(); Library.Clear();
+        Data.ShowMessage.VarText = n => Variable(n) is { } v ? Script.Text(v) : null;
+        SetVariable("services", 0.0);
 
         Layers.Clear();
-        Layers.Add(new Layer { Key = "msg", Kind = LayerKind.Messages, Name = "Messages", Glyph = "\uE8BD", Shortcut = "F6", Content = longNames ? "Welcome! Grab a coffee in the lobby and say hello to someone new today" : "Welcome guests", IsOn = true });
-        Layers.Add(new Layer { Key = "props", Kind = LayerKind.Props, Name = "Props", Glyph = "\uECA5", Shortcut = "F4", Content = "Lower-third logo", IsOn = true });
-        Layers.Add(new Layer { Key = "ann", Kind = LayerKind.Announcements, Name = "Announcements", Glyph = "\uE789", Shortcut = "F7", Content = "Welcome bumper", IsOn = false });
-        Layers.Add(new Layer { Key = "slide", Kind = LayerKind.Slide, Name = "Slide", Glyph = "\uE8A5", Shortcut = "F2", Content = $"{Slides[9].Item.Title} · {Slides[9].Group}", IsOn = true });
-        Layers.Add(new Layer { Key = "media", Kind = LayerKind.Media, Name = "Media", Glyph = "\uE714", Shortcut = "F3", Content = longNames ? "Worship loop – slow blue particles with light leaks (4K, 60 fps)" : "Worship loop (blue)", IsOn = true });
-        Layers.Add(new Layer { Key = "audio", Kind = LayerKind.Audio, Name = "Audio", Glyph = "\uEC4F", Shortcut = "F5", Content = "Gratitude · Brandon Lake", IsOn = true, IsVisual = false });
-        ClearGroups.Clear();
-        foreach (var g in Data.ClearGroups.Seed(Layers)) ClearGroups.Add(g);
-        NotifyClearGroups();
+        Layers.Add(new Layer { Key = "msg", Kind = LayerKind.Messages, Name = "Messages", Glyph = "\uE8BD", Shortcut = "F6" });
+        Layers.Add(new Layer { Key = "props", Kind = LayerKind.Props, Name = "Props", Glyph = "\uECA5", Shortcut = "F4" });
+        Layers.Add(new Layer { Key = "ann", Kind = LayerKind.Announcements, Name = "Announcements", Glyph = "\uE789", Shortcut = "F7" });
+        Layers.Add(new Layer { Key = "slide", Kind = LayerKind.Slide, Name = "Slide", Glyph = "\uE8A5", Shortcut = "F2" });
+        Layers.Add(new Layer { Key = "media", Kind = LayerKind.Media, Name = "Media", Glyph = "\uE714", Shortcut = "F3" });
+        Layers.Add(new Layer { Key = "audio", Kind = LayerKind.Audio, Name = "Audio", Glyph = "\uEC4F", Shortcut = "F5", IsVisual = false });
 
         foreach (var sc in Screens) sc.PropertyChanged -= OnScreenChanged;
         Screens.Clear();
         Screens.Add(new Screen { Key = "main", Name = longNames ? "Main sanctuary projectors (left and right)" : "Main projectors", Group = ScreenGroup.Audience, Device = "Display 2 · 1920×1080", Look = "Full" });
         Screens.Add(new Screen { Key = "lobby", Name = longNames ? "Lobby and overflow room TVs" : "Lobby", Group = ScreenGroup.Audience, Connection = ScreenConnection.Virtual, Device = "NDI · 1280×720", Look = "Lyrics only", IsEnabled = false });
         Screens.Add(new Screen { Key = "stage", Name = "Stage monitor", Group = ScreenGroup.Stage, Device = "Display 3 · 1920×1080", Look = "Band" });
-        if (scenario == "Many screens")
+        if (manyScreens)
         {
             Screens.Add(new Screen { Key = "stream", Name = "Livestream", Group = ScreenGroup.Audience, Connection = ScreenConnection.Virtual, Device = "NDI · 1920×1080", Look = "Lower third" });
             Screens.Add(new Screen { Key = "kids", Name = "Kids wing", Group = ScreenGroup.Audience, Connection = ScreenConnection.Virtual, Device = "NDI · 1280×720", Look = "Full", IsEnabled = false });
@@ -863,32 +1008,95 @@ public sealed partial class LiveState : Observable
         }
         foreach (var sc in Screens) sc.PropertyChanged += OnScreenChanged;
         _preview = Screens[0];
-        if (scenario == "Nothing on air") foreach (var sc in ScreensIn(ScreenGroup.Stage)) sc.IsEnabled = false;
+        foreach (var key in new[] { "media", "ann", "audio" }) Transport.Add(new TransportSource { LayerKey = key, Name = L(key).Name, Glyph = L(key).Glyph });
+    }
 
-        Transport.Clear();
-        Transport.Add(new TransportSource { LayerKey = "media", Name = "Media", Glyph = "\uE714", Title = "Worship loop (blue)", Duration = 45, Position = 17, IsPlaying = true, IsLooping = true, CueOrder = 1 });
-        Transport.Add(new TransportSource { LayerKey = "ann", Name = "Announcements", Glyph = "\uE789", Title = "Welcome bumper", Duration = 32, Position = 9, IsPlaying = true, CueOrder = 2 });
-        Transport.Add(new TransportSource { LayerKey = "audio", Name = "Audio", Glyph = "\uEC4F", Title = longNames ? "Gratitude (Live from Passion 2026) – Brandon Lake" : "Gratitude", Duration = 291, Position = 134, IsPlaying = true, CueOrder = 3 });
-        _cueOrder = 3;
-        _cues.Clear();
-        _cues["media"] = new LayerCue(L("media").Content, MediaKind.Video, 45, true, TintA: C(0x4a2a14), TintB: C(0x21152b));
-        _cues["ann"] = new LayerCue("Welcome bumper", MediaKind.Video, 32);
-        _cues["audio"] = new LayerCue(L("audio").Content, MediaKind.Audio, 291);
-        LastCued = null;
+    /// <summary>Opens the library's service with nothing on air. Requires: the content of the library is loaded.</summary>
+    internal void StartLibrary(ServicePlan plan)
+    {
+        foreach (var p in Plans.All) p.IsCurrent = p == plan;
+        FillService(plan);
+        Finish(Scenarios[0], $"{plan.Name} opened");
+    }
 
-        if (scenario == "Nothing on air") foreach (var l in Layers) l.IsOn = false;
-        if (scenario == "Many screens") L("ann").IsOn = true;
-
-        LoadEngine(scenario);
+    /// <summary>Tells every view that all of it changed, and starts the macros that run when a service opens.</summary>
+    void Finish(string scenario, string summary)
+    {
+        foreach (var t in Timers) t.Tick(DateTime.Now);
+        foreach (var m in Messages) m.Render(TimerText);
+        foreach (var m in Macros) m.Reindent();
         MarkLiveItem();
-        _lastClear = null;
-        _dimmed.Clear(); _dimOwner = null;
-        Raise(nameof(CanUndo));
-        Raise(nameof(PreviewScreen));
-        Raise(nameof(LiveSlideIndex));
-        Raise(nameof(AudienceOn));
-        Raise(nameof(StageOn));
+        Trash.Clear();
+        UndoStack.Edit.Clear();
+        History.Clear();
+        Commit(summary, "\uE8F1");
+        _scenario = scenario;
+        // Raised also when the same scenario loads again, because its content is new.
+        Raise(nameof(Scenario));
+        NotifyClearGroups();
+        foreach (var name in new[] { nameof(CanUndo), nameof(PreviewScreen), nameof(LiveSlideIndex), nameof(AudienceOn), nameof(StageOn), nameof(StageMessage), nameof(ServiceName) }) Raise(name);
         ServiceChanged?.Invoke();
+        RaiseOutput();
+        FireTriggers(TriggerKind.ShowOpens, "", $"the {ServiceName} service opened");
+    }
+
+    /// <summary>Puts a plan's presentations in the running order. One that is in it twice gets an object for each place.</summary>
+    internal void FillService(ServicePlan plan)
+    {
+        var before = Items.ToList();
+        Service.Clear();
+        foreach (var s in plan.Sections)
+        {
+            var section = new ServiceSection(s.Name, []);
+            Service.Add(section);
+            foreach (var entry in s.Items)
+            {
+                var item = Library.ForService(entry.Presentation, entry.Title);
+                item.Section = section.Name;
+                if (item.Arrangements.FirstOrDefault(a => a.Id == entry.Arrangement) is { } chosen) item.Arrangement = chosen.Name;
+                section.Add(item);
+            }
+        }
+        foreach (var left in before.Where(i => !Items.Contains(i))) Library.LeaveService(left);
+        Slides.Clear();
+        Slides.AddRange(Items.SelectMany(SongEdit.Playing));
+    }
+
+    /// <summary>Follows renamed items in what the screens show now and in the history.</summary>
+    internal void RenameLive(Func<ContentKind, string, string> map)
+    {
+        string Cue(string source) => source.Length == 0 ? source : map(ContentKind.MediaCue, source);
+        LayerCue Follow(LayerCue cue) => Cue(cue.Source) is var now && now != cue.Source && SourceCatalog.Find(now) is { } e ? cue with { Source = now, Title = e.Cue.Title } : cue;
+        foreach (var (key, cue) in _cues.ToList())
+        {
+            var now = Follow(cue);
+            if (ReferenceEquals(now, cue)) continue;
+            _cues[key] = now;
+            if (Layers.FirstOrDefault(l => l.Key == key) is { } layer) layer.Content = layer.IsVideo ? now.Source : now.Title;
+            if (Transport.FirstOrDefault(t => t.LayerKey == key) is { } t && t.Title == cue.Title) t.Title = now.Title;
+        }
+        foreach (var l in Layers)
+        {
+            if (l.Held is { } held) l.Held = Follow(held);
+            // A layer that did not play since the start has the name of its file, and no cue yet.
+            if (l.IsVideo && !_cues.ContainsKey(l.Key)) l.Content = Cue(l.Content);
+        }
+        var props = L("props");
+        if (props.Content.Length > 0) props.Content = map(ContentKind.Prop, props.Content);
+        if (_propLeftFor.Length > 0) _propLeftFor = map(ContentKind.Prop, _propLeftFor);
+        if (_track is { } track) _track = track with { Name = Cue(track.Name) };
+        if (_lastLook is { } look) _lastLook = map(ContentKind.Look, look);
+        foreach (var s in Screens) s.Look = map(s.Group == ScreenGroup.Stage ? ContentKind.StageLayout : ContentKind.LayerSet, s.Look);
+        if (LiveSlide is { IsMedia: false } live) L("slide").Content = $"{live.Item.Title} · {live.Group}";
+        LayerState Layer(string key, LayerState s)
+        {
+            var cue = s.Cue is { } c ? Follow(c) : null;
+            var content = key == "props" && s.Content.Length > 0 ? map(ContentKind.Prop, s.Content)
+                : cue is not null && !ReferenceEquals(cue, s.Cue) ? s.Content == s.Cue!.Source ? cue.Source : cue.Title : s.Content;
+            return s with { Cue = cue, Content = content };
+        }
+        foreach (var o in History.SelectMany(h => new[] { h.After, h.BeforeMacro }).OfType<OutputSnapshot>())
+            o.Follow(Layer, (screen, set) => map(Screens.FirstOrDefault(s => s.Key == screen)?.Group == ScreenGroup.Stage ? ContentKind.StageLayout : ContentKind.LayerSet, set));
         RaiseOutput();
     }
 
@@ -898,114 +1106,19 @@ public sealed partial class LiveState : Observable
         RaiseOutput();
     }
 
-    /// <summary>
-    /// The running order. Lyrics are public-domain hymns and scripture (KJV), so the dummy data
-    /// carries no licensed text.
-    /// </summary>
-    void LoadService(bool longNames)
-    {
-        Color blue = GroupPalette.Blue, amber = GroupPalette.Ochre, green = GroupPalette.Sage, purple = GroupPalette.Violet, slate = GroupPalette.Slate, teal = GroupPalette.Teal, rose = GroupPalette.Plum;
-        Service.Clear();
-        Service.Add(new("Pre-service",
-        [
-            Media("Countdown loop", "Pre-service", "\uE916", "5:00", "Video · ends on logo", false, C(0x1d2b53), C(0x0f172a),
-                new(MediaKind.Video, "Countdown_5min.mp4", "5:00", "Media/Countdown_5min.jpg")),
-            Make("Welcome announcements", ItemKind.Presentation, "Pre-service", "", "6 slides",
-                [("Welcome", "Welcome to\nNorth City Bible Fellowship"), ("Christmas Eve", "Christmas Eve candlelight\nDecember 24 · 6 pm"), ("Kids", "Kids check-in opens at 8:40\nin the west wing"),
-                 ("Serve", "Serve team sign-ups\nin the lobby after service"), ("Giving", "Give online\nScan the QR or text GIVE"), ("Next steps", "Next steps class\nSunday, January 11")], teal, C(0x0f3b3a), C(0x102a43)),
-        ]));
-        Service.Add(new("Worship",
-        [
-            Make(longNames ? "Amazing Grace (traditional hymn, four verses with ending)" : "Amazing Grace", ItemKind.Song, "Worship", "Default", "Default",
-                [("Verse 1", "Amazing grace, how sweet the sound\nThat saved a wretch like me"), ("Verse 1", "I once was lost, but now am found\nWas blind, but now I see"),
-                 ("Verse 2", "'Twas grace that taught my heart to fear\nAnd grace my fears relieved"), ("Verse 2", "How precious did that grace appear\nThe hour I first believed"),
-                 ("Verse 3", "Through many dangers, toils and snares\nI have already come"), ("Verse 3", longNames ? "'Tis grace hath brought me safe thus far\nAnd grace will lead me home\nAnd grace will lead me home" : "'Tis grace hath brought me safe thus far\nAnd grace will lead me home"),
-                 ("Ending", "The earth shall soon dissolve like snow\nThe sun forbear to shine"), ("Ending", "But God, who called me here below\nWill be forever mine")],
-                null, default, default, [blue, blue, green, green, amber, amber, purple, purple]),
-            Make("It Is Well with My Soul", ItemKind.Song, "Worship", "Short", "Short",
-                [("Verse 1", "When peace like a river attendeth my way\nWhen sorrows like sea billows roll"), ("Verse 1", "Whatever my lot, Thou hast taught me to say\nIt is well, it is well with my soul"),
-                 ("Chorus", "It is well with my soul\nIt is well, it is well with my soul"),
-                 ("Verse 2", "Though Satan should buffet, though trials should come\nLet this blest assurance control"), ("Verse 2", "That Christ has regarded my helpless estate\nAnd hath shed His own blood for my soul"),
-                 ("Chorus", "It is well with my soul\nIt is well, it is well with my soul")],
-                null, default, default, [blue, blue, amber, green, green, amber]),
-            Make("Holy, Holy, Holy", ItemKind.Song, "Worship", "Default", "Default",
-                [("Verse 1", "Holy, holy, holy! Lord God Almighty!\nEarly in the morning our song shall rise to Thee"), ("Verse 1", "Holy, holy, holy! Merciful and mighty!\nGod in three Persons, blessed Trinity!"),
-                 ("Verse 2", "Holy, holy, holy! All the saints adore Thee\nCasting down their golden crowns around the glassy sea"), ("Verse 2", "Cherubim and seraphim falling down before Thee\nWhich wert, and art, and evermore shalt be")],
-                null, default, default, [blue, blue, green, green]),
-        ]));
-        Service.Add(new("Message",
-        [
-            Make("John 3:16–21 (KJV)", ItemKind.Scripture, "Message", "", "6 verses",
-                [("John 3:16", "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish"), ("John 3:17", "For God sent not his Son into the world to condemn the world; but that the world through him might be saved."),
-                 ("John 3:18", "He that believeth on him is not condemned: but he that believeth not is condemned already"), ("John 3:19", "And this is the condemnation, that light is come into the world, and men loved darkness rather than light"),
-                 ("John 3:20", "For every one that doeth evil hateth the light, neither cometh to the light"), ("John 3:21", "But he that doeth truth cometh to the light, that his deeds may be made manifest")], rose, C(0x3b1220), C(0x1a1030)),
-            Make("Sermon: Grace Upon Grace", ItemKind.Presentation, "Message", "", "6 slides",
-                [("Title", "Grace Upon Grace"), ("Text", "John 1:16"), ("Point 1", "1. Grace finds us"), ("Point 2", "2. Grace frees us"), ("Point 3", "3. Grace forms us"), ("Close", "Grace upon grace,\nevery day")], slate, C(0x1f2937), C(0x0b1220)),
-            Media("Baptism video", "Message", "\uE714", "3:42", "Video · file missing", true, C(0x123b33), C(0x1b2238),
-                new(MediaKind.Video, "Baptism_Stories.mp4", "3:42")),
-        ]));
-        Service.Add(new("Response",
-        [
-            Make("Doxology", ItemKind.Song, "Response", "Default", "Default",
-                [("Verse", "Praise God, from whom all blessings flow\nPraise Him, all creatures here below"), ("Verse", "Praise Him above, ye heavenly host\nPraise Father, Son, and Holy Ghost")], blue, C(0x1d2b53), C(0x3b1f4f)),
-        ]));
-        // Media actions, as a song often starts its background loop on its first slide. Dummy stills drawn for this app.
-        Act("Amazing Grace", 1, new(MediaKind.Video, "Clouds_Loop.mp4", "0:30", "Media/Clouds_Loop.jpg"));
-        Act("It Is Well with My Soul", 1, new(MediaKind.Image, "Mountain_Dusk.jpg", "", "Media/Mountain_Dusk.jpg"));
-        Act("Holy, Holy, Holy", 1, new(MediaKind.Video, "Bokeh_Lights_Loop.mp4", "0:45", "Media/Bokeh_Lights_Loop.jpg"));
-        Act("Doxology", 1, new(MediaKind.Audio, "Doxology_Intro.wav", "0:12"));
-        // Slide actions: the sermon's first slide starts its timer, shows the title bar and tells the band.
-        Do("Sermon: Grace Upon Grace", 1, new TimerStep { Timer = "Sermon", Op = TimerOp.Restart });
-        Do("Sermon: Grace Upon Grace", 1, new PropStep { Prop = "Sermon title bar" });
-        Do("Sermon: Grace Upon Grace", 1, new StageMessageStep { Text = "Pastor is up" });
-        Do("Welcome announcements", 1, new MessageStep { Message = "Welcome guests", Show = true });
-        Note("Amazing Grace", 1, "Band starts alone; lyrics on the first sung word");
-        Note("It Is Well with My Soul", 3, "After verse 2, repeat the chorus twice, then hold");
-        Note("Sermon: Grace Upon Grace", 1, "Pastor walks up after the last song");
-        Note("Sermon: Grace Upon Grace", 5, "Hold until the pastor says \"forms us\"");
-        Note("Doxology", 1, "Congregation stands");
-        // GPU shader backgrounds: drawn live behind the words, no video file needed.
-        Shade("Doxology", "Light rays");
-        Shade("Welcome announcements", "Waves");
-        Slides.Clear();
-        Slides.AddRange(Items.SelectMany(SongEdit.Playing));
-        _liveWanted = null;
-        foreach (var themed in Items) themed.Theme = themed.Kind switch { ItemKind.Song => "Worship/Lyrics full", ItemKind.Scripture => "Worship/Scripture", _ => "" };
-        _liveSlide = 9;
-    }
-
-    void Act(string titleStart, int number, SlideMedia media)
-    {
-        if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item && number <= item.Slides.Count) item.Slides[number - 1].Media = media;
-    }
-
-    void Do<T>(string titleStart, int number, T action) where T : MacroStep, ISlideAction
-    {
-        if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item && number <= item.Slides.Count) item.Slides[number - 1].Actions.Add(action);
-    }
-    void Shade(string titleStart, string shader)
-    {
-        if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item) foreach (var sl in item.Slides) sl.Shader = shader;
-    }
-
-    void Note(string titleStart, int number, string text)
-    {
-        if (Items.FirstOrDefault(i => i.Title.StartsWith(titleStart)) is { } item && number <= item.Slides.Count) item.Slides[number - 1].Notes = text;
-    }
-
     /// <summary>Builds an item and its slides. Songs color each slide by its group.</summary>
-    static ServiceItem Make(string title, ItemKind kind, string section, string arrangement, string detail, (string group, string text)[] slides,
-        Color? color, Color a, Color b, Color[]? groupColors = null)
+    internal static ServiceItem Make(string title, ItemKind kind, string section, string detail, (string group, string text)[] slides,
+        Color? color = null, Color? background = null, Color? backgroundEnd = null, Color[]? groupColors = null)
     {
         var item = new ServiceItem
         {
-            Title = title, Kind = kind, Section = section, Arrangement = arrangement, Detail = detail,
+            Title = title, Kind = kind, Section = section, Detail = detail,
             Glyph = kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" },
         };
         for (int i = 0; i < slides.Length; i++)
         {
             var c = groupColors?[i] ?? color ?? GroupPalette.Slate;
-            var (ba, bb) = groupColors is null ? (a, b) : Bg(c);
+            var (ba, bb) = groupColors is null ? (background ?? C(0x1f2937), backgroundEnd ?? C(0x0b1220)) : Bg(c);
             item.Slides.Add(new Slide { Item = item, Number = i + 1, Group = slides[i].group, Text = slides[i].text, GroupColor = c, BgA = ba, BgB = bb,
                 IsTransparent = kind is ItemKind.Song or ItemKind.Scripture });
         }
@@ -1013,11 +1126,11 @@ public sealed partial class LiveState : Observable
         return item;
     }
 
-    static ServiceItem Media(string title, string section, string glyph, string length, string detail, bool missing, Color a, Color b, SlideMedia media)
+    /// <summary>A service item that plays one bin item and has no words.</summary>
+    internal static ServiceItem MediaItem(string title, SlideMedia media)
     {
-        var item = new ServiceItem { Title = title, Kind = ItemKind.Media, Section = section, Glyph = glyph, Detail = missing ? "Missing" : length, IsMissing = missing };
-        item.Slides.Add(new Slide { Item = item, Number = 1, Group = detail, Text = "", GroupColor = GroupPalette.Slate, BgA = a, BgB = b, IsMedia = true, Length = length,
-            IsTransparent = true, Media = missing ? media with { Picture = "" } : media });
+        var item = new ServiceItem { Title = title, Kind = ItemKind.Media, Section = Library.SectionName, Glyph = media.Glyph };
+        item.Slides.Add(new Slide { Item = item, Number = 1, Group = media.KindName, GroupColor = GroupPalette.Slate, BgA = C(0x1d2b53), BgB = C(0x0f172a), IsMedia = true, IsTransparent = true, Media = media });
         return item;
     }
 

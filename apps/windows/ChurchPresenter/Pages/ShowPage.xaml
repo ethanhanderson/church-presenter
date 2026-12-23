@@ -150,8 +150,8 @@
         <CollectionViewSource x:Name="RunSource" IsSourceGrouped="True" />
         <CollectionViewSource x:Name="BinSource" IsSourceGrouped="True" />
         <!-- Media table: one row per file. -->
-        <DataTemplate x:Key="MediaRowTemplate" x:DataType="local:MediaItem">
-            <ItemContainer AutomationProperties.Name="{x:Bind Name}" CornerRadius="{StaticResource ControlCornerRadius}" UseSystemFocusVisuals="False" Tag="{x:Bind}">
+        <DataTemplate x:Key="MediaRowTemplate" x:DataType="data:BinItem">
+            <ItemContainer AutomationProperties.Name="{x:Bind SpokenName, Mode=OneWay}" CanDrag="True" DragStarting="OnBinDragStarting" DropCompleted="OnBinDragDone" CornerRadius="{StaticResource ControlCornerRadius}" UseSystemFocusVisuals="False" Tag="{x:Bind}">
                 <Grid Padding="4" ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="64" />
@@ -159,12 +159,12 @@
                         <ColumnDefinition Width="160" />
                         <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
-                    <Border Height="36" Background="{x:Bind Fill}" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
-                        <FontIcon Glyph="{x:Bind KindGlyph}" FontSize="12" Foreground="#CCFFFFFF" />
+                    <Border Height="36" Background="{x:Bind Fill, Mode=OneWay}" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
+                        <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="12" Foreground="#CCFFFFFF" />
                     </Border>
-                    <TextBlock Grid.Column="1" Text="{x:Bind Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="2" Text="{x:Bind Meta}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Grid.Column="3" Text="{x:Bind Length}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{x:Bind Meta, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{x:Bind Length, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular" />
                     <controls:CueOverlay Grid.ColumnSpan="4" Margin="-4" Radius="4" ShowCheck="False" IsLive="{x:Bind IsLive, Mode=OneWay}" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
                 </Grid>
             </ItemContainer>
@@ -242,7 +242,7 @@
                                 <SelectorBarItem Text="Past" />
                                 <SelectorBarItem Text="Templates" />
                             </SelectorBar>
-                            <ListView x:Name="PlanList" Grid.Row="2" ItemsSource="{x:Bind PlanSource.View, Mode=OneWay}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnPlanClick" Margin="-12,0" AutomationProperties.Name="Services">
+                            <ListView x:Name="PlanList" Grid.Row="2" ItemsSource="{x:Bind PlanSource.View, Mode=OneWay}" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnPlanClick" ContextRequested="OnPlanMenu" Margin="-12,0" AutomationProperties.Name="Services">
                                 <ListView.GroupStyle>
                                     <GroupStyle HidesIfEmpty="True" HeaderContainerStyle="{StaticResource QuietListHeaderStyle}">
                                         <GroupStyle.HeaderTemplate>
@@ -271,7 +271,10 @@
                                                 <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Text="{x:Bind ItemsText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                             </StackPanel>
-                                            <FontIcon Grid.Column="2" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind CurrentVisibility}" ToolTipService.ToolTip="Open now" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                                <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind CurrentVisibility}" ToolTipService.ToolTip="Open now" />
+                                                <Button Style="{StaticResource BarButtonStyle}" Tag="{x:Bind}" Click="OnPlanMore" ToolTipService.ToolTip="More options" AutomationProperties.Name="{x:Bind MoreName}"><FontIcon Glyph="&#xE712;" FontSize="14" /></Button>
+                                            </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
@@ -282,7 +285,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Button HorizontalAlignment="Stretch">
+                                <Button x:Name="NewPlanButton" HorizontalAlignment="Stretch" Click="OnNewPlan" AutomationProperties.AutomationId="NewPlan">
                                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New service" /></StackPanel>
                                 </Button>
                                 <HyperlinkButton Grid.Column="1" Content="Library" Click="OnOpenServicesLibrary" ToolTipService.ToolTip="What each service uses from the library" AutomationProperties.AutomationId="PlanLibraryLink" />
@@ -579,7 +582,7 @@
         </tk:GridSplitter>
 
         <!-- ===== Media pane: full width under the show, with its own source list, header and bar. ===== -->
-        <Grid x:Name="MediaPane" Grid.Row="2" Grid.ColumnSpan="2" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+        <Grid x:Name="MediaPane" Grid.Row="2" Grid.ColumnSpan="2" AllowDrop="True" DragOver="OnMediaDragOver" DragLeave="OnMediaDragLeave" Drop="OnMediaDrop" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SourcesColumn" Width="264" />
                 <ColumnDefinition Width="*" />
@@ -591,7 +594,7 @@
             </Grid.RowDefinitions>
 
             <!-- Sources: media and audio folders in one list, so audio is one click away instead of a second bin. -->
-            <ListView x:Name="BinFolders" Grid.RowSpan="3" ItemsSource="{x:Bind BinSource.View, Mode=OneWay}" Padding="0,4,0,8" SelectionChanged="OnBinFolderChanged" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" AutomationProperties.Name="Media sources">
+            <ListView x:Name="BinFolders" Grid.RowSpan="3" ItemsSource="{x:Bind BinSource.View, Mode=OneWay}" Padding="0,4,0,8" SelectionChanged="OnBinFolderChanged" ContextRequested="OnBinFolderMenu" KeyDown="OnBinFolderKey" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" AutomationProperties.Name="Media sources">
                 <ListView.GroupStyle>
                     <GroupStyle HidesIfEmpty="True" HeaderContainerStyle="{StaticResource QuietListHeaderStyle}">
                         <GroupStyle.HeaderTemplate>
@@ -695,31 +698,47 @@
             </Grid>
 
             <Grid Grid.Row="1" Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <!-- The import: how far it is, then what it could not add. It stays until the user closes it. -->
+                <InfoBar x:Name="ImportBar" IsOpen="False" IsClosable="False" Margin="8,8,16,0" CloseButtonClick="OnImportBarClosed" AutomationProperties.AutomationId="ImportBar">
+                    <InfoBar.Content>
+                        <StackPanel Spacing="8" Margin="0,0,0,12">
+                            <TextBlock x:Name="ImportText" TextWrapping="Wrap" AutomationProperties.AutomationId="ImportText" />
+                            <ProgressBar x:Name="ImportProgress" Maximum="1" AutomationProperties.Name="Import progress" />
+                        </StackPanel>
+                    </InfoBar.Content>
+                    <InfoBar.ActionButton>
+                        <Button x:Name="ImportCancel" Content="Cancel" Click="OnImportCancel" AutomationProperties.AutomationId="ImportCancel" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
                 <!-- Media cards: 16:9 thumbnail with its length, then name and kind. The live item has the red outline. -->
-                <ItemsView x:Name="MediaGrid" Padding="8,12,16,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnMediaInvoked" AutomationProperties.Name="Media">
+                <ItemsView x:Name="MediaGrid" Grid.Row="1" ContextRequested="OnBinItemMenu" Padding="8,12,16,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnMediaInvoked" AutomationProperties.Name="Media">
                     <ItemsView.Layout>
                         <UniformGridLayout MinItemWidth="176" MinColumnSpacing="10" MinRowSpacing="10" ItemsStretch="Fill" />
                     </ItemsView.Layout>
                     <ItemsView.ItemTemplate>
-                        <DataTemplate x:DataType="local:MediaItem">
-                            <ItemContainer AutomationProperties.Name="{x:Bind Name}" CornerRadius="{StaticResource OverlayCornerRadius}" ToolTipService.ToolTip="{x:Bind Name}" UseSystemFocusVisuals="False" Tag="{x:Bind}">
+                        <DataTemplate x:DataType="data:BinItem">
+                            <ItemContainer AutomationProperties.Name="{x:Bind SpokenName, Mode=OneWay}" CanDrag="True" DragStarting="OnBinDragStarting" DropCompleted="OnBinDragDone" CornerRadius="{StaticResource OverlayCornerRadius}" ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}" UseSystemFocusVisuals="False" Tag="{x:Bind}">
                                 <Grid>
                                   <Grid Style="{StaticResource CardGridStyle}" Padding="{StaticResource CardThumbPadding}" RowSpacing="6">
                                       <Grid.RowDefinitions>
                                           <RowDefinition Height="Auto" />
                                           <RowDefinition Height="Auto" />
                                       </Grid.RowDefinitions>
-                                      <Grid Background="{x:Bind Fill}" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
+                                      <Grid Background="{x:Bind Fill, Mode=OneWay}" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
                                           <Viewbox Stretch="Uniform">
                                               <Grid Width="160" Height="90" />
                                           </Viewbox>
-                                          <Border Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Visibility="{x:Bind HasLength}">
-                                              <TextBlock Text="{x:Bind Length}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
+                                          <Border Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Visibility="{x:Bind HasLength, Mode=OneWay}">
+                                              <TextBlock Text="{x:Bind Length, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
                                           </Border>
                                       </Grid>
                                       <StackPanel Grid.Row="1" Margin="4,0" Spacing="0">
-                                          <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                          <TextBlock Text="{x:Bind Meta}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                          <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                          <TextBlock Text="{x:Bind Meta, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                       </StackPanel>
                                   </Grid>
                                   <controls:CueOverlay IsLive="{x:Bind IsLive, Mode=OneWay}" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
@@ -730,13 +749,13 @@
                 </ItemsView>
 
                 <!-- Audio cards: artwork tile, title, artist, length. -->
-                <ItemsView x:Name="AudioGrid" Padding="8,12,16,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnAudioInvoked" Visibility="Collapsed" AutomationProperties.Name="Audio">
+                <ItemsView x:Name="AudioGrid" Grid.Row="1" ContextRequested="OnBinItemMenu" Padding="8,12,16,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnMediaInvoked" Visibility="Collapsed" AutomationProperties.Name="Audio">
                     <ItemsView.Layout>
                         <UniformGridLayout MinItemWidth="232" MinColumnSpacing="10" MinRowSpacing="10" ItemsStretch="Fill" />
                     </ItemsView.Layout>
                     <ItemsView.ItemTemplate>
-                        <DataTemplate x:DataType="local:AudioItem">
-                            <ItemContainer AutomationProperties.Name="{x:Bind Title}" CornerRadius="{StaticResource OverlayCornerRadius}" UseSystemFocusVisuals="False" Tag="{x:Bind}">
+                        <DataTemplate x:DataType="data:BinItem">
+                            <ItemContainer AutomationProperties.Name="{x:Bind SpokenName, Mode=OneWay}" CanDrag="True" DragStarting="OnBinDragStarting" DropCompleted="OnBinDragDone" CornerRadius="{StaticResource OverlayCornerRadius}" UseSystemFocusVisuals="False" Tag="{x:Bind}">
                                 <Grid>
                                   <Grid Style="{StaticResource CardGridStyle}" Padding="3,3,10,3" ColumnSpacing="10">
                                       <Grid.ColumnDefinitions>
@@ -744,14 +763,14 @@
                                           <ColumnDefinition Width="*" />
                                           <ColumnDefinition Width="Auto" />
                                       </Grid.ColumnDefinitions>
-                                      <Border Width="48" Height="48" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}" Background="{x:Bind Fill}">
-                                          <FontIcon Glyph="{x:Bind Glyph}" FontSize="18" Foreground="#E6FFFFFF" />
+                                      <Border Width="48" Height="48" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}" Background="{x:Bind Fill, Mode=OneWay}">
+                                          <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="18" Foreground="#E6FFFFFF" />
                                       </Border>
                                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                          <TextBlock Text="{x:Bind Title}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                                          <TextBlock Text="{x:Bind Artist}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                          <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                          <TextBlock Text="{x:Bind Line, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                       </StackPanel>
-                                      <TextBlock Grid.Column="2" Text="{x:Bind Length}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" Typography.NumeralAlignment="Tabular" />
+                                      <TextBlock Grid.Column="2" Text="{x:Bind Length, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" Typography.NumeralAlignment="Tabular" />
                                   </Grid>
                                   <controls:CueOverlay IsLive="{x:Bind IsLive, Mode=OneWay}" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
                                 </Grid>
@@ -759,7 +778,14 @@
                         </DataTemplate>
                     </ItemsView.ItemTemplate>
                 </ItemsView>
-                <TextBlock x:Name="BinEmpty" Text="Nothing matches the filter" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                <StackPanel x:Name="BinEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" Visibility="Collapsed">
+                    <TextBlock x:Name="BinEmptyText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Center" />
+                    <Button x:Name="BinEmptyImport" Content="Import files…" HorizontalAlignment="Center" Click="OnImport" />
+                </StackPanel>
+                <!-- Shown while files from File Explorer are over the pane. -->
+                <Border x:Name="DropHint" Grid.RowSpan="2" Margin="8" Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
+                    <TextBlock x:Name="DropHintText" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
             </Grid>
 
             <!-- Media bar, as in ProPresenter: import and the media transition on the left, layout and size on the right. The filter is in the header. -->
@@ -770,7 +796,8 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button Style="{StaticResource BarButtonStyle}" ToolTipService.ToolTip="Import media files" AutomationProperties.Name="Import media files" AutomationProperties.AutomationId="ImportMedia"><FontIcon Glyph="&#xE710;" FontSize="16" /></Button>
+                    <Button x:Name="ImportButton" Style="{StaticResource BarButtonStyle}" Click="OnImport" ToolTipService.ToolTip="Import media files" AutomationProperties.Name="Import media files" AutomationProperties.AutomationId="ImportMedia"><FontIcon Glyph="&#xE710;" FontSize="16" /></Button>
+                    <Button x:Name="NewBinFolderButton" Style="{StaticResource BarButtonStyle}" Click="OnNewBinFolder" ToolTipService.ToolTip="New folder" AutomationProperties.Name="New folder" AutomationProperties.AutomationId="NewBinFolder"><FontIcon Glyph="&#xE8F4;" FontSize="16" /></Button>
                     <AppBarSeparator Padding="2,0" />
                     <controls:TransitionControl x:Name="BinMediaTransition" Layer="Media" AutomationProperties.AutomationId="BinMediaTransition" />
                 </StackPanel>
@@ -965,7 +992,7 @@
                         <UniformGridLayout MaximumRowsOrColumns="2" MinItemWidth="136" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
                     </ItemsView.Layout>
                     <ItemsView.ItemTemplate>
-                        <DataTemplate x:DataType="local:PropItem">
+                        <DataTemplate x:DataType="data:PropItem">
                             <ItemContainer AutomationProperties.Name="{x:Bind Name}" CornerRadius="{StaticResource OverlayCornerRadius}" ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}" ContextFlyout="{StaticResource PropMenu}" Tag="{x:Bind}" UseSystemFocusVisuals="False">
                                 <Grid>
                                   <Grid Style="{StaticResource CardGridStyle}" Padding="{StaticResource CardThumbPadding}" RowSpacing="6">

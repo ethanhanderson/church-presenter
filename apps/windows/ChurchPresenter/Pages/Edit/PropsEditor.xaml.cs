@@ -1,4 +1,5 @@
 using ChurchPresenter.Controls.Editor;
+using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
@@ -56,7 +57,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     void WireEvents()
     {
         PropDuplicate.Click += (_, _) => Duplicate();
-        PropDelete.Click += (_, _) => DeleteProp();
+        PropDelete.Click += (_, _) => { if (_prop is { } p && PropCatalog.All.Count > 1) Ask.Delete(PropDelete, p, DeleteProp); };
         PropShow.Click += (_, _) => ToggleShow();
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
@@ -202,7 +203,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 
     void Refresh()
     {
-        var catalog = ShowPage.PropCatalog;
+        var catalog = PropCatalog.All;
         if (catalog.Count == 0) return;
         if (_prop is null || !catalog.Contains(_prop)) _prop = catalog[Math.Clamp(_lastIndex, 0, catalog.Count - 1)];
         _lastIndex = catalog.IndexOf(_prop);
@@ -251,7 +252,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 
     void UpdateLive()
     {
-        foreach (var p in ShowPage.PropCatalog) p.IsLive = IsOn(p);
+        foreach (var p in PropCatalog.All) p.IsLive = IsOn(p);
         var live = _prop is not null && IsOn(_prop);
         PropShowText.Text = live ? "Clear prop" : "Show prop";
         PropShowIcon.Glyph = live ? "\uE894" : "\uE768";
@@ -341,17 +342,12 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         UpdateLive();
     }
 
-    static string UniqueName(string baseName)
-    {
-        var names = ShowPage.PropCatalog.Select(p => p.Name).ToHashSet();
-        if (!names.Contains(baseName)) return baseName;
-        for (var n = 2; ; n++) if (!names.Contains($"{baseName} {n}")) return $"{baseName} {n}";
-    }
+    static string UniqueName(string baseName) => Library.FreeName(baseName, PropCatalog.All.Select(p => p.Name));
 
     /// <summary>A new prop in the bottom-right corner, named so it does not clash with a prop that exists. It is not in the catalog yet.</summary>
     public static PropItem Blank() => new()
     {
-        Name = UniqueName("New prop"), Meta = "Bottom right", Mark = "TEXT", FillColor = Color.FromArgb(255, 0x25, 0x63, 0xEB),
+        Name = UniqueName("New prop"), Mark = "TEXT", FillColor = Color.FromArgb(255, 0x25, 0x63, 0xEB),
         W = 40, H = 12, Place = new Thickness(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom,
     };
 
@@ -360,7 +356,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (!copy || _prop is not { } o) return Blank();
         return new PropItem
         {
-            Name = UniqueName(o.Name + " copy"), Meta = o.Meta, Mark = o.Mark, Fill = o.Fill, MarkColor = o.MarkColor,
+            Name = UniqueName(o.Name + " copy"), Mark = o.Mark, FillColor = o.FillColor, MarkColor = o.MarkColor, AutoClear = o.AutoClear,
             W = o.W, H = o.H, Place = o.Place, HAlign = o.HAlign, VAlign = o.VAlign, Transition = o.Transition, EditorBackground = o.EditorBackground,
         };
     }
@@ -370,17 +366,16 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         if (_prop is not { } before) return;
         var np = MakeProp(true);
-        var seconds = LiveState.Current.PropAutoClear(before.Name);
-        var list = ShowPage.PropCatalog;
+        var list = PropCatalog.All;
         UndoStack.Edit.Do("Duplicate prop",
-            () => { list.Insert(list.IndexOf(before) + 1, np); LiveState.Current.SetPropAutoClear(np.Name, seconds); np.AutoClear = seconds; },
+            () => list.Insert(list.IndexOf(before) + 1, np),
             () => list.Remove(np));
         EditSession.Open(np);
     }
 
     void DeleteProp()
     {
-        var list = ShowPage.PropCatalog;
+        var list = PropCatalog.All;
         if (_prop is null || list.Count < 2) return;
         var p = _prop;
         var index = list.IndexOf(p);
@@ -413,23 +408,18 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         if (_syncing || _prop is not { } p) return;
         var to = PropName.Text.Trim();
-        var taken = ShowPage.PropCatalog.Any(o => !ReferenceEquals(o, p) && o.Name == to);
+        var taken = PropCatalog.All.Any(o => !ReferenceEquals(o, p) && o.Name == to);
         if (to.Length == 0 || taken) { PropName.Text = p.Name; return; }
         var from = p.Name;
         if (from == to) return;
-        UndoStack.Edit.Do("Rename prop", () => Rename(p, from, to), () => Rename(p, to, from));
+        UndoStack.Edit.Do("Rename prop", () => Rename(p, to), () => Rename(p, from));
     }
 
-    // The engine keys the live prop and the auto-clear time by name, so both follow a rename.
-    static void Rename(PropItem p, string from, string to)
+    // The screens and macros name the prop, so they follow the new name.
+    static void Rename(PropItem p, string to)
     {
-        var live = LiveState.Current;
-        var wasOn = IsOn(p);
-        var auto = live.PropAutoClear(from);
         p.Name = to;
-        live.SetPropAutoClear(from, 0);
-        live.SetPropAutoClear(to, auto);
-        if (wasOn) live.SetProp(to);
+        ContentNames.Sync();
     }
 
     void CommitMark()
@@ -449,7 +439,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         var i = PropClearAfter.SelectedIndex;
         if (_syncing || _prop is not { } p || i < 0) return;
         var live = LiveState.Current;
-        Edit("Change prop clear time", live.PropAutoClear(p.Name), ClearChoices[i].Seconds, (x, v) => { live.SetPropAutoClear(x.Name, v); x.AutoClear = v; });
+        Edit("Change prop clear time", live.PropAutoClear(p.Name), ClearChoices[i].Seconds, (x, v) => live.SetPropAutoClear(x.Name, v));
     }
 
     void CommitEditorBg(Color c)

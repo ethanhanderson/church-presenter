@@ -172,9 +172,15 @@ public sealed partial class AudioPanel : UserControl
 
     void OnListMenuOpening(object? sender, object e)
     {
-        DeleteListItem.IsEnabled = _list is not null;
+        DeleteListItem.IsEnabled = RenameListItem.IsEnabled = _list is not null;
         DeleteListItem.Text = _list is null ? "Delete playlist" : $"Delete {_list.Name}";
         UndoMenu.Fill(ListMenu, ListScope);
+    }
+
+    /// <summary>Renames the shown playlist. Macros that play it follow.</summary>
+    void OnRenameList(object sender, RoutedEventArgs e)
+    {
+        if (_list is { } list) Ask.Name(PlaylistBox, "Name", list.Name, "Rename", name => ContentLists.Rename(list, name));
     }
 
     void OnNewList(object sender, RoutedEventArgs e) => FlyoutBase.ShowAttachedFlyout(PlaylistBox);
@@ -213,7 +219,11 @@ public sealed partial class AudioPanel : UserControl
     /// <summary>Deletes the shown playlist; its songs stay in the audio bin. Ctrl+Z or the options menu brings it back in its place.</summary>
     void OnDeleteList(object sender, RoutedEventArgs e)
     {
-        if (_list is not { } list) return;
+        if (_list is { } list) Ask.Delete(PlaylistBox, list, () => RemoveList(list));
+    }
+
+    void RemoveList(AudioPlaylist list)
+    {
         int at = Live.Playlists.IndexOf(list);
         if (at < 0) return;
         Live.Playlists.RemoveAt(at);
@@ -223,7 +233,7 @@ public sealed partial class AudioPanel : UserControl
             Live.Playlists.Insert(Trash.At(at, Live.Playlists.Count), list);
             // An insert before the shown playlist makes the playlist box fix its own selection afterwards; pick once that is done.
             DispatcherQueue.TryEnqueue(() => Pick(list));
-        });
+        }, list.Id);
     }
 
     // ---- Crossfade ----

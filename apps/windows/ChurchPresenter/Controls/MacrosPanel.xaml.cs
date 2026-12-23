@@ -181,8 +181,8 @@ public sealed partial class MacrosPanel : UserControl
 
     void OnMenuDuplicate(object sender, RoutedEventArgs e) { if (_menuMacro is { } m) MacroCommands.Duplicate(m); }
 
-    /// <summary>Deletes at once; "Undo delete" in this menu, or Ctrl+Z, brings the macro back.</summary>
-    void OnMenuDelete(object sender, RoutedEventArgs e) { if (_menuMacro is { } m) MacroCommands.Delete(m); }
+    /// <summary>Deletes, and asks first only when a slide or another macro uses it; "Undo delete" in this menu, or Ctrl+Z, brings the macro back.</summary>
+    void OnMenuDelete(object sender, RoutedEventArgs e) { if (_menuMacro is { } m) Ask.Delete(Ask.CardOf(MacroList, m), m, () => MacroCommands.Delete(m)); }
 
     static void OpenEditor(Macro m)
     {

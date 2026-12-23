@@ -13,7 +13,7 @@ namespace ChurchPresenter.Controls;
 /// </summary>
 public static class SlideActionMenu
 {
-    static IEnumerable<string> Props => Pages.ShowPage.PropCatalog.Select(p => p.Name);
+    static IEnumerable<string> Props => PropCatalog.All.Select(p => p.Name);
 
     static string GroupName(SlideActionGroup g) => g switch { SlideActionGroup.Clear => "Clear", SlideActionGroup.Media => "Media", _ => "Show controls" };
     static string GroupGlyph(SlideActionGroup g) => g switch { SlideActionGroup.Clear => "\uE894", SlideActionGroup.Media => "\uE8B2", _ => "\uE945" };

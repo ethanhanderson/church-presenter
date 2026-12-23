@@ -70,13 +70,13 @@ public sealed partial class StageEditor : UserControl, IEditorView
         var name = StageName.Text.Trim();
         var before = l.Name;
         if (name.Length == 0 || name == before || StageLayout.All.Any(x => x != l && x.Name == name)) { StageName.Text = before; return; }
-        UndoStack.Edit.Do("Rename stage layout", () => Rename(l, before, name), () => Rename(l, name, before));
+        UndoStack.Edit.Do("Rename stage layout", () => Rename(l, name), () => Rename(l, before));
     }
 
-    static void Rename(StageLayout layout, string from, string to)
+    static void Rename(StageLayout layout, string to)
     {
         layout.Name = to;
-        foreach (var s in LiveState.Current.Screens.Where(s => s.Group == ScreenGroup.Stage && s.Look == from)) s.Look = to;
+        ContentNames.Sync();
     }
 
     bool _loading;

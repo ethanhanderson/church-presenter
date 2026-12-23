@@ -6,7 +6,7 @@
     xmlns:local="using:ChurchPresenter.Controls">
     <!-- One card per show timer. The engine tick moves the timers, so the cards follow their properties and need no timer of their own. -->
     <StackPanel x:Name="Root" Spacing="12" Background="Transparent">
-        <ItemsRepeater x:Name="TimerList" ItemsSource="{x:Bind Live.Timers}">
+        <ItemsRepeater x:Name="TimerList" local:ShownItems.Source="{x:Bind Live.Timers}">
             <ItemsRepeater.Layout>
                 <StackLayout Spacing="12" />
             </ItemsRepeater.Layout>

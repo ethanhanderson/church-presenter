@@ -25,7 +25,7 @@ public sealed partial class MessagesPanel : UserControl
     public MessagesPanel()
     {
         InitializeComponent();
-        _sel = new CueSelection(MessageList, item => Remove((ShowMessage)item));
+        _sel = new CueSelection(MessageList, item => Delete((ShowMessage)item));
         Root.ContextFlyout = UndoMenu.Background(Scope);
         _reshow.Tick += (_, _) => ReshowPending();
         Loaded += (_, _) =>
@@ -210,8 +210,10 @@ public sealed partial class MessagesPanel : UserControl
 
     void OnDelete(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.Tag is ShowMessage m) Remove(m);
+        if ((sender as FrameworkElement)?.Tag is ShowMessage m) Delete(m);
     }
+
+    void Delete(ShowMessage m) => Ask.Delete(Ask.CardOf(MessageList, m), m, () => Remove(m));
 
     /// <summary>
     /// Takes the message down if it is up, then deletes it. Ctrl+Z or the menu puts it back in its place, off screen:
@@ -230,7 +232,7 @@ public sealed partial class MessagesPanel : UserControl
             m.IsShowing = false;
             m.Name = UniqueName(m.Name, m);
             Live.Messages.Insert(Trash.At(at, Live.Messages.Count), m);
-        });
+        }, m.Id);
     }
 
     void OnCardMenuOpening(object? sender, object e) { if (sender is MenuFlyout menu) UndoMenu.Fill(menu, Scope); }

@@ -382,6 +382,7 @@
                 </DropDownButton>
                 <TextBox x:Name="MacroName" Grid.Column="1" VerticalAlignment="Center" FontSize="20" PlaceholderText="Macro name"
                          Text="{x:Bind Current.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         GotFocus="OnNameEntered" LostFocus="OnNameLeft"
                          AutomationProperties.Name="Macro name" AutomationProperties.AutomationId="MacroName" />
                 <ComboBox x:Name="ShortcutBox" Grid.Column="2" VerticalAlignment="Center" MinWidth="150" Header="Shortcut"
                           SelectionChanged="OnShortcutChanged" AutomationProperties.Name="Keyboard shortcut" AutomationProperties.AutomationId="MacroShortcut" />

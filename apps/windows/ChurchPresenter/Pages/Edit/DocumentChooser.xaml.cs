@@ -51,10 +51,14 @@ public sealed partial class DocumentChooser : UserControl
         Search.QuerySubmitted += (_, _) => { if (Results.Items.FirstOrDefault() is ChooserEntry e) Choose(e); };
         Filter.SelectionChanged += (_, _) => Fill();
         Results.ItemClick += (_, e) => Choose((ChooserEntry)e.ClickedItem);
-        BrowseLibrary.Click += async (_, _) => await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
+        BrowseLibrary.Click += async (_, _) =>
+        {
+            await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
+            Fill(); // The library can rename, copy and delete.
+        };
         NewPresentation.Click += (_, _) => Picked?.Invoke(MakePresentation());
         NewTheme.Click += (_, _) => Picked?.Invoke(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
-        NewProp.Click += (_, _) => Picked?.Invoke(Make(ShowPage.PropCatalog, PropsEditor.Blank(), "New prop"));
+        NewProp.Click += (_, _) => Picked?.Invoke(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
         NewStage.Click += (_, _) => Picked?.Invoke(Make(StageLayout.All, StageLayout.Blank(), "New stage layout"));
     }
 
@@ -84,14 +88,14 @@ public sealed partial class DocumentChooser : UserControl
     static IEnumerable<ChooserEntry> Entries()
     {
         var live = LiveState.Current;
-        var items = EditSession.TextItems;
+        var items = EditSession.TextItems.DistinctBy(i => i.Id).ToList(); // A song that comes twice is one presentation.
         foreach (var i in items)
             yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i };
-        foreach (var e in Library.All.Where(e => e.Kind != ItemKind.Media && !items.Any(i => i.Title == e.Title)))
+        foreach (var e in Library.All.Where(e => e.Kind != ItemKind.Media && !items.Any(i => i.Id == e.Id)))
             yield return new() { Title = e.Title, Detail = $"{e.KindName} · in the library", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
         foreach (var t in ThemeCatalog.All)
             yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Look = t.Slides.FirstOrDefault(), Open = () => t };
-        foreach (var p in ShowPage.PropCatalog)
+        foreach (var p in PropCatalog.All)
             yield return new() { Title = p.Name, Detail = $"Prop · {p.Meta}", Glyph = Glyphs.Prop, Source = ChooserSource.Props, Look = p, Open = () => p };
         foreach (var l in StageLayout.All)
             yield return new() { Title = l.Name, Detail = $"Stage layout · {l.Detail}", Glyph = Glyphs.Stage, Source = ChooserSource.Stage, Look = l, Open = () => l };
@@ -104,17 +108,19 @@ public sealed partial class DocumentChooser : UserControl
         return item;
     }
 
-    /// <summary>Adds a one-slide presentation to the end of the service as one undo step.</summary>
+    /// <summary>Makes a one-slide presentation in the library and puts it at the end of the service, as one undo step.</summary>
     static ServiceItem MakePresentation()
     {
         var live = LiveState.Current;
-        var title = "New presentation";
-        for (var n = 2; live.Items.Any(i => i.Title == title); n++) title = $"New presentation {n}";
-        var item = live.AddToService(new LibraryEntry { Title = title, Kind = ItemKind.Presentation, Slides = 1 });
-        var section = live.Service.First(s => s.Contains(item));
+        var title = Library.FreeName("New presentation", Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));
+        var item = LiveState.Make(title, ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]);
+        var entry = Library.Add(item);
+        var section = live.LastSection;
+        void Join() { Library.Join(item, ""); item.Section = section.Name; section.Add(item); live.RebuildSlides(); }
+        Join();
         UndoStack.Edit.Record("New presentation",
-            () => { if (!section.Contains(item)) section.Add(item); live.RebuildSlides(); },
-            () => { section.Remove(item); live.RebuildSlides(); });
+            () => { Library.PutBack(entry); Join(); },
+            () => { section.Remove(item); Library.LeaveService(item); Library.Withdraw(entry); live.RebuildSlides(); });
         return item;
     }
 }

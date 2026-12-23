@@ -63,6 +63,7 @@ public sealed partial class EditPage : Page
             EditSession.SelectedChanged += ShowSelected;
             EditorSwitch.Requested += OnViewRequested;
             UndoStack.Edit.Changed += OnEdited;
+            Trash.Changed += OnDeleted;
             LiveState.Current.OutputChanged += RefreshHeaders;
             LiveState.Current.ServiceChanged += OnServiceChanged;
             // The Show page can remove items or open another service while this page is away.
@@ -76,6 +77,7 @@ public sealed partial class EditPage : Page
             EditSession.SelectedChanged -= ShowSelected;
             EditorSwitch.Requested -= OnViewRequested;
             UndoStack.Edit.Changed -= OnEdited;
+            Trash.Changed -= OnDeleted;
             LiveState.Current.OutputChanged -= RefreshHeaders;
             LiveState.Current.ServiceChanged -= OnServiceChanged;
         };
@@ -90,6 +92,9 @@ public sealed partial class EditPage : Page
     }
 
     void OnServiceChanged() { EditSession.Prune(); RefreshHeaders(); }
+
+    /// <summary>The library dialog over this page can delete what a tab shows. An edit there would then be lost, so the tab closes.</summary>
+    void OnDeleted() => DispatcherQueue.TryEnqueue(EditSession.Prune);
 
     /// <summary>Makes the TabView match the open documents. Tabs are few, so the strip is rebuilt; kept tabs keep their item.</summary>
     void RebuildTabs()

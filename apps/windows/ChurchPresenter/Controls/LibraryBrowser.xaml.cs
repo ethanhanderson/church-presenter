@@ -1,6 +1,7 @@
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
 using ChurchPresenter.Pages.Edit;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -25,6 +26,10 @@ public sealed class LibraryRow
     public string Length { get; init; } = "";
     public bool Missing { get; init; }
     public object Target { get; init; } = null!;
+    /// <summary>The media or audio item of a file row; null for the other kinds.</summary>
+    public BinItem? Bin { get; init; }
+    /// <summary>The same item keeps this across a refresh, also when its name changes.</summary>
+    public object Key => Target switch { LibraryEntry e => e.Id, IContent c => c.Id, SourceCatalog.Entry s => Bin?.Id ?? (object)s.Name, _ => Target };
 
     public string Glyph => Kind switch
     {
@@ -61,18 +66,18 @@ public sealed class LibraryRow
                 Title = e.Title, Folder = e.Folder, Target = e,
                 Kind = e.Kind switch { ItemKind.Song => LibraryKind.Song, ItemKind.Scripture => LibraryKind.Scripture, _ => LibraryKind.Presentation },
                 // A song's arrangements stay in view: the operator checks them before the service.
-                Detail = e.Kind == ItemKind.Song ? $"{e.Folder} · {e.Detail}" : $"{e.KindName} · {e.SlidesText}",
+                Detail = e.Kind == ItemKind.Song ? e.Folder.Length > 0 ? $"{e.Folder} · {e.Detail}" : e.Detail : $"{e.KindName} · {e.SlidesText}",
             });
         foreach (var s in SourceCatalog.All)
             rows.Add(new()
             {
-                Title = s.Name, Folder = s.Folder, Target = s, Missing = s.Missing, Length = s.Length,
+                Title = s.Name, Folder = s.Folder, Target = s, Bin = MediaBin.Find(s.Name), Missing = s.Missing, Length = s.Length,
                 Kind = s.Layer == "audio" ? LibraryKind.Audio : LibraryKind.Media,
                 Detail = s.Detail.Length > 0 ? s.Detail : s.Folder,
             });
         foreach (var t in ThemeCatalog.All)
             rows.Add(new() { Title = t.Name, Kind = LibraryKind.Theme, Target = t, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides" });
-        foreach (var p in ShowPage.PropCatalog)
+        foreach (var p in PropCatalog.All)
             rows.Add(new() { Title = p.Name, Kind = LibraryKind.Prop, Target = p, Detail = p.Meta });
         foreach (var l in StageLayout.All)
             rows.Add(new() { Title = l.Name, Kind = LibraryKind.StageLayout, Target = l, Detail = l.Detail });
@@ -80,8 +85,11 @@ public sealed class LibraryRow
     }
 }
 
-/// <summary>A folder in the library tree: a filter over the rows.</summary>
-public sealed record LibraryNode(string Label, Func<LibraryRow, bool> Match)
+/// <summary>
+/// A node in the library tree: a filter over the rows. Key finds the node again after the tree is rebuilt. Folder is set for a
+/// folder that the user can rename and delete, and Holds is the kind of folder that "New folder" makes here.
+/// </summary>
+public sealed record LibraryNode(string Key, string Label, Func<LibraryRow, bool> Match, StoredFolder? Folder = null, FolderKind Holds = FolderKind.Presentations)
 {
     public override string ToString() => Label;
 }
@@ -95,6 +103,12 @@ public sealed partial class LibraryBrowser : UserControl
     List<LibraryRow> _all = [];
     LibraryNode _node = null!;
     TreeViewNode _servicesNode = null!;
+    /// <summary>The keys of the nodes that are open, so a rebuilt tree looks the same.</summary>
+    readonly HashSet<string> _open = ["folders"];
+    /// <summary>The key of the row to select after the next refresh, for a copy that a command made.</summary>
+    object? _select;
+    Deleted? _lastDelete;
+    bool _queued, _refreshing;
 
     /// <summary>Raised when the item opened in the Edit page, so a dialog that hosts this control can close.</summary>
     public event Action? Opened;
@@ -104,64 +118,90 @@ public sealed partial class LibraryBrowser : UserControl
     public LibraryBrowser()
     {
         InitializeComponent();
-        Loaded += (_, _) => Refresh();
+        Loaded += (_, _) =>
+        {
+            _lastDelete = Trash.Latest;
+            Library.Changed += QueueRefresh;
+            MediaBin.Changed += QueueRefresh;
+            Trash.Changed += OnTrashChanged;
+            Refresh();
+        };
+        Unloaded += (_, _) =>
+        {
+            Library.Changed -= QueueRefresh;
+            MediaBin.Changed -= QueueRefresh;
+            Trash.Changed -= OnTrashChanged;
+        };
+    }
+
+    /// <summary>One command can raise several changes; the list is read once after all of them.</summary>
+    void QueueRefresh()
+    {
+        if (_queued) return;
+        _queued = true;
+        DispatcherQueue.TryEnqueue(() => { _queued = false; if (IsLoaded) Refresh(); });
     }
 
     /// <summary>Reads the library again and keeps the folder and the filter, so the list shows what changed.</summary>
     public void Refresh()
     {
+        AppLibrary.ReadCurrentPlan(); // "Used in" counts what is in the open service now.
         _all = LibraryRow.All();
-        if (Folders.RootNodes.Count == 0) BuildTree();
+        BuildTree();
         // Play is a live action, so only the Show page offers it; the main action is the accent button.
         AddButton.Style = (Style)Application.Current.Resources[Host == LibraryHost.Show ? "AccentButtonStyle" : "DefaultButtonStyle"];
         EditButton.Style = (Style)Application.Current.Resources[Host == LibraryHost.Edit ? "AccentButtonStyle" : "DefaultButtonStyle"];
         AddButton.Content = $"Add to {OpenService}";
+        _refreshing = true;
         Show(_node);
+        _refreshing = false;
     }
 
     /// <summary>Opens the Services folder, as the Show page's service picker asks for it.</summary>
     public void ShowServices()
     {
         if (Folders.RootNodes.Count == 0) { _all = LibraryRow.All(); BuildTree(); }
+        _servicesNode.IsExpanded = true;
         Folders.SelectedNode = _servicesNode;
         Show((LibraryNode)_servicesNode.Content);
     }
 
-    static TreeViewNode N(string label, Func<LibraryRow, bool> match, bool expanded = false) =>
-        new() { Content = new LibraryNode(label, match), IsExpanded = expanded };
+    TreeViewNode N(string key, string label, Func<LibraryRow, bool> match, StoredFolder? folder = null, FolderKind holds = FolderKind.Presentations) =>
+        new() { Content = new LibraryNode(key, label, match, folder, holds), IsExpanded = _open.Contains(key) };
 
-    void Add(TreeViewNode parent, IEnumerable<string> folders, LibraryKind kind)
-    {
-        foreach (var f in folders) parent.Children.Add(N(f, r => r.Kind == kind && r.Folder == f));
-    }
-
+    /// <summary>Builds the tree from what the library has now. The open nodes stay open, and the node that is shown stays shown.</summary>
     void BuildTree()
     {
-        var all = N("All content", _ => true);
-        var songs = N("Songs", r => r.Kind == LibraryKind.Song, true);
-        Add(songs, _all.Where(r => r.Kind == LibraryKind.Song).Select(r => r.Folder).Distinct(), LibraryKind.Song);
-        var presentations = N("Presentations", r => r.Kind == LibraryKind.Presentation);
-        Add(presentations, _all.Where(r => r.Kind == LibraryKind.Presentation).Select(r => r.Folder).Distinct(), LibraryKind.Presentation);
-        var media = N("Media", r => r.Kind == LibraryKind.Media);
-        Add(media, _all.Where(r => r.Kind == LibraryKind.Media).Select(r => r.Folder).Distinct(), LibraryKind.Media);
-        var audio = N("Audio", r => r.Kind == LibraryKind.Audio);
-        Add(audio, _all.Where(r => r.Kind == LibraryKind.Audio).Select(r => r.Folder).Distinct(), LibraryKind.Audio);
-        // A service folder lists the library items that the service uses, as the Library page did.
-        _servicesNode = N("Services", r => UsedIn(r).Count > 0);
-        foreach (var s in Library.Services)
-        {
-            var name = Short(s);
-            _servicesNode.Children.Add(N(s, r => UsedIn(r).Contains(name)));
-        }
-        foreach (var n in new[] { all, songs, N("Scripture", r => r.Kind == LibraryKind.Scripture), presentations, media, audio,
-                     N("Themes", r => r.Kind == LibraryKind.Theme), N("Props", r => r.Kind == LibraryKind.Prop),
-                     N("Stage layouts", r => r.Kind == LibraryKind.StageLayout), _servicesNode })
-            Folders.RootNodes.Add(n);
-        Folders.SelectedNode = all;
-        _node = (LibraryNode)all.Content;
-    }
+        foreach (var n in Folders.RootNodes)
+            if (n.Content is LibraryNode l) { if (n.IsExpanded) _open.Add(l.Key); else _open.Remove(l.Key); }
+        Folders.RootNodes.Clear();
 
-    static string Short(string service) => service.Split(" · ")[0];
+        TreeViewNode WithFolders(TreeViewNode parent, FolderKind kind, Func<LibraryRow, bool> isKind)
+        {
+            foreach (var f in Library.FoldersOf(kind)) parent.Children.Add(N($"folder:{f.Id}", f.Name, r => isKind(r) && r.Folder == f.Name, f, kind));
+            return parent;
+        }
+        // A folder holds songs, scripture and presentations together, so the folders have a node of their own, also the empty ones.
+        // A service lists the library items that it uses.
+        _servicesNode = N("services", "Services", r => UsedIn(r).Count > 0);
+        foreach (var p in Plans.All.Where(p => !p.IsTemplate && (p.Date >= Plans.Today || p.IsCurrent)).OrderBy(p => p.Date))
+            _servicesNode.Children.Add(N($"service:{p.Id}", p.ShortName, r => r.Target is LibraryEntry e && p.Sections.Any(s => s.Items.Any(i => i.Presentation == e.Id))));
+        var all = N("all", "All content", _ => true);
+        foreach (var n in new[]
+        {
+            all, N("songs", "Songs", r => r.Kind == LibraryKind.Song), N("scripture", "Scripture", r => r.Kind == LibraryKind.Scripture),
+            N("presentations", "Presentations", r => r.Kind == LibraryKind.Presentation),
+            WithFolders(N("folders", "Folders", r => r.Target is LibraryEntry && r.Folder.Length > 0), FolderKind.Presentations, r => r.Target is LibraryEntry),
+            WithFolders(N("media", "Media", r => r.Kind == LibraryKind.Media, holds: FolderKind.Media), FolderKind.Media, r => r.Kind == LibraryKind.Media),
+            WithFolders(N("audio", "Audio", r => r.Kind == LibraryKind.Audio, holds: FolderKind.Audio), FolderKind.Audio, r => r.Kind == LibraryKind.Audio),
+            N("themes", "Themes", r => r.Kind == LibraryKind.Theme), N("props", "Props", r => r.Kind == LibraryKind.Prop),
+            N("stage", "Stage layouts", r => r.Kind == LibraryKind.StageLayout), _servicesNode,
+        }) Folders.RootNodes.Add(n);
+
+        var shown = Folders.RootNodes.SelectMany(n => n.Children.Prepend(n)).FirstOrDefault(n => _node is not null && ((LibraryNode)n.Content).Key == _node.Key) ?? all;
+        Folders.SelectedNode = shown;
+        _node = (LibraryNode)shown.Content;
+    }
 
     /// <summary>The service the Show page picker has open, by the name the picker shows.</summary>
     static string OpenService => Plans.Current.Name;
@@ -170,10 +210,7 @@ public sealed partial class LibraryBrowser : UserControl
     static List<string> UsedIn(LibraryRow r)
     {
         if (r.Target is not LibraryEntry e) return [];
-        var used = e.UsedIn.ToList();
-        var live = LiveState.Current;
-        if (live.Items.Any(i => i.Title == e.Title) && !used.Contains(OpenService)) used.Add(OpenService);
-        return used;
+        return [.. e.UsedIn];
     }
 
     void OnFolderInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
@@ -187,13 +224,18 @@ public sealed partial class LibraryBrowser : UserControl
     {
         _node = n;
         var q = Filter.Text.Trim();
-        var keep = Rows.SelectedItem as LibraryRow;
+        var keep = _select ?? (Rows.SelectedItem as LibraryRow)?.Key;
+        int at = Rows.SelectedIndex;
+        _select = null;
         var rows = _all.Where(n.Match).Where(r => q.Length == 0 || r.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || r.Detail.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
         Rows.ItemsSource = rows;
+        Empty.Text = q.Length > 0 ? "Nothing matches the filter" : n.Folder is not null ? "This folder is empty" : "Nothing here yet";
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (rows.Count == 0) return;
-        Rows.SelectedItem = rows.FirstOrDefault(r => keep is not null && ReferenceEquals(r.Target, keep.Target)) ?? rows[0];
+        // After a delete the row that takes its place is selected; in another folder it is the first row.
+        Rows.SelectedItem = rows.FirstOrDefault(r => r.Key.Equals(keep)) ?? rows[_refreshing ? Math.Clamp(at, 0, rows.Count - 1) : 0];
+        Rows.ScrollIntoView(Rows.SelectedItem);
     }
 
     LibraryRow? Selected => Rows.SelectedItem as LibraryRow;
@@ -201,7 +243,7 @@ public sealed partial class LibraryBrowser : UserControl
     void OnRowChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Selected is not { } r) return;
-        DoneBar.IsOpen = false;
+        if (!_refreshing) DoneBar.IsOpen = false;
         DetailTitle.Text = r.Title;
         DetailKind.Text = r.Folder.Length > 0 ? $"{r.KindName} · {r.Folder}" : r.KindName;
         MissingBar.IsOpen = r.Missing;
@@ -250,7 +292,7 @@ public sealed partial class LibraryBrowser : UserControl
         switch (r.Target)
         {
             case LibraryEntry e:
-                PreviewText.Text = e.Parts.Length > 0 ? e.Parts[0].Text : e.Title.Replace("Sermon: ", "");
+                PreviewText.Text = e.Summary.First is { Text.Length: > 0 } first ? first.Text : e.Title.Replace("Sermon: ", "");
                 PreviewCard.Background = e.Kind is ItemKind.Song or ItemKind.Scripture ? ThumbView.TransparentBackdrop()
                     : new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Color = Color.FromArgb(255, 0x1d, 0x2b, 0x53) }, new() { Color = Color.FromArgb(255, 0x3b, 0x1f, 0x4f), Offset = 1 } } };
                 break;
@@ -275,9 +317,11 @@ public sealed partial class LibraryBrowser : UserControl
     void OnAdd(object sender, RoutedEventArgs e) { if (Selected is { } r) Add(r); }
     void OnEdit(object sender, RoutedEventArgs e) { if (Selected is { } r) Edit(r); }
 
-    void OnPlay(object sender, RoutedEventArgs e)
+    void OnPlay(object sender, RoutedEventArgs e) { if (Selected is { } r) Play(r); }
+
+    void Play(LibraryRow r)
     {
-        if (Selected is not { Target: SourceCatalog.Entry s }) return;
+        if (r.Target is not SourceCatalog.Entry s) return;
         LiveState.Current.Cue(s.Layer, s.Cue);
         Done($"Playing {s.Name}", "");
     }
@@ -287,21 +331,183 @@ public sealed partial class LibraryBrowser : UserControl
     {
         if (r.Target is not LibraryEntry entry) return;
         LiveState.Current.AddToService(entry);
-        _all = LibraryRow.All();
-        Show(_node);
+        Refresh();
         Done($"Added to {OpenService}", "It is the last item of the service.");
     }
 
     /// <summary>Edits the item where it is: the service copy of an entry if the service has one, otherwise the library item alone.</summary>
     void Edit(LibraryRow r)
     {
-        object target = r.Target is LibraryEntry e ? EditSession.TextItems.FirstOrDefault(i => i.Title == e.Title) ?? (object)Library.Open(e) : r.Target;
+        object target = r.Target is LibraryEntry e ? EditSession.TextItems.FirstOrDefault(i => i.Id == e.Id) ?? (object)Library.Open(e) : r.Target;
         Opened?.Invoke();
         EditPage.Open(target, start: StartArrangement.Default);
     }
 
-    void Done(string title, string message)
+    // ---- Commands ----
+
+    FrameworkElement RowOf(LibraryRow r) => Rows.ContainerFromItem(r) as FrameworkElement ?? Rows;
+
+    void OnRowMenu(UIElement sender, ContextRequestedEventArgs e)
     {
+        var d = e.OriginalSource as DependencyObject;
+        while (d is not null and not ListViewItem) d = VisualTreeHelper.GetParent(d);
+        if (d is not ListViewItem item || Rows.ItemFromContainer(item) is not LibraryRow r) return;
+        e.Handled = true;
+        Rows.SelectedItem = r;
+        var menu = new MenuFlyout();
+        FillMenu(menu, r, item);
+        if (e.TryGetPosition(item, out var at)) menu.ShowAt(item, at); else menu.ShowAt(item);
+    }
+
+    void OnMoreOpening(object? sender, object e)
+    {
+        MoreMenu.Items.Clear();
+        if (Selected is { } r) FillMenu(MoreMenu, r, MoreButton);
+    }
+
+    void OnRowKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (Selected is not { } r) return;
+        if (e.Key == Windows.System.VirtualKey.Delete) Delete(r, RowOf(r));
+        else if (e.Key == Windows.System.VirtualKey.F2) Rename(r, RowOf(r));
+        else return;
+        e.Handled = true;
+    }
+
+    /// <summary>The commands for one row. They are the same in the context menu and in the More menu of the details.</summary>
+    void FillMenu(MenuFlyout menu, LibraryRow r, FrameworkElement at)
+    {
+        if (r.Bin is { } bin)
+        {
+            BinMenu.Fill(menu.Items, bin, at, Host == LibraryHost.Show ? () => Play(r) : null);
+            return;
+        }
+        void Add(string text, string glyph, bool enabled, Action act) => menu.Items.Add(BinMenu.Command(text, glyph, enabled, act));
+        if (r.CanAdd) Add($"Add to {OpenService}", "\uE710", true, () => this.Add(r));
+        Add("Edit", "\uE70F", true, () => Edit(r));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("Rename…", "\uE8AC", true, () => Rename(r, at));
+        Add("Duplicate", "\uE8C8", true, () => Ask.Try("Duplicate", () =>
+            _select = r.Target switch
+            {
+                LibraryEntry e => Library.Duplicate(e).Id,
+                Theme t => ContentLists.Duplicate(t).Id,
+                PropItem p => ContentLists.Duplicate(p).Id,
+                StageLayout l => ContentLists.Duplicate(l).Id,
+                _ => null,
+            }));
+        if (r.Target is LibraryEntry entry)
+        {
+            var move = new MenuFlyoutSubItem { Text = "Move to", Icon = new FontIcon { Glyph = "\uE8DE" } };
+            foreach (var f in Library.FoldersOf(FolderKind.Presentations).Prepend(null))
+            {
+                var choice = new RadioMenuFlyoutItem { Text = f?.Name ?? "No folder", GroupName = "LibraryFolder", IsChecked = entry.FolderId == f?.Id };
+                choice.Click += (_, _) => Library.MoveTo(entry, f?.Id);
+                move.Items.Add(choice);
+            }
+            menu.Items.Add(move);
+        }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        // The text gives the reason, because a disabled menu item shows no tooltip.
+        var kept = r.Target is IContent c and not LibraryEntry ? ContentLists.Kept(c) : "";
+        Add(kept.Length > 0 ? $"Delete ({kept})" : "Delete", "\uE74D", kept.Length == 0, () => Delete(r, at));
+    }
+
+    static void Rename(LibraryRow r, FrameworkElement at)
+    {
+        if (r.Bin is not null && !MediaBin.CanChange) return;
+        Ask.Name(at, "Name", r.Title, "Rename", name => Ask.Try("Rename", () =>
+        {
+            if (r.Target is LibraryEntry e) Library.Rename(e, name);
+            else if (r.Bin is { } bin) MediaBin.Rename(bin, name);
+            else if (r.Target is IContent c) ContentLists.Rename(c, name);
+        }));
+    }
+
+    /// <summary>Deletes the item. It asks first only when other content loses something by it.</summary>
+    static void Delete(LibraryRow r, FrameworkElement at)
+    {
+        if (r.Target is LibraryEntry e) { Library.Delete(e); return; }
+        if (r.Bin is { } bin) { BinMenu.Delete(at, bin); return; }
+        if (r.Target is not IContent c || ContentLists.Kept(c).Length > 0) return;
+        Ask.Delete(at, c, () => ContentLists.Delete(c));
+    }
+
+    /// <summary>Shows the way back for each delete made here, whatever the item was.</summary>
+    void OnTrashChanged()
+    {
+        var latest = Trash.Latest;
+        if (latest is null || ReferenceEquals(latest, _lastDelete)) { _lastDelete = latest; return; }
+        bool isNew = _lastDelete is null || latest.Time >= _lastDelete.Time;
+        _lastDelete = latest;
+        if (isNew) Done($"Deleted {latest.Name}", latest.Scope == "library" && AppLibrary.IsOpen ? "It is in Settings › Library for 30 days." : "", latest);
+    }
+
+    void OnUndo(object sender, RoutedEventArgs e)
+    {
+        if (UndoButton.Tag is not Deleted d || !ReferenceEquals(Trash.LatestIn(d.Scope), d)) { DoneBar.IsOpen = false; return; }
+        if (Trash.Undo(d.Scope) is null) return; // The app says why, and the button stays.
+        Done($"{d.Name} is back", "");
+    }
+
+    // ---- Folder commands ----
+
+    LibraryNode? NodeAt(object source, out FrameworkElement at)
+    {
+        var d = source as DependencyObject;
+        while (d is not null and not TreeViewItem) d = VisualTreeHelper.GetParent(d);
+        at = d as FrameworkElement ?? Folders;
+        return d is TreeViewItem item ? Folders.NodeFromContainer(item)?.Content as LibraryNode : null;
+    }
+
+    void OnNewFolder(object sender, RoutedEventArgs e) => NewFolder(NewFolderButton, _node.Holds);
+
+    void NewFolder(FrameworkElement at, FolderKind kind)
+    {
+        if (kind != FolderKind.Presentations && !MediaBin.CanChange) kind = FolderKind.Presentations;
+        Ask.Name(at, kind switch { FolderKind.Media => "New media folder", FolderKind.Audio => "New audio folder", _ => "New presentation folder" }, "", "Create", name => Ask.Try("New folder", () =>
+        {
+            var f = Library.AddFolder(kind, name);
+            _open.Add(kind switch { FolderKind.Media => "media", FolderKind.Audio => "audio", _ => "folders" });
+            foreach (var n in Folders.RootNodes) if (n.Content is LibraryNode l && _open.Contains(l.Key)) n.IsExpanded = true;
+            _node = new LibraryNode($"folder:{f.Id}", f.Name, _ => false, f, kind); // The refresh finds the real node by this key.
+            Filter.Text = "";
+        }));
+    }
+
+    void OnFolderMenu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        var n = NodeAt(e.OriginalSource, out var at);
+        e.Handled = true;
+        var menu = new MenuFlyout();
+        menu.Items.Add(BinMenu.Command("New folder…", "\uE8F4", true, () => NewFolder(at, (n ?? _node).Holds)));
+        if (n?.Folder is { } f)
+        {
+            bool can = f.Kind == FolderKind.Presentations || MediaBin.CanChange;
+            menu.Items.Add(BinMenu.Command("Rename…", "\uE8AC", can, () => RenameFolder(f, at)));
+            menu.Items.Add(BinMenu.Command("Delete folder", "\uE74D", can, () => DeleteFolder(f)));
+        }
+        if (e.TryGetPosition(at, out var point)) menu.ShowAt(at, point); else menu.ShowAt(at);
+    }
+
+    void OnFolderKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (NodeAt(e.OriginalSource, out var at)?.Folder is not { } f || (f.Kind != FolderKind.Presentations && !MediaBin.CanChange)) return;
+        if (e.Key == Windows.System.VirtualKey.Delete) DeleteFolder(f);
+        else if (e.Key == Windows.System.VirtualKey.F2) RenameFolder(f, at);
+        else return;
+        e.Handled = true;
+    }
+
+    static void RenameFolder(StoredFolder f, FrameworkElement at) => Ask.Name(at, "Name", f.Name, "Rename", name => Ask.Try("Rename", () => Library.RenameFolder(f, name)));
+
+    /// <summary>Deletes the folder only. What was in it stays in the library, in no folder.</summary>
+    static void DeleteFolder(StoredFolder f) => Ask.Try("Delete folder", () => Library.DeleteFolder(f));
+
+    void Done(string title, string message, Deleted? undo = null)
+    {
+        UndoButton.Tag = undo;
+        UndoButton.Visibility = Vis(undo is not null);
         DoneBar.Title = title;
         DoneBar.Message = message;
         DoneBar.IsOpen = true;

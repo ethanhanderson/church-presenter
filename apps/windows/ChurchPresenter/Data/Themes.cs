@@ -9,6 +9,7 @@ namespace ChurchPresenter.Data;
 /// </summary>
 public sealed class ThemeSlide : Observable
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     string _name = "", _sample = "", _media = "";
     Color _background = Color.FromArgb(0, 0, 0, 0);
     public string Name { get => _name; set => Set(ref _name, value); }
@@ -18,23 +19,23 @@ public sealed class ThemeSlide : Observable
     public Color Background { get => _background; set => Set(ref _background, value); }
     /// <summary>A media action that fires with every slide that uses this theme slide; empty for none.</summary>
     public string MediaAction { get => _media; set => Set(ref _media, value); }
-    public ObservableCollection<CanvasObject> Objects { get; } = [];
+    [Stored] public ObservableCollection<CanvasObject> Objects { get; } = [];
     /// <summary>The text object whose style slides take. Requires: Objects has a text object.</summary>
     public CanvasObject TextBox => Objects.First(o => o.Kind == CanvasKind.Text);
 }
 
-public sealed class Theme : Observable
+public sealed class Theme : Observable, IContent
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
-    public ObservableCollection<ThemeSlide> Slides { get; } = [];
+    [Stored] public ObservableCollection<ThemeSlide> Slides { get; } = [];
 }
 
-/// <summary>The themes, in memory, with dummy data.</summary>
+/// <summary>The themes of the open library.</summary>
 public static class ThemeCatalog
 {
-    /// <summary>Two themes: "Worship" (the default for songs) and "Clean".</summary>
-    public static ObservableCollection<Theme> All { get; } = Seed();
+    public static ObservableCollection<Theme> All { get; } = [];
 
     /// <summary>The theme slide an item uses: its <see cref="ServiceItem.Theme"/> path "Theme/Slide", or null.</summary>
     public static ThemeSlide? Find(string path)
@@ -83,7 +84,8 @@ public static class ThemeCatalog
             () => { saved.ForEach(p => p.Words.CopyStyleFrom(p.Style, true)); item.Theme = previous; });
     }
 
-    static ObservableCollection<Theme> Seed() => [Worship(), Clean()];
+    /// <summary>The themes a new library starts with: "Worship" (the default for songs) and "Clean".</summary>
+    public static List<Theme> Samples() => [Worship(), Clean()];
 
     /// <summary>A new theme with one full-screen lyrics slide, named so it does not clash with a theme that exists.</summary>
     public static Theme Blank()

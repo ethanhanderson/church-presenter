@@ -1,9 +1,8 @@
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Windows.UI;
 
 namespace ChurchPresenter.Pages;
 
@@ -11,12 +10,17 @@ namespace ChurchPresenter.Pages;
 
 public sealed class BinFolder
 {
-    public string Name { get; init; } = "";
-    public string Glyph { get; init; } = "";
-    public int Count { get; set; }
+    /// <summary>The library folder; null for "All".</summary>
+    public StoredFolder? Folder { get; init; }
+    public bool IsAudio { get; init; }
+    public string Name => Folder?.Name ?? "All";
+    public string Glyph => Folder is null ? "\uE8A9" : "\uE8B7";
+    public int Count { get; init; }
     public string CountText => Count.ToString();
     /// <summary>A list item without a name reads out as its type, so screen readers get the folder and its count.</summary>
     public override string ToString() => $"{Name}, {Count}";
+    public bool Holds(BinItem i) => i.IsAudio == IsAudio && (Folder is null || i.FolderId == Folder.Id);
+    public bool IsSame(BinFolder other) => IsAudio == other.IsAudio && Folder?.Id == other.Folder?.Id;
 }
 
 public sealed class BinSection : List<BinFolder>
@@ -25,138 +29,87 @@ public sealed class BinSection : List<BinFolder>
     public string Name { get; }
 }
 
-public sealed class MediaItem : Observable, ISelectable
-{
-    bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
-
-    public string Name { get; init; } = "";
-    public string Folder { get; init; } = "";
-    public string Meta { get; init; } = "";
-    public string Length { get; init; } = "";
-    public string KindGlyph { get; init; } = "";
-    public Brush Fill { get; init; } = null!;
-    public bool HasLength => Length.Length > 0;
-    bool _live;
-    public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
-    public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
-}
-
-public sealed class AudioItem : Observable, ISelectable
-{
-    bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
-
-    public string Title { get; init; } = "";
-    public string Artist { get; init; } = "";
-    public string Folder { get; init; } = "";
-    public string Length { get; init; } = "";
-    public string Glyph { get; init; } = "";
-    public Brush Fill { get; init; } = null!;
-    bool _live;
-    public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
-    public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
-}
-
-/// <summary>A prop with its placement on a 160×90 thumbnail of the output.</summary>
-public sealed class PropItem : Observable, ISelectable
-{
-    bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
-
-    // Editable in the Props editor. The placement is an anchor (HAlign, VAlign) and a margin from it, so a corner
-    // prop stays in its corner on any screen size. Units are 1/12 of an output pixel on a 1920×1080 frame (160×90).
-    string _name = "", _meta = "", _mark = "", _transition = "Dissolve";
-    Brush _fill = null!;
-    double _w, _h;
-    Thickness _place;
-    HorizontalAlignment _hAlign;
-    VerticalAlignment _vAlign;
-    Windows.UI.Color _markColor = Microsoft.UI.Colors.White, _editorBackground = Microsoft.UI.Colors.Black;
-    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(Tip)); } }
-    public string Meta { get => _meta; set => Set(ref _meta, value); }
-    /// <summary>The words on the prop.</summary>
-    public string Mark { get => _mark; set => Set(ref _mark, value); }
-    public Brush Fill { get => _fill; set => Set(ref _fill, value); }
-    /// <summary>The fill as a color, for the editor. Setting it replaces <see cref="Fill"/>.</summary>
-    public Windows.UI.Color FillColor { get => (Fill as SolidColorBrush)?.Color ?? Microsoft.UI.Colors.Transparent; set { Fill = new SolidColorBrush(value); Raise(nameof(FillColor)); } }
-    public Windows.UI.Color MarkColor { get => _markColor; set => Set(ref _markColor, value); }
-    public double W { get => _w; set => Set(ref _w, Math.Max(1, value)); }
-    public double H { get => _h; set => Set(ref _h, Math.Max(1, value)); }
-    public Thickness Place { get => _place; set => Set(ref _place, value); }
-    public HorizontalAlignment HAlign { get => _hAlign; set => Set(ref _hAlign, value); }
-    public VerticalAlignment VAlign { get => _vAlign; set => Set(ref _vAlign, value); }
-    /// <summary>The prop's own transition, which replaces the Props panel transition, as in ProPresenter.</summary>
-    public string Transition { get => _transition; set => Set(ref _transition, value); }
-    /// <summary>Drawn behind the prop in the editor only, to see it better. Never on a screen.</summary>
-    public Windows.UI.Color EditorBackground { get => _editorBackground; set => Set(ref _editorBackground, value); }
-    bool _live;
-    public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(Tip)); Raise(nameof(Status)); Raise(nameof(Counting)); } } }
-    public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
-    public string Tip => Counting ? $"{Name} is on and clears in {Span(ClearsIn)}. Click to clear it now." : IsLive ? $"{Name} is on. Click to clear it." : AutoClear > 0 ? $"Show {Name} for {Span(AutoClear)}" : $"Show {Name}";
-
-    double _auto, _left;
-    /// <summary>Seconds the prop stays before it clears by itself; 0 for until cleared.</summary>
-    public double AutoClear { get => _auto; set { if (Set(ref _auto, value)) { Raise(nameof(Tip)); Raise(nameof(AutoVisibility)); } } }
-    /// <summary>Seconds left on air, while it counts down.</summary>
-    public double ClearsIn { get => _left; set { if (Set(ref _left, value)) { Raise(nameof(Status)); Raise(nameof(Counting)); } } }
-    public bool Counting => IsLive && ClearsIn > 0;
-    public Visibility AutoVisibility => AutoClear > 0 ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>Live info only: the countdown while the prop is up. Placement and screens show in the thumbnail.</summary>
-    public string Status => Counting ? Span(ClearsIn) : "";
-    public static string Span(double s) => s >= 60 ? $"{(int)s / 60}:{(int)s % 60:00}" : $"{s:0} s";
-}
-
 public sealed partial class ShowPage
 {
-    readonly List<MediaItem> _media = MediaData();
-    readonly List<AudioItem> _audio = AudioData();
-    /// <summary>The props, shared with the output views, which draw the one that is on.</summary>
-    internal static readonly List<PropItem> PropCatalog = PropData();
-    readonly List<PropItem> _props = PropCatalog;
     List<BinFolder> _mediaFolders = [];
     List<BinFolder> _audioFolders = [];
 
     void InitSources()
     {
-
-        _mediaFolders = Folders(_media.Select(m => m.Folder), ("Backgrounds", "\uEB9F"), ("Countdowns", "\uE916"), ("Videos", "\uE714"), ("Video inputs", "\uE722"));
-        _audioFolders = Folders(_audio.Select(a => a.Folder), ("Pre-service", "\uEC4F"), ("Walk-in and out", "\uE8EE"), ("Sound effects", "\uE767"));
-        BinSource.Source = new List<BinSection> { new("Media", _mediaFolders), new("Audio", _audioFolders) };
-        BinFolders.SelectedIndex = 0;
+        BuildBinFolders();
         SetMediaPane(true);
 
-        PanelProps.ItemsSource = _props;
+        PanelProps.ItemsSource = PropCatalog.All.ToList();
         // Arrow keys select in these lists (the overlay, not a focus rectangle); a click or Enter cues.
-        _mediaSel = new CueSelection(MediaGrid);
-        _audioSel = new CueSelection(AudioGrid);
+        _mediaSel = new CueSelection(MediaGrid, i => BinMenu.Delete(MediaGrid, (BinItem)i));
+        _audioSel = new CueSelection(AudioGrid, i => BinMenu.Delete(AudioGrid, (BinItem)i));
         _propSel = new CueSelection(PanelProps);
         foreach (var list in new UIElement[] { MediaGrid, AudioGrid, PanelProps })
             list.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) => _cuePressMods = e.KeyModifiers), true);
     }
 
-    static List<BinFolder> Folders(IEnumerable<string> used, params (string name, string glyph)[] defs)
+    /// <summary>Fills the folder list from the library and keeps the open folder open.</summary>
+    void BuildBinFolders()
     {
-        var counts = used.GroupBy(u => u).ToDictionary(g => g.Key, g => g.Count());
-        var list = new List<BinFolder> { new() { Name = "All", Glyph = "\uE8A9", Count = counts.Values.Sum() } };
-        list.AddRange(defs.Select(d => new BinFolder { Name = d.name, Glyph = d.glyph, Count = counts.GetValueOrDefault(d.name) }));
-        return list;
+        var open = BinFolders.SelectedItem as BinFolder;
+        List<BinFolder> Of(FolderKind kind)
+        {
+            bool audio = kind == FolderKind.Audio;
+            return [.. Library.FoldersOf(kind).Prepend(null).Select(f =>
+                new BinFolder { Folder = f, IsAudio = audio, Count = MediaBin.Items.Count(i => i.IsAudio == audio && (f is null || i.FolderId == f.Id)) })];
+        }
+        _mediaFolders = Of(FolderKind.Media);
+        _audioFolders = Of(FolderKind.Audio);
+        _navigating = true;
+        BinSource.Source = new List<BinSection> { new("Media", _mediaFolders), new("Audio", _audioFolders) };
+        var again = open is null ? null : _mediaFolders.Concat(_audioFolders).FirstOrDefault(f => f.IsSame(open));
+        BinFolders.SelectedItem = again ?? _mediaFolders[0];
+        // Back and Forward go to folders that are still there.
+        for (int i = _binHistory.Count - 1; i >= 0; i--)
+        {
+            if (_mediaFolders.Concat(_audioFolders).FirstOrDefault(f => f.IsSame(_binHistory[i])) is { } now) _binHistory[i] = now;
+            else { _binHistory.RemoveAt(i); if (_binAt >= i) _binAt--; }
+        }
+        if (_binHistory.Count == 0) { _binHistory.Add(_mediaFolders[0]); _binAt = 0; }
+        _binAt = Math.Max(0, _binAt);
+        _navigating = false;
+        ShowBinFolder();
+    }
+
+    /// <summary>The bins fill while the library is read, and allow no change then. This comes after, from any thread.</summary>
+    void OnLibraryStatus() => DispatcherQueue.TryEnqueue(OnBinsChanged);
+
+    void OnBinsChanged()
+    {
+        BuildBinFolders();
+        ShowProps();
+        RefreshSources();
+        foreach (var s in _slides.Where(s => s.Slide.Media is not null)) s.RefreshMedia();
+    }
+
+    string _shownProps = "";
+
+    /// <summary>Lists the props again when one was added, deleted, moved or renamed. Other changes keep the scroll position.</summary>
+    void ShowProps()
+    {
+        var now = string.Join("\n", PropCatalog.All.Select(p => $"{p.Id} {p.Name}"));
+        if (now == _shownProps && (PanelProps.ItemsSource as List<PropItem>)?.SequenceEqual(PropCatalog.All) == true) return;
+        _shownProps = now;
+        PanelProps.ItemsSource = PropCatalog.All.ToList();
     }
 
     /// <summary>Marks the media and prop cards that are on air.</summary>
     void RefreshSources()
     {
         var media = _live.L("media");
-        foreach (var m in _media) m.IsLive = media.IsOn && media.Content == m.Name;
+        var audio = _live.L("audio");
+        foreach (var i in MediaBin.Items) i.IsLive = i.IsAudio ? audio.IsOn && audio.Content == i.ToCue().Title : media.IsOn && media.Content == i.Name;
         var props = _live.L("props");
-        foreach (var p in _props)
+        foreach (var p in PropCatalog.All)
         {
             p.IsLive = props.IsOn && props.Content == p.Name;
-            p.AutoClear = _live.PropAutoClear(p.Name);
             p.ClearsIn = p.IsLive ? _live.PropClearLeft : 0;
         }
-        var audio = _live.L("audio");
-        foreach (var a in _audio) a.IsLive = audio.IsOn && audio.Content.StartsWith(a.Title, StringComparison.Ordinal);
     }
 
     // ---- Media pane ----
@@ -173,10 +126,16 @@ public sealed partial class ShowPage
             _binHistory.Add(f);
             _binAt = _binHistory.Count - 1;
         }
+        ShowBinFolder();
+    }
+
+    void ShowBinFolder()
+    {
+        if (BinFolders.SelectedItem is not BinFolder f) return;
         BinBack.IsEnabled = _binAt > 0;
         BinForward.IsEnabled = _binAt < _binHistory.Count - 1;
-        bool audio = _audioFolders.Contains(f);
-        BinCrumbs.ItemsSource = new[] { audio ? "Audio" : "Media", f.Name == "All" ? $"All {(audio ? "audio" : "media")}" : f.Name };
+        bool audio = f.IsAudio;
+        BinCrumbs.ItemsSource = new[] { audio ? "Audio" : "Media", f.Folder is null ? $"All {(audio ? "audio" : "media")}" : f.Name };
         FillBin();
     }
 
@@ -184,28 +143,21 @@ public sealed partial class ShowPage
     void FillBin()
     {
         if (BinFolders.SelectedItem is not BinFolder f || AudioGrid is null) return;
-        bool all = f.Name == "All", audio = _audioFolders.Contains(f);
+        bool audio = f.IsAudio;
         var q = BinFilter.Text.Trim();
-        int n;
-        if (audio)
-        {
-            var items = _audio.Where(a => (all || a.Folder == f.Name) && (q.Length == 0 || a.Title.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
-            AudioGrid.ItemsSource = items;
-            n = items.Count;
-            BinCount.Text = Count(n, "file");
-        }
-        else
-        {
-            var items = _media.Where(m => (all || m.Folder == f.Name) && (q.Length == 0 || m.Name.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
-            MediaGrid.ItemsSource = items;
-            n = items.Count;
-            BinCount.Text = Count(n, "item");
-        }
+        var items = MediaBin.Items.Where(i => f.Holds(i) && (q.Length == 0 || i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Detail.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+        (audio ? AudioGrid : MediaGrid).ItemsSource = items;
+        int n = items.Count;
+        BinCount.Text = Count(n, audio ? "file" : "item");
         MediaGrid.Visibility = audio ? Visibility.Collapsed : Visibility.Visible;
         AudioGrid.Visibility = audio ? Visibility.Visible : Visibility.Collapsed;
         BinViewMode.IsEnabled = BinSizePanel.IsHitTestVisible = !audio;
         BinSizePanel.Opacity = audio ? 0.4 : 1;
-        BinEmpty.Visibility = n == 0 ? Visibility.Visible : Visibility.Collapsed;
+        BinEmptyText.Text = q.Length > 0 ? "Nothing matches the filter" : "Nothing here yet. Import files, or drop them here.";
+        BinEmptyImport.Visibility = Ui.Vis(q.Length == 0 && MediaBin.CanChange);
+        BinEmpty.Visibility = Ui.Vis(n == 0);
+        ImportButton.IsEnabled = MediaBin.CanChange && !MediaImport.IsRunning;
+        NewBinFolderButton.IsEnabled = MediaBin.CanChange;
         BinCount.Visibility = q.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -225,7 +177,7 @@ public sealed partial class ShowPage
     void OnCrumbClicked(BreadcrumbBar sender, BreadcrumbBarItemClickedEventArgs args)
     {
         if (args.Index != 0 || BinFolders.SelectedItem is not BinFolder f) return;
-        BinFolders.SelectedItem = (_audioFolders.Contains(f) ? _audioFolders : _mediaFolders)[0];
+        BinFolders.SelectedItem = (f.IsAudio ? _audioFolders : _mediaFolders)[0];
     }
 
     UniformGridLayout? _binGridLayout;
@@ -268,36 +220,14 @@ public sealed partial class ShowPage
 
     void OnMediaInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItem is not MediaItem m || CtrlSelect(_mediaSel, m)) return;
-        if (m.Meta.Contains("missing", StringComparison.OrdinalIgnoreCase)) return; // Nothing to play: keep what is on air.
-        var (a, b) = Tints(m.Fill);
-        var kind = m.KindGlyph == Still ? MediaKind.Image : MediaKind.Video;
-        _live.Cue("media", new LayerCue(m.Name, kind, LayerCue.Seconds(m.Length), m.KindGlyph == Loop, TintA: a, TintB: b));
+        if (args.InvokedItem is BinItem i && !CtrlSelect(i.IsAudio ? _audioSel : _mediaSel, i)) CueBinItem(i);
     }
 
-    /// <summary>Plays an audio file on the audio layer, replacing what played there.</summary>
-    void OnAudioInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
+    /// <summary>Plays a bin item on its layer, replacing what played there. With no file there is nothing to play, so what is on air stays.</summary>
+    void CueBinItem(BinItem i)
     {
-        if (args.InvokedItem is not AudioItem t || CtrlSelect(_audioSel, t)) return;
-        _live.Cue("audio", new LayerCue($"{t.Title} · {t.Artist}", MediaKind.Audio, LayerCue.Seconds(t.Length), t.Glyph == Loop));
-    }
-
-    static (Color?, Color?) Tints(Brush fill) =>
-        fill is LinearGradientBrush { GradientStops.Count: >= 2 } g ? (g.GradientStops[0].Color, g.GradientStops[^1].Color) : (null, null);
-
-    /// <summary>Fills the catalog macros play from: every media and audio bin item, with its cue.</summary>
-    internal static void BuildSourceCatalog()
-    {
-        SourceCatalog.All.Clear();
-        foreach (var m in MediaData())
-        {
-            var (a, b) = Tints(m.Fill);
-            var kind = m.KindGlyph == Still ? MediaKind.Image : MediaKind.Video;
-            SourceCatalog.All.Add(new(m.Name, "media", new LayerCue(m.Name, kind, LayerCue.Seconds(m.Length), m.KindGlyph == Loop, TintA: a, TintB: b),
-                m.Meta.Contains("missing", StringComparison.OrdinalIgnoreCase), m.Folder, m.Meta, m.Length));
-        }
-        foreach (var t in AudioData())
-            SourceCatalog.All.Add(new(t.Title, "audio", new LayerCue($"{t.Title} · {t.Artist}", MediaKind.Audio, LayerCue.Seconds(t.Length), t.Glyph == Loop), false, t.Folder, t.Artist, t.Length));
+        if (i.IsMissing) _live.Announce($"{i.Name}: file missing, nothing played");
+        else _live.Cue(i.Layer, i.ToCue());
     }
 
     // ---- Props ----
@@ -335,55 +265,4 @@ public sealed partial class ShowPage
     {
         if (_menuProp is { } p) _live.SetProp(p.IsLive ? "" : p.Name);
     }
-
-    // ---- Dummy content ----
-    static Brush Grad(uint a, uint b) => new LinearGradientBrush
-    {
-        StartPoint = new(0, 0), EndPoint = new(1, 1),
-        GradientStops = { new GradientStop { Color = C(a), Offset = 0 }, new GradientStop { Color = C(b), Offset = 1 } },
-    };
-    static Color C(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-    static Brush Solid(uint rgb) => new SolidColorBrush(C(rgb));
-
-    const string Loop = "\uE8EE", Still = "\uEB9F", Video = "\uE714", Timer = "\uE916", Camera = "\uE722";
-
-    static List<MediaItem> MediaData() =>
-    [
-        new() { Name = "Worship loop (blue)", Folder = "Backgrounds", KindGlyph = Loop, Length = "0:45", Meta = "Loop · 4K", Fill = Grad(0x4a2a14, 0x21152b) },
-        new() { Name = "Lights bokeh", Folder = "Backgrounds", KindGlyph = Loop, Length = "1:12", Meta = "Loop · 1080p", Fill = Grad(0x2c1747, 0x14233f) },
-        new() { Name = "Cross still", Folder = "Backgrounds", KindGlyph = Still, Meta = "Image · 3840×2160", Fill = Grad(0x3a3a3a, 0x151515) },
-        new() { Name = "Sunrise over the hills, slow drone", Folder = "Backgrounds", KindGlyph = Loop, Length = "2:30", Meta = "Loop · 4K", Fill = Grad(0x5c3a0e, 0x2a1f1f) },
-        new() { Name = "Ocean slow", Folder = "Backgrounds", KindGlyph = Loop, Length = "0:58", Meta = "Loop · 1080p", Fill = Grad(0x0e4a5c, 0x0f1f2a) },
-        new() { Name = "Paper texture warm", Folder = "Backgrounds", KindGlyph = Still, Meta = "Image · 1920×1080", Fill = Grad(0x5a4a36, 0x2b2218) },
-        new() { Name = "Countdown 5 min", Folder = "Countdowns", KindGlyph = Timer, Length = "5:00", Meta = "Video · ends on logo", Fill = Grad(0x1d2b53, 0x0f172a) },
-        new() { Name = "Countdown 10 min", Folder = "Countdowns", KindGlyph = Timer, Length = "10:00", Meta = "Video · ends on logo", Fill = Grad(0x1d3b53, 0x0f1a2a) },
-        new() { Name = "Baptism video", Folder = "Videos", KindGlyph = Video, Length = "3:42", Meta = "Video · file missing", Fill = Grad(0x123b33, 0x1b2238) },
-        new() { Name = "Welcome bumper", Folder = "Videos", KindGlyph = Video, Length = "0:32", Meta = "Video · with audio", Fill = Grad(0x0e3a5c, 0x2a1f4f) },
-        new() { Name = "Missions update: Kenya", Folder = "Videos", KindGlyph = Video, Length = "4:18", Meta = "Video · with audio", Fill = Grad(0x4a3a14, 0x1f1a0b) },
-        new() { Name = "Camera 1 · Pulpit", Folder = "Video inputs", KindGlyph = Camera, Meta = "NDI · signal", Fill = Grad(0x262626, 0x0d0d0d) },
-        new() { Name = "Camera 2 · Wide", Folder = "Video inputs", KindGlyph = Camera, Meta = "SDI · no signal", Fill = Grad(0x1a1a1a, 0x0a0a0a) },
-    ];
-
-    static List<AudioItem> AudioData() =>
-    [
-        new() { Title = "Holy Forever", Artist = "Chris Tomlin", Folder = "Pre-service", Length = "5:21", Glyph = "\uEC4F", Fill = Grad(0x1e3a8a, 0x6d28d9) },
-        new() { Title = "Firm Foundation", Artist = "Cody Carnes", Folder = "Pre-service", Length = "4:44", Glyph = "\uEC4F", Fill = Grad(0x065f46, 0x1e3a8a) },
-        new() { Title = "Gratitude", Artist = "Brandon Lake", Folder = "Pre-service", Length = "4:51", Glyph = "\uEC4F", Fill = Grad(0x3b82f6, 0xa855f7) },
-        new() { Title = "Same God", Artist = "Elevation Worship", Folder = "Pre-service", Length = "6:02", Glyph = "\uEC4F", Fill = Grad(0x9a3412, 0x7c2d12) },
-        new() { Title = "Walk-in pad (C major)", Artist = "Ambient pad · loops", Folder = "Walk-in and out", Length = "12:00", Glyph = "\uE8EE", Fill = Grad(0x334155, 0x0f172a) },
-        new() { Title = "Walk-out instrumental", Artist = "House band recording", Folder = "Walk-in and out", Length = "3:58", Glyph = "\uE8EE", Fill = Grad(0x713f12, 0x292524) },
-        new() { Title = "Countdown riser", Artist = "Sound effect", Folder = "Sound effects", Length = "0:08", Glyph = "\uE767", Fill = Grad(0x52525b, 0x27272a) },
-        new() { Title = "Soft chime", Artist = "Sound effect", Folder = "Sound effects", Length = "0:02", Glyph = "\uE767", Fill = Grad(0x52525b, 0x27272a) },
-    ];
-
-    static List<PropItem> PropData() =>
-    [
-        new() { Name = "Lower-third logo", Meta = "Bottom left · all screens", Mark = "NCBF", Fill = Solid(0x2563eb), W = 40, H = 12, Place = new(12, 0, 0, 12), HAlign = HorizontalAlignment.Left, VAlign = VerticalAlignment.Bottom },
-        new() { Name = "LIVE bug", Meta = "Top right · stream only", Mark = "LIVE", Fill = Solid(0xdc2626), W = 22, H = 10, Place = new(0, 10, 10, 0), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Top },
-        new() { Name = "Giving QR", Meta = "Bottom right · audience", Mark = "QR", MarkColor = Color.FromArgb(255, 0x11, 0x11, 0x11), Fill = Solid(0xf5f5f5), W = 22, H = 22, Place = new(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom },
-        new() { Name = "Sermon title bar", Meta = "Bottom · stream only", Mark = "Grace Upon Grace", Fill = Solid(0x0f766e), W = 120, H = 14, Place = new(0, 0, 0, 10), HAlign = HorizontalAlignment.Center, VAlign = VerticalAlignment.Bottom },
-        new() { Name = "Lyrics backdrop", Meta = "Full frame · 40% black", Mark = "", Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), W = 144, H = 74, Place = new(0), HAlign = HorizontalAlignment.Center, VAlign = VerticalAlignment.Center },
-        new() { Name = "Speaker name", Meta = "Lower third · stream only", Mark = "Pastor Dan Reyes", Fill = Solid(0x7c3aed), W = 70, H = 14, Place = new(12, 0, 0, 22), HAlign = HorizontalAlignment.Left, VAlign = VerticalAlignment.Bottom },
-    ];
-
 }

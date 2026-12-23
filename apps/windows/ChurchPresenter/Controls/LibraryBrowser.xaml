@@ -9,14 +9,30 @@
         page open the same control; the host decides which action is the main one.
     -->
     <Grid ColumnSpacing="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="200" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="280" />
         </Grid.ColumnDefinitions>
-        <TreeView x:Name="Folders" Padding="0,0,4,0" SelectionMode="Single" ItemInvoked="OnFolderInvoked"
-                  BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0"
-                  AutomationProperties.Name="Library folders" AutomationProperties.AutomationId="LibraryFolders" />
+        <!-- What a command did, with the way back. It is under all columns, so it also shows when the list is empty. -->
+        <InfoBar x:Name="DoneBar" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" Severity="Success" IsClosable="True" AutomationProperties.AutomationId="LibraryDoneBar">
+            <InfoBar.ActionButton><Button x:Name="UndoButton" Content="Undo" Click="OnUndo" AutomationProperties.AutomationId="LibraryUndo" /></InfoBar.ActionButton>
+        </InfoBar>
+        <Grid BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,1,0" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TreeView x:Name="Folders" Padding="0,0,4,0" SelectionMode="Single" ItemInvoked="OnFolderInvoked" ContextRequested="OnFolderMenu" KeyDown="OnFolderKey" CanDragItems="False"
+                      AutomationProperties.Name="Library folders" AutomationProperties.AutomationId="LibraryFolders" />
+            <Button x:Name="NewFolderButton" Grid.Row="1" Margin="0,0,12,0" HorizontalAlignment="Stretch" Click="OnNewFolder" AutomationProperties.AutomationId="LibraryNewFolder">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8F4;" FontSize="14" /><TextBlock Text="New folder" /></StackPanel>
+            </Button>
+        </Grid>
 
         <Grid Grid.Column="1" Padding="12,0" RowSpacing="8">
             <Grid.RowDefinitions>
@@ -25,7 +41,7 @@
             </Grid.RowDefinitions>
             <AutoSuggestBox x:Name="Filter" PlaceholderText="Filter" QueryIcon="Find" TextChanged="OnFilterChanged"
                             AutomationProperties.Name="Filter the library" AutomationProperties.AutomationId="LibraryFilter" />
-            <ListView x:Name="Rows" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnRowChanged" DoubleTapped="OnRowDoubleTapped" Margin="-12,0"
+            <ListView x:Name="Rows" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnRowChanged" DoubleTapped="OnRowDoubleTapped" ContextRequested="OnRowMenu" KeyDown="OnRowKey" Margin="-12,0"
                       AutomationProperties.Name="Library items" AutomationProperties.AutomationId="LibraryRows">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="controls:LibraryRow">
@@ -84,14 +100,17 @@
                     <TextBlock Text="Used in" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
                     <TextBlock x:Name="DetailUsedIn" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailUsedIn" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:FlowPanel Spacing="8">
                     <Button x:Name="AddButton" Click="OnAdd" AutomationProperties.AutomationId="LibraryAdd" />
                     <Button x:Name="EditButton" Content="Edit" Click="OnEdit" AutomationProperties.AutomationId="LibraryEdit" />
                     <Button x:Name="PlayButton" Click="OnPlay" AutomationProperties.AutomationId="LibraryPlay">
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="14" /><TextBlock Text="Play" /></StackPanel>
                     </Button>
-                </StackPanel>
-                <InfoBar x:Name="DoneBar" Severity="Success" IsClosable="True" AutomationProperties.AutomationId="LibraryDoneBar" />
+                    <Button x:Name="MoreButton" Padding="8,5" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options" AutomationProperties.AutomationId="LibraryMore">
+                        <FontIcon Glyph="&#xE712;" FontSize="16" />
+                        <Button.Flyout><MenuFlyout x:Name="MoreMenu" Opening="OnMoreOpening" /></Button.Flyout>
+                    </Button>
+                </controls:FlowPanel>
             </StackPanel>
         </ScrollViewer>
     </Grid>

@@ -1,23 +1,37 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace ChurchPresenter.Data;
 
-/// <summary>One service plan: a dated running order, or a template that new services start from.</summary>
-public sealed class ServicePlan
-{
-    public string Name { get; init; } = "";
-    public DateTime Date { get; init; }
-    public int Items { get; init; }
-    public bool IsTemplate { get; init; }
-    public bool IsCurrent { get; set; }
+/// <summary>One item of a plan: which presentation, and the arrangement this service plays. Title is a copy, for when the presentation is gone.</summary>
+public sealed record PlanEntry(Guid Presentation, string Title, Guid? Arrangement = null);
 
+public sealed record PlanSection(string Name, PlanEntry[] Items);
+
+/// <summary>One service plan: a dated running order, or a template that new services start from.</summary>
+public sealed class ServicePlan : IContent
+{
+    public Guid Id { get; init; } = Guid.CreateVersion7();
+    public string Name { get; set; } = "";
+    DateTime _date;
+    /// <summary>The time on the wall clock where the service is, with no time zone, so it does not move when the PC travels.</summary>
+    public DateTime Date { get => _date; set => _date = DateTime.SpecifyKind(value, DateTimeKind.Unspecified); }
+    public bool IsTemplate { get; init; }
+    public PlanSection[] Sections { get; set; } = [];
+
+    [JsonIgnore] public bool IsCurrent { get; set; }
+    public int Items => Sections.Sum(s => s.Items.Length);
+    /// <summary>The name with its date, because most services have the same name every week.</summary>
+    public string ShortName => IsTemplate ? Name : $"{Name} · {Date.ToString("MMM d", CultureInfo.CurrentCulture)}";
+
+    public string MoreName => $"More options for {ShortName}";
     public string Month => IsTemplate ? "Templates" : Date.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
     public string DayText => IsTemplate ? "" : Date.Day.ToString();
     public string WeekdayText => IsTemplate ? "" : Date.ToString("ddd", CultureInfo.CurrentCulture).ToUpperInvariant();
     public string DateText => IsTemplate ? "Template" : Date.ToString("ddd, MMM d", CultureInfo.CurrentCulture);
-    public string Detail => $"{DateText} · {Items} items";
+    public string Detail => $"{DateText} · {ItemsText}";
     /// <summary>The item count alone, for places that already show the date.</summary>
-    public string ItemsText => $"{Items} items";
+    public string ItemsText => Items == 1 ? "1 item" : $"{Items} items";
     public string Glyph => IsTemplate ? "\uE8A1" : "";
     public Microsoft.UI.Xaml.Visibility CurrentVisibility => IsCurrent ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     public Microsoft.UI.Xaml.Visibility DateVisibility => IsTemplate ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
@@ -32,39 +46,44 @@ public sealed class PlanMonth : List<ServicePlan>
 
 public static class Plans
 {
-    /// <summary>The prototype's "today", so Upcoming and Past stay stable.</summary>
-    public static readonly DateTime Today = new(2026, 12, 17);
+    public static DateTime Today => DateTime.Today;
 
-    public static List<ServicePlan> All { get; } = Build();
+    public static List<ServicePlan> All { get; } = [];
 
-    static List<ServicePlan> Build()
+    /// <summary>The open service. Requires: a library or a scenario is open.</summary>
+    public static ServicePlan Current => All.First(p => p.IsCurrent);
+
+    public static IEnumerable<ServicePlan> Using(Guid presentation) => All.Where(p => p.Sections.Any(s => s.Items.Any(i => i.Presentation == presentation)));
+
+    /// <summary>The service to open first: the next one, or the last one when none is ahead.</summary>
+    public static ServicePlan? Nearest => All.Where(p => !p.IsTemplate && p.Date >= Today).MinBy(p => p.Date) ?? All.Where(p => !p.IsTemplate).MaxBy(p => p.Date);
+
+    /// <summary>Makes a service. Its items come from a template or another service, or it has one empty section.</summary>
+    public static ServicePlan Create(string name, DateTime date, ServicePlan? from, bool template = false)
     {
-        var list = new List<ServicePlan>();
-        var rng = new Random(7);
-        for (var d = new DateTime(2026, 10, 4); d <= new DateTime(2027, 1, 31); d = d.AddDays(7))
+        AppLibrary.ReadCurrentPlan();
+        var plan = new ServicePlan
         {
-            list.Add(new() { Name = "Sunday 9:00", Date = d.AddHours(9), Items = 8 + rng.Next(4) });
-            list.Add(new() { Name = "Sunday 11:00", Date = d.AddHours(11), Items = 8 + rng.Next(4) });
-            var wed = d.AddDays(3);
-            if (wed.Month is 11 or 12) list.Add(new() { Name = "Midweek prayer", Date = wed.AddHours(19), Items = 4 + rng.Next(3) });
-        }
-        list.Add(new() { Name = "Christmas Eve 4:00", Date = new DateTime(2026, 12, 24, 16, 0, 0), Items = 14 });
-        list.Add(new() { Name = "Christmas Eve candlelight", Date = new DateTime(2026, 12, 24, 18, 0, 0), Items = 16 });
-        list.Add(new() { Name = "Baptism Sunday", Date = new DateTime(2026, 11, 29, 13, 0, 0), Items = 9 });
-        list.Add(new() { Name = "Youth night", Date = new DateTime(2026, 12, 18, 19, 0, 0), Items = 7 });
-        list.Add(new() { Name = "New Year's Eve", Date = new DateTime(2026, 12, 31, 21, 0, 0), Items = 10 });
-        list.Add(new() { Name = "Sunday service", IsTemplate = true, Items = 9 });
-        list.Add(new() { Name = "Christmas Eve", IsTemplate = true, Items = 14 });
-        list.Add(new() { Name = "Baptism Sunday", IsTemplate = true, Items = 9 });
-        list.Add(new() { Name = "Midweek prayer", IsTemplate = true, Items = 5 });
-        var current = list.First(p => p.Name == "Sunday 9:00" && p.Date.Date == new DateTime(2026, 12, 20));
-        current.IsCurrent = true;
-        current = new ServicePlan { Name = current.Name, Date = current.Date, Items = 10, IsCurrent = true };
-        list[list.FindIndex(p => p.IsCurrent)] = current;
-        return list;
+            Name = name.Trim().Length > 0 ? name.Trim() : "New service", Date = date, IsTemplate = template,
+            Sections = from is { Sections.Length: > 0 } ? [.. from.Sections] : [new("Service", [])],
+        };
+        All.Add(plan);
+        return plan;
     }
 
-    public static ServicePlan Current => All.First(p => p.IsCurrent);
+    /// <summary>Makes a template with the running order that a service has now.</summary>
+    public static ServicePlan SaveAsTemplate(ServicePlan plan) =>
+        Create(Library.FreeName(plan.Name, All.Where(p => p.IsTemplate).Select(p => p.Name)), default, plan, template: true);
+
+    /// <summary>Deletes a service or a template, not its presentations. The open service cannot go. Ctrl+Z puts it back.</summary>
+    public static bool Delete(ServicePlan plan)
+    {
+        int at = All.IndexOf(plan);
+        if (at < 0 || plan.IsCurrent) return false;
+        All.RemoveAt(at);
+        Trash.Push("plans", plan.Name, () => { if (!All.Contains(plan)) All.Insert(Trash.At(at, All.Count), plan); }, plan.Id);
+        return true;
+    }
 
     /// <summary>
     /// Plans for one picker tab, grouped by month. Upcoming runs soonest first; Past runs latest first.

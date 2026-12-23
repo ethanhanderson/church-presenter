@@ -11,11 +11,7 @@
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
 
-            <TextBlock Text="Demo data" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,8,0,4" />
-            <tk:SettingsCard Header="Scenario" Description="Dummy data that stresses the design: empty output, many screens, long names. Ctrl+Shift+D cycles.">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D5;" /></tk:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="ScenarioBox" MinWidth="200" SelectionChanged="OnScenarioChanged" />
-            </tk:SettingsCard>
+            <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,8,0,4" />
             <tk:SettingsCard Header="App theme">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="ThemeBox" MinWidth="200">
@@ -26,10 +22,9 @@
             </tk:SettingsCard>
 
             <TextBlock Text="Content" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <tk:SettingsCard Header="Content folder" Description="D:\ChurchPresenter · watched for changes">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B7;" /></tk:SettingsCard.HeaderIcon>
-                <Button Content="Change" />
-            </tk:SettingsCard>
+            <controls:NavCard x:Name="LibraryCard" Header="Library" Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
             <tk:SettingsCard Header="Bibles" Description="3 translations installed" IsClickEnabled="True">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE82D;" /></tk:SettingsCard.HeaderIcon>
             </tk:SettingsCard>
@@ -59,7 +54,7 @@
             <controls:NavCard x:Name="ScreensCard" Header="Screens" Opened="OnScreensClick" AutomationProperties.AutomationId="ScreensSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <controls:NavCard Header="Layer sets" Description="Which layers each audience screen shows. A look in the title bar switches them all." Opened="OnLayerSetsClick" AutomationProperties.AutomationId="LayerSetsSettingsCard">
+            <controls:NavCard Header="Looks and layer sets" Description="Which layers each audience screen shows, and the looks that switch them all from the title bar." Opened="OnLayerSetsClick" AutomationProperties.AutomationId="LayerSetsSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE890;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
             <controls:NavCard Header="Stage layouts" Description="What stage screens and confidence monitors show. Layouts open in the Edit page." Opened="OnStageLayoutsClick" AutomationProperties.AutomationId="StageLayoutsSettingsCard">
@@ -73,6 +68,12 @@
             <tk:SettingsCard Header="Remote control" Description="Allow phones on this network to run the show">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EA;" /></tk:SettingsCard.HeaderIcon>
                 <ToggleSwitch />
+            </tk:SettingsCard>
+
+            <TextBlock Text="Demo data" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <tk:SettingsCard Header="Content" Description="My library, or a sample that stresses the design: empty output, many screens, long names. Changes to a sample are not saved. Ctrl+Shift+D cycles.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D5;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="ScenarioBox" MinWidth="200" SelectionChanged="OnScenarioChanged" AutomationProperties.Name="Content" AutomationProperties.AutomationId="ScenarioBox" />
             </tk:SettingsCard>
         </StackPanel>
         </Grid>

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace ChurchPresenter.Data;
 
 public enum TimerKind { Countdown, CountdownTo, Elapsed }
@@ -7,10 +9,11 @@ public enum TimerKind { Countdown, CountdownTo, Elapsed }
 /// LiveState.Tick drives it, so it keeps time on every page. When a countdown reaches zero it raises its end once:
 /// macros can start on that, which ProPresenter cannot do.
 /// </summary>
-public sealed class ShowTimer : Observable, ISelectable
+public sealed class ShowTimer : Observable, ISelectable, IContent
 {
+    public Guid Id { get; init; } = Guid.CreateVersion7();
     bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    [JsonIgnore] public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
     string _name = "";
     /// <summary>Set only before the timer is in the list: a restore renames it when its name was taken meanwhile.</summary>

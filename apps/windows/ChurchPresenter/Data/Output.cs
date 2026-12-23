@@ -21,7 +21,18 @@ public sealed record OutputSnapshot(
     /// <summary>Which screens were switched on; empty in a snapshot taken before screens were recorded.</summary>
     public IReadOnlyDictionary<string, bool> Enabled { get; init; } = new Dictionary<string, bool>();
     public bool IsOn(string key) => Layer(key).On;
+    /// <summary>The slide of the service before, when that is still on the screens. It has no place in the show, so LiveSlide is -1.</summary>
+    public Slide? Carried { get; init; }
     public string LookOf(Screen s) => Looks.TryGetValue(s.Key, out var l) ? l : s.Look;
+
+    /// <summary>Follows renamed items, so that going back to this moment still finds them.</summary>
+    internal void Follow(Func<string, LayerState, LayerState> layer, Func<string, string, string> look)
+    {
+        var layers = (Dictionary<string, LayerState>)Layers;
+        foreach (var (key, state) in layers.ToList()) layers[key] = layer(key, state);
+        var looks = (Dictionary<string, string>)Looks;
+        foreach (var (key, name) in looks.ToList()) looks[key] = look(key, name);
+    }
 
     /// <summary>What differs from an earlier snapshot, in words, for the dry run and the history.</summary>
     public List<string> ChangesFrom(OutputSnapshot before, IList<Layer> names)
@@ -41,7 +52,7 @@ public sealed record OutputSnapshot(
         if (StageMessage != before.StageMessage) list.Add(StageMessage.Length == 0 ? "Stage message: cleared" : $"Stage message: {StageMessage}");
         if (AudienceOn != before.AudienceOn) list.Add($"Audience output: {(AudienceOn ? "on" : "off")}");
         if (StageOn != before.StageOn) list.Add($"Stage output: {(StageOn ? "on" : "off")}");
-        if (LiveSlide != before.LiveSlide) list.Add("Live slide changes");
+        if (LiveSlide != before.LiveSlide || Carried != before.Carried) list.Add("Live slide changes");
         return list;
     }
 }

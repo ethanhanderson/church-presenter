@@ -77,6 +77,7 @@ public sealed class AudioOutput : Observable
     readonly HashSet<(int App, int Device)> _routes = [];
     public bool IsRouted(int app, int device) => _routes.Contains((app, device));
     public int RouteCount => _routes.Count;
+    public IEnumerable<(int App, int Device)> Routes => _routes;
     public event Action? RoutesChanged;
 
     public void SetRoute(int app, int device, bool on)
@@ -151,6 +152,27 @@ public sealed class AudioSetup : Observable
     public ObservableCollection<AudioChannel> Channels { get; } = [];
     public ObservableCollection<AudioOutput> Outputs { get; } = [];
     readonly Dictionary<string, AudioSource> _sources = [];
+    // The stored choices of sources that no page asked for yet.
+    readonly Dictionary<string, int> _savedPairs = [];
+
+    /// <summary>The channel pair of each source, by its key.</summary>
+    public IReadOnlyDictionary<string, int> Pairs
+    {
+        get
+        {
+            var all = new Dictionary<string, int>(_savedPairs);
+            foreach (var s in _sources.Values) all[s.Key] = s.Pair;
+            return all;
+        }
+    }
+
+    /// <summary>Ensures: the pairs are the saved ones, and a source that is not in them plays into the first pair again.</summary>
+    public void RestorePairs(IReadOnlyDictionary<string, int> pairs)
+    {
+        _savedPairs.Clear();
+        foreach (var (key, pair) in pairs) _savedPairs[key] = pair;
+        foreach (var s in _sources.Values) s.Pair = Math.Clamp(pairs.GetValueOrDefault(s.Key), -1, PairCount - 1);
+    }
 
     int _count;
     /// <summary>How many internal channels the app mixes. Two is plain stereo; more lets sources reach separate desk channels.</summary>
@@ -219,7 +241,8 @@ public sealed class AudioSetup : Observable
 
     AudioSource Source(string key, string name, string glyph, int pair)
     {
-        if (!_sources.TryGetValue(key, out var s)) _sources[key] = s = new AudioSource { Key = key, Name = name, Glyph = glyph, Pair = pair };
+        if (!_sources.TryGetValue(key, out var s))
+            _sources[key] = s = new AudioSource { Key = key, Name = name, Glyph = glyph, Pair = _savedPairs.TryGetValue(key, out var saved) ? Math.Clamp(saved, -1, PairCount - 1) : pair };
         return s;
     }
 }

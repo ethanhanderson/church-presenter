@@ -5,11 +5,23 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace ChurchPresenter.Controls;
 
+/// <summary>A layer's transition: 0 for a cut, 1 for a dissolve, 2 for the preset that Advanced names.</summary>
+public sealed record TransitionSetting(int Kind, string Advanced, double Seconds);
+
 /// <summary>The transition for one layer. Two controls with the same Layer share one setting, so moving the group between bars keeps it.</summary>
 public sealed partial class TransitionControl : UserControl
 {
-    sealed record State(int Kind, string Advanced, double Seconds);
-    static readonly Dictionary<string, State> Shared = [];
+    static readonly Dictionary<string, TransitionSetting> Shared = [];
+    /// <summary>The transitions that were chosen, by layer.</summary>
+    public static IReadOnlyDictionary<string, TransitionSetting> All => Shared;
+    /// <summary>Ensures: the transitions are the saved ones, and a layer that is not in them has the default again.</summary>
+    public static void Restore(IReadOnlyDictionary<string, TransitionSetting> saved)
+    {
+        var layers = Shared.Keys.Union(saved.Keys).ToList();
+        Shared.Clear();
+        foreach (var (layer, s) in saved) Shared[layer] = s;
+        foreach (var layer in layers) SharedChanged?.Invoke(layer);
+    }
     static event Action<string>? SharedChanged;
 
     string _layer = "Slides";
@@ -46,7 +58,7 @@ public sealed partial class TransitionControl : UserControl
         set => LabelText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    State Current => Shared.TryGetValue(_layer, out var s) ? s : new State(1, "Push", 0.2);
+    TransitionSetting Current => Shared.TryGetValue(_layer, out var s) ? s : new TransitionSetting(1, "Push", 0.2);
 
     void Apply()
     {
@@ -67,7 +79,7 @@ public sealed partial class TransitionControl : UserControl
         _syncing = false;
     }
 
-    void Set(State s)
+    void Set(TransitionSetting s)
     {
         Shared[_layer] = s;
         SharedChanged?.Invoke(_layer);

@@ -342,10 +342,12 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Deletes at once, with no dialog: Ctrl+Z or "Undo delete" in the list's menu puts the macro back with its steps,
+    /// Deletes, and asks first only when a slide or another macro uses it: Ctrl+Z or "Undo delete" in the list's menu puts the macro back with its steps,
     /// triggers and look. A restored macro gives up a name or shortcut that another macro took meanwhile.
     /// </summary>
-    void Delete(Macro m)
+    void Delete(Macro m) => Ask.Delete((FrameworkElement?)MacroList.ContainerFromItem(m) ?? MacroList, m, () => Remove(m));
+
+    void Remove(Macro m)
     {
         int at = Listed.IndexOf(m);
         if (Current == m) Open(null);
@@ -362,8 +364,12 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     }
 
     // ---- Open one macro ----
+    void OnNameEntered(object sender, RoutedEventArgs e) { if (Current is { } m) MacroCommands.BeginName(m); }
+    void OnNameLeft(object sender, RoutedEventArgs e) => MacroCommands.EndName();
+
     void Open(Macro? m)
     {
+        if (m != Current) MacroCommands.EndName();
         if (Current is { } old) old.PropertyChanged -= OnCurrentChanged;
         UnwatchSteps();
         UnwatchTriggers();
@@ -584,7 +590,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     {
         "cue" => new CueStep { Source = SourceCatalog.All.FirstOrDefault(s => !s.Missing)?.Name ?? "" },
         "clear" => new ClearStep { Layers = ["slide"] },
-        "prop" => new PropStep { Prop = ShowPage.PropCatalog.FirstOrDefault()?.Name ?? "" },
+        "prop" => new PropStep { Prop = PropCatalog.All.FirstOrDefault()?.Name ?? "" },
         "message" => new MessageStep { Message = Live.Messages.FirstOrDefault()?.Name ?? "" },
         "stage" => new StageMessageStep(),
         "wholelook" => new LookStep { Look = LookPresets.All[0].Name },

@@ -22,7 +22,7 @@
             </BreadcrumbBar>
 
             <TextBlock Text="Outputs" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,0,0,4" />
-            <ItemsRepeater ItemsSource="{x:Bind Setup.Outputs}">
+            <ItemsRepeater controls:ShownItems.Source="{x:Bind Setup.Outputs}">
                 <ItemsRepeater.Layout><StackLayout Spacing="4" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="data:AudioOutput">
@@ -52,7 +52,7 @@
                 <ComboBox x:Name="CountBox" MinWidth="120" SelectionChanged="OnCountChanged" AutomationProperties.Name="Channel count" AutomationProperties.AutomationId="ChannelCountBox" />
                 <tk:SettingsExpander.Items>
                     <tk:SettingsCard Header="Channel names" ContentAlignment="Vertical" HorizontalContentAlignment="Stretch">
-                        <ItemsRepeater ItemsSource="{x:Bind Setup.Channels}">
+                        <ItemsRepeater controls:ShownItems.Source="{x:Bind Setup.Channels}">
                             <ItemsRepeater.Layout><UniformGridLayout MinItemWidth="200" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" /></ItemsRepeater.Layout>
                             <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="data:AudioChannel">

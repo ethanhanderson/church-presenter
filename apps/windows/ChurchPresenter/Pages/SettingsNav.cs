@@ -16,9 +16,10 @@ public static class SettingsNav
     }
 
     public static readonly Crumb Root = new("Settings", typeof(SettingsPage));
+    public static readonly Crumb Library = new("Library", typeof(LibrarySettingsPage));
     public static readonly Crumb Audio = new("Audio", typeof(AudioSettingsPage));
     public static readonly Crumb Screens = new("Screens", typeof(ScreensSettingsPage));
-    public static readonly Crumb LayerSets = new("Layer sets", typeof(LayerSetsSettingsPage));
+    public static readonly Crumb LayerSets = new("Looks and layer sets", typeof(LayerSetsSettingsPage));
     public static readonly Crumb StageLayouts = new("Stage layouts", typeof(StageLayoutsSettingsPage));
     public static readonly Crumb Macros = new("Macros", typeof(MacrosSettingsPage));
     public static Crumb Output(AudioOutput o) => new(o.Title, typeof(AudioOutputPage), o);

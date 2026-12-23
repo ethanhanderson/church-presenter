@@ -51,17 +51,7 @@
                         <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.Flyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Text="Mountain_Dusk.jpg" Tag="Mountain_Dusk.jpg" Click="OnInsertMedia" AutomationProperties.AutomationId="InsertMediaMountain">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB9F;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Clouds_Loop.mp4" Tag="Clouds_Loop.mp4" Click="OnInsertMedia" AutomationProperties.AutomationId="InsertMediaClouds">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE714;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Bokeh_Lights_Loop.jpg" Tag="Bokeh_Lights_Loop.jpg" Click="OnInsertMedia" AutomationProperties.AutomationId="InsertMediaBokeh">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xEB9F;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
+                        <MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" Opening="OnMediaMenuOpening" />
                     </Button.Flyout>
                 </Button>
                 <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />

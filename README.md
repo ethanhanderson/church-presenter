@@ -2,7 +2,7 @@
 
 A native Windows church presentation app (WinUI 3 / .NET 10).
 
-This branch is a new attempt at the same app as `master`. It starts from a portable WinUI prototype that runs on dummy data. The `master` branch keeps the first attempt, with its layered projects, schemas, tests and scripts.
+This branch is a new attempt at the same app as `master`. It starts from a portable WinUI prototype that ran on dummy data. The `master` branch keeps the first attempt, with its layered projects, schemas, tests and scripts.
 
 ## Goal
 
@@ -14,9 +14,27 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — theme, content, clear groups, macros (steps, triggers, variables, collections), screens, layer sets, stage layouts, and audio devices, outputs and routing.
+- **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), screens, looks and layer sets, stage layouts, and audio devices, outputs and routing.
 
-All data is dummy data: public-domain hymns, KJV scripture and drawn media stills. The app plays no sound and saves nothing between launches.
+The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. The app does not play sound or video yet: an output shows a still of a video.
+
+## The library
+
+The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
+
+| Item | Holds |
+| --- | --- |
+| `library.db` | A SQLite database (EF Core): each content item, the links between items, folders, media cues and settings. |
+| `Media` | The media files. The folders and file names follow the bins: a rename or a move in the app renames or moves the file. |
+| `Trash` | Files of deleted media. They go for good after 30 days, with the deleted items in the database. |
+| `Backups` | Copies of the database, one for each day that the app runs, and one with Settings > Library > Back up now. They have no media files. |
+| `Incoming`, `Cache` | Files during an import, and the pictures of videos. The app makes them again. |
+
+- An import copies the file into the library. The app never moves or deletes a file that it did not put there.
+- Content refers to other content by id, so a rename reaches every use. The app asks before it deletes something that other content uses.
+- Only one window opens for a library. A second start brings the open window to the front.
+- `--data <folder>`, or the environment variable `CHURCHPRESENTER_DATA`, opens another library. Use it for each test, so a test never touches the real library.
+- To change the schema, change `Storage/LibraryContext.cs`, then run `dotnet tool restore` and `dotnet ef migrations add <Name>` in the app folder.
 
 ## Build and run
 
@@ -30,15 +48,24 @@ The publish output is portable: no MSIX, and it carries .NET and the Windows App
 
 Warnings are errors. Fix a warning; do not suppress it.
 
+Run the tests of the library. They use the real database and real files in the temp folder:
+
+```powershell
+cd apps/windows/ChurchPresenter.Tests
+dotnet run
+```
+
 ## Layout
 
 | Folder | Holds |
 | --- | --- |
-| `apps/windows/ChurchPresenter/Data` | Live state, the macro engine and the dummy data. |
+| `apps/windows/ChurchPresenter/Data` | Live state, the macro engine, and the content that the library stores. `AppLibrary` loads and saves it. |
+| `apps/windows/ChurchPresenter/Storage` | The database, its migrations, backups, and the media folder. It knows nothing of the interface. |
 | `apps/windows/ChurchPresenter/Controls` | Panels and controls that pages share. |
 | `apps/windows/ChurchPresenter/Pages` | One page for each navigation item. |
 | `apps/windows/ChurchPresenter/Styles` | Shared styles (toggle buttons, button groups). |
-| `apps/windows/ChurchPresenter/Assets` | Media stills and compiled shaders. |
+| `apps/windows/ChurchPresenter/Assets` | Compiled shaders, the media of a new library, and the stills of the demo content. |
+| `apps/windows/ChurchPresenter.Tests` | Tests of the library. |
 
 ## Out of scope
 

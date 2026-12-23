@@ -48,6 +48,7 @@
                 <Button.Flyout>
                     <MenuFlyout x:Name="ListMenu" Placement="BottomEdgeAlignedRight" Opening="OnListMenuOpening">
                         <MenuFlyoutItem Text="New playlist…" Click="OnNewList"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE710;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="RenameListItem" Text="Rename playlist…" Click="OnRenameList"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         <MenuFlyoutItem x:Name="DeleteListItem" Text="Delete playlist" Click="OnDeleteList"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                     </MenuFlyout>
                 </Button.Flyout>

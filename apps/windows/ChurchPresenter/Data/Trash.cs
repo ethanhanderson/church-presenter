@@ -16,6 +16,8 @@ public sealed class Deleted
     public required string Scope { get; init; }
     public required string Name { get; init; }
     public required Action Restore { get; init; }
+    /// <summary>The content item that was deleted, if it is one item.</summary>
+    public Guid Item { get; init; }
     public DateTime Time { get; } = DateTime.Now;
 }
 
@@ -34,25 +36,37 @@ public static class Trash
 
     public static Deleted? LatestIn(string scope) => _items.LastOrDefault(d => d.Scope == scope);
 
-    public static void Push(string scope, string name, Action restore)
+    public static void Push(string scope, string name, Action restore, Guid item = default)
     {
-        _items.Add(new Deleted { Scope = scope, Name = name, Restore = restore });
+        _items.Add(new Deleted { Scope = scope, Name = name, Restore = restore, Item = item });
         if (_items.Count > Limit) _items.RemoveAt(0);
         Changed?.Invoke();
         LiveState.Current.Announce($"Deleted {name}. Press Ctrl+Z to undo.");
     }
 
-    /// <summary>Restores the newest delete of this scope, or the newest of all when scope is null. Returns what came back.</summary>
+    /// <summary>
+    /// Restores the newest delete of this scope, or the newest of all when scope is null. Returns what came back; null when
+    /// there is nothing, or when the disk refuses it, and then it can be tried again. What came back has the present names.
+    /// </summary>
     public static Deleted? Undo(string? scope = null)
     {
         var d = scope is null ? Latest : LatestIn(scope);
         if (d is null) return null;
+        try { d.Restore(); }
+        catch (Exception e) when (AppLibrary.IsDiskError(e))
+        {
+            LiveState.Current.Announce($"{d.Name} did not come back: {(e.InnerException ?? e).Message}");
+            return null;
+        }
         _items.Remove(d);
-        d.Restore();
+        ContentNames.Refresh();
         Changed?.Invoke();
         LiveState.Current.Announce($"Restored {d.Name}");
         return d;
     }
+
+    /// <summary>Drops the undo of an item that came back in another way.</summary>
+    public static void Forget(Guid item) { if (_items.RemoveAll(d => d.Item == item) > 0) Changed?.Invoke(); }
 
     /// <summary>A scenario load replaces the lists, so old deletes would restore into lists that no longer show.</summary>
     public static void Clear() { _items.Clear(); Changed?.Invoke(); }

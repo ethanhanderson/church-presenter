@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json.Serialization;
 using Windows.UI;
 
 namespace ChurchPresenter.Data;
@@ -7,6 +8,12 @@ namespace ChurchPresenter.Data;
 /// One step of a macro. Steps are data, not code, so the editor can show and change them, the card can summarize them,
 /// the dry run can play them on a copy of the output, and a whole run can be undone. Changing a field raises Summary.
 /// </summary>
+// The names below are stored in the library, so they never change.
+[JsonDerivedType(typeof(CueStep), "cue"), JsonDerivedType(typeof(ClearStep), "clear"), JsonDerivedType(typeof(MessageStep), "message"), JsonDerivedType(typeof(TimerStep), "timer")]
+[JsonDerivedType(typeof(PropStep), "prop"), JsonDerivedType(typeof(StageMessageStep), "stage"), JsonDerivedType(typeof(LookStep), "look"), JsonDerivedType(typeof(LockStep), "lock")]
+[JsonDerivedType(typeof(GoToStep), "goto"), JsonDerivedType(typeof(WaitStep), "wait"), JsonDerivedType(typeof(WaitMediaStep), "waitMedia"), JsonDerivedType(typeof(LayerStep), "layer")]
+[JsonDerivedType(typeof(OutputStep), "output"), JsonDerivedType(typeof(IfStep), "if"), JsonDerivedType(typeof(ElseStep), "else"), JsonDerivedType(typeof(EndStep), "end")]
+[JsonDerivedType(typeof(RepeatStep), "repeat"), JsonDerivedType(typeof(SetVariableStep), "set"), JsonDerivedType(typeof(ScriptStep), "script"), JsonDerivedType(typeof(RunMacroStep), "macro")]
 public abstract class MacroStep : Observable
 {
     public abstract string Kind { get; }
@@ -14,11 +21,11 @@ public abstract class MacroStep : Observable
     public abstract string Summary { get; }
     int _depth;
     /// <summary>How deep the step sits inside If and Repeat blocks. The editor indents by it.</summary>
-    public int Depth { get => _depth; set { if (Set(ref _depth, value)) Raise(nameof(Indent)); } }
+    [JsonIgnore] public int Depth { get => _depth; set { if (Set(ref _depth, value)) Raise(nameof(Indent)); } }
     public Microsoft.UI.Xaml.Thickness Indent => new(Depth * 24, 0, 0, 0);
     /// <summary>A syntax error in the step's expression or script, or empty. Set by the editor and the dry run.</summary>
     string _error = "";
-    public string Error { get => _error; set => Set(ref _error, value); }
+    [JsonIgnore] public string Error { get => _error; set => Set(ref _error, value); }
     /// <summary>Sets a field and raises the summary, so the step list redraws.</summary>
     protected void Edit<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
     {
@@ -306,10 +313,12 @@ public sealed class MacroTrigger : Observable
     };
 }
 
-public sealed class Macro : Observable, ISelectable
+public sealed class Macro : Observable, ISelectable, IContent
 {
+    // Not init: the generated XAML type info sets each property.
+    [JsonInclude] public Guid Id { get; internal set; } = Guid.CreateVersion7();
     bool _selected;
-    public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
+    [JsonIgnore] public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
     string _name = "";
     public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(StateName)); Raise(nameof(Tip)); } } }
@@ -321,13 +330,13 @@ public sealed class Macro : Observable, ISelectable
     public Microsoft.UI.Xaml.Media.SolidColorBrush Brush => new(Color);
     string _shortcut = "";
     public string Shortcut { get => _shortcut; set { if (Set(ref _shortcut, value)) Raise(nameof(Tip)); } }
-    public ObservableCollection<MacroStep> Steps { get; } = [];
-    public ObservableCollection<MacroTrigger> Triggers { get; } = [];
+    [Stored] public ObservableCollection<MacroStep> Steps { get; } = [];
+    [Stored] public ObservableCollection<MacroTrigger> Triggers { get; } = [];
     /// <summary>
     /// The collections the macro is in. As in ProPresenter, a macro can be in several collections or in none; the panel
     /// shows one collection or all macros. The names match <see cref="LiveState.MacroCollections"/>.
     /// </summary>
-    public ObservableCollection<string> Collections { get; } = [];
+    [Stored] public ObservableCollection<string> Collections { get; } = [];
 
     public Macro()
     {
@@ -386,16 +395,16 @@ public sealed class Macro : Observable, ISelectable
     public string TriggerSummary => Triggers.Count(t => t.IsEnabled) switch { 0 => "", 1 => Triggers.First(t => t.IsEnabled).Summary, var n => $"{n} triggers" };
 
     bool _running;
-    public bool IsRunning { get => _running; set { if (Set(ref _running, value)) { Raise(nameof(StateName)); Raise(nameof(StatusText)); } } }
+    [JsonIgnore] public bool IsRunning { get => _running; set { if (Set(ref _running, value)) { Raise(nameof(StateName)); Raise(nameof(StatusText)); } } }
     int _step = -1;
-    public int CurrentStep { get => _step; set { if (Set(ref _step, value)) { Raise(nameof(Progress)); Raise(nameof(StatusText)); Raise(nameof(StateName)); } } }
+    [JsonIgnore] public int CurrentStep { get => _step; set { if (Set(ref _step, value)) { Raise(nameof(Progress)); Raise(nameof(StatusText)); Raise(nameof(StateName)); } } }
     public double Progress => Steps.Count == 0 ? 0 : 100.0 * Math.Max(0, CurrentStep) / Steps.Count;
     string _waitText = "";
-    public string WaitText { get => _waitText; set { if (Set(ref _waitText, value)) { Raise(nameof(StatusText)); Raise(nameof(StateName)); } } }
+    [JsonIgnore] public string WaitText { get => _waitText; set { if (Set(ref _waitText, value)) { Raise(nameof(StatusText)); Raise(nameof(StateName)); } } }
     DateTime? _lastRun;
-    public DateTime? LastRun { get => _lastRun; set { if (Set(ref _lastRun, value)) Raise(nameof(StatusText)); } }
+    [JsonIgnore] public DateTime? LastRun { get => _lastRun; set { if (Set(ref _lastRun, value)) Raise(nameof(StatusText)); } }
     string _lastReason = "";
-    public string LastReason { get => _lastReason; set => Set(ref _lastReason, value); }
+    [JsonIgnore] public string LastReason { get => _lastReason; set => Set(ref _lastReason, value); }
     public string StatusText => IsRunning
         ? $"Step {CurrentStep + 1} of {Steps.Count}{(WaitText.Length > 0 ? " · " + WaitText : "")}"
         : LastRun is { } t ? $"Ran {t:h:mm:ss}{(LastReason.Length > 0 ? " · " + LastReason : "")}" : TriggerSummary;
@@ -421,11 +430,20 @@ public sealed class Macro : Observable, ISelectable
     }
 }
 
-/// <summary>Named sources a macro can play: the media bin and the audio bin. The host fills it at start-up.</summary>
+/// <summary>Named sources a macro can play: the media bin and the audio bin. <see cref="MediaBin"/> fills it.</summary>
 public static class SourceCatalog
 {
     /// <summary>A bin item. Folder and Detail ("Loop · 4K", an artist) let the library list it as the bin does.</summary>
     public sealed record Entry(string Name, string Layer, LayerCue Cue, bool Missing, string Folder = "", string Detail = "", string Length = "");
-    public static List<Entry> All { get; } = [];
-    public static Entry? Find(string name) => All.FirstOrDefault(e => e.Name == name);
+    public static IReadOnlyList<Entry> All { get; private set; } = [];
+    static Dictionary<string, Entry> _byName = [];
+    public static Entry? Find(string name) => _byName.GetValueOrDefault(name);
+    /// <summary>Raised after the bins change, so views that name a file look it up again.</summary>
+    public static event Action? Changed;
+    public static void Set(IReadOnlyList<Entry> entries)
+    {
+        All = entries;
+        _byName = entries.DistinctBy(e => e.Name).ToDictionary(e => e.Name);
+        Changed?.Invoke();
+    }
 }

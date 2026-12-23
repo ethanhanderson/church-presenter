@@ -13,20 +13,19 @@ namespace ChurchPresenter.Pages.Edit;
 /// </summary>
 public sealed partial class ThemesEditor : UserControl, IEditorView
 {
-    static readonly string[] MediaChoices = ["None", "Mountain_Dusk.jpg", "Clouds_Loop.mp4", "Bokeh_Lights_Loop.jpg"];
+    /// <summary>"None", then the items of the media bin. A name that is not in the bin any more stays in the list while a theme slide has it.</summary>
+    List<string> _mediaChoices = [];
     const string SampleLabel = "Sample text", LongestLabel = "Longest slide in the service";
 
     Theme? _theme;
     ThemeSlide? _slide;
     CanvasObject? _selected, _previewObj;
-    string _previewSaved = "";
     List<(string Label, string? Words)> _choices = [];
     bool _syncing, _hooked;
 
     public ThemesEditor()
     {
         InitializeComponent();
-        ThemeMedia.ItemsSource = MediaChoices;
         WireEvents();
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
@@ -145,7 +144,11 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         {
             if (ThemeSlideName.Text != _slide.Name) ThemeSlideName.Text = _slide.Name;
             ThemeBackground.Color = _slide.Background;
-            ThemeMedia.SelectedIndex = _slide.MediaAction.Length == 0 ? 0 : Math.Max(0, Array.IndexOf(MediaChoices, _slide.MediaAction));
+            var action = _slide.MediaAction;
+            List<string> choices = ["None", .. MediaBin.Items.Where(i => !i.IsAudio).Select(i => i.Name)];
+            if (action.Length > 0 && !choices.Contains(action)) choices.Add(action);
+            if (!choices.SequenceEqual(_mediaChoices)) ThemeMedia.ItemsSource = _mediaChoices = choices;
+            ThemeMedia.SelectedIndex = action.Length == 0 ? 0 : _mediaChoices.IndexOf(action, 1);
             ThemeUsedBy.Text = UsedByText();
         }
         finally { _syncing = false; }
@@ -198,15 +201,14 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         var name = ThemeName.Text.Trim();
         var before = theme.Name;
         if (name.Length == 0 || name == before || ThemeCatalog.All.Any(t => t != theme && t.Name == name)) { ThemeName.Text = before; return; }
-        UndoStack.Edit.Do("Rename theme", () => RenameTheme(theme, before, name), () => RenameTheme(theme, name, before));
+        UndoStack.Edit.Do("Rename theme", () => Rename(theme, name), () => Rename(theme, before));
     }
 
-    /// <summary>Renames a theme and the items that use it, since an item names its theme slide as "Theme/Slide".</summary>
-    static void RenameTheme(Theme theme, string from, string to)
+    // An item names its theme slide as "Theme/Slide", so everything that uses the theme follows its new name.
+    static void Rename(Theme theme, string to)
     {
         theme.Name = to;
-        foreach (var item in LiveState.Current.Items.Where(i => i.Theme.StartsWith(from + "/", StringComparison.Ordinal)))
-            item.Theme = to + item.Theme[from.Length..];
+        ContentNames.Sync();
     }
 
     void OnSlidePicked(object sender, SelectionChangedEventArgs e)
@@ -240,21 +242,21 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         return i > 0 && i < _choices.Count ? _choices[i].Words : null;
     }
 
-    // The preview changes the box's Text only; the theme slide's Sample keeps its value.
+    // The preview has its own words, so the theme keeps its text.
     void ApplyPreview()
     {
         var tb = TextBoxOf(_slide);
         if (_previewObj is not null && !ReferenceEquals(_previewObj, tb)) RestorePreview();
         var words = SelectedWords();
         if (words is null || tb is null) { RestorePreview(); return; }
-        if (_previewObj is null) (_previewObj, _previewSaved) = (tb, tb.Text);
-        tb.Text = words;
+        _previewObj = tb;
+        tb.PreviewText = words;
     }
 
     void RestorePreview()
     {
         if (_previewObj is null) return;
-        _previewObj.Text = _previewSaved;
+        _previewObj.PreviewText = null;
         _previewObj = null;
     }
 
@@ -343,15 +345,13 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         if (to.Length == 0 || taken) { ThemeSlideName.Text = slide.Name; return; }
         var from = slide.Name;
         if (from == to) return;
-        UndoStack.Edit.Do("Rename theme slide", () => Rename(theme, slide, to), () => Rename(theme, slide, from));
+        UndoStack.Edit.Do("Rename theme slide", () => Rename(slide, to), () => Rename(slide, from));
     }
 
-    // An item keeps its theme as the path "Theme/Slide", so the items that use this slide follow its new name.
-    static void Rename(Theme theme, ThemeSlide slide, string to)
+    static void Rename(ThemeSlide slide, string to)
     {
-        var users = ThemeCatalog.UsedBy(theme, slide).ToList();
         slide.Name = to;
-        foreach (var item in users) item.Theme = ThemeCatalog.PathOf(theme, slide);
+        ContentNames.Sync();
     }
 
     void CommitBackground(Color c) => Edit("Change theme background", _slide?.Background ?? default, c, (s, v) => s.Background = v);
@@ -359,8 +359,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void CommitMedia()
     {
         var i = ThemeMedia.SelectedIndex;
-        if (i < 0) return;
-        Edit("Change theme media action", _slide?.MediaAction ?? "", i == 0 ? "" : MediaChoices[i], (s, v) => s.MediaAction = v);
+        if (_syncing || i < 0) return;
+        Edit("Change theme media action", _slide?.MediaAction ?? "", i == 0 ? "" : _mediaChoices[i], (s, v) => s.MediaAction = v);
     }
 
     // ---- Apply ----
