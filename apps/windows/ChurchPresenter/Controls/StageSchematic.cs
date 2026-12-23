@@ -82,8 +82,8 @@ public sealed class StageSchematic : UserControl
         double fit = Math.Min(r.H * 0.42, r.W * 0.12);
         return r.Kind switch
         {
-            RegionKind.Current => T("My chains are gone\nI've been set free", Math.Min(r.H * 0.2, 110), white, FontWeights.SemiBold),
-            RegionKind.Next => T("My God, my Savior has ransomed me", Math.Min(r.H * 0.2, 60), new SolidColorBrush(Color.FromArgb(255, 0xA1, 0xA1, 0xAA)), FontWeights.Normal),
+            RegionKind.Current => T("I once was lost\nBut now am found", Math.Min(r.H * 0.2, 110), white, FontWeights.SemiBold),
+            RegionKind.Next => T("Was blind, but now I see", Math.Min(r.H * 0.2, 60), new SolidColorBrush(Color.FromArgb(255, 0xA1, 0xA1, 0xAA)), FontWeights.Normal),
             RegionKind.Clock => T("9:41", fit * 1.3, white, FontWeights.SemiBold),
             RegionKind.Timer => T("12:04", fit * 1.3, new SolidColorBrush(StageLayout.RegionAccent(RegionKind.Timer)), FontWeights.SemiBold),
             RegionKind.Message => new Grid
