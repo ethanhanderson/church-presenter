@@ -9,9 +9,16 @@ using Windows.UI.Text;
 
 namespace ChurchPresenter.Controls;
 
+/// <summary>What a stage layout shows at one moment. An empty text leaves its place empty.</summary>
+public sealed record StageContent(string Current, string Next, string Clock, string TimerName, string Timer, bool TimerIsOver, string Message, string Notes, double SlideOpacity = 1)
+{
+    public static readonly StageContent Sample = new("I once was lost\nBut now am found", "Was blind, but now I see", "9:41", "", "12:04", false, "Repeat chorus ×2, then bridge",
+        "• Welcome first-time guests\n• John 3:16 — grace is a gift\n• Baptism video after point 2\n• Close with Doxology");
+}
+
 /// <summary>
-/// Draws a stage layout with sample content at 1920×1080 inside a Viewbox. The same control is the
-/// gallery thumbnail and the editor canvas, so both show the same picture. The control builds its
+/// Draws a stage layout: with sample content in the galleries and the editor, and with the live content on a stage screen. It draws
+/// at 1920×1080 inside a Viewbox, so every place shows the same picture. The control builds its
 /// own visuals, so item containers can recycle it.
 /// </summary>
 public sealed class StageSchematic : UserControl
@@ -22,6 +29,30 @@ public sealed class StageSchematic : UserControl
         DependencyProperty.Register(nameof(Layout), typeof(StageLayout), typeof(StageSchematic), new PropertyMetadata(null, (d, _) => ((StageSchematic)d).Render()));
 
     public StageLayout? Layout { get => (StageLayout?)GetValue(LayoutProperty); set => SetValue(LayoutProperty, value); }
+
+    StageContent _content = StageContent.Sample;
+
+    /// <summary>Draws this content. Nothing happens when it is what shows now, so a caller can do this each second.</summary>
+    public void Show(StageLayout? layout, StageContent content)
+    {
+        // The editor changes the regions of a layout in place, so they count and not only the layout.
+        var sig = layout is null ? "" : string.Join(";", layout.Regions);
+        if (ReferenceEquals(layout, Layout) && content == _content && sig == _sig) return;
+        (_content, _sig) = (content, sig);
+        if (ReferenceEquals(layout, Layout)) Render(); else Layout = layout;
+    }
+    string _sig = "";
+
+    /// <summary>
+    /// Gives the picture another size than 1920×1080. Each region keeps its part of the frame, so a layout fills a display of any
+    /// shape and its text is not pulled wide.
+    /// </summary>
+    public void Frame(double w, double h)
+    {
+        if (_canvas.Width == w && _canvas.Height == h) return;
+        (_canvas.Width, _canvas.Height) = (w, h);
+        Render();
+    }
 
     /// <summary>True in the editor: each element shows its bounds and a name chip.</summary>
     public bool ShowBounds { get; set; }
@@ -38,7 +69,8 @@ public sealed class StageSchematic : UserControl
     {
         _canvas.Children.Clear();
         if (Layout is null) return;
-        for (int i = 0; i < Layout.Regions.Count; i++) _canvas.Children.Add(Region(Layout.Regions[i], i == _selected));
+        double kx = _canvas.Width / 1920, ky = _canvas.Height / 1080;
+        for (int i = 0; i < Layout.Regions.Count; i++) _canvas.Children.Add(Region(Layout.Regions[i] with { X = Layout.Regions[i].X * kx, Y = Layout.Regions[i].Y * ky, W = Layout.Regions[i].W * kx, H = Layout.Regions[i].H * ky }, i == _selected));
     }
 
     UIElement Region(StageRegion r, bool selected)
@@ -50,7 +82,7 @@ public sealed class StageSchematic : UserControl
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
             Margin = new Thickness(r.X, r.Y, 0, 0),
         };
-        host.Children.Add(Sample(r));
+        if (Picture(r, _content) is { } picture) host.Children.Add(picture);
         if (ShowBounds)
         {
             host.Children.Add(new Border
@@ -70,7 +102,7 @@ public sealed class StageSchematic : UserControl
         return host;
     }
 
-    static UIElement Sample(StageRegion r)
+    static UIElement? Picture(StageRegion r, StageContent c)
     {
         var white = new SolidColorBrush(Colors.White);
         TextBlock T(string text, double size, Brush fg, FontWeight w) => new()
@@ -79,24 +111,47 @@ public sealed class StageSchematic : UserControl
             TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(24, 0, 24, 0), FontFamily = new FontFamily("Segoe UI Variable Display"),
         };
-        double fit = Math.Min(r.H * 0.42, r.W * 0.12);
-        return r.Kind switch
+        // Words that are too long for their place get smaller, and are never cut off.
+        UIElement Fit(TextBlock t)
         {
-            RegionKind.Current => T("I once was lost\nBut now am found", Math.Min(r.H * 0.2, 110), white, FontWeights.SemiBold),
-            RegionKind.Next => T("Was blind, but now I see", Math.Min(r.H * 0.2, 60), new SolidColorBrush(Color.FromArgb(255, 0xA1, 0xA1, 0xAA)), FontWeights.Normal),
-            RegionKind.Clock => T("9:41", fit * 1.3, white, FontWeights.SemiBold),
-            RegionKind.Timer => T("12:04", fit * 1.3, new SolidColorBrush(StageLayout.RegionAccent(RegionKind.Timer)), FontWeights.SemiBold),
+            t.MaxWidth = Math.Max(1, r.W - t.Margin.Left - t.Margin.Right);
+            return new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = t, HorizontalAlignment = t.HorizontalAlignment, VerticalAlignment = t.VerticalAlignment };
+        }
+        double fit = Math.Min(r.H * 0.42, r.W * 0.12);
+        var text = r.Kind switch { RegionKind.Current => c.Current, RegionKind.Next => c.Next, RegionKind.Clock => c.Clock, RegionKind.Timer => c.Timer, RegionKind.Message => c.Message, _ => c.Notes };
+        if (text.Length == 0) return null;
+        var picture = r.Kind switch
+        {
+            RegionKind.Current => Fit(T(text, Math.Min(r.H * 0.2, 110), white, FontWeights.SemiBold)),
+            RegionKind.Next => Fit(T(text, Math.Min(r.H * 0.2, 60), new SolidColorBrush(Color.FromArgb(255, 0xA1, 0xA1, 0xAA)), FontWeights.Normal)),
+            RegionKind.Clock => Fit(T(text, fit * 1.3, white, FontWeights.SemiBold)),
+            RegionKind.Timer => Timer(),
             RegionKind.Message => new Grid
             {
                 Background = new SolidColorBrush(Color.FromArgb(255, 0xC4, 0x2B, 0x1C)),
-                Children = { T("Repeat chorus ×2, then bridge", 48, white, FontWeights.SemiBold) },
+                Children = { Fit(T(text, 48, white, FontWeights.SemiBold)) },
             },
-            _ => new TextBlock
+            _ => Fit(new TextBlock
             {
-                Text = "• Welcome first-time guests\n• John 3:16 — grace is a gift\n• Baptism video after point 2\n• Close with Doxology",
+                Text = text, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
                 FontSize = Math.Min(r.H * 0.07, 56), Foreground = white, Margin = new Thickness(32, 72, 32, 32), LineHeight = Math.Min(r.H * 0.11, 86),
                 FontFamily = new FontFamily("Segoe UI Variable Text"),
-            },
+            }),
         };
+        if (r.Kind is RegionKind.Current or RegionKind.Next or RegionKind.Notes) picture.Opacity = c.SlideOpacity;
+        return picture;
+
+        // The name tells which timer this is. The time turns red when it is over.
+        UIElement Timer()
+        {
+            var accent = new SolidColorBrush(c.TimerIsOver ? Color.FromArgb(255, 0xFF, 0x6B, 0x6B) : StageLayout.RegionAccent(RegionKind.Timer));
+            var g = new Grid { Children = { Fit(T(text, fit * (c.TimerName.Length > 0 ? 1.1 : 1.3), accent, FontWeights.SemiBold)) } };
+            if (c.TimerName.Length == 0) return g;
+            var name = T(c.TimerName, Math.Clamp(r.H * 0.14, 20, 40), new SolidColorBrush(Color.FromArgb(255, 0xA1, 0xA1, 0xAA)), FontWeights.Normal);
+            (name.VerticalAlignment, name.TextWrapping, name.TextTrimming) = (VerticalAlignment.Bottom, TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            g.Children.Add(name);
+            ((FrameworkElement)g.Children[0]).Margin = new Thickness(0, 0, 0, r.H * 0.12);
+            return g;
+        }
     }
 }

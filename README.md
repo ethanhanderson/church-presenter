@@ -14,7 +14,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), screens, looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. The app does not play sound or video yet: an output shows a still of a video.
@@ -57,6 +57,15 @@ cpres undo
 - Settings > Agents has two switches. Agents can edit content from the start. To change what the screens show, they need "Control the live output", which is off.
 - To let agents work with a new kind of content, add it to `Commands/Kinds.cs`.
 
+## Screens
+
+A screen is what an audience or the stage sees. Its outputs are the displays and windows that show it. Settings > Screens has a map of the displays.
+
+- A picture never moves to another display by itself. When a display goes away, its output waits, and a red bar tells the operator on every page.
+- A display shows one screen at a time. On the display of the app window, the output stays below that window.
+- The name and the look of a screen are part of the show. The outputs, corners, color and wide picture belong to the computer.
+- An agent reads and changes all of it with `cpres get setting screens` and `cpres set setting screens`. A screen that is on also needs "Control the live output".
+
 ## Build and run
 
 ```powershell
@@ -89,7 +98,7 @@ dotnet run
 | `apps/windows/ChurchPresenter/Assets` | Compiled shaders, the media of a new library, and the stills of the demo content. |
 | `apps/windows/ChurchPresenter.Cli` | `cpres.exe`. It has no code for content; it sends the command and shows the answer. |
 | `apps/windows/ChurchPresenter.Tests` | Tests of the library and of the commands. |
-| `docs` | The missing ProPresenter features, and the roadmap for real screens, the GPU output and the other large systems. |
+| `docs` | The missing ProPresenter features, and the roadmap for the GPU output and the other large systems. |
 
 ## Out of scope
 

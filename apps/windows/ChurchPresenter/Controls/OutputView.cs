@@ -10,14 +10,17 @@ using Windows.UI.Text;
 namespace ChurchPresenter.Controls;
 
 /// <summary>
-/// Draws one screen's output at 1920×1080 inside a Viewbox, so the large preview and the small
-/// screen cards are the same picture at different sizes. One element per layer, so a cleared
+/// Draws one screen's output inside a Viewbox, so the large preview, the small screen cards and the output itself are the same
+/// picture at different sizes. The slides are 1920×1080. On a display of another shape the frame is larger than the slide on one
+/// side, so the background fills the display (see <see cref="PictureFit"/>). One element per layer, so a cleared
 /// layer disappears and a hovered clear button can fade only its layer.
 /// </summary>
 public sealed class OutputView : UserControl
 {
     readonly LiveState _live = LiveState.Current;
     readonly Grid _canvas = new() { Width = 1920, Height = 1080 };
+    readonly Viewbox _fit = new();
+    readonly Grid _shape = new();
     readonly Viewbox _box = new() { Stretch = Stretch.Uniform };
     readonly Grid _root = new();
     readonly Grid _offPanel = new();
@@ -40,11 +43,17 @@ public sealed class OutputView : UserControl
     /// <summary>True for the main preview: it shows the layer fade and a fuller off state.</summary>
     public bool IsMain { get; set; }
 
+    /// <summary>Width divided by height. Null takes the shape that the screen has.</summary>
+    public double? Shape { get => _givenShape; set { if (_givenShape == value) return; _givenShape = value; Render(); } }
+    double? _givenShape;
+
     OutputSnapshot _o = null!;
 
     public OutputView()
     {
-        _box.Child = _canvas;
+        _fit.Child = _canvas;
+        _shape.Children.Add(_fit);
+        _box.Child = _shape;
         _offPanel.Style = (Style)Application.Current.Resources["OutputOffPanelStyle"];
         _offText.HorizontalAlignment = HorizontalAlignment.Center;
         _offText.VerticalAlignment = VerticalAlignment.Center;
@@ -53,9 +62,12 @@ public sealed class OutputView : UserControl
         _root.Children.Add(_offPanel);
         _root.Background = new SolidColorBrush(Colors.Black);
         Content = _root;
-        Loaded += (_, _) => { _live.OutputChanged += Render; SourceCatalog.Changed += Render; Render(); };
-        Unloaded += (_, _) => { _live.OutputChanged -= Render; SourceCatalog.Changed -= Render; };
+        Loaded += (_, _) => { _live.OutputChanged += Render; _live.Ticked += OnTick; SourceCatalog.Changed += Render; Render(); };
+        Unloaded += (_, _) => { _live.OutputChanged -= Render; _live.Ticked -= OnTick; SourceCatalog.Changed -= Render; };
     }
+
+    /// <summary>The clock and the timers of a stage screen move with no other change.</summary>
+    void OnTick() { if (Snapshot is null && Screen is { Group: ScreenGroup.Stage }) Render(); }
 
     void Render()
     {
@@ -69,9 +81,25 @@ public sealed class OutputView : UserControl
         _offText.Style = (Style)Application.Current.Resources[IsMain ? "OutputOffMainTextStyle" : "OutputOffTextStyle"];
         if (!on) return;
 
-        if (s.Group == ScreenGroup.Stage) { _canvas.Children.Clear(); _hosts.Clear(); _stageDrawn = true; DrawStage(); }
+        Frame(s);
+        if (s.Group == ScreenGroup.Stage) DrawStage(s);
         else DrawAudience(lowerThird: _o.LookOf(s) == "Lower third", s);
     }
+
+    /// <summary>Gives the picture the shape of the display, in the way the screen asks for.</summary>
+    void Frame(Screen s)
+    {
+        double shape = Shape ?? s.Shape;
+        const double w = 1920, h = 1080;
+        bool wide = shape >= PictureSlice.Normal;
+        (_shape.Width, _shape.Height) = (wide ? h * shape : w, wide ? h : w / shape);
+        (_canvas.Width, _canvas.Height) = s.Arrangement.Fit == PictureFit.Fill ? (_shape.Width, _shape.Height) : (w, h);
+        _fit.Stretch = s.Arrangement.Fit == PictureFit.Stretch ? Stretch.Fill : Stretch.Uniform;
+        if (_colorDrawn == s.Background) return;
+        _colorDrawn = s.Background;
+        _canvas.Background = new SolidColorBrush(ParseColor(s.Background));
+    }
+    string _colorDrawn = "";
 
     double Op(string key)
     {
@@ -283,46 +311,34 @@ public sealed class OutputView : UserControl
     }
 
 
-    void DrawStage()
+    StageSchematic? _stage;
+
+    /// <summary>A stage screen shows its layout with the words, clock and timer of now. When its layout is gone it takes the first one, so it does not go blank.</summary>
+    void DrawStage(Screen s)
     {
-        _canvas.Background = new SolidColorBrush(Colors.Black);
-        var slide = _o.Carried ?? _live.SlideAt(_o.LiveSlide);
-        var next = _live.SlideAt(_o.LiveSlide + 1);
-        var clock = Text(DateTime.Now.ToString("h:mm"), 56, Color.FromArgb(255, 0xFF, 0xD8, 0x4D), TextAlignment.Left, FontWeights.SemiBold);
-        clock.Margin = new Thickness(90, 60, 0, 0);
-        _canvas.Children.Add(clock);
-
-        var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(90, 0, 90, 80), Spacing = 28 };
-        var cur = Text(slide is { IsMedia: false } ? slide.Text : "", 96, Colors.White, TextAlignment.Left, FontWeights.SemiBold);
-        body.Children.Add(cur);
-        body.Children.Add(Text(NextText(slide, next), 50, Color.FromArgb(255, 0x9B, 0xE7, 0xA7), TextAlignment.Left));
-        body.Opacity = Op("slide");
-        _canvas.Children.Add(body);
-
-        // Sermon timer on the stage, red once it passes its cue.
-        if (_live.Timer("Sermon") is { IsRunning: true } sermon)
-        {
-            var t = Text(sermon.Text, 56, sermon.IsOverrun ? Color.FromArgb(255, 0xFF, 0x6B, 0x6B) : Colors.White, TextAlignment.Right, FontWeights.SemiBold);
-            t.HorizontalAlignment = HorizontalAlignment.Right;
-            t.Margin = new Thickness(0, 60, 90, 0);
-            _canvas.Children.Add(t);
-        }
-        if (_o.StageMessage.Length > 0)
-            _canvas.Children.Add(new Border
-            {
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Padding = new Thickness(90, 20, 90, 20),
-                Background = new SolidColorBrush(Color.FromArgb(255, 0x8A, 0x1F, 0x22)),
-                Child = Text(_o.StageMessage, 46, Colors.White, TextAlignment.Left),
-            });
+        _stage ??= new StageSchematic();
+        _stage.Frame(_canvas.Width, _canvas.Height);
+        if (!_canvas.Children.Contains(_stage)) { _canvas.Children.Clear(); _hosts.Clear(); _canvas.Children.Add(_stage); }
+        _stageDrawn = true;
+        _stage.Show(StageLayout.All.FirstOrDefault(l => l.Name == _o.LookOf(s)) ?? StageLayout.All.FirstOrDefault(), StageNow());
     }
 
-    /// <summary>The stage "Next" line crosses item boundaries and names the next item when it changes.</summary>
+    StageContent StageNow()
+    {
+        var slide = _o.Carried ?? _live.SlideAt(_o.LiveSlide);
+        double shown = Op("slide");
+        // The first timer that runs. A layout has one place for a timer.
+        var timer = _live.Timers.FirstOrDefault(t => t.IsRunning);
+        return new(shown == 0 || slide is null or { IsMedia: true } ? "" : slide.Text, shown == 0 ? "" : NextText(slide, _live.SlideAt(_o.LiveSlide + 1)), DateTime.Now.ToString("h:mm"),
+            timer?.Name ?? "", timer?.Text ?? "", timer?.IsOverrun ?? false, _o.StageMessage, shown == 0 ? "" : slide?.Notes ?? "", shown);
+    }
+
+    /// <summary>The stage "Next" text crosses item boundaries and names the next item when it changes.</summary>
     static string NextText(Slide? cur, Slide? next)
     {
         if (next is null) return "End of service";
         var text = next.IsMedia ? $"{next.Item.Title} ({next.Group})" : next.Text.Replace('\n', ' ');
-        return next.Item != cur?.Item ? $"Next item: {next.Item.Title}" + (next.IsMedia ? "" : $"\n{text}") : "Next: " + text;
+        return next.Item != cur?.Item ? $"Next item: {next.Item.Title}" + (next.IsMedia ? "" : $"\n{text}") : text;
     }
 
     static TextBlock Text(string s, double size, Color c, TextAlignment align, FontWeight? weight = null) => new()

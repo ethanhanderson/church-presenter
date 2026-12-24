@@ -754,7 +754,7 @@ public sealed partial class LiveState : IScriptHost
             case "back": Step(-1); return true;
             case "screen":
             {
-                if (Screens.FirstOrDefault(x => x.Key == S(0) || string.Equals(x.Name, S(0), StringComparison.OrdinalIgnoreCase)) is not { } sc) { Skip($"No screen named {S(0)}"); return true; }
+                if (FindScreen(S(0)) is not { } sc) { Skip($"No screen named {S(0)}"); return true; }
                 sc.IsEnabled = a.Count < 2 || Script.Truthy(a[1]);
                 Log($"{sc.Name} {(sc.IsEnabled ? "on" : "off")}");
                 return true;
@@ -871,7 +871,7 @@ public sealed partial class LiveState : IScriptHost
                 if (!ApplyLook(l.Look)) Skip($"No look named {l.Look}");
                 break;
             case LookStep l:
-                if (Screens.FirstOrDefault(x => x.Name == l.Screen || x.Key == l.Screen) is { } sc) { sc.Look = l.Look; Log($"Look {l.Look} on {sc.Name}"); }
+                if (FindScreen(l.Screen) is { } sc) { sc.Look = l.Look; Log($"Look {l.Look} on {sc.Name}"); }
                 else Skip($"No screen named {l.Screen}");
                 break;
             case LockStep l:

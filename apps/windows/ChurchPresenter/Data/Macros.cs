@@ -117,11 +117,12 @@ public sealed class LookStep : MacroStep, ISlideAction
 {
     string _screen = "";
     string _look = "Full";
+    /// <summary>The key of one screen, which stays when the screen gets another name; a name works too. Empty: the look of all of them.</summary>
     public string Screen { get => _screen; set => Edit(ref _screen, value); }
     public string Look { get => _look; set => Edit(ref _look, value); }
     public override string Kind => Screen.Length == 0 ? "Switch the look" : "Set a screen's layers";
     public override string Glyph => Screen.Length == 0 ? "\uE890" : "\uE7F4";
-    public override string Summary => Screen.Length == 0 ? $"Look {Look}" : $"Layers {Look} on {Screen}";
+    public override string Summary => Screen.Length == 0 ? $"Look {Look}" : $"Layers {Look} on {LiveState.Current.FindScreen(Screen)?.Name ?? Screen}";
 }
 
 /// <summary>Locks or unlocks a layer, so slide actions and other macros cannot replace it.</summary>

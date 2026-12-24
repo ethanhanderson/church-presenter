@@ -16,7 +16,10 @@ sealed class SettingKind : Kind
 
     sealed record AppPart(ElementTheme Theme = ElementTheme.Default);
     sealed record ShowPart(bool PlayThrough = false, bool Shuffle = false, ScriptureOptions? Scripture = null);
-    sealed record ScreensPart(ScreenSetting[] Screens);
+    /// <summary>Name is what a display is called. The app fills it in, and an agent does not have to write it.</summary>
+    sealed record OutputPart(OutputKind Kind = OutputKind.Display, string? Display = null, string? Name = null, Guid? Id = null, CornerPin? Corners = null, OutputColor? Color = null);
+    sealed record ScreenPart(string? Key = null, string? Name = null, ScreenGroup? Group = null, string? Look = null, bool Enabled = false, OutputPart[]? Outputs = null, Arrangement? Arrangement = null, string? Background = null);
+    sealed record ScreensPart(ScreenPart[] Screens, bool OnAtStart = true);
     sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1);
     sealed record LayersPart(LayerPart[] Layers);
     sealed record MacrosPart(string[] Collections);
@@ -28,10 +31,13 @@ sealed class SettingKind : Kind
     static LiveState Live => LiveState.Current;
     static readonly Part[] Parts =
     [
-        new("screens", "Each screen: its layer set or stage layout (Look), and whether it is on (Enabled)", typeof(ScreensPart),
-            () => new ScreensPart([.. Live.Screens.Select(s => new ScreenSetting(s.Key, s.Look, s.IsEnabled))]), CheckScreens, next =>
+        new("screens", "The audience and stage screens. Look is a layer set, or a stage layout on a stage screen. Outputs says where the screen shows: Kind Display with the number, name or identity of a display in Display, or Kind Window for a rehearsal window. Add a screen without a Key; leave one out to remove it. Corners moves the corners of the picture on a display, as a part of its width and height, and Color sets Red, Green and Blue (0 to 1), Gamma and Black. Arrangement says how the displays share the picture: Fit is Fill, Bars or Stretch; IsWide makes one wide picture with an Overlap of 0 to 0.5. OnAtStart false starts the app with every screen off", typeof(ScreensPart),
+            ScreensNow, CheckScreens, next =>
             {
-                foreach (var s in ((ScreensPart)next).Screens) if (Live.Screens.FirstOrDefault(x => x.Key == s.Key) is { } screen) (screen.Look, screen.IsEnabled) = (s.Look, s.Enabled);
+                var part = (ScreensPart)next;
+                Live.ScreensOnAtStart = part.OnAtStart;
+                Live.SetScreens([.. part.Screens.Select(s => new ScreenState(s.Key, s.Name!, s.Group!.Value, s.Look!, s.Enabled, Live.FindScreen(s.Key!)?.OldNames.ToArray(),
+                    [.. s.Outputs!.Select(o => new ScreenOutput(o.Id!.Value, o.Kind, o.Display ?? "", o.Name ?? "", o.Corners, o.Color))], s.Arrangement, s.Background!))]);
             }),
         new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content. Leave out a layer of your own to remove it", typeof(LayersPart),
             () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity))]), CheckLayers,
@@ -67,7 +73,8 @@ sealed class SettingKind : Kind
     {
         if (id != "screens") return null;
         var info = Json.Object();
-        foreach (var s in Live.Screens) info[s.Key] = $"{s.Name}, {s.Group}, {s.Device}";
+        info["displays"] = new JsonArray([.. Displays.All.Select(d => (JsonNode)$"{d.Label}{(d.IsPrimary ? ", the main display" : "")}{(Live.ScreenOn(d.Id) is { } s ? $", shows {s.Name}" : "")}")]);
+        if (Live.Screens.Where(s => s.MissingDisplays.Length > 0).ToList() is { Count: > 0 } missing) info["notConnected"] = string.Join(", ", missing.Select(s => $"{s.Name}: {s.MissingDisplays}"));
         return info;
     }
     public override string? OnAir(string id) => id switch
@@ -96,24 +103,68 @@ sealed class SettingKind : Kind
             Live.NotifyClearGroups();
         }
         var change = Change(doc, now, now.Id, now.Name, "", Json.Of(next), () => part.Put(next), Back, OnAir(now.Id));
-        // To turn a screen on or off is a live action also when nothing is on it.
-        if (next is ScreensPart s && s.Screens.Any(x => Live.Screens.First(y => y.Key == x.Key).IsEnabled != x.Enabled))
-            change = new() { Kind = change.Kind, Id = change.Id, Name = change.Name, Verb = change.Verb, Redo = change.Redo, Undo = change.Undo, Differences = change.Differences, Notes = change.Notes, OnAir = "It turns a screen on or off.", IsLiveAction = true };
+        // A change of where a screen that is on shows is a live action also when nothing is on it.
+        if (next is ScreensPart s && ChangesScreens((ScreensPart)before, s))
+            change = new() { Kind = change.Kind, Id = change.Id, Name = change.Name, Verb = change.Verb, Redo = change.Redo, Undo = change.Undo, Differences = change.Differences, Notes = change.Notes, OnAir = "It turns a screen on or off, or changes where it shows.", IsLiveAction = true };
         if (next is LayersPart l) foreach (var v in l.Layers.Where(v => v.Kind == LayerKind.Video && v.Content is { Length: > 0 } && SourceCatalog.Find(v.Content) is null)) change.Notes.Add($"No media has the name \"{v.Content}\".");
         return change;
     }
 
+    static ScreensPart ScreensNow() => new([.. Live.Screens.Select(s => new ScreenPart(s.Key, s.Name, s.Group, s.Look, s.IsEnabled,
+        [.. s.Outputs.Select(o => new OutputPart(o.Kind, o.Kind == OutputKind.Display ? o.Display : null, o.Kind == OutputKind.Display ? o.Connected?.Name ?? o.DisplayName : null, o.Id, o.Corners, o.Color))], s.Arrangement, s.Background))], Live.ScreensOnAtStart);
+
     static object CheckScreens(object value, object before, Action<string> wrong)
     {
+        var was = (ScreensPart)before;
         var next = ((ScreensPart)value).Screens ?? [];
+        if (next.Length == 0) wrong("content.Screens needs at least one screen");
+        var keys = was.Screens.Select(s => s.Key!).ToHashSet();
+        var done = new List<ScreenPart>();
         foreach (var s in next)
         {
-            if (Live.Screens.FirstOrDefault(x => x.Key == s.Key) is not { } screen) { wrong($"content.Screens: no screen has the key \"{s.Key}\". The keys are {string.Join(", ", Live.Screens.Select(x => x.Key))}"); continue; }
-            if (!screen.LookOptions.Contains(s.Look)) wrong($"content.Screens[{s.Key}].Look: \"{s.Look}\" is not one of {string.Join(", ", screen.LookOptions)}");
+            var now = was.Screens.FirstOrDefault(x => x.Key == s.Key && s.Key is not null);
+            if (s.Key is not null && now is null) wrong($"content.Screens: no screen has the key \"{s.Key}\". The keys are {string.Join(", ", keys)}. Leave out the Key of a new screen");
+            if (done.Any(d => d.Key == s.Key && s.Key is not null)) wrong("content.Screens has a screen twice");
+            var name = (s.Name ?? now?.Name ?? "").Trim();
+            if (name.Length == 0) wrong("content.Screens: a screen needs a Name");
+            if (done.Any(d => d.Name!.Equals(name, StringComparison.OrdinalIgnoreCase))) wrong($"content.Screens: two screens have the name \"{name}\"");
+            if (now is not null && s.Group is { } g && g != now.Group) wrong($"content.Screens[{s.Key}].Group cannot change. Add a new screen");
+            if ((s.Group ?? now?.Group) is not { } group) { wrong($"content.Screens: the new screen \"{name}\" needs a Group: Audience or Stage"); continue; }
+            var looks = group == ScreenGroup.Stage ? StageLayout.All.Select(l => l.Name).ToArray() : [.. LookCatalog.All.Select(l => l.Name)];
+            var look = s.Look ?? now?.Look ?? looks.FirstOrDefault() ?? "";
+            // The look of now can be one that was deleted. That is no reason to refuse another change.
+            if (!looks.Contains(look) && look != now?.Look) wrong($"content.Screens[{name}].Look: \"{look}\" is not one of {string.Join(", ", looks)}");
+            var arrangement = s.Arrangement ?? now?.Arrangement ?? new();
+            if (arrangement is not { Overlap: >= 0 and <= Arrangement.MaxOverlap, Curve: >= Arrangement.MinCurve and <= Arrangement.MaxCurve }) wrong($"content.Screens[{name}].Arrangement: Overlap goes from 0 to {Arrangement.MaxOverlap} and Curve from {Arrangement.MinCurve} to {Arrangement.MaxCurve}");
+            var background = (s.Background ?? now?.Background ?? "#000000").ToUpperInvariant();
+            if (!(background.Length == 7 && background[0] == '#' && background[1..].All(char.IsAsciiHexDigit))) wrong($"content.Screens[{name}].Background: \"{background}\" is not a color. Write #RRGGBB");
+            var outputs = new List<OutputPart>();
+            foreach (var o in s.Outputs ?? now?.Outputs ?? [])
+            {
+                var old = now?.Outputs!.FirstOrDefault(x => x.Id == o.Id && o.Id is not null);
+                if (o.Corners is { IsValid: false }) wrong($"content.Screens[{name}].Outputs: a corner moves at most {CornerPin.In} to the middle and {CornerPin.Out} away from it");
+                if (o.Color is { IsValid: false }) wrong($"content.Screens[{name}].Outputs: Red, Green and Blue go from 0 to 1, Gamma from {OutputColor.MinGamma} to {OutputColor.MaxGamma} and Black from 0 to {OutputColor.MaxBlack}");
+                if (o.Kind == OutputKind.Window) { outputs.Add(new(o.Kind, null, null, old?.Id ?? Guid.CreateVersion7())); continue; }
+                var display = Displays.Match(o.Display ?? "");
+                // A display that is not connected stays, and waits. A new one has to be there.
+                var known = display is null ? now?.Outputs!.FirstOrDefault(x => x.Kind == OutputKind.Display && x.Display == o.Display) : null;
+                if (display is null && known is null) { wrong($"content.Screens[{name}].Outputs: no display is \"{o.Display}\". The displays are {string.Join(", ", Displays.All.Select(d => d.Label))}"); continue; }
+                var id = display?.Id ?? known!.Display!;
+                if (done.SelectMany(d => d.Outputs!.Select(x => (x, d.Name))).Concat(outputs.Select(x => (x, (string?)name))).FirstOrDefault(x => x.x.Display == id) is { x: not null } two) wrong($"content.Screens: {display?.Label ?? known!.Name} is in two outputs, of {two.Item2} and {name}. A display shows one screen");
+                // Without an Id it is the output that has this display now, so its window stays open.
+                old ??= now?.Outputs!.FirstOrDefault(x => x.Display == id);
+                outputs.Add(new(o.Kind, id, display?.Name ?? known!.Name, old?.Id ?? Guid.CreateVersion7(), o.Corners, o.Color));
+            }
+            done.Add(new(s.Key ?? LiveState.FreeScreenKey(), name, group, look, s.Enabled, [.. outputs], arrangement, background));
         }
-        if (next.Select(s => s.Key).Distinct().Count() < next.Length) wrong("content.Screens has a screen twice");
-        // A screen that is left out stays as it is: the screens belong to the computer, so a document cannot remove one.
-        return new ScreensPart([.. ((ScreensPart)before).Screens.Select(s => next.FirstOrDefault(n => n.Key == s.Key) ?? s)]);
+        return new ScreensPart([.. done], ((ScreensPart)value).OnAtStart);
+    }
+
+    /// <summary>Whether this opens, closes or moves a picture on a display or in a window, also when the picture is black.</summary>
+    static bool ChangesScreens(ScreensPart was, ScreensPart next)
+    {
+        static HashSet<string> On(ScreensPart p) => [.. p.Screens.Where(s => s.Enabled).SelectMany(s => s.Outputs!.Select(o => $"{s.Key} {o}").Append($"{s.Key} {s.Arrangement} {s.Background}"))];
+        return !On(was).SetEquals(On(next));
     }
 
     static object CheckLayers(object value, object before, Action<string> wrong)

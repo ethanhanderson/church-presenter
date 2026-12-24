@@ -145,7 +145,7 @@ public static class SlideActions
             Add(SlideActionGroup.Show, ["Look"], look.Name, "\uE890", () => new LookStep { Look = look.Name });
         foreach (var screen in live.ScreensIn(ScreenGroup.Stage).ToList())
             foreach (var layout in StageLayout.All.ToList())
-                Add(SlideActionGroup.Show, ["Stage layout", screen.Name], layout.Name, "\uE7F4", () => new LookStep { Screen = screen.Name, Look = layout.Name });
+                Add(SlideActionGroup.Show, ["Stage layout", screen.Name], layout.Name, "\uE7F4", () => new LookStep { Screen = screen.Key, Look = layout.Name });
         foreach (var m in live.Messages.ToList())
             Add(SlideActionGroup.Show, ["Message"], m.Name, "\uE8BD", () => new MessageStep { Message = m.Name, Show = true });
         Add(SlideActionGroup.Show, ["Message"], "Hide the message", "\uE8BD", () => new MessageStep { Show = false });

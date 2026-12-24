@@ -1,4 +1,5 @@
 using ChurchPresenter.Commands;
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Dispatching;
@@ -79,6 +80,7 @@ public partial class App : Application
         bool background = Environment.GetCommandLineArgs().Contains(Background) && !WindowAsked;
         // Before the library opens: a macro for "when a service opens" waits for the window.
         LiveState.Current.IsAttended = !background;
+        Displays.Start();
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
         AppLibrary.Open(paths);
         // A DispatcherTimer of XAML does not tick in an app that never had a window. This one does.
@@ -93,8 +95,9 @@ public partial class App : Application
     static void OpenWindow()
     {
         Window = new MainWindow();
-        Window.Closed += (_, _) => { Window = null; End(); };
+        Window.Closed += (_, _) => { OutputWindows.Stop(); Window = null; End(); };
         Window.Activate();
+        OutputWindows.Start(Window);
         LiveState.Current.IsAttended = true;
     }
 

@@ -45,7 +45,7 @@ public static class MacroChoices
     public static List<Choice> Props => [new("", "(none, clears)"), .. PropCatalog.All.Select(p => new Choice(p.Name, p.Name))];
 
     /// <summary>Looks apply to audience screens only; stage screens use stage layouts.</summary>
-    public static List<Choice> AudienceScreens => Live.Screens.Where(s => s.Group == ScreenGroup.Audience).Select(s => new Choice(s.Name, s.Name)).ToList();
+    public static List<Choice> AudienceScreens => Live.Screens.Where(s => s.Group == ScreenGroup.Audience).Select(s => new Choice(s.Key, s.Name)).ToList();
 
     /// <summary>The saved looks that switch every audience screen at once.</summary>
     public static List<Choice> WholeLooks => LookPresets.All.Select(l => new Choice(l.Name, l.Name)).ToList();

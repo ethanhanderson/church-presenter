@@ -1,4 +1,5 @@
 using ChurchPresenter.Controls;
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
 using Microsoft.UI.Windowing;
@@ -72,6 +73,9 @@ public sealed partial class MainWindow : Window
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = (int)(1100 * scale); p.PreferredMinimumHeight = (int)(700 * scale); }
 
         _live.OutputChanged += UpdateGroupTips;
+        _live.OutputChanged += ShowScreensState;
+        OutputWindows.Changed += ShowScreensState;
+        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; };
         // Macro shortcuts: Ctrl+Alt+1 to 9 run the macro that owns that shortcut, from any page.
         for (int i = 1; i <= 9; i++)
         {
@@ -87,6 +91,7 @@ public sealed partial class MainWindow : Window
         ContentFrame.Navigate(typeof(ShowPage));
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
         ShowLibraryState();
+        ShowScreensState();
     }
 
     // ---- Close ----
@@ -181,6 +186,43 @@ public sealed partial class MainWindow : Window
         ShowLibraryState();
     }
 
+    // ---- Screens state ----
+    string _screensRead = "";
+    string _screensNow = "";
+
+    /// <summary>
+    /// Says at once that a screen lost its display, on every page: the operator cannot see that from this window. It goes away when
+    /// the display is back. Once closed, it comes again only when another display is gone.
+    /// </summary>
+    void ShowScreensState()
+    {
+        var lost = _live.ScreensWithoutDisplay.ToList();
+        _screensNow = OutputWindows.Pattern is not null ? "pattern" : string.Join("|", lost.Select(s => s.Key + s.MissingDisplays));
+        if (_screensNow.Length == 0) _screensRead = "";
+        bool show = _screensNow.Length > 0 && _screensNow != _screensRead;
+        if (show && OutputWindows.Pattern is { } p)
+        {
+            (ScreensBar.Severity, ScreensBar.Title, ScreensBar.IsClosable) = (InfoBarSeverity.Warning, "A test pattern is on", false);
+            ScreensBar.Message = $"It covers {(_live.Screens.FirstOrDefault(s => s.Key == p.Screen)?.Name ?? "every screen")}.";
+            ScreensBarButton.Content = "Turn off";
+        }
+        else if (show)
+        {
+            (ScreensBar.Severity, ScreensBar.Title, ScreensBar.IsClosable) = (InfoBarSeverity.Error, $"{string.Join(" and ", lost.Select(s => s.Name))} lost {(lost.Count == 1 ? "its" : "their")} display", true);
+            ScreensBar.Message = $"{string.Join(", ", lost.Select(s => s.MissingDisplays).Distinct())} is not connected. The picture comes back when the display does.";
+            ScreensBarButton.Content = "Screens";
+        }
+        if (ScreensBar.IsOpen != show) ScreensBar.IsOpen = show;
+        ScreensBar.Visibility = Ui.Vis(show);
+    }
+
+    void OnScreensBarClosed(InfoBar sender, object args) { _screensRead = _screensNow; ShowScreensState(); }
+
+    void OnScreensBarAction(object sender, RoutedEventArgs e)
+    {
+        if (OutputWindows.Pattern is not null) OutputWindows.Pattern = null; else OpenSettings(typeof(ScreensSettingsPage));
+    }
+
     /// <summary>
     /// Shows the live look by name and each group's power as a dot: filled when every screen is on, amber with a count
     /// when only some are, a red ring when none are. The text and the automation name carry the same state.
@@ -198,14 +240,17 @@ public sealed partial class MainWindow : Window
         {
             var power = _live.PowerOf(g);
             var all = _live.ScreensIn(g).ToList();
-            int on = power == GroupPower.Off ? 0 : all.Count(x => x.IsEnabled);
+            var lost = _live.ScreensWithoutDisplay.Where(x => x.Group == g).ToList();
+            int on = all.Count(x => x.IsEnabled) - lost.Count;
+            // A screen with no display sends nothing, so the dot must not say that all is well.
+            if (power != GroupPower.Off && lost.Count > 0) power = GroupPower.Some;
             b.IsChecked = power != GroupPower.Off;
             dot.Style = (Style)res[power switch { GroupPower.All => "SignalAllStyle", GroupPower.Some => "SignalSomeStyle", _ => "SignalOffStyle" }];
             count.Text = power == GroupPower.Off ? "Off" : $"{on}/{all.Count}";
             count.Visibility = power == GroupPower.All ? Visibility.Collapsed : Visibility.Visible;
-            string state = power switch { GroupPower.All => "every screen on", GroupPower.Some => $"{on} of {all.Count} screens on", _ => "off" };
+            string state = power switch { GroupPower.All => "every screen on", GroupPower.Some => $"{on} of {all.Count} screens on{string.Concat(lost.Select(x => $", {x.Name}: {x.MissingDisplays} is not connected"))}", _ => "off" };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, $"{g}: {state}");
-            ToolTipService.SetToolTip(b, $"{g}: {state}\nClick to turn every {g.ToString().ToLowerInvariant()} screen {(power == GroupPower.All ? "off" : "on")}.");
+            ToolTipService.SetToolTip(b, $"{g}: {state}\nClick to turn every {g.ToString().ToLowerInvariant()} screen {(_live.PowerOf(g) == GroupPower.All ? "off" : "on")}.");
         }
     }
 

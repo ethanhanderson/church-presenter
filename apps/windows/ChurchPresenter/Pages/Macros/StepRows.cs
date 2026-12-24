@@ -107,7 +107,7 @@ public sealed class StageRow(StageMessageStep s) : StepRow(s)
 
 public sealed class LookRow(LookStep s) : StepRow(s)
 {
-    public ChoiceSlot Screen { get; } = new(MacroChoices.AudienceScreens, () => s.Screen, v => s.Screen = (string)v);
+    public ChoiceSlot Screen { get; } = new(MacroChoices.AudienceScreens, () => LiveState.Current.FindScreen(s.Screen)?.Key ?? s.Screen, v => s.Screen = (string)v);
     public ChoiceSlot Look { get; } = new(MacroChoices.Looks, () => s.Look, v => s.Look = (string)v);
 }
 

@@ -176,6 +176,27 @@
                 <Setter Property="Width" Value="32" />
                 <Setter Property="Height" Value="32" />
             </Style>
+
+            <!-- Screens: the list of outputs with its small maps, and the corners of a picture. -->
+            <Style x:Key="PickerFlyoutPresenterStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                <Setter Property="Padding" Value="0,4" />
+                <Setter Property="MaxWidth" Value="560" />
+            </Style>
+            <Style x:Key="MapThisDisplayStyle" TargetType="Rectangle">
+                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="RadiusX" Value="2" />
+                <Setter Property="RadiusY" Value="2" />
+            </Style>
+            <Style x:Key="MapDisplayStyle" TargetType="Rectangle">
+                <Setter Property="Fill" Value="{ThemeResource ControlFillColorSecondaryBrush}" />
+                <Setter Property="Stroke" Value="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
+                <Setter Property="RadiusX" Value="2" />
+                <Setter Property="RadiusY" Value="2" />
+            </Style>
+            <Style x:Key="WallEdgeStyle" TargetType="Rectangle">
+                <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="StrokeThickness" Value="2" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

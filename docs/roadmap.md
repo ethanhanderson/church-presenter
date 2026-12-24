@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the next large systems fit into the app: real audience and stage screens, a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. None of it is built, unless a section says so.
+This file says how the next large systems fit into the app: a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -21,15 +21,19 @@ Three rules keep this true:
 
 ## 1. Real screens
 
-Today `Screen` is sample data: its name, device and size are fixed, and the picture is only in the app window.
+Built, with the drawing code of the previews (`OutputView`). The GPU work changes only what is in `OutputPane`.
 
-- **Model.** A screen becomes content with an id: name, group, layer set or stage layout, size, and a list of outputs. An output is a display, a window for rehearsal, or NDI. One screen can have several outputs, for example two projectors with an edge blend.
-- **Displays.** `DisplayArea.FindAll` lists them and `DisplayAreaWatcher` reports changes. An output remembers its display by a stable identity and not by its number. When a display goes away, the output waits, and the operator sees it at once. It must never move to the operator's display by itself.
-- **Windows.** One borderless full-screen window for each display output. Microsoft recommends a flip-model swap chain in a borderless window; exclusive full screen is not necessary.
-- **Setting `screens`.** It gets the new properties. The rule that a screen needs the live permission is there now (`Change.IsLiveAction`).
-- **Command** `render screen` stays the same, so an agent can check a screen before and after this work.
+| Part | Where | What it does |
+| --- | --- | --- |
+| Model | `Data/Screens.cs` | A screen has a group, a look and a list of outputs. An output is a display or a rehearsal window. |
+| Picture | `Data/OutputPicture.cs` | How displays share the picture (the same picture, or one wide picture with an overlap), the corners and the color. |
+| Displays | `Data/Displays.cs` | An output remembers the device path of its display and its shape, and not its number. |
+| Windows | `Controls/Rendering/OutputWindows.cs` | One borderless window for each output. It never takes the focus and never moves to another display by itself. |
+| Test patterns | `Controls/Rendering/TestPattern.cs` | Six patterns that cover the outputs. They are never saved. |
 
-Do this first with the drawing code of today (`OutputView` in the output window). Operators then have real screens early, and the GPU work changes only what is inside the window.
+The setting `screens` has all of it for agents. A change to a screen that is on needs the live permission.
+
+Left for the compositor, because XAML cannot do it well: video on the outputs, alpha key, video delay, bit depth and HDR, NDI, performance numbers, and one display that shows several screens.
 
 ## 2. The GPU output pipeline
 
@@ -75,9 +79,9 @@ The stack stays data: an ordered list in the setting `layers`. ProPresenter has 
 | Step | Features (numbers of the gap catalog) | What it adds to the model and commands |
 | --- | --- | --- |
 | A | S1 slide actions, T1 groups and labels, T2 key mappings, E7 new from text | Kinds `group` and `label`; the setting `shortcuts`. Slide actions are macro steps already. `cpres set-text` has the text rules that E7 needs. |
-| B | T6 and T8 screens, windowed outputs, test patterns | Part of real screens (section 1). |
+| B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1), but for performance numbers and bit depth. |
 | C | Video and audio playback, S2 continuous playlist, T10 media | Playback comes with the compositor (section 2). An item gets an end action. |
-| D | T5 inputs, T7 edge blend, corner pin, color, alpha key, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. All are steps in the compositor. |
+| D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. Edge blend, corners and color are built (section 1). All are steps in the compositor. |
 | E | S5 and T9 record and stream, S6 timecode | One more output of the compositor. |
 | F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, C1 calendar, F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |
 | G | E3 builds, E5 chord charts, E6 guides, T11 MIDI, T12 language, F2 print | When the app needs them. |
@@ -96,15 +100,15 @@ The library stays in the local folder, and sync sends changes. Do not put `libra
 
 In place now: ids that never collide, links by id, deleted items that stay for 30 days, one item in one row, a revision made from the content, and media files known by their hash.
 
-Missing: a log of changes with a time and a device, a rule for two edits of one item, and a list of what belongs to one computer only. Screens, displays, audio devices and the agent permissions must not sync. Settle that list when section 1 changes the screen model, because that is the moment when the two parts of a screen (its role and its device) can be separated.
+Missing: a log of changes with a time and a device, a rule for two edits of one item, and a list of what belongs to one computer only. Audio devices and the agent permissions must not sync. Of a screen, the name, look and background color can sync; the outputs, corners, color and wide picture must not. The library keeps these two parts apart now (`ComputerScreens` in `Data/LibrarySettings.cs`).
 
 ## Order
 
-1. Real screens with the drawing of today.
+1. Real screens with the drawing of today. Built.
 2. Step A, beside it: it needs no new system.
 3. The compositor, with video playback.
 4. Layer properties, custom shaders and step D on the compositor.
-5. MCP at any time. Cloud sync after the screen model is settled.
+5. MCP and cloud sync at any time.
 
 ## Sources
 

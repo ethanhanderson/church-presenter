@@ -95,7 +95,7 @@ public static partial class ContentLinks
 
     /// <summary>A screen's own choice is a layer set, or a stage layout on a stage screen. A macro names the screen by its name or key.</summary>
     static ContentKind ScreenLook(string screen) =>
-        LiveState.Current.Screens.FirstOrDefault(s => s.Name == screen || s.Key == screen) is { Group: ScreenGroup.Stage } ? ContentKind.StageLayout : ContentKind.LayerSet;
+        LiveState.Current.FindScreen(screen) is { Group: ScreenGroup.Stage } ? ContentKind.StageLayout : ContentKind.LayerSet;
 
     /// <summary>The names in script calls. Only a call whose arguments are plain quoted texts names content; an expression does not.</summary>
     static string Script(string code, Func<ContentKind, string, string> v) => Call().Replace(code, call =>

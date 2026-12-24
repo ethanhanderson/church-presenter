@@ -84,47 +84,6 @@ public sealed class Layer : Observable
         : $"{Name}: empty") + (IsLocked ? "\nLocked" : "") + (Held is { } h ? $"\nHeld: {h.Title}" : "");
 }
 
-/// <summary>
-/// The two output groups. The title bar toggles a whole group; each screen in it can also be turned off.
-/// A screen sends only while its group and the screen itself are both on.
-/// </summary>
-public enum ScreenGroup { Audience, Stage }
-
-public enum GroupPower { Off, Some, All }
-
-/// <summary>A physical display, or a virtual output (NDI) that has no display of its own.</summary>
-public enum ScreenConnection { Display, Virtual }
-
-public sealed class Screen : Observable
-{
-    public string Key { get; init; } = "";
-    public string Name { get; init; } = "";
-    public ScreenGroup Group { get; init; }
-    public ScreenConnection Connection { get; init; }
-    /// <summary>Display or source and its size, for example "Display 2 · 1920×1080".</summary>
-    public string Device { get; init; } = "";
-    /// <summary>Audience screens: the look. Stage screens: the stage layout.</summary>
-    string _look = "";
-    /// <summary>Audience screens: the look. A macro can change it live.</summary>
-    // A ComboBox sends null while its list loads; a screen always has a look, so that value is ignored.
-    public string Look { get => _look; set { if (!string.IsNullOrEmpty(value) && Set(ref _look, value)) { Raise(nameof(LookLabel)); Raise(nameof(Summary)); LiveState.Current?.NotifyOutput(); } } }
-    /// <summary>The layers this screen's look leaves out. Stage screens draw their own layout, so they hide none.</summary>
-    public string[] Hides => Group == ScreenGroup.Stage ? [] : LookCatalog.Hides(Look);
-    bool _enabled = true;
-    public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
-    public bool IsVirtual => Connection == ScreenConnection.Virtual;
-    public string Glyph => IsVirtual ? "\uE968" : Group == ScreenGroup.Stage ? "\uE7F8" : "\uE7F4";
-    // "Look" names the preset for all audience screens (see LookPresets); one screen's choice is its layer set.
-    public string LookLabel => Group == ScreenGroup.Stage ? $"Layout: {Look}" : $"Layers: {Look}";
-    public string Summary => $"{Device} · {LookLabel}";
-    public string LookHeader => Group == ScreenGroup.Stage ? "Stage layout" : "Layers";
-    public string LookDescription => Group == ScreenGroup.Stage ? "What the stage sees: current and next slide, clock, timers" : "Which layers this screen shows";
-    public string[] LookOptions => Group == ScreenGroup.Stage ? StageLayout.All.Select(l => l.Name).ToArray() : LookCatalog.All.Select(l => l.Name).ToArray();
-    public string SourceHeader => IsVirtual ? "NDI source" : "Display";
-    public string[] SourceOptions => IsVirtual ? ["NDI · 1920×1080", "NDI · 1280×720"] : ["Display 2 · 1920×1080", "Display 3 · 1920×1080", "Display 4 · 1920×1080"];
-    public static readonly string[] Looks = ["Full", "Lyrics only", "Lower third", "Announcements only", "Clean feed"];
-}
-
 public enum ItemKind { Song, Presentation, Scripture, Media }
 
 /// <summary>One slide of a service item. Media items have one card that plays the file.</summary>
@@ -928,7 +887,9 @@ public sealed partial class LiveState : Observable
     static string VerseCount(int n) => n == 1 ? "1 verse" : $"{n} verses";
 
 
-    public void Tick() => EngineTick(DateTime.Now);
+    public void Tick() { EngineTick(DateTime.Now); Ticked?.Invoke(); }
+    /// <summary>Raised each second, after the timers moved. A stage screen draws its clock again.</summary>
+    public event Action? Ticked;
 
     /// <summary>The user's own library, then the design scenarios, which are samples in memory.</summary>
     public static readonly string[] Scenarios = ["My library", "Sunday worship", "Nothing on air", "Many screens", "Long names"];
@@ -1003,19 +964,28 @@ public sealed partial class LiveState : Observable
         Layers.Add(new Layer { Key = "media", Kind = LayerKind.Media, Name = "Media", Glyph = "\uE714", Shortcut = "F3" });
         Layers.Add(new Layer { Key = "audio", Kind = LayerKind.Audio, Name = "Audio", Glyph = "\uEC4F", Shortcut = "F5", IsVisual = false });
 
-        foreach (var sc in Screens) sc.PropertyChanged -= OnScreenChanged;
-        Screens.Clear();
-        Screens.Add(new Screen { Key = "main", Name = longNames ? "Main sanctuary projectors (left and right)" : "Main projectors", Group = ScreenGroup.Audience, Device = "Display 2 · 1920×1080", Look = "Full" });
-        Screens.Add(new Screen { Key = "lobby", Name = longNames ? "Lobby and overflow room TVs" : "Lobby", Group = ScreenGroup.Audience, Connection = ScreenConnection.Virtual, Device = "NDI · 1280×720", Look = "Lyrics only", IsEnabled = false });
-        Screens.Add(new Screen { Key = "stage", Name = "Stage monitor", Group = ScreenGroup.Stage, Device = "Display 3 · 1920×1080", Look = "Band" });
-        if (manyScreens)
-        {
-            Screens.Add(new Screen { Key = "stream", Name = "Livestream", Group = ScreenGroup.Audience, Connection = ScreenConnection.Virtual, Device = "NDI · 1920×1080", Look = "Lower third" });
-            Screens.Add(new Screen { Key = "kids", Name = "Kids wing", Group = ScreenGroup.Audience, Connection = ScreenConnection.Virtual, Device = "NDI · 1280×720", Look = "Full", IsEnabled = false });
-            Screens.Add(new Screen { Key = "conf", Name = "Confidence", Group = ScreenGroup.Stage, Device = "Display 4 · 1920×1080", Look = "Pastor" });
-        }
-        foreach (var sc in Screens) sc.PropertyChanged += OnScreenChanged;
+        ScreensOnAtStart = true;
+        // The outputs of the user's screens are not here, so a sample never shows on a real display.
+        ScreenState New(string key, string name, ScreenGroup group, string look, bool on = true) => new(key, name, group, look, on, [], []);
+        List<ScreenState> screens =
+        [
+            New("main", longNames ? "Main sanctuary projectors (left and right)" : "Main projectors", ScreenGroup.Audience, "Full"),
+            New("lobby", longNames ? "Lobby and overflow room TVs" : "Lobby", ScreenGroup.Audience, "Lyrics only", false),
+            New("stage", "Stage monitor", ScreenGroup.Stage, "Band"),
+        ];
+        if (manyScreens) screens =
+        [
+            .. screens,
+            New("stream", "Livestream", ScreenGroup.Audience, "Lower third"),
+            New("kids", "Kids wing", ScreenGroup.Audience, "Full", false),
+            New("conf", "Confidence", ScreenGroup.Stage, "Pastor"),
+        ];
+        // No view looks until the whole reset is done.
+        bool quiet = _quiet;
+        _quiet = true;
+        SetScreens([.. screens]);
         _preview = Screens[0];
+        _quiet = quiet;
         foreach (var key in new[] { "media", "ann", "audio" }) Transport.Add(new TransportSource { LayerKey = key, Name = L(key).Name, Glyph = L(key).Glyph });
     }
 

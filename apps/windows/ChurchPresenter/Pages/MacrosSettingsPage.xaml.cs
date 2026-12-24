@@ -594,7 +594,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         "message" => new MessageStep { Message = Live.Messages.FirstOrDefault()?.Name ?? "" },
         "stage" => new StageMessageStep(),
         "wholelook" => new LookStep { Look = LookPresets.All[0].Name },
-        "look" => new LookStep { Screen = Live.Screens.FirstOrDefault(s => s.Group == ScreenGroup.Audience)?.Name ?? "", Look = LookCatalog.All[0].Name },
+        "look" => new LookStep { Screen = Live.Screens.FirstOrDefault(s => s.Group == ScreenGroup.Audience)?.Key ?? "", Look = LookCatalog.All[0].Name },
         "output" => new OutputStep { Group = ScreenGroup.Audience, On = true },
         "lock" => new LockStep { Layer = "media", Lock = true },
         "timer" => new TimerStep { Timer = Live.Timers.FirstOrDefault()?.Name ?? "", Op = TimerOp.Restart },

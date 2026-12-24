@@ -7,7 +7,13 @@ using Microsoft.UI.Xaml;
 namespace ChurchPresenter.Data;
 
 public sealed record LayerSetting(string Key, string Name, LayerKind Kind, string Content, double Opacity);
-sealed record ScreenSetting(string Key, string Look, bool Enabled);
+/// <summary>What a screen is for. A library from before screens could be added has only the first three.</summary>
+sealed record ScreenSetting(string Key, string Look, bool Enabled, string? Name = null, ScreenGroup Group = ScreenGroup.Audience, string[]? OldNames = null, string Background = "#000000");
+/// <summary>
+/// Where each screen shows on this computer, by the key of the screen. It has a row of its own, because another computer with the
+/// same library has other displays: a sync must leave this row out.
+/// </summary>
+sealed record ComputerScreens(bool OnAtStart, Dictionary<string, ScreenOutput[]> Outputs, Dictionary<string, Arrangement>? Arrangements = null);
 sealed record OutputSetting(string Key, string Device, double Volume, double Delay, bool On, string[] Routes);
 sealed record AudioSettings(int Channels, string[] Names, double Transition, OutputSetting[] Outputs, Dictionary<string, int> Pairs);
 
@@ -39,7 +45,9 @@ static class LibrarySettings
         StoredSetting Row(string key, object value) => new() { Key = key, Json = ContentJson.Write(value) };
         yield return Row("app", new AppSettings(App.Theme));
         yield return Row("show", new ShowSettings(Plans.Current.Id, live.PlayThrough, live.Shuffle, ScriptureOptions.Last, [.. Scripture.Recent]));
-        yield return Row("screens", live.Screens.Select(s => new ScreenSetting(s.Key, s.Look, s.IsEnabled)).ToArray());
+        yield return Row("screens", live.ScreenStates.Select(s => new ScreenSetting(s.Key!, s.Look, s.Enabled, s.Name, s.Group, s.OldNames, s.Background)).ToArray());
+        yield return Row("outputs", new ComputerScreens(live.ScreensOnAtStart, live.Screens.Where(s => s.Outputs.Count > 0).ToDictionary(s => s.Key, s => s.Outputs.ToArray()),
+            live.Screens.Where(s => s.Arrangement != new Arrangement()).ToDictionary(s => s.Key, s => s.Arrangement)));
         yield return Row("layers", live.Layers.Select(l => new LayerSetting(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : "", l.Opacity)).ToArray());
         yield return Row("macros", live.MacroCollections.ToArray());
         yield return Row("transitions", TransitionControl.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
@@ -57,8 +65,7 @@ static class LibrarySettings
             try { return ContentJson.Read<T>(json); } catch (Exception e) when (e is JsonException or NotSupportedException) { return null; }
         }
         if (Get<AppSettings>("app") is { } app) App.Theme = app.Theme;
-        foreach (var s in Get<ScreenSetting[]>("screens") ?? [])
-            if (live.Screens.FirstOrDefault(x => x.Key == s.Key) is { } screen) { screen.Look = s.Look; screen.IsEnabled = s.Enabled; }
+        ApplyScreens(Get<ScreenSetting[]>("screens") ?? [], Get<ComputerScreens>("outputs") ?? new(true, []));
         if (Get<LayerSetting[]>("layers") is { } layers) live.RestoreLayers(layers);
         foreach (var name in Get<string[]>("macros") ?? []) live.MacroCollections.Add(name);
         TransitionControl.Restore(Get<Dictionary<string, TransitionSetting>>("transitions") ?? []);
@@ -69,6 +76,18 @@ static class LibrarySettings
         Scripture.Recent.Clear();
         foreach (var p in show.Passages ?? []) Scripture.Recent.Add(p);
         return show.Plan;
+    }
+
+    static void ApplyScreens(ScreenSetting[] rows, ComputerScreens here)
+    {
+        var live = LiveState.Current;
+        live.ScreensOnAtStart = here.OnAtStart;
+        // An old library knows only the built-in screens, so its rows change those. Else the rows are all the screens there are.
+        var now = live.ScreenStates;
+        var screens = rows.Length > 0 && rows.All(r => r.Name is not null)
+            ? rows.Select(r => new ScreenState(r.Key, r.Name!, r.Group, r.Look, r.Enabled, r.OldNames, [], null, r.Background))
+            : now.Select(s => rows.FirstOrDefault(r => r.Key == s.Key) is { } r ? s with { Look = r.Look, Enabled = r.Enabled } : s);
+        live.SetScreens([.. screens.Select(s => s with { Enabled = s.Enabled && here.OnAtStart, Outputs = here.Outputs?.GetValueOrDefault(s.Key!) ?? [], Arrangement = here.Arrangements?.GetValueOrDefault(s.Key!) })]);
     }
 
     public static void Apply(AudioSettings a)

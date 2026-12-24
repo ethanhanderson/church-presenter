@@ -84,7 +84,7 @@ public static class AgentCommands
         result["service"] = Plans.All.FirstOrDefault(p => p.IsCurrent) is { } plan ? new JsonObject { ["name"] = plan.Name, ["date"] = plan.Date.ToString("s"), ["id"] = plan.Id.ToString() } : null;
         if (Live.LiveSlide is { } s) result["live"] = new JsonObject { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
         result["layers"] = List(on, l => new() { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.Content });
-        result["screens"] = List(Live.Screens, x => new() { ["key"] = x.Key, ["name"] = x.Name, ["on"] = x.IsEnabled && Live.IsGroupOn(x.Group), ["look"] = x.Look });
+        result["screens"] = List(Live.Screens, x => new() { ["key"] = x.Key, ["name"] = x.Name, ["on"] = x.IsEnabled && Live.IsGroupOn(x.Group), ["look"] = x.Look, ["shows"] = x.Device });
         return result;
     }
 
@@ -281,7 +281,7 @@ public static class AgentCommands
         NeedLibrary();
         if (r.Args[0].ToLowerInvariant() is "screen" or "screens")
         {
-            var screen = Live.Screens.FirstOrDefault(s => s.Key.Equals(name, StringComparison.OrdinalIgnoreCase) || s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            var screen = Live.FindScreen(name)
                 ?? throw CommandException.NotFound($"No screen has the name \"{name}\". They are {string.Join(", ", Live.Screens.Select(s => s.Name))}.");
             return await Picture(() => ItemPicture.OfScreen(screen), width);
         }
