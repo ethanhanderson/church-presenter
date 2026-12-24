@@ -116,7 +116,7 @@ public sealed class OutputView : UserControl
     // Each audience layer draws into a host that lives as long as this view. A host rebuilds its content only when
     // what it shows changes, so a fade can run across renders and a shader keeps its GPU resources.
     readonly Dictionary<string, (Grid Host, string Sig)> _hosts = [];
-    readonly Dictionary<string, ShaderView> _shaders = [];
+    readonly Dictionary<string, Viewbox> _shaders = [];
     bool _stageDrawn;
 
     void DrawAudience(bool lowerThird, Screen s)
@@ -146,12 +146,14 @@ public sealed class OutputView : UserControl
         }
     }
 
-    ShaderView Shader(string slot, string name, Windows.UI.Color? a = null, Windows.UI.Color? b = null)
+    /// <summary>The shader of a slot, which keeps its GPU resources, in a new box that fills the place it gets.</summary>
+    Viewbox Shader(string slot, string name)
     {
-        if (!_shaders.TryGetValue(slot, out var v)) _shaders[slot] = v = new ShaderView { Width = 640, Height = 360 };
-        v.Shader = name; v.A = a; v.B = b;
-        if (v.Parent is Viewbox old) old.Child = null;
-        return v;
+        // The old box can be out of the tree already, and the view then does not know its parent. So the old box gives the view back.
+        var v = _shaders.TryGetValue(slot, out var old) ? (ShaderView)old.Child : new ShaderView { Width = 640, Height = 360 };
+        if (old is not null) old.Child = null;
+        v.Shader = name;
+        return _shaders[slot] = new Viewbox { Stretch = Stretch.Fill, Child = v };
     }
 
     /// <summary>What a layer draws, and a signature that changes only when that drawing must change.</summary>
@@ -188,7 +190,7 @@ public sealed class OutputView : UserControl
                     Child = Text(st.Content, 48, Colors.White, TextAlignment.Center, FontWeights.SemiBold),
                 });
             case LayerKind.Shader:
-                return (st.Content, () => new Viewbox { Stretch = Stretch.Fill, Child = Shader(layer.Key, st.Content) });
+                return (st.Content, () => Shader(layer.Key, st.Content));
             case LayerKind.Color:
                 return (st.Content, () => new Border { Background = new SolidColorBrush(ParseColor(st.Content)) });
             case LayerKind.Video:
@@ -222,7 +224,7 @@ public sealed class OutputView : UserControl
             return g;
         }
         // A slide's shader background draws behind its words, live on the GPU, and covers the media layer below.
-        if (slide is { Shader.Length: > 0 }) g.Children.Add(new Viewbox { Stretch = Stretch.Fill, Child = Shader("slide", slide.Shader) });
+        if (slide is { Shader.Length: > 0 }) g.Children.Add(Shader("slide", slide.Shader));
         if (slide is not null) g.Children.Add(ObjectsCanvas(slide));
         return g;
     }
