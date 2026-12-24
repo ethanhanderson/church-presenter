@@ -25,7 +25,8 @@ public sealed partial class TransitionControl : UserControl
     static event Action<string>? SharedChanged;
 
     string _layer = "Slides";
-    bool _syncing;
+    // True until the first Apply: the slider takes its value from the XAML first, and that must not go over the saved one.
+    bool _syncing = true;
 
     public TransitionControl()
     {
