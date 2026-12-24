@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using ChurchPresenter.Commands;
+using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -20,12 +21,14 @@ public static class Program
     {
         WinRT.ComWrappersSupport.InitializeComWrappers();
         // The key names the library folder. Only a start with --data, for development, can thus open beside the user's window.
-        var key = AgentProtocol.KeyOf(LibraryPaths.Resolve(Environment.GetCommandLineArgs()).Root);
+        var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
+        var key = AgentProtocol.KeyOf(paths.Root);
         using var shown = new Semaphore(0, int.MaxValue, $"ChurchPresenter shown {key}");
         AppInstance first;
         while (!(first = AppInstance.FindOrRegisterForKey(key)).IsCurrent)
             // An agent needs only that the app runs, so its start must not bring the window to the front.
             if (args.Contains(App.Background) || HandOver(first, shown)) return 0;
+        AppLibrary.OpenEarly(paths);
         first.Activated += (_, _) =>
         {
             if (App.IsClosed) return;

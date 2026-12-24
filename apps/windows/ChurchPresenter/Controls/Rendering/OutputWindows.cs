@@ -24,13 +24,14 @@ public enum OutputState
 
 /// <summary>
 /// The windows that carry the screens. Ensures: each output of a screen that is on has one window, on its own display and on no
-/// other one. When the display is gone the window closes, and it opens again when that display is back. The windows never take the
+/// other one. When the display is gone the window closes, and it opens again when that display is back. While a screen is off its
+/// windows are hidden and black, and stay ready, because the operator expects the picture at once. The windows never take the
 /// focus, so the keys always go to the operator's window. The windows have no XAML: an <see cref="OutputRenderer"/> draws each one,
 /// and this class gives it a new plan when the live state changes.
 /// </summary>
 static class OutputWindows
 {
-    sealed record Open(Screen Screen, AppWindow Window, OutputRenderer Picture) { public required ScreenOutput Output { get; set; } public RectInt32 Bounds { get; set; } public bool Under { get; set; } }
+    sealed record Open(Screen Screen, AppWindow Window, OutputRenderer Picture) { public required ScreenOutput Output { get; set; } public RectInt32 Bounds { get; set; } public bool Under { get; set; } public bool IsOn { get; set; } }
 
     static readonly Dictionary<Guid, Open> _open = [];
     /// <summary>One builder for each picture: the displays of a wall show parts of the same plan, so their fades start together.</summary>
@@ -40,7 +41,7 @@ static class OutputWindows
     static Window? _main;
     static bool _waiting;
 
-    /// <summary>Raised when a window opened or closed, or the test pattern changed.</summary>
+    /// <summary>Raised when an output came or went, or the test pattern changed.</summary>
     public static event Action? Changed;
 
     /// <summary>Shows the screens from now on. Requires: the operator's window is open, because nobody can turn off a screen without it.</summary>
@@ -76,7 +77,7 @@ static class OutputWindows
     }
 
     /// <summary>The clock and the timers of a stage screen move with no other change.</summary>
-    static void OnTick() { if (_open.Values.Any(o => o.Screen.Group == ScreenGroup.Stage)) Later(); }
+    static void OnTick() { if (_open.Values.Any(o => o.IsOn && o.Screen.Group == ScreenGroup.Stage)) Later(); }
 
     public static OutputState StateOf(Screen s, ScreenOutput o) =>
         !s.IsEnabled ? OutputState.Off : o.IsMissing ? OutputState.Waits : _closed.Contains(o.Id) ? OutputState.Closed : OutputState.Shows;
@@ -97,7 +98,7 @@ static class OutputWindows
         var live = LiveState.Current;
         bool changed = false;
         foreach (var s in live.Screens.Where(s => !s.IsEnabled)) foreach (var o in s.Outputs) changed |= _closed.Remove(o.Id);
-        var want = live.Screens.SelectMany(s => s.Outputs.Where(o => StateOf(s, o) == OutputState.Shows).Select(o => (Screen: s, Output: o))).ToDictionary(x => x.Output.Id);
+        var want = live.Screens.SelectMany(s => s.Outputs.Where(o => StateOf(s, o) is OutputState.Shows or OutputState.Off && !o.IsMissing).Select(o => (Screen: s, Output: o))).ToDictionary(x => x.Output.Id);
         foreach (var (id, open) in _open.ToList())
             if (!want.TryGetValue(id, out var w) || w.Screen != open.Screen || w.Output.Display != open.Output.Display) { Close(id); changed = true; }
         var here = Displays.Of(_main.AppWindow);
@@ -107,6 +108,11 @@ static class OutputWindows
             open.Output = w.Output;
             if (open.Window.Title != TitleOf(w.Screen)) open.Window.Title = TitleOf(w.Screen);
             if (w.Output.Connected is { } display) Place(open, display, under: display == here);
+            if (open.IsOn == w.Screen.IsEnabled) continue;
+            open.IsOn = w.Screen.IsEnabled;
+            changed = true;
+            // The plan that comes now makes the picture, and the window comes with it.
+            if (!open.IsOn) { open.Window.Hide(); open.Picture.Rest(); }
         }
         Draw();
         if (changed) Changed?.Invoke();
@@ -118,7 +124,7 @@ static class OutputWindows
         var now = LiveState.Current.Snapshot();
         var used = new Dictionary<(string, double), PlanBuilder>();
         var made = new Dictionary<(string, double), FramePlan>();
-        foreach (var open in _open.Values)
+        foreach (var open in _open.Values.Where(o => o.IsOn))
         {
             var (s, o) = (open.Screen, open.Output);
             var size = open.Window.ClientSize;
@@ -173,6 +179,8 @@ static class OutputWindows
 
     static void Appear(Open open)
     {
+        // The screen can be off again, or off and on.
+        if (!open.IsOn || !open.Picture.HasPicture) return;
         // AppWindow.Show would put the frame of a bare window back, and the audience could see it for a moment.
         const int noActivate = 4;
         ShowWindow(Win32Interop.GetWindowFromWindowId(open.Window.Id), noActivate);

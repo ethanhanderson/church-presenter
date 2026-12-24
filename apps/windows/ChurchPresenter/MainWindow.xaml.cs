@@ -55,12 +55,15 @@ public sealed partial class MainWindow : Window
         if (_pendingSettings is { } left) { _pendingSettings = null; SettingsNav.Open(ContentFrame, left.Page, left.Parameter); }
     }
 
+    /// <summary>Makes the controls. The library can still be closed then, so nothing here reads it.</summary>
     public MainWindow()
     {
         Current = this;
         InitializeComponent();
         // Apply the Settings theme at startup; without this the app follows the Windows app mode until Settings opens.
         App.ShowTheme(this);
+        // The page comes before the title bar: Windows needs a moment before it can change that, and the page fills the wait.
+        ContentFrame.Navigate(typeof(ShowPage));
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -72,10 +75,6 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = (int)(1100 * scale); p.PreferredMinimumHeight = (int)(700 * scale); }
 
-        _live.OutputChanged += UpdateGroupTips;
-        _live.OutputChanged += ShowScreensState;
-        OutputWindows.Changed += ShowScreensState;
-        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; };
         // Macro shortcuts: Ctrl+Alt+1 to 9 run the macro that owns that shortcut, from any page.
         for (int i = 1; i <= 9; i++)
         {
@@ -85,10 +84,18 @@ public sealed partial class MainWindow : Window
             if (Content is UIElement host) host.KeyboardAccelerators.Add(acc);
         }
         AppWindow.Closing += OnClosing;
-        UpdateGroupTips();
         // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
         if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";
-        ContentFrame.Navigate(typeof(ShowPage));
+    }
+
+    /// <summary>Shows the state of the library and the screens, and follows it. Requires: the library was opened, or cannot be.</summary>
+    public void ShowLibrary()
+    {
+        _live.OutputChanged += UpdateGroupTips;
+        _live.OutputChanged += ShowScreensState;
+        OutputWindows.Changed += ShowScreensState;
+        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; };
+        UpdateGroupTips();
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
         ShowLibraryState();
         ShowScreensState();

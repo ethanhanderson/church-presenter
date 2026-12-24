@@ -39,7 +39,6 @@ public sealed partial class ShowPage
         BuildBinFolders();
         SetMediaPane(true);
 
-        PanelProps.ItemsSource = PropCatalog.All.ToList();
         // Arrow keys select in these lists (the overlay, not a focus rectangle); a click or Enter cues.
         _mediaSel = new CueSelection(MediaGrid, i => BinMenu.Delete(MediaGrid, (BinItem)i));
         _audioSel = new CueSelection(AudioGrid, i => BinMenu.Delete(AudioGrid, (BinItem)i));

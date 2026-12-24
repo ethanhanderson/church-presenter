@@ -224,14 +224,43 @@ public sealed class OutputTests
         for (var end = Environment.TickCount64 + 8000; !done(); Thread.Sleep(10)) Assert.IsTrue(Environment.TickCount64 < end, what);
     }
 
+    static OutputRenderer Start(out IntPtr window, Action shows)
+    {
+        const uint popup = 0x80000000;
+        return new OutputRenderer(window = CreateWindowEx(0, "Static", "test", popup, 0, 0, 320, 180, 0, 0, 0, 0), "test", shows);
+    }
+
+    static void End(OutputRenderer output, IntPtr window) { output.Stop(() => { }); output.Join(3000); DestroyWindow(window); }
+
+    [TestMethod]
+    public void AnOutputIsReadyWhileItsScreenIsOff()
+    {
+        int shows = 0;
+        var output = Start(out var window, () => Interlocked.Increment(ref shows));
+        try
+        {
+            var plan = Plan(Frame(Layer(1, new BoxItem(new(0, 0, 960, 1080), new(Colors.White)))));
+            output.Resize(320, 180);
+            Until(() => output.Frames > 0, "the black picture");
+            Assert.AreEqual((0, false), (shows, output.HasPicture), "The window must not come without a plan.");
+            output.Show(plan);
+            Until(() => shows == 1, "the first picture");
+            output.Rest();
+            Assert.IsFalse(output.HasPicture);
+            // The same plan again: the slide did not change while the screen was off.
+            output.Show(plan);
+            Until(() => shows == 2, "the picture after the rest");
+            Assert.IsTrue(output.HasPicture);
+        }
+        finally { End(output, window); }
+    }
+
     /// <summary>The window is never shown. A size that no graphics card can do has the same effect as a lost device: the picture fails.</summary>
     [TestMethod]
     public void AnOutputStartsAgainAfterAProblem()
     {
-        const uint popup = 0x80000000;
-        var window = CreateWindowEx(0, "Static", "test", popup, 0, 0, 320, 180, 0, 0, 0, 0);
         int shows = 0;
-        var output = new OutputRenderer(window, "test", () => Interlocked.Increment(ref shows));
+        var output = Start(out var window, () => Interlocked.Increment(ref shows));
         try
         {
             output.Show(Plan(Frame(Layer(1, new BoxItem(new(0, 0, 960, 1080), new(Colors.White))))));
@@ -244,11 +273,6 @@ public sealed class OutputTests
             Until(() => output.Frames > before, "the picture after the problem");
             Assert.AreEqual(1, shows);
         }
-        finally
-        {
-            output.Stop(() => { });
-            output.Join(3000);
-            DestroyWindow(window);
-        }
+        finally { End(output, window); }
     }
 }

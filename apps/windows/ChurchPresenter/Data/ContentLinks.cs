@@ -144,6 +144,17 @@ public static partial class ContentLinks
     }
 
     /// <summary>
+    /// Reads one empty item of each kind. .NET prepares each type at its first use, and that takes longer than all of the reading in a
+    /// start. Another thread does it while the window is made.
+    /// </summary>
+    public static void WarmUp()
+    {
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new ServiceItem { Slides = { new Slide() } }];
+        // Without the names, which belong to the UI thread.
+        foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
+    }
+
+    /// <summary>
     /// Reads stored content. Ensures: a name whose item got a new name while this content was not loaded has the new one.
     /// </summary>
     public static T Unpack<T>(string json) where T : class => (T)Unpack(json, typeof(T));

@@ -5,8 +5,9 @@ namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
 /// Draws one output on its own thread, with its own graphics device, at the speed of its own display. So a busy operator window, a
-/// slow display or a heavy picture on another output does not stop this one. Ensures: it reads only plans; when the graphics card
-/// goes away, it makes everything again from the last plan. The methods return at once and work from every thread.
+/// slow display or a heavy picture on another output does not stop this one. Before the first plan and while it rests, it keeps the
+/// device and a black picture ready, so a screen comes on in a moment. Ensures: it reads only plans; when the graphics card goes
+/// away, it makes everything again from the last plan. The methods return at once and work from every thread.
 /// </summary>
 sealed class OutputRenderer
 {
@@ -21,7 +22,10 @@ sealed class OutputRenderer
     long _size;
     volatile bool _stop, _moved;
 
-    /// <summary>Requires: the window has no XAML and lives until the thread ended. Shows comes once, after the first picture is there.</summary>
+    /// <summary>
+    /// Requires: the window has no XAML and lives until the thread ended. Shows comes after the first picture is there, and again after
+    /// each rest.
+    /// </summary>
     public OutputRenderer(IntPtr window, string name, Action shows)
     {
         (_window, _shows) = (window, shows);
@@ -30,6 +34,14 @@ sealed class OutputRenderer
     }
 
     public void Show(OutputPlan plan) { if (plan.Equals(_plan)) return; _plan = plan; _wake.Set(); }
+
+    /// <summary>Takes the picture away until the next plan. That one starts new, so nothing old fades out.</summary>
+    public void Rest() { _plan = null; Interlocked.Increment(ref _turn); _wake.Set(); }
+    /// <summary>Counts the rests. A picture belongs to the turn in which its thread drew it.</summary>
+    volatile int _turn;
+    volatile int _shown = -1;
+    /// <summary>True when the window has a picture of now, and not black or a picture from before a rest.</summary>
+    public bool HasPicture => _shown == _turn;
 
     /// <summary>The window has this size in pixels now, or it is on another display.</summary>
     public void Resize(int width, int height) { Interlocked.Exchange(ref _size, (long)width << 32 | (uint)height); _moved = true; _wake.Set(); }
@@ -65,43 +77,51 @@ sealed class OutputRenderer
     /// <summary>Draws until the output stops or the device is lost.</summary>
     void Draw()
     {
-        while (!_stop && (_plan is null || Interlocked.Read(ref _size) == 0)) _wake.WaitOne();
+        while (!_stop && Interlocked.Read(ref _size) == 0) _wake.WaitOne();
         if (_stop) return;
         // One device for each output: Win2D lets one thread at a time into a device, so a shared one would make every display wait.
         using var device = new CanvasDevice();
         var (w, h) = Size();
         using var chain = new WaitableSwapChain(device, _window, w, h);
-        using var painter = new PlanPainter(device);
+        PlanPainter? painter = null;
+        int turn = -1;
         OutputPlan? drawn = null;
         var beat = new Beat();
         int refreshes = 1;
         bool rest = false;
         _moved = true;
-        while (!_stop)
+        try
         {
-            // Nothing moves: sleep until there is something new. One picture each second finds out if the device is lost.
-            if (rest) _wake.WaitOne(1000);
-            chain.Wait(1000);
-            if (_stop) return;
-            if (_moved)
+            while (!_stop)
             {
-                _moved = false;
-                (w, h) = Size();
-                if (w != chain.Width || h != chain.Height) { chain.Resize(w, h); drawn = null; }
-                double hz = Refresh(_window);
-                refreshes = Math.Clamp((int)Math.Round(hz / Rate), 1, 4);
-                beat = new Beat(refreshes / hz);
+                // Nothing moves: sleep until there is something new. One picture each second finds out if the device is lost.
+                if (rest) _wake.WaitOne(1000);
+                chain.Wait(1000);
+                if (_stop) return;
+                if (_moved)
+                {
+                    _moved = false;
+                    (w, h) = Size();
+                    if (w != chain.Width || h != chain.Height) { chain.Resize(w, h); drawn = null; }
+                    double hz = Refresh(_window);
+                    refreshes = Math.Clamp((int)Math.Round(hz / Rate), 1, 4);
+                    beat = new Beat(refreshes / hz);
+                }
+                // The turn first: a rest that comes between the two lines is seen in the next picture.
+                int now = _turn;
+                var plan = _plan;
+                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device); (turn, drawn) = (now, null); }
+                double time = beat.Next(FrameClock.Now);
+                if (plan is not null && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
+                using (var ds = chain.Draw()) painter.Paint(ds, time);
+                chain.Present(refreshes);
+                _frames++;
+                rest = plan is null || !painter.Moves;
+                if (plan is not null && _shown != turn) { _shown = turn; _shows(); }
             }
-            double time = beat.Next(FrameClock.Now);
-            if (_plan is { } plan && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
-            using (var ds = chain.Draw()) painter.Paint(ds, time);
-            chain.Present(refreshes);
-            _frames++;
-            rest = !painter.Moves;
-            if (!_shown) { _shown = true; _shows(); }
         }
+        finally { painter?.Dispose(); }
     }
-    bool _shown;
 
     (int, int) Size() { long s = Interlocked.Read(ref _size); return (Math.Max(1, (int)(s >> 32)), Math.Max(1, (int)s)); }
 

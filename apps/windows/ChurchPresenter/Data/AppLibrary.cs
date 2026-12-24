@@ -59,14 +59,13 @@ public static class AppLibrary
     {
         (_paths, Problem, _suspended) = (paths, "", false);
         Forget(); // What another library had says nothing about this one.
+        Rows? rows;
         try
         {
-            Store = new LibraryStore(paths);
-            Media = new MediaStore(Store, new MediaFiles());
-            Housekeep(() => { Media.CleanIncoming(); Media.Find(); });
-            if (IsNew(Store)) Samples.Seed(Store, Media);
-            Backup();
-            Housekeep(() => { CleanUp(); Media.Organize(); });
+            var (early, from) = (_early, _earlyPaths);
+            _early = null;
+            (Store, Media, bool isNew, rows) = early is not null && from?.Root == paths.Root ? early.GetAwaiter().GetResult() : FromDisk(paths);
+            if (isNew) { Samples.Seed(Store, Media); Settle(Store, Media); }
         }
         catch (Exception e) when (e is LibraryInUseException or LibraryTooNewException || IsDiskError(e))
         {
@@ -76,8 +75,58 @@ public static class AppLibrary
             LiveState.Current.Load("Nothing on air"); // A failure must not put samples on the screens.
             return;
         }
-        LoadAll(null);
+        LoadAll(null, rows);
     }
+
+    // ---- The start ----
+
+    static Task<(LibraryStore, MediaStore, bool IsNew, Rows?)>? _early;
+    static LibraryPaths? _earlyPaths;
+
+    /// <summary>
+    /// Starts to read the library on another thread, so the app can make its window meanwhile. The next <see cref="Open"/> of these
+    /// paths waits for it and shows any problem.
+    /// </summary>
+    public static void OpenEarly(LibraryPaths paths)
+    {
+        (_earlyPaths, _early) = (paths, Task.Run(() => FromDisk(paths)));
+        Task.Run(ContentLinks.WarmUp);
+    }
+
+    /// <summary>All that a load reads from the database, but for the media bin. Presentations have only what a list shows.</summary>
+    sealed record Rows(List<StoredFolder> Folders, List<StoredDocument> Documents, List<StoredDocument> Heads, Dictionary<string, string> Settings);
+
+    /// <summary>
+    /// Opens the library, tidies it and reads its rows. It changes nothing that the pages show, so it can run on any thread. The rows
+    /// are null for a new library, and when they cannot be read: the load then tries it again and says why.
+    /// </summary>
+    static (LibraryStore, MediaStore, bool IsNew, Rows?) FromDisk(LibraryPaths paths)
+    {
+        var store = new LibraryStore(paths);
+        try
+        {
+            var media = new MediaStore(store, new MediaFiles());
+            Housekeep(() => { media.CleanIncoming(); media.Find(); });
+            if (IsNew(store)) return (store, media, true, null);
+            Settle(store, media);
+            try { return (store, media, false, ReadRows(store)); }
+            catch (Exception e) when (e is not OutOfMemoryException) { return (store, media, false, null); }
+        }
+        catch { store.Dispose(); throw; }
+    }
+
+    static void Settle(LibraryStore store, MediaStore media)
+    {
+        Backup(store);
+        Housekeep(() => { CleanUp(store); media.Organize(); });
+    }
+
+    static Rows ReadRows(LibraryStore store) => store.Read(db => new Rows(
+        db.Folders.OrderBy(f => f.Order).ToList(),
+        db.Documents.Where(d => d.DeletedAt == null && d.Kind != ContentKind.Presentation).OrderBy(d => d.Order).ToList(),
+        db.Documents.Where(d => d.Kind == ContentKind.Presentation && (d.InLibrary || d.DeletedAt != null))
+            .Select(d => new StoredDocument { Id = d.Id, Name = d.Name, FolderId = d.FolderId, Summary = d.Summary, ModifiedAt = d.ModifiedAt, DeletedAt = d.DeletedAt }).ToList(),
+        db.Settings.ToDictionary(s => s.Key, s => s.Json)));
 
     /// <summary>
     /// Runs work on the media folder that a later start can do as well. A folder or file that Windows refuses now must not keep
@@ -152,9 +201,9 @@ public static class AppLibrary
     /// Reads all of the library. When that fails, the library is closed as it is on the disk, the app shows samples, and
     /// Problem says why: a half-loaded library that stays open would be saved as if the rest was deleted.
     /// </summary>
-    static void LoadAll(Guid? plan)
+    static void LoadAll(Guid? plan, Rows? rows = null)
     {
-        try { Read(() => LoadContent(plan)); }
+        try { Read(() => LoadContent(plan, rows ?? ReadRows(Store!))); }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             App.LogCrash("Library", e);
@@ -167,18 +216,15 @@ public static class AppLibrary
         if (Store is { } store) _ = FillStillsAsync(store);
     }
 
-    static void LoadContent(Guid? plan)
+    static void LoadContent(Guid? plan, Rows read)
     {
-        var store = Store!;
         Forget();
         var live = LiveState.Current;
         live.Reset();
 
-        Library.Folders.AddRange(store.Read(db => db.Folders.OrderBy(f => f.Order).ToList()));
-        var rows = store.Read(db => db.Documents.Where(d => d.DeletedAt == null && d.Kind != ContentKind.Presentation).OrderBy(d => d.Order).ToList());
-        var heads = store.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation && (d.InLibrary || d.DeletedAt != null))
-            .Select(d => new { d.Id, d.Name, d.FolderId, d.Summary, d.ModifiedAt, d.DeletedAt }).ToList());
-        foreach (var h in heads)
+        Library.Folders.AddRange(read.Folders);
+        var rows = read.Documents;
+        foreach (var h in read.Heads)
         {
             if (h.DeletedAt is { } gone) { Library.Deleted[h.Id] = gone; continue; }
             Library.Insert(HeadOf(h.Id, h.Name, h.FolderId, h.Summary, h.ModifiedAt));
@@ -195,8 +241,7 @@ public static class AppLibrary
         foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
         ContentNames.Sync();
 
-        var settings = store.Read(db => db.Settings.ToDictionary(s => s.Key, s => s.Json));
-        var current = LibrarySettings.Apply(settings);
+        var current = LibrarySettings.Apply(read.Settings);
         Remember(rows);
         if (Plans.All.Count(p => !p.IsTemplate) == 0) Plans.Create("New service", NextSunday(), null);
         live.StartLibrary(Plans.All.FirstOrDefault(p => p.Id == (plan ?? current) && !p.IsTemplate) ?? Plans.Nearest!);
@@ -282,10 +327,10 @@ public static class AppLibrary
     /// was only ever in services and is in none now. Ensures: what a service, a slide or a playlist still uses stays, however
     /// old its delete is. Items that only use each other all go.
     /// </summary>
-    static void CleanUp()
+    static void CleanUp(LibraryStore store)
     {
         var before = DateTime.UtcNow - KeepDeleted;
-        Store!.Write(db =>
+        store.Write(db =>
         {
             var old = db.Documents.Where(d => d.DeletedAt != null && d.DeletedAt < before || d.Kind == ContentKind.Presentation && !d.InLibrary && d.DeletedAt == null).Select(d => d.Id).ToHashSet();
             var uses = db.References.Select(r => new { r.DocumentId, r.TargetId }).ToLookup(r => r.DocumentId, r => r.TargetId);
@@ -301,11 +346,11 @@ public static class AppLibrary
     static DateTime _backupCheck;
 
     /// <summary>Makes the daily backup when it is due. An app that stays open for days looks once an hour.</summary>
-    static void Backup()
+    static void Backup(LibraryStore store)
     {
         _backupCheck = DateTime.Now.AddHours(1);
         var error = "";
-        try { Store!.BackupIfDue(); } catch (Exception e) when (IsDiskError(e)) { error = e.Message; }
+        try { store.BackupIfDue(); } catch (Exception e) when (IsDiskError(e)) { error = e.Message; }
         if (BackupError == error) return;
         BackupError = error;
         StatusChanged?.Invoke();
@@ -616,7 +661,7 @@ public static class AppLibrary
         var batch = Compare();
         if (!batch.IsEmpty) { _writing = Task.Run(() => TryWrite(batch)); return; }
         SetError("");
-        if (DateTime.Now >= _backupCheck) _writing = Task.Run(Backup);
+        if (DateTime.Now >= _backupCheck && Store is { } store) _writing = Task.Run(() => Backup(store));
     }
 
     static bool TryWrite(Batch batch)

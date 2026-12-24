@@ -28,7 +28,7 @@ Built. The compositor of section 2 draws the windows.
 | Model | `Data/Screens.cs` | A screen has a group, a look and a list of outputs. An output is a display or a rehearsal window. |
 | Picture | `Data/OutputPicture.cs` | How displays share the picture (the same picture, or one wide picture with an overlap), the corners and the color. |
 | Displays | `Data/Displays.cs` | An output remembers the device path of its display and its shape, and not its number. |
-| Windows | `Controls/Rendering/OutputWindows.cs` | One borderless window for each output. It never takes the focus and never moves to another display by itself. |
+| Windows | `Controls/Rendering/OutputWindows.cs` | One borderless window for each output. It never takes the focus and never moves to another display by itself. While the screen is off, the window is hidden and black, and its device stays ready. |
 | Test patterns | `Controls/Rendering/TestPattern.cs` | Six patterns that cover the outputs. They are never saved. |
 
 The setting `screens` has all of it for agents. A change to a screen that is on needs the live permission.
@@ -58,6 +58,17 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 - **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
 - **`OutputSnapshot` stays on the UI thread.** `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Give only the plan to another thread, and never put a GPU object into a plan.
+
+**Speed.** Measured on the development computer at 4K and 60 Hz, from the action to the changed pixels on the display. ProPresenter 22.2 is the baseline, and it opened a larger library than the app, which had the samples.
+
+| Action | ChurchPresenter | ProPresenter |
+| --- | --- | --- |
+| Start until the service shows | 0.9 s | 13.8 s |
+| Click on a slide | 24 to 50 ms | 110 to 230 ms |
+| Audience screens on | 17 to 31 ms | 22 to 46 ms |
+| Audience screens off | 12 to 25 ms | 24 to 44 ms |
+
+What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposite`), another thread reads the library while the UI thread makes the window, and the page comes before the title bar. Do not read the library in the constructor of a page or the window.
 
 Next stages:
 

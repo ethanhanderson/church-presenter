@@ -234,7 +234,6 @@ public sealed partial class ShowPage : Page
         KeyboardAccelerators.Add(Accel(VirtualKey.L, VirtualKeyModifiers.Control, () => ScrollToLive(force: true)));
         KeyboardAccelerators.Add(Accel(VirtualKey.O, VirtualKeyModifiers.Control, () => PlanFlyout.ShowAt(PlanButton)));
         KeyboardAccelerators.Add(Accel((VirtualKey)220, VirtualKeyModifiers.Control, ToggleSidebar));
-        UpdatePlanButton();
         RunList.Loaded += (_, _) =>
         {
             _runScroll = FindChild<ScrollViewer>(RunList);

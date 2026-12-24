@@ -81,6 +81,8 @@ public partial class App : Application
         // Before the library opens: a macro for "when a service opens" waits for the window.
         LiveState.Current.IsAttended = !background;
         Displays.Start();
+        // The controls take as long as the disk, so the window is made while another thread reads the library.
+        if (!background) Window = new MainWindow();
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
         AppLibrary.Open(paths);
         // A DispatcherTimer of XAML does not tick in an app that never had a window. This one does.
@@ -94,7 +96,8 @@ public partial class App : Application
 
     static void OpenWindow()
     {
-        Window = new MainWindow();
+        Window ??= new MainWindow();
+        Window.ShowLibrary();
         Window.Closed += (_, _) => { OutputWindows.Stop(); Window = null; End(); };
         Window.Activate();
         OutputWindows.Start(Window);
