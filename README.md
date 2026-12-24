@@ -12,9 +12,9 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 - **Show** — the service plan, slide cards, take live, the media bin, transitions and clear groups.
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
-- **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design.
+- **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, with their sound. The previews in the app show a still of a video, and the audio bin does not play yet.
@@ -33,6 +33,7 @@ The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
 
 - An import copies the file into the library. The app never moves or deletes a file that it did not put there.
 - Content refers to other content by id, so a rename reaches every use. The app asks before it deletes something that other content uses.
+- Slide groups and labels are content too. A new name or color reaches every slide that uses the item. After a delete, the slides keep the name; a group's slides keep their color too.
 - Only one window opens for a library. A second start brings the open window to the front.
 - `--data <folder>`, or the environment variable `CHURCHPRESENTER_DATA`, opens another library. Use it for each test, so a test never touches the real library.
 - To change the schema, change `Storage/LibraryContext.cs`, then run `dotnet tool restore` and `dotnet ef migrations add <Name>` in the app folder.
@@ -50,13 +51,16 @@ cpres apply worship.json                   # one undo step, also for many items
 cpres render theme Worship --out worship.png
 cpres render screen "Main projectors" --output --out now.png   # drawn as the outputs draw it
 cpres set presentation Doxology "Slides[0].Text=Amen"
+cpres set group Chorus Color=#A08445       # reaches every slide of the group
+cpres set setting shortcuts ClearAll=F9    # refused when another command has the key
+cpres set-text "Blessed Assurance" words.txt --headings   # a new song from pasted lyrics
 cpres undo
 ```
 
 - `apply` refuses a copy that is older than the item in the app (exit code 3). Get the item again.
 - Exit codes: 0 done, 1 failed, 2 wrong use, 3 conflict, 4 not allowed, 5 no answer from the app.
 - Settings > Agents has two switches. Agents can edit content from the start. To change what the screens show, they need "Control the live output", which is off.
-- To let agents work with a new kind of content, add it to `Commands/Kinds.cs`.
+- To let agents work with a new kind of content, add it to `Commands/Kinds.cs`. To give a command a key, add it to `Data/Shortcuts.cs`.
 
 ## Screens
 

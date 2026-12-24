@@ -453,8 +453,9 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void FillSlideTab(ServiceItem item, Slide slide)
     {
+        SetChoices(SlideLabelBox, LabelCatalog.All.Select(l => l.Name).Union(item.Slides.Select(s => s.SlideLabel).Where(l => l.Length > 0)).ToList(), slide.SlideLabel);
         if (SlideLabelBox.Text != slide.SlideLabel) SlideLabelBox.Text = slide.SlideLabel;
-        SetChoices(SlideGroupBox, SongEdit.Groups(item), slide.Group);
+        SetChoices(SlideGroupBox, GroupCatalog.Choices(item), slide.Group);
         SlideEnabled.IsOn = slide.IsEnabled;
         if (SlideHotKey.Text != slide.HotKey) SlideHotKey.Text = slide.HotKey;
         SlideBackground.Text = BackgroundOf(slide);
@@ -521,10 +522,21 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     // ---- Inspector, Slide tab ----
 
-    void OnLabelLostFocus(object sender, RoutedEventArgs e)
+    void OnLabelChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_slide is { } s) Commit("Change label", s.SlideLabel, SlideLabelBox.Text, v => s.SlideLabel = v);
+        if (!_syncing && SlideLabelBox.SelectedItem is string label) CommitLabel(label);
     }
+
+    /// <summary>A label that is typed belongs to this slide only. An empty box takes the label away.</summary>
+    void OnLabelSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
+    {
+        args.Handled = true;
+        if (!_syncing) CommitLabel(args.Text.Trim());
+    }
+
+    void CommitLabel(string label) { if (_slide is { } s) Commit("Change label", s.SlideLabel, label, v => s.SlideLabel = v); }
+
+    void OnEditGroups(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(GroupsSettingsPage));
 
     void OnHotKeyLostFocus(object sender, RoutedEventArgs e)
     {

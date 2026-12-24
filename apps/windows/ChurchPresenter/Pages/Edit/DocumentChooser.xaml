@@ -62,6 +62,8 @@
                     <DropDownButton.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
                             <MenuFlyoutItem x:Name="NewPresentation" Text="Presentation" AutomationProperties.AutomationId="NewPresentation"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewText" Text="From text…" AutomationProperties.AutomationId="NewFromText"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="NewTheme" Text="Theme" AutomationProperties.AutomationId="NewTheme"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewProp" Text="Prop" AutomationProperties.AutomationId="NewProp"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B9;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewStage" Text="Stage layout" AutomationProperties.AutomationId="NewStage"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

@@ -11,11 +11,8 @@
         Ctrl+1 and Ctrl+2 switch app pages, so tabs do not use the Ctrl+number shortcuts that the Tab view guidance suggests.
     -->
     <Page.KeyboardAccelerators>
-        <KeyboardAccelerator Key="T" Modifiers="Control" Invoked="OnNewTabKey" />
-        <KeyboardAccelerator Key="W" Modifiers="Control" Invoked="OnCloseTabKey" />
+        <!-- The key that Windows gives a tab. The others come from Shortcuts, because the user can change them. -->
         <KeyboardAccelerator Key="F4" Modifiers="Control" Invoked="OnCloseTabKey" />
-        <KeyboardAccelerator Key="Tab" Modifiers="Control" Invoked="OnNextTabKey" />
-        <KeyboardAccelerator Key="Tab" Modifiers="Control,Shift" Invoked="OnPreviousTabKey" />
     </Page.KeyboardAccelerators>
     <Grid>
         <Grid.RowDefinitions>

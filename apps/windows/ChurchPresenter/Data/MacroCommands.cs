@@ -35,7 +35,7 @@ public static class MacroCommands
             if (Live.Macros.Contains(m)) return;
             var original = m.Name;
             m.Name = UniqueName(original, n => Live.Macros.Any(x => x.Name == n));
-            if (m.Shortcut.Length > 0 && Live.Macros.Any(x => x.Shortcut == m.Shortcut)) m.Shortcut = "";
+            Shortcuts.GiveWay(m);
             foreach (var c in m.Collections.Where(c => !Live.MacroCollections.Contains(c)).ToList()) m.Collections.Remove(c);
             Live.Macros.Insert(Trash.At(at, Live.Macros.Count), m);
             restored?.Invoke(m);

@@ -215,6 +215,8 @@ static class Samples
         if (!library) { AddFolders(); MediaBin.Show(Bins()); }
         foreach (var t in ThemeCatalog.Samples()) ThemeCatalog.All.Add(t);
         PropCatalog.All.AddRange(PropCatalog.Samples());
+        GroupCatalog.All.AddRange(GroupCatalog.Samples());
+        LabelCatalog.All.AddRange(LabelCatalog.Samples());
         StageLayout.All.AddRange(StageLayout.Samples());
         LookCatalog.All.AddRange(LookCatalog.Samples());
         foreach (var l in LookPresets.Samples()) LookPresets.All.Add(l);
@@ -275,7 +277,7 @@ static class Samples
         }
         bool song = i.Kind == ItemKind.Song;
         var item = LiveState.Make(i.Title, i.Kind, Library.SectionName, song ? "" : $"{i.Parts.Length} slides", i.Parts, GroupPalette.Slate, C(0x1f2937), C(0x0b1220),
-            song ? i.Parts.Select(p => GroupPalette.For(p.Group)).ToArray() : null);
+            song ? i.Parts.Select(p => GroupCatalog.ColorOf(p.Group)).ToArray() : null);
         item.Theme = i.Theme;
         return item;
     }

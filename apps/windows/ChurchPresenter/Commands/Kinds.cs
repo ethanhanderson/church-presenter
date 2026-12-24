@@ -27,7 +27,7 @@ static class Kinds
         [
             "For words only, the commands text and set-text are shorter.",
             "Kind is Song, Presentation, Scripture or Media. It cannot change later.",
-            "A slide needs Group and Text. The app gives a new slide its colors. Keep the Id of a slide that stays, and leave out the Id of a new one.",
+            "A slide needs Group and Text. The app gives a new slide the color of its group. See the kinds group and label for the names that the library has. Keep the Id of a slide that stays, and leave out the Id of a new one.",
             "A song plays its groups in the Order of an arrangement. Put a new group in the arrangements too, or the show does not play it.",
             "Objects are the boxes on the slide, on a frame of 1920×1080, the top one last. Leave out Objects for the default words box. One text object has IsSlideText true: it shows the slide's Text.",
             "Theme is \"Theme/Slide\" and only names the theme. Use apply-theme to give the slides its style.",
@@ -121,9 +121,33 @@ static class Kinds
                 "Each step has a $type: cue, clear, message, timer, prop, stage, look, lock, goto, wait, waitMedia, layer, output, if, else, end, repeat, set, script or macro.",
                 "An if or a repeat needs an end after its steps. See describe live for the functions that script, if and repeat can use.",
                 "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive or ShowOpens. IsEnabled false turns one off.",
-                "Shortcut is Ctrl+Alt+1 to Ctrl+Alt+9, or empty. Collections names the groups of macros on the Show page.",
+                "Shortcut is the key that runs the macro, such as Ctrl+Alt+1 or F9, or empty. The setting shortcuts has the keys of commands. Collections names the groups of macros on the Show page.",
             ],
             Check = CheckMacro,
+        },
+        new ListKind<SlideGroup>
+        {
+            Key = "group", Order = 2, Stored = ContentKind.Group, Items = () => GroupCatalog.All, Remove = ContentLists.Delete, Detail = g => ContentJson.ColorOf(g.Color),
+            Help = "A slide group with its color, such as Verse 1",
+            Rules =
+            [
+                "A slide uses a group when its Group is the name of it. A new name or a new color here reaches every slide that uses it.",
+                "A Group that is not in this list is one of that presentation only, with the GroupColor of its slides.",
+                "A group that is deleted leaves its slides their Group and their color.",
+                "Shortcut is one letter or digit that goes to the group in the live item. When it is empty, each item picks a free one.",
+            ],
+            Check = (g, wrong) =>
+            {
+                if (Shortcuts.Problem(g.Shortcut, g) is { } key) wrong($"content.Shortcut: {key}.");
+                if (g.Name.Contains('[') || g.Name.Contains(']')) wrong("a group's name has no [ or ], because set-text writes a group as [Name].");
+                if (GroupCatalog.All.Find(x => x.Id == g.Id) is { } now && now.Name != g.Name && AppLibrary.HasBoth(now, g.Name) is { } both) wrong($"{both} uses {now.Name} and has a group \"{g.Name}\" too, so the two would become one.");
+            },
+        },
+        new ListKind<SlideTag>
+        {
+            Key = "label", Order = 2, Stored = ContentKind.Label, Items = () => LabelCatalog.All, Remove = ContentLists.Delete, Detail = l => ContentJson.ColorOf(l.Color),
+            Help = "A slide label with its color, such as Key change",
+            Rules = ["A slide uses a label when its SlideLabel is the name of it. A new name or a new color here reaches every slide that uses it.", "A label that is deleted leaves its words on the slides, without the color."],
         },
         Presentation,
         new PlaylistKind
@@ -175,9 +199,7 @@ static class Kinds
             };
             if (problem is not null) wrong($"content.Steps[{i}]: {problem}.");
         }
-        if (m.Shortcut.Length == 0) return;
-        if (!MacroChoices.Shortcuts.Contains(m.Shortcut)) wrong("content.Shortcut is Ctrl+Alt+1 to Ctrl+Alt+9, or empty.");
-        if (Live.Macros.FirstOrDefault(x => x.Id != m.Id && x.Shortcut == m.Shortcut) is { } other) wrong($"content.Shortcut: the macro {other.Name} has {m.Shortcut}.");
+        if (Shortcuts.Problem(m.Shortcut, m) is { } inUse) wrong($"content.Shortcut: {inUse}.");
     }
 
     static void MacroChanged(Macro m, bool was)

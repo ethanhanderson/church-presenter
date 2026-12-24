@@ -39,10 +39,10 @@ public sealed partial class LookSelector : DataTemplateSelector
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }
 
-/// <summary>The new-tab page. Raises <see cref="Picked"/> with the target the user chose or made.</summary>
+/// <summary>The new-tab page. Raises <see cref="Picked"/> with the target the user chose or made, and the view to open it in.</summary>
 public sealed partial class DocumentChooser : UserControl
 {
-    public event Action<object>? Picked;
+    public event Action<object, PresentationView?>? Picked;
 
     public DocumentChooser()
     {
@@ -56,10 +56,11 @@ public sealed partial class DocumentChooser : UserControl
             await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
             Fill(); // The library can rename, copy and delete.
         };
-        NewPresentation.Click += (_, _) => Picked?.Invoke(MakePresentation());
-        NewTheme.Click += (_, _) => Picked?.Invoke(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
-        NewProp.Click += (_, _) => Picked?.Invoke(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
-        NewStage.Click += (_, _) => Picked?.Invoke(Make(StageLayout.All, StageLayout.Blank(), "New stage layout"));
+        NewPresentation.Click += (_, _) => Pick(AddToService(LiveState.Make("New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]), "New presentation"));
+        NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
+        NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
+        NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
+        NewStage.Click += (_, _) => Pick(Make(StageLayout.All, StageLayout.Blank(), "New stage layout"));
     }
 
     /// <summary>Shows the chooser fresh: empty search with focus, all sources, current contents.</summary>
@@ -71,7 +72,8 @@ public sealed partial class DocumentChooser : UserControl
         DispatcherQueue.TryEnqueue(() => Search.Focus(FocusState.Programmatic));
     }
 
-    void Choose(ChooserEntry e) => Picked?.Invoke(e.Open());
+    void Pick(object target, PresentationView? view = null) => Picked?.Invoke(target, view);
+    void Choose(ChooserEntry e) => Pick(e.Open());
 
     void Fill()
     {
@@ -108,17 +110,16 @@ public sealed partial class DocumentChooser : UserControl
         return item;
     }
 
-    /// <summary>Makes a one-slide presentation in the library and puts it at the end of the service, as one undo step.</summary>
-    static ServiceItem MakePresentation()
+    /// <summary>Puts a new item in the library and at the end of the service, as one undo step. A title in use gets a number.</summary>
+    static ServiceItem AddToService(ServiceItem item, string step)
     {
         var live = LiveState.Current;
-        var title = Library.FreeName("New presentation", Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));
-        var item = LiveState.Make(title, ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]);
+        item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));
         var entry = Library.Add(item);
         var section = live.LastSection;
         void Join() { Library.Join(item, ""); item.Section = section.Name; section.Add(item); live.RebuildSlides(); }
         Join();
-        UndoStack.Edit.Record("New presentation",
+        UndoStack.Edit.Record(step,
             () => { Library.PutBack(entry); Join(); },
             () => { section.Remove(item); Library.LeaveService(item); Library.Withdraw(entry); live.RebuildSlides(); });
         return item;

@@ -60,6 +60,9 @@ sealed class SettingKind : Kind
             if (((ShowPart)next).Scripture is { VersesPerSlide: < 1 or > 3 }) wrong("content.Scripture.VersesPerSlide goes from 1 to 3");
             return next;
         }, next => { var s = (ShowPart)next; (Live.PlayThrough, Live.Shuffle, ScriptureOptions.Last) = (s.PlayThrough, s.Shuffle, s.Scripture ?? new()); }),
+        new("shortcuts", "The key of each command: Ctrl, Alt and Shift with a key, as Ctrl+Shift+K, or F1 to F24, PageUp or PageDown alone. An empty text is no key, and null is the key that the command starts with. A macro has its key in its Shortcut, and so does a group", typeof(Dictionary<string, string?>),
+            () => Shortcuts.Commands.Where(c => !c.IsFixed).ToDictionary(c => c.Id, c => (string?)Shortcuts.KeyOf(c)), CheckShortcuts, next =>
+                Shortcuts.Changes = Shortcuts.Commands.Where(c => !c.IsFixed && ((Dictionary<string, string?>)next)[c.Id] != c.Default).ToDictionary(c => c.Id, c => ((Dictionary<string, string?>)next)[c.Id]!)),
         new("app", "The theme of the app: Default follows Windows, or Light or Dark", typeof(AppPart), () => new AppPart(App.Theme), (next, _, _) => next, next => App.Theme = ((AppPart)next).Theme),
     ];
 
@@ -165,6 +168,19 @@ sealed class SettingKind : Kind
     {
         static HashSet<string> On(ScreensPart p) => [.. p.Screens.Where(s => s.Enabled).SelectMany(s => s.Outputs!.Select(o => $"{s.Key} {o}").Append($"{s.Key} {s.Arrangement} {s.Background}"))];
         return !On(was).SetEquals(On(next));
+    }
+
+    static object CheckShortcuts(object value, object before, Action<string> wrong)
+    {
+        // A name is found in any case, as the property names of the other settings are.
+        var given = new Dictionary<string, string?>((Dictionary<string, string?>)value, StringComparer.OrdinalIgnoreCase);
+        foreach (var id in given.Keys)
+            if (Shortcuts.Commands.FirstOrDefault(c => c.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is not { } c) wrong($"content: there is no command \"{id}\". The commands are {string.Join(", ", Shortcuts.Commands.Where(x => !x.IsFixed).Select(x => x.Id))}");
+            else if (c.IsFixed) wrong($"content.{c.Id}: this key cannot change");
+        string KeyOf(AppCommand c) => given.GetValueOrDefault(c.Id) ?? c.Default;
+        var next = Shortcuts.Commands.Where(c => !c.IsFixed).ToList();
+        foreach (var c in next) if (Shortcuts.Problem(KeyOf(c), c, KeyOf) is { } problem) wrong($"content.{c.Id}: {problem}");
+        return next.ToDictionary(c => c.Id, c => (string?)KeyOf(c));
     }
 
     static object CheckLayers(object value, object before, Action<string> wrong)

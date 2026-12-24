@@ -384,8 +384,10 @@
                          Text="{x:Bind Current.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                          GotFocus="OnNameEntered" LostFocus="OnNameLeft"
                          AutomationProperties.Name="Macro name" AutomationProperties.AutomationId="MacroName" />
-                <ComboBox x:Name="ShortcutBox" Grid.Column="2" VerticalAlignment="Center" MinWidth="150" Header="Shortcut"
-                          SelectionChanged="OnShortcutChanged" AutomationProperties.Name="Keyboard shortcut" AutomationProperties.AutomationId="MacroShortcut" />
+                <StackPanel Grid.Column="2" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="Shortcut" />
+                    <Button x:Name="ShortcutButton" MinWidth="150" HorizontalContentAlignment="Left" Click="OnShortcut" ToolTipService.ToolTip="Change the key" AutomationProperties.AutomationId="MacroShortcut" />
+                </StackPanel>
                 <!-- The collections this macro is in. A macro can be in several, as in ProPresenter. -->
                 <StackPanel Grid.Column="3" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <TextBlock Text="Collections" />
@@ -407,9 +409,6 @@
                     </Button>
                 </StackPanel>
             </Grid>
-
-            <!-- A moved shortcut is easy to miss, so say where it came from. -->
-            <InfoBar x:Name="ShortcutInfo" Grid.Row="1" Severity="Informational" IsClosable="True" IsOpen="False" Margin="24,8,24,0" />
 
             <ScrollViewer Grid.Row="2">
                 <Grid Padding="24,16,24,24" ColumnSpacing="24">

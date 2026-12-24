@@ -3,18 +3,25 @@ using System.Collections;
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// Rename, copy and delete for the kinds that are whole in memory: themes, props, stage layouts, layer sets, looks and audio
-/// playlists. The library and the settings pages share these; the save finds what changed by itself.
+/// Rename, copy and delete for the kinds that are whole in memory: themes, props, stage layouts, layer sets, looks, audio
+/// playlists, groups and labels. The library and the settings pages share these; the save finds what changed by itself.
 /// </summary>
 public static class ContentLists
 {
     static IList ListOf(IContent item) => item switch
     {
         Theme => ThemeCatalog.All, PropItem => PropCatalog.All, StageLayout => StageLayout.All, Look => LookCatalog.All, LookPreset => LookPresets.All, AudioPlaylist => LiveState.Current.Playlists,
+        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All,
         _ => throw new ArgumentException($"No list holds a {item.GetType().Name}."),
     };
 
-    static string FreeName(IContent item, string name) => Library.FreeName(name, ListOf(item).Cast<IContent>().Where(x => x != item).Select(x => x.Name));
+    static string FreeName(IContent item, string name)
+    {
+        var free = Library.FreeName(name, ListOf(item).Cast<IContent>().Where(x => x != item).Select(x => x.Name));
+        // A song that has another group with this name keeps two groups.
+        for (int n = 2; item is SlideGroup g && AppLibrary.HasBoth(g, free) is not null; n++) free = Library.FreeName($"{name} {n}", GroupCatalog.All.Where(x => x != item).Select(x => x.Name));
+        return free;
+    }
 
     /// <summary>Renames an item, and everything that uses it follows. A name in use gets a number.</summary>
     public static void Rename(IContent item, string name)
@@ -37,6 +44,7 @@ public static class ContentLists
         foreach (var id in ids) json = json.Replace(id.ToString(), Guid.CreateVersion7().ToString(), StringComparison.Ordinal);
         var copy = (T)ContentLinks.Unpack(json, item.GetType());
         copy.Name = FreeName(copy, $"{item.Name} copy");
+        if (copy is SlideGroup g) g.Shortcut = "";
         list.Insert(list.IndexOf(item) + 1, copy);
         Publish();
         return copy;
@@ -45,7 +53,7 @@ public static class ContentLists
     /// <summary>Why an item cannot be deleted now, for the menu; empty when it can.</summary>
     public static string Kept(IContent item)
     {
-        if (item is not (AudioPlaylist or LookPreset) && ListOf(item).Count < 2) return "the only one";
+        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag) && ListOf(item).Count < 2) return "the only one";
         if (item is PropItem { IsLive: true }) return "on screen now";
         if (item is StageLayout or Look && LiveState.Current.Screens.Any(s => s.Look == item.Name && item is StageLayout == (s.Group == ScreenGroup.Stage))) return "a screen uses it";
         return "";
@@ -65,9 +73,34 @@ public static class ContentLists
         {
             if (list.Contains(item)) return;
             item.Name = FreeName(item, item.Name);
+            Shortcuts.GiveWay(item);
             list.Insert(Trash.At(at, list.Count), item);
             Publish();
         }, item.Id);
+    }
+
+    /// <summary>Changes an item as a step that Undo takes back, on its settings page and on the Edit page.</summary>
+    public static void Edit(string name, IContent about, Action redo, Action undo)
+    {
+        void Run(Action change) { change(); ContentNames.Sync(); Publish(); }
+        UndoStack.Edit.Do(name, () => Run(redo), () => Run(undo), about: about);
+    }
+
+    /// <summary>Puts a new item at the end of its list, as a step.</summary>
+    public static void Add(string name, IContent item)
+    {
+        var list = ListOf(item);
+        Edit(name, item, () => { if (!list.Contains(item)) list.Add(item); }, () => { AppLibrary.SaveNow(); list.Remove(item); });
+    }
+
+    /// <summary>Moves an item in its list, as a step.</summary>
+    public static void Move(string name, IContent item, int to)
+    {
+        var list = ListOf(item);
+        int from = list.IndexOf(item);
+        if (from < 0 || to < 0 || to >= list.Count || to == from) return;
+        void Put(int at) { if (!list.Contains(item)) return; list.Remove(item); list.Insert(Trash.At(at, list.Count), item); }
+        Edit(name, item, () => Put(to), () => Put(from));
     }
 
     static void Publish()

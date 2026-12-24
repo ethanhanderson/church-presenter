@@ -17,18 +17,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
-            <KeyboardAccelerator Key="F1" Invoked="OnClearAllKey" />
-            <KeyboardAccelerator Key="F2" Invoked="OnLayerKey" />
-            <KeyboardAccelerator Key="F3" Invoked="OnLayerKey" />
-            <KeyboardAccelerator Key="F4" Invoked="OnLayerKey" />
-            <KeyboardAccelerator Key="F5" Invoked="OnLayerKey" />
-            <KeyboardAccelerator Key="F6" Invoked="OnLayerKey" />
-            <KeyboardAccelerator Key="F7" Invoked="OnLayerKey" />
+            <!-- The fixed keys. The others come from Shortcuts, because the user can change them. -->
             <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
-            <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnSearchKey" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnPageKey" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnPageKey" />
-            <KeyboardAccelerator Key="D" Modifiers="Control,Shift" Invoked="OnScenarioKey" />
         </Grid.KeyboardAccelerators>
 
         <TitleBar

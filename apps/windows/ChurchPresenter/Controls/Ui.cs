@@ -23,6 +23,9 @@ public static class Ui
     /// can miss Ctrl and Shift during a click in a desktop app, which took slides live on a Ctrl or Shift click.
     /// </summary>
     public static bool KeyHeld(Windows.System.VirtualKey key) => GetKeyState((int)key) < 0;
+    /// <summary>The Ctrl, Alt and Shift keys that are down now.</summary>
+    public static Windows.System.VirtualKeyModifiers HeldModifiers() => (KeyHeld(Windows.System.VirtualKey.Control) ? Windows.System.VirtualKeyModifiers.Control : 0)
+        | (KeyHeld(Windows.System.VirtualKey.Menu) ? Windows.System.VirtualKeyModifiers.Menu : 0) | (KeyHeld(Windows.System.VirtualKey.Shift) ? Windows.System.VirtualKeyModifiers.Shift : 0);
 
     /// <summary>Ctrl or Shift: a click with either selects and never cues.</summary>
     public static bool SelectModifier() => KeyHeld(Windows.System.VirtualKey.Control) || KeyHeld(Windows.System.VirtualKey.Shift);

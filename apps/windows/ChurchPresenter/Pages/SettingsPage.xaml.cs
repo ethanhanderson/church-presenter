@@ -50,6 +50,8 @@ public sealed partial class SettingsPage : Page
     void OnScreensClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ScreensSettingsPage));
     void OnLayerSetsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LayerSetsSettingsPage));
     void OnStageLayoutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(StageLayoutsSettingsPage));
+    void OnGroupsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(GroupsSettingsPage));
+    void OnShortcutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ShortcutsSettingsPage));
     void OnMacrosClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MacrosSettingsPage));
 
     void OnThemeChanged(object sender, SelectionChangedEventArgs e)

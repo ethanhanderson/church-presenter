@@ -530,13 +530,13 @@ public sealed class AppLibraryTests
         var log = new List<string>();
         T Pick<T>(IEnumerable<T> from) { var list = from.ToList(); return list[r.Next(list.Count)]; }
         string Name() => Pick(new[] { "Evening", "evening", "A / B: c?", "Zoë 日本語", "Clouds loop", "Song", "x", "Full", "Service countdown" }) + (r.Next(2) == 0 ? "" : " " + r.Next(9));
-        IContent Any() => Pick(AppLibrary.Loaded().OfType<IContent>().Where(x => x is Theme or PropItem or StageLayout or Look or AudioPlaylist));
+        IContent Any() => Pick(AppLibrary.Loaded().OfType<IContent>().Where(x => x is Theme or PropItem or StageLayout or Look or AudioPlaylist or SlideGroup or SlideTag));
 
         for (int round = 0; round < 6; round++)
         {
             for (int step = 0; step < 12; step++)
             {
-                int what = r.Next(32);
+                int what = r.Next(35);
                 log.Add($"{round}.{step}: {what}");
                 switch (what)
                 {
@@ -580,6 +580,9 @@ public sealed class AppLibraryTests
                         break;
                     case 30: if (Library.All.Any(e => Live.Items.Any(i => i.Id == e.Id))) Live.AddToService(Pick(Library.All.Where(e => Live.Items.Any(i => i.Id == e.Id)))); break;
                     case 31: Plans.SaveAsTemplate(Plans.Current); break;
+                    case 32: Pick(GroupCatalog.All.Append(new())).Color = Windows.UI.Color.FromArgb(255, 60, 120, (byte)(80 * r.Next(3))); break;
+                    case 33: if (Live.Items.Any(i => i.Slides.Count > 0)) { var slide = Pick(Pick(Live.Items.Where(i => i.Slides.Count > 0)).Slides); SongEdit.SetGroup(slide.Item, slide, Pick(GroupCatalog.All.Select(g => g.Name).Append(Name()))); slide.SlideLabel = Pick(LabelCatalog.All.Select(l => l.Name).Append(Name())); } break;
+                    case 34: GroupCatalog.All.Add(new() { Name = Library.FreeName(Name(), GroupCatalog.All.Select(g => g.Name)) }); break;
                     case 19: Live.OpenPlan(Pick(Plans.All.Where(p => !p.IsTemplate))); break;
                 }
                 if (r.Next(4) == 0) Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);

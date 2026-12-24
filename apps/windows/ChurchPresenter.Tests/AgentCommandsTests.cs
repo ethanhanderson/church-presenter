@@ -101,6 +101,8 @@ public sealed class AgentCommandsTests
     [DataRow("audio-playlist", """{}""")]
     [DataRow("macro", """{"Steps":[{"$type":"wait","Seconds":2}]}""")]
     [DataRow("presentation", """{"Slides":[{"Group":"Verse 1","Text":"Holy, holy, holy"}]}""")]
+    [DataRow("group", """{"Color":"#3C78B4"}""")]
+    [DataRow("label", """{"Color":"#3C78B4"}""")]
     [DataRow("playlist", """{"Date":"2027-03-28T09:00:00","Sections":[{"Name":"Worship","Items":[{"Title":"Doxology"}]}]}""")]
     public async Task ANewItemIsStoredAndUndoTakesItAway(string kind, string content)
     {

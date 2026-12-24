@@ -16,6 +16,12 @@ public sealed partial class ColorWell : UserControl
     public Color Color { get => (Color)GetValue(ColorProperty); set => SetValue(ColorProperty, value); }
     public bool IsAlphaEnabled { get; set; } = true;
     public event EventHandler<Color>? ColorChanged;
+    /// <summary>Raised once when the flyout closes with another color, with the color from before. For content that many slides use.</summary>
+    public event EventHandler<Color>? Committed;
+    /// <summary>The swatches of the flyout.</summary>
+    public IReadOnlyList<ColorChoice> Choices { get => _choices; set => Swatches.ItemsSource = _choices = value; }
+    IReadOnlyList<ColorChoice> _choices = Standard;
+    Color _opened;
 
     static readonly ColorChoice[] Standard =
     [
@@ -32,8 +38,9 @@ public sealed partial class ColorWell : UserControl
     public ColorWell()
     {
         InitializeComponent();
-        Swatches.ItemsSource = Standard;
+        Swatches.ItemsSource = _choices;
         Loaded += (_, _) => ForwardAutomation();
+        RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) => AutomationProperties.SetName(Button, AutomationProperties.GetName(this)));
         ShowColor();
     }
 
@@ -58,10 +65,18 @@ public sealed partial class ColorWell : UserControl
     void OnOpening(object? sender, object e)
     {
         _syncing = true;
+        _opened = Color;
         Picker.IsAlphaEnabled = IsAlphaEnabled;
         Picker.Color = Color;
         _syncing = false;
     }
+
+    void OnOpened(object? sender, object e)
+    {
+        if (Swatches.ItemsPanelRoot is ItemsWrapGrid grid) grid.MaximumRowsOrColumns = _choices.Count < 8 ? _choices.Count : 6;
+    }
+
+    void OnClosed(object? sender, object e) { if (Color != _opened) Committed?.Invoke(this, _opened); }
 
     void OnSwatchClick(object sender, ItemClickEventArgs e)
     {

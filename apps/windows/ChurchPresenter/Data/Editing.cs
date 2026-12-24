@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Windows.UI;
 
 namespace ChurchPresenter.Data;
@@ -152,10 +153,8 @@ public sealed class SongArrangement : Observable
 /// Edits to a song or presentation's slides. Every edit renumbers the item, rebuilds the live slide list (the live slide keeps
 /// its place) and raises <see cref="ServiceItem.SlidesChanged"/>.
 /// </summary>
-public static class SongEdit
+public static partial class SongEdit
 {
-    static readonly Color[] Palette = [GroupPalette.Blue, GroupPalette.Ochre, GroupPalette.Sage, GroupPalette.Violet, GroupPalette.Teal, GroupPalette.Plum, GroupPalette.Slate];
-
     /// <summary>The words as Reflow shows them: "[Group]" lines start a group, a blank line between slides.</summary>
     public static string ToReflow(ServiceItem item)
     {
@@ -175,7 +174,7 @@ public static class SongEdit
     /// Rebuilds the slides from Reflow text. A "[Name]" line starts a group; a blank line starts a slide; other lines are words.
     /// Text before any group line goes in a group named "Verse 1" if the item has no group yet.
     /// Ensures: existing slides are reused in order, so their style, notes and media stay; a known group keeps its color and a new
-    /// group takes the next palette color; a new slide has the word style of the slide before it; empty slides are dropped.
+    /// group takes the color of the library's group, or the next palette color; a new slide has the word style of the slide before it; empty slides are dropped.
     /// </summary>
     public static void ApplyReflow(ServiceItem item, string text)
     {
@@ -188,7 +187,7 @@ public static class SongEdit
         for (int i = 0; i < parsed.Count; i++)
         {
             var (group, words) = parsed[i];
-            if (!colors.TryGetValue(group, out var color)) colors[group] = color = NextColor(colors.Values);
+            if (!colors.TryGetValue(group, out var color)) colors[group] = color = GroupCatalog.Find(group)?.Color ?? GroupPalette.Next(colors.Values);
             var slide = i < old.Count ? old[i] : NewSlide(item, template, group, color);
             if (i >= old.Count && old.Count > 0) slide.Objects.First(o => o.IsSlideText).CopyStyleFrom(old[^1].Objects.First(o => o.IsSlideText), geometry: true);
             slide.Group = group;
@@ -201,32 +200,121 @@ public static class SongEdit
         Finish(item);
     }
 
-    /// <summary>Reads Reflow text into (group, words) pairs. Empty slides are dropped.</summary>
-    internal static List<(string Group, string Text)> ParseReflow(string text, string defaultGroup)
+    /// <summary>
+    /// Reads Reflow text into (group, words) pairs. Empty slides are dropped. With <paramref name="headings"/>, the text is a
+    /// pasted song: a line such as "Verse 1", "Chorus:" or "(Bridge)" starts a group too. A heading with no words plays its group
+    /// again, a verse with no number gets the next one, and a second chorus with other words is Chorus 2.
+    /// </summary>
+    internal static List<(string Group, string Text)> ParseReflow(string text, string defaultGroup, bool headings = false)
     {
-        var result = new List<(string, string)>();
+        var result = new List<(string Group, string Text)>();
         var group = defaultGroup;
         var buffer = new List<string>();
+        var known = new Dictionary<string, List<string>>();
+        int start = 0;
         void Flush()
         {
             if (buffer.Count > 0) result.Add((group, string.Join("\n", buffer)));
             buffer.Clear();
         }
+        void EndGroup()
+        {
+            Flush();
+            if (!headings) return;
+            var words = result.Skip(start).Select(r => r.Text).ToList();
+            if (words.Count == 0 && known.TryGetValue(group, out var again)) result.AddRange(again.Select(w => (group, w)));
+            else if (words.Count > 0 && !char.IsAsciiDigit(group[^1]))
+            {
+                var name = group;
+                for (int n = 2; known.TryGetValue(name, out var other) && !other.SequenceEqual(words); n++) name = $"{group} {n}";
+                for (int i = start; i < result.Count; i++) result[i] = (name, words[i - start]);
+                known.TryAdd(name, words);
+            }
+            else if (words.Count > 0) known.TryAdd(group, words);
+            start = result.Count;
+        }
         foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
             var line = raw.TrimEnd();
-            if (IsGroupLine(line)) { Flush(); group = line.Trim()[1..^1].Trim(); }
+            if (headings && HeadingIn(line) is { } heading)
+            {
+                EndGroup();
+                group = heading != "Verse" ? heading : $"Verse {known.Keys.Select(k => VerseNumber().Match(k)).Where(m => m.Success).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty().Max() + 1}";
+            }
+            else if (IsGroupLine(line)) { EndGroup(); group = line.Trim()[1..^1].Trim(); }
             else if (line.Trim().Length == 0) Flush();
             else buffer.Add(line);
         }
-        Flush();
+        EndGroup();
         return result;
     }
+
+    // The words that lyrics use for a part of a song, with no hyphen and no space. One letter needs a number: "V1".
+    static readonly Dictionary<string, string> Parts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["verse"] = "Verse", ["stanza"] = "Verse", ["chorus"] = "Chorus", ["refrain"] = "Refrain", ["prechorus"] = "Pre-Chorus", ["postchorus"] = "Post-Chorus", ["bridge"] = "Bridge", ["tag"] = "Tag",
+        ["intro"] = "Intro", ["introduction"] = "Intro", ["outro"] = "Outro", ["ending"] = "Ending", ["interlude"] = "Interlude", ["instrumental"] = "Instrumental", ["coda"] = "Coda", ["vamp"] = "Vamp", ["hook"] = "Hook", ["turnaround"] = "Turnaround",
+    };
+    static readonly Dictionary<string, string> Letters = new(StringComparer.OrdinalIgnoreCase) { ["v"] = "Verse", ["c"] = "Chorus", ["b"] = "Bridge" };
+
+    [GeneratedRegex(@"^Verse (\d{1,2})$")] private static partial Regex VerseNumber();
+    [GeneratedRegex(@"\s*[(\[]?\s*\b(x\s*\d|\d\s*x)\s*[)\]]?$", RegexOptions.IgnoreCase)] private static partial Regex PlayedTwice();
+    [GeneratedRegex(@"^(\p{L}[\p{L}\- ]*?)?\s*(\d{1,2})?$")] private static partial Regex PartAndNumber();
+
+    /// <summary>
+    /// The group that a line of pasted lyrics starts, or null when it is a line of words. A part of a song needs no sign; another
+    /// group of the library needs a colon, because its name can also be sung.
+    /// </summary>
+    static string? HeadingIn(string line)
+    {
+        var t = line.Trim();
+        bool square = IsGroupLine(t), round = t.Length > 2 && t[0] == '(' && t[^1] == ')';
+        if (square || round) t = t[1..^1].Trim();
+        var whole = t;
+        // "[Chorus: Choir]" says who sings it.
+        if (square && t.IndexOf(':') is > 0 and var colon) t = t[..colon];
+        bool marked = square || t.EndsWith(':');
+        t = PlayedTwice().Replace(t.TrimEnd(':').TrimEnd(), "").Trim();
+        if (!square && !round && t.Length is 2 or 3 && t[^1] is '.' or ')' && t[..^1].All(char.IsAsciiDigit)) t = t[..^1]; // "2." is a verse of a hymn.
+        if (PartAndNumber().Match(t) is { Success: true } m && t.Length > 0)
+        {
+            string word = m.Groups[1].Value.Replace("-", "").Replace(" ", ""), number = m.Groups[2].Value.TrimStart('0');
+            var part = word.Length == 0 ? "Verse" : Parts.GetValueOrDefault(word) ?? (number.Length > 0 ? Letters.GetValueOrDefault(word) : null);
+            if (part is not null && (word.Length > 0 || number.Length > 0)) return number.Length > 0 ? $"{part} {number}" : part;
+        }
+        if (marked && GroupCatalog.All.Find(g => g.Name.Equals(t, StringComparison.OrdinalIgnoreCase)) is { } group) return group.Name;
+        return square ? whole : null;
+    }
+
+    /// <summary>
+    /// A new song or presentation with the slides of a text; null when the text has no words. With <paramref name="headings"/>, one
+    /// line above the first heading is the title and no slide, unless <paramref name="title"/> is another one. With no title, the
+    /// item takes that line, or else its first line of words.
+    /// </summary>
+    public static ServiceItem? FromText(string title, ItemKind kind, string text, bool headings)
+    {
+        var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
+        var first = lines.Select((l, i) => (Text: l.Trim(), At: i)).Where(l => l.Text.Length > 0).Take(2).ToList();
+        title = title.Trim();
+        if (headings && first is [var top, var next] && HeadingIn(top.Text) is null && HeadingIn(next.Text) is not null && (title.Length == 0 || title.Equals(top.Text, StringComparison.OrdinalIgnoreCase)))
+        {
+            title = top.Text;
+            lines.RemoveAt(top.At);
+        }
+        var words = ParseReflow(string.Join('\n', lines), kind == ItemKind.Song ? "Verse 1" : "Slide", headings);
+        if (words.Count == 0) return null;
+        if (title.Length == 0) title = words[0].Text.Split('\n')[0].Trim().TrimEnd(',', ';', '.', ':');
+        if (title.Length > 60) title = title[..60].TrimEnd();
+        return LiveState.Make(title, kind, Library.SectionName, "", [.. words], groupColors: kind == ItemKind.Song ? [.. words.Select(w => ColorFor(w.Group))] : null);
+    }
+
+    /// <summary>"Chorus 2" has the color of the chorus when the library does not have it.</summary>
+    static Color ColorFor(string group) => (GroupCatalog.Find(group) ?? GroupCatalog.Find(group.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd()))?.Color ?? GroupPalette.Slate;
 
     static bool IsGroupLine(string line)
     {
         var t = line.Trim();
-        return t.Length > 2 && t[0] == '[' && t[^1] == ']';
+        return t.Length > 2 && t[0] == '[' && t[^1] == ']' && t[1..^1].Trim().Length > 0;
     }
 
     /// <summary>Splits a slide at a caret position in its words. Requires: 0 &lt; caret &lt; Text.Length. Returns the new slide.</summary>
@@ -264,7 +352,7 @@ public static class SongEdit
     public static Slide InsertAfter(ServiceItem item, Slide? after)
     {
         var reference = after ?? item.Slides.LastOrDefault();
-        var added = reference is null ? NewSlide(item, null, "Verse 1", Palette[0]) : CopyOf(item, reference, "", full: false);
+        var added = reference is null ? NewSlide(item, null, "Verse 1", GroupCatalog.ColorOf("Verse 1")) : CopyOf(item, reference, "", full: false);
         int at = after is null ? item.Slides.Count : item.Slides.IndexOf(after) + 1;
         item.Slides.Insert(at, added);
         Finish(item);
@@ -319,7 +407,7 @@ public static class SongEdit
         Finish(item);
     }
 
-    /// <summary>Moves a slide to a group; an existing group's color is reused, a new group takes the next palette color.</summary>
+    /// <summary>Moves a slide to a group; the item's color for the group is reused; a group that is new to it takes the library's color.</summary>
     public static void SetGroup(ServiceItem item, Slide slide, string group)
     {
         if (slide.Group == group) return;
@@ -332,9 +420,9 @@ public static class SongEdit
     /// <summary>The group names of the item, in first-use order.</summary>
     public static IReadOnlyList<string> Groups(ServiceItem item) => item.Slides.Select(s => s.Group).Distinct().ToList();
 
-    /// <summary>The color a group has in this item, or the next free palette color for a new group.</summary>
+    /// <summary>The color a group has in this item, else in the library, else the next free palette color.</summary>
     public static Color GroupColor(ServiceItem item, string group) =>
-        item.Slides.FirstOrDefault(s => s.Group == group)?.GroupColor ?? NextColor(item.Slides.Select(s => s.GroupColor));
+        item.Slides.FirstOrDefault(s => s.Group == group)?.GroupColor ?? GroupCatalog.Find(group)?.Color ?? GroupPalette.Next(item.Slides.Select(s => s.GroupColor));
 
     /// <summary>Slides that have a line longer than <paramref name="maxChars"/> or more than <paramref name="maxLines"/> lines.</summary>
     public static IReadOnlyList<Slide> TooLong(ServiceItem item, int maxChars, int maxLines) =>
@@ -428,12 +516,6 @@ public static class SongEdit
             int before = i == 0 ? -1 : arrangement.Order.ToList().LastIndexOf(groups[i - 1]);
             arrangement.Order.Insert(i == 0 ? 0 : before < 0 ? arrangement.Order.Count : before + 1, groups[i]);
         }
-    }
-
-    static Color NextColor(IEnumerable<Color> used)
-    {
-        var taken = used.ToHashSet();
-        return Palette.Cast<Color?>().FirstOrDefault(c => !taken.Contains(c!.Value)) ?? Palette[taken.Count % Palette.Length];
     }
 
     static string[] LinesOf(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -532,7 +614,7 @@ public static class SongEdit
 public sealed class UndoStack : Observable
 {
     const int Limit = 100;
-    readonly List<(string Name, Action Redo, Action Undo, object? By)> _undo = [], _redo = [];
+    readonly List<(string Name, Action Redo, Action Undo, object? By, object? About, DateTime Time)> _undo = [], _redo = [];
     // An undo action can change properties that the editors record again. This flag drops those records.
     bool _running;
 
@@ -545,13 +627,17 @@ public sealed class UndoStack : Observable
     public string RedoName => _redo.Count > 0 ? _redo[^1].Name : "";
     /// <summary>Who made the step that Undo would undo; null for the operator.</summary>
     public object? UndoBy => _undo.Count > 0 ? _undo[^1].By : null;
+    /// <summary>The item that the step is about, for a page that undoes only its own steps; null when the step does not say.</summary>
+    public object? UndoAbout => _undo.Count > 0 ? _undo[^1].About : null;
+    public object? RedoAbout => _redo.Count > 0 ? _redo[^1].About : null;
+    public DateTime UndoTime => _undo.Count > 0 ? _undo[^1].Time : default;
 
     /// <summary>Does a step. One that throws is not recorded.</summary>
-    public void Do(string name, Action redo, Action undo, object? by = null)
+    public void Do(string name, Action redo, Action undo, object? by = null, object? about = null)
     {
         bool nested = _running;
         Run(redo);
-        if (!nested) Push(name, redo, undo, by);
+        if (!nested) Push(name, redo, undo, by, about);
     }
 
     /// <summary>Records a step that already happened (an edit typed in a field).</summary>
@@ -595,9 +681,9 @@ public sealed class UndoStack : Observable
     public event Action? Changed;
     void RaiseChanged() => Changed?.Invoke();
 
-    void Push(string name, Action redo, Action undo, object? by = null)
+    void Push(string name, Action redo, Action undo, object? by = null, object? about = null)
     {
-        _undo.Add((name, redo, undo, by));
+        _undo.Add((name, redo, undo, by, about, DateTime.Now));
         if (_undo.Count > Limit) _undo.RemoveAt(0);
         _redo.Clear();
         Notify();

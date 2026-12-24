@@ -156,7 +156,7 @@ sealed class PresentationKind : Kind
         {
             var group = s["Group"]?.ToString() ?? "";
             s["GroupColor"] ??= slides.Find(x => x != s && x["Group"]?.ToString() == group && x["GroupColor"] is not null)?["GroupColor"]?.DeepClone()
-                ?? ContentJson.ColorOf(kind switch { ItemKind.Song => GroupPalette.For(group), ItemKind.Scripture => GroupPalette.Plum, _ => GroupPalette.Slate });
+                ?? ContentJson.ColorOf(kind == ItemKind.Scripture ? GroupPalette.Plum : GroupCatalog.ColorOf(group));
             s["BgA"] ??= look?["BgA"]?.DeepClone() ?? "#1F2937";
             s["BgB"] ??= look?["BgB"]?.DeepClone() ?? "#0B1220";
             s["IsTransparent"] ??= look?["IsTransparent"]?.DeepClone() ?? kind is ItemKind.Song or ItemKind.Scripture;

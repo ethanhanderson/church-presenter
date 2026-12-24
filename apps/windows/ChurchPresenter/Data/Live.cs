@@ -58,7 +58,10 @@ public sealed class Layer : Observable
     {
         LayerKind.Text => "\uE8D2", LayerKind.Shader => "\uE790", LayerKind.Color => "\uE706", LayerKind.Video => "\uE714", _ => "\uE81E",
     };
-    public string Shortcut { get; init; } = "";
+    /// <summary>The command that clears this layer, for its key; empty for a layer that the user added.</summary>
+    public string Command { get; init; } = "";
+    public string Shortcut => Command.Length > 0 ? Shortcuts.KeyOf(Command) : "";
+    public void KeyChanged() => Raise(nameof(ToolTip));
     public bool IsVisual { get; init; } = true;
 
     string _content = "";
@@ -282,15 +285,18 @@ public sealed class ServiceItem : Observable, IContent
     }
 
     /// <summary>
-    /// The key that jumps to each group, as ProPresenter's group hotkeys do. A numbered group takes its number
-    /// (Verse 2 is 2); any other takes the first letter of its name that the item has not used (Chorus is C,
+    /// The key that jumps to each group, as ProPresenter's group hotkeys do. A group of the library that has a key of its own
+    /// keeps it. Of the others, a numbered group takes its number (Verse 2 is 2); any other takes the first letter of its name that the item has not used (Chorus is C,
     /// then Coda is O). Ensures: each key belongs to one group of this item; a group with no free key has none.
     /// </summary>
     public IReadOnlyDictionary<string, char> GroupKeys()
     {
         var map = new Dictionary<string, char>();
         var used = new HashSet<char>();
-        foreach (var group in Slides.Select(s => s.Group).Distinct())
+        var groups = Slides.Select(s => s.Group).Distinct().ToList();
+        foreach (var group in groups)
+            if (GroupCatalog.Find(group)?.Shortcut is [var own] && used.Add(own)) map[group] = own;
+        foreach (var group in groups.Where(g => !map.ContainsKey(g)))
         {
             char last = group.Length > 0 ? group[^1] : ' ';
             if (char.IsAsciiDigit(last) && (group.Length == 1 || !char.IsAsciiDigit(group[^2])) && used.Add(last)) { map[group] = last; continue; }
@@ -681,6 +687,9 @@ public sealed partial class LiveState : Observable
     /// <summary>When the last clear happened, so Ctrl+Z can tell whether a clear or a delete came last.</summary>
     public DateTime LastClearTime { get; private set; }
 
+    /// <summary>When the step happened that Ctrl+Z takes back now; the default when there is none.</summary>
+    public DateTime UndoTime => Trash.Latest is { } d && (!CanUndo || d.Time > LastClearTime) ? d.Time : CanUndo ? LastClearTime : default;
+
     /// <summary>
     /// Ctrl+Z: undoes the newest of the last clear and the last delete. A delete made before the clear never
     /// comes back in place of the cleared layers.
@@ -950,7 +959,7 @@ public sealed partial class LiveState : Observable
         _liveSlide = -1; _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
-        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear();
+        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear();
         ClearGroups.Clear();
         Timers.Clear();
         Messages.Clear();
@@ -962,12 +971,12 @@ public sealed partial class LiveState : Observable
         SetVariable("services", 0.0);
 
         Layers.Clear();
-        Layers.Add(new Layer { Key = "msg", Kind = LayerKind.Messages, Name = "Messages", Glyph = "\uE8BD", Shortcut = "F6" });
-        Layers.Add(new Layer { Key = "props", Kind = LayerKind.Props, Name = "Props", Glyph = "\uECA5", Shortcut = "F4" });
-        Layers.Add(new Layer { Key = "ann", Kind = LayerKind.Announcements, Name = "Announcements", Glyph = "\uE789", Shortcut = "F7" });
-        Layers.Add(new Layer { Key = "slide", Kind = LayerKind.Slide, Name = "Slide", Glyph = "\uE8A5", Shortcut = "F2" });
-        Layers.Add(new Layer { Key = "media", Kind = LayerKind.Media, Name = "Media", Glyph = "\uE714", Shortcut = "F3" });
-        Layers.Add(new Layer { Key = "audio", Kind = LayerKind.Audio, Name = "Audio", Glyph = "\uEC4F", Shortcut = "F5", IsVisual = false });
+        Layers.Add(new Layer { Key = "msg", Kind = LayerKind.Messages, Name = "Messages", Glyph = "\uE8BD", Command = "ClearMessages" });
+        Layers.Add(new Layer { Key = "props", Kind = LayerKind.Props, Name = "Props", Glyph = "\uECA5", Command = "ClearProps" });
+        Layers.Add(new Layer { Key = "ann", Kind = LayerKind.Announcements, Name = "Announcements", Glyph = "\uE789", Command = "ClearAnnouncements" });
+        Layers.Add(new Layer { Key = "slide", Kind = LayerKind.Slide, Name = "Slide", Glyph = "\uE8A5", Command = "ClearSlide" });
+        Layers.Add(new Layer { Key = "media", Kind = LayerKind.Media, Name = "Media", Glyph = "\uE714", Command = "ClearMedia" });
+        Layers.Add(new Layer { Key = "audio", Kind = LayerKind.Audio, Name = "Audio", Glyph = "\uEC4F", Command = "ClearAudio", IsVisual = false });
 
         ScreensOnAtStart = true;
         // The outputs of the user's screens are not here, so a sample never shows on a real display.
@@ -1139,32 +1148,6 @@ public sealed partial class LiveState : Observable
     }
 
     static (Color, Color) Bg(Color c) => (Color.FromArgb(255, (byte)(c.R * 0.3), (byte)(c.G * 0.3), (byte)(c.B * 0.35)), Color.FromArgb(255, 0x1b, 0x16, 0x2b));
-
-    static Color C(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-}
-
-/// <summary>
-/// The fixed slide group colors. They never change at run time, so a group looks the same on every PC.
-/// Each is muted (saturation about 40%, mid value), while a Windows accent and the live red are vivid:
-/// a selection or live outline then stands apart from any card by saturation, whatever its hue.
-/// No group uses red, so the live outline never matches a card.
-/// </summary>
-static class GroupPalette
-{
-    public static readonly Color Blue = C(0x5476a8), Ochre = C(0xa08445), Sage = C(0x4f8a6c), Violet = C(0x7b67a3),
-        Teal = C(0x468a8a), Plum = C(0x8a5f86), Slate = C(0x66707e);
-
-    /// <summary>The color for a group name, the same in every song: verses in order, then chorus and ending.</summary>
-    public static Color For(string group) => group switch
-    {
-        "Verse 1" or "Verse" => Blue,
-        "Verse 2" => Sage,
-        "Verse 3" => Teal,
-        "Verse 4" => Plum,
-        "Chorus" => Ochre,
-        "Ending" => Violet,
-        _ => Slate,
-    };
 
     static Color C(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 }

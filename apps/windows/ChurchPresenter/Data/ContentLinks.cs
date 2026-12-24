@@ -1,15 +1,17 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using ChurchPresenter.Storage;
+using Windows.UI;
 
 namespace ChurchPresenter.Data;
 
 /// <summary>
 /// One name that content uses, and the item it means. Content holds names, because that is what the operator reads and types
 /// (a script says play("Clouds loop")). The link keeps the id beside the name, so the name can follow a rename.
-/// Part is the theme slide inside a theme.
+/// Part is the theme slide inside a theme. Color is the color that a group had at the save: slides keep a color of their own, so
+/// this tells whether the group got another one since then.
 /// </summary>
-public sealed record ContentLink(ContentKind Kind, Guid Id, string Name, Guid? Part = null);
+public sealed record ContentLink(ContentKind Kind, Guid Id, string Name, Guid? Part = null, Color? Color = null);
 
 /// <summary>
 /// Every place where content names other content. Save collects the names from here, load and rename change them here, so
@@ -26,8 +28,15 @@ public static partial class ContentLinks
             case ServiceItem item:
                 item.Theme = V(ContentKind.Theme, item.Theme);
                 foreach (var s in item.Slides) Visit(s, visit);
+                foreach (var a in item.Arrangements)
+                    for (int i = 0; i < a.Order.Count; i++)
+                        if (V(ContentKind.Group, a.Order[i]) is var part && part != a.Order[i]) a.Order[i] = part;
+                // A group that only got another name is no new group.
+                if (item.KnownGroups is { } known && known.Select(g => V(ContentKind.Group, g)).ToList() is var groups && !groups.SequenceEqual(known)) item.KnownGroups = groups;
                 break;
             case Slide s:
+                s.Group = V(ContentKind.Group, s.Group);
+                s.SlideLabel = V(ContentKind.Label, s.SlideLabel);
                 if (s.Media is { } m && V(ContentKind.MediaCue, m.Name) is var cue && cue != m.Name) s.Media = m with { Name = cue };
                 foreach (var step in s.Actions.Steps) Visit(step, visit);
                 foreach (var o in s.StoredObjects ?? []) o.MediaFile = V(ContentKind.MediaCue, o.MediaFile);
@@ -62,11 +71,13 @@ public static partial class ContentLinks
                     {
                         TriggerKind.TimerEnds => V(ContentKind.Timer, t.Value),
                         TriggerKind.ItemLive => V(ContentKind.Presentation, t.Value),
+                        TriggerKind.GroupLive => V(ContentKind.Group, t.Value),
                         _ => t.Value,
                     };
                 break;
             case PresentationSummary p:
                 p.Theme = V(ContentKind.Theme, p.Theme);
+                p.GroupNames = p.GroupNames?.Select(g => V(ContentKind.Group, g)).ToArray();
                 if (p.First is { } first) Visit(first, visit);
                 break;
             case MacroStep step: VisitStep(step, V); break;
@@ -136,7 +147,7 @@ public static partial class ContentLinks
         var links = new Dictionary<(ContentKind, string), ContentLink>();
         Visit(content, (kind, name) =>
         {
-            if (!links.ContainsKey((kind, name)) && ContentNames.Find(kind, name) is { } to) links[(kind, name)] = new(kind, to.Id, name, to.Part);
+            if (!links.ContainsKey((kind, name)) && ContentNames.Find(kind, name) is { } to) links[(kind, name)] = new(kind, to.Id, name, to.Part, kind == ContentKind.Group ? ContentNames.ColorOf(to.Id) : null);
             return name;
         });
         var list = links.Values.ToArray();
@@ -149,13 +160,14 @@ public static partial class ContentLinks
     /// </summary>
     public static void WarmUp()
     {
-        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new ServiceItem { Slides = { new Slide() } }];
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new ServiceItem { Slides = { new Slide() } }];
         // Without the names, which belong to the UI thread.
         foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
     }
 
     /// <summary>
-    /// Reads stored content. Ensures: a name whose item got a new name while this content was not loaded has the new one.
+    /// Reads stored content. Ensures: a name whose item got a new name while this content was not loaded has the new one, and so
+    /// has a slide whose group got a new color.
     /// </summary>
     public static T Unpack<T>(string json) where T : class => (T)Unpack(json, typeof(T));
 
@@ -165,15 +177,28 @@ public static partial class ContentLinks
         var content = ContentJson.Read(e.Content, type);
         if (e.Links is not { Length: > 0 }) return content;
         var names = new Dictionary<(ContentKind, string), string>();
+        var colors = new Dictionary<string, Color>();
         foreach (var link in e.Links)
         {
-            if (ContentNames.NameOf(link.Kind, link.Id, link.Part) is { } now) { ContentNames.Prefer(link, now); if (now != link.Name) names[(link.Kind, link.Name)] = now; }
+            if (ContentNames.NameOf(link.Kind, link.Id, link.Part) is { } now)
+            {
+                ContentNames.Prefer(link, now);
+                if (now != link.Name) names[(link.Kind, link.Name)] = now;
+                if (link.Color is { } was && ContentNames.ColorOf(link.Id) is { } color && color != was) colors[now] = color;
+            }
             // The item is deleted. Its id stays known, so the next save keeps the link and a restore finds it again.
             else ContentNames.Remember(link);
         }
         if (names.Count > 0) Visit(content, (kind, name) => names.GetValueOrDefault((kind, name), name));
+        if (content is ServiceItem item) foreach (var s in item.Slides) if (colors.TryGetValue(s.Group, out var color)) s.GroupColor = color;
         return content;
     }
+
+    /// <summary>Reads stored content as it is, without the names of the open library.</summary>
+    public static T ReadContent<T>(string json) => (T)ContentJson.Read(ContentJson.Read<Envelope>(json).Content, typeof(T));
+
+    /// <summary>The name by which stored content uses an item; null when it has no link to it.</summary>
+    public static string? NameIn(string json, Guid id) => ContentJson.Read<Envelope>(json).Links?.FirstOrDefault(l => l.Id == id)?.Name;
 }
 
 /// <summary>
@@ -190,6 +215,15 @@ public static class ContentNames
     static readonly Dictionary<(ContentKind Kind, string Name), Target> _gone = [];
     /// <summary>Names that items had before a rename. An undo can bring one back.</summary>
     static readonly Dictionary<(ContentKind Kind, string Name), Target> _former = [];
+
+    /// <summary>The color of each group and label at the last look, also of deleted ones.</summary>
+    static readonly Dictionary<Guid, Color> _colors = [];
+    /// <summary>One change of a group's color. A slide that had a color of its own gets it back when the change is taken back.</summary>
+    sealed record Paint(Color From, Color To, List<(Slide Slide, Color Was)> Own);
+    static readonly Dictionary<Guid, List<Paint>> _paints = [];
+
+    /// <summary>The color that a group had at the last look: the one that its slides follow now.</summary>
+    public static Color? ColorOf(Guid id) => _colors.TryGetValue(id, out var c) ? c : null;
 
     /// <summary>
     /// The item whose name someone types now. Content keeps its last whole name until the typing ends, because a half-typed
@@ -213,9 +247,13 @@ public static class ContentNames
     /// <summary>Two songs can have one title. Then the name means the one that stored content points to, as it did before the start.</summary>
     public static void Prefer(ContentLink link, string now) => _byName[(link.Kind, now)] = new(link.Id, link.Part);
 
-    public static void Remember(ContentLink link) => _gone[(link.Kind, link.Name)] = new(link.Id, link.Part);
+    public static void Remember(ContentLink link)
+    {
+        _gone[(link.Kind, link.Name)] = new(link.Id, link.Part);
+        if (link.Color is { } color) _colors.TryAdd(link.Id, color);
+    }
 
-    public static void Clear() { _byName = []; _byId = []; _gone.Clear(); _former.Clear(); Typing = null; }
+    public static void Clear() { _byName = []; _byId = []; _gone.Clear(); _former.Clear(); _colors.Clear(); _paints.Clear(); Typing = null; }
 
     /// <summary>Everything that has a name another item can use.</summary>
     static IEnumerable<(ContentKind Kind, Guid Id, Guid? Part, string Name)> Now()
@@ -232,11 +270,13 @@ public static class ContentNames
         foreach (var m in live.Messages) yield return (ContentKind.Message, m.Id, null, m.Name);
         foreach (var m in live.Macros) yield return (ContentKind.Macro, m.Id, null, m.Name);
         foreach (var c in MediaBin.Items) yield return (ContentKind.MediaCue, c.Id, null, c.Name);
+        foreach (var g in GroupCatalog.All) yield return (ContentKind.Group, g.Id, null, g.Name);
+        foreach (var l in LabelCatalog.All) yield return (ContentKind.Label, l.Id, null, l.Name);
     }
 
     /// <summary>
     /// Takes in new, renamed and deleted items. Ensures: a name in loaded content that meant a renamed item has the item's
-    /// new name; two items that swapped names swap in the content too.
+    /// new name; two items that swapped names swap in the content too; the slides of a group that got another color have it.
     /// </summary>
     public static void Sync()
     {
@@ -255,12 +295,59 @@ public static class ContentNames
             if (!byId.TryGetValue((kind, was.Id, was.Part), out var now)) _gone[(kind, name)] = was;
             else if (now != name) { renamed[(kind, name)] = now; _former[(kind, name)] = was; }
         }
+        // Slides whose own group joins the library now, because a new or a renamed group took its name. They get its color.
+        var joins = new List<(Slide Slide, SlideGroup Group)>();
+        foreach (var g in GroupCatalog.All)
+            if (!AppLibrary.IsReading && byId[(ContentKind.Group, g.Id, null)] is var name && byName[(ContentKind.Group, name)].Id == g.Id && Find(ContentKind.Group, name)?.Id != g.Id)
+                joins.AddRange(SlidesIn(name).Select(s => (s, g)));
         (_byName, _byId) = (byName, byId);
         foreach (var key in _gone.Keys.Where(byName.ContainsKey).ToList()) _gone.Remove(key);
-        if (renamed.Count == 0) return;
         string Map(ContentKind kind, string name) => renamed.GetValueOrDefault((kind, name), name);
-        foreach (var content in AppLibrary.Loaded()) ContentLinks.Visit(content, Map);
-        LiveState.Current.RenameLive(Map);
+        if (renamed.Count > 0)
+        {
+            foreach (var content in AppLibrary.Loaded()) ContentLinks.Visit(content, Map);
+            LiveState.Current.RenameLive(Map);
+        }
+        foreach (var (slide, group) in joins) slide.GroupColor = group.Color;
+        bool painted = Colors();
+        if (painted || joins.Count > 0 || renamed.Keys.Any(k => k.Item1 is ContentKind.Group or ContentKind.Label)) ShowSlides();
+    }
+
+    /// <summary>The slides in memory that have this group, with those that the library list draws.</summary>
+    static List<Slide> SlidesIn(string group) =>
+        AppLibrary.Loaded().SelectMany(c => c switch { ServiceItem i => i.Slides, PresentationSummary { First: { } first } => new List<Slide> { first }, _ => new List<Slide>() }).Where(s => s.Group == group).ToList();
+
+    /// <summary>Gives slides the new colors of their groups. Returns true when a group or a label looks different now.</summary>
+    static bool Colors()
+    {
+        bool any = false;
+        foreach (var l in LabelCatalog.All) { any |= _colors.TryGetValue(l.Id, out var was) && was != l.Color; _colors[l.Id] = l.Color; }
+        foreach (var g in GroupCatalog.All)
+        {
+            bool changed = _colors.TryGetValue(g.Id, out var was) && was != g.Color;
+            _colors[g.Id] = g.Color;
+            if (!changed) continue;
+            any = true;
+            var name = NameOf(ContentKind.Group, g.Id)!;
+            var slides = SlidesIn(name);
+            if (!_paints.TryGetValue(g.Id, out var paints)) _paints[g.Id] = paints = [];
+            // An undo gives back the color from before. The slides that had another one then get that one.
+            var back = paints.Count > 0 && paints[^1].From == g.Color && paints[^1].To == was ? paints[^1] : null;
+            var own = slides.Where(s => s.GroupColor != was).Select(s => (s, s.GroupColor)).ToList();
+            foreach (var s in slides) s.GroupColor = g.Color;
+            if (back is null) { paints.Add(new(was, g.Color, own)); continue; }
+            paints.Remove(back);
+            foreach (var (slide, color) in back.Own) if (slide.Group == name) slide.GroupColor = color;
+        }
+        return any;
+    }
+
+    /// <summary>Tells the pages that the groups of slides changed. A page that opens later reads them anyway.</summary>
+    static void ShowSlides()
+    {
+        if (AppLibrary.IsReading) return;
+        LiveState.Current.RebuildSlides();
+        foreach (var item in LiveState.Current.Items.Concat(Library.Loaded).Distinct().ToList()) item.RaiseSlidesChanged();
     }
 
     /// <summary>

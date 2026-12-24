@@ -8,7 +8,7 @@ namespace ChurchPresenter.Storage;
 public enum ContentKind
 {
     Presentation = 1, Playlist = 2, Theme = 3, Prop = 4, StageLayout = 5, LayerSet = 6, Look = 7, ClearGroup = 8,
-    Timer = 9, Message = 10, AudioPlaylist = 11, Macro = 12,
+    Timer = 9, Message = 10, AudioPlaylist = 11, Macro = 12, Group = 13, Label = 14,
     /// <summary>A media cue. It has its own table; the kind marks references to it.</summary>
     MediaCue = 20,
 }

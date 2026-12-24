@@ -53,7 +53,7 @@ public static class MacroChoices
 
     public static List<Choice> Items => Live.Items.Select(i => new Choice(i.Title, i.Title)).ToList();
 
-    public static List<Choice> Groups => Live.Slides.Select(s => s.Group).Where(g => g.Length > 0).Distinct().Select(g => new Choice(g, g)).ToList();
+    public static List<Choice> Groups => Live.Slides.Select(s => s.Group).Where(g => g.Length > 0).Union(GroupCatalog.All.Select(g => g.Name)).Select(g => new Choice(g, g)).ToList();
 
     public static List<Choice> ScreenGroups => [new(ScreenGroup.Audience, "Audience"), new(ScreenGroup.Stage, "Stage")];
 
@@ -81,8 +81,6 @@ public static class MacroChoices
         LayerKind.Video => VideoFiles.FirstOrDefault()?.Value as string ?? "",
         _ => "",
     };
-
-    public static string[] Shortcuts => ["None", .. Enumerable.Range(1, 9).Select(i => $"Ctrl+Alt+{i}")];
 
     /// <summary>The engine matches clock triggers with DateTime.TryParse against "h:mm tt", so store that form.</summary>
     public static string ClockText(TimeSpan t) => DateTime.Today.Add(t).ToString("h:mm tt", CultureInfo.InvariantCulture);

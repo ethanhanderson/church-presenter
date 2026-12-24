@@ -5,12 +5,16 @@ using Microsoft.UI.Xaml;
 namespace ChurchPresenter.Data;
 
 /// <summary>What a list shows of a presentation without its slides. Stored beside the content, so a list reads no content.</summary>
-public sealed record PresentationSummary(ItemKind Kind, int Slides, string Groups, int Arrangements, string Theme, Slide? First)
+public sealed record PresentationSummary(ItemKind Kind, int Slides, string[]? GroupNames, int Arrangements, string Theme, Slide? First)
 {
+    /// <summary>Settable, because a renamed group changes them.</summary>
+    public string[]? GroupNames { get; set; } = GroupNames;
+    /// <summary>The groups in short, such as "V1 C V2".</summary>
+    public string Groups => string.Join(" ", (GroupNames ?? []).Select(Short));
     /// <summary>Settable, because a renamed theme changes it.</summary>
     public string Theme { get; set; } = Theme;
 
-    public static PresentationSummary Of(ServiceItem i) => new(i.Kind, i.Slides.Count, string.Join(" ", SongEdit.Groups(i).Select(Short)),
+    public static PresentationSummary Of(ServiceItem i) => new(i.Kind, i.Slides.Count, [.. SongEdit.Groups(i)],
         Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault());
 
     /// <summary>"Verse 2" as "V2", "Chorus" as "C".</summary>
@@ -24,7 +28,7 @@ public sealed class LibraryEntry : IContent
     public string Title { get; set; } = "";
     string IContent.Name { get => Title; set => Title = value; }
     public Guid? FolderId { get; set; }
-    PresentationSummary _summary = new(ItemKind.Presentation, 0, "", 1, "", null);
+    PresentationSummary _summary = new(ItemKind.Presentation, 0, null, 1, "", null);
     string? _summaryJson;
     public PresentationSummary Summary { get => _summary; set { _summary = value; _summaryJson = null; } }
     /// <summary>The summary as it is stored. Kept, because the app compares each entry with what is saved once each second.</summary>

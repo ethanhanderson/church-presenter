@@ -43,7 +43,8 @@ public static class Ask
         var used = AppLibrary.UsedBy(item.Id);
         if (used.Count == 0) { Go(); return; }
         var names = string.Join(", ", used.Take(4)) + (used.Count > 4 ? $" and {used.Count - 4} more" : "");
-        var then = item switch { Theme => "those slides lose its style", Look => "every layer shows in its place", _ => "that content goes on without it" };
+        var then = item switch { Theme => "those slides lose its style", Look => "every layer shows in its place",
+            SlideGroup => "their slides keep the name and the color, but no longer change with it", SlideTag => "their slides keep the words, without the color", _ => "that content goes on without it" };
         Confirm(at, $"{names} {(used.Count == 1 ? "uses" : "use")} “{item.Name}”. If you delete it, {then}.", "Delete", Go);
     }
 

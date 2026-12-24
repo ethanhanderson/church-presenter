@@ -26,7 +26,11 @@ public sealed class SlideItem : Observable
     bool? _start;
     /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
     public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
-    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}: {Slide.Text.Replace('\n', ' ')}";
+    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}: {Slide.Text.Replace('\n', ' ')}";
+    /// <summary>The slide's label, with the color that the library gives it. A label of this slide only has a neutral color.</summary>
+    public string LabelText => Slide.SlideLabel;
+    public Visibility LabelVisibility => LabelText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Brush LabelBrush => new SolidColorBrush(Readable(LabelCatalog.Find(LabelText)?.Color ?? GroupPalette.Slate));
     public string RowText => Slide.IsMedia ? $"{Slide.Item.Title} · {Slide.Media?.Length}" : Slide.Text;
     public Visibility MediaVisibility => Slide.IsMedia ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SwatchVisibility => Slide.Item.IsMissing ? Visibility.Collapsed : Visibility.Visible;
@@ -41,6 +45,8 @@ public sealed class SlideItem : Observable
     /// <summary>The file name at the right of the label row; hidden for a missing file, whose caption says so.</summary>
     public string CardFileName => Slide.Item.IsMissing ? "" : MediaFileName;
     public Visibility GroupCaptionVisibility => GroupCaption.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Table: the line above the words, with the group and the label.</summary>
+    public Visibility HeadVisibility => GroupCaption.Length + LabelText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility NotesVisibility => Slide.Notes.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>
     /// The group color as a card background, darkened until white text on it meets the 4.5:1 contrast ratio.
@@ -128,6 +134,7 @@ public sealed class SlideItem : Observable
     public bool IsSelected { get => _selected; set { if (Set(ref _selected, value)) Raise(nameof(SelectionVisibility)); } }
     public Visibility SelectionVisibility => IsSelected ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>The group key, shown on the first card of each group so the operator can see which key jumps there.</summary>
+    public void RaiseKey() => Raise(nameof(GroupKey));
     public string GroupKey => IsGroupStart && Slide.Item.GroupKeys().TryGetValue(Slide.Group, out var k) ? k.ToString() : "";
 }
 
@@ -230,10 +237,17 @@ public sealed partial class ShowPage : Page
         RunList.AddHandler(PointerPressedEvent, new PointerEventHandler(OnRunListPointerPressed), true);
         // Page shortcuts would otherwise show as a "Ctrl+B" tooltip over anything on the page; each control's tooltip names its own key.
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
-        KeyboardAccelerators.Add(Accel(VirtualKey.B, VirtualKeyModifiers.Control, () => SetMediaPane(MediaToggle.IsChecked != true)));
-        KeyboardAccelerators.Add(Accel(VirtualKey.L, VirtualKeyModifiers.Control, () => ScrollToLive(force: true)));
-        KeyboardAccelerators.Add(Accel(VirtualKey.O, VirtualKeyModifiers.Control, () => PlanFlyout.ShowAt(PlanButton)));
-        KeyboardAccelerators.Add(Accel((VirtualKey)220, VirtualKeyModifiers.Control, ToggleSidebar));
+        var keys = new CommandKeys(this, () =>
+        [
+            KeyAction.For("SlideNext", () => Step(1)),
+            KeyAction.For("SlidePrevious", () => Step(-1)),
+            KeyAction.For("SlideLive", () => ScrollToLive(force: true)),
+            KeyAction.For("ServiceChoose", () => PlanFlyout.ShowAt(PlanButton)),
+            KeyAction.For("ViewMedia", () => SetMediaPane(MediaToggle.IsChecked != true)),
+            KeyAction.For("ViewSidebar", ToggleSidebar),
+            KeyAction.For("BinBack", () => OnBinBack(this, new())),
+            KeyAction.For("BinForward", () => OnBinForward(this, new())),
+        ]);
         RunList.Loaded += (_, _) =>
         {
             _runScroll = FindChild<ScrollViewer>(RunList);
@@ -252,8 +266,12 @@ public sealed partial class ShowPage : Page
             UndoStack.Edit.Changed += RefreshCardActions;
             MediaBin.Changed += OnBinsChanged;
             Library.Changed += OnBinsChanged;
+            Library.Changed += ShowGroupKeys;
             MediaImport.Changed += ShowImport;
             AppLibrary.StatusChanged += OnLibraryStatus;
+            Shortcuts.Changed += ShowKeyTips;
+            keys.Attach();
+            ShowKeyTips();
             ShowImport();
             OnBinsChanged(); // The bins can change while another page is open.
             Rebuild();
@@ -269,16 +287,31 @@ public sealed partial class ShowPage : Page
             UndoStack.Edit.Changed -= RefreshCardActions;
             MediaBin.Changed -= OnBinsChanged;
             Library.Changed -= OnBinsChanged;
+            Library.Changed -= ShowGroupKeys;
             MediaImport.Changed -= ShowImport;
             AppLibrary.StatusChanged -= OnLibraryStatus;
+            Shortcuts.Changed -= ShowKeyTips;
+            keys.Detach();
         };
     }
 
-    static KeyboardAccelerator Accel(VirtualKey key, VirtualKeyModifiers mods, Action a)
+    string _groupKeys = "";
+    /// <summary>The cards show the new key when a group of the library got one.</summary>
+    void ShowGroupKeys()
     {
-        var k = new KeyboardAccelerator { Key = key, Modifiers = mods };
-        k.Invoked += (_, e) => { a(); e.Handled = true; };
-        return k;
+        var now = string.Join('|', Data.GroupCatalog.All.Select(g => $"{g.Name}={g.Shortcut}"));
+        if (_groupKeys == now) return;
+        _groupKeys = now;
+        foreach (var s in _slides) s.RaiseKey();
+    }
+
+    void ShowKeyTips()
+    {
+        ToolTipService.SetToolTip(MediaToggle, Shortcuts.Tip("Media pane", "ViewMedia"));
+        ToolTipService.SetToolTip(PlanButton, Shortcuts.Tip("Choose a service", "ServiceChoose"));
+        ToolTipService.SetToolTip(BinBack, Shortcuts.Tip("Back", "BinBack"));
+        ToolTipService.SetToolTip(BinForward, Shortcuts.Tip("Forward", "BinForward"));
+        ToolTipService.SetToolTip(ClearAllButton, $"{Shortcuts.Tip("Clear all layers", "ClearAll")}. Locked layers stay.");
     }
 
     void OnLivePropertyChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
@@ -508,12 +541,7 @@ public sealed partial class ShowPage : Page
     void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (HasModifier() || InEditor()) return;
-        if (e.Key is VirtualKey.PageDown or VirtualKey.PageUp)
-        {
-            Step(e.Key == VirtualKey.PageDown ? 1 : -1);
-            e.Handled = true;
-        }
-        else if (KeyChar(e.Key) is { } c && JumpToGroup(c)) e.Handled = true;
+        if (KeyChar(e.Key) is { } c && JumpToGroup(c)) e.Handled = true;
     }
 
     /// <summary>Arrows and Space when the run list, the outline or the show bar has focus, or nothing does.</summary>

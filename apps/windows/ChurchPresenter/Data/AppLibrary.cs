@@ -94,7 +94,11 @@ public static class AppLibrary
     }
 
     /// <summary>All that a load reads from the database, but for the media bin. Presentations have only what a list shows.</summary>
-    sealed record Rows(List<StoredFolder> Folders, List<StoredDocument> Documents, List<StoredDocument> Heads, Dictionary<string, string> Settings);
+    sealed record Rows(List<StoredFolder> Folders, List<StoredDocument> Documents, List<StoredDocument> Heads, Dictionary<string, string> Settings)
+    {
+        /// <summary>What a library from before groups and labels were content gets; null for every other library.</summary>
+        public (List<SlideGroup> Groups, List<SlideTag> Labels)? Made { get; init; }
+    }
 
     /// <summary>
     /// Opens the library, tidies it and reads its rows. It changes nothing that the pages show, so it can run on any thread. The rows
@@ -126,7 +130,10 @@ public static class AppLibrary
         db.Documents.Where(d => d.DeletedAt == null && d.Kind != ContentKind.Presentation).OrderBy(d => d.Order).ToList(),
         db.Documents.Where(d => d.Kind == ContentKind.Presentation && (d.InLibrary || d.DeletedAt != null))
             .Select(d => new StoredDocument { Id = d.Id, Name = d.Name, FolderId = d.FolderId, Summary = d.Summary, ModifiedAt = d.ModifiedAt, DeletedAt = d.DeletedAt }).ToList(),
-        db.Settings.ToDictionary(s => s.Key, s => s.Json)));
+        db.Settings.ToDictionary(s => s.Key, s => s.Json))
+    {
+        Made = db.Settings.Any(s => s.Key == "groups" && s.Json == "\"make\"") ? GroupCatalog.FromContent(db.Documents.Where(d => d.Kind == ContentKind.Presentation).Select(d => d.Json)) : null,
+    });
 
     /// <summary>
     /// Runs work on the media folder that a later start can do as well. A folder or file that Windows refuses now must not keep
@@ -235,6 +242,14 @@ public static class AppLibrary
         // Names come first: reading content looks up the present name of everything it links to. Themes come before the
         // rest, because their slides have names of their own.
         MediaBin.Reload();
+        _updating = false;
+        if (read.Made is { } made)
+        {
+            // The first save writes them, links every presentation to them, and says that this is done.
+            GroupCatalog.All.AddRange(made.Groups);
+            LabelCatalog.All.AddRange(made.Labels);
+            _updating = true;
+        }
         ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind, r.Id, (Guid?)null, r.Name)));
         foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
         ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s)))));
@@ -264,6 +279,8 @@ public static class AppLibrary
             ContentKind.AudioPlaylist => Into<AudioPlaylist>(live.Playlists),
             ContentKind.Macro => Into<Macro>(live.Macros),
             ContentKind.Playlist => Into<ServicePlan>(Plans.All),
+            ContentKind.Group => Into<SlideGroup>(GroupCatalog.All),
+            ContentKind.Label => Into<SlideTag>(LabelCatalog.All),
             _ => null,
         };
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
@@ -365,6 +382,15 @@ public static class AppLibrary
             .Join(db.Documents.Where(d => d.DeletedAt == null), r => r.DocumentId, d => d.Id, (r, d) => d.Name).OrderBy(n => n).ToList());
     }
 
+    /// <summary>The names of the presentations that have a slide with this hot key.</summary>
+    public static IReadOnlyList<string> SlidesWithKey(char key)
+    {
+        if (!IsOpen) return [];
+        SaveNow();
+        string upper = $"\"HotKey\":\"{key}\"", lower = $"\"HotKey\":\"{char.ToLowerInvariant(key)}\"";
+        return Store!.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation && d.DeletedAt == null && (d.Json.Contains(upper) || d.Json.Contains(lower))).Select(d => d.Name).OrderBy(n => n).ToList());
+    }
+
     /// <summary>One deleted item, for the Recently deleted list.</summary>
     public sealed record DeletedItem(Guid Id, ContentKind Kind, string Name, DateTime At, int UsedBy);
 
@@ -400,6 +426,7 @@ public static class AppLibrary
         {
             // Services may have the same name; the other kinds are found by it.
             if (row.Kind != ContentKind.Playlist) back.Name = Library.FreeName(back.Name, Catalog().Where(c => c.Kind == row.Kind && c.Item != back).Select(c => c.Item.Name));
+            Shortcuts.GiveWay(back);
             ContentNames.Sync();
             if (row.Kind == ContentKind.ClearGroup) LiveState.Current.NotifyClearGroups();
         }
@@ -502,6 +529,8 @@ public static class AppLibrary
         foreach (var x in live.Playlists) yield return (ContentKind.AudioPlaylist, x);
         foreach (var x in live.Macros) yield return (ContentKind.Macro, x);
         foreach (var x in Plans.All) yield return (ContentKind.Playlist, x);
+        foreach (var x in GroupCatalog.All) yield return (ContentKind.Group, x);
+        foreach (var x in LabelCatalog.All) yield return (ContentKind.Label, x);
     }
 
     /// <summary>Writes the running order on screen into the open plan.</summary>
@@ -523,14 +552,14 @@ public static class AppLibrary
         var seen = new HashSet<Guid>();
         var folders = Library.Folders.Select(f => f.Id).ToHashSet();
 
-        void Add(Guid id, SavedRow row, IReadOnlyList<ContentLink>? links)
+        void Add(Guid id, SavedRow row, IReadOnlyList<ContentLink>? links, bool quiet = false)
         {
             if (!seen.Add(id)) return;
             // The database empties this column itself when the folder goes, so what is remembered must do the same.
             if (row.FolderId is { } folder && !folders.Contains(folder)) row = row with { FolderId = null };
             var was = _saved.GetValueOrDefault(id);
             if (row.Json is null && was is not null) row = row with { Json = was.Json };
-            if (was != row) changes.Add(new(id, row, links, was is null || was.Name != row.Name || was.Json is not null && was.Json != row.Json));
+            if (was != row) changes.Add(new(id, row, links, !quiet && !_updating && (was is null || was.Name != row.Name || was.Json is not null && was.Json != row.Json)));
         }
 
         var order = new Dictionary<ContentKind, int>();
@@ -552,11 +581,19 @@ public static class AppLibrary
             bool deleted = Library.Deleted.TryGetValue(item.Id, out var at);
             if (entry is not null)
             {
-                if (_saved.GetValueOrDefault(item.Id) is { Json: { } was } && was != json) entry.ModifiedAt = DateTime.UtcNow;
+                if (!_updating && _saved.GetValueOrDefault(item.Id) is { Json: { } was } && was != json) entry.ModifiedAt = DateTime.UtcNow;
                 if (entry.SummaryJson != text) { entry.Summary = summary; entry.SummaryJson = text; }
                 if (entry.Title != item.Title) Library.Rename(entry, item.Title);
             }
             Add(item.Id, new(ContentKind.Presentation, item.Title, json, text, entry is not null ? entry.FolderId : _saved.GetValueOrDefault(item.Id)?.FolderId, entry is not null || deleted, 0, deleted ? at : null), links);
+        }
+        foreach (var (row, item) in Users(seen))
+        {
+            var (json, links) = ContentLinks.Pack(item);
+            var summary = PresentationSummary.Of(item);
+            var text = ContentJson.Write(summary);
+            if (Library.Find(row.Id) is { } entry) (entry.Summary, entry.SummaryJson, row.Name, row.FolderId) = (summary, text, entry.Title, entry.FolderId);
+            Add(row.Id, SavedRow.Of(row) with { Json = json, Summary = text }, links, quiet: true);
         }
         // A presentation that is not loaded can still move to another folder, get a new name, or go.
         foreach (var e in Library.All) Add(e.Id, new(ContentKind.Presentation, e.Title, null, e.SummaryJson, e.FolderId, true, 0, null), null);
@@ -574,6 +611,48 @@ public static class AppLibrary
         var goneFolders = _savedFolders.Keys.Except(Library.Folders.Select(f => f.Id)).ToList();
         var settings = LibrarySettings.Read().Where(s => _savedSettings.GetValueOrDefault(s.Key) != s.Json).ToList();
         return new(changes, changedFolders, goneFolders, settings);
+    }
+
+    /// <summary>
+    /// True until the groups that this app made for an old library are saved. That save only adds links: slides keep their colors,
+    /// and no item counts as edited.
+    /// </summary>
+    static bool _updating;
+
+    /// <summary>
+    /// The presentations that are not loaded and use a name that a group or a label got just now. They have no link to it yet, so a
+    /// later change of the item would not reach them. The caller stores them again, with the link.
+    /// </summary>
+    static List<(StoredDocument Row, ServiceItem Item)> Users(HashSet<Guid> loaded)
+    {
+        bool Fresh(IContent x) => _saved.GetValueOrDefault(x.Id) is not { DeletedAt: null } was || was.Name != x.Name;
+        var (groups, labels) = (GroupCatalog.All.Where(Fresh).ToList(), LabelCatalog.All.Where(Fresh).ToList());
+        var texts = groups.Select(g => g.Name).Concat(labels.Select(l => l.Name)).Distinct().Select(ContentJson.Write).ToList();
+        var found = new List<(StoredDocument, ServiceItem)>();
+        if (texts.Count == 0) return found;
+        foreach (var row in Store!.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation).AsEnumerable().Where(d => !loaded.Contains(d.Id) && texts.Any(t => d.Json.Contains(t, StringComparison.Ordinal))).ToList()))
+        {
+            ServiceItem item;
+            try { item = ContentLinks.Unpack<ServiceItem>(row.Json); } catch (Exception e) when (e is not OutOfMemoryException) { continue; }
+            Prepare(item);
+            foreach (var g in groups.Where(_ => !_updating))
+                if (ContentLinks.NameIn(row.Json, g.Id) is null) foreach (var s in item.Slides.Where(s => s.Group == g.Name)) s.GroupColor = g.Color;
+            found.Add((row, item));
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// A presentation that uses this group and has another group with the name already; null when there is none. With one name, the
+    /// two would become one group.
+    /// </summary>
+    public static string? HasBoth(SlideGroup group, string name)
+    {
+        if (!IsOpen) return null;
+        SaveNow();
+        var text = ContentJson.Write(name);
+        return Store!.Read(db => db.References.Where(r => r.TargetId == group.Id).Join(db.Documents.Where(d => d.Kind == ContentKind.Presentation && d.Json.Contains(text)), r => r.DocumentId, d => d.Id, (r, d) => new { d.Name, d.Json }).ToList())
+            .FirstOrDefault(d => ContentLinks.NameIn(d.Json, group.Id) != name && ContentLinks.ReadContent<ServiceItem>(d.Json).Slides.Any(s => s.Group == name))?.Name;
     }
 
     /// <summary>
@@ -634,6 +713,7 @@ public static class AppLibrary
             foreach (var s in batch.Settings) if (db.Settings.Find(s.Key) is { } known) known.Json = s.Json; else db.Settings.Add(s);
         });
         foreach (var c in batch.Changes) _saved[c.Id] = c.Row;
+        _updating = false;
         foreach (var f in batch.Folders) _savedFolders[f.Id] = (f.Kind, f.Name, f.Order);
         foreach (var id in batch.GoneFolders) _savedFolders.Remove(id);
         foreach (var s in batch.Settings) _savedSettings[s.Key] = s.Json;

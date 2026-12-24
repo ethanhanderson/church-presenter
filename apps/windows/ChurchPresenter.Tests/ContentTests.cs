@@ -18,6 +18,7 @@ public sealed class ContentTests
     [
         typeof(ServiceItem), typeof(Theme), typeof(PropItem), typeof(StageLayout), typeof(Look), typeof(LookPreset),
         typeof(ClearGroup), typeof(ShowTimer), typeof(ShowMessage), typeof(AudioPlaylist), typeof(Macro), typeof(ServicePlan),
+        typeof(SlideGroup), typeof(SlideTag),
     ];
     static IEnumerable<object[]> AllKinds => Kinds.Select(t => new object[] { t });
 

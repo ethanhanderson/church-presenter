@@ -10,7 +10,7 @@
             <TextBlock x:Name="Hex" VerticalAlignment="Center" />
         </StackPanel>
         <DropDownButton.Flyout>
-            <Flyout Placement="Bottom" Opening="OnOpening">
+            <Flyout Placement="Bottom" Opening="OnOpening" Opened="OnOpened" Closed="OnClosed">
                 <StackPanel Spacing="8">
                     <GridView x:Name="Swatches" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnSwatchClick" AutomationProperties.Name="Standard colors">
                         <GridView.ItemTemplate>

@@ -186,6 +186,7 @@ public static class AgentCommands
         var now = Kinds.Presentation.List().Any(i => i.Name.Equals(title, StringComparison.OrdinalIgnoreCase) || i.Id == title) ? Kinds.Presentation.Find(title) : null;
         var kind = ItemKind.Song;
         if (r.Flag("kind") is { } word && (!Enum.TryParse(word, true, out kind) || kind is ItemKind.Media or ItemKind.Scripture || int.TryParse(word, out _))) throw CommandException.Usage("--kind is song or presentation.");
+        if (r.Has("headings") && (now is not null || kind != ItemKind.Song)) throw CommandException.Usage("--headings is for a new song. Write [Group] lines for the others.");
         var batch = new Batch { Force = r.Has("force") };
         if (now is not null)
         {
@@ -198,8 +199,8 @@ public static class AgentCommands
         if (now is not null) copy = PresentationKind.Copy(now.Id);
         else
         {
-            var words = SongEdit.ParseReflow(text, kind == ItemKind.Song ? "Verse 1" : "Slide");
-            copy = LiveState.Make(title, kind, Library.SectionName, "", words.ToArray(), groupColors: kind == ItemKind.Song ? words.Select(w => GroupPalette.For(w.Group)).ToArray() : null);
+            copy = SongEdit.FromText(title, kind, text, r.Has("headings")) ?? throw CommandException.Invalid("The text has no words.");
+            copy.Title = title;
         }
         if (now is not null) SongEdit.ApplyReflow(copy, text);
         if (r.Flag("theme") is { } theme) Style(copy, theme);

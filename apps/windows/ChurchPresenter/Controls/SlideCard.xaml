@@ -41,20 +41,31 @@
             <Grid Grid.Row="1" Height="30" Margin="2,0" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{x:Bind Item.NumberText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind Item.MissingVisibility, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" MaxWidth="150" TextTrimming="CharacterEllipsis" />
                     <!-- The group key, on the group's first card: pressing it on the Show page jumps here. -->
                     <Border x:Name="GroupKeyCap" Visibility="{x:Bind KeyVisibility(Item.GroupKey, ShowGroupKey), Mode=OneWay}" BorderBrush="#99FFFFFF" BorderThickness="1" CornerRadius="3" Padding="4,0" MinWidth="18" VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind Item.GroupKey, Mode=OneWay}">
                         <TextBlock Text="{x:Bind Item.GroupKey, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="White" HorizontalAlignment="Center" />
                     </Border>
                 </StackPanel>
-                <TextBlock Grid.Column="2" Text="{x:Bind Item.CardFileName, Mode=OneWay}" MaxWidth="120" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <!-- The file name gives way first: the group key and the label are what the operator looks for. -->
+                <Grid Grid.Column="2" ColumnSpacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{x:Bind Item.CardFileName, Mode=OneWay}" MaxWidth="120" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <!-- The slide label. The light edge keeps it apart from a card in the same color. -->
+                    <Border Grid.Column="1" Visibility="{x:Bind Item.LabelVisibility, Mode=OneWay}" Background="{x:Bind Item.LabelBrush, Mode=OneWay}" BorderBrush="#99FFFFFF" BorderThickness="1" CornerRadius="3" Padding="5,0" MaxWidth="110">
+                        <TextBlock Text="{x:Bind Item.LabelText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                </Grid>
             </Grid>
         </Grid>
         <Border BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind Item.LiveVisibility, Mode=OneWay}" />

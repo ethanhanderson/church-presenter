@@ -25,6 +25,9 @@
             <controls:NavCard x:Name="LibraryCard" Header="Library" Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
+            <controls:NavCard Header="Groups and labels" Description="The names and colors that slides use, such as Verse 1 and Key change." Opened="OnGroupsClick" AutomationProperties.AutomationId="GroupsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EC;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
             <tk:SettingsCard Header="Bibles" Description="3 translations installed" IsClickEnabled="True">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE82D;" /></tk:SettingsCard.HeaderIcon>
             </tk:SettingsCard>
@@ -38,9 +41,9 @@
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
-            <tk:SettingsCard Header="Keyboard shortcuts" Description="F1–F7 clear layers · arrows advance slides · Ctrl+Z restores a clear" IsClickEnabled="True">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></tk:SettingsCard.HeaderIcon>
-            </tk:SettingsCard>
+            <controls:NavCard Header="Keyboard shortcuts" Description="The keys of commands, macros and slide groups." Opened="OnShortcutsClick" AutomationProperties.AutomationId="ShortcutsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
             <tk:SettingsCard Header="Focus mode for volunteers" Description="Start in Show with only the service, slides and clears">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B3;" /></tk:SettingsCard.HeaderIcon>
                 <ToggleSwitch />
@@ -81,7 +84,7 @@
             </tk:SettingsCard>
 
             <TextBlock Text="Demo data" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <tk:SettingsCard Header="Content" Description="My library, or a sample that stresses the design: empty output, many screens, long names. Changes to a sample are not saved. Ctrl+Shift+D cycles.">
+            <tk:SettingsCard Header="Content" Description="My library, or a sample that stresses the design: empty output, many screens, long names. Changes to a sample are not saved.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D5;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="ScenarioBox" MinWidth="200" SelectionChanged="OnScenarioChanged" AutomationProperties.Name="Content" AutomationProperties.AutomationId="ScenarioBox" />
             </tk:SettingsCard>

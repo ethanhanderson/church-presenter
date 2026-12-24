@@ -31,7 +31,6 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     /// <summary>Page-owned rows: they carry the number, the running mark and null-safe editor slots.</summary>
     public ObservableCollection<StepRow> StepRows { get; } = [];
     public ObservableCollection<TriggerRow> TriggerRows { get; } = [];
-    public string[] Shortcuts { get; } = MacroChoices.Shortcuts;
     public List<ScriptFunctionInfo> ScriptReads { get; } = ScriptFunctionInfo.Reads;
     public List<ScriptFunctionInfo> ScriptCommands { get; } = ScriptFunctionInfo.Commands;
 
@@ -75,7 +74,6 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         // Set here, not by x:Bind: x:Bind starts after OnNavigatedTo, and Open needs the items to select the macro and its shortcut.
         MacroList.ItemsSource = Listed;
         MacroList.ContextFlyout = UndoMenu.Background(MacroCommands.Scope);
-        ShortcutBox.ItemsSource = Shortcuts;
     }
 
     void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -375,7 +373,6 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         UnwatchTriggers();
         _dryTimer.Stop();
         Current = m;
-        ShortcutInfo.IsOpen = false;
 
         // Choice lists are read again here, because the bins, timers and items can change while the page is away.
         _syncingRows = true;
@@ -396,8 +393,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
 
         _loading = true;
         if (MacroList.SelectedItem != m) MacroList.SelectedItem = m;
-        ShortcutBox.SelectedIndex = Math.Max(0, Array.IndexOf(Shortcuts, m.Shortcut));
         _loading = false;
+        ShowShortcut();
         PaintTile();
         ShowMembership();
         UpdateTriggerCount();
@@ -422,10 +419,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
                 Current?.Touch();
                 break;
             case nameof(Macro.Shortcut):
-                // A shortcut can also move away from this macro when another macro takes it.
-                _loading = true;
-                ShortcutBox.SelectedIndex = Math.Max(0, Array.IndexOf(Shortcuts, Current?.Shortcut ?? ""));
-                _loading = false;
+                ShowShortcut();
                 break;
         }
     }
@@ -469,24 +463,18 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         m.Touch();
     }
 
-    void OnShortcutChanged(object sender, SelectionChangedEventArgs e)
+    void ShowShortcut()
     {
-        if (_loading || Current is not { } m) return;
-        var key = ShortcutBox.SelectedIndex <= 0 ? "" : Shortcuts[ShortcutBox.SelectedIndex];
-        if (key == m.Shortcut) return;
-        // One key runs one macro, so a key that another macro owns moves to this one.
-        var other = key.Length == 0 ? null : Live.Macros.FirstOrDefault(x => x != m && x.Shortcut == key);
-        if (other is not null)
-        {
-            other.Shortcut = "";
-            other.Touch();
-            ShortcutInfo.Title = $"{key} moved to {m.Name}";
-            ShortcutInfo.Message = $"{other.Name} has no shortcut now.";
-            ShortcutInfo.IsOpen = true;
-        }
-        else ShortcutInfo.IsOpen = false;
-        m.Shortcut = key;
-        m.Touch();
+        var key = Current?.Shortcut is { Length: > 0 } k ? k : "None";
+        ShortcutButton.Content = key;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ShortcutButton, $"Keyboard shortcut, {key}");
+    }
+
+    async void OnShortcut(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { } m) return;
+        await Controls.KeyDialog.ShowAsync(XamlRoot, m);
+        ShortcutButton.Focus(FocusState.Programmatic);
     }
 
     void OnRun(object sender, RoutedEventArgs e)

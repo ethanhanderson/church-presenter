@@ -1,4 +1,5 @@
 using ChurchPresenter.Controls.Editor;
+using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages.Edit;
 using Microsoft.UI.Xaml;
@@ -55,10 +56,18 @@ public sealed partial class EditPage : Page
     public EditPage()
     {
         InitializeComponent();
-        Chooser.Picked += target => EditSession.Open(target, start: StartArrangement.Default);
+        Chooser.Picked += (target, view) => EditSession.Open(target, view, StartArrangement.Default);
         Tabs.TabItemsChanged += (_, _) => OnTabsReordered();
+        var keys = new CommandKeys(this, () =>
+        [
+            KeyAction.For("TabNew", EditSession.OpenChooser),
+            KeyAction.For("TabClose", () => EditSession.Close(EditSession.Selected)),
+            KeyAction.For("TabNext", () => Step(1)),
+            KeyAction.For("TabPrevious", () => Step(-1)),
+        ]);
         Loaded += (_, _) =>
         {
+            keys.Attach();
             EditSession.Documents.CollectionChanged += OnDocumentsChanged;
             EditSession.SelectedChanged += ShowSelected;
             EditorSwitch.Requested += OnViewRequested;
@@ -73,6 +82,7 @@ public sealed partial class EditPage : Page
         };
         Unloaded += (_, _) =>
         {
+            keys.Detach();
             EditSession.Documents.CollectionChanged -= OnDocumentsChanged;
             EditSession.SelectedChanged -= ShowSelected;
             EditorSwitch.Requested -= OnViewRequested;
@@ -171,13 +181,7 @@ public sealed partial class EditPage : Page
 
     void OnTabClose(TabView sender, TabViewTabCloseRequestedEventArgs args) => EditSession.Close((EditDocument)args.Tab.Tag);
 
-    void OnNewTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; EditSession.OpenChooser(); }
-
     void OnCloseTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; EditSession.Close(EditSession.Selected); }
-
-    void OnNextTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; Step(1); }
-
-    void OnPreviousTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; Step(-1); }
 
     static void Step(int by)
     {

@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the next large systems fit into the app: a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The first stage of section 2, the GPU output, is built too. The rest is not.
+This file says how the next large systems fit into the app: a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The first stage of section 2, the GPU output, and step A of section 5 are built too. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -97,7 +97,7 @@ The stack stays data: an ordered list in the setting `layers`. ProPresenter has 
 
 | Step | Features (numbers of the gap catalog) | What it adds to the model and commands |
 | --- | --- | --- |
-| A | T1 groups and labels, T2 key mappings, E7 new from text | Kinds `group` and `label`; the setting `shortcuts`. S1, the slide actions, is built. `cpres set-text` has the text rules that E7 needs. |
+| A | T1 groups and labels, T2 key mappings, E7 new from text | Built, with S1, the slide actions. Kinds `group` and `label`; the setting `shortcuts`; `cpres set-text --headings`. `Data/Shortcuts.cs` has every command that can have a key. The hot key of a slide is saved, but it does nothing yet. |
 | B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1), but for performance numbers and bit depth. |
 | C | Video and audio playback, S2 continuous playlist, T10 media | Video plays on the outputs (section 2). The audio bin does not play yet. An item gets an end action. |
 | D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. Edge blend, corners and color are built (section 1). All are steps in the compositor. |
@@ -124,7 +124,7 @@ Missing: a log of changes with a time and a device, a rule for two edits of one 
 ## Order
 
 1. Real screens with the drawing of today. Built.
-2. Step A, beside it: it needs no new system.
+2. Step A, beside it: it needs no new system. Built.
 3. The compositor, with video playback. Built for the output windows. The previews come next.
 4. Layer properties, custom shaders and step D on the compositor.
 5. MCP and cloud sync at any time.

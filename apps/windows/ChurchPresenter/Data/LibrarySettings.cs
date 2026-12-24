@@ -53,6 +53,8 @@ static class LibrarySettings
         yield return Row("transitions", TransitionControl.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
         yield return Row("audio", Audio);
         yield return Row("agents", AgentAccess.Now);
+        yield return Row("shortcuts", Shortcuts.Changes.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value));
+        yield return Row("groups", "made"); // An update of the library sets this to "make": see AppLibrary.
     }
 
     /// <summary>Puts the stored settings back. Requires: the library's content is loaded. Returns the service that was open.</summary>
@@ -70,6 +72,7 @@ static class LibrarySettings
         foreach (var name in Get<string[]>("macros") ?? []) live.MacroCollections.Add(name);
         TransitionControl.Restore(Get<Dictionary<string, TransitionSetting>>("transitions") ?? []);
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
+        Shortcuts.Changes = Get<Dictionary<string, string>>("shortcuts") ?? [];
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
         if (Get<ShowSettings>("show") is not { } show) return null;
         (live.PlayThrough, live.Shuffle, ScriptureOptions.Last) = (show.PlayThrough, show.Shuffle, show.Scripture ?? new());

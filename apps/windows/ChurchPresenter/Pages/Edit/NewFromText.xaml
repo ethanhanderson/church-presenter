@@ -1,0 +1,46 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.NewFromText"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:ChurchPresenter.Pages"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- The words on the left and what they become on the right, so a wrong heading shows before the item is made. -->
+    <Grid ColumnSpacing="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <RadioButtons x:Name="Kind" MaxColumns="2" SelectedIndex="0" SelectionChanged="OnChanged" AutomationProperties.Name="What to make" AutomationProperties.AutomationId="FromTextKind">
+                <RadioButton Content="Song" AutomationProperties.AutomationId="FromTextSong" />
+                <RadioButton Content="Presentation" AutomationProperties.AutomationId="FromTextPresentation" />
+            </RadioButtons>
+            <TextBox x:Name="TitleBox" Grid.Row="1" Header="Title" TextChanged="OnChanged" AutomationProperties.AutomationId="FromTextTitle" />
+            <TextBox x:Name="Words" Grid.Row="2" Header="Text" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch" TextChanged="OnChanged" PlaceholderText="Paste the words here" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     AutomationProperties.AutomationId="FromTextWords" />
+            <TextBlock x:Name="Help" Grid.Row="3" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+        </Grid>
+        <Grid Grid.Column="1" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="Count" Text="Preview" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.AutomationId="FromTextCount" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="Order" Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="FromTextOrder" />
+            <GridView x:Name="Preview" Grid.Row="2" SelectionMode="None" Padding="0,0,8,0" AutomationProperties.Name="Preview" AutomationProperties.AutomationId="FromTextPreview">
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="pages:SlideItem">
+                        <controls:SlideCard Item="{x:Bind}" ShowCheck="False" Width="212" IsHitTestVisible="False" AutomationProperties.Name="{x:Bind Name}" />
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+        </Grid>
+    </Grid>
+</UserControl>

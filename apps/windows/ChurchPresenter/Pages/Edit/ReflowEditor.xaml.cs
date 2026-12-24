@@ -338,7 +338,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
         var group = new MenuFlyoutSubItem { Text = "Group", Icon = new FontIcon { Glyph = "\uE8EC" } };
         AutomationProperties.SetAutomationId(group, "ReflowMenuGroup");
-        foreach (var g in SongEdit.Groups(item))
+        foreach (var g in GroupCatalog.Choices(item))
         {
             var gi = new RadioMenuFlyoutItem { Text = g, GroupName = "ReflowSlideGroup", IsChecked = g == slide.Group };
             AutomationProperties.SetAutomationId(gi, "ReflowMenuGroup_" + g.Replace(" ", ""));

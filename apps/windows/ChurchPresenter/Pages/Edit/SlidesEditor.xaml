@@ -232,9 +232,11 @@
                     </ScrollViewer>
                     <ScrollViewer x:Name="SlideScroll" Grid.Row="1" Visibility="Collapsed">
                         <StackPanel Padding="16,8,16,16" Spacing="14">
-                            <TextBox x:Name="SlideLabelBox" Header="Label" LostFocus="OnLabelLostFocus" AutomationProperties.AutomationId="SlideLabelBox" />
+                            <ComboBox x:Name="SlideLabelBox" Header="Label" IsEditable="True" HorizontalAlignment="Stretch" PlaceholderText="No label" SelectionChanged="OnLabelChanged" TextSubmitted="OnLabelSubmitted"
+                                      AutomationProperties.AutomationId="SlideLabelBox" />
                             <ComboBox x:Name="SlideGroupBox" Header="Group" IsEditable="True" HorizontalAlignment="Stretch" SelectionChanged="OnGroupChanged" TextSubmitted="OnGroupSubmitted"
                                       AutomationProperties.AutomationId="SlideGroupBox" />
+                            <HyperlinkButton Content="Edit groups and labels" Padding="0" Margin="0,-10,0,0" Click="OnEditGroups" AutomationProperties.AutomationId="SlideEditGroups" />
                             <ToggleSwitch x:Name="SlideEnabled" Header="Enabled" OnContent="Played in the show" OffContent="Skipped in the show" Toggled="OnEnabledToggled" AutomationProperties.AutomationId="SlideEnabled" />
                             <TextBox x:Name="SlideHotKey" Header="Hot key" MaxLength="1" Width="96" HorizontalAlignment="Left" LostFocus="OnHotKeyLostFocus" AutomationProperties.AutomationId="SlideHotKey" />
                             <StackPanel Spacing="2">

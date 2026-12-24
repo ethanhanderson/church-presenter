@@ -19,11 +19,7 @@ public sealed partial class MainWindow : Window
     readonly LiveState _live = LiveState.Current;
     public LiveState Live => _live;
 
-    static readonly Dictionary<VirtualKey, string> LayerKeys = new()
-    {
-        [VirtualKey.F2] = "slide", [VirtualKey.F3] = "media", [VirtualKey.F4] = "props",
-        [VirtualKey.F5] = "audio", [VirtualKey.F6] = "msg", [VirtualKey.F7] = "ann",
-    };
+    readonly CommandKeys _keys;
 
     /// <summary>The one window, so a page can move to another page by its tag.</summary>
     public static new MainWindow? Current { get; private set; }
@@ -75,22 +71,38 @@ public sealed partial class MainWindow : Window
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = (int)(1100 * scale); p.PreferredMinimumHeight = (int)(700 * scale); }
 
-        // Macro shortcuts: Ctrl+Alt+1 to 9 run the macro that owns that shortcut, from any page.
-        for (int i = 1; i <= 9; i++)
-        {
-            var name = $"Ctrl+Alt+{i}";
-            var acc = new KeyboardAccelerator { Key = VirtualKey.Number0 + i, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Menu };
-            acc.Invoked += (_, a) => a.Handled = _live.RunShortcut(name);
-            if (Content is UIElement host) host.KeyboardAccelerators.Add(acc);
-        }
+        _keys = new(Root, Keys);
+        _keys.Attach();
         AppWindow.Closing += OnClosing;
         // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
         if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";
     }
 
+    /// <summary>The keys that work on every page. A key that a macro and a command both have runs the command.</summary>
+    KeyAction[] Keys() =>
+    [
+        KeyAction.For("ClearAll", _live.ClearAll),
+        .. _live.Layers.Where(l => l.Command.Length > 0).Select(l => KeyAction.For(l.Command, () => _live.Clear(l.Key))),
+        KeyAction.For("ScreensAudience", () => OnGroupClick(AudienceButton, new())),
+        KeyAction.For("ScreensStage", () => OnGroupClick(StageButton, new())),
+        KeyAction.For("Search", () => Search.Focus(FocusState.Keyboard)),
+        KeyAction.For("SampleNext", ShowNextSample),
+        .. _live.Macros.Select(m => new KeyAction(m.Shortcut, () => _live.RunShortcut(m.Shortcut))),
+    ];
+
+    readonly HashSet<Data.Macro> _watched = [];
+    void WatchMacros()
+    {
+        foreach (var m in _live.Macros.Where(_watched.Add)) m.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Data.Macro.Shortcut)) _keys.Fill(); };
+        _keys.Fill();
+    }
+
     /// <summary>Shows the state of the library and the screens, and follows it. Requires: the library was opened, or cannot be.</summary>
     public void ShowLibrary()
     {
+        _live.Macros.CollectionChanged += (_, _) => WatchMacros();
+        Shortcuts.Changed += () => { foreach (var l in _live.Layers) l.KeyChanged(); };
+        WatchMacros();
         _live.OutputChanged += UpdateGroupTips;
         _live.OutputChanged += ShowScreensState;
         OutputWindows.Changed += ShowScreensState;
@@ -326,16 +338,12 @@ public sealed partial class MainWindow : Window
 
     void OnUndo(object sender, RoutedEventArgs e) => _live.Undo();
 
-    void OnClearAllKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { if (!InTextBox()) { _live.ClearAll(); a.Handled = true; } }
-    void OnLayerKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { _live.Clear(LayerKeys[s.Key]); a.Handled = true; }
     void OnUndoKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { if (!InTextBox()) { _live.UndoLast(); a.Handled = true; } }
-    void OnSearchKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { Search.Focus(FocusState.Keyboard); a.Handled = true; }
     void OnPageKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { Nav.SelectedItem = Nav.MenuItems[s.Key - VirtualKey.Number1]; a.Handled = true; }
-    void OnScenarioKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    void ShowNextSample()
     {
         int i = Array.IndexOf(LiveState.Scenarios, _live.Scenario);
         _live.Load(LiveState.Scenarios[(i + 1) % LiveState.Scenarios.Length]);
-        a.Handled = true;
     }
 
     bool InTextBox() => FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox;
@@ -350,8 +358,10 @@ public sealed partial class MainWindow : Window
                 : new SearchHit(i.Name) { Detail = $"{(i.IsAudio ? "Audio" : "Media")} · play", Run = () => _live.Cue(i.Layer, i.ToCue()) }))
             .Concat(new SearchHit[]
             {
-                new("Clear all") { Detail = "Command · F1", Run = _live.ClearAll },
+                new("Clear all") { Detail = string.Join(" · ", new[] { "Command", Shortcuts.KeyOf("ClearAll") }.Where(t => t.Length > 0)), Run = _live.ClearAll },
                 new("Screen settings") { Detail = "Command", Run = () => OpenSettings(typeof(ScreensSettingsPage)) },
+                new("Groups and labels") { Detail = "Command", Run = () => OpenSettings(typeof(GroupsSettingsPage)) },
+                new("Keyboard shortcuts") { Detail = "Command", Run = () => OpenSettings(typeof(ShortcutsSettingsPage)) },
                 new("Library settings") { Detail = "Command", Run = () => OpenSettings(typeof(LibrarySettingsPage)) },
                 new("Audience output") { Detail = "Command · turn every audience screen on or off", Run = () => OnGroupClick(AudienceButton, new()) },
                 new("Stage output") { Detail = "Command · turn every stage screen on or off", Run = () => OnGroupClick(StageButton, new()) },
