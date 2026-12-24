@@ -72,7 +72,7 @@ The stack stays data: an ordered list in the setting `layers`. ProPresenter has 
 
 - New properties go on the layer, each with a default: place and size, mask, blend mode, transition. An old library then opens without a change.
 - New kinds of layer are new sources for the compositor: a camera or capture input, an NDI input, a second slide layer.
-- A layer that the operator adds can play in every layer set and clear group, as now. The renderer must not depend on a name. `OutputView` still does: a layer set with the name "Lower third" gets another slide layout. That choice becomes a property of the layer set.
+- A layer that the operator adds can play in every layer set and clear group, as now. The renderer must not depend on a name. `OutputView` and `PlanBuilder` still do: a layer set with the name "Lower third" gets another slide layout. That choice becomes a property of the layer set.
 
 ## 4. Custom shaders
 
@@ -86,7 +86,7 @@ The stack stays data: an ordered list in the setting `layers`. ProPresenter has 
 
 | Step | Features (numbers of the gap catalog) | What it adds to the model and commands |
 | --- | --- | --- |
-| A | S1 slide actions, T1 groups and labels, T2 key mappings, E7 new from text | Kinds `group` and `label`; the setting `shortcuts`. Slide actions are macro steps already. `cpres set-text` has the text rules that E7 needs. |
+| A | T1 groups and labels, T2 key mappings, E7 new from text | Kinds `group` and `label`; the setting `shortcuts`. S1, the slide actions, is built. `cpres set-text` has the text rules that E7 needs. |
 | B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1), but for performance numbers and bit depth. |
 | C | Video and audio playback, S2 continuous playlist, T10 media | Video plays on the outputs (section 2). The audio bin does not play yet. An item gets an end action. |
 | D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. Edge blend, corners and color are built (section 1). All are steps in the compositor. |
@@ -114,7 +114,7 @@ Missing: a log of changes with a time and a device, a rule for two edits of one 
 
 1. Real screens with the drawing of today. Built.
 2. Step A, beside it: it needs no new system.
-3. The compositor, with video playback.
+3. The compositor, with video playback. Built for the output windows. The previews come next.
 4. Layer properties, custom shaders and step D on the compositor.
 5. MCP and cloud sync at any time.
 

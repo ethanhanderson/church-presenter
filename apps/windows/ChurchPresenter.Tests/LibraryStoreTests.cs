@@ -168,7 +168,6 @@ public class LibraryStoreTests
         CollectionAssert.AreEqual(new[] { "a", "b" }, Names(l.Store));
     }
 
-    /// <summary>A day with many backups does not push out the days before it.</summary>
     /// <summary>A database file with nothing in it is no library, when there is a backup that has one.</summary>
     [TestMethod]
     public void AnEmptiedDatabaseComesBackFromItsBackup()
@@ -208,6 +207,7 @@ public class LibraryStoreTests
         Assert.IsFalse(l.Store.BackupIfDue());
     }
 
+    /// <summary>A day with many backups does not push out the days before it.</summary>
     [TestMethod]
     public void BackupsOfEarlierDaysStay()
     {

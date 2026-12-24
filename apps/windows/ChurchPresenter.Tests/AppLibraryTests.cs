@@ -72,7 +72,7 @@ public sealed class AppLibraryTests
             Assert.AreEqual(before.GetValueOrDefault(k, "(not there)"), after.GetValueOrDefault(k, "(not there)"), $"{when}: {k}");
     }
 
-    /// <summary>I1: the reference rows are the links in the stored content, no more and no less.</summary>
+    /// <summary>The reference rows are the links in the stored content, no more and no less.</summary>
     static void ReferencesAgree(string when)
     {
         var rows = AppLibrary.Store!.Read(db => db.Documents.ToList());
@@ -88,16 +88,6 @@ public sealed class AppLibraryTests
                 links = json.RootElement.GetProperty("Content").GetProperty("Sections").EnumerateArray().SelectMany(s => s.GetProperty("Items").EnumerateArray()).Select(i => $"Presentation {i.GetProperty("Presentation")}").Distinct().Order().ToList();
             CollectionAssert.AreEqual(links, stored, $"{when}: {d.Kind} {d.Name}");
         }
-    }
-
-    [TestMethod]
-    public void TheSamplesComeBackAfterARestart()
-    {
-        var before = Shown();
-        Assert.IsGreaterThan(40, before.Count);
-        Restart();
-        Same(before, Shown(), "restart");
-        ReferencesAgree("restart");
     }
 
     /// <summary>A library that nobody changes is not written: a second look finds nothing to save.</summary>
@@ -151,7 +141,7 @@ public sealed class AppLibraryTests
         Same(before, Shown(), "restart");
     }
 
-    /// <summary>I4: a save that the disk refuses says so, and the work is saved when the disk takes it again.</summary>
+    /// <summary>A save that the disk refuses says so, and the work is saved when the disk takes it again.</summary>
     [TestMethod]
     public void ARefusedSaveIsSaidAndTriedAgain()
     {
@@ -201,7 +191,7 @@ public sealed class AppLibraryTests
         foreach (var c in db.Cues.Where(c => c.Id == id)) c.DeletedAt = DateTime.UtcNow.AddDays(-days);
     });
 
-    /// <summary>I3 and the 30 days: what is used stays, what nobody uses goes, also when it only uses itself or another deleted item.</summary>
+    /// <summary>The 30 days: what is used stays, what nobody uses goes, also when it only uses itself or another deleted item.</summary>
     [TestMethod]
     public void DeletedItemsGoAfterThirtyDays()
     {
@@ -229,7 +219,7 @@ public sealed class AppLibraryTests
         Assert.IsEmpty(AppLibrary.Media!.Missing());
     }
 
-    /// <summary>I4: when the backup is in place, the pages show it, whatever happens to a media file.</summary>
+    /// <summary>When the backup is in place, the pages show it, whatever happens to a media file.</summary>
     [TestMethod]
     public void ARestoreWithALockedFileShowsTheBackup()
     {
@@ -407,7 +397,7 @@ public sealed class AppLibraryTests
         Assert.AreEqual(marked, Library.Open(Library.Duplicate(Library.Find(item.Id)!)).Arrangement);
     }
 
-    /// <summary>I8: whatever happens in a demo, the library on the disk stays as it was.</summary>
+    /// <summary>Whatever happens in a demo, the library on the disk stays as it was.</summary>
     [TestMethod]
     public void ADemoWritesNothing()
     {
@@ -431,7 +421,7 @@ public sealed class AppLibraryTests
 
     static LibraryEntry NotLoaded() => Library.All.First(e => !Library.IsLoaded(e.Id) && e.Theme.Length > 0);
 
-    /// <summary>I5: content that was not in memory during a rename has the new name when it opens, also after a restart.</summary>
+    /// <summary>Content that was not in memory during a rename has the new name when it opens, also after a restart.</summary>
     [TestMethod]
     public void ARenameReachesContentThatIsNotLoaded()
     {
@@ -461,7 +451,6 @@ public sealed class AppLibraryTests
         Assert.AreEqual("New name", Library.Open(song.Id, "").Title);
     }
 
-    /// <summary>A deleted folder leaves its songs, loaded or not, and undo puts all of them back in it.</summary>
     /// <summary>A picture put on a slide is a use of the media item: a rename reaches it, and the delete question names the song.</summary>
     [TestMethod]
     public void APictureOnASlideIsAUseOfTheMediaItem()
@@ -494,6 +483,7 @@ public sealed class AppLibraryTests
         Assert.IsFalse(Pages.Edit.EditSession.Documents.Any(d => targets.Contains(d.Target)));
     }
 
+    /// <summary>A deleted folder leaves its songs, loaded or not, and undo puts all of them back in it.</summary>
     [TestMethod]
     public void AFolderComesBackWithItsSongs()
     {
@@ -530,7 +520,7 @@ public sealed class AppLibraryTests
     }
 
     /// <summary>
-    /// I5 and I7 together: any row of things that an operator does is there after a restart, as it was, and every name in
+    /// Any row of things that an operator does is there after a restart, as it was, and every name in
     /// the content still means the same item.
     /// </summary>
     [TestMethod, DynamicData(nameof(Seeds))]

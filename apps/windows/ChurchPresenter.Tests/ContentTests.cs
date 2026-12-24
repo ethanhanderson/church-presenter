@@ -21,7 +21,7 @@ public sealed class ContentTests
     ];
     static IEnumerable<object[]> AllKinds => Kinds.Select(t => new object[] { t });
 
-    /// <summary>I7: what is read back is what was written, in each stored property of each object, for random content.</summary>
+    /// <summary>What is read back is what was written, in each stored property of each object, for random content.</summary>
     [TestMethod, DynamicData(nameof(AllKinds))]
     public void ContentComesBackAsItWas(Type kind)
     {
