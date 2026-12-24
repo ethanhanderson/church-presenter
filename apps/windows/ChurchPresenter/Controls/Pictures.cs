@@ -8,6 +8,9 @@ namespace ChurchPresenter.Controls;
 /// </summary>
 public static class Pictures
 {
+    /// <summary>The full path of the file.</summary>
+    public static string PathOf(string picture) => Path.IsPathRooted(picture) ? picture : Path.Combine(AppContext.BaseDirectory, "Assets", picture.Replace('/', '\\'));
+
     /// <summary>Requires: picture is not empty; the UI thread. Width is the size to decode, in pixels; 0 for full size.</summary>
     public static BitmapImage Load(string picture, int width = 0)
     {

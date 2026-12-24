@@ -1,4 +1,5 @@
 using ChurchPresenter.Data;
+using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -10,8 +11,7 @@ using Windows.Graphics.Imaging;
 namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
-/// Draws an element to a PNG with the controls that draw the screens. A GPU compositor can take the place of this class and of
-/// <see cref="ItemPicture"/> later: both start from an <see cref="OutputSnapshot"/> or from one item, and give a picture.
+/// Draws a picture to a PNG: an element with the controls that draw the previews, or a plan as the outputs draw it.
 /// </summary>
 static class OffscreenHost
 {
@@ -48,13 +48,33 @@ static class OffscreenHost
             await picture.RenderAsync(frame);
             if (picture.PixelWidth == 0) throw new InvalidOperationException("The picture came out empty.");
             var pixels = System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.ToArray(await picture.GetPixelsAsync());
-            using var stream = new MemoryStream();
-            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream.AsRandomAccessStream());
-            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)picture.PixelWidth, (uint)picture.PixelHeight, 96, 96, pixels);
-            await encoder.FlushAsync();
-            return (stream.ToArray(), picture.PixelWidth, picture.PixelHeight);
+            return (await Png(pixels, picture.PixelWidth, picture.PixelHeight), picture.PixelWidth, picture.PixelHeight);
         }
         finally { window.Close(); }
+    }
+
+    /// <summary>Draws a plan at this size in pixels, in the same way as an output does. It needs no window and works on every thread.</summary>
+    public static async Task<(byte[] Png, int Width, int Height)> Draw(OutputPlan plan, int width, int height)
+    {
+        using var device = new CanvasDevice();
+        using var painter = new PlanPainter(device);
+        using var target = new CanvasRenderTarget(device, width, height, 96);
+        painter.Set(plan, width, height);
+        for (var end = Environment.TickCount64 + 5000; ; await Task.Delay(20))
+        {
+            using (var ds = target.CreateDrawingSession()) painter.Paint(ds, FrameClock.Now);
+            if (painter.IsReady || Environment.TickCount64 > end) break;
+        }
+        return (await Png(target.GetPixelBytes(), width, height), width, height);
+    }
+
+    static async Task<byte[]> Png(byte[] pixels, int width, int height)
+    {
+        using var stream = new MemoryStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream.AsRandomAccessStream());
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)width, (uint)height, 96, 96, pixels);
+        await encoder.FlushAsync();
+        return stream.ToArray();
     }
 }
 
@@ -62,30 +82,51 @@ static class OffscreenHost
 static class ItemPicture
 {
     /// <summary>What a screen shows now, or that it is off.</summary>
-    public static FrameworkElement OfScreen(Screen screen) => new OutputView { Snapshot = LiveState.Current.Snapshot(), Screen = screen };
+    public static FrameworkElement OfScreen(Screen screen) => View(Now(screen));
 
     /// <summary>A slide on black, with its media below it, as it is just after it goes live.</summary>
-    public static FrameworkElement OfSlide(Slide slide)
+    public static FrameworkElement OfSlide(Slide slide) => View(Live(slide));
+
+    public static FrameworkElement OfProp(PropItem prop) => View(Live(prop));
+
+    static OutputView View((OutputSnapshot Shown, Screen Screen) x) => new() { Snapshot = x.Shown, Screen = x.Screen };
+
+    // ---- The same moments as plans for the outputs ----
+
+    /// <summary>What the screen shows now. It is black when the screen is off.</summary>
+    public static OutputPlan PlanOfScreen(Screen screen)
+    {
+        var plan = Plan(b => b.Build(Now(screen).Shown, screen, screen.Shape));
+        return screen.IsEnabled ? plan : plan with { Frame = plan.Frame with { Layers = [], Background = Microsoft.UI.Colors.Black } };
+    }
+    public static OutputPlan PlanOfSlide(Slide slide) => Plan(b => b.Build(Live(slide).Shown, Live(slide).Screen, PictureSlice.Normal));
+    public static OutputPlan PlanOfProp(PropItem prop) => Plan(b => b.Build(Live(prop).Shown, Live(prop).Screen, PictureSlice.Normal));
+    public static OutputPlan PlanOfStage(StageLayout layout) => Plan(b => b.Sample(layout));
+
+    // A whole picture with bars, as in a window. A video shows its still, because nothing plays here.
+    static OutputPlan Plan(Func<PlanBuilder, FramePlan> frame) => new(frame(new(XamlFonts.Measure, _ => 0)), new(PictureSlice.Normal), true, 1, null, null);
+
+    // ---- The moments ----
+
+    static (OutputSnapshot Shown, Screen Screen) Now(Screen screen) => (LiveState.Current.Snapshot(), screen);
+
+    static (OutputSnapshot Shown, Screen Screen) Live(PropItem prop) => Live(new Dictionary<string, LayerState> { ["props"] = new(true, prop.Name, null) });
+
+    static (OutputSnapshot Shown, Screen Screen) Live(Slide slide)
     {
         var layers = new Dictionary<string, LayerState> { ["slide"] = new(true, slide.Item.Title, null) };
         if (slide.Media is { } media && LayerCue.From(media) is ("media", var cue)) layers["media"] = new(true, cue.Title, cue);
-        return Output(layers, slide);
+        return Live(layers, slide);
     }
 
-    public static FrameworkElement OfProp(PropItem prop) => Output(new() { ["props"] = new(true, prop.Name, null) });
-
-    static OutputView Output(Dictionary<string, LayerState> layers, Slide? slide = null)
+    static (OutputSnapshot Shown, Screen Screen) Live(Dictionary<string, LayerState> layers, Slide? slide = null)
     {
         var screen = new Screen { Key = "picture", Group = ScreenGroup.Audience };
         // No layer set has an empty name, so every layer shows.
-        return new OutputView
+        return (new(layers, -1, "", new Dictionary<string, string> { [screen.Key] = "" }, true, true)
         {
-            Snapshot = new(layers, -1, "", new Dictionary<string, string> { [screen.Key] = "" }, true, true)
-            {
-                Order = LiveState.Current.Layers.Select(l => l.Key).ToList(), Enabled = new Dictionary<string, bool> { [screen.Key] = true }, Carried = slide,
-            },
-            Screen = screen,
-        };
+            Order = LiveState.Current.Layers.Select(l => l.Key).ToList(), Enabled = new Dictionary<string, bool> { [screen.Key] = true }, Carried = slide,
+        }, screen);
     }
 
     public static FrameworkElement OfThemeSlide(ThemeSlide slide)

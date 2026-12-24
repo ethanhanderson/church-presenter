@@ -300,9 +300,7 @@ public sealed class OutputView : UserControl
     {
         if (cue is { Picture.Length: > 0 })
             return new ImageBrush { ImageSource = Pictures.Load(cue.Picture), Stretch = cue.Scale switch { "Fit" => Stretch.Uniform, "Stretch" => Stretch.Fill, _ => Stretch.UniformToFill } };
-        var a = cue?.TintA ?? Color.FromArgb(255, 0x4a, 0x2a, 0x14);
-        var b = cue?.TintB ?? Color.FromArgb(255, 0x21, 0x15, 0x2b);
-        if (cue is { Kind: MediaKind.Video, TintA: null }) (a, b) = (Color.FromArgb(255, 0x1d, 0x2b, 0x53), Color.FromArgb(255, 0x3b, 0x1f, 0x4f));
+        var (a, b) = Tints(cue);
         return new LinearGradientBrush
         {
             StartPoint = new(0, 0), EndPoint = new(1, 1),
@@ -310,6 +308,10 @@ public sealed class OutputView : UserControl
         };
     }
 
+
+    /// <summary>The two colors of a cue that has no picture.</summary>
+    internal static (Color A, Color B) Tints(LayerCue? cue) => cue is { Kind: MediaKind.Video, TintA: null } ? (Color.FromArgb(255, 0x1d, 0x2b, 0x53), Color.FromArgb(255, 0x3b, 0x1f, 0x4f))
+        : (cue?.TintA ?? Color.FromArgb(255, 0x4a, 0x2a, 0x14), cue?.TintB ?? Color.FromArgb(255, 0x21, 0x15, 0x2b));
 
     StageSchematic? _stage;
 
@@ -320,25 +322,7 @@ public sealed class OutputView : UserControl
         _stage.Frame(_canvas.Width, _canvas.Height);
         if (!_canvas.Children.Contains(_stage)) { _canvas.Children.Clear(); _hosts.Clear(); _canvas.Children.Add(_stage); }
         _stageDrawn = true;
-        _stage.Show(StageLayout.All.FirstOrDefault(l => l.Name == _o.LookOf(s)) ?? StageLayout.All.FirstOrDefault(), StageNow());
-    }
-
-    StageContent StageNow()
-    {
-        var slide = _o.Carried ?? _live.SlideAt(_o.LiveSlide);
-        double shown = Op("slide");
-        // The first timer that runs. A layout has one place for a timer.
-        var timer = _live.Timers.FirstOrDefault(t => t.IsRunning);
-        return new(shown == 0 || slide is null or { IsMedia: true } ? "" : slide.Text, shown == 0 ? "" : NextText(slide, _live.SlideAt(_o.LiveSlide + 1)), DateTime.Now.ToString("h:mm"),
-            timer?.Name ?? "", timer?.Text ?? "", timer?.IsOverrun ?? false, _o.StageMessage, shown == 0 ? "" : slide?.Notes ?? "", shown);
-    }
-
-    /// <summary>The stage "Next" text crosses item boundaries and names the next item when it changes.</summary>
-    static string NextText(Slide? cur, Slide? next)
-    {
-        if (next is null) return "End of service";
-        var text = next.IsMedia ? $"{next.Item.Title} ({next.Group})" : next.Text.Replace('\n', ' ');
-        return next.Item != cur?.Item ? $"Next item: {next.Item.Title}" + (next.IsMedia ? "" : $"\n{text}") : text;
+        _stage.Show(StageLayout.All.FirstOrDefault(l => l.Name == _o.LookOf(s)) ?? StageLayout.All.FirstOrDefault(), StageContent.Of(_o, Op("slide")));
     }
 
     static TextBlock Text(string s, double size, Color c, TextAlignment align, FontWeight? weight = null) => new()

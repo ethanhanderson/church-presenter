@@ -17,7 +17,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Settings** — theme, library (backups, deleted items, missing files), clear groups, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
-The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. The app does not play sound or video yet: an output shows a still of a video.
+The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, with their sound. The previews in the app show a still of a video, and the audio bin does not play yet.
 
 ## The library
 
@@ -48,6 +48,7 @@ cpres get theme Worship --out worship.json # a working copy; the library stays t
 cpres apply worship.json --dry-run         # check it and see what changes
 cpres apply worship.json                   # one undo step, also for many items
 cpres render theme Worship --out worship.png
+cpres render screen "Main projectors" --output --out now.png   # drawn as the outputs draw it
 cpres set presentation Doxology "Slides[0].Text=Amen"
 cpres undo
 ```
@@ -62,6 +63,7 @@ cpres undo
 A screen is what an audience or the stage sees. Its outputs are the displays and windows that show it. Settings > Screens has a map of the displays.
 
 - A picture never moves to another display by itself. When a display goes away, its output waits, and a red bar tells the operator on every page.
+- Each output draws on its own thread, at the refresh rate of its display and at about 60 pictures a second at most. A busy app window does not stop the outputs.
 - A display shows one screen at a time. On the display of the app window, the output stays below that window.
 - The name and the look of a screen are part of the show. The outputs, corners, color and wide picture belong to the computer.
 - An agent reads and changes all of it with `cpres get setting screens` and `cpres set setting screens`. A screen that is on also needs "Control the live output".
@@ -97,7 +99,7 @@ dotnet run
 | `apps/windows/ChurchPresenter/Styles` | Shared styles (toggle buttons, button groups). |
 | `apps/windows/ChurchPresenter/Assets` | Compiled shaders, the media of a new library, and the stills of the demo content. |
 | `apps/windows/ChurchPresenter.Cli` | `cpres.exe`. It has no code for content; it sends the command and shows the answer. |
-| `apps/windows/ChurchPresenter.Tests` | Tests of the library and of the commands. |
+| `apps/windows/ChurchPresenter.Tests` | Tests of the library, the commands and the outputs. |
 | `docs` | The missing ProPresenter features, and the roadmap for the GPU output and the other large systems. |
 
 ## Out of scope

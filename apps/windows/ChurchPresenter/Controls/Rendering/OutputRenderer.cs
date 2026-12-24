@@ -1,0 +1,160 @@
+using System.Runtime.InteropServices;
+using Microsoft.Graphics.Canvas;
+
+namespace ChurchPresenter.Controls.Rendering;
+
+/// <summary>
+/// Draws one output on its own thread, with its own graphics device, at the speed of its own display. So a busy operator window, a
+/// slow display or a heavy picture on another output does not stop this one. Ensures: it reads only plans; when the graphics card
+/// goes away, it makes everything again from the last plan. The methods return at once and work from every thread.
+/// </summary>
+sealed class OutputRenderer
+{
+    /// <summary>A display that is faster shows each picture for 2, 3 or 4 refreshes. More pictures would only cost graphics power.</summary>
+    const double Rate = 60;
+
+    readonly IntPtr _window;
+    readonly Thread _thread;
+    readonly AutoResetEvent _wake = new(false);
+    readonly Action _shows;
+    volatile OutputPlan? _plan;
+    long _size;
+    volatile bool _stop, _moved;
+
+    /// <summary>Requires: the window has no XAML and lives until the thread ended. Shows comes once, after the first picture is there.</summary>
+    public OutputRenderer(IntPtr window, string name, Action shows)
+    {
+        (_window, _shows) = (window, shows);
+        _thread = new Thread(Run) { Name = $"Output {name}", IsBackground = true, Priority = ThreadPriority.Highest };
+        _thread.Start();
+    }
+
+    public void Show(OutputPlan plan) { if (plan.Equals(_plan)) return; _plan = plan; _wake.Set(); }
+
+    /// <summary>The window has this size in pixels now, or it is on another display.</summary>
+    public void Resize(int width, int height) { Interlocked.Exchange(ref _size, (long)width << 32 | (uint)height); _moved = true; _wake.Set(); }
+
+    /// <summary>Ends the thread. The window can go away after Done, which runs on that thread.</summary>
+    public void Stop(Action done) { _done = done; _stop = true; _wake.Set(); }
+    volatile Action? _done;
+
+    /// <summary>How many pictures it gave to the display.</summary>
+    public int Frames => _frames;
+    volatile int _frames;
+
+    public void Join(int milliseconds) => _thread.Join(milliseconds);
+
+    void Run()
+    {
+        int failed = 0;
+        while (!_stop)
+        {
+            long from = Environment.TickCount64;
+            try { Draw(); }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // The driver was updated, the card stopped or was taken out. Windows needs a moment before there is a device again.
+                if (Environment.TickCount64 - from > 10_000) failed = 0;
+                if (failed++ < 3) App.LogCrash($"{Thread.CurrentThread.Name} makes its device again", e);
+                if (!_stop) _wake.WaitOne(Math.Min(2000, 100 * failed));
+            }
+        }
+        _done?.Invoke();
+    }
+
+    /// <summary>Draws until the output stops or the device is lost.</summary>
+    void Draw()
+    {
+        while (!_stop && (_plan is null || Interlocked.Read(ref _size) == 0)) _wake.WaitOne();
+        if (_stop) return;
+        // One device for each output: Win2D lets one thread at a time into a device, so a shared one would make every display wait.
+        using var device = new CanvasDevice();
+        var (w, h) = Size();
+        using var chain = new WaitableSwapChain(device, _window, w, h);
+        using var painter = new PlanPainter(device);
+        OutputPlan? drawn = null;
+        var beat = new Beat();
+        int refreshes = 1;
+        bool rest = false;
+        _moved = true;
+        while (!_stop)
+        {
+            // Nothing moves: sleep until there is something new. One picture each second finds out if the device is lost.
+            if (rest) _wake.WaitOne(1000);
+            chain.Wait(1000);
+            if (_stop) return;
+            if (_moved)
+            {
+                _moved = false;
+                (w, h) = Size();
+                if (w != chain.Width || h != chain.Height) { chain.Resize(w, h); drawn = null; }
+                double hz = Refresh(_window);
+                refreshes = Math.Clamp((int)Math.Round(hz / Rate), 1, 4);
+                beat = new Beat(refreshes / hz);
+            }
+            double time = beat.Next(FrameClock.Now);
+            if (_plan is { } plan && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
+            using (var ds = chain.Draw()) painter.Paint(ds, time);
+            chain.Present(refreshes);
+            _frames++;
+            rest = !painter.Moves;
+            if (!_shown) { _shown = true; _shows(); }
+        }
+    }
+    bool _shown;
+
+    (int, int) Size() { long s = Interlocked.Read(ref _size); return (Math.Max(1, (int)(s >> 32)), Math.Max(1, (int)s)); }
+
+    /// <summary>
+    /// The times at which the pictures come on the display. The thread wakes a little early or late, but the display does not, so
+    /// what moves goes by this clock. It learns the real speed of the display, because the one that Windows gives can be a little off.
+    /// </summary>
+    struct Beat(double period)
+    {
+        readonly double _given = period;
+        double _period = period, _at = double.NaN;
+
+        /// <summary>The time at which the picture that is drawn now shows.</summary>
+        public double Next(double now)
+        {
+            if (double.IsNaN(_at) || now - _at > 0.25) { _at = now; return _at + _period; }
+            double steps = Math.Max(1, Math.Round((now - _at) / _period));
+            _at += steps * _period;
+            double off = now - _at;
+            _at += off * 0.03;
+            _period = Math.Clamp(_period + off * 0.0004, _given * 0.98, _given * 1.02);
+            return _at + _period;
+        }
+    }
+
+    // ---- Windows ----
+
+    /// <summary>Refreshes in a second of the display that shows the window.</summary>
+    static double Refresh(IntPtr window)
+    {
+        const uint nearest = 2;
+        const int current = -1;
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var mode = new Mode { Size = (short)Marshal.SizeOf<Mode>() };
+        return GetMonitorInfo(MonitorFromWindow(window, nearest), ref info) && EnumDisplaySettings(info.Device, current, ref mode) && mode.Frequency > 1 ? mode.Frequency : Rate;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct MonitorInfo { public int Size; public Windows.Graphics.RectInt32 Monitor, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct Mode
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+        public short Version, Driver, Size, Extra;
+        public int Fields, X, Y, Orientation, Fixed;
+        public short Color, Duplex, YResolution, TrueType, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+        public short LogPixels;
+        public int Bits, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, Reserved1, Reserved2, PanWidth, PanHeight;
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string device, int mode, ref Mode found);
+}

@@ -978,14 +978,19 @@ public sealed partial class LiveState : IScriptHost
     }
 
     // ---- Tick ----
+    /// <summary>
+    /// Where the video of a transport is now, or null when no video plays for it. The player sets it while the outputs run. Without
+    /// it, the tick counts the seconds, so a macro that waits for the end goes on also when the file is missing.
+    /// </summary>
+    public Func<TransportSource, double?>? PlayedTo { get; set; }
     void EngineTick(DateTime now)
     {
         var ended = new List<string>();
         foreach (var t in Transport.Where(t => t.IsPlaying && L(t.LayerKey).IsOn))
         {
-            var next = t.Position + 1;
+            var next = PlayedTo?.Invoke(t) ?? t.Position + 1;
             if (next >= t.Duration) { if (t.IsLooping) next = 0; else { next = t.Duration; t.IsPlaying = false; ended.Add(t.LayerKey); } }
-            t.Position = next;
+            t.GoOn(next);
         }
 
         var timersEnded = Timers.Where(t => t.Tick(now)).Select(t => t.Name).ToList();

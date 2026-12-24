@@ -11,7 +11,7 @@ namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
 /// The picture of one output: the part of the screen that belongs to this display, the fades to its neighbors, the corners and the
-/// color. The output windows show it, and the page of an output shows the same control smaller, so both are always equal.
+/// color. The page of an output shows it. The display itself gets the same picture from <see cref="PlanPainter"/>.
 /// </summary>
 sealed class OutputPane : Grid
 {

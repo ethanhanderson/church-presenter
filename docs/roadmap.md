@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the next large systems fit into the app: a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The rest is not.
+This file says how the next large systems fit into the app: a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The first stage of section 2, the GPU output, is built too. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -21,7 +21,7 @@ Three rules keep this true:
 
 ## 1. Real screens
 
-Built, with the drawing code of the previews (`OutputView`). The GPU work changes only what is in `OutputPane`.
+Built. The compositor of section 2 draws the windows.
 
 | Part | Where | What it does |
 | --- | --- | --- |
@@ -33,30 +33,38 @@ Built, with the drawing code of the previews (`OutputView`). The GPU work change
 
 The setting `screens` has all of it for agents. A change to a screen that is on needs the live permission.
 
-Left for the compositor, because XAML cannot do it well: video on the outputs, alpha key, video delay, bit depth and HDR, NDI, performance numbers, and one display that shows several screens.
+Left for the compositor: alpha key, video delay, bit depth and HDR, NDI, performance numbers, and one display that shows several screens.
 
 ## 2. The GPU output pipeline
 
-Today `OutputView` makes XAML elements for each layer. That is right for a preview. For real output it shares the UI thread, so a slow page can delay a frame.
+The first stage is built: the output windows draw through the compositor and play video. The previews in the app still make XAML elements with `OutputView`.
 
 ```
 LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor → outputs
-             frozen now       plain values, tested              GPU          display, window, NDI, record, preview
+             UI thread        plain values, UI thread      a thread for each output    display and window now; NDI, record and preview later
 ```
 
-- **`FramePlan`** is new: an ordered list of layers with source, place, opacity, mask, blend and transition. It holds only values. `OutputView.Plan` has the first form of it (`Sig` and `Build`).
-- **The compositor** draws a plan on one Direct3D 11 device, on its own thread. Use Win2D, which the app has already: `CanvasRenderTarget` for each layer, `CanvasSwapChain` for each output, and Direct2D effects for blends and masks.
-- **Video.** `MediaPlayer` in frame server mode copies each frame to a GPU surface (`CopyFrameToVideoSurface`). It becomes one more layer source, and also gives the app its first real playback.
-- **Text and shapes** are drawn once into a texture and kept until the slide changes.
+| Part | Where (`Controls/Rendering`) | What it does |
+| --- | --- | --- |
+| Plan | `FramePlan.cs`, `PlanBuilder.cs` | Plain values for one picture: ordered layers with source, place, opacity and transition. The UI thread makes it from the snapshot. |
+| Drawing | `PlanPainter.cs` | Draws a plan with Win2D on Direct3D 11. Text and shapes stay in textures until the slide changes. |
+| Output | `OutputRenderer.cs`, `WaitableSwapChain.cs` | One thread, one graphics device and one swap chain for each output. After an error it makes them again from the last plan. |
+| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, in frame server mode. Each output gets a copy of each frame. |
+
+Decisions, with the reason from measurements on three displays (240, 60 and 60.26 Hz):
+
+- **Each output draws at the rate of its own display.** One clock for all displays repeats or drops pictures on every display with another rate. A display that is faster than 60 Hz shows each picture for 2, 3 or 4 refreshes.
+- **One device for each output.** Win2D lets one thread at a time into a device, so on a shared device one slow display makes all of them slow.
+- **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
+- **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
+- **`OutputSnapshot` stays on the UI thread.** `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Give only the plan to another thread, and never put a GPU object into a plan.
+
+Next stages:
+
+- **Blend and mask** of a layer, with Direct2D effects.
 - **The previews** become small copies of the screen's picture. Win2D warns against more than one or two swap chains on a page, so a page with many cards uses image sources.
-- **Lost device.** A driver update can remove the device. The compositor must make everything again from the plan, so a plan never holds GPU objects.
 
-Decide these before the first line of code:
-
-- `OutputSnapshot` is not safe on another thread yet. `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Make the plan on the UI thread and give only the plan to the compositor.
-- Each output has its own refresh rate. Draw once for each screen and frame, not once for all.
-
-**How to change over.** Build the compositor next to `OutputView`. Draw the same snapshots with both through `cpres render` and compare the pictures. Move the output windows first, then the previews, then `OffscreenHost`. Remove the XAML drawing when no caller is left.
+**How to change over.** `cpres render` draws with XAML, and `cpres render --output` draws with the compositor, so the two pictures can be compared. The output windows have moved. Next come the previews, then `OffscreenHost`. Remove the XAML drawing when no caller is left. Until then, a new kind of layer or object needs both `OutputView` and `PlanBuilder`.
 
 ## 3. Flexible layers
 
@@ -80,7 +88,7 @@ The stack stays data: an ordered list in the setting `layers`. ProPresenter has 
 | --- | --- | --- |
 | A | S1 slide actions, T1 groups and labels, T2 key mappings, E7 new from text | Kinds `group` and `label`; the setting `shortcuts`. Slide actions are macro steps already. `cpres set-text` has the text rules that E7 needs. |
 | B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1), but for performance numbers and bit depth. |
-| C | Video and audio playback, S2 continuous playlist, T10 media | Playback comes with the compositor (section 2). An item gets an end action. |
+| C | Video and audio playback, S2 continuous playlist, T10 media | Video plays on the outputs (section 2). The audio bin does not play yet. An item gets an end action. |
 | D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. Edge blend, corners and color are built (section 1). All are steps in the compositor. |
 | E | S5 and T9 record and stream, S6 timecode | One more output of the compositor. |
 | F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, C1 calendar, F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |

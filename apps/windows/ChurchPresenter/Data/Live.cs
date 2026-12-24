@@ -347,7 +347,12 @@ public sealed class TransportSource : Observable
     double _duration;
     public double Duration { get => _duration; set => Set(ref _duration, value); }
     double _pos;
-    public double Position { get => _pos; set { if (Set(ref _pos, value)) Raise(nameof(TimeText)); } }
+    /// <summary>Seconds from the start of what plays. To set it is to jump there.</summary>
+    public double Position { get => _pos; set { if (Set(ref _pos, value)) { Raise(nameof(TimeText)); Sought?.Invoke(this); } } }
+    /// <summary>Raised when somebody jumped to another position, and not when the time only went on.</summary>
+    public event Action<TransportSource>? Sought;
+    /// <summary>The time went on to here.</summary>
+    internal void GoOn(double position) { if (Set(ref _pos, position, nameof(Position))) Raise(nameof(TimeText)); }
     bool _playing;
     public bool IsPlaying { get => _playing; set => Set(ref _playing, value); }
     bool _loop;
@@ -628,9 +633,9 @@ public sealed partial class LiveState : Observable
         t.Title = cue.Title;
         t.Duration = cue.Duration;
         t.IsLooping = cue.Loop;
-        t.Position = 0;
-        t.IsPlaying = cue.Duration > 0;
         t.CueOrder = ++_cueOrder;
+        t.GoOn(0);
+        t.IsPlaying = cue.Duration > 0;
         LastCued = key;
         CueCount++;
     }

@@ -4,7 +4,6 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
@@ -26,13 +25,16 @@ public enum OutputState
 /// <summary>
 /// The windows that carry the screens. Ensures: each output of a screen that is on has one window, on its own display and on no
 /// other one. When the display is gone the window closes, and it opens again when that display is back. The windows never take the
-/// focus, so the keys always go to the operator's window. A GPU compositor changes only what is in <see cref="OutputPane"/>.
+/// focus, so the keys always go to the operator's window. The windows have no XAML: an <see cref="OutputRenderer"/> draws each one,
+/// and this class gives it a new plan when the live state changes.
 /// </summary>
 static class OutputWindows
 {
-    sealed record Open(Screen Screen, Window Window, OutputPane Pane) { public required ScreenOutput Output { get; set; } public RectInt32 Bounds { get; set; } public bool Under { get; set; } }
+    sealed record Open(Screen Screen, AppWindow Window, OutputRenderer Picture) { public required ScreenOutput Output { get; set; } public RectInt32 Bounds { get; set; } public bool Under { get; set; } }
 
     static readonly Dictionary<Guid, Open> _open = [];
+    /// <summary>One builder for each picture: the displays of a wall show parts of the same plan, so their fades start together.</summary>
+    static Dictionary<(string Screen, double Shape), PlanBuilder> _builders = [];
     /// <summary>The rehearsal windows that the operator closed. They stay closed until the screen goes off or the operator opens them.</summary>
     static readonly HashSet<Guid> _closed = [];
     static Window? _main;
@@ -45,7 +47,12 @@ static class OutputWindows
     public static void Start(Window main)
     {
         _main = main;
+        // Windows puts a white copy over the windows of a thread that is busy for 5 seconds. The outputs have their own threads.
+        DisableProcessWindowsGhosting();
+        VideoDeck.Start();
         LiveState.Current.OutputChanged += Later;
+        LiveState.Current.Ticked += OnTick;
+        SourceCatalog.Changed += Later;
         // The operator's window can move to the display of an output.
         main.AppWindow.Changed += (_, e) => { if (e.DidPositionChange) Later(); };
         Later();
@@ -55,10 +62,21 @@ static class OutputWindows
     public static void Stop()
     {
         LiveState.Current.OutputChanged -= Later;
+        LiveState.Current.Ticked -= OnTick;
+        SourceCatalog.Changed -= Later;
         _main = null;
         _pattern = null;
-        foreach (var id in _open.Keys.ToList()) Close(id);
+        var open = _open.Values.ToList();
+        _open.Clear();
+        foreach (var o in open) { o.Window.Hide(); o.Picture.Stop(() => { }); }
+        // The app ends now, so nothing would come after the threads.
+        foreach (var o in open) { o.Picture.Join(1000); o.Window.Destroy(); }
+        _builders = [];
+        VideoDeck.Stop();
     }
+
+    /// <summary>The clock and the timers of a stage screen move with no other change.</summary>
+    static void OnTick() { if (_open.Values.Any(o => o.Screen.Group == ScreenGroup.Stage)) Later(); }
 
     public static OutputState StateOf(Screen s, ScreenOutput o) =>
         !s.IsEnabled ? OutputState.Off : o.IsMissing ? OutputState.Waits : _closed.Contains(o.Id) ? OutputState.Closed : OutputState.Shows;
@@ -87,40 +105,88 @@ static class OutputWindows
         {
             if (!_open.TryGetValue(id, out var open)) { _open[id] = open = Make(w.Screen, w.Output); changed = true; }
             open.Output = w.Output;
-            open.Pane.Show(w.Screen, w.Output, _pattern);
             if (open.Window.Title != TitleOf(w.Screen)) open.Window.Title = TitleOf(w.Screen);
             if (w.Output.Connected is { } display) Place(open, display, under: display == here);
         }
+        Draw();
         if (changed) Changed?.Invoke();
+    }
+
+    /// <summary>Gives each output its plan.</summary>
+    static void Draw()
+    {
+        var now = LiveState.Current.Snapshot();
+        var used = new Dictionary<(string, double), PlanBuilder>();
+        var made = new Dictionary<(string, double), FramePlan>();
+        foreach (var open in _open.Values)
+        {
+            var (s, o) = (open.Screen, open.Output);
+            var size = open.Window.ClientSize;
+            if (size.Width < 1 || size.Height < 1) continue; // Minimized.
+            var slice = s.Slice(o);
+            // A rehearsal window has its own shape. It shows the whole picture, so a wall gets bars above and below it.
+            bool window = o.Kind == OutputKind.Window;
+            double shape = !window ? slice.Shape : s.IsWall ? s.Shape : (double)size.Width / size.Height;
+            var key = (s.Key, shape);
+            if (!made.TryGetValue(key, out var frame))
+            {
+                var builder = used[key] = _builders.GetValueOrDefault(key) ?? new PlanBuilder(XamlFonts.Measure, VideoDeck.On);
+                made[key] = frame = _pattern is { } p && p.Covers(s) ? builder.Build(p, s.Name, shape, s.IsWall ? "" : o.Connected?.Size ?? "") : builder.Build(now, s, shape);
+            }
+            open.Picture.Show(new(frame, slice, window, s.Arrangement.Curve, o.Corners, o.Color));
+        }
+        _builders = used;
     }
 
     static string TitleOf(Screen s) => $"{s.Name} - ChurchPresenter output";
 
     static Open Make(Screen s, ScreenOutput o)
     {
-        var pane = new OutputPane();
-        AutomationProperties.SetName(pane, s.Name);
-        var window = new Window { Title = TitleOf(s), Content = pane };
-        var app = window.AppWindow;
+        var app = AppWindow.Create(OverlappedPresenter.Create());
+        app.Title = TitleOf(s);
+        var handle = Win32Interop.GetWindowFromWindowId(app.Id);
         if (o.Kind == OutputKind.Window)
         {
-            double scale = GetDpiForWindow(Win32Interop.GetWindowFromWindowId(app.Id)) / 96.0;
+            double scale = GetDpiForWindow(handle) / 96.0;
             app.ResizeClient(new((int)(960 * scale), (int)(540 * scale)));
-            window.Closed += (_, _) =>
-            {
-                // Close() below takes the window out of the list first, so this is the operator.
-                if (!_open.Remove(o.Id)) return;
-                _closed.Add(o.Id);
-                Changed?.Invoke();
-            };
             app.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
-            app.Show(false);
         }
-        else Bare(window);
-        return new(s, window, pane) { Output = o };
+        else Bare(app);
+        app.Closing += (_, e) =>
+        {
+            // The picture must stop first, so the window does not close by itself. Nobody closes a display; the screen turns off.
+            e.Cancel = true;
+            if (o.Kind != OutputKind.Window || !_open.ContainsKey(o.Id)) return;
+            Close(o.Id);
+            _closed.Add(o.Id);
+            Changed?.Invoke();
+        };
+        var queue = App.Queue!;
+        // The window comes when it has a picture, so the audience never sees an empty one.
+        var open = new Open(s, app, new OutputRenderer(handle, s.Name, () => queue.TryEnqueue(() => { if (_open.TryGetValue(o.Id, out var it) && it.Window == app) Appear(it); }))) { Output = o };
+        app.Changed += (_, e) => { if (e.DidSizeChange && _open.GetValueOrDefault(o.Id) == open) { Fit(open); Draw(); } };
+        Fit(open);
+        return open;
     }
 
-    static void Close(Guid id) { if (_open.Remove(id, out var open)) open.Window.Close(); }
+    static void Fit(Open open) { var size = open.Window.ClientSize; if (size.Width > 0 && size.Height > 0) open.Picture.Resize(size.Width, size.Height); }
+
+    static void Appear(Open open)
+    {
+        // AppWindow.Show would put the frame of a bare window back, and the audience could see it for a moment.
+        const int noActivate = 4;
+        ShowWindow(Win32Interop.GetWindowFromWindowId(open.Window.Id), noActivate);
+        if (open.Under) open.Window.MoveInZOrderBelow(_main!.AppWindow.Id);
+    }
+
+    static void Close(Guid id)
+    {
+        if (!_open.Remove(id, out var open)) return;
+        open.Window.Hide();
+        var queue = App.Queue!;
+        // A lambda: C#/WinRT cannot pass a delegate that points at a method of a Windows object.
+        open.Picture.Stop(() => queue.TryEnqueue(() => open.Window.Destroy()));
+    }
 
     /// <summary>
     /// Fills the display. The picture stays above the taskbar and other windows. On the display of the operator's window it goes
@@ -128,38 +194,49 @@ static class OutputWindows
     /// </summary>
     static void Place(Open open, Display display, bool under)
     {
-        var app = open.Window.AppWindow;
-        bool shown = app.IsVisible;
-        if (shown && open.Bounds == display.Bounds && open.Under == under) return;
+        var app = open.Window;
+        if (open.Bounds == display.Bounds && open.Under == under) return;
         (open.Bounds, open.Under) = (display.Bounds, under);
         ((OverlappedPresenter)app.Presenter).IsAlwaysOnTop = !under;
         // The first move can go to a display with another scale, and Windows then changes the size.
         app.MoveAndResize(display.Bounds);
         app.MoveAndResize(display.Bounds);
-        if (!shown) app.Show(false);
-        if (under) app.MoveInZOrderBelow(_main!.AppWindow.Id);
+        // Also when the size stays: the display can have another refresh rate now.
+        Fit(open);
+        if (app.IsVisible && under) app.MoveInZOrderBelow(_main!.AppWindow.Id);
     }
 
     /// <summary>No frame, no rounded corners, no place in Alt+Tab, and a click does not take the focus from the operator's window.</summary>
-    static void Bare(Window window)
+    static void Bare(AppWindow app)
     {
-        var app = window.AppWindow;
         app.IsShownInSwitchers = false;
         var p = (OverlappedPresenter)app.Presenter;
         p.SetBorderAndTitleBar(false, false);
         (p.IsResizable, p.IsMaximizable, p.IsMinimizable, p.IsAlwaysOnTop) = (false, false, false, true);
         var handle = Win32Interop.GetWindowFromWindowId(app.Id);
-        const int style = -16, exStyle = -20, noActivate = 0x08000000, corners = 33, border = 34;
-        // Without a border the presenter still leaves the old dialog frame, 3 pixels of light gray on each side. The audience would see it.
-        const nint frame = 0x00C00000 | 0x00040000, exFrame = 0x00000001 | 0x00000100 | 0x00000200 | 0x00020000;
-        SetWindowLongPtr(handle, style, GetWindowLongPtr(handle, style) & ~frame);
-        SetWindowLongPtr(handle, exStyle, GetWindowLongPtr(handle, exStyle) & ~exFrame | noActivate);
-        const uint keepAll = 0x0001 | 0x0002 | 0x0004 | 0x0010, frameChanged = 0x0020;
-        SetWindowPos(handle, 0, 0, 0, 0, 0, keepAll | frameChanged);
+        const int corners = 33, border = 34;
         int square = 1, none = unchecked((int)0xFFFFFFFE);
         DwmSetWindowAttribute(handle, corners, ref square, 4);
         DwmSetWindowAttribute(handle, border, ref none, 4);
+        const int exStyle = -20;
+        const nint noActivate = 0x08000000;
+        SetWindowLongPtr(handle, exStyle, GetWindowLongPtr(handle, exStyle) | noActivate);
+        // Without a border the presenter still leaves the old dialog frame, 3 pixels of light gray on each side. The audience would
+        // see it. The presenter also puts it back when the style changes, so the window says that its picture has the whole size.
+        SetWindowSubclass(handle, WholeSize, 1, 0);
+        const uint keepAll = 0x0001 | 0x0002 | 0x0004 | 0x0010, frameChanged = 0x0020;
+        SetWindowPos(handle, 0, 0, 0, 0, 0, keepAll | frameChanged);
     }
+
+    delegate IntPtr WindowProcedure(IntPtr window, uint message, IntPtr w, IntPtr l, nuint id, nuint data);
+    // A field, so the garbage collector does not take it while Windows uses it.
+    static readonly WindowProcedure WholeSize = (window, message, w, l, id, data) =>
+    {
+        const uint calculateSize = 0x0083, destroyed = 0x0082;
+        if (message == calculateSize && w != 0) return 0;
+        if (message == destroyed) RemoveWindowSubclass(window, WholeSize!, id);
+        return DefSubclassProc(window, message, w, l);
+    };
 
     // ---- Test pattern ----
 
@@ -172,7 +249,7 @@ static class OutputWindows
         {
             if (_pattern == value) return;
             _pattern = value;
-            foreach (var o in _open.Values) o.Pane.Show(o.Screen, o.Output, value);
+            Draw();
             Changed?.Invoke();
         }
     }
@@ -193,7 +270,7 @@ static class OutputWindows
             text.Children.Add(Line($"{d.Name} · {d.Size}", 18));
             text.Children.Add(Line(LiveState.Current.ScreenOn(d.Id)?.Name ?? "No screen", 24));
             var w = new Window { Title = $"Display {d.Number}", Content = new Grid { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20)), Children = { text } } };
-            Bare(w);
+            Bare(w.AppWindow);
             int width = Math.Min(d.Bounds.Width / 3, d.Bounds.Height), height = width * 5 / 8;
             var box = new RectInt32(d.Bounds.X + width / 10, d.Bounds.Y + d.Bounds.Height - height - width / 10, width, height);
             w.AppWindow.MoveAndResize(box);
@@ -208,6 +285,11 @@ static class OutputWindows
 
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int wide, int high, uint flags);
     [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern void DisableProcessWindowsGhosting();
+    [DllImport("comctl32.dll")] static extern bool SetWindowSubclass(IntPtr window, WindowProcedure procedure, nuint id, nuint data);
+    [DllImport("comctl32.dll")] static extern bool RemoveWindowSubclass(IntPtr window, WindowProcedure procedure, nuint id);
+    [DllImport("comctl32.dll")] static extern IntPtr DefSubclassProc(IntPtr window, uint message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
