@@ -147,9 +147,6 @@
                 An output preview whose screen is off is app chrome, not program output, so it follows the app theme.
                 Code applies these styles; it never looks a brush up, because a brush read in code does not switch theme.
             -->
-            <Style x:Key="OutputOffPanelStyle" TargetType="Grid">
-                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" />
-            </Style>
             <Style x:Key="OutputOffMainTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorTertiaryBrush}" />
             </Style>

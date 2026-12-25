@@ -827,19 +827,20 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel x:Name="LiveTop" Padding="12" Spacing="12">
-                <!-- 1. Main preview: output only. The dropdown under it picks the screen it shows. -->
-                <Grid x:Name="PreviewHost" SizeChanged="OnPreviewSizeChanged" CornerRadius="{StaticResource OverlayCornerRadius}" controls:RoundClip.Radius="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview">
-                    <Grid.ContextFlyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem Text="Configure screens…">
-                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
-                    </Grid.ContextFlyout>
-                    <controls:OutputView x:Name="Preview" IsMain="True" />
+                <!-- 1. Main preview: one frame with what the screen shows now, or why it shows nothing. The dropdown under it picks the screen. -->
+                <Grid>
+                    <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview">
+                        <controls:OutputView.ContextFlyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Configure screens…">
+                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon>
+                                </MenuFlyoutItem>
+                            </MenuFlyout>
+                        </controls:OutputView.ContextFlyout>
+                    </controls:OutputView>
                     <Border x:Name="Flash" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,8" CornerRadius="8" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1">
                         <TextBlock x:Name="FlashText" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
                     </Border>
@@ -914,9 +915,7 @@
                                     </Grid>
                                     <StackPanel Grid.Column="1" Spacing="10">
                                         <TextBlock Text="The screens at that moment" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <Border CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Height="135">
-                                            <controls:OutputView x:Name="HistoryPreview" />
-                                        </Border>
+                                        <controls:OutputView x:Name="HistoryPreview" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" />
                                         <TextBlock x:Name="HistoryChanges" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" MaxLines="6" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <Button x:Name="HistoryRestore" Content="Go back to this moment" Style="{StaticResource AccentButtonStyle}" HorizontalAlignment="Stretch" Click="OnHistoryRestore" IsEnabled="False" AutomationProperties.AutomationId="HistoryRestore" />
                                         <Button x:Name="HistoryUndoMacro" Content="Undo this macro" HorizontalAlignment="Stretch" Click="OnHistoryUndoMacro" Visibility="Collapsed" AutomationProperties.AutomationId="HistoryUndoMacro" />

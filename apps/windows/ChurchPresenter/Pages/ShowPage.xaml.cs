@@ -911,12 +911,6 @@ public sealed partial class ShowPage : Page
     }
 
     // ---- Preview ----
-    void OnPreviewSizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        double h = Math.Round(e.NewSize.Width * 9 / 16);
-        if (Math.Abs(PreviewHost.Height - h) > 0.5) PreviewHost.Height = h;
-    }
-
     void OnPopOut(object sender, RoutedEventArgs e)
     {
         var w = new Window { Title = "Program preview", ExtendsContentIntoTitleBar = true };

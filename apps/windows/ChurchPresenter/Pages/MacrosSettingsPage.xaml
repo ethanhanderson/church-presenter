@@ -563,10 +563,8 @@
                                     <TextBlock Text="If you run it now" Style="{StaticResource BodyStrongTextBlockStyle}" />
                                     <TextBlock x:Name="DryCaption" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <Border CornerRadius="4" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                                    <controls:OutputView x:Name="DryRunPreview" Height="196" AutomationProperties.AutomationId="DryRunPreview"
-                                                         AutomationProperties.Name="Dry run: what the preview screen shows if you run the macro now" />
-                                </Border>
+                                <controls:OutputView x:Name="DryRunPreview" MaxWidth="348" HorizontalAlignment="Left" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                                                     AutomationProperties.AutomationId="DryRunPreview" AutomationProperties.Name="Dry run: what the preview screen shows if you run the macro now" />
                                 <!-- A block without its End changes what the macro does, so it warns beside the skipped steps. -->
                                 <InfoBar x:Name="StructureInfo" Severity="Warning" IsClosable="False" IsOpen="False" Title="The If and Repeat blocks do not match" AutomationProperties.AutomationId="StructureInfo" />
                                 <InfoBar x:Name="SkipInfo" Severity="Warning" IsClosable="False" IsOpen="False" Title="Some steps will be skipped" />

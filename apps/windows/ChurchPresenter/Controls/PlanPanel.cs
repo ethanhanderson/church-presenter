@@ -29,6 +29,12 @@ sealed partial class PlanPanel : Grid
         _panel.CompositionScaleChanged += (_, _) => Fit();
     }
 
+    /// <summary>
+    /// Requires: set before it loads. The round corners of the picture. Windows draws the picture under the whole page, and the page has
+    /// a hole over it. The clip rounds the hole, but the page is a little clear, so the picture must have round corners too.
+    /// </summary>
+    public double Radius { get; set { field = value; RoundClip.SetRadius(this, value); } }
+
     /// <summary>Shows this plan from now on. Null takes the picture away; the next plan then starts with no fade.</summary>
     public void Show(OutputPlan? plan)
     {
@@ -53,7 +59,7 @@ sealed partial class PlanPanel : Grid
         {
             // The page can be gone before the chain arrives.
             if (!queue.TryEnqueue(() => { if (_renderer == made) SetChain(chain); Marshal.Release(chain); })) Marshal.Release(chain);
-        });
+        }, Radius);
         lock (_all) _all.Add(made);
         _renderer = made;
         Fit();

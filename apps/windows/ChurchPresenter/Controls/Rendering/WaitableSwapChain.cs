@@ -25,16 +25,17 @@ sealed partial class WaitableSwapChain : IDisposable
     public int Height { get; private set; }
 
     /// <summary>Requires: the window has no other swap chain. A window of 0 makes a chain for a panel; see <see cref="Share"/>. The size is in pixels.</summary>
-    public WaitableSwapChain(CanvasDevice device, IntPtr window, int width, int height)
+    /// <param name="clear">For a panel: the picture can have parts that show what is behind the page.</param>
+    public WaitableSwapChain(CanvasDevice device, IntPtr window, int width, int height, bool clear = false)
     {
-        const int renderTarget = 0x20, flipSequential = 3, flipDiscard = 4, stretch = 0, ignoreAlpha = 3, noWindowChanges = 1, noAltEnter = 2;
+        const int renderTarget = 0x20, flipSequential = 3, flipDiscard = 4, stretch = 0, premultiplied = 1, ignoreAlpha = 3, noWindowChanges = 1, noAltEnter = 2;
         _device = device;
         (Width, Height) = (width, height);
         var access = ComObject<IDxgiAccess>(((IWinRTObject)device).NativeObject.ThisPtr);
         var dxgi = (IDxgiDevice)access.GetInterface(typeof(IDxgiDevice).GUID);
         dxgi.GetAdapter(out var adapter);
         var factory = (IDxgiFactory2)((IDxgiObject)adapter).GetParent(typeof(IDxgiFactory2).GUID);
-        var want = new Description { Width = width, Height = height, Format = Format, Samples = 1, Usage = renderTarget, Buffers = Buffers, Scaling = stretch, Effect = window == 0 ? flipSequential : flipDiscard, Alpha = ignoreAlpha, Flags = WaitableFlag };
+        var want = new Description { Width = width, Height = height, Format = Format, Samples = 1, Usage = renderTarget, Buffers = Buffers, Scaling = stretch, Effect = window == 0 ? flipSequential : flipDiscard, Alpha = clear ? premultiplied : ignoreAlpha, Flags = WaitableFlag };
         object made;
         if (window == 0)
         {

@@ -19,8 +19,7 @@ public sealed partial class OutputPage : Page
     static readonly string[] CornerNames = ["Top left", "Top right", "Bottom right", "Bottom left"];
 
     readonly LiveState _live = LiveState.Current;
-    /// <summary>In the dark theme, because the text on a screen that is off is white or gray on black.</summary>
-    readonly OutputView _pane = new() { RequestedTheme = ElementTheme.Dark };
+    readonly OutputView _pane = new();
     readonly Thumb[] _corners = new Thumb[4];
     readonly NumberBox[] _x = new NumberBox[4], _y = new NumberBox[4];
     readonly List<(Slider Slider, TextBlock Text, Func<OutputColor, double> Get, Func<OutputColor, double, OutputColor> Set, Func<double, string> Say)> _colors = [];

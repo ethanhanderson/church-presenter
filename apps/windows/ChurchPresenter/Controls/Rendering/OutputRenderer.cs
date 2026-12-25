@@ -1,5 +1,8 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Geometry;
+using Microsoft.UI;
 
 namespace ChurchPresenter.Controls.Rendering;
 
@@ -21,6 +24,7 @@ sealed class OutputRenderer
     readonly AutoResetEvent _wake = new(false);
     readonly Action _shows;
     readonly Action<IntPtr>? _panel;
+    readonly double _radius;
     volatile OutputPlan? _plan;
     long _size;
     volatile float _scale = 1;
@@ -32,9 +36,10 @@ sealed class OutputRenderer
     /// </summary>
     /// <param name="panel">For a preview: gives each new swap chain to its panel, and must release the pointer. The window then only
     /// says which display it is on. A preview gets its turn after the outputs.</param>
-    public OutputRenderer(IntPtr window, string name, Action shows, Action<IntPtr>? panel = null)
+    /// <param name="radius">For a preview: the round corners of its picture, in units of the panel. What is outside them is clear.</param>
+    public OutputRenderer(IntPtr window, string name, Action shows, Action<IntPtr>? panel = null, double radius = 0)
     {
-        (_window, _shows, _panel) = (window, shows, panel);
+        (_window, _shows, _panel, _radius) = (window, shows, panel, radius);
         _thread = new Thread(Run) { Name = $"{(panel is null ? "Output" : "Preview")} {name}", IsBackground = true, Priority = panel is null ? ThreadPriority.Highest : ThreadPriority.BelowNormal };
         _thread.Start();
     }
@@ -88,7 +93,7 @@ sealed class OutputRenderer
         // One device for each output: Win2D lets one thread at a time into a device, so a shared one would make every display wait.
         using var device = new CanvasDevice();
         var (w, h) = Size();
-        using var chain = new WaitableSwapChain(device, _panel is null ? _window : 0, w, h);
+        using var chain = new WaitableSwapChain(device, _panel is null ? _window : 0, w, h, _radius > 0);
         _panel?.Invoke(chain.Share());
         PlanPainter? painter = null;
         int turn = -1;
@@ -96,6 +101,7 @@ sealed class OutputRenderer
         var beat = new Beat();
         int refreshes = 1;
         bool rest = false;
+        CanvasGeometry? corners = null;
         _moved = true;
         try
         {
@@ -111,6 +117,8 @@ sealed class OutputRenderer
                     (w, h) = Size();
                     if (w != chain.Width || h != chain.Height) { chain.Resize(w, h); drawn = null; }
                     if (_panel is not null) chain.Scale(_scale, _scale);
+                    corners?.Dispose();
+                    corners = _radius > 0 ? Corners(device, w, h, (float)(_radius * _scale)) : null;
                     double hz = Refresh(_window);
                     refreshes = Math.Clamp((int)Math.Round(hz / (_panel is null ? Rate : PreviewRate)), 1, 4);
                     beat = new Beat(refreshes / hz);
@@ -121,14 +129,30 @@ sealed class OutputRenderer
                 if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device); (turn, drawn) = (now, null); }
                 double time = beat.Next(FrameClock.Now);
                 if (plan is not null && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
-                using (var ds = chain.Draw()) painter.Paint(ds, time);
+                using (var ds = chain.Draw())
+                {
+                    painter.Paint(ds, time);
+                    if (corners is not null)
+                    {
+                        (ds.Transform, ds.Blend) = (Matrix3x2.Identity, CanvasBlend.Copy);
+                        ds.FillGeometry(corners, Colors.Transparent);
+                    }
+                }
                 chain.Present(refreshes);
                 _frames++;
                 rest = plan is null || !painter.Moves;
                 if (plan is not null && _shown != turn) { _shown = turn; _shows(); }
             }
         }
-        finally { painter?.Dispose(); }
+        finally { painter?.Dispose(); corners?.Dispose(); }
+    }
+
+    /// <summary>What a rectangle with round corners leaves of the picture.</summary>
+    static CanvasGeometry Corners(CanvasDevice device, int w, int h, float radius)
+    {
+        using var all = CanvasGeometry.CreateRectangle(device, 0, 0, w, h);
+        using var round = CanvasGeometry.CreateRoundedRectangle(device, 0, 0, w, h, radius, radius);
+        return all.CombineWith(round, Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
     }
 
     (int, int) Size() { long s = Interlocked.Read(ref _size); return (Math.Max(1, (int)(s >> 32)), Math.Max(1, (int)s)); }
