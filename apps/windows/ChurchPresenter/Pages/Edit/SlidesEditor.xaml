@@ -36,12 +36,18 @@
                         <TextBlock Text="Text" />
                     </StackPanel>
                 </Button>
-                <Button Style="{StaticResource BarButtonStyle}" Click="OnInsertShape" AutomationProperties.AutomationId="InsertShape" AutomationProperties.Name="Insert shape"
-                        ToolTipService.ToolTip="Add a shape to this slide">
+                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertShape" AutomationProperties.Name="Insert shape"
+                        ToolTipService.ToolTip="Add a shape to this slide, with a color or of a material such as glass">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE739;" FontSize="16" />
                         <TextBlock Text="Shape" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
                     </StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnShapeGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" Picked="OnShapePicked" />
+                        </Flyout>
+                    </Button.Flyout>
                 </Button>
                 <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertMedia" AutomationProperties.Name="Insert media"
                         ToolTipService.ToolTip="Add a picture or video to this slide">
@@ -61,7 +67,9 @@
                         <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
                     </StackPanel>
                     <Button.Flyout>
-                        <MenuFlyout x:Name="ShaderMenu" Placement="BottomEdgeAlignedLeft" Opening="OnShaderMenuOpening" />
+                        <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnShaderGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" Picked="OnShaderPicked" OwnClicked="OnShaderOwn" />
+                        </Flyout>
                     </Button.Flyout>
                 </Button>
                 <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
@@ -268,6 +276,12 @@
                                     <DropDownButton.Flyout>
                                         <MenuFlyout x:Name="BackgroundMenu" Opening="OnBackgroundMenuOpening" />
                                     </DropDownButton.Flyout>
+                                    <!-- The menu opens this gallery for the backgrounds of the app. -->
+                                    <FlyoutBase.AttachedFlyout>
+                                        <Flyout x:Name="BackgroundFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                            <controls:EffectGallery x:Name="BackgroundGallery" Width="580" Height="500" Use="Background" ShowsLibrary="True" Picked="OnBackgroundPicked" />
+                                        </Flyout>
+                                    </FlyoutBase.AttachedFlyout>
                                 </DropDownButton>
                             </StackPanel>
                             <controls:TransitionField x:Name="SlideTransition" AutomationProperties.AutomationId="SlideTransition" />

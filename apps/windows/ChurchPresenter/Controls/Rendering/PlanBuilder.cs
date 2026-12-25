@@ -146,7 +146,18 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         }
     }
 
+    /// <summary>What a cue shows, with the filters that its item has now.</summary>
     PlanItem Media(string layer, LayerCue? cue, Rect area, double radius)
+    {
+        if (cue is { Kind: not MediaKind.Shader, Source.Length: > 0 } && MediaBin.Find(cue.Source) is { Filters.Count: > 0 } item && Filtered(item, area, () => Plain(layer, cue, area, 0)) is { } changed) return changed with { Radius = radius };
+        return Plain(layer, cue, area, radius);
+    }
+
+    /// <summary>A picture with the filters of its item, or null when none of them does something.</summary>
+    static EffectItem? Filtered(BinItem item, Rect area, Func<PlanItem> picture) => Filters(item.Filters, area, area).Select(s => s with { HoldsEdge = true }).ToArray() is { Length: > 0 } steps
+        ? new(area, area, [new EffectStep(area, [picture()], "", ShaderValues.None), .. steps]) { Lines = Math.Max(1080, item.Height) } : null;
+
+    PlanItem Plain(string layer, LayerCue? cue, Rect area, double radius)
     {
         if (cue is { Kind: MediaKind.Shader }) return Background(cue.Source, area) is [EffectItem e] ? e with { Radius = radius } : new BoxItem(area, new(Colors.Black), radius);
         var (a, b) = Tints(cue);
@@ -166,11 +177,12 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     Items<PlanItem> Background(string name, Rect area, ShaderValues? values = null, int depth = 0) =>
         ShaderCatalog.Find(name) is { } s && depth < 4 && area is { Width: > 0, Height: > 0 } ? [Background(s, area, values, depth)] : [];
 
-    EffectItem Background(Shader s, Rect area, ShaderValues? values = null, int depth = 0)
+    /// <param name="filters">What to show in place of the filters that the shader has.</param>
+    EffectItem Background(Shader s, Rect area, ShaderValues? values = null, int depth = 0, IReadOnlyList<FilterUse>? filters = null)
     {
         double k = Math.Min(area.Width / SlideWidth, area.Height / SlideHeight), w = area.Width / k, h = area.Height / k;
         var inner = new Rect((SlideWidth - w) / 2, (SlideHeight - h) / 2, w, h);
-        return new(area, inner, Steps(s.Layers, o => Tokens(o.ShownText), new(0, 0, inner, values, depth + 1)));
+        return new(area, inner, [.. Steps(s.Layers, o => Tokens(o.ShownText), new(0, 0, inner, values, depth + 1)), .. Filters(filters ?? s.Filters, inner, inner).Select(f => f with { HoldsEdge = true })]);
     }
 
     /// <summary>The live parts of the words of a shader. A picture that is not of the live show has samples.</summary>
@@ -196,10 +208,34 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// </summary>
     Items<PlanItem> Objects(IReadOnlyCollection<CanvasObject> all, Func<CanvasObject, string> words, Room room, Rect whole, Items<PlanItem>? behind = null, Func<CanvasObject, Items<PlanItem>>? extra = null)
     {
-        if (!all.Any(o => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || o.Code.Contains("Picture", StringComparison.Ordinal)))
+        if (!all.Any(NeedsBelow))
             return [.. behind ?? [], .. all.Select(o => Object(o, words(o), room, extra?.Invoke(o)))];
         var steps = Steps(all, words, room, extra);
         return [new EffectItem(whole, whole, behind is { Count: > 0 } ? [new EffectStep(whole, behind, "", ShaderValues.None), .. steps] : steps)];
+    }
+
+    /// <summary>Whether an object works on what is below it, or mixes with it.</summary>
+    static bool NeedsBelow(CanvasObject o) => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || ReadsBelow(o.Code) || MaterialOf(o) is not null;
+
+    static bool ReadsBelow(string code) => code.Contains("Picture", StringComparison.Ordinal) || code.Contains("Soft", StringComparison.Ordinal);
+
+    /// <summary>What a shape is made of, or null for a shape with a plain color and for other objects.</summary>
+    static Effect? MaterialOf(CanvasObject o) => o is { Kind: CanvasKind.Shape, Material.Length: > 0 } ? ShaderCatalog.FindEffect(ShaderUse.Shape, o.Material) : null;
+
+    /// <summary>
+    /// A shape as a step: the code of its material, or of a plain color for a form that is not a box. The code draws the turn of the
+    /// object, so glass bends a picture that stands straight.
+    /// </summary>
+    static EffectStep Shape(CanvasObject o, Rect box)
+    {
+        var material = MaterialOf(o);
+        double a = o.Rotation * Math.PI / 180, w = Math.Abs(box.Width * Math.Cos(a)) + Math.Abs(box.Height * Math.Sin(a)), h = Math.Abs(box.Width * Math.Sin(a)) + Math.Abs(box.Height * Math.Cos(a));
+        double room = material is null ? 4 : FilterRoom;
+        var values = material is null ? ShaderValues.None.With("Fill", ContentJson.ColorOf(o.Fill)).With("Line", ContentJson.ColorOf(o.StrokeColor)).With("Width", o.StrokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)) : o.Values;
+        return new(new(box.X + (box.Width - w) / 2 - room, box.Y + (box.Height - h) / 2 - room, w + 2 * room, h + 2 * room), null, (material ?? ShaderCatalog.PlainShape).Code, values)
+        {
+            Box = box, Shape = new(o.Form, o.Points, o.Depth, o.CornerRadius, o.Rotation), Sees = material is not null && ReadsBelow(material.Code), HoldsEdge = true,
+        };
     }
 
     Items<EffectStep> Steps(IEnumerable<CanvasObject> all, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra = null)
@@ -209,6 +245,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         {
             var area = room.Of(o);
             if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => s with { HoldsEdge = true, Opacity = o.Opacity }));
+            else if (MaterialOf(o) is not null && !HasFilters(o)) steps.Add(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend });
             else if (o is { Kind: CanvasKind.Shader, Code.Length: > 0, Rotation: 0, CornerRadius: 0 } && !HasFilters(o)) steps.Add(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend });
             else steps.Add(new(area, [Object(o, words(o), room, extra?.Invoke(o))], "", ShaderValues.None) { Blend = o.Blend });
         }
@@ -222,10 +259,11 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         return new(area, null, o.Code, values);
     }
 
-    static bool HasFilters(CanvasObject o) => o.Filters.Any(f => f.IsOn && ShaderCatalog.FindEffect(ShaderUse.Filter, f.Name) is not null);
+    static bool HasFilters(CanvasObject o) => o.Filters.Count > 0 && ShaderCatalog.Expand(o.Filters).Any();
 
-    static IEnumerable<EffectStep> Filters(CanvasObject o, Rect area, Rect box) =>
-        o.Filters.Where(f => f.IsOn).Select(f => ShaderCatalog.FindEffect(ShaderUse.Filter, f.Name) is { } e ? new EffectStep(area, null, e.Code, f.Values ?? ShaderValues.None) { Changes = true, Box = box } : null).OfType<EffectStep>();
+    static IEnumerable<EffectStep> Filters(CanvasObject o, Rect area, Rect box) => Filters(o.Filters, area, box);
+    static IEnumerable<EffectStep> Filters(IEnumerable<FilterUse> filters, Rect area, Rect box) =>
+        ShaderCatalog.Expand(filters).Select(f => new EffectStep(area, null, f.Filter.Code, f.Values) { Changes = true, Box = box });
 
     Items<PlanItem> Slide(Slide? slide, bool lowerThird, double w, double h)
     {
@@ -252,13 +290,17 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     {
         var area = room.Of(o);
         var picture = o.Kind == CanvasKind.Media ? PictureOf(o) : "";
+        var item = o.Kind == CanvasKind.Media ? MediaBin.Find(o.MediaFile) : null;
         int plays = o.Kind == CanvasKind.Media && clip is not null ? clip(o.MediaFile) : 0;
         var parts = new List<PlanItem>();
         if (o.Kind == CanvasKind.Shader) parts.AddRange(o.Code.Length > 0 ? [new EffectItem(area, area, [Code(o, area, room)])] : Background(o.Shader, area, o.Values, room.Depth));
         else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(Colors.Black), PictureScale.Fill, o.CornerRadius));
         else if (picture.Length > 0) parts.Add(new PictureItem(area, Pictures.PathOf(picture), PictureScale.Fill, o.CornerRadius));
+        else if (o.Kind == CanvasKind.Shape && (o.Form != ShapeForm.Box || MaterialOf(o) is not null)) { var step = Shape(o, area); parts.Add(new EffectItem(step.Area, step.Area, [step])); }
         else if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
         else if (o.Fill.A > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));
+        // The filters of the media item come before those of the object.
+        if (item is { Filters.Count: > 0 } && parts is [VideoItem or PictureItem] && Filtered(item, area, () => parts[0] switch { VideoItem v => v with { Radius = 0 }, PictureItem p => p with { Radius = 0 }, var other => other }) is { } changed) parts = [changed with { Radius = o.CornerRadius }];
         if (o.Kind == CanvasKind.Text && words.Length > 0)
         {
             double k = o.ShownSize / 96, a = o.ShadowAngle * Math.PI / 180, d = o.Shadow ? o.ShadowDistance * k : 0;
@@ -270,11 +312,15 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             });
         }
         if (extra is not null) parts.AddRange(extra);
+        // The code of a shape draws its turn. Another turn here would double it.
+        bool turned = parts is [EffectItem { Steps: [{ Shape: not null }] }];
         if (HasFilters(o))
         {
-            var wide = new Rect(area.X - FilterRoom, area.Y - FilterRoom, area.Width + 2 * FilterRoom, area.Height + 2 * FilterRoom);
-            return new EffectItem(wide, wide, [new EffectStep(wide, [.. parts], "", ShaderValues.None), .. Filters(o, wide, area)]) { Angle = o.Rotation, Opacity = o.Opacity };
+            var inner = turned ? ((EffectItem)parts[0]).Area : area;
+            var wide = turned ? inner : new Rect(area.X - FilterRoom, area.Y - FilterRoom, area.Width + 2 * FilterRoom, area.Height + 2 * FilterRoom);
+            return new EffectItem(wide, wide, [new EffectStep(wide, [.. parts], "", ShaderValues.None), .. Filters(o, wide, area)]) { Angle = turned ? 0 : o.Rotation, Opacity = o.Opacity };
         }
+        if (turned) return (EffectItem)parts[0] with { Opacity = o.Opacity };
         // What moves cannot be in a group, because a group is drawn once.
         if (parts is [EffectItem e]) return e with { Angle = o.Rotation, Opacity = o.Opacity, Radius = o.CornerRadius };
         if (plays > 0 && (o.Opacity < 1 || o.Rotation != 0)) return new EffectItem(area, area, [new EffectStep(area, [.. parts], "", ShaderValues.None)]) { Angle = o.Rotation, Opacity = o.Opacity };
@@ -359,8 +405,10 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         ThemeSlide t => Still(new("behind", 1, 0, Behind(t.Background)), new("slide", 1, 0, Objects(t))),
         PropItem p => Still(new("behind", 1, 0, [Program, new BoxItem(new(96, 96, SlideWidth - 192, SlideHeight - 192), new(Color.FromArgb(0x14, 255, 255, 255)), 24)]), new("prop", 1, 0, Prop(p, false, SlideWidth, SlideHeight))),
         StageLayout l => Still([.. Stage(l, StageContent.Sample, SlideWidth, SlideHeight)]),
+        BinItem { Shader: { } s } => Card(s),
+        BinItem i => Still(new PlanLayer("media", 1, 0, [Media("", i.ToCue(), Whole, 0)])),
         Shader { Use: ShaderUse.Background } s => Still(new("behind", 1, 0, Empty()), new("shader", 1, 0, [Background(s, Whole)])),
-        Shader s => Still(new PlanLayer("effect", 1, 0, Sample(new Effect(s.Name, s.Use, "", s.Code)))),
+        Shader s => Still(new PlanLayer("effect", 1, 0, Sample(new Effect(s.Name, s.Use, "", s.Code) { Filters = s.Filters }))),
         Effect e => Still(new PlanLayer("effect", 1, 0, Sample(e))),
         TestPattern t => Still(new PlanLayer("pattern", 1, 0, t.Plan("", SlideWidth, SlideHeight, "", Words))),
         _ => null,
@@ -381,12 +429,15 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// The editing canvas. Each object is a layer, so a drag draws only that object again. An object that is hidden in the editor does
     /// not show, and a media object with no picture says why.
     /// </summary>
-    public FramePlan Canvas(Items<PlanItem> behind, IEnumerable<CanvasObject> objects)
+    /// <param name="filters">The filters over all objects.</param>
+    public FramePlan Canvas(Items<PlanItem> behind, IEnumerable<CanvasObject> objects, IReadOnlyList<FilterUse> filters)
     {
         var all = objects.ToList();
         var shown = all.Where(o => !o.IsHidden).ToList();
+        if (Filters(filters, Whole, Whole).Select(f => f with { HoldsEdge = true }).ToArray() is { Length: > 0 } over)
+            return Keep(Still(new("behind", 1, 0, behind), new("objects", 1, 0, [new EffectItem(Whole, Whole, [.. Steps(shown, o => Tokens(o.ShownText), default, NoPicture), .. over])])));
         // Objects that work on what is below them make one picture.
-        return Keep(Still(shown.Exists(o => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || o.Code.Length > 0)
+        return Keep(Still(shown.Exists(o => o.Code.Length > 0 || NeedsBelow(o))
             ? [new("behind", 1, 0, behind), new("objects", 1, 0, Objects(shown, o => Tokens(o.ShownText), default, Whole, null, NoPicture))]
             : [new("behind", 1, 0, behind), .. all.Select((o, i) => new PlanLayer($"object {i}", o.IsHidden ? 0 : 1, 0, [Object(o, Tokens(o.ShownText), default, NoPicture(o))]))]));
     }
@@ -397,17 +448,40 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     Items<PlanItem> Sample(Effect e, ShaderValues? values = null)
     {
         if (e.Use == ShaderUse.Transition) return [new MixItem(Whole, SampleA, SampleB, new(e.Code, values ?? ShaderValues.None, 1), 0.36)];
+        if (e.Use == ShaderUse.Background) return [new EffectItem(Whole, Whole, [new(Whole, null, e.Code, values ?? ShaderValues.None)])];
+        if (e.Use == ShaderUse.Shape)
+        {
+            Rect at = new(510, 240, 900, 600);
+            var step = new EffectStep(new(at.X - FilterRoom, at.Y - FilterRoom, at.Width + 2 * FilterRoom, at.Height + 2 * FilterRoom), null, e.Code, values ?? ShaderValues.None) { Box = at, Shape = new(ShapeForm.Box, 5, 0.5, 120, 0), HoldsEdge = true };
+            return [new EffectItem(Whole, Whole, [new(Whole, SampleC, "", ShaderValues.None), step])];
+        }
+        // A filter that works on the edge of an object shows nothing on a whole picture.
+        if (e.Category != "Words")
+            return [new EffectItem(Whole, Whole, [new(Whole, SampleC, "", ShaderValues.None), .. e.IsPreset ? Filters(e.Filters, Whole, Whole).Select(s => s with { HoldsEdge = true })
+                : new[] { new EffectStep(Whole, null, e.Code, values ?? ShaderValues.None) { Changes = true, HoldsEdge = true } }])];
         Rect box = new(260, 290, 1400, 500), wide = new(160, 190, 1600, 700);
         Items<PlanItem> words = [Words("Grace", 420, 700, Colors.White, box) with { Pitch = 500, Baseline = 390 }];
-        Items<PlanItem> all = [.. SampleB.Take(1), .. words];
-        // A filter that works on the shape of an object shows more on words than on a whole picture.
-        return e.Category is "Light" or "Shape" or "Texture" && e.Name != "Vignette"
-            ? [new BoxItem(Whole, new(Rgb(0x4B74AE), Rgb(0x27466F))), new EffectItem(wide, wide, [new(wide, words, "", ShaderValues.None), new(wide, null, e.Code, values ?? ShaderValues.None) { Changes = true, Box = box }])]
-            : [new EffectItem(Whole, Whole, [new(Whole, all, "", ShaderValues.None), new(Whole, null, e.Code, values ?? ShaderValues.None) { Changes = true, HoldsEdge = true }])];
+        return [new BoxItem(Whole, new(Rgb(0x4B74AE), Rgb(0x27466F))), new EffectItem(wide, wide, [new(wide, words, "", ShaderValues.None), new(wide, null, e.Code, values ?? ShaderValues.None) { Changes = true, Box = box }])];
     }
 
     Items<PlanItem> SampleA => [new BoxItem(Whole, new(Rgb(0x1D4ED8), Rgb(0x0B1B4D))), new RingItem(new(1240, -160, 900, 900), 90, Color.FromArgb(40, 255, 255, 255)), Words("A", 640, 700, Colors.White, Whole)];
     Items<PlanItem> SampleB => [new BoxItem(Whole, new(Rgb(0xF59E0B), Rgb(0x9A3412))), new RingItem(new(-220, 340, 900, 900), 90, Color.FromArgb(50, 255, 255, 255)), Words("B", 640, 700, Colors.White, Whole)];
+
+    /// <summary>A picture with a sky, hills and words, for effects that need something to work on.</summary>
+    Items<PlanItem> SampleC => [new PictureItem(Whole, Pictures.PathOf("Sample.jpg"), PictureScale.Fill)];
+
+    /// <summary>An effect that moves, for the preview of a gallery. A transition runs again and again.</summary>
+    public FramePlan Preview(Effect e, ShaderValues? values = null) => e.Use == ShaderUse.Transition
+        ? Keep(Still(new PlanLayer("loop", 1, 0, [new MixItem(Whole, SampleA, SampleB, new(e.Code, values ?? ShaderValues.None, 1.2), null)])))
+        : Keep(Still(new PlanLayer("effect", 1, 0, Sample(e, values))));
+
+    /// <summary>A media item with these filters. A video stands still, because the screens may play it.</summary>
+    public FramePlan Preview(BinItem i, IReadOnlyList<FilterUse> filters)
+    {
+        var look = i.Shader is { } s ? Background(s, Whole, filters: filters)
+            : Filters(filters, Whole, Whole).Any() ? new EffectItem(Whole, Whole, [new(Whole, [Plain("", i.ToCue(), Whole, 0)], "", ShaderValues.None), .. Filters(filters, Whole, Whole).Select(f => f with { HoldsEdge = true })]) : Plain("", i.ToCue(), Whole, 0);
+        return Keep(Still(new PlanLayer("media", 1, 0, [look])));
+    }
 
     /// <summary>A transition that runs again and again between two samples, or between these two slides.</summary>
     public FramePlan Loop(Transition t, Slide? from = null, Slide? to = null) => Keep(Still(new PlanLayer("loop", 1, 0, [new MixItem(Whole, from is null ? SampleA : All(from), to is null ? SampleB : All(to), Move(t), null)])));
@@ -416,7 +490,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
 
     /// <summary>A shader as the editor shows it. For a filter or a transition that is a sample, with these values.</summary>
     public FramePlan Try(Shader s, ShaderValues values) => Keep(Still(new PlanLayer("effect", 1, 0,
-        s.Use == ShaderUse.Transition ? [new MixItem(Whole, SampleA, SampleB, new(s.Code, values, 1.2), null)] : Sample(new Effect(s.Name, s.Use, "", s.Code), values))));
+        s.Use == ShaderUse.Transition ? [new MixItem(Whole, SampleA, SampleB, new(s.Code, values, 1.2), null)] : Sample(new Effect(s.Name, s.Use, "", s.Code) { Filters = s.Filters }, values))));
 
     /// <summary>Tells which media item has no picture. Only the editor shows it.</summary>
     Items<PlanItem> NoPicture(CanvasObject o)

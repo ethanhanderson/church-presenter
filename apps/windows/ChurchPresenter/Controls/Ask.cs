@@ -82,7 +82,13 @@ public static class Ask
         content.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Accept(); } };
         setUp?.Invoke(new(flyout, accept, cancel));
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+        at.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (at.XamlRoot is null) return;
+            // A large picker is a window of its own over the app window, and a question from it must not come under it.
+            flyout.ShouldConstrainToRootBounds = VisualTreeHelper.GetOpenPopupsForXamlRoot(at.XamlRoot).All(p => p.ShouldConstrainToRootBounds);
+            flyout.ShowAt(at);
+        });
     }
 
     /// <summary>The Windows file picker for media files. Returns their paths; none when the user cancels.</summary>

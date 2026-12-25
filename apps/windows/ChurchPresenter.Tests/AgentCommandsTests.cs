@@ -269,6 +269,76 @@ public sealed class AgentCommandsTests
         Assert.AreEqual("Welcome", PresentationKind.Open((await Run("get", "presentation", "Card"))["id"]!.ToString()).Slides[0].Objects[0].Text);
     }
 
+    static string Media => MediaBin.Items.First(i => !i.IsAudio && i.Shader is null).Name;
+
+    /// <summary>A media item keeps its filters. A new name of a preset reaches the item, also after a new start.</summary>
+    [TestMethod]
+    public async Task APresetOfFiltersGoesOnAMediaItem()
+    {
+        var before = await Everything();
+        await RunWith("apply", [], """{"kind":"shader","name":"Old tape","content":{"Use":"Filter","Filters":[{"Name":"Film grain","Values":{"Strength":"0.4"}},{"Name":"Vignette"}]}}""");
+        await Run("set", "media", Media, """Filters=[{"Name":"Old tape"},{"Name":"Black and white","IsOn":false}]""");
+        var item = MediaBin.Find(Media)!;
+        CollectionAssert.AreEqual(new[] { "Film grain", "Vignette" }, ShaderCatalog.Expand(item.Filters).Select(f => f.Filter.Name).ToList());
+        await Run("set", "shader", "Old tape", "name=Home video");
+        Assert.AreEqual("Home video", item.Filters[0].Name);
+
+        var kept = await Everything();
+        Restart();
+        Same(kept, await Everything(), "after a new start");
+        Assert.AreEqual("Home video", MediaBin.Find(Media)!.Filters[0].Name);
+        Assert.HasCount(2, ShaderCatalog.Expand(MediaBin.Find(Media)!.Filters));
+
+        await Run("set", "media", Media, """Filters=[]""");
+        await Run("delete", "shader", "Home video", "--force");
+        Same(before, await Everything(), "after all is taken away");
+    }
+
+    [TestMethod]
+    public async Task FiltersAndShapesWithAMistakeAreRefused()
+    {
+        Assert.Contains("no filter has the name", await Refused("invalid", () => Run("set", "media", Media, """Filters=[{"Name":"Nothing"}]""")));
+        Assert.Contains("Radius", await Refused("invalid", () => Run("set", "media", Media, """Filters=[{"Name":"Blur","Values":{"Radius":9000}}]""")));
+        Assert.Contains("in itself", await Refused("invalid", () => RunWith("apply", [], """{"kind":"shader","name":"Loop","content":{"Use":"Filter","Filters":[{"Name":"Loop"}]}}""")));
+        Assert.Contains("not both", await Refused("invalid", () => RunWith("apply", [], """{"kind":"shader","name":"Both","content":{"Use":"Filter","Code":"float4 Draw(float2 uv) { return 1; }","Filters":[{"Name":"Blur"}]}}""")));
+        string Shape(string content) => $$$"""{"kind":"presentation","name":"Card","content":{"Slides":[{"Group":"Slide","Text":"Welcome","Objects":[{"Kind":"Shape","X":0,"Y":0,"W":500,"H":500,{{{content}}}}]}]}}""";
+        Assert.Contains("no shape material", await Refused("invalid", () => RunWith("apply", [], Shape("\"Material\":\"Blur\""))));
+        Assert.Contains("Refraction", await Refused("invalid", () => RunWith("apply", [], Shape("\"Material\":\"Glass\",\"Values\":{\"Refraction\":\"much\"}"))));
+        await RunWith("apply", [], Shape("\"Form\":\"Star\",\"Points\":7,\"Material\":\"Glass\""));
+        var glass = PresentationKind.Open((await Run("get", "presentation", "Card"))["id"]!.ToString()).Slides[0].Objects.First(o => o.Kind == CanvasKind.Shape);
+        Assert.AreEqual((ShapeForm.Star, 7, "Glass"), (glass.Form, glass.Points, glass.Material));
+    }
+
+    /// <summary>A background of the app becomes a media item: its code goes into a layer of a new shader.</summary>
+    [TestMethod]
+    public async Task ABackgroundOfTheAppBecomesAMediaItem()
+    {
+        var code = (await Run("get", "effect", "Background/Aurora"))["content"]!["Code"]!.ToJsonString();
+        await RunWith("apply", [], $$$"""{"kind":"shader","name":"Evening light","content":{"Use":"Background","Layers":[{"Kind":"Shader","Name":"Aurora","X":0,"Y":0,"W":1920,"H":1080,"Code":{{{code}}},"Values":{"Speed":"0.5"}}],"Filters":[{"Name":"Vignette"}]}}""");
+        Assert.AreEqual(MediaKind.Shader, MediaBin.Find("Evening light")!.Kind);
+        Assert.HasCount(1, MediaBin.Find("Evening light")!.Filters);
+    }
+
+    /// <summary>A library from before media items had filters opens, and its items then can have them.</summary>
+    [TestMethod]
+    public async Task AnOldLibraryGetsFiltersOnMedia()
+    {
+        var before = await Everything();
+        AppLibrary.Close();
+        using (var store = new LibraryStore(new LibraryPaths(_root)))
+            store.Write(db =>
+            {
+                Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(db.Database, "ALTER TABLE Cues DROP COLUMN Filters");
+                Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRaw(db.Database, "DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%_Filters'");
+            });
+        AppLibrary.Open(new LibraryPaths(_root));
+        Assert.AreEqual("", AppLibrary.Problem);
+        Assert.IsTrue(AppLibrary.Store!.Report.Upgraded);
+        Same(before, await Everything(), "after the update");
+        await Run("set", "media", Media, """Filters=[{"Name":"Vignette"}]""");
+        Assert.HasCount(1, MediaBin.Find(Media)!.Filters);
+    }
+
     [TestMethod]
     public async Task EveryKindDescribesItsFormat()
     {

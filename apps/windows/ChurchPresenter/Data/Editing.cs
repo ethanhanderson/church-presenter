@@ -7,6 +7,8 @@ namespace ChurchPresenter.Data;
 
 /// <summary>A Filter object draws nothing of its own: its filters change all that is below it, inside its box.</summary>
 public enum CanvasKind { Text, Shape, Media, Shader, Filter }
+/// <summary>The form of a shape. Functions.hlsl draws each one from its number, so the numbers never change. A box has the corners of the object.</summary>
+public enum ShapeForm { Box, Ellipse, Polygon, Star, Flower, Heart, Drop, Crescent, Ring, Arc, Cross, Trapezoid, Parallelogram, Lens }
 public enum TextAlign { Left, Center, Right }
 public enum TextVAlign { Top, Middle, Bottom }
 /// <summary>How the screen writes the words: as typed, ALL CAPS, Title Case or lower case.</summary>
@@ -89,6 +91,19 @@ public sealed class CanvasObject : Observable
     IReadOnlyList<FilterUse> _filters = [];
     /// <summary>The filters on this object, the first one first. A change is a new list.</summary>
     [SkipEmpty] public IReadOnlyList<FilterUse> Filters { get => _filters; set { if (_filters.SequenceEqual(value ?? [])) return; _filters = value?.ToArray() ?? []; Raise(nameof(Filters)); } }
+    ShapeForm _form;
+    int _points = 5;
+    double _depth = 0.5;
+    string _material = "";
+    /// <summary>The form of a shape object. It fills the box of the object.</summary>
+    [SkipEmpty] public ShapeForm Form { get => _form; set => Set(ref _form, value); }
+    /// <summary>The corners of a polygon, the points of a star, or the petals of a flower.</summary>
+    [SkipUsual(5)] public int Points { get => _points; set => Set(ref _points, Math.Clamp(value, 3, 24)); }
+    /// <summary>From 0 to 1: how deep a star or a flower goes in, how thick a ring or a cross is, how far an arc goes, or how much a side leans.</summary>
+    [SkipUsual(0.5)] public double Depth { get => _depth; set => Set(ref _depth, Math.Clamp(value, 0, 1)); }
+    /// <summary>What a shape is made of, such as Glass: the name of a shader with the use Shape. Empty for a plain color. Its values are in Values.</summary>
+    [SkipEmpty] public string Material { get => _material; set => Set(ref _material, value); }
+
     PictureBlend _blend;
     /// <summary>How the object mixes with what is below it.</summary>
     [SkipEmpty] public PictureBlend Blend { get => _blend; set => Set(ref _blend, value); }
@@ -104,6 +119,7 @@ public sealed class CanvasObject : Observable
     public CanvasObject Clone() => new CanvasObject
     {
         Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
+        Form = Form, Points = Points, Depth = Depth, Material = Material,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden,
     }.WithStyleOf(this);
 
@@ -117,6 +133,8 @@ public sealed class CanvasObject : Observable
         Shadow = other.Shadow; ShadowDistance = other.ShadowDistance; ShadowAngle = other.ShadowAngle; ShadowColor = other.ShadowColor;
         StrokeWidth = other.StrokeWidth; StrokeColor = other.StrokeColor; Fill = other.Fill; CornerRadius = other.CornerRadius;
         Filters = other.Filters; Blend = other.Blend;
+        // A material belongs to a shape, so words that take the style of a shape do not get it, and a shader layer keeps its own values.
+        if (Kind == CanvasKind.Shape && other.Kind == CanvasKind.Shape) { Material = other.Material; Values = other.Values; }
         if (!geometry) return;
         X = other.X; Y = other.Y; W = other.W; H = other.H;
     }
@@ -138,7 +156,7 @@ public sealed class CanvasObject : Observable
     /// <summary>Every value the screen draws, in one string. When it changes, the object must draw again.</summary>
     public string DrawKey =>
         $"{Kind},{X},{Y},{W},{H},{Rotation},{Opacity},{FontFamily},{ShownSize},{Bold},{Italic},{Align},{VAlign},{TextColor},{ShownText},{ScaleToFit}," +
-        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Blend},{string.Join(";", Filters)}";
+        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Form},{Points},{Depth},{Material},{Blend},{string.Join(";", Filters)}";
 
     /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
     public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;

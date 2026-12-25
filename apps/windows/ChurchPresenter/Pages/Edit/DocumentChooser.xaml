@@ -75,6 +75,8 @@
                             <MenuFlyoutItem x:Name="NewShader" Text="Shader" AutomationProperties.AutomationId="NewShader"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE706;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewFilter" Text="Filter" AutomationProperties.AutomationId="NewFilter"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71C;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewTransition" Text="Transition" AutomationProperties.AutomationId="NewTransition"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AB;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewMaterial" Text="Shape material" AutomationProperties.AutomationId="NewMaterial"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE739;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewPreset" Text="Preset of filters" AutomationProperties.AutomationId="NewPreset"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8FD;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>

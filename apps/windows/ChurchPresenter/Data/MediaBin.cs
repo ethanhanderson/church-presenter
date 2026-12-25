@@ -40,8 +40,12 @@ public sealed class BinItem : Observable, ISelectable
     public Color TintB { get; set; }
     /// <summary>How it comes on; null for the transition of all media.</summary>
     public Transition? Transition { get; set; }
+    /// <summary>The filters on its picture, the first one first. The item looks like this everywhere: on a layer, on a slide and in the bin.</summary>
+    public IReadOnlyList<FilterUse> Filters { get; set; } = [];
     /// <summary>The shader of the library that this shows; null for a file or an input.</summary>
     public Shader? Shader { get; init; }
+    /// <summary>What the card draws as a picture: a shader, or a file with its filters. Null for the still of the file alone.</summary>
+    public object? Look => (object?)Shader ?? (Filters.Count > 0 && !IsAudio ? this : null);
 
     bool _selected, _live;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -109,7 +113,8 @@ public static class MediaBin
             var file = c.FileId is { } id ? files.GetValueOrDefault(id) : null;
             var i = known.GetValueOrDefault(c.Id) ?? new BinItem { Id = c.Id, IsAudio = c.IsAudio };
             (i.Name, i.Detail, i.FolderId, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.Loop, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
-            i.Transition = Read(c.Transition);
+            i.Transition = Read<Transition>(c.Transition);
+            i.Filters = Read<FilterUse[]>(c.Filters) ?? [];
             i.Kind = c.IsAudio ? MediaKind.Audio : file?.Type == MediaType.Image ? MediaKind.Image : MediaKind.Video;
             i.File = file is null ? "" : store.Paths.Full(file.Path);
             i.IsMissing = c.Input.Length == 0 && !System.IO.File.Exists(i.File);
@@ -122,9 +127,9 @@ public static class MediaBin
         Publish();
     }
 
-    static Transition? Read(string json)
+    static T? Read<T>(string json) where T : class
     {
-        try { return json.Length == 0 ? null : ContentJson.Read<Transition>(json); } catch (System.Text.Json.JsonException) { return null; }
+        try { return json.Length == 0 ? null : ContentJson.Read<T>(json); } catch (System.Text.Json.JsonException) { return null; }
     }
 
     /// <summary>
@@ -138,7 +143,7 @@ public static class MediaBin
         foreach (var s in ShaderCatalog.Backgrounds)
         {
             var i = known.GetValueOrDefault(s) ?? new BinItem { Id = s.Id, Shader = s, Kind = MediaKind.Shader };
-            (i.Name, i.Detail, i.FolderId, i.Transition) = (s.Name, s.Note, s.FolderId, s.Transition);
+            (i.Name, i.Detail, i.FolderId, i.Transition, i.Filters) = (s.Name, s.Note, s.FolderId, s.Transition, s.Filters);
             _items.Add(i);
         }
         Publish();
@@ -222,6 +227,26 @@ public static class MediaBin
     {
         if (item.Shader is { } shader) { shader.Transition = transition; ContentLists.Publish(shader); }
         else Change(item, c => c.Transition = transition is null ? "" : ContentJson.Write(transition));
+    }
+
+    /// <summary>Sets the filters on the picture of an item. An item that is on the screens changes at once.</summary>
+    public static void SetFilters(BinItem item, IReadOnlyList<FilterUse> filters)
+    {
+        if (item.IsAudio || item.Filters.SequenceEqual(filters)) return;
+        if (item.Shader is { } shader) { shader.Filters = filters; ContentLists.Publish(shader); }
+        else { Change(item, c => c.Filters = Write(filters)); LiveState.Current.NotifyOutput(); }
+    }
+    public static string Write(IReadOnlyList<FilterUse> filters) => filters.Count == 0 ? "" : ContentJson.Write(filters.ToArray());
+
+    /// <summary>Gives renamed filters their new names in the items of the bin. The backgrounds follow as content does.</summary>
+    internal static void FollowNames(Func<ContentKind, string, string> map)
+    {
+        if (!CanChange) return;
+        foreach (var i in _items.Where(i => i.Shader is null && i.Filters.Any(f => map(ContentKind.Shader, f.Name) != f.Name)).ToList())
+        {
+            i.Filters = i.Filters.Select(f => f with { Name = map(ContentKind.Shader, f.Name) }).ToArray();
+            Store.Update(i.Id, c => c.Filters = Write(i.Filters));
+        }
     }
 
     public static void Move(IReadOnlyCollection<BinItem> items, Guid? folder)

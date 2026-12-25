@@ -179,15 +179,43 @@ public sealed partial class ShowPage
 
     // ---- Shaders ----
 
-    void OnNewShader(object sender, RoutedEventArgs e) => NewShader();
+    void OnShaderGalleryOpening(object sender, object e) => ShaderGallery.Fill();
 
-    /// <summary>Makes a background in the open folder and opens it in the editor.</summary>
-    void NewShader()
+    /// <summary>Makes a media item from a background of the app, in the open folder.</summary>
+    void OnShaderPicked(EffectTile tile)
     {
+        ShaderFlyout.Hide();
+        var shader = ShaderCatalog.Made(tile.Effect);
+        AddShader($"Add {shader.Name}", shader);
+        _live.Announce($"{shader.Name} is a media item now. Edit in its menu changes its colors and values");
+    }
+
+    /// <summary>Makes an empty background and opens it in the editor.</summary>
+    void OnShaderOwn()
+    {
+        ShaderFlyout.Hide();
         var shader = ShaderCatalog.Blank(ShaderUse.Background);
-        if (BinFolders.SelectedItem is BinFolder { IsAudio: false, Folder: { } folder }) shader.FolderId = folder.Id;
-        ContentLists.Add("New shader", shader);
+        AddShader("New shader", shader);
         EditPage.Open(shader);
+    }
+
+    void AddShader(string step, Shader shader)
+    {
+        var open = BinFolders.SelectedItem as BinFolder;
+        if (open is { IsAudio: false, Folder: { } folder }) shader.FolderId = folder.Id;
+        ContentLists.Add(step, shader);
+        if (open is null or { IsAudio: true }) BinFolders.SelectedItem = _mediaFolders.FirstOrDefault(f => f.Folder is null) ?? open;
+        BinFilter.Text = "";
+        // The bin fills again first, and then it has the tile.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ShowInBin(shader.Id));
+    }
+
+    /// <summary>Selects a tile of the open media folder and scrolls to it.</summary>
+    void ShowInBin(Guid id)
+    {
+        if (MediaGrid.ItemsSource is not List<BinItem> items || items.FindIndex(i => i.Id == id) is not (>= 0 and var at)) return;
+        _mediaSel?.Select(items[at]);
+        MediaGrid.StartBringItemIntoView(at, new BringIntoViewOptions { AnimationDesired = true });
     }
 
     // ---- Item menu ----
@@ -201,7 +229,7 @@ public sealed partial class ShowPage
         var at = d as FrameworkElement ?? (FrameworkElement)sender;
         if (d is ItemContainer { Tag: BinItem i }) BinMenu.Fill(menu.Items, i, at, () => CueBinItem(i));
         else menu.Items.Add(MenuCommand("Import files…", "\uE710", ImportButton.IsEnabled, () => OnImport(ImportButton, new RoutedEventArgs())));
-        if (d is not ItemContainer && BinFolders.SelectedItem is not BinFolder { IsAudio: true }) menu.Items.Add(MenuCommand("New shader", Edit.Glyphs.Shader, MediaBin.CanChange, NewShader));
+        if (d is not ItemContainer && BinFolders.SelectedItem is not BinFolder { IsAudio: true }) menu.Items.Add(MenuCommand("New shader", Edit.Glyphs.Shader, MediaBin.CanChange, () => ShaderFlyout.ShowAt(NewShaderButton)));
         UndoMenu.Fill(menu, "media");
         if (e.TryGetPosition(at, out var p)) menu.ShowAt(at, new FlyoutShowOptions { Position = p });
         else menu.ShowAt(at);

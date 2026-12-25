@@ -25,15 +25,13 @@ static class InsertMenus
         MenuFlyoutItem Choice(BinItem i) => BinMenu.Command(i.Name, i.Kind == MediaKind.Image ? "\uEB9F" : "\uE714", !i.IsMissing, () => pick(i));
     }
 
-    /// <summary>New shader code, or a background of the library as one layer.</summary>
-    /// <param name="within">The background that gets the layer. It cannot show itself.</param>
-    public static void Shaders(IList<MenuFlyoutItemBase> items, Shader? within, Action<CanvasObject> add)
+    /// <summary>The object that shows what the user picked in a gallery of backgrounds: one of the library by its name, one of the app with its code.</summary>
+    public static CanvasObject Layer(EffectTile tile)
     {
-        items.Clear();
-        items.Add(BinMenu.Command("New shader code", "\uE943", true, () => add(ShaderCatalog.CodeLayer("Shader", ShaderCatalog.StarterCode(ShaderUse.Background)))));
-        var all = ShaderCatalog.Backgrounds.Where(b => within is null || b != within && !ShaderCatalog.IsLoop(within.Name, b.Layers)).ToList();
-        if (all.Count > 0) items.Add(new MenuFlyoutSeparator());
-        foreach (var b in all)
-            items.Add(BinMenu.Command(b.Name, Glyphs.Shader, true, () => { var o = ShaderCatalog.CodeLayer(b.Name, ""); o.Shader = b.Name; add(o); }));
+        var o = ShaderCatalog.CodeLayer(tile.Name, tile.Background is null ? tile.Effect.Code : "");
+        if (tile.Background is { } b) o.Shader = b.Name;
+        return o;
     }
+
+    public static CanvasObject NewCode() => ShaderCatalog.CodeLayer("Shader", ShaderCatalog.StarterCode(ShaderUse.Background));
 }

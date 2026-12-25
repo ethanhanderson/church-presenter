@@ -165,7 +165,7 @@
                     <Border Height="36" Background="{x:Bind Fill, Mode=OneWay}" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
                         <Grid>
                             <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="12" Foreground="#CCFFFFFF" />
-                            <controls:ItemImage Item="{x:Bind Shader}" />
+                            <controls:ItemImage Item="{x:Bind Look, Mode=OneWay}" />
                         </Grid>
                     </Border>
                     <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -736,7 +736,7 @@
                                           <Viewbox Stretch="Uniform">
                                               <Grid Width="160" Height="90" />
                                           </Viewbox>
-                                          <controls:ItemImage Item="{x:Bind Shader}" />
+                                          <controls:ItemImage Item="{x:Bind Look, Mode=OneWay}" />
                                           <Border Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Visibility="{x:Bind HasLength, Mode=OneWay}">
                                               <TextBlock Text="{x:Bind Length, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
                                           </Border>
@@ -802,7 +802,15 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button x:Name="ImportButton" Style="{StaticResource BarButtonStyle}" Click="OnImport" ToolTipService.ToolTip="Import media files" AutomationProperties.Name="Import media files" AutomationProperties.AutomationId="ImportMedia"><FontIcon Glyph="&#xE710;" FontSize="16" /></Button>
-                    <Button x:Name="NewShaderButton" Style="{StaticResource BarButtonStyle}" Click="OnNewShader" ToolTipService.ToolTip="New shader" AutomationProperties.Name="New shader" AutomationProperties.AutomationId="NewShader"><FontIcon Glyph="&#xE706;" FontSize="16" /></Button>
+                    <Button x:Name="NewShaderButton" Style="{StaticResource BarButtonStyle}" ToolTipService.ToolTip="New shader" AutomationProperties.Name="New shader" AutomationProperties.AutomationId="NewShader">
+                        <FontIcon Glyph="&#xE706;" FontSize="16" />
+                        <!-- The backgrounds of the app. The one that the user picks becomes a media item. -->
+                        <Button.Flyout>
+                            <Flyout x:Name="ShaderFlyout" Placement="TopEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnShaderGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                <controls:EffectGallery x:Name="ShaderGallery" Width="720" Height="500" Use="Background" OwnText="Empty shader" Picked="OnShaderPicked" OwnClicked="OnShaderOwn" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
                     <Button x:Name="NewBinFolderButton" Style="{StaticResource BarButtonStyle}" Click="OnNewBinFolder" ToolTipService.ToolTip="New folder" AutomationProperties.Name="New folder" AutomationProperties.AutomationId="NewBinFolder"><FontIcon Glyph="&#xE8F4;" FontSize="16" /></Button>
                     <AppBarSeparator Padding="2,0" />
                     <controls:TransitionControl x:Name="BinMediaTransition" Layer="Media" AutomationProperties.AutomationId="BinMediaTransition" />

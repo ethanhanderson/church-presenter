@@ -10,8 +10,8 @@ using Windows.UI;
 namespace ChurchPresenter.Pages.Edit;
 
 /// <summary>
-/// The editor for the shaders of the library. A background is a canvas with layers, as a slide is. A filter and a transition show a
-/// sample over their code. A change shows on the screens at once when the shader is live.
+/// The editor for the shaders of the library. A background is a canvas with layers, as a slide is. A filter, a transition and a
+/// material show a sample over their code. A preset shows a sample and its filters. A change shows on the screens at once when the shader is live.
 /// </summary>
 public sealed partial class ShaderEditor : UserControl, IEditorView
 {
@@ -23,6 +23,9 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     /// <summary>The values that the sample of a filter or a transition shows. The library does not keep them.</summary>
     ShaderValues _try = ShaderValues.None;
     bool _hooked;
+    /// <summary>The filters before a slider moved, until the step is on the undo stack.</summary>
+    (Shader Shader, string Step, IReadOnlyList<FilterUse> Before)? _changing;
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _rest;
 
     public ShaderEditor()
     {
@@ -38,12 +41,19 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         LayerDone.Click += (_, _) => Select(null);
         Canvas.SelectionChanged += (_, o) => Select(o);
         LayerList.SelectionChanged += (_, o) => Select(o);
-        ShaderMenu.Opening += (_, _) => InsertMenus.Shaders(ShaderMenu.Items, _shader, Add);
+        ShaderFlyout.Opening += (_, _) => { ShaderGallery.Within = _shader; ShaderGallery.Fill(); };
+        ShaderGallery.Picked += t => { ShaderFlyout.Hide(); Add(InsertMenus.Layer(t)); };
+        ShaderGallery.OwnClicked += () => { ShaderFlyout.Hide(); Add(InsertMenus.NewCode()); };
         MediaMenu.Opening += (_, _) => InsertMenus.Media(MediaMenu.Items, i => { var o = Full(CanvasKind.Media, i.Name); o.MediaFile = i.Name; Add(o); });
         TextMenu.Opening += (_, _) => FillTextMenu();
-        FilterFlyout.Opening += (_, _) => { FilterGallery.Selected = ""; FilterGallery.Fill(); };
-        FilterGallery.Picked += e => { FilterFlyout.Hide(); Add(ShaderCatalog.FilterLayer(e.Name)); };
-        InsertShape.Click += (_, _) => Add(new CanvasObject { Kind = CanvasKind.Shape, Name = "Shape", X = 720, Y = 380, W = 480, H = 320, CornerRadius = 24, Fill = Color.FromArgb(255, 59, 130, 246) });
+        FilterFlyout.Opening += (_, _) => FilterGallery.Fill();
+        FilterGallery.Picked += t => { FilterFlyout.Hide(); Add(ShaderCatalog.FilterLayer(t.Name)); };
+        ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
+        ShapeGallery.Picked += t => { ShapeFlyout.Hide(); Add(ShaderCatalog.ShapeOf(t.Effect)); };
+        AllFilters.Changed += OnFilters;
+        _rest = DispatcherQueue.CreateTimer();
+        (_rest.Interval, _rest.IsRepeating) = (TimeSpan.FromMilliseconds(500), false);
+        _rest.Tick += (_, _) => KeepFilters();
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
         TryFields.Changed += v => { _try = v; ShowSample(); };
@@ -81,6 +91,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     {
         if (ReferenceEquals(shader, _shader)) return this;
         Code.Leave();
+        KeepFilters();
         (_shader, _try) = (shader, ShaderValues.None);
         _selected = shader.Layers.Count == 1 ? shader.Layers[0] : null;
         Ins.Within = shader;
@@ -98,7 +109,8 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
 
     void OnShader(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(Shader.Code)) return;
+        if (e.PropertyName == nameof(Shader.Filters)) ShowFilters();
+        else if (e.PropertyName != nameof(Shader.Code)) return;
         ShowSample();
         ShowCode();
         LiveState.Current.NotifyOutput();
@@ -109,13 +121,17 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         if (_shader is not { } s) return;
         if (_selected is not null && !s.Layers.Contains(_selected)) _selected = null;
         bool layers = s.Use == ShaderUse.Background;
-        var kind = s.Use switch { ShaderUse.Filter => "Filter", ShaderUse.Transition => "Transition", _ => "Shader" };
+        var kind = s.Use switch { ShaderUse.Filter => "Filter", ShaderUse.Transition => "Transition", ShaderUse.Shape => "Shape material", _ => "Shader" };
+        if (s.IsPreset) kind = "Preset of filters";
         if (ShaderName.FocusState == FocusState.Unfocused) ShaderName.Text = s.Name;
         if (ShaderNote.FocusState == FocusState.Unfocused) ShaderNote.Text = s.Note;
         (UseText.Text, ShaderTitle.Text) = (kind, kind);
         Navigator.Visibility = InsertButtons.Visibility = Canvas.Visibility = ShaderTransition.Visibility = UsedPanel.Visibility = Ui.Vis(layers);
-        TryBox.Visibility = TryValues.Visibility = Ui.Vis(!layers);
-        TryHint.Text = s.Use == ShaderUse.Filter ? "Each object with this filter has its own values." : "Each slide or media item with this transition has its own values.";
+        TryBox.Visibility = Ui.Vis(!layers);
+        TryValues.Visibility = Ui.Vis(!layers && !s.IsPreset);
+        AllFilters.Visibility = Ui.Vis(layers || s.IsPreset);
+        TryHint.Text = s.Use switch { ShaderUse.Filter => "Each object with this filter has its own values.", ShaderUse.Shape => "Each shape of this material has its own values.", _ => "Each slide or media item with this transition has its own values." };
+        ShowFilters();
         if (!ReferenceEquals(LayerList.Objects, s.Layers)) LayerList.Objects = s.Layers;
         if (!ReferenceEquals(Canvas.Objects, s.Layers)) Canvas.Objects = s.Layers;
         if (layers)
@@ -132,6 +148,34 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         ToolTipService.SetToolTip(EdRedo, u.CanRedo ? $"Redo {u.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
     }
 
+    void ShowFilters()
+    {
+        if (_shader is not { } s) return;
+        AllFilters.Preset = s.IsPreset ? s : null;
+        Canvas.Filters = s.Filters;
+        AllFilters.Show(s.Filters, s.IsPreset ? "Without a filter this preset does nothing." : "None. A filter here changes the whole shader, with all its layers.");
+    }
+
+    /// <summary>A change shows at once. A slider makes one step when it rests.</summary>
+    void OnFilters(string step, IReadOnlyList<FilterUse> filters, bool done)
+    {
+        if (_shader is not { } s) return;
+        if (_changing is { } open && open.Step != step) KeepFilters();
+        _changing ??= (s, step, s.Filters);
+        s.Filters = filters;
+        _rest.Stop();
+        if (done) KeepFilters(); else _rest.Start();
+    }
+
+    void KeepFilters()
+    {
+        _rest.Stop();
+        if (_changing is not var (shader, step, before)) return;
+        _changing = null;
+        var after = shader.Filters;
+        ContentLists.Edit(step, shader, () => shader.Filters = after, () => shader.Filters = before);
+    }
+
     void ShowSample()
     {
         if (_shader is not { Use: not ShaderUse.Background } s) return;
@@ -143,7 +187,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     void ShowCode()
     {
         bool on = true;
-        if (_shader is { Use: not ShaderUse.Background } s) Code.Show(s, s.Code, code => s.Code = code);
+        if (_shader is { Use: not ShaderUse.Background, IsPreset: false } s) Code.Show(s, s.Code, code => s.Code = code);
         else if (_selected is { Kind: CanvasKind.Shader, Code.Length: > 0 } layer) Code.Show(layer, layer.Code, code => layer.Code = code);
         else { on = false; Code.Leave(); }
         CodePane.Visibility = Ui.Vis(on);

@@ -4,8 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ChurchPresenter.Controls">
     <!--
-        All filters or all transitions, as pictures under one heading for each category, with the favorites and the last ones first.
-        ProPresenter has the same list in its transition window.
+        All effects of one use, as pictures under one heading for each category. Transitions have the favorites and the last ones first.
+        ProPresenter has the same list in its transition window. Each picture stands still, so many of them cost nothing.
     -->
     <UserControl.Resources>
         <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
@@ -19,9 +19,11 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="Search" PlaceholderText="Search" QueryIcon="Find" TextChanged="OnSearch" AutomationProperties.AutomationId="GallerySearch" AutomationProperties.Name="Search" />
             <ComboBox x:Name="Category" Grid.Column="1" MinWidth="140" SelectionChanged="OnCategory" AutomationProperties.AutomationId="GalleryCategory" AutomationProperties.Name="Category" />
+            <Button x:Name="Own" Grid.Column="2" Click="OnOwn" Visibility="Collapsed" AutomationProperties.AutomationId="GalleryOwn" />
         </Grid>
         <GridView x:Name="Tiles" Grid.Row="1" Margin="0,0,-8,0" SelectionMode="Single" SelectionChanged="OnSelected"
                   AutomationProperties.AutomationId="GalleryTiles" AutomationProperties.Name="Effects">
@@ -42,7 +44,7 @@
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="controls:EffectTile">
                     <StackPanel Width="128" Spacing="4" Padding="0,0,0,6" AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Note}">
-                        <controls:ItemImage Item="{x:Bind Effect}" Width="128" />
+                        <controls:ItemImage Item="{x:Bind Look}" Width="128" />
                         <TextBlock Text="{x:Bind Name}" Margin="6,0" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     </StackPanel>
                 </DataTemplate>

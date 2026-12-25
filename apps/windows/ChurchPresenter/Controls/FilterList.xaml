@@ -1,0 +1,31 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.FilterList"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- The filters on one thing, in the order in which they work: an Expander for each one, with its values. -->
+    <StackPanel Spacing="4">
+        <Grid ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Filters" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+            <DropDownButton x:Name="AddFilter" Grid.Column="1" AutomationProperties.AutomationId="InsAddFilter" AutomationProperties.Name="Add filter">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Add" /></StackPanel>
+                <DropDownButton.Flyout>
+                    <Flyout x:Name="GalleryFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                        <controls:EffectGallery x:Name="Gallery" Width="440" Height="500" Use="Filter" Picked="OnPicked" />
+                    </Flyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <Button x:Name="More" Grid.Column="2" Style="{StaticResource IconButtonStyle}" AutomationProperties.AutomationId="FiltersMore" AutomationProperties.Name="More for all filters" ToolTipService.ToolTip="Presets and more">
+                <FontIcon Glyph="&#xE712;" FontSize="14" />
+                <Button.Flyout><MenuFlyout x:Name="MoreMenu" Placement="BottomEdgeAlignedRight" Opening="OnMoreOpening" /></Button.Flyout>
+            </Button>
+        </Grid>
+        <TextBlock x:Name="NoFilters" Style="{StaticResource EditorHintTextStyle}" />
+        <StackPanel x:Name="Rows" Spacing="4" />
+    </StackPanel>
+</UserControl>

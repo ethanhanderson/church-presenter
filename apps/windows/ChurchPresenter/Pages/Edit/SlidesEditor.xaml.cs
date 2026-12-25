@@ -4,6 +4,7 @@ using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using System.ComponentModel;
 using Windows.UI;
@@ -343,18 +344,14 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         AddObject(o);
     }
 
-    void OnInsertShape(object sender, RoutedEventArgs e)
-    {
-        var o = NewObject(CanvasKind.Shape, "Shape", 480, 320);
-        o.Fill = Color.FromArgb(255, 59, 130, 246);
-        o.CornerRadius = 24;
-        AddObject(o);
-    }
-
     void OnMediaMenuOpening(object sender, object e) => InsertMenus.Media(MediaMenu.Items, InsertMedia);
-    void OnShaderMenuOpening(object sender, object e) => InsertMenus.Shaders(ShaderMenu.Items, null, AddObject);
-    void OnFilterGalleryOpening(object sender, object e) { FilterGallery.Selected = ""; FilterGallery.Fill(); }
-    void OnFilterPicked(Effect effect) { FilterFlyout.Hide(); AddObject(ShaderCatalog.FilterLayer(effect.Name)); }
+    void OnShapeGalleryOpening(object sender, object e) => ShapeGallery.Fill();
+    void OnShapePicked(EffectTile tile) { ShapeFlyout.Hide(); AddObject(ShaderCatalog.ShapeOf(tile.Effect)); }
+    void OnShaderGalleryOpening(object sender, object e) => ShaderGallery.Fill();
+    void OnShaderPicked(EffectTile tile) { ShaderFlyout.Hide(); AddObject(InsertMenus.Layer(tile)); }
+    void OnShaderOwn() { ShaderFlyout.Hide(); AddObject(InsertMenus.NewCode()); }
+    void OnFilterGalleryOpening(object sender, object e) => FilterGallery.Fill();
+    void OnFilterPicked(EffectTile tile) { FilterFlyout.Hide(); AddObject(ShaderCatalog.FilterLayer(tile.Name)); }
 
     void InsertMedia(BinItem i)
     {
@@ -462,12 +459,22 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
             BackgroundMenu.Items.Add(choice);
         }
         BackgroundMenu.Items.Add(new MenuFlyoutSeparator());
+        BackgroundMenu.Items.Add(BinMenu.Command("All backgrounds…", Glyphs.Shader, true, () => DispatcherQueue.TryEnqueue(() => { BackgroundGallery.Fill(); FlyoutBase.ShowAttachedFlyout(SlideBackground); })));
         BackgroundMenu.Items.Add(BinMenu.Command("Use on all slides", "\uE8C8", item.Slides.Any(s => s.Shader != slide.Shader), () =>
         {
             var (name, before) = (slide.Shader, item.Slides.Select(s => (Slide: s, s.Shader)).ToList());
             UndoStack.Edit.Do("Change background of all slides", () => before.ForEach(b => b.Slide.Shader = name), () => before.ForEach(b => b.Slide.Shader = b.Shader));
         }));
         if (ShaderCatalog.Find(slide.Shader) is { } shader) BackgroundMenu.Items.Add(BinMenu.Command($"Edit {shader.Name}", "\uE70F", true, () => EditPage.Open(shader)));
+    }
+
+    /// <summary>A slide uses a background of the library, so one of the app goes into the library first.</summary>
+    void OnBackgroundPicked(EffectTile tile)
+    {
+        BackgroundFlyout.Hide();
+        if (_slide is not { } slide) return;
+        var name = (tile.Background ?? ShaderCatalog.InLibrary(tile.Effect)).Name;
+        Commit("Change background", slide.Shader, name, v => slide.Shader = v);
     }
 
     void Commit<T>(string name, T before, T after, Action<T> set)

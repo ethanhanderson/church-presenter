@@ -91,33 +91,17 @@ public sealed partial class TransitionPicker : UserControl
     }
 
     readonly Action _hide;
-    /// <summary>The picker closes itself, to open an editor.</summary>
-    bool _leaves;
 
     static Transition? Usable(Transition? t) => t is { IsCut: false } ? t : null;
-
-    /// <summary>
-    /// The Windows App SDK gives the focus to the app window once, a quarter of a second after the first moving picture in a flyout, and
-    /// a flyout without the focus closes. No user asked for that, so the picker refuses this one close.
-    /// </summary>
-    static bool _lostFocusOnce;
 
     /// <summary>Opens the picker beside this element.</summary>
     /// <param name="closed">Runs after the picker closes, for a button that shows the transition.</param>
     public static void Open(FrameworkElement at, TransitionPlace place, Action? closed = null, FlyoutPlacementMode side = FlyoutPlacementMode.Right)
     {
-        var flyout = new Flyout { Placement = side, ShouldConstrainToRootBounds = false, FlyoutPresenterStyle = (Style)Application.Current.Resources["WideFlyoutStyle"] };
-        var picker = new TransitionPicker(place, flyout.Hide);
-        flyout.Content = picker;
-        long opened = long.MaxValue;
-        flyout.Opened += (_, _) => opened = Environment.TickCount64;
-        flyout.Closing += (_, e) =>
-        {
-            if (_lostFocusOnce || picker._leaves || Environment.TickCount64 - opened is < 0 or > 1000) return;
-            _lostFocusOnce = e.Cancel = true;
-            picker.DispatcherQueue.TryEnqueue(() => picker.Gallery.Focus(FocusState.Programmatic));
-        };
-        flyout.Closed += (_, _) => { picker.Finish(); flyout.Content = null; closed?.Invoke(); };
+        Flyout flyout = null!;
+        var picker = new TransitionPicker(place, () => WideFlyout.Leave(flyout));
+        flyout = WideFlyout.Make(picker, side, () => picker.Gallery.Focus(FocusState.Programmatic));
+        flyout.Closed += (_, _) => { picker.Finish(); closed?.Invoke(); };
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
         at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
     }
@@ -176,7 +160,7 @@ public sealed partial class TransitionPicker : UserControl
     void OnKind(object? sender, EventArgs e) => Change(KindGroup.SelectedIndex switch { 0 => null, 1 => Transition.Cut, _ => _own });
 
     /// <summary>The length stays, because the operator found it for the room. The values are those of the new effect.</summary>
-    void OnPicked(Effect effect) => Change(new(effect.Name, _own.Seconds));
+    void OnPicked(EffectTile tile) => Change(new(tile.Name, _own.Seconds));
 
     void OnSeconds(object sender, RangeBaseValueChangedEventArgs e) { if (!_loading) Change(_own with { Seconds = Math.Round(e.NewValue, 1) }, rest: true); }
 
@@ -203,7 +187,6 @@ public sealed partial class TransitionPicker : UserControl
         if (ShaderCatalog.FindEffect(ShaderUse.Transition, _own.Name) is not { } effect) return;
         var shader = ShaderCatalog.All.FirstOrDefault(s => s.Use == ShaderUse.Transition && s.Name == effect.Name) ?? ShaderCatalog.CopyOf(effect);
         Change(_own with { Name = shader.Name });
-        _leaves = true;
         _hide();
         EditPage.Open(shader);
     }

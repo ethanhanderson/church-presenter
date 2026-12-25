@@ -38,6 +38,10 @@ namespace ChurchPresenter.Storage.Migrations
                     b.Property<Guid?>("FileId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Filters")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid?>("FolderId")
                         .HasColumnType("TEXT");
 

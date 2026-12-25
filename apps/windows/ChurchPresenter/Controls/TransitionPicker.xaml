@@ -23,7 +23,7 @@
             <ToggleButton Content="Cut" AutomationProperties.AutomationId="TransitionCut" />
             <ToggleButton Content="Own" AutomationProperties.AutomationId="TransitionOwn" />
         </controls:ButtonGroup>
-        <controls:EffectGallery x:Name="Gallery" Grid.Row="1" Picked="OnPicked" />
+        <controls:EffectGallery x:Name="Gallery" Grid.Row="1" Keeps="True" Picked="OnPicked" />
         <ScrollViewer Grid.Row="1" Grid.Column="1" Padding="0,0,14,0" Margin="0,0,-14,0">
             <StackPanel Spacing="12">
                 <Border CornerRadius="{StaticResource ThumbCornerRadius}" Height="157.5" Width="280" Background="Black">

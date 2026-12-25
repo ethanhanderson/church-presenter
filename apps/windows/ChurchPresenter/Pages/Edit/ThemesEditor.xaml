@@ -31,8 +31,13 @@
                 <Button x:Name="ThemeInsertText" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /></StackPanel>
                 </Button>
-                <Button x:Name="ThemeInsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert shape">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /></StackPanel>
+                <Button x:Name="ThemeInsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert a shape, with a color or of a material such as glass">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" />
+                        </Flyout>
+                    </Button.Flyout>
                 </Button>
                 <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 <Button x:Name="ThemeSlideNew" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeSlideNew" AutomationProperties.Name="New theme slide" ToolTipService.ToolTip="New theme slide">

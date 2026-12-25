@@ -52,7 +52,27 @@
                 <CheckBox x:Name="InsKeepRatio" Content="Keep proportions" Margin="0,-6,0,0" AutomationProperties.AutomationId="InsKeepRatio" ToolTipService.ToolTip="A new width also sets the height, and a new height the width" />
                 <Slider x:Name="InsRotation" Header="Rotation" Minimum="-180" Maximum="180" ValueChanged="OnRotation" AutomationProperties.AutomationId="InsRotation" />
                 <Slider x:Name="InsOpacity" Header="Opacity" Minimum="0" Maximum="100" ValueChanged="OnOpacity" AutomationProperties.AutomationId="InsOpacity" />
+                <!-- The form of a shape, and what it is made of. -->
+                <StackPanel x:Name="FormPanel" Spacing="14">
+                    <ComboBox x:Name="InsForm" Header="Form" HorizontalAlignment="Stretch" SelectionChanged="OnForm" AutomationProperties.AutomationId="InsForm" />
+                    <NumberBox x:Name="InsPoints" Header="Points" SpinButtonPlacementMode="Compact" Minimum="3" Maximum="24" ValueChanged="OnPoints" AutomationProperties.AutomationId="InsPoints" />
+                    <Slider x:Name="InsDepth" Header="Depth" Minimum="0" Maximum="100" ValueChanged="OnDepth" AutomationProperties.AutomationId="InsDepth" />
+                </StackPanel>
                 <Slider x:Name="InsRadius" Header="Corner radius" Minimum="0" Maximum="96" ValueChanged="OnRadius" AutomationProperties.AutomationId="InsRadius" />
+                <StackPanel x:Name="MaterialPanel" Spacing="8">
+                    <TextBlock Text="Material" />
+                    <DropDownButton x:Name="InsMaterial" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="InsMaterial">
+                        <DropDownButton.Flyout>
+                            <Flyout x:Name="MaterialFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnMaterialOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                <controls:EffectGallery x:Name="Materials" Width="440" Height="500" Use="Shape" Keeps="True" Picked="OnMaterial" />
+                            </Flyout>
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                    <TextBlock x:Name="MaterialGone" Text="This material is not in the library any more, so the shape has its plain color." Style="{StaticResource EditorHintTextStyle}" />
+                    <!-- A panel has no IsEnabled, so this holds the values of a locked shape. -->
+                    <ContentControl x:Name="MaterialBox" IsTabStop="False" HorizontalContentAlignment="Stretch"><controls:ShaderFields x:Name="MaterialValues" Changed="OnMaterialValues" /></ContentControl>
+                    <HyperlinkButton x:Name="EditMaterial" Padding="0" Click="OnEditMaterial" AutomationProperties.AutomationId="InsEditMaterial" />
+                </StackPanel>
                 <StackPanel x:Name="FillPanel" Spacing="4">
                     <TextBlock Text="Fill" />
                     <editor:ColorWell x:Name="InsFill" ColorChanged="OnFill" AutomationProperties.AutomationId="InsFill" AutomationProperties.Name="Fill color" />

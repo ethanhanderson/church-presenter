@@ -53,6 +53,7 @@ public static partial class ContentLinks
                 break;
             case Shader shader:
                 shader.Transition = Transition(shader.Transition);
+                shader.Filters = Filters(shader.Filters);
                 foreach (var o in shader.Layers)
                 {
                     Object(o);
@@ -103,8 +104,10 @@ public static partial class ContentLinks
         {
             o.MediaFile = V(ContentKind.MediaCue, o.MediaFile);
             o.Shader = V(ContentKind.MediaCue, o.Shader);
-            if (o.Filters.Any(f => V(ContentKind.Shader, f.Name) != f.Name)) o.Filters = o.Filters.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray();
+            o.Material = V(ContentKind.Shader, o.Material);
+            o.Filters = Filters(o.Filters);
         }
+        IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name) ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray() : all;
     }
 
     static void VisitStep(MacroStep step, Func<ContentKind, string, string> v)
@@ -342,6 +345,7 @@ public static class ContentNames
         {
             foreach (var content in AppLibrary.Loaded()) ContentLinks.Visit(content, Map);
             LiveState.Current.RenameLive(Map);
+            MediaBin.FollowNames(Map);
         }
         foreach (var (slide, group) in joins) slide.GroupColor = group.Color;
         bool painted = Colors();
@@ -400,5 +404,6 @@ public static class ContentNames
             !_byName.ContainsKey((kind, name)) && _former.TryGetValue((kind, name), out var item) && NameOf(kind, item.Id, item.Part) is { } now ? now : name;
         foreach (var content in AppLibrary.Loaded()) ContentLinks.Visit(content, Map);
         LiveState.Current.RenameLive(Map);
+        MediaBin.FollowNames(Map);
     }
 }

@@ -413,12 +413,13 @@ sealed class FolderKindOfAgents : Kind
 /// <summary>The media and audio bins. A new item comes from a file, with the command import.</summary>
 sealed class MediaKindOfAgents : Kind
 {
-    sealed record Media(string Detail = "", bool Loop = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", Transition? Transition = null);
+    sealed record Media(string Detail = "", bool Loop = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", Transition? Transition = null, IReadOnlyList<FilterUse>? Filters = null);
+    static Media Now(BinItem i) => new(i.Detail, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
 
     public override Type ContentType => typeof(Media);
     static BinItem Item(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
     public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Shader is null).Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
-    public override JsonObject Content(string id) => Item(id) is var i ? Json.Of(new Media(i.Detail, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Transition)) : null!;
+    public override JsonObject Content(string id) => Json.Of(Now(Item(id)));
     public override JsonObject? Info(string id)
     {
         var i = Item(id);
@@ -446,9 +447,11 @@ sealed class MediaKindOfAgents : Kind
         if (next.Volume is < 0 or > 1) throw CommandException.Invalid($"{doc.Where}: content.Volume goes from 0 to 1.");
         if (next.Start < 0 || next.End < 0 || next.End > 0 && next.End <= next.Start) throw CommandException.Invalid($"{doc.Where}: content.End is after content.Start, or 0 for the end of the file. Both are seconds.");
         if (next.Transition?.Problem is { } bad) throw CommandException.Invalid($"{doc.Where}: content.Transition: {bad}. See list effect.");
+        if (item.IsAudio && next.Filters is { Count: > 0 }) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Filters.");
+        ShaderRules.Check(next.Filters ?? [], batch, "content", problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         if (ShaderCatalog.Find(name) is not null) throw new CommandException("conflict", $"{doc.Where}: a shader has the name \"{name}\".");
         batch.Names.Add((ContentKind.MediaCue, name));
-        var before = (item.Name, Folder: item.FolderId, Media: new Media(item.Detail, item.Loop, item.Start, item.End, item.Volume, item.Scale, item.Transition));
+        var before = (item.Name, Folder: item.FolderId, Media: Now(item));
         // The store writes at once, and a new folder must have its row before an item can be in it.
         void Put((string Name, Guid? Folder, Media Media) to)
         {
@@ -458,7 +461,9 @@ sealed class MediaKindOfAgents : Kind
                 (c.Name, c.FolderId, c.Detail) = (to.Name, to.Folder, to.Media.Detail);
                 (c.Loop, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (to.Media.Loop, to.Media.Start, to.Media.End, to.Media.Volume, to.Media.Scale);
                 c.Transition = to.Media.Transition is { } t ? ContentJson.Write(t) : "";
+                c.Filters = MediaBin.Write(to.Media.Filters ?? []);
             });
+            LiveState.Current.NotifyOutput();
         }
         var folderName = doc.Folder ?? item.Folder;
         return Change(doc, now, now.Id, name, folderName, Json.Of(next), () => Put((name, folder, next)), () => Put(before), OnAir(now.Id));

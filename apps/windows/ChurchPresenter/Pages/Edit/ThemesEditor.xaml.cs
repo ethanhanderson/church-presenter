@@ -42,8 +42,9 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeName.LostFocus += (_, _) => CommitThemeName();
         ThemeName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitThemeName(); };
         ThemeSlideList.SelectionChanged += OnSlidePicked;
-        ThemeInsertText.Click += (_, _) => InsertObject(true);
-        ThemeInsertShape.Click += (_, _) => InsertObject(false);
+        ThemeInsertText.Click += (_, _) => Insert("Insert text", new CanvasObject { Kind = CanvasKind.Text, Name = "Text", Text = "Text", X = 160, Y = 120, W = 800, H = 160, FontSize = 64 });
+        ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
+        ShapeGallery.Picked += tile => { ShapeFlyout.Hide(); Insert("Insert shape", ShaderCatalog.ShapeOf(tile.Effect)); };
         ThemeSlideNew.Click += (_, _) => AddSlide(false);
         ThemeSlideDuplicate.Click += (_, _) => AddSlide(true);
         ThemeSlideDelete.Click += (_, _) => DeleteSlide();
@@ -281,13 +282,10 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     // ---- Insert, new, duplicate, delete ----
 
-    void InsertObject(bool text)
+    void Insert(string step, CanvasObject o)
     {
         if (_slide is not { } slide) return;
-        var o = text
-            ? new CanvasObject { Kind = CanvasKind.Text, Name = "Text", Text = "Text", X = 160, Y = 120, W = 800, H = 160, FontSize = 64 }
-            : new CanvasObject { Kind = CanvasKind.Shape, Name = "Shape", X = 160, Y = 400, W = 600, H = 200, CornerRadius = 24, Fill = Color.FromArgb(160, 37, 99, 235) };
-        UndoStack.Edit.Do(text ? "Insert text" : "Insert shape",
+        UndoStack.Edit.Do(step,
             () => { slide.Objects.Add(o); _selected = o; },
             () => { slide.Objects.Remove(o); if (ReferenceEquals(_selected, o)) _selected = null; });
     }

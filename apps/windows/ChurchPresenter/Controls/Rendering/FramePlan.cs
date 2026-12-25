@@ -82,6 +82,10 @@ sealed record EffectItem(Rect Area, Rect Inner, Items<EffectStep> Steps) : PlanI
     public double Angle { get; init; }
     public double Opacity { get; init; } = 1;
     public double Radius { get; init; }
+    /// <summary>The most lines that the picture is made with. A filter on a video with 1080 lines shows nothing more with 2160.</summary>
+    public int Lines { get; init; } = 2160;
+    /// <summary>A step shows what is behind the whole item, such as glass over the media of the layer below.</summary>
+    public bool Sees { get; } = Steps.Any(s => s.Sees || s.Content?.Any(i => i is EffectItem { Sees: true }) == true);
 }
 
 /// <summary>Draws items on the picture, or runs code. Area and Box are in the units of the steps.</summary>
@@ -95,7 +99,14 @@ sealed record EffectStep(Rect Area, Items<PlanItem>? Content, string Code, Shade
     public bool HoldsEdge { get; init; }
     public double Opacity { get; init; } = 1;
     public PictureBlend Blend { get; init; }
+    /// <summary>For the code of a shape: its form.</summary>
+    public StepShape? Shape { get; init; }
+    /// <summary>The picture that the code reads is not only what the steps before it made, but also what is behind the item.</summary>
+    public bool Sees { get; init; }
 }
+
+/// <summary>The form of the box of a step; see <see cref="ShapeForm"/>. Corner is in units of the picture, and Angle in degrees.</summary>
+sealed record StepShape(ShapeForm Form, int Points, double Depth, double Corner, double Angle);
 
 /// <summary>A transition between two sample pictures, for the gallery. Progress is null for one that runs again and again.</summary>
 sealed record MixItem(Rect Area, Items<PlanItem> From, Items<PlanItem> To, PlanMove Move, double? Progress) : PlanItem;

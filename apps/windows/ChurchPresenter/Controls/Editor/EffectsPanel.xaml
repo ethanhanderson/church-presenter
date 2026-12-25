@@ -18,20 +18,6 @@
             <x:String>Overlay</x:String>
             <x:String>Soft light</x:String>
         </ComboBox>
-        <StackPanel Spacing="4">
-            <Grid>
-                <TextBlock Text="Filters" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
-                <DropDownButton x:Name="AddFilter" HorizontalAlignment="Right" AutomationProperties.AutomationId="InsAddFilter" AutomationProperties.Name="Add filter">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Add" /></StackPanel>
-                    <DropDownButton.Flyout>
-                        <Flyout x:Name="GalleryFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="Gallery" Width="440" Height="500" Use="Filter" Picked="OnPicked" />
-                        </Flyout>
-                    </DropDownButton.Flyout>
-                </DropDownButton>
-            </Grid>
-            <TextBlock x:Name="NoFilters" Style="{StaticResource EditorHintTextStyle}" />
-            <StackPanel x:Name="Rows" Spacing="4" />
-        </StackPanel>
+        <controls:FilterList x:Name="Filters" Changed="OnFilters" />
     </StackPanel>
 </UserControl>

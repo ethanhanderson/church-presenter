@@ -26,6 +26,7 @@ public static class BinMenu
         if (i.Shader is { } shader) items.Add(Command("Edit", "\uE70F", can, () => Pages.EditPage.Open(shader)));
         else items.Add(Command("Playback options…", "\uE713", can, () => Playback(at, i)));
         if (!i.IsAudio) items.Add(Command(i.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, can, () => TransitionPicker.Open(at, TransitionPlace.Of(i))));
+        if (!i.IsAudio) items.Add(Command(i.Filters.Count == 0 ? "Filters…" : $"Filters: {string.Join(", ", i.Filters.Select(f => f.Name).Take(3))}{(i.Filters.Count > 3 ? " and more" : "")}…", "\uE71C", can, () => FilterPicker.Open(at, i)));
         var move = new MenuFlyoutSubItem { Text = "Move to", Icon = new FontIcon { Glyph = "\uE8DE" }, IsEnabled = can };
         foreach (var f in Library.FoldersOf(i.IsAudio ? FolderKind.Audio : FolderKind.Media).Prepend(null))
         {

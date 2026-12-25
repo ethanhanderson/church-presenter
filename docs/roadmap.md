@@ -97,21 +97,34 @@ The stack stays data: an ordered list in the setting `layers`. ProPresenter has 
 
 ## 4. Shaders and transitions
 
-Built. A shader is content of the library, of the kind `shader`, with one of three uses:
+Built. A shader is content of the library, of the kind `shader`, with one of four uses:
 
 | Use | What it is | Where it goes |
 | --- | --- | --- |
-| Background | A stack of layers: shader code, words, a media item, a shape, or a filter over all that is below. A words layer can show the live slide. | The media bin, a slide, a layer of the output |
-| Filter | Code that changes one object, or all that is below a filter layer | The Effects tab of an object on a slide, in a theme or in a background |
+| Background | A stack of layers: shader code, words, a media item, a shape, or a filter over all that is below. A words layer can show the live slide. It can have filters over the whole picture. | The media bin, a slide, a layer of the output |
+| Filter | Code that changes one object, one media item, or all that is below a filter layer. **A preset** is a filter with no code: a list of filters with their values. | The Effects tab of an object on a slide, in a theme or in a background; "Filters…" of a media item |
+| Shape | The material of a shape: code that gets the form of the shape and can read what is behind it, such as glass | The Material box of a shape on a slide, in a theme or in a background |
 | Transition | Code that mixes the old and the new picture | The bar of the Show page, a slide, a presentation, a media item, a shader, a prop |
 
 | Part | Where | What it does |
 | --- | --- | --- |
 | Language | `Data/ShaderCode.cs` | HLSL with `float4 Draw(float2 uv)`. A line such as `input float Speed = 0.3 (0 to 2);` makes a control in the editor and a value for agents. It compiles with `D3DCompile` and gives the line of an error. The library stores the text only. |
-| Built-in effects | `Assets/Shaders/*.hlsl` | The filters and the transitions of the app, in the same language. They cannot change. "Make my own copy" puts one into the library. A new effect is only a new part in these files. |
+| Shared functions | `Assets/Shaders/Functions.hlsl` | Noise, cells, color, blur and light that every shader can call. A shader gets only the functions that it calls. |
+| Built-in effects | `Assets/Shaders/*.hlsl` | The backgrounds, filters, materials and transitions of the app, in the same language. They cannot change. "Make my own copy" puts one into the library. A new effect is only a new part in these files. |
 | Catalog | `Data/Shaders.cs` | Finds an effect by its name: first the library, then the app. |
 | Drawing | `FramePlan.cs`, `PlanPainter.cs` | A filter is an `EffectItem` of a plan layer. A transition is a `PlanMove` on the layer that comes in. |
-| Choice | `Data/TransitionSettings.cs`, `Controls/TransitionPicker.xaml` | The settings of the bar, and the gallery with a moving preview. |
+| Choice | `Controls/EffectGallery.xaml` | The one gallery for all four uses, with search, categories and still pictures. The pickers for transitions and media filters add one moving preview. |
+| Filters of an object or an item | `Controls/FilterList.xaml` | The list with switches, values, order and "Save as preset…". The slide editor, the media bin and the shader editor share it. |
+
+Many effects follow two open projects, `shaders` and `vhs-productions`. They are written again for this pipeline. `Assets/Shaders/THIRD-PARTY-NOTICES.md` has the licenses and goes with the app.
+
+How the effects stay fast:
+
+- **One pass is the rule.** A filter that needs a wide blur calls `Soft`. The renderer then makes one small chain of half-size pictures, and each read of the blur costs the same for every radius. The next effect uses the same textures again.
+- **`Soften` runs a part of the effect at a lower resolution first**, for a glow or a bloom.
+- **`Before` gives the picture of the last frame** to effects with a trail. A still has no last frame, so such an effect must also look right without it.
+- **A shape is a distance function.** The form, the edge, the light and the bend of glass come from arithmetic. A shape has no texture, and only its own area is drawn.
+- **Only an effect that asks gets more textures.** The renderer finds the calls in the code of the effect.
 
 Rules:
 
@@ -121,6 +134,18 @@ Rules:
 - **A change in the middle of a transition goes on from the picture on the screen**, so a fast operator never sees a jump.
 - **Code that does not compile never stops the show.** `cpres apply` refuses it. The editor keeps the text and shows the error; a transition with an error becomes a dissolve.
 - **The picker refuses one close in its first second.** The Windows App SDK takes the focus from a flyout after the first swap chain in it, and the flyout closes. Test this again after an update of the SDK, and remove the code when the fault is gone.
+
+**Times of the effects.** One frame at 1920×1080, measured on 25 December 2026 with no other heavy work on the computer. The memory is for all pictures of the frame. A frame at 60 Hz has 16.7 ms.
+
+| Set | RTX 5090, slowest | RTX 5090, memory | Radeon graphics in the processor, slowest | Radeon, middle |
+| --- | --- | --- | --- | --- |
+| 48 backgrounds | 0.3 ms | 25 MB | 13 ms (Mountain ridges) | 3.7 ms |
+| 91 filters | 1.2 ms | 34 to 73 MB | 17 ms (Cracked glass) | 3.8 ms |
+| 26 materials, five shapes at the same time | 2.9 ms | 50 to 103 MB | 16 ms (Ice) | 6.9 ms |
+| 56 transitions | 1.8 ms | 68 to 88 MB | 21 ms (Dispersion Blur) | 2.9 ms |
+| Five filters and frosted glass over a picture | 1.5 ms | 86 MB | 21 ms | |
+
+At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Backgrounds and transitions have at most 1080 lines, so they cost the same on a 4K screen. On the Radeon these are over one frame: Cracked glass, the transitions Blur and Dispersion Blur, and long lists of filters.
 
 Left: a check that a new shader is fast enough before it goes live. A shader that is too slow can make Windows reset the graphics card, and that takes every screen away for a moment. Also left: filters on props, and a shader layer from the insert menu of a theme.
 

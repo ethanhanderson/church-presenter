@@ -33,6 +33,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     Place _place;
     Space _space;
     CanvasRenderTarget? _scene;
+    /// <summary>The layers so far, when one of them shows what is behind it, such as glass.</summary>
+    CanvasRenderTarget? _whole;
 
     /// <summary>Where the picture is on the output, in pixels, and how large one unit of it is.</summary>
     readonly record struct Place(int W, int H, double X, double Y, double ScaleX, double ScaleY, Rect Frame)
@@ -102,6 +104,11 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         if (_plan is not { } plan) { ds.Clear(Colors.Black); return; }
         Moves = false;
         Advance(time);
+        try { Paint(ds, plan, time); } finally { Tidy(); }
+    }
+
+    void Paint(CanvasDrawingSession ds, OutputPlan plan, double time)
+    {
         var color = plan.Color is { } c && c != OutputColor.None ? plan.Color : null;
         var corners = plan.Corners is { IsStraight: false } ? plan.Corners : null;
         if (color is null && corners is null) { ds.Clear(Colors.Black); Picture(ds, plan, time); return; }
@@ -135,18 +142,45 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         // Nothing goes outside the picture, or a layer would draw on the bars.
         bool cut = area.X > 0.5 || area.Y > 0.5;
         using (cut ? ds.CreateLayer(1, area) : null)
-            foreach (var l in _layers)
+        {
+            var layers = _layers.FindAll(l => l.Opacity > 0 && (l.Now is not null || l.Turn is not null));
+            ds.Transform = Matrix3x2.CreateTranslation(_place.At.X, _place.At.Y);
+            if (layers.Exists(l => l.Now is { Sees: true } || l.Turn?.From is { Sees: true })) { Stack(layers, f.Background, time); ds.DrawImage(_whole); }
+            else
             {
-                if (l.Opacity <= 0 || l.Now is null && l.Turn is null) continue;
-                if (l.Turn is { } turn) { Mix(ds, l, turn, time); continue; }
-                ds.Transform = Matrix3x2.CreateTranslation(_place.At.X, _place.At.Y);
-                Draw(ds, l.Now!.Parts, (float)l.Opacity, _space, time);
-                ds.Transform = Matrix3x2.Identity;
+                Release(ref _whole);
+                foreach (var l in layers)
+                    if (l.Turn is { } turn) Mix(ds, l, turn, time, []);
+                    else Draw(ds, l.Now!.Parts, (float)l.Opacity, _space, time);
             }
+            ds.Transform = Matrix3x2.Identity;
+        }
         if (plan.IsWindow) return;
         Fade(ds, plan.Slice.FadeLeft * _place.H, 0, true, plan.Curve);
         Fade(ds, plan.Slice.FadeRight * _place.H, _place.W - plan.Slice.FadeRight * _place.H, false, plan.Curve);
     }
+
+    /// <summary>Puts the layers on one picture, one after the other, so each one can read what is below it.</summary>
+    void Stack(List<Shown> layers, Color background, double time)
+    {
+        if (_whole is null || _whole.SizeInPixels.Width != _space.W || _whole.SizeInPixels.Height != _space.H) { Release(ref _whole); _whole = Target(_space.W, _space.H); }
+        using (var ds = _whole.CreateDrawingSession()) ds.Clear(background);
+        foreach (var l in layers)
+        {
+            if (l.Turn is { } turn) { Behind[] below = [new(_whole, Matrix3x2.Identity)]; Fill(l, turn, time, below); using var ds = _whole.CreateDrawingSession(); Mix(ds, l, turn, time, below); }
+            else if (l.Opacity >= 1 || !l.Now!.Sees) Onto(_whole, l.Now!.Parts, (float)l.Opacity, _space, time, []);
+            else
+            {
+                var alone = Take(_space.W, _space.H);
+                using (var ds = alone.CreateDrawingSession()) ds.Clear(Colors.Transparent);
+                Onto(alone, l.Now.Parts, 1, _space, time, [new(_whole, Matrix3x2.Identity)]);
+                using (var ds = _whole.CreateDrawingSession()) ds.DrawImage(alone, 0, 0, alone.Bounds, (float)l.Opacity);
+                Give(alone);
+            }
+        }
+    }
+
+    static void Release(ref CanvasRenderTarget? picture) { picture?.Dispose(); picture = null; }
 
     /// <summary>
     /// Half of the light at the middle of an overlap comes from each projector. The eye and the projector do not work in light but
@@ -223,6 +257,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         /// <summary>A picture came too late, so the textures must be made again when it is there.</summary>
         public bool Late;
         public bool Moves => Parts.Exists(p => p.Moves);
+        public bool Sees => Parts.Exists(p => p.Sees);
         public void Dispose() { foreach (var p in Parts) p.Dispose(); Parts = []; }
     }
 
@@ -232,10 +267,12 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public readonly Content? From = from;
         public readonly Runner Runner = runner;
         public CanvasRenderTarget? Old, New, Made;
+        /// <summary>The pictures with their blurred sizes, for code that reads them.</summary>
+        public CanvasRenderTarget? SoftOld, SoftNew;
         /// <summary>The content that Old and New hold, when it does not move.</summary>
         public Content? OldOf, NewOf;
         public double At(double time) => Math.Clamp((time - start) / seconds, 0, 1);
-        public void Dispose() { From?.Dispose(); Runner.Dispose(); Old?.Dispose(); New?.Dispose(); Made?.Dispose(); }
+        public void Dispose() { From?.Dispose(); Runner.Dispose(); Old?.Dispose(); New?.Dispose(); Made?.Dispose(); SoftOld?.Dispose(); SoftNew?.Dispose(); }
     }
 
     /// <summary>One thing that a frame draws. Its place is in the pixels of its space.</summary>
@@ -245,6 +282,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         /// <summary>It could not be drawn once, so it is left out.</summary>
         public bool IsBroken;
         public virtual bool Moves => false;
+        /// <summary>It shows what is behind it, so it is ready only when that is drawn.</summary>
+        public virtual bool Sees => false;
         public abstract void Dispose();
     }
 
@@ -271,6 +310,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public GroupItem Group => group;
         public List<Part> Parts => parts;
         public override bool Moves => parts.Exists(p => p.Moves);
+        public override bool Sees => parts.Exists(p => p.Sees);
         public override void Dispose() { foreach (var p in parts) p.Dispose(); }
     }
 
@@ -280,9 +320,12 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public EffectItem Effect => effect;
         public Space Inside => inside;
         public List<Step> Steps => steps;
-        public CanvasRenderTarget? Picture, Spare;
+        public CanvasRenderTarget? Picture;
+        /// <summary>The time of the frame that Picture is for.</summary>
+        public double At = double.NaN;
+        public override bool Sees => effect.Sees;
         public override bool Moves { get; } = steps.Exists(s => s.Parts?.Exists(p => p.Moves) == true || s.Runner?.Moves == true);
-        public override void Dispose() { foreach (var s in steps) s.Dispose(); Picture?.Dispose(); Spare?.Dispose(); }
+        public override void Dispose() { foreach (var s in steps) s.Dispose(); Picture?.Dispose(); }
     }
 
     /// <summary>A step has parts or code.</summary>
@@ -291,9 +334,10 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public EffectStep Plan => plan;
         public List<Part>? Parts => parts;
         public Runner? Runner => runner;
-        /// <summary>What was in the area of the step before it, and what the step made.</summary>
-        public CanvasRenderTarget? Below, Made;
-        public void Dispose() { foreach (var p in parts ?? []) p.Dispose(); runner?.Dispose(); Below?.Dispose(); Made?.Dispose(); }
+        /// <summary>What the step made for the last frame, and when, for code that reads it.</summary>
+        public CanvasRenderTarget? Past;
+        public double PastAt;
+        public void Dispose() { foreach (var p in parts ?? []) p.Dispose(); runner?.Dispose(); Past?.Dispose(); }
     }
 
     sealed partial class MixPart(MixItem mix, Space inside, Content from, Content to, Runner? runner) : Part
@@ -312,36 +356,47 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     sealed partial class Runner : IDisposable
     {
         readonly PixelShaderEffect _effect;
-        readonly int _pictures;
-        readonly bool _hasTime, _hasProgress;
+        readonly ShaderCode.Program _program;
+        readonly bool _hasTime, _hasProgress, _hasPassed;
         /// <summary>The picture changes with the time.</summary>
         public readonly bool Moves;
-        public bool Reads => _pictures > 0;
+        /// <summary>The code that changes the picture before it is blurred.</summary>
+        public Runner? First { get; }
+        public bool Has(ShaderCode.Reads picture) => _program.Has(picture);
+        /// <summary>It reads the picture itself, or a blurred one of it.</summary>
+        public bool Reads => Has(ShaderCode.Reads.Picture) || Has(ShaderCode.Reads.Soft);
 
         /// <param name="box">The object in the picture, from 0 to 1.</param>
         /// <param name="unit">The pixels of one line of a picture that has 1080 of them.</param>
-        public Runner(ShaderCode.Program program, string code, ShaderValues values, int w, int h, Rect box, double unit, bool holds = false)
+        public Runner(ShaderCode.Program program, string code, ShaderValues values, int w, int h, Rect box, double unit, bool holds = false, StepShape? shape = null)
         {
             _effect = new PixelShaderEffect(program.Code!);
-            (_pictures, Moves) = (program.Pictures, program.Moves);
+            (_program, Moves) = (program, program.Moves);
+            if (program.First is { } first) First = new(first, code, values, w, h, box, unit, holds, shape);
             // The compiler leaves out what the code does not use, and setting that is an error.
             void Give(string name, object value) { if (_effect.Properties.ContainsKey(name)) _effect.Properties[name] = value; }
             Give("Size", new Vector2(w, h));
             Give("Unit", new Vector2((float)(unit / w), (float)(unit / h)));
             Give("Box", new Vector4((float)box.Left, (float)box.Top, (float)box.Right, (float)box.Bottom));
             Give("Hold", holds ? 1f : 0f);
+            if (shape is not null)
+            {
+                Give("_shape", new Vector4((int)shape.Form, shape.Points, (float)shape.Depth, (float)shape.Corner));
+                Give("_angle", (float)(shape.Angle * Math.PI / 180));
+            }
+            Give("_level", Array.ConvertAll(SoftSizes.Of(w, h).Levels, l => new Vector4((float)l.X, (float)l.Y, (float)l.Width, (float)l.Height)));
             foreach (var input in ShaderCode.InputsOf(code))
             {
                 var (x, y, z, a) = input.Read(values[input.Name]);
                 Give(input.Name, input.Kind == InputKind.Color ? new Vector4(x, y, z, a) : x);
             }
-            (_hasTime, _hasProgress) = (_effect.Properties.ContainsKey("Time"), _effect.Properties.ContainsKey("Progress"));
+            (_hasTime, _hasProgress, _hasPassed) = (_effect.Properties.ContainsKey("Time"), _effect.Properties.ContainsKey("Progress"), _effect.Properties.ContainsKey("_passed"));
         }
 
-        public void Run(CanvasRenderTarget into, CanvasBitmap? first, CanvasBitmap? second, double time, double progress)
+        public void Run(CanvasRenderTarget into, Inputs inputs, double time, double progress = 0)
         {
-            if (_pictures > 0) _effect.Source1 = first;
-            if (_pictures > 1) _effect.Source2 = second;
+            for (int i = 0; i < (_program.Pictures?.Count ?? 0); i++) Source(i, inputs.Of(_program.Pictures![i]));
+            if (_hasPassed) _effect.Properties["_passed"] = (float)inputs.Passed;
             if (_hasTime) _effect.Properties["Time"] = (float)time;
             if (_hasProgress) _effect.Properties["Progress"] = (float)progress;
             using var ds = into.CreateDrawingSession();
@@ -349,7 +404,105 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             ds.DrawImage(_effect, into.Bounds, into.Bounds);
         }
 
-        public void Dispose() { (_effect.Source1, _effect.Source2) = (null, null); _effect.Dispose(); }
+        void Source(int i, CanvasBitmap? picture)
+        {
+            switch (i)
+            {
+                case 0: _effect.Source1 = picture; break;
+                case 1: _effect.Source2 = picture; break;
+                case 2: _effect.Source3 = picture; break;
+                case 3: _effect.Source4 = picture; break;
+                case 4: _effect.Source5 = picture; break;
+            }
+        }
+
+        public void Dispose() { for (int i = 0; i < 5; i++) Source(i, null); _effect.Dispose(); First?.Dispose(); }
+    }
+
+    /// <summary>The pictures that code reads. Passed is the seconds since the frame that Past is from.</summary>
+    readonly record struct Inputs(CanvasBitmap? Picture, CanvasBitmap? Second = null, CanvasBitmap? Soft = null, CanvasBitmap? SoftSecond = null, CanvasBitmap? Past = null, double Passed = 1000)
+    {
+        public CanvasBitmap? Of(ShaderCode.Reads r) => r switch { ShaderCode.Reads.Picture => Picture, ShaderCode.Reads.Second => Second, ShaderCode.Reads.Soft => Soft, ShaderCode.Reads.SoftSecond => SoftSecond, _ => Past };
+    }
+
+    /// <summary>Where the blurred sizes of a picture are in their one texture: the half at the top, and the smaller ones in a row below it.</summary>
+    readonly record struct SoftSizes(int W, int H, Rect[] Levels)
+    {
+        public static SoftSizes Of(int w, int h)
+        {
+            const int gap = 2;
+            var levels = new Rect[7];
+            int right = 0, x = 0;
+            for (int i = 0; i < 7; i++)
+            {
+                (w, h) = (Math.Max(1, (w + 1) / 2), Math.Max(1, (h + 1) / 2));
+                levels[i] = i == 0 ? new(0, 0, w, h) : new(x, levels[0].Height + gap, w, h);
+                if (i > 0) x += w + gap;
+                right = Math.Max(right, i == 0 ? w : x);
+            }
+            return new(right, (int)(levels[1].Bottom), levels);
+        }
+    }
+
+    // ---- Pictures for one moment ----
+
+    readonly record struct Spare(CanvasRenderTarget Picture, bool Fine, long Used);
+    /// <summary>Pictures that nobody uses now. Most steps of all effects have the same few sizes, so they share these.</summary>
+    readonly List<Spare> _spare = [];
+    long _frame;
+
+    /// <summary>A picture to work with until Give. What is in it is old.</summary>
+    /// <param name="fine">With 16 bits for each color, so that a soft change has no steps.</param>
+    CanvasRenderTarget Take(int w, int h, bool fine = false)
+    {
+        int at = _spare.FindIndex(s => s.Fine == fine && s.Picture.SizeInPixels.Width == w && s.Picture.SizeInPixels.Height == h);
+        if (at < 0) return Target(w, h, fine);
+        var picture = _spare[at].Picture;
+        _spare.RemoveAt(at);
+        return picture;
+    }
+
+    void Give(CanvasRenderTarget? picture)
+    {
+        if (picture is not null) _spare.Add(new(picture, picture.Format == DirectXPixelFormat.R16G16B16A16Float, _frame));
+    }
+
+    /// <summary>Lets go of the pictures that the last second did not use.</summary>
+    void Tidy()
+    {
+        _frame++;
+        _spare.RemoveAll(s => { if (Moves && _frame - s.Used < 60) return false; s.Picture.Dispose(); return true; });
+    }
+
+    /// <summary>The blurred sizes of a picture. Each one comes from the one before, so all of them together cost less than one normal draw.</summary>
+    void Soften(CanvasRenderTarget into, CanvasRenderTarget picture, Runner? first, double time)
+    {
+        var levels = SoftSizes.Of((int)picture.SizeInPixels.Width, (int)picture.SizeInPixels.Height).Levels;
+        var made = new CanvasRenderTarget[levels.Length];
+        for (int i = 0; i < levels.Length; i++)
+        {
+            made[i] = Take((int)levels[i].Width, (int)levels[i].Height, true);
+            if (i == 0 && first is not null) { first.Run(made[0], new(picture), time); continue; }
+            using var ds = made[i].CreateDrawingSession();
+            ds.Blend = CanvasBlend.Copy;
+            var last = i == 0 ? picture : made[i - 1];
+            ds.DrawImage(last, new Rect(0, 0, levels[i].Width, levels[i].Height), last.Bounds, 1, CanvasImageInterpolation.Linear);
+        }
+        using (var ds = into.CreateDrawingSession())
+        {
+            ds.Clear(Colors.Transparent);
+            for (int i = 0; i < levels.Length; i++) ds.DrawImage(made[i], (float)levels[i].X, (float)levels[i].Y);
+        }
+        foreach (var level in made) Give(level);
+    }
+
+    CanvasRenderTarget? SoftFor(Runner runner, ShaderCode.Reads which, CanvasRenderTarget picture, double time)
+    {
+        if (!runner.Has(which)) return null;
+        var sizes = SoftSizes.Of((int)picture.SizeInPixels.Width, (int)picture.SizeInPixels.Height);
+        var soft = Take(sizes.W, sizes.H, true);
+        Soften(soft, picture, runner.First, time);
+        return soft;
     }
 
     void Advance(double time)
@@ -436,24 +589,39 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     static Runner RunnerOf(ShaderCode.Program program, PlanMove move, Space space) => new(program, move.Code, move.Values, space.W, space.H, new(0, 0, 1, 1), space.H / 1080.0);
 
     /// <summary>One frame of a transition.</summary>
-    void Mix(CanvasDrawingSession ds, Shown l, Turn turn, double time)
+    /// <param name="below">Not empty when the picture of this frame is made already.</param>
+    void Mix(CanvasDrawingSession ds, Shown l, Turn turn, double time, Behind[] below)
     {
-        Fill(ref turn.Old, ref turn.OldOf, turn.From, _space, time);
-        Fill(ref turn.New, ref turn.NewOf, l.Now, _space, time);
-        turn.Made ??= Target(_space.W, _space.H);
-        turn.Runner.Run(turn.Made, turn.Old, turn.New, time, turn.At(time));
-        ds.DrawImage(turn.Made, _place.At.X, _place.At.Y, turn.Made.Bounds, (float)l.Opacity, CanvasImageInterpolation.NearestNeighbor);
+        if (below.Length == 0) Fill(l, turn, time, below);
+        ds.DrawImage(turn.Made!, 0, 0, turn.Made!.Bounds, (float)l.Opacity, CanvasImageInterpolation.NearestNeighbor);
     }
 
-    /// <summary>Draws content on a picture of its own. Content that stands still draws once.</summary>
-    void Fill(ref CanvasRenderTarget? picture, ref Content? holds, Content? content, Space space, double time)
+    /// <summary>Makes the picture of a transition for this frame.</summary>
+    void Fill(Shown l, Turn turn, double time, Behind[] below)
     {
-        if (picture is not null && ReferenceEquals(holds, content) && content is not { Moves: true }) return;
+        bool old = Fill(ref turn.Old, ref turn.OldOf, turn.From, _space, time, below), now = Fill(ref turn.New, ref turn.NewOf, l.Now, _space, time, below);
+        turn.Made ??= Target(_space.W, _space.H);
+        Keep(ref turn.SoftOld, ShaderCode.Reads.Soft, turn.Old!, old);
+        Keep(ref turn.SoftNew, ShaderCode.Reads.SoftSecond, turn.New!, now);
+        turn.Runner.Run(turn.Made, new(turn.Old, turn.New, turn.SoftOld, turn.SoftNew), time, turn.At(time));
+
+        void Keep(ref CanvasRenderTarget? soft, ShaderCode.Reads which, CanvasRenderTarget picture, bool changed)
+        {
+            if (!turn.Runner.Has(which) || soft is not null && !changed) return;
+            var sizes = SoftSizes.Of(_space.W, _space.H);
+            Soften(soft ??= Target(sizes.W, sizes.H, true), picture, turn.Runner.First, time);
+        }
+    }
+
+    /// <summary>Draws content on a picture of its own. Content that stands still draws once. Returns whether it drew.</summary>
+    bool Fill(ref CanvasRenderTarget? picture, ref Content? holds, Content? content, Space space, double time, Behind[] below)
+    {
+        if (picture is not null && ReferenceEquals(holds, content) && content is not ({ Moves: true } or { Sees: true })) return false;
         picture ??= Target(space.W, space.H);
-        using var ds = picture.CreateDrawingSession();
-        ds.Clear(Colors.Transparent);
-        if (content is not null) Draw(ds, content.Parts, 1, space, time);
+        using (var ds = picture.CreateDrawingSession()) ds.Clear(Colors.Transparent);
+        if (content is not null) Onto(picture, content.Parts, 1, space, time, below);
         holds = content;
+        return true;
     }
 
     /// <summary>Something that a layer waits for also when it shows nothing yet, because without it there is only an empty box.</summary>
@@ -532,8 +700,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     EffectPart EffectOf(EffectItem e, Space space)
     {
-        // Shaders draw soft light, so more than 1080 lines cost time on the graphics card and show nothing more. Words need them.
-        var inside = Inside(e.Area, e.Inner, space, e.Steps.Any(s => s.Content is not null) ? 2160 : 1080);
+        // Shaders draw soft light, so more than 1080 lines cost time on the graphics card and show nothing more. Words and edges need them.
+        var inside = Inside(e.Area, e.Inner, space, e.Steps.Any(s => s.Content is not null || s.Shape is not null) ? e.Lines : 1080);
         var steps = new List<Step>();
         foreach (var s in e.Steps)
         {
@@ -542,7 +710,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             if (ShaderCode.Compile(s.Code) is not { IsCompletedSuccessfully: true, Result: { Code: not null } program }) continue;
             var (_, _, w, h) = Pixels(s.Area, inside);
             Rect box = new((s.Box.X - s.Area.X) / s.Area.Width, (s.Box.Y - s.Area.Y) / s.Area.Height, s.Box.Width / s.Area.Width, s.Box.Height / s.Area.Height);
-            steps.Add(new(s, null, new(program, s.Code, s.Values, w, h, box, inside.M.M22, s.HoldsEdge)));
+            steps.Add(new(s, null, new(program, s.Code, s.Values, w, h, box, inside.M.M22, s.HoldsEdge, s.Shape)));
         }
         return new(e, inside, steps);
     }
@@ -581,7 +749,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         return part;
     }
 
-    CanvasRenderTarget Target(int w, int h) => new(device, w, h, 96, DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
+    CanvasRenderTarget Target(int w, int h, bool fine = false) => new(device, w, h, 96, fine ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
 
     void Draw(CanvasDrawingSession ds, PlanItem item, Matrix3x2 m)
     {
@@ -681,6 +849,49 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     // ---- Items that move ----
 
+    /// <summary>A picture that is behind another one, and the way from the pixels of that other one to its own pixels.</summary>
+    readonly record struct Behind(CanvasRenderTarget Picture, Matrix3x2 To);
+
+    /// <summary>Draws parts over a picture. A part that shows what is behind it is made when the parts before it are there.</summary>
+    /// <param name="below">What is behind the picture, the lowest one first.</param>
+    void Onto(CanvasRenderTarget into, List<Part> parts, float opacity, Space space, double time, Behind[] below)
+    {
+        int from = 0;
+        for (int i = 0; i < parts.Count; i++)
+        {
+            if (!parts[i].Sees || parts[i].IsBroken) continue;
+            Range(from, i);
+            from = i;
+            try { See(parts[i], space, time, [.. below, new(into, Matrix3x2.Identity)]); } catch (Exception e) when (CanSkip(parts[i].Item, e)) { parts[i].IsBroken = true; }
+        }
+        Range(from, parts.Count);
+
+        void Range(int start, int end)
+        {
+            if (end <= start) return;
+            using var ds = into.CreateDrawingSession();
+            Draw(ds, start == 0 && end == parts.Count ? parts : parts.GetRange(start, end - start), opacity, space, time);
+        }
+    }
+
+    /// <summary>Makes the pictures of a part that shows what is behind it.</summary>
+    void See(Part part, Space space, double time, Behind[] below)
+    {
+        if (part is GroupPart g)
+        {
+            var turn = TurnOf(space.Of(g.Group.Area), g.Group.Angle);
+            foreach (var p in g.Parts) if (p.Sees) See(p, space, time, From(below, turn));
+        }
+        else if (part is EffectPart e)
+        {
+            var area = space.Of(e.Effect.Area);
+            var to = Whole(area);
+            var way = Matrix3x2.CreateScale((float)(to.Width / e.Inside.W), (float)(to.Height / e.Inside.H)) * Matrix3x2.CreateTranslation((float)to.X, (float)to.Y) * TurnOf(area, e.Effect.Angle);
+            Run(e, time, From(below, way));
+        }
+        static Behind[] From(Behind[] below, Matrix3x2 way) => Array.ConvertAll(below, b => b with { To = way * b.To });
+    }
+
     /// <summary>Draws parts in the pixels of their space. The transform of the session says where those are.</summary>
     void Draw(CanvasDrawingSession ds, List<Part> parts, float opacity, Space space, double time)
     {
@@ -727,15 +938,18 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     /// <summary>Puts a picture that was made for an area on it. Without a turn and in full size, each pixel goes on one pixel.</summary>
     static void Put(CanvasDrawingSession ds, CanvasRenderTarget picture, Rect area, double radius, float opacity)
     {
-        Rect to = new(Math.Floor(area.X), Math.Floor(area.Y), Math.Ceiling(area.Right) - Math.Floor(area.X), Math.Ceiling(area.Bottom) - Math.Floor(area.Y));
+        var to = Whole(area);
         using var round = radius > 0 ? CanvasGeometry.CreateRoundedRectangle(ds, area, (float)radius, (float)radius) : null;
         using (round is null ? null : ds.CreateLayer(1, round))
             ds.DrawImage(picture, to, picture.Bounds, opacity, ds.Transform.M12 == 0 && picture.SizeInPixels.Height == to.Height ? CanvasImageInterpolation.NearestNeighbor : CanvasImageInterpolation.Linear);
     }
 
+    /// <summary>The whole pixels that an area touches.</summary>
+    static Rect Whole(Rect area) => new(Math.Floor(area.X), Math.Floor(area.Y), Math.Ceiling(area.Right) - Math.Floor(area.X), Math.Ceiling(area.Bottom) - Math.Floor(area.Y));
+
     void Draw(CanvasDrawingSession ds, EffectPart e, float opacity, Space space, double time)
     {
-        if (e.Picture is null || e.Moves) Run(e, time);
+        if (e.Picture is null || e.Moves && e.At != time) Run(e, time, []);
         var area = space.Of(e.Effect.Area);
         var was = ds.Transform;
         ds.Transform = TurnOf(area, e.Effect.Angle) * was;
@@ -744,9 +958,11 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     }
 
     /// <summary>Makes the picture of an effect, one step after the other.</summary>
-    void Run(EffectPart e, double time)
+    /// <param name="below">What is behind the picture, for the steps that show it.</param>
+    void Run(EffectPart e, double time, Behind[] below)
     {
         var inside = e.Inside;
+        e.At = time;
         e.Picture ??= Target(inside.W, inside.H);
         using (var ds = e.Picture.CreateDrawingSession()) ds.Clear(Colors.Transparent);
         foreach (var s in e.Steps)
@@ -754,37 +970,74 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             float opacity = (float)s.Plan.Opacity;
             if (s.Parts is { } parts)
             {
-                if (s.Plan.Blend == PictureBlend.Normal) { using var ds = e.Picture.CreateDrawingSession(); Draw(ds, parts, opacity, inside, time); continue; }
-                s.Made ??= Target(inside.W, inside.H);
-                using (var ds = s.Made.CreateDrawingSession()) { ds.Clear(Colors.Transparent); Draw(ds, parts, 1, inside, time); }
-                Lay(e, s.Made, 0, 0, opacity, s.Plan.Blend);
+                bool sees = parts.Exists(p => p.Sees);
+                if (s.Plan.Blend == PictureBlend.Normal && (opacity >= 1 || !sees)) { Onto(e.Picture, parts, opacity, inside, time, below); continue; }
+                var alone = Take(inside.W, inside.H);
+                using (var ds = alone.CreateDrawingSession()) ds.Clear(Colors.Transparent);
+                Onto(alone, parts, 1, inside, time, sees ? [.. below, new(e.Picture, Matrix3x2.Identity)] : []);
+                Lay(e, alone, 0, 0, opacity, s.Plan.Blend);
+                Give(alone);
                 continue;
             }
-            var runner = s.Runner!;
             var (x, y, w, h) = Pixels(s.Plan.Area, inside);
-            bool all = x == 0 && y == 0 && w == inside.W && h == inside.H, mixes = s.Plan.Changes && opacity < 1;
-            if (runner.Reads && !all || mixes)
+            bool all = x == 0 && y == 0 && w == inside.W && h == inside.H, mixes = s.Plan.Changes && opacity < 1, sees_ = s.Plan.Sees && below.Length > 0;
+            CanvasRenderTarget? under = null;
+            if (s.Runner!.Reads && (!all || sees_) || mixes)
             {
-                s.Below ??= Target(w, h);
-                using var ds = s.Below.CreateDrawingSession();
+                under = Take(w, h);
+                using var ds = under.CreateDrawingSession();
                 ds.Clear(Colors.Transparent);
+                if (sees_)
+                    foreach (var b in below)
+                    {
+                        if (!Matrix3x2.Invert(b.To, out var back)) continue;
+                        ds.Transform = back * Matrix3x2.CreateTranslation(-x, -y);
+                        ds.DrawImage(b.Picture, 0, 0, b.Picture.Bounds, 1, back.IsIdentity ? CanvasImageInterpolation.NearestNeighbor : CanvasImageInterpolation.Linear);
+                    }
+                ds.Transform = Matrix3x2.Identity;
                 ds.DrawImage(e.Picture, -x, -y);
             }
-            s.Made ??= Target(w, h);
-            runner.Run(s.Made, runner.Reads ? s.Below ?? e.Picture : null, null, time, 0);
-            if (!s.Plan.Changes) Lay(e, s.Made, x, y, opacity, s.Plan.Blend);
-            else if (all && !mixes) (e.Picture, s.Made) = (s.Made, e.Picture);
+            var made = Make(s, under ?? e.Picture, w, h, time);
+            if (!s.Plan.Changes) Lay(e, made, x, y, opacity, s.Plan.Blend);
+            else if (all && !mixes && made != s.Past) { Give(e.Picture); (e.Picture, made) = (made, null); }
             else
             {
                 using var ds = e.Picture.CreateDrawingSession();
                 ds.Blend = CanvasBlend.Copy;
-                if (!mixes) { ds.DrawImage(s.Made, x, y); continue; }
-                // Part of the old picture and part of the new one. A normal draw would leave the old one below clear places.
-                ds.DrawImage(s.Below!, x, y, s.Below!.Bounds, 1 - opacity);
-                ds.Blend = CanvasBlend.Add;
-                ds.DrawImage(s.Made, x, y, s.Made.Bounds, opacity);
+                if (!mixes) ds.DrawImage(made, x, y);
+                else
+                {
+                    // Part of the old picture and part of the new one. A normal draw would leave the old one below clear places.
+                    ds.DrawImage(under!, x, y, under!.Bounds, 1 - opacity);
+                    ds.Blend = CanvasBlend.Add;
+                    ds.DrawImage(made, x, y, made.Bounds, opacity);
+                }
             }
+            Give(under);
+            if (made != s.Past) Give(made);
         }
+    }
+
+    /// <summary>Runs the code of a step. The picture that it returns belongs to the step when the code reads it in the next frame.</summary>
+    CanvasRenderTarget Make(Step s, CanvasRenderTarget picture, int w, int h, double time)
+    {
+        var runner = s.Runner!;
+        var soft = SoftFor(runner, ShaderCode.Reads.Soft, picture, time);
+        bool keeps = runner.Has(ShaderCode.Reads.Past);
+        var made = Take(w, h, keeps);
+        if (keeps && s.Past is null)
+        {
+            s.Past = Target(w, h, true);
+            s.PastAt = time - 1000;
+            using var ds = s.Past.CreateDrawingSession();
+            ds.Clear(Colors.Transparent);
+        }
+        runner.Run(made, new(picture, null, soft, null, s.Past, time - s.PastAt), time);
+        Give(soft);
+        if (!keeps) return made;
+        Give(s.Past);
+        (s.Past, s.PastAt) = (made, time);
+        return made;
     }
 
     /// <summary>Puts a picture over the picture of an effect.</summary>
@@ -804,9 +1057,10 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             Background = e.Picture, Foreground = weak,
             Mode = blend switch { PictureBlend.Screen => BlendEffectMode.Screen, PictureBlend.Multiply => BlendEffectMode.Multiply, PictureBlend.Overlay => BlendEffectMode.Overlay, _ => BlendEffectMode.SoftLight },
         };
-        e.Spare ??= Target(e.Inside.W, e.Inside.H);
-        using (var ds = e.Spare.CreateDrawingSession()) { ds.Clear(Colors.Transparent); ds.DrawImage(mixed); }
-        (e.Picture, e.Spare) = (e.Spare, e.Picture);
+        var next = Take(e.Inside.W, e.Inside.H);
+        using (var ds = next.CreateDrawingSession()) { ds.Clear(Colors.Transparent); ds.DrawImage(mixed); }
+        Give(e.Picture);
+        e.Picture = next;
     }
 
     /// <summary>Seconds that a sample stands still before its transition runs again.</summary>
@@ -821,12 +1075,18 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             bool back = m.Moves && at >= round;
             double progress = m.Mix.Progress ?? (seconds <= 0 ? 1 : Math.Clamp((at % round) / seconds, 0, 1));
             Content? none = null;
-            Fill(ref m.Old, ref none, m.From, m.Inside, time);
+            Fill(ref m.Old, ref none, m.From, m.Inside, time, []);
             none = null;
-            Fill(ref m.New, ref none, m.To, m.Inside, time);
+            Fill(ref m.New, ref none, m.To, m.Inside, time, []);
             m.Made ??= Target(m.Inside.W, m.Inside.H);
             var (from, to) = back ? (m.New, m.Old) : (m.Old, m.New);
-            if (m.Runner is { } runner) runner.Run(m.Made, from, to, time, progress);
+            if (m.Runner is { } runner)
+            {
+                var (soft, softTo) = (SoftFor(runner, ShaderCode.Reads.Soft, from!, time), SoftFor(runner, ShaderCode.Reads.SoftSecond, to!, time));
+                runner.Run(m.Made, new(from, to, soft, softTo), time, progress);
+                Give(soft);
+                Give(softTo);
+            }
             else { using var into = m.Made.CreateDrawingSession(); into.Clear(Colors.Transparent); into.DrawImage(to); }
         }
         Put(ds, m.Made, space.Of(m.Mix.Area), 0, opacity);
@@ -858,8 +1118,11 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         foreach (var l in _layers) l.Dispose();
         _layers.Clear();
+        foreach (var s in _spare) s.Picture.Dispose();
+        _spare.Clear();
         if (shared is null) _pictures.Dispose();
         _scene?.Dispose();
+        _whole?.Dispose();
     }
 }
 

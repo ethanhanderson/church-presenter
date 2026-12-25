@@ -43,34 +43,56 @@ public sealed record ShaderInput(string Name, InputKind Kind, string Default, do
 /// </summary>
 public static partial class ShaderCode
 {
-    /// <summary>A compiled shader, or what is wrong with it. Reads says how many pictures it needs, and Moves if it changes with the time.</summary>
-    public sealed record Program(byte[]? Code, string? Error = null, int Line = 0, int Pictures = 0, bool Moves = false);
+    /// <summary>A picture that a shader can read, next to the one that it makes.</summary>
+    public enum Reads
+    {
+        /// <summary>What it changes, or what is below it. For a transition, the old picture.</summary>
+        Picture,
+        /// <summary>The new picture of a transition.</summary>
+        Second,
+        /// <summary>The first picture, blurred in seven steps, each half as large as the one before. They are side by side in one texture.</summary>
+        Soft,
+        /// <summary>The same for the second picture.</summary>
+        SoftSecond,
+        /// <summary>What the shader itself made for the frame before.</summary>
+        Past,
+    }
+
+    /// <summary>
+    /// A compiled shader, or what is wrong with it. Pictures are the ones that it reads, in the order of their numbers on the graphics
+    /// card. Moves is true when it changes with the time. First is the code that changes the picture before it is blurred for Soft.
+    /// </summary>
+    public sealed record Program(byte[]? Code, string? Error = null, int Line = 0, IReadOnlyList<Reads>? Pictures = null, bool Moves = false, Program? First = null)
+    {
+        public bool Has(Reads picture) => Pictures?.Contains(picture) == true;
+    }
 
     /// <summary>What the code of a shader can use. The command line and the editor show this text.</summary>
-    public const string Help =
+    public static string Help => Guide + "\n" + string.Join("\n", Functions.Value.Values.Where(f => f.Note.Length > 0).Select(f => f.Note));
+
+    const string Guide =
         "Write HLSL with a function float4 Draw(float2 uv). uv goes from 0,0 at the top left to 1,1. The color has its alpha multiplied in.\n" +
         "A value that the user can set is one line: input float Speed = 0.3 (0 to 2); input color Low = #0F172A; input bool Mirror = false; input choice Direction = Left (Left, Right, Up, Down);\n" +
         "Everywhere: Time (seconds), Size (pixels), Aspect, Unit (uv of one pixel in a 1080-line picture), PI, Hash(float2), Noise(float2), Fbm(float2), Turn(float2, angle), Luma(rgb), Over(top, bottom), Ease(t), Way(direction), Lay(uv, direction), Unlay(uv, direction).\n" +
-        "A background layer: Picture(uv) is what is below it. A filter: Picture(uv) is what it changes, PictureEdge(uv) goes on at the edge, and InBox(uv) is the place in the object. A transition: From(uv), To(uv), or FromEdge and ToEdge, and Progress from 0 to 1.";
+        "A background layer: Picture(uv) is what is below it. A filter: Picture(uv) is what it changes, PictureEdge(uv) goes on at the edge, and InBox(uv) is the place in the object. A transition: From(uv), To(uv), or FromEdge and ToEdge, and Progress from 0 to 1.\n" +
+        "A function float4 Soften(float2 uv) is optional. Soft(uv, radius) then blurs what Soften gives, and not the picture. Use it to let only bright parts glow.\n" +
+        "A shape: Shape(uv) gives how far the edge is, Picture(uv) is what is behind the shape, and Draw gives what goes over it, clear outside the shape.";
 
     const string Before = """
-        Texture2D Texture0 : register(t0);
-        Texture2D Texture1 : register(t1);
-        SamplerState Sampler0 : register(s0);
-        SamplerState Sampler1 : register(s1);
         float2 Size;
         float2 Unit;
         float4 Box;
         float Time;
         float Progress;
         float Hold;
+        float4 _shape;
+        float _angle;
+        float _passed;
+        float4 _level[7];
         static const float PI = 3.14159265;
         #define Aspect (Size.x / Size.y)
-        static float4 _at0;
-        static float4 _at1;
-        static float2 _here;
-        float4 PictureEdge(float2 uv) { return Texture0.SampleLevel(Sampler0, _at0.xy + (clamp(uv * Size, 0.5, Size - 0.5) - _here) * _at0.zw, 0); }
-        float4 _second(float2 uv) { return Texture1.SampleLevel(Sampler1, _at1.xy + (clamp(uv * Size, 0.5, Size - 0.5) - _here) * _at1.zw, 0); }
+        float4 PictureEdge(float2 uv) { return _read0(clamp(uv * Size, 0.5, Size - 0.5)); }
+        float4 _second(float2 uv) { return _read1(clamp(uv * Size, 0.5, Size - 0.5)); }
         float4 Picture(float2 uv) { return Hold < 0.5 && any(uv != saturate(uv)) ? float4(0, 0, 0, 0) : PictureEdge(uv); }
         float4 From(float2 uv) { return Picture(uv); }
         float4 To(float2 uv) { return any(uv != saturate(uv)) ? float4(0, 0, 0, 0) : _second(uv); }
@@ -78,7 +100,7 @@ public static partial class ShaderCode
         float4 ToEdge(float2 uv) { return _second(uv); }
         float2 InBox(float2 uv) { return (uv - Box.xy) / (Box.zw - Box.xy); }
         float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-        float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y); }
+        float Noise(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y); }
         float2 Turn(float2 p, float angle) { float s, c; sincos(angle, s, c); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }
         float Fbm(float2 p) { float v = 0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * Noise(p); p = Turn(p, 0.6) * 2.03 + 11.7; a *= 0.5; } return v; }
         float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
@@ -91,7 +113,42 @@ public static partial class ShaderCode
         """;
 
     /// <summary>The names of the part above, which an input cannot have.</summary>
-    static readonly HashSet<string> Taken = ["Texture0", "Texture1", "Sampler0", "Sampler1", "Size", "Unit", "Box", "Time", "Progress", "Hold", "PI", "Aspect", "Picture", "PictureEdge", "From", "To", "FromEdge", "ToEdge", "InBox", "Hash", "Noise", "Turn", "Fbm", "Luma", "Over", "Way", "Ease", "Lay", "Unlay", "Draw", "main"];
+    static readonly HashSet<string> Taken = ["Size", "Unit", "Box", "Time", "Progress", "Hold", "PI", "Aspect", "Picture", "PictureEdge", "From", "To", "FromEdge", "ToEdge", "InBox", "Hash", "Noise", "Turn", "Fbm", "Luma", "Over", "Way", "Ease", "Lay", "Unlay", "Draw", "Soften", "main"];
+
+    /// <summary>
+    /// The functions of Functions.hlsl. A shader gets only those that it calls, so a compile stays short, and a user can have an own
+    /// function with the same name.
+    /// </summary>
+    sealed record Function(string Name, string Note, string Code, string[] Uses);
+
+    static readonly Lazy<Dictionary<string, Function>> Functions = new(() =>
+    {
+        var parts = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "Shaders", "Functions.hlsl")).Replace("\r\n", "\n").Split("\n//# ").Skip(1).Select(part =>
+        {
+            int line = part.IndexOf('\n');
+            var head = part[..line].Split('|', 2, StringSplitOptions.TrimEntries);
+            return (Name: head[0], Note: head.ElementAtOrDefault(1) ?? "", Code: part[(line + 1)..].Trim());
+        }).ToList();
+        var names = parts.Select(p => p.Name).ToHashSet();
+        return parts.ToDictionary(p => p.Name, p => new Function(p.Name, p.Note, p.Code, [.. Call().Matches(p.Code).Select(m => m.Groups[1].Value).Where(n => n != p.Name && names.Contains(n)).Distinct()]));
+    });
+
+    /// <summary>The functions that a text calls and does not have, each after the ones that it needs.</summary>
+    static string FunctionsFor(string code)
+    {
+        var all = Functions.Value;
+        var own = Definition().Matches(code).Select(m => m.Groups[1].Value).ToHashSet();
+        var given = new HashSet<string>();
+        var text = new StringBuilder();
+        void Give(string name)
+        {
+            if (!given.Add(name)) return;
+            foreach (var used in all[name].Uses) Give(used);
+            text.Append(all[name].Code).Append('\n');
+        }
+        foreach (Match m in Call().Matches(code)) if (all.ContainsKey(m.Groups[1].Value) && !own.Contains(m.Groups[1].Value)) Give(m.Groups[1].Value);
+        return text.ToString();
+    }
 
     // ---- The inputs ----
 
@@ -168,10 +225,12 @@ public static partial class ShaderCode
     public static Task<Program> Compile(string code)
     {
         if (_programs.TryGetValue(code, out var known)) return known;
-        // Each key press in the editor is a new text.
-        if (_programs.Count > 400) _programs.Clear();
-        return _programs.GetOrAdd(code, c => Task.Run(() => Make(c)));
+        // Each key press in the editor is a new text. Only those go away: a transition of the live show must always be ready.
+        if (_typed.Count > MostTyped) while (_typed.TryDequeue(out var old)) _programs.TryRemove(old, out _);
+        return _programs.GetOrAdd(code, c => { if (!ShaderCatalog.IsKept(c)) _typed.Enqueue(c); return Task.Run(() => Make(c)); });
     }
+    const int MostTyped = 400;
+    static readonly ConcurrentQueue<string> _typed = new();
 
     /// <summary>What is wrong with a text, as "Line 3: …", or null.</summary>
     public static string? Problem(string code) => Compile(code).GetAwaiter().GetResult() is { Error: { } error, Line: var line } ? line > 0 ? $"Line {line}: {error}" : error : null;
@@ -192,32 +251,62 @@ public static partial class ShaderCode
             return input is null ? "" : $"{(input.Kind == InputKind.Color ? "float4" : "float")} {input.Name};";
         });
         if (wrong is not null) return new(null, wrong, at);
-        int pictures = Regex.IsMatch(lines, @"\b(To|ToEdge)\s*\(") ? 2 : Regex.IsMatch(lines, @"\b(Picture|PictureEdge|From|FromEdge)\s*\(") ? 1 : 0;
-        // Windows gives a place in a picture only to a shader that has one.
-        var after = $$"""
+        bool first = SoftenFunction().IsMatch(plain);
+        var made = Make(lines, "Draw", Enum.GetValues<Reads>());
+        if (made.Code is null || !first || !(made.Has(Reads.Soft) || made.Has(Reads.SoftSecond))) return made;
+        // What Soften gives cannot be blurred before it is there, and the frame before belongs to Draw.
+        var soften = Make(lines, "Soften", new[] { Reads.Picture });
+        return soften.Code is null ? soften : made with { First = soften, Moves = made.Moves || soften.Moves };
+    }
 
-            #line 1 "end"
-            float4 main(float4 pos : SV_POSITION, float4 scene : SCENE_POSITION{{(pictures > 0 ? ", float4 at0 : TEXCOORD0" : "")}}{{(pictures > 1 ? ", float4 at1 : TEXCOORD1" : "")}}) : SV_Target
-            {
-                _here = scene.xy;
-                {{(pictures > 0 ? "_at0 = at0;" : "")}}
-                {{(pictures > 1 ? "_at1 = at1;" : "")}}
-                return saturate(Draw(scene.xy / Size));
-            }
-            """;
-        var source = Encoding.UTF8.GetBytes(Before + "#line 1 \"shader\"\n" + lines + after);
-        const uint strict = 1 << 11, best = 1 << 15;
-        int result = D3DCompile(source, source.Length, "shader", 0, 0, "main", "ps_4_0", strict | best, 0, out var made, out var messages);
-        var text = Bytes(messages);
-        var bytes = Bytes(made);
-        if (result < 0 || bytes is null)
+    /// <summary>Compiles one function of a text.</summary>
+    /// <param name="function">Draw, or Soften, which makes a picture of half the size.</param>
+    /// <param name="can">The pictures that the function can read. The program gets those that it does read.</param>
+    static Program Make(string lines, string function, IReadOnlyList<Reads> can)
+    {
+        var functions = FunctionsFor(lines);
+        var texts = Before + functions + lines;
+        // Windows gives a place in a picture only to a shader that has one, so the first try has every picture that the text names.
+        var reads = can.Where(r => r switch
         {
-            var m = ErrorLine().Match(text is null ? "" : Encoding.UTF8.GetString(text));
-            return m.Success ? new(null, Friendly(m.Groups["what"].Value.Trim()), int.Parse(m.Groups["line"].Value, CultureInfo.InvariantCulture)) : new(null, "The graphics compiler does not take this code");
+            Reads.Picture => Regex.IsMatch(functions + lines, @"\b(Picture|PictureEdge|From|FromEdge)\s*\("),
+            Reads.Second => Regex.IsMatch(functions + lines, @"\b(To|ToEdge)\s*\("),
+            _ => texts.Contains($"_read{(int)r}(", StringComparison.Ordinal),
+        }).ToList();
+        while (true)
+        {
+            var head = new StringBuilder();
+            foreach (var r in Enum.GetValues<Reads>())
+            {
+                int n = (int)r, slot = reads.IndexOf(r);
+                head.Append(slot < 0 ? $"float4 _read{n}(float2 p) {{ return 0; }}\n"
+                    : $"Texture2D Texture{n} : register(t{slot});\nSamplerState Sampler{n} : register(s{slot});\nstatic float4 _at{n};\nfloat4 _read{n}(float2 p) {{ return Texture{n}.SampleLevel(Sampler{n}, _at{n}.xy + (p - _here) * _at{n}.zw, 0); }}\n");
+            }
+            var after = $$"""
+
+                #line 1 "end"
+                float4 main(float4 pos : SV_POSITION, float4 scene : SCENE_POSITION{{string.Concat(reads.Select((r, slot) => $", float4 at{(int)r} : TEXCOORD{slot}"))}}) : SV_Target
+                {
+                    _here = scene.xy;
+                    {{string.Concat(reads.Select(r => $"_at{(int)r} = at{(int)r}; "))}}
+                    return saturate({{(function == "Draw" ? "Draw(scene.xy" : "Soften(scene.xy * 2")}} / Size));
+                }
+                """;
+            var source = Encoding.UTF8.GetBytes("static float2 _here;\n" + head + Before + functions + "#line 1 \"shader\"\n" + lines + after);
+            const uint strict = 1 << 11, best = 1 << 15;
+            int result = D3DCompile(source, source.Length, "shader", 0, 0, "main", "ps_4_0", strict | best, 0, out var made, out var messages);
+            var text = Bytes(messages);
+            var bytes = Bytes(made);
+            if (result < 0 || bytes is null)
+            {
+                var m = ErrorLine().Match(text is null ? "" : Encoding.UTF8.GetString(text));
+                return m.Success ? new(null, Friendly(m.Groups["what"].Value.Trim()), int.Parse(m.Groups["line"].Value, CultureInfo.InvariantCulture)) : new(null, "The graphics compiler does not take this code");
+            }
+            // The compiled form lists only what the code uses, and Win2D takes no other picture.
+            var used = reads.Where(r => bytes.AsSpan().IndexOf(Encoding.ASCII.GetBytes($"Texture{(int)r}")) >= 0).ToList();
+            if (used.Count == reads.Count) return new(bytes, null, 0, used, used.Contains(Reads.Past) || Regex.IsMatch(functions + lines, @"\bTime\b"));
+            reads = used;
         }
-        // The compiled form lists only what the code uses, and Win2D takes no other picture.
-        int used = bytes.AsSpan().IndexOf("Texture1"u8) >= 0 ? 2 : bytes.AsSpan().IndexOf("Texture0"u8) >= 0 ? 1 : 0;
-        return new(bytes, null, 0, used, Regex.IsMatch(lines, @"\bTime\b"));
     }
 
     static string Friendly(string text) => text.Length > 0 ? char.ToUpperInvariant(text[0]) + text[1..] : text;
@@ -243,6 +332,9 @@ public static partial class ShaderCode
     [GeneratedRegex(@"^[ \t]*input[ \t]+(?<type>\w+)[ \t]+(?<name>[A-Za-z]\w*)[ \t]*=[ \t]*(?<start>[^;(\n]*)(\((?<range>[^)\n]*)\))?[ \t]*;", RegexOptions.Multiline)] private static partial Regex InputLine();
     [GeneratedRegex(@"//[^\n]*|/\*.*?\*/", RegexOptions.Singleline)] private static partial Regex Comments();
     [GeneratedRegex(@"\bfloat4\s+Draw\s*\(")] private static partial Regex DrawFunction();
+    [GeneratedRegex(@"\bfloat4\s+Soften\s*\(")] private static partial Regex SoftenFunction();
+    [GeneratedRegex(@"\b([A-Za-z_]\w*)\s*\(")] private static partial Regex Call();
+    [GeneratedRegex(@"\b(?:float|int|uint|bool)[1-4]?(?:x[1-4])?\s+([A-Za-z_]\w*)\s*\(")] private static partial Regex Definition();
     [GeneratedRegex(@"\((?<line>\d+),[^)]*\):\s*error\s+\w+:\s*(?<what>[^\n]*)")] private static partial Regex ErrorLine();
     [GeneratedRegex("(?<=[a-z0-9])[A-Z]")] internal static partial Regex Words();
 }

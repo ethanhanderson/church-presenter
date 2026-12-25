@@ -66,6 +66,8 @@ public sealed partial class DocumentChooser : UserControl
         NewShader.Click += (_, _) => MakeShader(ShaderUse.Background);
         NewFilter.Click += (_, _) => MakeShader(ShaderUse.Filter);
         NewTransition.Click += (_, _) => MakeShader(ShaderUse.Transition);
+        NewMaterial.Click += (_, _) => MakeShader(ShaderUse.Shape);
+        NewPreset.Click += (_, _) => { var p = ShaderCatalog.Preset("New preset", []); ContentLists.Add("New preset", p); Pick(p); };
     }
 
     /// <summary>Shows the chooser fresh: empty search with focus, all sources, current contents.</summary>
@@ -107,7 +109,7 @@ public sealed partial class DocumentChooser : UserControl
         foreach (var l in StageLayout.All)
             yield return new() { Title = l.Name, Detail = $"Stage layout · {l.Detail}", Glyph = Glyphs.Stage, Source = ChooserSource.Stage, Look = l, Open = () => l };
         foreach (var s in ShaderCatalog.All.OrderBy(s => s.Use))
-            yield return new() { Title = s.Name, Detail = s.Use switch { ShaderUse.Filter => "Filter", ShaderUse.Transition => "Transition", _ => s.Layers.Count == 1 ? "Shader · 1 layer" : $"Shader · {s.Layers.Count} layers" }, Glyph = s.Use switch { ShaderUse.Filter => "\uE71C", ShaderUse.Transition => Glyphs.Transition, _ => Glyphs.Shader }, Source = ChooserSource.Shaders, Look = s, Open = () => s };
+            yield return new() { Title = s.Name, Detail = s.Use switch { ShaderUse.Filter => s.IsPreset ? "Preset of filters" : "Filter", ShaderUse.Transition => "Transition", ShaderUse.Shape => "Shape material", _ => s.Layers.Count == 1 ? "Shader · 1 layer" : $"Shader · {s.Layers.Count} layers" }, Glyph = s.Use switch { ShaderUse.Filter => s.IsPreset ? "\uE8FD" : "\uE71C", ShaderUse.Transition => Glyphs.Transition, ShaderUse.Shape => "\uE739", _ => Glyphs.Shader }, Source = ChooserSource.Shaders, Look = s, Open = () => s };
     }
 
     /// <summary>Adds a new item to the end of its list as one undo step. Undo removes it, and the Edit page then closes its tab.</summary>
@@ -120,7 +122,7 @@ public sealed partial class DocumentChooser : UserControl
     void MakeShader(ShaderUse use)
     {
         var shader = ShaderCatalog.Blank(use);
-        ContentLists.Add(use switch { ShaderUse.Filter => "New filter", ShaderUse.Transition => "New transition", _ => "New shader" }, shader);
+        ContentLists.Add(use switch { ShaderUse.Filter => "New filter", ShaderUse.Transition => "New transition", ShaderUse.Shape => "New shape material", _ => "New shader" }, shader);
         Pick(shader);
     }
 

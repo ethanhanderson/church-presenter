@@ -16,11 +16,59 @@ public sealed class ShaderTests
     [TestMethod]
     public void EveryShaderOfTheAppCompiles()
     {
-        var bad = ShaderCatalog.Effects(ShaderUse.Filter).Concat(ShaderCatalog.Effects(ShaderUse.Transition)).Select(e => (Name: $"{e.Use} {e.Name}", e.Code))
+        var bad = Enum.GetValues<ShaderUse>().SelectMany(ShaderCatalog.Effects).Append(ShaderCatalog.PlainShape).Select(e => (Name: $"{e.Use} {e.Name}", e.Code))
             .Concat(ShaderCatalog.Samples().SelectMany(s => s.Layers.Where(l => l.Code.Length > 0).Select(l => (Name: $"{s.Name}/{l.Name}", l.Code))))
             .Concat(Enum.GetValues<ShaderUse>().Select(u => (Name: $"new {u}", Code: ShaderCatalog.StarterCode(u))))
             .AsParallel().Select(x => (x.Name, Problem: ShaderCode.Problem(x.Code))).Where(x => x.Problem is not null).ToList();
         Assert.IsEmpty(bad, string.Join("\n", bad));
+    }
+
+    /// <summary>A name is how content finds an effect. The filters, transitions and shapes of the library share one list of names.</summary>
+    [TestMethod]
+    public void EveryEffectHasItsOwnNameAndANote()
+    {
+        foreach (var use in Enum.GetValues<ShaderUse>())
+        {
+            var all = ShaderCatalog.Effects(use).Where(e => ShaderCatalog.IsKept(e.Code)).ToList();
+            Assert.IsNotEmpty(all);
+            Assert.HasCount(all.Count, all.Select(e => e.Name.ToUpperInvariant()).Distinct(), $"{use}: {string.Join(", ", all.GroupBy(e => e.Name.ToUpperInvariant()).Where(g => g.Count() > 1).Select(g => g.Key))}");
+            foreach (var e in all) Assert.IsTrue(e.Note.Length > 0 && e.Category.Length > 0, e.Name);
+        }
+    }
+
+    /// <summary>A shape of glass shows a blur of what is behind it, and leaves the rest of the picture as it is.</summary>
+    [TestMethod]
+    public void GlassShowsWhatIsBehindIt()
+    {
+        using var device = new CanvasDevice();
+        var glass = ShaderCatalog.FindEffect(ShaderUse.Shape, "Frosted glass")!.Code;
+        ShaderCode.Compile(glass).Wait();
+        Color At(Color left, int x, int y)
+        {
+            Rect box = new(660, 290, 600, 500);
+            var shape = new EffectStep(new(560, 190, 800, 700), null, glass, ShaderValues.None) { Box = box, Shape = new(ShapeForm.Ellipse, 5, 0.5, 0, 0), Sees = true, HoldsEdge = true };
+            return Draw(device, new EffectItem(All, All, [new(All, [new BoxItem(All, new(left)), new BoxItem(new(960, 0, 960, 1080), new(Blue))], "", ShaderValues.None), shape]))(x, y);
+        }
+        Assert.IsLessThan(3, Off(At(Red, 20, 54), Red), "outside of the shape");
+        Assert.IsLessThan(3, Off(At(Red, 170, 54), Blue), "outside of the shape");
+        var (withRed, withGreen) = (At(Red, 97, 54), At(Color.FromArgb(255, 0, 200, 0), 97, 54));
+        Assert.IsGreaterThan(20, withRed.R - withGreen.R, $"the blur brings the left color over the middle: {withRed} and {withGreen}");
+    }
+
+    /// <summary>The form of a shape without a material: the corners of the box of a star are clear, and its middle has the color.</summary>
+    [TestMethod]
+    public void AFormFillsOnlyItself()
+    {
+        using var device = new CanvasDevice();
+        ShaderCode.Compile(ShaderCatalog.PlainShape.Code).Wait();
+        foreach (var form in Enum.GetValues<ShapeForm>().Where(f => f is not (ShapeForm.Box or ShapeForm.Ring or ShapeForm.Arc or ShapeForm.Crescent)))
+        {
+            var slide = new ThemeSlide { Background = Blue };
+            slide.Objects.Add(new CanvasObject { Kind = CanvasKind.Shape, Form = form, X = 560, Y = 140, W = 800, H = 800, Fill = Red });
+            var pixel = Draw(device, new PlanBuilder(_ => new(1.33, 1.08), _ => 0).OnScreen(slide));
+            Assert.IsLessThan(4, Off(pixel(96, 54), Red), $"{form}: {pixel(96, 54)}");
+            Assert.IsLessThan(4, Off(pixel(57, 15), Blue), $"{form}: {pixel(57, 15)}");
+        }
     }
 
     [TestMethod]
@@ -61,11 +109,13 @@ public sealed class ShaderTests
 
     static int Off(Color a, Color b) => Math.Max(Math.Max(Math.Abs(a.R - b.R), Math.Abs(a.G - b.G)), Math.Abs(a.B - b.B));
 
-    static Func<int, int, Color> Draw(CanvasDevice device, PlanItem item, int w = 192, int h = 108)
+    static Func<int, int, Color> Draw(CanvasDevice device, PlanItem item) => Draw(device, new FramePlan(1920, 1080, 1920, 1080, PictureFit.Fill, Colors.Black, [new("a", 1, 0, [item])], 0));
+
+    static Func<int, int, Color> Draw(CanvasDevice device, FramePlan plan, int w = 192, int h = 108)
     {
         using var painter = new PlanPainter(device);
         using var target = new CanvasRenderTarget(device, w, h, 96);
-        painter.Set(new(new(1920, 1080, 1920, 1080, PictureFit.Fill, Colors.Black, [new("a", 1, 0, [item])], 0), new(PictureSlice.Normal), false, 1, null, null), w, h);
+        painter.Set(new(plan, new(PictureSlice.Normal), false, 1, null, null), w, h);
         using (var ds = target.CreateDrawingSession()) painter.Paint(ds, 10);
         var pixels = target.GetPixelColors();
         return (x, y) => pixels[y * w + x];

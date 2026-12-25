@@ -43,7 +43,7 @@ static class Kinds
         new MediaKindOfAgents
         {
             Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image, a sound or a live input in the bins",
-            Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "A moving background from code is of the kind shader."],
+            Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "Filters change its picture everywhere it shows: a list of {\"Name\": \"Film grain\", \"Values\": {\"Amount\": 0.3}}. A name is that of a filter or a preset, see list effect and list shader.", "A moving background from code is of the kind shader."],
         },
         new ListKind<Theme>
         {
@@ -167,20 +167,22 @@ static class Kinds
         {
             Key = "shader", Order = 1, Stored = ContentKind.Shader, NamedAs = s => s.Use == ShaderUse.Background ? ContentKind.MediaCue : ContentKind.Shader,
             Items = () => ShaderCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = s => s.Note.Length > 0 ? $"{s.Use}. {s.Note}" : $"{s.Use}",
-            Help = "A background, a filter or a transition of your own that the graphics card draws from code",
+            Help = "A background, a filter, a transition or a shape material of your own that the graphics card draws from code, or a preset of filters",
             Live = s => s.Use == ShaderUse.Background && Live.Layers.Any(l => l.IsOn && (Live.CueOn(l.Key)?.Source == s.Name || l.IsShader && l.Content == s.Name)) ? "It is on the screens." : null,
             Changed = (s, _) => ContentLists.Publish(s), Withdrawn = ContentLists.Publish,
             Rules =
             [
-                "Use is Background, Filter or Transition, and cannot change later. A Filter and a Transition have their code in Code.",
-                "A Background is in the media bin. Its Layers are objects as on a slide, on a frame of 1920×1080, the bottom one first: Kind Shader with Code, Text, Media, Shape, or Filter, which changes all that is below it. Each object can have Filters, an Opacity and a Blend (Normal, Add, Screen, Multiply, Overlay or SoftLight).",
+                "Use is Background, Filter, Transition or Shape, and cannot change later. A Filter, a Transition and a Shape have their code in Code.",
+                "A preset is a Filter with Filters in place of Code. Its name then works as the name of a filter, on objects and on media items.",
+                "A Background is in the media bin. Its Layers are objects as on a slide, on a frame of 1920×1080, the bottom one first: Kind Shader with Code, Text, Media, Shape, or Filter, which changes all that is below it. Each object can have Filters, an Opacity and a Blend (Normal, Add, Screen, Multiply, Overlay or SoftLight). Filters of the Background itself work on all its layers.",
+                $"A Shape object has a Form ({string.Join(", ", Enum.GetNames<ShapeForm>())}), with Points (3 to 24) for a Polygon, Star or Flower and Depth (0 to 1) for how deep or thick it is. Material is the name of an effect with the Use Shape, such as Glass, and Values are for its inputs. Without a Material it has its Fill.",
                 "A Text layer can have {words} for the words of the live slide, {title} for its presentation and {timer:Name}.",
-                "Filters is a list of {\"Name\": \"Blur\", \"Values\": {\"Radius\": 20}}. See the kind effect for the filters and transitions of the app, with their inputs and code.",
+                "Filters is a list of {\"Name\": \"Blur\", \"Values\": {\"Radius\": 20}}. See the kind effect for the backgrounds, filters, transitions and shape materials of the app, with their inputs and code. A media item has Filters too.",
                 "Use a background with cue media, with Shader on a slide, or with an object of the Kind Shader that has its name in Shader and its own Values.",
                 ShaderCode.Help,
             ],
         },
-        new EffectKind { Key = "effect", CanCreate = false, CanDelete = false, Help = "The filters and transitions that every library has", Rules = ["The name is Filter/Blur or Transition/Push here. Content uses only the part after the /."] },
+        new EffectKind { Key = "effect", CanCreate = false, CanDelete = false, Help = "The backgrounds, filters, transitions and shape materials that every library has", Rules = ["The name is Background/Aurora, Filter/Blur, Transition/Push or Shape/Glass here. Content uses only the part after the /.", "To make a media item from a background of the app, apply a shader with the Use Background and one layer of the Kind Shader, with the code of the effect in Code."] },
     ];
 
     public static Kind Of(string word)

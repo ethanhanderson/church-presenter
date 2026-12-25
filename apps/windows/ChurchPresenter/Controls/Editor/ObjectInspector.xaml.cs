@@ -12,7 +12,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// Shape and Text tabs for one CanvasObject. Each field writes the object at once (the canvas redraws from the object's
 /// change notifications) and records one undo step in UndoStack.Edit when the edit is committed.
 /// A locked object shows its values read-only. AutomationIds: InsShapeTab, InsTextTab, InsX, InsY, InsW, InsH, InsRotation,
-/// InsOpacity, InsRadius, InsFill, InsBorder, InsBorderColor, InsFrameLeft/Center/Right/Top/Middle/Bottom, InsKeepRatio,
+/// InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, InsEditMaterial, InsFill, InsBorder, InsBorderColor, InsFrameLeft/Center/Right/Top/Middle/Bottom, InsKeepRatio,
 /// InsCopyStyle, InsPasteStyle, InsWords, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsCase, InsAlign, InsVAlign,
 /// InsColor, InsFit, InsStroke, InsStrokeColor, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor.
 /// </summary>
@@ -81,10 +81,11 @@ public sealed partial class ObjectInspector : UserControl
         _settle.IsRepeating = false;
         _settle.Tick += (_, _) => Flush();
         InsFont.ItemsSource = s_fonts.Value;
-        _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsRadius, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
+        InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
+        _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, MaterialBox, EditMaterial, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
             InsWords, InsFont, InsSize, InsBold, InsItalic, InsCase, InsFit, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor,
             InsStroke, InsStrokeColor, InsColor];
-        foreach (var s in new[] { InsRotation, InsOpacity, InsRadius })
+        foreach (var s in new[] { InsRotation, InsOpacity, InsRadius, InsDepth })
             s.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => Flush()), true);
         Bar.SelectedItem = Bar.Items[0];
         Refresh();
@@ -152,8 +153,24 @@ public sealed partial class ObjectInspector : UserControl
         Put(InsX, t.X); Put(InsY, t.Y); Put(InsW, t.W); Put(InsH, t.H);
         Put(InsRotation, t.Rotation); Put(InsOpacity, t.Opacity * 100); Put(InsRadius, t.CornerRadius);
         InsFill.Color = t.Fill;
-        FillPanel.Visibility = Ui.Vis(t.Kind is not (CanvasKind.Shader or CanvasKind.Filter));
-        BorderPanel.Visibility = t.Kind == CanvasKind.Shape ? Visibility.Visible : Visibility.Collapsed;
+        bool shape = t.Kind == CanvasKind.Shape;
+        var material = shape && t.Material.Length > 0 ? ShaderCatalog.FindEffect(ShaderUse.Shape, t.Material) : null;
+        FormPanel.Visibility = MaterialPanel.Visibility = Ui.Vis(shape);
+        InsForm.SelectedIndex = (int)t.Form;
+        Put(InsPoints, t.Points);
+        InsPoints.Header = t.Form == ShapeForm.Polygon ? "Corners" : t.Form == ShapeForm.Flower ? "Petals" : "Points";
+        InsPoints.Visibility = Ui.Vis(t.Form is ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Flower);
+        Put(InsDepth, t.Depth * 100);
+        InsDepth.Header = t.Form switch { ShapeForm.Ring or ShapeForm.Cross => "Thickness", ShapeForm.Arc => "Length", ShapeForm.Trapezoid or ShapeForm.Parallelogram => "Slant", _ => "Depth" };
+        InsDepth.Visibility = Ui.Vis(t.Form is ShapeForm.Star or ShapeForm.Flower or ShapeForm.Crescent or ShapeForm.Ring or ShapeForm.Arc or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram);
+        InsRadius.Visibility = Ui.Vis(!shape || t.Form is ShapeForm.Box or ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram);
+        InsMaterial.Content = t.Material.Length > 0 ? t.Material : "Plain color";
+        MaterialGone.Visibility = Ui.Vis(t.Material.Length > 0 && material is null);
+        MaterialValues.Show(material?.Inputs ?? [], t.Values);
+        EditMaterial.Content = material?.Category == ShaderCatalog.Mine ? "Edit this material" : "Make my own copy";
+        EditMaterial.Visibility = Ui.Vis(material is not null);
+        FillPanel.Visibility = Ui.Vis(t.Kind is not (CanvasKind.Shader or CanvasKind.Filter) && material is null);
+        BorderPanel.Visibility = Ui.Vis(shape && material is null);
         Put(InsBorder, t.StrokeWidth);
         InsBorderColor.Color = t.StrokeColor;
     }
@@ -282,6 +299,41 @@ public sealed partial class ObjectInspector : UserControl
     void OnRotation(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("rot", "Change rotation", o => o.Rotation, (o, v) => o.Rotation = v, e.NewValue, false);
     void OnOpacity(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("opacity", "Change opacity", o => o.Opacity, (o, v) => o.Opacity = v, e.NewValue / 100, false);
     void OnRadius(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("radius", "Change corner radius", o => o.CornerRadius, (o, v) => o.CornerRadius = v, e.NewValue, false);
+
+    // ---- Form and material ----
+
+    void OnForm(object s, SelectionChangedEventArgs e) => Change("form", "Change form", o => o.Form, (o, v) => o.Form = v, (ShapeForm)Math.Max(0, InsForm.SelectedIndex), true);
+    void OnPoints(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("points", "Change points", o => o.Points, (o, v) => o.Points = v, (int)Math.Round(s.Value), true); }
+    void OnDepth(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("depth", "Change depth", o => o.Depth, (o, v) => o.Depth = v, e.NewValue / 100, false);
+    void OnMaterialValues(ShaderValues values) => Change("material values", "Change material values", o => o.Values, (o, v) => o.Values = v, values, false);
+
+    void OnMaterialOpening(object? s, object e)
+    {
+        Materials.Selected = Target?.Material is { Length: > 0 } now ? now : ShaderCatalog.PlainShape.Name;
+        Materials.Fill();
+    }
+
+    /// <summary>The values of the old material have no use for another one.</summary>
+    void SetMaterial(string name) => Change("material", "Change material", o => (o.Material, o.Values), (o, v) => (o.Material, o.Values) = v, (name, ShaderValues.None), true);
+
+    void OnMaterial(EffectTile tile)
+    {
+        MaterialFlyout.Hide();
+        SetMaterial(tile.Effect == ShaderCatalog.PlainShape ? "" : tile.Name);
+    }
+
+    /// <summary>A material of the app cannot change, so the library gets a copy, and this shape uses it.</summary>
+    void OnEditMaterial(object s, RoutedEventArgs e)
+    {
+        if (Target is not { IsLocked: false } t || ShaderCatalog.FindEffect(ShaderUse.Shape, t.Material) is not { } effect) return;
+        var shader = ShaderCatalog.All.FirstOrDefault(x => x.Use == ShaderUse.Shape && x.Name == effect.Name);
+        if (shader is null)
+        {
+            shader = ShaderCatalog.CopyOf(effect);
+            Change("material", "Use my own material", o => o.Material, (o, v) => o.Material = v, shader.Name, true);
+        }
+        Pages.EditPage.Open(shader);
+    }
 
     void OnFill(object? s, Color c) => Change("fill", "Change fill", o => o.Fill, (o, v) => o.Fill = v, c, false);
     void OnColor(object? s, Color c) => Change("color", "Change text color", o => o.TextColor, (o, v) => o.TextColor = v, c, false);

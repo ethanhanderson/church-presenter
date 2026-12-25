@@ -86,6 +86,8 @@ public sealed class StoredCue
     public string Scale { get; set; } = "Fill";
     /// <summary>The transition that brings it, as JSON; empty for the one of all media.</summary>
     public string Transition { get; set; } = "";
+    /// <summary>The filters on its picture, as JSON; empty for none.</summary>
+    public string Filters { get; set; } = "";
     public int Order { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime ModifiedAt { get; set; }

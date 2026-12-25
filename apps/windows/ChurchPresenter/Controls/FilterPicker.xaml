@@ -1,0 +1,31 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.FilterPicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- The filters of a media item, as the transition picker has it: the gallery is on the left, and the picture with its filters on the right. -->
+    <Grid Width="880" Height="580" RowSpacing="12" ColumnSpacing="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="320" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="TitleText" Grid.ColumnSpan="2" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        <controls:EffectGallery x:Name="Gallery" Grid.Row="1" Use="Filter" Picked="OnPicked" />
+        <Grid Grid.Row="1" Grid.Column="1" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Border CornerRadius="{StaticResource ThumbCornerRadius}" Height="180" Width="320" Background="Black">
+                <controls:PlanPanel x:Name="Preview" />
+            </Border>
+            <ScrollViewer Grid.Row="1" Padding="0,0,14,0" Margin="0,0,-14,0">
+                <controls:FilterList x:Name="List" ShowsAdd="False" Changed="OnChanged" />
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

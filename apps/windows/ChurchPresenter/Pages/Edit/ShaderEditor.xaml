@@ -31,7 +31,11 @@
                 <StackPanel x:Name="InsertButtons" Orientation="Horizontal" Spacing="4">
                     <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE706;" FontSize="16" /><TextBlock Text="Shader" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
-                        <Button.Flyout><MenuFlyout x:Name="ShaderMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                        <Button.Flyout>
+                            <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" />
+                            </Flyout>
+                        </Button.Flyout>
                     </Button>
                     <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontSize="16" /><TextBlock Text="Filter" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
@@ -49,8 +53,13 @@
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEB9F;" FontSize="16" /><TextBlock Text="Media" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
                         <Button.Flyout><MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
                     </Button>
-                    <Button x:Name="InsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert shape">
-                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /></StackPanel>
+                    <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert a shape, with a color or of a material such as glass">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                        <Button.Flyout>
+                            <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" />
+                            </Flyout>
+                        </Button.Flyout>
                     </Button>
                     <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 </StackPanel>
@@ -104,6 +113,8 @@
                         <StackPanel x:Name="ShaderTab" Spacing="14">
                             <TextBlock x:Name="ShaderTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBox x:Name="ShaderNote" Header="Note" TextWrapping="Wrap" AutomationProperties.AutomationId="ShaderNote" />
+                            <!-- For a background, the filters over all its layers. For a preset, what it is made of. -->
+                            <controls:FilterList x:Name="AllFilters" />
                             <controls:TransitionField x:Name="ShaderTransition" AutomationProperties.AutomationId="ShaderTransition" />
                             <StackPanel x:Name="TryValues" Spacing="8">
                                 <TextBlock Text="Values to try" Style="{StaticResource BodyStrongTextBlockStyle}" />
