@@ -14,12 +14,12 @@ These ProPresenter features have a counterpart now, so the catalog does not list
 
 - Show view: playlist, slide grid, easy view and table view, media bin, audio bin, preview with a screen picker, clear buttons and clear groups.
 - Show panels: Audio, Stage (with stage message), Timers, Messages, Props, Macros.
-- Edit view: slide canvas, object inspector, hot key, label, enabled, notes, theme, arrangement, slide background media.
+- Edit view: slide canvas, object inspector, label, enabled, notes, theme, arrangement, slide background media.
 - Reflow editor with one text box for each slide.
 - Bible view: the scripture dialog and lookup.
 - More menu: Stage editor, Theme editor and Props editor (Edit page tabs).
 - Screens: audience and stage screens on displays, rehearsal windows, Identify (Settings › Screens). NDI output waits for the compositor (`roadmap.md`, section 2).
-- Slide actions: "Add action" in the slide menu on Show, and an Actions list in the Slide inspector on Edit.
+- Slide actions (S1 in `roadmap.md`): "Add action" in the slide menu on Show, and an Actions list in the Slide inspector on Edit.
 - Looks: layer sets (Settings › Layer sets).
 - Stage layouts (Settings › Stage layouts).
 - Macros, with steps, triggers, shortcuts, variables and collections (Settings › Macros).
@@ -99,6 +99,6 @@ If the inputs and capture items grow (several cameras, multi-view, recording sta
 
 ## Suggested order
 
-1. Priority 1: E7 new from text, T1 groups and labels, T2 key mappings.
+1. Priority 1: E7 new from text, T1 groups and labels, T2 key mappings. Built, but for the hot key of a slide (T2).
 2. Priority 2: the Settings pages that have cards with no page today (T3 Bibles, T4 Network), then the rest of T7 for screens, T10 media, C1 scheduling, E1 and E2 presentation details.
 3. Priority 3 when the app needs them.

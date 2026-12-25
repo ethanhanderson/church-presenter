@@ -37,7 +37,7 @@ Left for the compositor: alpha key, video delay, bit depth and HDR, NDI, perform
 
 ## 2. The GPU output pipeline
 
-Built: the compositor draws the output windows with their video, each preview and small picture in the app, and `cpres render`. There is one drawing code, so a new kind of layer or object needs only `PlanBuilder` and `PlanPainter`.
+Built: the compositor draws the output windows with their video, each preview and small picture in the app, and `cpres render`. One picture is not from it: the card of a media item with no shader and no filter shows the picture file itself. There is one drawing code, so a new kind of layer or object needs only `PlanBuilder` and `PlanPainter`.
 
 ```
 LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor → outputs
@@ -49,16 +49,16 @@ LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor 
 | Plan | `FramePlan.cs`, `PlanBuilder.cs` | Plain values for one picture: ordered layers with source, place, opacity and transition. The UI thread makes it from the snapshot. |
 | Drawing | `PlanPainter.cs` | Draws a plan with Win2D on Direct3D 11. Text and shapes stay in textures until the slide changes. |
 | Output | `OutputRenderer.cs`, `WaitableSwapChain.cs` | One thread, one graphics device and one swap chain for each output. After an error it makes them again from the last plan. |
-| Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, and the edit canvas. It has its own renderer in a `SwapChainPanel`, with a low priority. |
-| Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
-| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, in frame server mode. Each output gets a copy of each frame. |
+| Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, the canvas of the slide, theme, prop and shader editors, and the preview in the transition and filter pickers. It has its own renderer in a `SwapChainPanel`, with a low priority. |
+| Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the effect gallery, media cards with a shader or a filter, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
+| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one with no sound for each video in the objects of a slide or a shader, in frame server mode. Each output gets a copy of each frame. |
 
 Decisions, with the reason from measurements on three displays (240, 60 and 60.26 Hz):
 
 - **Each output draws at the rate of its own display.** One clock for all displays repeats or drops pictures on every display with another rate. A display that is faster than 60 Hz shows each picture for 2, 3 or 4 refreshes.
 - **One device for each output.** Win2D lets one thread at a time into a device, so on a shared device one slow display makes all of them slow.
 - **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
-- **A preview never uses the device of an output.** It draws the same plan again, at about 30 pictures a second (60 on a 240 Hz display). A second preview is a second swap chain, and Microsoft advises at most four `SwapChainPanel`s, so a list of cards uses still pictures.
+- **A preview never uses the device of an output.** It draws the same plan again, at about 30 pictures a second (60 on a 240 Hz display). A second preview is a second swap chain, and Microsoft advises at most four `SwapChainPanel`s, so a list of cards uses still pictures. A preview that is hidden has no renderer: the editors of the Edit page stay in memory, and only the one that shows has a swap chain.
 - **A preview shows the still of a video.** To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
 - **A page that appears can stop the video for a moment.** 0.1 to 0.4 s after a change to the Show page, the player and the output both wait for Windows for up to about 200 ms. The output draws in 1 ms, and the gap is the same without the previews and the card pictures. The cause is not known.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
@@ -77,7 +77,7 @@ These are also true, on a real display:
 
 - The picture goes on while the UI thread is busy.
 - The picture is right for each picture fit, with moved corners, with a changed output color, with a layer that fades, and in a rehearsal window. Look at the display itself: `cpres render screen` shows the whole picture, without the corners and the output color. The page of an output shows them.
-- A slide, a prop and a stage layout look the same in the preview and on the output.
+- A slide, a prop and a stage layout look the same in the preview and on the output. A card is different on purpose: behind a slide it shows the slide's own color, or a checkerboard, and no output shows these.
 
 Do not make unit tests of the times, because other work on the computer changes them. The app must count late frames and measure these times itself, and `cpres` must report them (T6, performance numbers). That is not built. Do not add a separate program to measure. Unit tests of the outputs are only for faults that a person sees too late, such as an output that does not start again.
 
@@ -85,7 +85,7 @@ What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposi
 
 Next stages:
 
-- **Blend and mask** of a layer, with Direct2D effects.
+- **Blend and mask** of a layer of the output, with Direct2D effects. An object on a slide or in a shader can blend now.
 
 ## 3. Flexible layers
 
@@ -145,9 +145,9 @@ Rules:
 | 56 transitions | 1.8 ms | 68 to 88 MB | 21 ms (Dispersion Blur) | 2.9 ms |
 | Five filters and frosted glass over a picture | 1.5 ms | 86 MB | 21 ms | |
 
-At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Backgrounds and transitions have at most 1080 lines, so they cost the same on a 4K screen. On the Radeon these are over one frame: Cracked glass, the transitions Blur and Dispersion Blur, and long lists of filters.
+At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Transitions, and backgrounds of shader code only, have at most 1080 lines, so they cost the same on a 4K screen. A background with words, media or a shape has up to 2160 lines, because edges need them, so it costs more there. That cost is not measured. On the Radeon these are over one frame: Cracked glass, the transitions Blur and Dispersion Blur, and long lists of filters.
 
-Left: a check that a new shader is fast enough before it goes live. A shader that is too slow can make Windows reset the graphics card, and that takes every screen away for a moment. Also left: filters on props, and a shader layer from the insert menu of a theme.
+Left: a check that a new shader is fast enough before it goes live. A shader that is too slow can make Windows reset the graphics card, and that takes every screen away for a moment. Also left: filters on props, and a shader layer and a filter layer in the insert bar of the theme editor, which has only text and shapes.
 
 ## 5. ProPresenter features, in order
 
