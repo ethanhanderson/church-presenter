@@ -5,8 +5,8 @@ public sealed partial class LiveState
 {
     ServiceSection? SectionOf(ServiceItem item) => Service.FirstOrDefault(s => s.Contains(item));
 
-    /// <summary>True while the item's words or media card are on screen. A cleared slide layer does not count.</summary>
-    public bool IsOnAir(ServiceItem item) => LiveSlide is { } s && s.Item == item && (s.IsMedia || L("slide").IsOn);
+    /// <summary>True while the item's words or media card are on screen. A cleared layer does not count.</summary>
+    public bool IsOnAir(ServiceItem item) => Spots.Any(spot => On(spot) is { } s && s.Item == item && Shows(spot, s));
 
     /// <summary>
     /// The place one step up (-1) or down (1) in the running order, or null at its ends. Past the edge of a section, the

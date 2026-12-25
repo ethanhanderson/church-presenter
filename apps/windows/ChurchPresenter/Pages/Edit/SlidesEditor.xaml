@@ -259,6 +259,11 @@
                             <Slider x:Name="PresTextScale" Header="Text size" Minimum="50" Maximum="200" StepFrequency="5" TickFrequency="25" TickPlacement="Outside" Value="100"
                                     ValueChanged="OnScaleChanged" LostFocus="OnScaleLostFocus" KeyUp="OnScaleKeyUp" AutomationProperties.AutomationId="PresTextScale" />
                             <controls:TransitionField x:Name="PresTransition" AutomationProperties.AutomationId="PresTransition" />
+                            <RadioButtons x:Name="PresDestination" Header="Layer on the screens" MaxColumns="2" SelectionChanged="OnDestinationChanged" AutomationProperties.AutomationId="PresDestination"
+                                          ToolTipService.ToolTip="Announcements show above the slides, and go on while the slides change. The media of a slide plays on the media layer in both.">
+                                <RadioButton Content="Slide" />
+                                <RadioButton Content="Announcements" />
+                            </RadioButtons>
                         </StackPanel>
                     </ScrollViewer>
                     <ScrollViewer x:Name="SlideScroll" Grid.Row="1" Visibility="Collapsed">

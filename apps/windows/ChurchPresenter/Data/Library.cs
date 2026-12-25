@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml;
 namespace ChurchPresenter.Data;
 
 /// <summary>What a list shows of a presentation without its slides. Stored beside the content, so a list reads no content.</summary>
-public sealed record PresentationSummary(ItemKind Kind, int Slides, string[]? GroupNames, int Arrangements, string Theme, Slide? First)
+public sealed record PresentationSummary(ItemKind Kind, int Slides, string[]? GroupNames, int Arrangements, string Theme, Slide? First, Destination Destination = Destination.Slide)
 {
     /// <summary>Settable, because a renamed group changes them.</summary>
     public string[]? GroupNames { get; set; } = GroupNames;
@@ -15,7 +15,7 @@ public sealed record PresentationSummary(ItemKind Kind, int Slides, string[]? Gr
     public string Theme { get; set; } = Theme;
 
     public static PresentationSummary Of(ServiceItem i) => new(i.Kind, i.Slides.Count, [.. SongEdit.Groups(i)],
-        Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault());
+        Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault(), i.Destination);
 
     /// <summary>"Verse 2" as "V2", "Chorus" as "C".</summary>
     static string Short(string group) => string.Concat(group.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => char.IsDigit(w[0]) ? w : w[..1].ToUpperInvariant()));
@@ -62,7 +62,7 @@ public sealed class LibraryEntry : IContent
     public IReadOnlyList<string> UsedIn => Plans.Using(Id).Where(p => !p.IsTemplate && p.Date >= DateTime.Today).OrderBy(p => p.Date).Select(p => p.ShortName).ToList();
 
     public string KindName => Kind switch { ItemKind.Song => "Song", ItemKind.Scripture => "Scripture", ItemKind.Media => "Media", _ => "Presentation" };
-    public string Glyph => Kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" };
+    public string Glyph => Summary.Destination == Destination.Announcements ? "\uE789" : Kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" };
     public string SlidesText => Slides == 1 ? "1 slide" : $"{Slides} slides";
     public string Detail => Kind == ItemKind.Song ? $"{Groups} · {Arrangements} arrangement{(Arrangements == 1 ? "" : "s")}" : SlidesText;
     public string UsedInText => UsedIn switch

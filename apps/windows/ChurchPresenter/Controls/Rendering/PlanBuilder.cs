@@ -81,24 +81,26 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             var st = o.Layer(layer.Key);
             var (id, enter) = Change(o, layer, st);
             // A media card has no words, but it is a slide: the words before it leave with its transition, and not with a quick fade.
-            bool empty = layer.Kind == LayerKind.Slide && !st.On && SlideOf(o) is { IsMedia: true };
+            bool empty = !st.On && (layer.Kind == LayerKind.Slide && SlideOf(o) is { IsMedia: true } || layer.Kind == LayerKind.Announcements && AnnouncementOf(o) is { IsMedia: true });
             layers.Add(new(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, lowerThird, w, h))
             {
-                Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.Kind == LayerKind.Slide ? 0 : WordsFade,
+                Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.Kind is LayerKind.Slide or LayerKind.Announcements ? 0 : WordsFade,
             });
         }
         return [.. layers];
     }
 
     static Slide? SlideOf(OutputSnapshot o) => o.Carried ?? LiveState.Current.SlideAt(o.LiveSlide);
+    static Slide? AnnouncementOf(OutputSnapshot o) => o.CarriedAnnouncement ?? LiveState.Current.SlideAt(o.Announced);
+    static (string, Transition?) Change(Slide? s) => (s?.Id.ToString() ?? "", TransitionSettings.For(s));
 
     /// <summary>What a layer shows, and the transition that brings it. A message or a color has none.</summary>
     static (string Id, Transition? Enter) Change(OutputSnapshot o, Layer layer, LayerState st) => layer.Kind switch
     {
-        LayerKind.Slide => SlideOf(o) is { } s ? (s.Id.ToString(), TransitionSettings.For(s)) : ("", TransitionSettings.For((Slide?)null)),
+        LayerKind.Slide => Change(SlideOf(o)),
+        LayerKind.Announcements => Change(AnnouncementOf(o)),
         LayerKind.Media or LayerKind.Video => (st.Cue is { } c ? c.Source.Length > 0 ? c.Source : c.Title : "", TransitionSettings.For(st.Cue)),
         LayerKind.Shader => (st.Content, ShaderCatalog.Find(st.Content)?.Transition ?? TransitionSettings.For((LayerCue?)null)),
-        LayerKind.Announcements => (st.Content, TransitionSettings.For((Slide?)null)),
         LayerKind.Props => (st.Content, PropCatalog.Find(st.Content)?.Move ?? Transition.Cut),
         _ => (st.Content, null),
     };
@@ -125,7 +127,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             case LayerKind.Slide:
                 return Slide(SlideOf(o), lowerThird, w, h);
             case LayerKind.Announcements:
-                return [new BoxItem(all, new(Rgb(0x0e3a5c), Rgb(0x2a1f4f))), Words(st.Content, 110, 700, Colors.White, all)];
+                // A shader of an announcement shows the words of that announcement. Its layer has no short form for a lower third.
+                var live = _live;
+                var announcement = AnnouncementOf(o);
+                if (live is not null) _live = (announcement?.Text ?? "", announcement?.Item.Title ?? "");
+                var items = Slide(announcement, false, w, h);
+                _live = live;
+                return items;
             case LayerKind.Props:
                 return Prop(st.Content, lowerThird, w, h);
             case LayerKind.Messages:
@@ -340,7 +348,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     Items<PlanLayer> Stage(OutputSnapshot o, Screen s, double w, double h)
     {
         var layout = StageLayout.All.FirstOrDefault(l => l.Name == o.LookOf(s)) ?? StageLayout.All.FirstOrDefault();
-        return layout is null ? [] : Stage(layout, StageContent.Of(o, Opacity(o, "slide")), w, h);
+        return layout is null ? [] : Stage(layout, StageContent.Of(o, Opacity(o, "slide"), Opacity(o, "ann")), w, h);
     }
 
     Items<PlanLayer> Stage(StageLayout layout, StageContent c, double w, double h)

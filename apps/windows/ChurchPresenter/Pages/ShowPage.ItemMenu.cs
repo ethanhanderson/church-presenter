@@ -54,6 +54,7 @@ public sealed partial class ShowPage
             if (item.IsSong) AddArrangements(AddSub(items, "Arrangement", "\uE8FD"), item);
             AddThemes(AddSub(items, "Theme", "\uE790"), item);
             AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
+            AddDestinations(AddSub(items, "Layer", "\uE81E"), item);
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
         }
         items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
@@ -114,6 +115,16 @@ public sealed partial class ShowPage
                 AddChoice(sub.Items, slide.Name, "theme", item.Theme == ThemeCatalog.PathOf(theme, slide), () => ThemeCatalog.ApplyTo(item, theme, slide));
             items.Add(sub);
         }
+    }
+
+    void AddDestinations(IList<MenuFlyoutItemBase> items, ServiceItem item)
+    {
+        foreach (var (name, to) in new[] { ("Slide", Destination.Slide), ("Announcements", Destination.Announcements) })
+            AddChoice(items, name, "destination", item.Destination == to, () =>
+            {
+                _live.SetDestination(item, to);
+                ShowFlash($"{item.Title}: {name.ToLowerInvariant()} layer");
+            });
     }
 
     static readonly (string Name, double Scale)[] TextSizes = [("Smaller", 0.8), ("Default", 1), ("Larger", 1.25)];

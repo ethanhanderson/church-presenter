@@ -84,7 +84,7 @@ public sealed partial class LiveState
         bool started = _track is { } from && from.Cue == cue && Playlists.Contains(from.List);
         if (started && _track is { } t) return (PlayThrough || next) && NextTrack(t.List, PlaceOf(t)) is { } after && CueTrack(t.List, after);
         // The song of a card belongs to the service. Another song that did not start from a playlist goes on in the first one that has it.
-        if (!PlayThrough || next || Continuous && Brings(LiveSlide, key) && LiveSlide!.IsMedia) return null;
+        if (!PlayThrough || next || Continuous && Bringer(key) is { } spot && On(spot)!.IsMedia) return null;
         foreach (var list in Playlists.OrderByDescending(p => p == _track?.List))
         {
             int at = list.Tracks.ToList().FindIndex(p => current.StartsWith(p, StringComparison.Ordinal));
@@ -97,16 +97,19 @@ public sealed partial class LiveState
     bool GoesOn(string key, bool next)
     {
         // With no window there is no operator who sees that the service goes on.
-        if (!_attended || LiveSlide is not { } live || SlideAt(LiveSlideIndex) is null || !Brings(live, key) || !(next || Continuous && live.IsMedia)) return false;
-        int at = LiveSlideIndex + 1;
+        if (!_attended || Bringer(key) is not { } spot || SlideAt(spot.Index) is null || !(next || Continuous && On(spot)!.IsMedia)) return false;
+        int at = spot.Index + 1;
         while (at < Slides.Count && (!Slides[at].IsEnabled || Slides[at] is { IsMedia: true, Item.IsMissing: true })) at++;
         if (at >= Slides.Count) return false;
-        TakeSlide(at);
+        TakeSlide(at, step: true);
         return true;
     }
 
     /// <summary>True when the service goes on after this source, for the mark in the transport.</summary>
-    public bool ServiceGoesOn(TransportSource t) => !t.IsLooping && LiveSlide is { } live && Brings(live, t.LayerKey) && (Continuous && live.IsMedia || t.AtEnd == EndAction.Next) && LiveSlideIndex + 1 < Slides.Count;
+    public bool ServiceGoesOn(TransportSource t) => !t.IsLooping && Bringer(t.LayerKey) is { } spot && (Continuous && On(spot)!.IsMedia || t.AtEnd == EndAction.Next) && spot.Index + 1 < Slides.Count;
+
+    /// <summary>The live slide that brought what a layer plays, the one that was taken last first; null when it came from elsewhere.</summary>
+    LiveSpot? Bringer(string key) => Spots.OrderByDescending(s => s == _place).FirstOrDefault(s => Brings(On(s), key));
 
     /// <summary>True when what a layer plays came with this slide, and not later from a bin, a playlist or a macro.</summary>
     bool Brings(Slide? slide, string key)

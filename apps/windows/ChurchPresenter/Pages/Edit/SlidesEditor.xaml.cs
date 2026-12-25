@@ -217,8 +217,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void UpdateLive()
     {
-        var live = LiveState.Current.LiveSlide;
-        foreach (var r in _rows) r.IsLive = ReferenceEquals(r.Slide, live);
+        var live = LiveState.Current;
+        foreach (var r in _rows) r.IsLive = ReferenceEquals(r.Slide, live.LiveSlide) || ReferenceEquals(r.Slide, live.Announcement);
     }
 
     void OnSlideSelected(object sender, SelectionChangedEventArgs e)
@@ -410,6 +410,13 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _scaleStart = item.TextScale;
         _scaleDirty = false;
         PresTransition.Place = TransitionPlace.Of(item);
+        PresDestination.Visibility = Vis(item.Kind != ItemKind.Media);
+        PresDestination.SelectedIndex = (int)item.Destination;
+    }
+
+    void OnDestinationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_syncing && _item is { } item && PresDestination.SelectedIndex >= 0) LiveState.Current.SetDestination(item, (Destination)PresDestination.SelectedIndex);
     }
 
     // A ComboBox rebuilt inside its own SelectionChanged misbehaves, so the list is only rewritten when it differs.

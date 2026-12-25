@@ -306,6 +306,8 @@
                 ItemsSource="{x:Bind ServiceSource.View, Mode=OneWay}"
                 SelectionMode="Single"
                 SelectionChanged="OnServiceSelectionChanged"
+                IsItemClickEnabled="True"
+                ItemClick="OnServiceItemClick"
                 ContextRequested="OnServiceContextRequested"
                 Padding="0,0,0,8"
                 AutomationProperties.Name="Service order">
@@ -328,8 +330,9 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Grid.Column="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title}" />
-                            <!-- Only what is checked before going live: arrangement, length or Missing. Counts are in the run header. -->
+                            <!-- Only what is checked before going live: announcements, arrangement, length or Missing. Counts are in the run header. -->
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE789;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind IsAnnouncements, Mode=OneWay}" ToolTipService.ToolTip="Shows on the announcements layer" AutomationProperties.Name="Announcements layer" />
                                 <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind IsMissing}" ToolTipService.ToolTip="File not found in the content folder" />
                                 <TextBlock Text="{x:Bind OutlineDetail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>
@@ -418,7 +421,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                                        <Run Text="{x:Bind Item.Title}" FontSize="15" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{x:Bind Summary}" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                                        <Run Text="{x:Bind Item.Title}" FontSize="15" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{x:Bind SummaryFor(Item.Destination), Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
                                     </TextBlock>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                         <DropDownButton Content="{x:Bind Item.Arrangement}" Visibility="{x:Bind ArrangementVisibility}" Background="Transparent" BorderBrush="Transparent" Height="32" ToolTipService.ToolTip="Arrangement" AutomationProperties.Name="Arrangement">
@@ -885,7 +888,7 @@
                 <!--
                     2. Clear panel. No scrolling and no menus during a show: every button is always on screen.
                     Row 1: Clear all, then the operator's clear groups (buttons; disabled when they would clear nothing).
-                    Rows below: one icon toggle per layer, in stack order, wrapping to more rows as the stack grows. Checked is
+                    Rows below: one icon toggle per layer, in stack order. They share the width of the row, and wrap to more rows as the stack grows. Checked is
                     on air, unchecked is empty (the standard ToggleButton states); click a checked layer to clear it. A corner
                     number tells apart layers that share an icon. Badges: lock, held cue (click plays it), hidden on this screen.
                     Right-click the panel to edit clear groups, undo a clear, edit layers or see the output history.
@@ -951,7 +954,7 @@
                             <FontIcon Glyph="&#xE75C;" FontSize="16" />
                         </Button>
                     </controls:FlowPanel>
-                    <controls:FlowPanel x:Name="LayerFlow" Grid.Row="1" Spacing="4" AutomationProperties.Name="Clear layers" />
+                    <controls:FlowPanel x:Name="LayerFlow" Grid.Row="1" Spacing="4" FillsRow="True" AutomationProperties.Name="Clear layers" />
                 </Grid>
 
                 <!-- 3. Transport: follows the last timed cue on any layer; fixed height, so nothing below it moves. -->

@@ -8,15 +8,21 @@ public sealed record StageContent(string Current, string Next, string Clock, str
     public static readonly StageContent Sample = new("I once was lost\nBut now am found", "Was blind, but now I see", "9:41", "", "12:04", false, "Repeat chorus ×2, then bridge",
         "• Welcome first-time guests\n• John 3:16 — grace is a gift\n• Baptism video after point 2\n• Close with Doxology");
 
-    /// <summary>What a stage screen shows now, with the slides of this snapshot. SlideOpacity 0 means that the slide layer does not show.</summary>
-    internal static StageContent Of(OutputSnapshot o, double slideOpacity)
+    /// <summary>
+    /// What a stage screen shows now, with the slides of this snapshot. An opacity of 0 means that the layer does not show. The stage follows
+    /// the slide layer. When that is off and the operator took an announcement last, the stage shows it, for the person who reads it.
+    /// </summary>
+    internal static StageContent Of(OutputSnapshot o, double slideOpacity, double announcementOpacity)
     {
         var live = LiveState.Current;
-        var slide = o.Carried ?? live.SlideAt(o.LiveSlide);
+        bool announces = slideOpacity <= 0 && o.InAnnouncements && announcementOpacity > 0;
+        int at = announces ? o.Announced : o.LiveSlide;
+        var slide = (announces ? o.CarriedAnnouncement : o.Carried) ?? live.SlideAt(at);
+        if (announces) slideOpacity = announcementOpacity;
         bool shown = slideOpacity > 0;
         // The first timer that runs. A layout has one place for a timer.
         var timer = live.Timers.FirstOrDefault(t => t.IsRunning);
-        return new(!shown || slide is null or { IsMedia: true } ? "" : slide.Text, shown ? NextText(slide, live.SlideAt(o.LiveSlide + 1)) : "", DateTime.Now.ToString("h:mm"),
+        return new(!shown || slide is null or { IsMedia: true } ? "" : slide.Text, shown ? NextText(slide, live.SlideAt(at + 1)) : "", DateTime.Now.ToString("h:mm"),
             timer?.Name ?? "", timer?.Text ?? "", timer?.IsOverrun ?? false, o.StageMessage, shown ? slide?.Notes ?? "" : "", slideOpacity);
     }
 

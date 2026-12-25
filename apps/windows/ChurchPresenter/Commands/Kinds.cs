@@ -32,6 +32,8 @@ static class Kinds
             "Objects are the boxes on the slide, on a frame of 1920×1080, the top one last. Leave out Objects for the default words box. One text object has IsSlideText true: it shows the slide's Text.",
             "Transition is how the slides come on: {\"Name\": \"Push\", \"Seconds\": 0.6, \"Values\": {\"Direction\": \"Up\"}}. A slide can have its own, which goes before the one of the presentation, and that one goes before the setting transitions. Leave it out for the level above. See the kind effect.",
             "Shader is a shader of the library behind the objects of a slide. An object can also be of the Kind Shader or Filter, and each object can have Filters. See describe shader.",
+            "Destination is the layer of the slides: Slide, or Announcements for a presentation that goes on above the slides, such as a loop in the lobby. A layer set can show that layer on some screens only.",
+            "Media of a slide is its media action: it plays on the media layer, below the slides, and the operator can clear it alone. Use it for a background picture or video, with no opaque box over it. An object of the Kind Media is a part of the slide.",
             "Theme is \"Theme/Slide\" and only names the theme. Use apply-theme to give the slides its style.",
             "HotKey is one letter or digit that takes this slide live on the Show page, or empty. It works in its own presentation only, and there it goes before the key of a group. Two slides can share one: each press goes to the next.",
             "Actions run when the slide goes live. Each one has a $type, as in a macro, but no waits and no logic.",

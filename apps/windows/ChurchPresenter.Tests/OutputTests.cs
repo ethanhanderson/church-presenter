@@ -161,6 +161,103 @@ public sealed class OutputTests
         finally { Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); }
     }
 
+    static ServiceItem Presentation(string title, params string[] words)
+    {
+        var item = new ServiceItem { Title = title, Kind = ItemKind.Presentation };
+        for (int i = 0; i < words.Length; i++) item.Slides.Add(new() { Item = item, Number = i + 1, Text = words[i], Group = "Slide" });
+        return item;
+    }
+
+    /// <summary>
+    /// Announcements have a layer and a live slide of their own. Their media plays on the media layer, so its clear button takes it off
+    /// and leaves the words.
+    /// </summary>
+    [TestMethod]
+    public void AnnouncementsGoToTheirOwnLayer()
+    {
+        var file = MediaBin.Items.First(i => i is { Kind: MediaKind.Video, IsMissing: false });
+        var song = Presentation("Doxology", "Praise God, from whom all blessings flow", "Praise him, all creatures here below");
+        var news = Presentation("Announcements", "Coats for winter", "Food pantry");
+        var card = new Slide { Item = news, Number = 3, IsMedia = true, Group = "Slide", Media = new(file.Kind, file.Name) };
+        (news.Destination, news.Slides[1].Media) = (Destination.Announcements, new(file.Kind, file.Name));
+        news.Slides.Add(card);
+        Live.Service.Add(new("Test", [song, news, Presentation("Sermon", "In the beginning")]));
+        Live.RebuildSlides();
+        try
+        {
+            Live.ClearAll();
+            string Shown(string key) => Builder().Build(Live.Snapshot(), Main, 16 / 9.0).Layers.First(l => l.Key == key) is { Opacity: > 0 } l ? string.Join(" ", l.Items.OfType<TextItem>().Select(t => t.Words)) : "";
+            void Take(Slide s) => Live.TakeSlide(Live.Slides.IndexOf(s));
+            string Stage() => StageContent.Of(Live.Snapshot(), Live.L("slide").IsOn ? 1 : 0, Live.L("ann").IsOn ? 1 : 0).Current;
+
+            Take(song.Slides[0]);
+            Take(news.Slides[0]);
+            Assert.AreEqual(("Praise God, from whom all blessings flow", "Coats for winter"), (Shown("slide"), Shown("ann")));
+            Assert.AreEqual("Praise God, from whom all blessings flow", Stage(), "the band keeps its words");
+            Assert.IsTrue(Live.IsOnAir(song) && Live.IsOnAir(news));
+
+            Take(news.Slides[1]);
+            Assert.AreEqual((file.Name, true, ""), (Live.CueOn("media")?.Source, Live.L("media").IsOn, Shown("slide")), "old words must not show through to its picture");
+            Live.Clear("media");
+            Assert.AreEqual((false, "Food pantry"), (Live.L("media").IsOn, Shown("ann")));
+
+            Take(song.Slides[1]);
+            Assert.AreEqual(("Praise him, all creatures here below", "Food pantry"), (Shown("slide"), Shown("ann")), "the loop goes on while the song changes");
+            Live.Clear("ann");
+            Assert.AreEqual((false, true), (Live.IsOnAir(news), Live.IsOnAir(song)));
+            Live.Undo();
+            Assert.AreEqual("Food pantry", Shown("ann"));
+
+            Live.Clear("slide");
+            Take(news.Slides[0]);
+            Assert.AreEqual("Coats for winter", Stage(), "nothing else shows, so the person who reads it sees it");
+            Take(song.Slides[0]);
+            var lobby = Live.Screens.First(s => s.Key == "lobby");
+            (string look, bool on) = (lobby.Look, lobby.IsEnabled);
+            (lobby.Look, lobby.IsEnabled) = ("Lyrics only", true);
+            Take(news.Slides[1]);
+            (lobby.Look, lobby.IsEnabled) = (look, on);
+            Assert.AreNotEqual("", Shown("slide"), "another screen shows the words without the announcements");
+            Take(card);
+            Assert.AreEqual((false, false, true), (Live.L("ann").IsOn, Live.L("slide").IsOn, Live.L("media").IsOn), "a card has no words, and its picture is below both layers");
+
+            Take(news.Slides[1]);
+            Live.TakeSlide(Live.TakenIndex + 2, step: true);
+            Assert.AreEqual(("", "In the beginning"), (Shown("ann"), Shown("slide")), "Next out of the announcements ends them");
+        }
+        finally { Live.ClearAll(); Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); }
+    }
+
+    /// <summary>The live slide goes along when its presentation gets another layer, also through undo, an edit and the history.</summary>
+    [TestMethod]
+    public void ALiveSlideFollowsTheLayerOfItsPresentation()
+    {
+        var news = Presentation("Announcements", "Coats for winter", "Food pantry");
+        Live.Service.Add(new("Test", [news]));
+        Live.RebuildSlides();
+        try
+        {
+            Live.ClearAll();
+            (bool, bool, string?, string?) Now() => (Live.L("slide").IsOn, Live.L("ann").IsOn, Live.LiveSlide?.Text, Live.Announcement?.Text);
+            Live.TakeSlide(Live.Slides.IndexOf(news.Slides[1]));
+            var before = Live.History[0];
+            Live.SetDestination(news, Destination.Announcements);
+            Assert.AreEqual((false, true, null, "Food pantry"), Now());
+            Assert.IsTrue(Live.IsLiveAt(Live.TakenIndex) && Live.IsOnAir(news));
+            UndoStack.Edit.Undo();
+            Assert.AreEqual((true, false, "Food pantry", null), Now());
+            UndoStack.Edit.Redo();
+            news.Slides.Insert(0, new() { Item = news, Text = "Welcome", Group = "Slide" });
+            Live.RebuildSlides();
+            Assert.AreEqual((false, true, null, "Food pantry"), Now(), "after an edit");
+            Live.Restore(before);
+            Assert.IsTrue(Live.L("slide").IsOn, "the moment had it on the slide layer");
+            Assert.AreEqual(Destination.Announcements, SongEdit.CopyOf(news).Destination);
+            Assert.AreEqual(Destination.Announcements, ContentJson.Read<ServiceItem>(ContentJson.Write(news)).Destination);
+        }
+        finally { Live.ClearAll(); Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); UndoStack.Edit.Clear(); }
+    }
+
     /// <summary>In a service a slide and its media change as one, so both take the transition of the slide. Media from the bin takes the one of the media.</summary>
     [TestMethod]
     public void MediaOfASlideComesWithTheTransitionOfTheSlide()

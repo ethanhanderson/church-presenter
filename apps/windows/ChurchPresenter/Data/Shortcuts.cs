@@ -220,7 +220,7 @@ public static class Shortcuts
         var places = mine.Where(i => live.Slides[i].KeyText == key.ToString()).ToList();
         if (places.Count == 0 && item.GroupForKey(key) is { } group) places = mine.Where(i => live.Slides[i].Group == group && live.StartsGroup(i)).ToList();
         if (places.Count == 0) return null;
-        int now = live.LiveItem == item ? live.LiveSlideIndex : -1;
+        int now = live.TakenItem == item ? live.TakenIndex : -1;
         return places.FirstOrDefault(i => i > now, places[0]);
     }
 

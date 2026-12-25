@@ -166,12 +166,13 @@ public sealed class RunGroup : List<SlideItem>
     public Brush GroupBrush => this[0].CardBrush;
     public string GroupContext => IsFirstOfItem ? "" : Item.Title;
     public Visibility ArrangementVisibility => Item.IsSong ? Visibility.Visible : Visibility.Collapsed;
-    public string Summary => Item.Kind switch
+    /// <summary>The binding names the destination, so the line changes with the layer of the presentation.</summary>
+    public string SummaryFor(Destination destination) => Item.Kind switch
     {
         ItemKind.Song => $"Song · {SongEdit.Playing(Item).Count} slides",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
-        _ => $"Presentation · {Item.Slides.Count} slides",
+        _ => $"{(destination == Destination.Announcements ? "Announcements" : "Presentation")} · {Item.Slides.Count} slides",
     };
 }
 
@@ -361,20 +362,20 @@ public sealed partial class ShowPage : Page
 
     void Refresh()
     {
-        for (int i = 0; i < _slides.Count; i++) _slides[i].IsLive = i == _live.LiveSlideIndex && (_live.L("slide").IsOn || _slides[i].Slide.IsMedia);
+        for (int i = 0; i < _slides.Count; i++) _slides[i].IsLive = _live.IsLiveAt(i);
         Preview.Screen = _live.PreviewScreen;
         UpdateClearBar();
         UpdateScreens();
         UpdateStagePanel();
         RefreshSources();
-        if (_shownLive != _live.LiveSlideIndex)
+        if (_shownLive != _live.TakenIndex)
         {
-            _shownLive = _live.LiveSlideIndex;
+            _shownLive = _live.TakenIndex;
             // The selected row is the active item: it moves with the live slide, and a click picks another item to look at.
             if (!_keepOutline)
             {
                 _syncingOutline = true;
-                ServiceList.SelectedItem = _live.LiveItem;
+                ServiceList.SelectedItem = _live.TakenItem;
                 _syncingOutline = false;
             }
         }
@@ -477,11 +478,11 @@ public sealed partial class ShowPage : Page
     /// <summary>Moves through the whole service: past an item's last slide comes the next item's first. Returns false at either end.</summary>
     bool Step(int by)
     {
-        int next = _live.LiveSlideIndex + by;
-        if (_live.LiveSlideIndex < 0) next = by > 0 ? 0 : -1;
+        int next = _live.TakenIndex + by;
+        if (_live.TakenIndex < 0) next = by > 0 ? 0 : -1;
         if (next < 0 || next >= _slides.Count) return false;
         _anchor = _slides[next];
-        _live.TakeSlide(next);
+        _live.TakeSlide(next, step: true);
         KeepLiveInView();
         return true;
     }
@@ -505,14 +506,14 @@ public sealed partial class ShowPage : Page
     void OnRunListGettingFocus(UIElement sender, GettingFocusEventArgs e)
     {
         if (e.InputDevice != FocusInputDeviceKind.Keyboard || Within(e.OldFocusedElement, RunList)) return;
-        int i = _live.LiveSlideIndex;
+        int i = _live.TakenIndex;
         if (i >= 0 && i < _slides.Count && RunList.ContainerFromItem(_slides[i]) is Control live && !ReferenceEquals(live, e.NewFocusedElement))
             e.TrySetNewFocusedElement(live);
     }
 
     void FocusLiveCard()
     {
-        int i = _live.LiveSlideIndex;
+        int i = _live.TakenIndex;
         if (i < 0 || i >= _slides.Count) return;
         RunList.ScrollIntoView(_slides[i]);
         DispatcherQueue.TryEnqueue(() => (RunList.ContainerFromItem(_slides[i]) as Control)?.Focus(FocusState.Programmatic));
@@ -560,7 +561,7 @@ public sealed partial class ShowPage : Page
     /// </summary>
     bool JumpTo(char key, bool take)
     {
-        if ((_live.LiveItem ?? ServiceList.SelectedItem as ServiceItem) is not { } item || Shortcuts.SlideFor(_live, item, key) is not { } target) return false;
+        if ((_live.TakenItem ?? ServiceList.SelectedItem as ServiceItem) is not { } item || Shortcuts.SlideFor(_live, item, key) is not { } target) return false;
         if (!take) return true;
         _anchor = _slides[target];
         _live.TakeSlide(target);
@@ -785,8 +786,8 @@ public sealed partial class ShowPage : Page
     /// <summary>Brings the live slide into view. Without force it scrolls only when the card is out of view.</summary>
     void ScrollToLive(bool force)
     {
-        if (_live.LiveSlideIndex < 0 || _live.LiveSlideIndex >= _slides.Count) return;
-        var item = _slides[_live.LiveSlideIndex];
+        if (_live.TakenIndex < 0 || _live.TakenIndex >= _slides.Count) return;
+        var item = _slides[_live.TakenIndex];
         if (RunList.ContainerFromItem(item) is null)
         {
             RunList.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);
@@ -845,6 +846,12 @@ public sealed partial class ShowPage : Page
         // Search adds a passage to this item, so the live state knows which item is selected.
         if (ServiceList.SelectedItem is ServiceItem selected) _live.SelectedItem = selected;
         if (!_syncingOutline && ServiceList.SelectedItem is ServiceItem item) ScrollToItem(item);
+    }
+
+    /// <summary>A click on the row that is selected changes no selection, but the operator can have scrolled away from the item.</summary>
+    void OnServiceItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is ServiceItem item && item == ServiceList.SelectedItem) ScrollToItem(item);
     }
 
     void ScrollToItem(ServiceItem item)
@@ -1006,7 +1013,8 @@ public sealed partial class ShowPage : Page
         var sibling = new TextBlock { FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 1) };
         var b = new ToggleButton
         {
-            Width = SlotSize, Height = SlotSize, Padding = new Thickness(0),
+            // The row gives the width, so the buttons end where the preview above them ends.
+            MinWidth = SlotSize, Height = SlotSize, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0),
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
             // Inside the content, the number takes the button's own foreground, so it reads on the checked accent fill too.
             Content = new Grid { Children = { new FontIcon { Glyph = layer.Glyph, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, sibling, hidden } },

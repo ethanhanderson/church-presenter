@@ -39,7 +39,8 @@ public sealed partial class LiveState : IScriptHost
 
     public OutputSnapshot Snapshot() => new(
         Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds)),
-        _liveSlide, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _carried };
+        _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
+            Announced = _announced.Index, CarriedAnnouncement = _announced.Carried, InAnnouncements = _place == _announced };
 
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
@@ -69,9 +70,9 @@ public sealed partial class LiveState : IScriptHost
             }
             else _cues.Remove(l.Key);
         }
-        _liveSlide = o.LiveSlide;
-        _carried = o.Carried;
-        _liveWanted = null;
+        _words.Set(o.LiveSlide, o.Carried);
+        _announced.Set(o.Announced, o.CarriedAnnouncement);
+        _place = o.InAnnouncements ? _announced : _words;
         _stageMessage = o.StageMessage;
         foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
         foreach (var sc in Screens) if (o.Enabled.TryGetValue(sc.Key, out var on)) sc.IsEnabled = on;
@@ -527,13 +528,15 @@ public sealed partial class LiveState : IScriptHost
         if (plan.IsCurrent || plan.IsTemplate) return;
         AppLibrary.ReadCurrentPlan();
         AppLibrary.SaveNow();
-        var live = LiveSlide;
+        var live = Spots.Select(On).ToList();
         // Between these two lines the new service is the current one with no items, and a save would keep it so.
         AppLibrary.Read(() => { foreach (var p in Plans.All) p.IsCurrent = p == plan; FillService(plan); });
-        _liveWanted = null;
         _selected = null;
-        _liveSlide = live is null ? -1 : Slides.IndexOf(live);
-        _carried = _liveSlide < 0 ? live : null;
+        foreach (var (spot, slide) in Spots.Zip(live))
+        {
+            int at = slide is null ? -1 : Slides.IndexOf(slide);
+            spot.Set(at, at < 0 ? slide : null);
+        }
         // The history points to places in the old running order, and an old delete or edit would come back into this one.
         Trash.Clear();
         UndoStack.Edit.Clear();
@@ -729,9 +732,9 @@ public sealed partial class LiveState : IScriptHost
             case "locked": return Lay(0).IsLocked;
             case "timer": return Math.Round(Tim(0).Value(now));
             case "running": return Tim(0).IsRunning;
-            case "item": return LiveSlide?.Item.Title ?? "";
-            case "group": return LiveSlide?.Group ?? "";
-            case "slide": return (double)(LiveSlide is null ? 0 : NumberOf(LiveSlideIndex));
+            case "item": return TakenItem?.Title ?? "";
+            case "group": return TakenSlide?.Group ?? "";
+            case "slide": return (double)(TakenSlide is null ? 0 : NumberOf(TakenIndex));
             case "hour": return (double)now.Hour;
             case "minute": return (double)now.Minute;
             case "time": return now.ToString("h:mm");
@@ -781,10 +784,10 @@ public sealed partial class LiveState : IScriptHost
     /// <summary>Takes the next or the previous slide that is not disabled, as the arrow keys do.</summary>
     void Step(int by)
     {
-        int at = LiveSlideIndex + by;
+        int at = TakenIndex + by;
         while (at >= 0 && at < Slides.Count && !Slides[at].IsEnabled) at += by;
         if (at < 0 || at >= Slides.Count) { Skip(by > 0 ? "There is no next slide" : "There is no slide before this one"); return; }
-        TakeSlide(at);
+        TakeSlide(at, step: true);
         Log($"Went to slide {NumberOf(at)} of {Slides[at].Item.Title}");
     }
 
@@ -1022,7 +1025,7 @@ public sealed partial class LiveState : IScriptHost
             if (m.HideLeft > 0 && --m.HideLeft <= 0) HideMessage();
         }
         // The words of a shader can have a timer.
-        changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { LayerKind.Slide => LiveSlide?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
+        changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { LayerKind.Slide => LiveSlide?.Shader ?? "", LayerKind.Announcements => Announcement?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
 
         foreach (var r in _runs.ToList())
         {

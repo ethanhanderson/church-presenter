@@ -84,7 +84,9 @@ public static class AgentCommands
         if (AppLibrary.SaveError.Length > 0) result["saveError"] = AppLibrary.SaveError;
         if (!AgentAccess.CanEdit) return result;
         result["service"] = Plans.All.FirstOrDefault(p => p.IsCurrent) is { } plan ? new JsonObject { ["name"] = plan.Name, ["date"] = plan.Date.ToString("s"), ["id"] = plan.Id.ToString() } : null;
-        if (Live.LiveSlide is { } s) result["live"] = new JsonObject { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
+        static JsonObject Slide(Slide s) => new() { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
+        if (Live.LiveSlide is { } s) result["live"] = Slide(s);
+        if (Live.Announcement is { } a) result["announcement"] = Slide(a);
         result["layers"] = List(on, l => new() { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.Content });
         result["screens"] = List(Live.Screens, x => new() { ["key"] = x.Key, ["name"] = x.Name, ["on"] = x.IsEnabled && Live.IsGroupOn(x.Group), ["look"] = x.Look, ["shows"] = x.Device });
         return result;

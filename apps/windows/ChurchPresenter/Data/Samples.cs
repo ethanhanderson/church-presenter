@@ -281,6 +281,7 @@ static class Samples
         var item = LiveState.Make(i.Title, i.Kind, Library.SectionName, song ? "" : $"{i.Parts.Length} slides", i.Parts, GroupPalette.Slate, C(0x1f2937), C(0x0b1220),
             song ? i.Parts.Select(p => GroupCatalog.ColorOf(p.Group)).ToArray() : null);
         item.Theme = i.Theme;
+        if (i.Folder == "Announcements") item.Destination = Destination.Announcements;
         return item;
     }
 

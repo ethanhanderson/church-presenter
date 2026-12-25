@@ -23,6 +23,11 @@ public sealed record OutputSnapshot(
     public bool IsOn(string key) => Layer(key).On;
     /// <summary>The slide of the service before, when that is still on the screens. It has no place in the show, so LiveSlide is -1.</summary>
     public Slide? Carried { get; init; }
+    /// <summary>The slide of the announcements layer: its place in the show, or the slide itself when it has none.</summary>
+    public int Announced { get; init; } = -1;
+    public Slide? CarriedAnnouncement { get; init; }
+    /// <summary>True when the operator took an announcement last.</summary>
+    public bool InAnnouncements { get; init; }
     public string LookOf(Screen s) => Looks.TryGetValue(s.Key, out var l) ? l : s.Look;
 
     /// <summary>Follows renamed items, so that going back to this moment still finds them.</summary>
@@ -53,6 +58,7 @@ public sealed record OutputSnapshot(
         if (AudienceOn != before.AudienceOn) list.Add($"Audience output: {(AudienceOn ? "on" : "off")}");
         if (StageOn != before.StageOn) list.Add($"Stage output: {(StageOn ? "on" : "off")}");
         if (LiveSlide != before.LiveSlide || Carried != before.Carried) list.Add("Live slide changes");
+        if (Announced != before.Announced || CarriedAnnouncement != before.CarriedAnnouncement) list.Add("Live announcement changes");
         return list;
     }
 }

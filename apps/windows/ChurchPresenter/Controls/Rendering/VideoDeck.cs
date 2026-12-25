@@ -165,13 +165,14 @@ static class VideoDeck
     /// <summary>The number of a video that an object shows, or 0 when it is not a video that plays now.</summary>
     public static int Clip(string media) => _clips.TryGetValue(media, out var p) ? p.Number : 0;
 
-    /// <summary>The videos in the objects of the live slide and of the shaders that are on.</summary>
+    /// <summary>The videos in the objects of the live slides and of the shaders that are on.</summary>
     static HashSet<string> WantedClips()
     {
         IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
         var objects = Live.Layers.Where(l => l.IsOn).SelectMany(l => l.Kind switch
         {
             LayerKind.Slide when Live.LiveSlide is { } s => s.Objects.Concat(LayersOf(s.Shader)),
+            LayerKind.Announcements when Live.Announcement is { } s => s.Objects.Concat(LayersOf(s.Shader)),
             LayerKind.Shader => LayersOf(l.Content),
             LayerKind.Media or LayerKind.Video when Live.CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
             _ => [],
@@ -299,7 +300,7 @@ static class VideoDeck
     static void EndSoon(Playing p)
     {
         p.Sound?.Dispose();
-        After(1 + new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds), () => End(p));
+        After(1 + new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.Announcement), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds), () => End(p));
     }
 
     static void End(Playing p)

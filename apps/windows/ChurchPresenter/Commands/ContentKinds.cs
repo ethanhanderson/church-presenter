@@ -85,6 +85,8 @@ sealed class PresentationKind : Kind
 {
     public override Type ContentType => typeof(ServiceItem);
     static LiveState Live => LiveState.Current;
+    /// <summary>The items with a live slide: one of the slide layer and one of the announcements layer. They can be from the service that was open before.</summary>
+    internal static IEnumerable<ServiceItem> OnAirNow => new[] { Live.LiveItem, Live.Announcement?.Item }.OfType<ServiceItem>().Distinct().Where(Live.IsOnAir);
 
     /// <summary>Those in the library, and those that only the open service has.</summary>
     public override IEnumerable<Listed> List() =>
@@ -103,7 +105,7 @@ sealed class PresentationKind : Kind
     static List<ServiceItem> Copies(Guid id) => Live.Items.Concat(Library.Loaded).Where(i => i.Id == id).Distinct().ToList();
 
     public override JsonObject Content(string id) => View(Open(id));
-    public override string? OnAir(string id) => Guid.Parse(id) is var guid && Live.LiveItem?.Id == guid && Live.IsOnAir(Live.LiveItem) ? "A slide of it is on the screens." : null;
+    public override string? OnAir(string id) => Guid.Parse(id) is var guid && OnAirNow.Any(i => i.Id == guid) ? "A slide of it is on the screens." : null;
     public override void Delete(string id)
     {
         if (Library.Find(Guid.Parse(id)) is not { } e) throw CommandException.Invalid("It is only in the open service. Take it out of the playlist.");
@@ -300,7 +302,7 @@ sealed class PlaylistKind : Kind
         LiveState.Current.Items.FirstOrDefault(i => i.Id == id) is { } item ? item.Arrangements
         : Library.Find(id) is not null || Library.Deleted.ContainsKey(id) || Plans.Using(id).Any() ? Library.Open(id, title).Arrangements : [];
 
-    public override string? OnAir(string id) => Plan(id).IsCurrent && LiveState.Current.LiveItem is { } live && LiveState.Current.IsOnAir(live) ? "This service is open, and a slide of it is on the screens." : null;
+    public override string? OnAir(string id) => Plan(id).IsCurrent && PresentationKind.OnAirNow.Any() ? "This service is open, and a slide of it is on the screens." : null;
     public override string Kept(string id) => Plan(id).IsCurrent ? "it is the open service" : "";
     public override void Delete(string id) => Plans.Delete(Plan(id));
 
@@ -323,8 +325,7 @@ sealed class PlaylistKind : Kind
         var sections = (given.Sections ?? []).Select((s, i) => new PlanSection(s.Name ?? "Service", [.. (s.Items ?? []).Select((e, j) => Resolve(e, $"{doc.Where}: content.Sections[{i}].Items[{j}]", batch, notes))])).ToArray();
         if (sections.Length == 0) sections = [new("Service", [])];
         var next = new ServicePlan { Id = plan?.Id ?? Guid.CreateVersion7(), Name = name, Date = date, IsTemplate = given.IsTemplate, Sections = sections };
-        var live = LiveState.Current.LiveItem;
-        if (plan is { IsCurrent: true } && live is not null && LiveState.Current.IsOnAir(live) && sections.All(s => s.Items.All(i => i.Presentation != live.Id)))
+        if (plan is { IsCurrent: true } && PresentationKind.OnAirNow.FirstOrDefault(live => sections.All(s => s.Items.All(i => i.Presentation != live.Id))) is { } live)
             throw new CommandException("in-use", $"{doc.Where}: {live.Title} is on the screens, so it cannot leave the open service.");
         Change change;
         if (plan is null) change = Change(doc, null, next.Id.ToString(), name, "", View(next), () => Plans.All.Add(next), () => Plans.All.Remove(next), null);

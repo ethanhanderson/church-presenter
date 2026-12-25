@@ -597,7 +597,7 @@ public static partial class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Glyph = source.Glyph, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition,
+            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Destination = source.Destination,
         };
         foreach (var slide in source.Slides)
         {

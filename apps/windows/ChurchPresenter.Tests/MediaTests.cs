@@ -164,7 +164,7 @@ public sealed class MediaTests
     public void AForegroundItemTakesTheWordsOff()
     {
         var item = Add("Front");
-        void Words() => Live.TakeSlide(Live.Slides.ToList().FindIndex(s => s is { IsMedia: false, IsEnabled: true }));
+        void Words() => Live.TakeSlide(Live.Slides.ToList().FindIndex(s => s is { IsMedia: false, IsEnabled: true, Item.IsAnnouncements: false }));
         Words();
         Live.Cue("media", item.ToCue());
         Assert.IsTrue(Live.L("slide").IsOn, "a background plays under the words");

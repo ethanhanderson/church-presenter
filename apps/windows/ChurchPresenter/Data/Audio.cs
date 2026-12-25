@@ -298,7 +298,7 @@ public sealed class AudioSetup : Observable
     public IReadOnlyList<AudioSource> Sources(IEnumerable<Layer> layers)
     {
         var list = new List<AudioSource> { Source("audio", "Audio bin and playlists", "", 0) };
-        foreach (var l in layers.Where(l => l.Kind is LayerKind.Media or LayerKind.Slide or LayerKind.Announcements or LayerKind.Video))
+        foreach (var l in layers.Where(l => l.Kind is LayerKind.Media or LayerKind.Slide or LayerKind.Video))
             list.Add(Source(l.Key, l.Kind == LayerKind.Slide ? $"{l.Name} layer videos" : $"{l.Name} layer", l.Kind == LayerKind.Video ? l.Glyph : "", 0));
         return list;
     }

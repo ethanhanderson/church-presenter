@@ -89,6 +89,9 @@ public sealed class Layer : Observable
 
 public enum ItemKind { Song, Presentation, Scripture, Media }
 
+/// <summary>The layer that shows the slides of a presentation. Their media actions always play on the media or the audio layer.</summary>
+public enum Destination { Slide, Announcements }
+
 /// <summary>One slide of a service item. Media items have one card that plays the file.</summary>
 public sealed class Slide : Observable
 {
@@ -230,6 +233,13 @@ public sealed class ServiceItem : Observable, IContent
     public bool IsSong => Kind == ItemKind.Song;
     /// <summary>The passage behind a scripture item; null for other items.</summary>
     public ScriptureSource? Scripture { get; set; }
+    Destination _destination;
+    /// <summary>
+    /// The layer of its slides. Announcements have a layer above the slides and a live slide of their own, so a loop in the lobby goes
+    /// on while the songs change. A media item has no words, so this changes nothing there.
+    /// </summary>
+    public Destination Destination { get => _destination; set { if (Set(ref _destination, value)) { Raise(nameof(IsAnnouncements)); } } }
+    [JsonIgnore] public bool IsAnnouncements => Destination == Destination.Announcements && Kind != ItemKind.Media;
     double _textScale = 1;
     /// <summary>
     /// The item's text size against its theme, from the item menu. ProPresenter's Text button formats selected slides;
@@ -243,7 +253,7 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public string OutlineDetail => Kind switch { ItemKind.Song => Arrangement, ItemKind.Media => Detail, _ => "" };
     bool _live;
-    /// <summary>True for the item that holds the live slide. The outline shows it as the selected row.</summary>
+    /// <summary>True for an item that holds a live slide. The outline shows it as the selected row.</summary>
     [JsonIgnore] public bool IsLive { get => _live; set => Set(ref _live, value); }
 
     /// <summary>The arrangement that the library marks for this song, else the one named "Default", else the first one.</summary>
@@ -259,7 +269,7 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public void CopyFrom(ServiceItem other)
     {
-        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition;
+        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Destination = other.Destination;
         Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();
@@ -528,21 +538,50 @@ public sealed partial class LiveState : Observable
     }
 
     // ---- Slides ----
-    int _liveSlide = -1;
-    public int LiveSlideIndex { get => _liveSlide; set { _liveWanted = null; _carried = null; if (Set(ref _liveSlide, value)) RaiseOutput(); } }
     /// <summary>Where a live slide stood: the slide, how many times it had already played in its item, and its place in the item.</summary>
     sealed record LivePlace(Slide Slide, int Nth, int At);
-    // A live slide that an edit or another arrangement removed. An undo can bring it back, and then it goes on screen again.
-    LivePlace? _liveWanted;
-    // The slide on the screens when it is not the one at the live place: it is from the service that was open before, or the live place is a
-    // media card with no file, which cannot replace it. It stays up until the next slide is taken.
-    Slide? _carried;
-    public Slide? LiveSlide => _carried ?? SlideAt(_liveSlide);
-    public Slide? NextSlide => LiveSlideIndex + 1 < Slides.Count ? Slides[LiveSlideIndex + 1] : null;
+
+    /// <summary>The live slide of one layer.</summary>
+    sealed class LiveSpot(string layer)
+    {
+        public string Layer { get; } = layer;
+        /// <summary>The place in the show, or -1.</summary>
+        public int Index = -1;
+        /// <summary>A live slide that an edit or another arrangement removed. An undo can bring it back, and then it goes on screen again.</summary>
+        public LivePlace? Wanted;
+        /// <summary>
+        /// The slide on the screens when it is not the one at the place: it is from the service that was open before, or the place is a
+        /// media card with no file, which cannot replace it. It stays up until the next slide is taken.
+        /// </summary>
+        public Slide? Carried;
+        public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted) = (index, carried, null);
+    }
+    readonly LiveSpot _words = new("slide"), _announced = new("ann");
+    LiveSpot[] Spots => [_words, _announced];
+    /// <summary>The one that the operator took last. Next and Previous go on from there.</summary>
+    LiveSpot _place;
+    LiveSpot SpotOf(ServiceItem item) => item.IsAnnouncements ? _announced : _words;
+    Slide? On(LiveSpot spot) => spot.Carried ?? SlideAt(spot.Index);
+
+    /// <summary>The place of the slide that the operator took last, on either layer.</summary>
+    public int TakenIndex => _place.Index;
+    public Slide? TakenSlide => On(_place);
+    public ServiceItem? TakenItem => TakenSlide?.Item;
+    public int LiveSlideIndex => _words.Index;
+    /// <summary>The slide of the slide layer. The stage screens follow it.</summary>
+    public Slide? LiveSlide => On(_words);
+    /// <summary>The slide of the announcements layer.</summary>
+    public Slide? Announcement => On(_announced);
     public ServiceItem? LiveItem => LiveSlide?.Item;
 
-    /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides.</summary>
-    public int NumberOf(int index) => index < 0 ? _carried?.Number ?? 0 : index - FirstOf(Slides[index].Item) + 1;
+    /// <summary>True for a place in the show that the operator sees as live.</summary>
+    public bool IsLiveAt(int index) => Spots.Any(spot => spot.Index == index && SlideAt(index) is { } slide && Shows(spot, slide));
+
+    /// <summary>The words of a slide show while its layer is on. A media card has no words: it is live while it is the last thing taken, or still plays.</summary>
+    bool Shows(LiveSpot spot, Slide slide) => L(spot.Layer).IsOn || slide.IsMedia && (spot == _place || new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k)));
+
+    /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides, or -1 for the slide that was taken last.</summary>
+    public int NumberOf(int index) => index < 0 ? _place.Carried?.Number ?? 0 : index - FirstOf(Slides[index].Item) + 1;
 
     /// <summary>
     /// True for the first slide each time the show plays a group, also when the same group plays twice in a row.
@@ -681,7 +720,7 @@ public sealed partial class LiveState : Observable
     }
     public void NotifyOutput() => RaiseOutput();
 
-    LiveState() { }
+    LiveState() => _place = _words;
 
     /// <summary>Clears the named layers, locked or not: the operator asked for exactly these.</summary>
     public void Clear(params string[] keys) => ClearCore(keys, skipLocked: false);
@@ -739,30 +778,37 @@ public sealed partial class LiveState : Observable
 
     /// <summary>
     /// Takes a slide of the service live, layer by layer as ProPresenter does:
-    /// the slide's words replace the slide layer, and its media action replaces what plays on that action's layer
+    /// the slide's words replace the slide layer, or the announcements layer when its presentation goes there, and its media action replaces what plays on that action's layer
     /// (video and images on media, audio on audio). Layers the slide has nothing for keep playing, so a text slide
-    /// leaves the background loop running. A media card has no words: it empties the slide layer.
+    /// leaves the background loop running, and a slide of one layer leaves the slide of the other one. A media card has no words: it empties
+    /// its layer. The picture of an announcement is below the slide layer, so the words there go too, unless a screen shows them without the
+    /// announcements.
     /// A missing file cannot replace anything: a missing media card leaves every layer as it was (the words stay up)
     /// and only moves the live position, so Next carries on past it.
     /// </summary>
-    public void TakeSlide(int index)
+    /// <param name="step">True for Next and Previous. A step out of the announcements ends them, or they would cover what comes next.</param>
+    public void TakeSlide(int index, bool step = false)
     {
         if (index < 0 || index >= Slides.Count) return;
-        var before = LiveSlide;
-        var previousItem = before?.Item;
-        _liveSlide = index;
-        _liveWanted = null;
         var s = Slides[index];
-        _carried = s.IsMedia && s.Item.IsMissing ? before : null;
-        var slide = L("slide");
-        if (s.IsMedia && s.Item.IsMissing) Note($"{s.Item.Title}: file missing, output did not change");
-        else if (s.IsMedia) slide.IsOn = false;
+        var spot = SpotOf(s.Item);
+        var layer = L(spot.Layer);
+        var before = On(spot);
+        var previousItem = before?.Item;
+        bool missing = s.IsMedia && s.Item.IsMissing;
+        if (step && _place == _announced && spot != _announced && !missing && !L("ann").IsLocked) L("ann").IsOn = false;
+        _place = spot;
+        spot.Set(index, missing || layer.IsLocked ? before : null);
+        if (missing) Note($"{s.Item.Title}: file missing, output did not change");
+        else if (s.IsMedia) { if (!layer.IsLocked) layer.IsOn = false; }
+        else if (layer.IsLocked) Note($"{layer.Name} is locked, so its slide did not change");
         else
         {
-            slide.Content = $"{s.Item.Title} · {s.Group}";
-            slide.IsOn = true;
-            _lastClear?.Remove("slide");
+            layer.Content = $"{s.Item.Title} · {s.Group}";
+            layer.IsOn = true;
+            _lastClear?.Remove(spot.Layer);
         }
+        if (spot == _announced && !layer.IsLocked && s.Media is { IsMissing: false, Kind: not MediaKind.Audio } && ScreensIn(ScreenGroup.Audience).Where(x => x.IsEnabled).All(x => LookCatalog.Find(x.Look) is var look && (look.ShowsLayer("ann") || !look.ShowsLayer("slide")))) L("slide").IsOn = false;
         if (!s.IsMedia && s.Media is { IsMissing: true } gone) Note($"{gone.Name}: file missing, nothing played");
         bool startsGroup = StartsGroup(index);
         List<Macro> macros;
@@ -789,8 +835,7 @@ public sealed partial class LiveState : Observable
 
     void MarkLiveItem()
     {
-        var live = L("slide").IsOn || (LiveSlide?.IsMedia ?? false) ? LiveItem : null;
-        foreach (var i in Items) i.IsLive = i == live;
+        foreach (var i in Items) i.IsLive = IsOnAir(i);
     }
 
     /// <summary>
@@ -833,7 +878,7 @@ public sealed partial class LiveState : Observable
     /// The item the Show page outline selects: the live item, or the one the operator clicked to look at. A passage from
     /// search goes into it. Falls back to the live item before the Show page has opened.
     /// </summary>
-    public ServiceItem? SelectedItem { get => _selected is { } s && Items.Contains(s) ? s : LiveItem; set => _selected = value; }
+    public ServiceItem? SelectedItem { get => _selected is { } s && Items.Contains(s) ? s : TakenItem; set => _selected = value; }
 
     /// <summary>
     /// What a passage from search does with the selected item: a presentation (the sermon notes) takes the verses as
@@ -859,7 +904,7 @@ public sealed partial class LiveState : Observable
         Slide first;
         if (target is { Kind: ItemKind.Presentation })
         {
-            var live = LiveSlide;
+            var live = On(SpotOf(target));
             int at = live?.Item == target ? live.Number : target.Slides.Count;
             var look = target.Slides.Count > 0 ? target.Slides[Math.Min(at, target.Slides.Count - 1)] : null;
             var added = Scripture.Slides(passage, verses, o).Select(s => new Slide
@@ -899,19 +944,20 @@ public sealed partial class LiveState : Observable
         return item;
     }
 
-    /// <summary>Rebuilds the flat slide list after the running order or an item's slides change. The live slide keeps its place.</summary>
+    /// <summary>Rebuilds the flat slide list after the running order or an item's slides change. The live slides keep their places.</summary>
     public void RebuildSlides()
     {
-        var live = SlideAt(_liveSlide);
-        var wanted = _liveWanted;
-        if (wanted is null && live is not null)
+        var kept = Spots.Select(spot =>
         {
+            var live = SlideAt(spot.Index);
+            if (spot.Wanted is not null || live is null) return (Spot: spot, spot.Wanted, WasOn: live is not null);
             int start = FirstOf(live.Item);
-            wanted = new(live, Slides.GetRange(start, _liveSlide - start).Count(s => s == live), _liveSlide - start);
-        }
+            return (Spot: spot, Wanted: new(live, Slides.GetRange(start, spot.Index - start).Count(s => s == live), spot.Index - start), WasOn: true);
+        }).ToList();
         Slides.Clear();
         Slides.AddRange(Items.SelectMany(SongEdit.Playing));
-        if (wanted is not null) KeepLive(wanted, live is not null);
+        foreach (var (spot, wanted, wasOn) in kept) if (wanted is not null) KeepLive(spot, wanted, wasOn);
+        FollowDestination();
         ServiceChanged?.Invoke();
         RaiseOutput();
     }
@@ -921,14 +967,49 @@ public sealed partial class LiveState : Observable
     /// Reflow can) or the new arrangement leaves it out, the screen shows the slide now at its place in the same item, so
     /// the output does not go blank.
     /// </summary>
-    void KeepLive(LivePlace wanted, bool wasOn)
+    void KeepLive(LiveSpot spot, LivePlace wanted, bool wasOn)
     {
         var at = Enumerable.Range(0, Slides.Count).Where(i => Slides[i] == wanted.Slide).ToList();
-        if (at.Count > 0) { _liveSlide = at[Math.Min(wanted.Nth, at.Count - 1)]; _liveWanted = null; return; }
+        if (at.Count > 0) { spot.Index = at[Math.Min(wanted.Nth, at.Count - 1)]; spot.Wanted = null; return; }
         if (!wasOn) return;
-        _liveWanted = wanted;
+        spot.Wanted = wanted;
         int start = FirstOf(wanted.Slide.Item);
-        _liveSlide = start < 0 ? -1 : start + Math.Min(wanted.At, Slides.Count(s => s.Item == wanted.Slide.Item) - 1);
+        spot.Index = start < 0 ? -1 : start + Math.Min(wanted.At, Slides.Count(s => s.Item == wanted.Slide.Item) - 1);
+    }
+
+    /// <summary>Changes the layer of a presentation, as one undo step. Its slide goes along when it is on the screens.</summary>
+    public void SetDestination(ServiceItem item, Destination to)
+    {
+        var before = item.Destination;
+        if (before == to) return;
+        // The running order stays as it is, so the pages do not build their lists again and the operator keeps the place.
+        void Set(Destination d)
+        {
+            item.Destination = d;
+            FollowDestination();
+            Raise(nameof(LiveSlideIndex));
+            RaiseOutput();
+        }
+        UndoStack.Edit.Do("Change layer", () => Set(to), () => Set(before));
+    }
+
+    /// <summary>Moves a live slide to the layer that its presentation has now. A locked layer keeps what it shows.</summary>
+    void FollowDestination()
+    {
+        foreach (var from in Spots)
+        {
+            if (On(from) is not { } slide || SpotOf(slide.Item) is var to && to == from || L(from.Layer).IsLocked || L(to.Layer).IsLocked) continue;
+            var (index, carried, on) = (from.Index, from.Carried, L(from.Layer).IsOn);
+            from.Set(-1);
+            L(from.Layer).IsOn = false;
+            if (_place == from) _place = to;
+            // A cleared slide must not take the place of one that the other layer shows.
+            if (!on && L(to.Layer).IsOn) break;
+            to.Set(index, carried);
+            (L(to.Layer).Content, L(to.Layer).IsOn) = (L(from.Layer).Content, on);
+            break;
+        }
+        MarkLiveItem();
     }
 
     static string VerseCount(int n) => n == 1 ? "1 verse" : $"{n} verses";
@@ -958,13 +1039,13 @@ public sealed partial class LiveState : Observable
         Samples.Fill(this, library: false, longNames: scenario == "Long names");
 
         // What is on air when the operator looks.
-        _liveSlide = Math.Min(9, Slides.Count - 1);
-        void On(string key, string content) { L(key).Content = content; L(key).IsOn = true; }
+        _words.Set(Math.Min(9, Slides.Count - 1));
+        void Fill(string key, string content) { L(key).Content = content; L(key).IsOn = true; }
         Messages[0].Render(TimerText);
-        On("msg", scenario == "Long names" ? "Welcome! Grab a coffee in the lobby and say hello to someone new today" : Messages[0].Preview);
+        Fill("msg", scenario == "Long names" ? "Welcome! Grab a coffee in the lobby and say hello to someone new today" : Messages[0].Preview);
         Messages[0].IsShowing = L("msg").Content == Messages[0].Preview;
-        On("props", "Lower-third logo");
-        On("slide", $"{LiveSlide!.Item.Title} · {LiveSlide.Group}");
+        Fill("props", "Lower-third logo");
+        Fill("slide", $"{LiveSlide!.Item.Title} · {LiveSlide.Group}");
         void Play(string name, double position)
         {
             var (_, layer, cue, _, _, _, _) = SourceCatalog.Find(name)!;
@@ -975,7 +1056,11 @@ public sealed partial class LiveState : Observable
         Play("Abide with Me", 134);
         LastCued = null;
         _stageMessage = "Repeat chorus ×2, then bridge";
-        if (scenario == "Many screens") { _cues["ann"] = SourceCatalog.Find("Welcome bumper")!.Cue; On("ann", "Welcome bumper"); }
+        if (scenario == "Many screens" && Slides.FindIndex(s => s.Item.IsAnnouncements) is >= 0 and var first)
+        {
+            _announced.Set(first);
+            Fill("ann", $"{Announcement!.Item.Title} · {Announcement.Group}");
+        }
         if (scenario == "Nothing on air")
         {
             foreach (var l in Layers) l.IsOn = false;
@@ -988,8 +1073,10 @@ public sealed partial class LiveState : Observable
     internal void Reset(bool manyScreens = false, bool longNames = false)
     {
         _runs.Clear();
-        _track = null; _selected = null; _liveWanted = null; _carried = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
-        _liveSlide = -1; _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
+        _track = null; _selected = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
+        foreach (var spot in Spots) spot.Set(-1);
+        _place = _words;
+        _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
         ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear();
@@ -1033,7 +1120,7 @@ public sealed partial class LiveState : Observable
         SetScreens([.. screens]);
         _preview = Screens[0];
         _quiet = quiet;
-        foreach (var key in new[] { "media", "ann", "audio" }) Transport.Add(new TransportSource { LayerKey = key, Name = L(key).Name, Glyph = L(key).Glyph });
+        foreach (var key in new[] { "media", "audio" }) Transport.Add(new TransportSource { LayerKey = key, Name = L(key).Name, Glyph = L(key).Glyph });
     }
 
     /// <summary>Opens the library's service with nothing on air. Requires: the content of the library is loaded.</summary>
@@ -1079,7 +1166,7 @@ public sealed partial class LiveState : Observable
     /// </summary>
     internal void RefillService(ServicePlan plan)
     {
-        AppLibrary.Read(() => FillSections(plan, Items.OrderByDescending(i => i == LiveItem).ToList()));
+        AppLibrary.Read(() => FillSections(plan, Items.OrderByDescending(IsOnAir).ToList()));
         RebuildSlides();
         MarkLiveItem();
         Raise(nameof(ServiceName));
@@ -1133,7 +1220,7 @@ public sealed partial class LiveState : Observable
         if (_track is { } track) _track = track with { Name = Cue(track.Name) };
         if (_lastLook is { } look) _lastLook = map(ContentKind.Look, look);
         foreach (var s in Screens) s.Look = map(s.Group == ScreenGroup.Stage ? ContentKind.StageLayout : ContentKind.LayerSet, s.Look);
-        if (LiveSlide is { IsMedia: false } live) L("slide").Content = $"{live.Item.Title} · {live.Group}";
+        foreach (var spot in Spots) if (On(spot) is { IsMedia: false } live) L(spot.Layer).Content = $"{live.Item.Title} · {live.Group}";
         LayerState Layer(string key, LayerState s)
         {
             var cue = s.Cue is { } c ? Follow(c) : null;
