@@ -463,6 +463,79 @@ public sealed class MediaTests
         finally { (main.Volume, main.IsMuted) = (volume, false); main.AutoRoute(); }
     }
 
+    /// <summary>
+    /// Each side of a source goes to the channels that the routes name, on devices of each size. A sound with one channel goes to both sides,
+    /// and is not louder where they meet. The numbers are in the order of XAudio2: for each device channel, all channels of the sound.
+    /// </summary>
+    [TestMethod]
+    [DataRow(2)]
+    [DataRow(4)]
+    [DataRow(8)]
+    [DataRow(16)]
+    public void TheRoutesSendEachChannel(int device)
+    {
+        var path = new SoundPath(null, [(0, device), (1, 1), (1, 99)]);
+        var stereo = path.Levels(2, device);
+        Assert.AreEqual(2 * device, stereo.Length);
+        CollectionAssert.AreEquivalent(new[] { (device - 1) * 2, 1 }, stereo.Index().Where(l => l.Item == 1).Select(l => l.Index).ToArray());
+        Assert.AreEqual(2, stereo.Sum(), "a channel that the device does not have gets nothing");
+        var mono = path.Levels(1, device);
+        CollectionAssert.AreEquivalent(new[] { 0, device - 1 }, mono.Index().Where(l => l.Item == 1).Select(l => l.Index).ToArray());
+        CollectionAssert.AreEqual(new[] { 1f, 0 }, new SoundPath(null, [(0, 1), (1, 1)]).Levels(1, 2));
+        CollectionAssert.AreEqual(new[] { 1f, 1, 0, 0 }, new SoundPath(null, [(0, 1), (1, 1)]).Levels(2, 2), "left and right add up");
+    }
+
+    /// <summary>A source uses the routes of its own pair. Mute, solo of another channel, and Off take channels away, also from the test tone.</summary>
+    [TestMethod]
+    public void TheChoicesOfMainMakeThePath()
+    {
+        var audio = AudioSetup.Current;
+        var main = audio.Output("main");
+        try
+        {
+            audio.SetHardware([new("Desk", 4)]);
+            main.Device = main.Devices.First(d => d.Name == "Desk");
+            main.AutoRoute();
+            CollectionAssert.AreEquivalent(new[] { (0, 1), (1, 2) }, SoundPath.Of(main, 0).Routes);
+            CollectionAssert.AreEquivalent(new[] { (0, 3), (1, 4) }, SoundPath.Of(main, 1).Routes);
+            Assert.AreEqual(0, SoundPath.Of(main, -1).Routes.Length);
+            main.SetRoute(1, 4, true);
+            main.SetChannelTone(1, true);
+            CollectionAssert.AreEquivalent(new[] { (0, 1), (0, 4) }, SoundPath.OfTone(main).Routes);
+            main.SetChannelMuted(1, true);
+            CollectionAssert.AreEquivalent(new[] { (1, 2) }, SoundPath.Of(main, 0).Routes);
+            Assert.AreEqual(0, SoundPath.OfTone(main).Routes.Length);
+            main.SetChannelMuted(1, false);
+            main.SetChannelSolo(3, true);
+            Assert.AreEqual(0, SoundPath.Of(main, 0).Routes.Length);
+            CollectionAssert.AreEquivalent(new[] { (0, 3) }, SoundPath.Of(main, 1).Routes);
+        }
+        finally
+        {
+            main.SetChannelTone(1, false); main.UnmuteAll(); main.ClearSolo();
+            audio.SetHardware([]); main.Device = main.Devices[0]; main.AutoRoute();
+        }
+    }
+
+    /// <summary>
+    /// The times of the tracks that belong together, from the edit lists. The clip of the sync pattern has pictures out of order. A sound starts with
+    /// the 1024 samples that an AAC encoder adds.
+    /// </summary>
+    [TestMethod]
+    public void TheFileSaysWhenItsSoundStarts()
+    {
+        using var song = File.OpenRead(Sample("Soft chime.m4a"));
+        var times = Mp4Pictures.Times(song)!;
+        Assert.AreEqual((0, 0, 0.0232), (times.Length, times.PictureStart, Math.Round(times.SoundStart, 4)));
+        using var video = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Assets", "Sync.mp4"));
+        times = Mp4Pictures.Read(video)!;
+        Assert.AreEqual((0.0333, 0.0213), (Math.Round(times.PictureStart, 4), Math.Round(times.SoundStart, 4)));
+        Assert.AreEqual(1, times.SoundTracks.Length);
+        // The player sees a file without a sound, and the pictures are the same.
+        var silent = Mp4Pictures.Read(new SilentStream(video, times.SoundTracks))!;
+        Assert.AreEqual((0, times.First, times.Length), (silent.SoundEnd, silent.First, silent.Length));
+    }
+
     /// <summary>A library from before end actions: its loops stay loops, and the rest holds the last picture.</summary>
     [TestMethod]
     public void AnOldLibraryKeepsItsLoops()

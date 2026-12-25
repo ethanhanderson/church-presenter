@@ -2,7 +2,6 @@ using ChurchPresenter.Data;
 using Microsoft.UI.Dispatching;
 using Windows.Devices.Enumeration;
 using Windows.Media.Devices;
-using Windows.Media.Playback;
 
 namespace ChurchPresenter.Controls.Rendering;
 
@@ -49,12 +48,8 @@ static class SoundDevices
     static int Channels(DeviceInformation d) => d.Properties.GetValueOrDefault(Format) is byte[] { Length: >= 4 } wave && BitConverter.ToUInt16(wave, 2) is > 0 and var n ? n : 2;
 
     /// <summary>
-    /// Sends a player to the device of an output. A device that is not there, and None, give the Windows default: what is heard follows
-    /// from the level.
+    /// The device of an output, by the name that Windows uses inside. Null for the Windows default, for a device that is not there, and for
+    /// None: what is heard follows from the level.
     /// </summary>
-    public static void Send(MediaPlayer player, AudioOutput output)
-    {
-        var device = _byName.GetValueOrDefault(output.Device.Name);
-        if (player.AudioDevice?.Id != device?.Id) player.AudioDevice = device;
-    }
+    public static string? IdOf(AudioOutput output) => _byName.GetValueOrDefault(output.Device.Name)?.Id;
 }

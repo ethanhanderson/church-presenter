@@ -26,6 +26,8 @@ public sealed partial class AudioRoutingPage : Page
         _o = e.Parameter as AudioOutput ?? AudioSetup.Current.Output("main");
         SettingsNav.Show(Crumbs, Frame, SettingsNav.Root, SettingsNav.Audio, SettingsNav.Output(_o), new SettingsNav.Crumb("Channel routing", typeof(AudioRoutingPage), _o));
         _o.RoutesChanged += Build;
+        if (_o.Key != "main")
+            (Status.Title, Status.Message, Status.IsOpen) = ($"{_o.Title} plays no sound yet", _o.CanTurnOff ? "The app has no SDI or NDI output now. These routes are kept for when it has one." : "Only the test sound uses these routes. Solo and the test tones work on Main.", true);
         Build();
     }
 

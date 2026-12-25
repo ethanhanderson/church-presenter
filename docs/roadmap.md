@@ -53,8 +53,9 @@ LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor 
 | Output | `OutputRenderer.cs`, `WaitableSwapChain.cs` | One thread, one graphics device and one swap chain for each output. After an error it makes them again from the last plan. |
 | Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, the canvas of the slide, theme, prop and shader editors, and the preview in the transition and filter pickers. It has its own renderer in a `SwapChainPanel`, with a low priority. |
 | Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the effect gallery, media cards with a shader or a filter, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
-| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one with no sound for each video in the objects of a slide or a shader, in frame server mode. Each output gets a copy of each frame. A video that loops has no stop at the end of a round: `Mp4Pictures.cs` finds the time of its first picture, and a list with one item, or a timeline controller for a video with sound, starts the next round. |
-| Sound | `SoundDeck.cs`, `SoundDevices.cs` | Plays the audio bin, with a fade between two songs. Videos and songs play on the Main device, with its level and its delay. |
+| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one for each video in the objects of a slide or a shader, in frame server mode. It plays only the pictures. Each output gets a copy of each frame. A video that loops has no stop at the end of a round: `Mp4Pictures.cs` finds the time of its first picture and hides the sound from the player, and a list with one item starts the next round. |
+| Sound | `SoundDeck.cs`, `SoundDevices.cs` | Plays the audio bin, with a fade between two songs, and the test tones. Videos and songs play on the Main device, with its level, its delay and its routes. |
+| Mixer | `MixedSound.cs`, `SoundFile.cs`, `SoundEngine.cs` | Plays one sound. Media Foundation decodes the file, and XAudio2 sends each channel to the channels of the device. The sound of a video follows its pictures. |
 
 Decisions, with the reason from measurements on three displays (240, 60 and 60.26 Hz):
 
@@ -65,6 +66,7 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 - **A preview shows the still of a video.** To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
 - **A page that appears can stop the video for a moment.** A garbage collection stops the output thread and the player. Its length grows with the XAML objects in memory, so a page that stays after it closes makes each gap longer. Do not put a `DispatcherQueueTimer` in a control: use `Ui.Pause`. Take each handler of a static event off again when the control goes away. `cpres performance` counts the pages in memory. The gap no longer grows, but it can still be over the limit.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
+- **The picture leads and the sound follows.** The sound starts at the place of the first picture, and its speed changes by at most 0.5 % to stay there. The place comes from the edit list of the MP4 file, which Windows ignores. On 25 December 2026, at an output with 60 pictures a second, the sound was within 13 ms of the picture in MP4 files, with and without B-frames, once and in a loop, and within 28 ms in an MKV file.
 - **`OutputSnapshot` stays on the UI thread.** `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Give only the plan to another thread, and never put a GPU object into a plan.
 
 **Acceptance criteria.** A change to the outputs, the start or the page load is finished when it is inside these limits. Measured on the development computer at 4K and 60 Hz, from the action to the changed pixels on the display. ProPresenter 22.2 is the baseline, and it opened a larger library than the app, which had the samples. The previews on the compositor did not change these times: the build before them gave the same in turn.
@@ -90,11 +92,10 @@ What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposi
 
 Limits of the playback now:
 
-- **Channel routing does not change the sound.** A `MediaPlayer` has no channels to route. This needs a mixer of our own, such as XAudio2.
-- **The sound can be too early.** In a file with B-frames, Windows plays the sound about 70 ms before its picture.
-- **A loop of a video with sound** does not show the last picture of each round. When the operator turns the loop on while the video plays, it has a gap of about 60 ms until it is put on again.
-- **Mono sound is 4.8 dB quieter** in a video that loops or that has a delay on Main.
-- **WMV and MKV files** can still stop for a moment at the end of a round.
+- **Media with more than two channels** is mixed down to two. A source plays into one pair of channels.
+- **Routes to more than two channels of a device** have only unit tests. The development computer has no such device.
+- **When the operator turns the loop on while the video plays**, one picture can stay for up to 60 ms at that moment. The turns after it have no gap.
+- **WMV and MKV files** can still stop for a moment at the end of a round: 67 ms in an MKV file.
 
 Next stages:
 

@@ -140,6 +140,9 @@ public sealed class AudioOutput : Observable
     public void SetChannelMuted(int ch, bool on) => Flip(_mute, ch, on);
     public void SetChannelSolo(int ch, bool on) => Flip(_solo, ch, on);
     public void SetChannelTone(int ch, bool on) => Flip(_tone, ch, on);
+    /// <summary>False for a channel with mute, and for one without solo while another one has it.</summary>
+    public bool IsHeard(int ch) => !_mute.Contains(ch) && (_solo.Count == 0 || _solo.Contains(ch));
+    public bool AnyTone => _tone.Count > 0;
     public bool AnyMuted => _mute.Count > 0;
     public bool AnySolo => _solo.Count > 0;
     public void UnmuteAll() { _mute.Clear(); RoutesChanged?.Invoke(); }
@@ -164,10 +167,8 @@ public sealed class AudioSource : Observable
 
 /// <summary>
 /// The machine's audio setup. It belongs to this computer, not to a scenario, so a scenario load keeps it.
-/// The players play in stereo on the device of Main, with its volume, mute and delay. A MediaPlayer has no way to send a channel to a
-/// chosen channel of the device, so the routes, the channel pairs, solo and tone are kept and do nothing yet. Preview, SDI and NDI
-/// send nothing yet either. Those need a mixer of our own, for example XAudio2 with an output matrix, that gets the samples from
-/// Media Foundation.
+/// Each source plays into its pair of app channels, and the routes of Main send them to the channels of its device, with its volume, mute
+/// and delay. Preview, SDI and NDI send nothing yet: only the test sound plays on Preview.
 /// </summary>
 public sealed class AudioSetup : Observable
 {
@@ -201,13 +202,11 @@ public sealed class AudioSetup : Observable
     public event Action? SoundChanged;
 
     /// <summary>How loud a layer is on Main, from 0 to 1.</summary>
-    public double LevelOf(string layer)
-    {
-        var main = Output("main");
-        bool off = !main.IsOn || main.IsMuted || main.Device == AudioDevice.None || main.RouteCount == 0
-            || (_sources.TryGetValue(layer, out var s) ? s.Pair : _savedPairs.GetValueOrDefault(layer)) < 0;
-        return off ? 0 : main.Volume / 100;
-    }
+    public double LevelOf(string layer) => PairOf(layer) < 0 ? 0 : LevelOf(Output("main"));
+    /// <summary>How loud an output is, from 0 to 1.</summary>
+    public static double LevelOf(AudioOutput o) => !o.IsOn || o.IsMuted || o.Device == AudioDevice.None || o.RouteCount == 0 ? 0 : o.Volume / 100;
+    /// <summary>The channel pair that a layer plays into, or -1 when it is off.</summary>
+    public int PairOf(string layer) => Math.Clamp(_sources.TryGetValue(layer, out var s) ? s.Pair : _savedPairs.GetValueOrDefault(layer), -1, PairCount - 1);
 
     public ObservableCollection<AudioChannel> Channels { get; } = [];
     public ObservableCollection<AudioOutput> Outputs { get; } = [];

@@ -23,7 +23,7 @@ These ProPresenter features have a counterpart now, so the catalog does not list
 - Looks: layer sets (Settings › Layer sets).
 - Stage layouts (Settings › Stage layouts).
 - Macros, with steps, triggers, shortcuts, variables and collections (Settings › Macros).
-- Audio devices and outputs (Settings › Audio). The page has routing, but it does not change the sound yet.
+- Audio devices, outputs and channel routing (Settings › Audio), with mute, solo and a test tone for each channel. ProPresenter also has routes for each media item, and a mute and a tone for each channel of the device.
 
 ## Out of scope
 

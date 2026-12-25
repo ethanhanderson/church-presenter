@@ -50,7 +50,7 @@
             <controls:NavCard x:Name="RoutingCard" Header="Channel routing" Opened="OnRoutingClick" Margin="0,16,0,0" AutomationProperties.AutomationId="RoutingCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8AB;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <tk:SettingsCard x:Name="TestCard" Header="Test sound" Description="Plays a short chime on this device, at this volume.">
+            <tk:SettingsCard x:Name="TestCard" Header="Test sound" Description="Plays a short chime on this device, at this volume and through its routes.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE995;" /></tk:SettingsCard.HeaderIcon>
                 <Button x:Name="TestButton" Content="Play" MinWidth="96" Click="OnTest" AutomationProperties.AutomationId="OutputTest" />
             </tk:SettingsCard>

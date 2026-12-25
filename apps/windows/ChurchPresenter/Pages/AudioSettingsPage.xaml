@@ -47,7 +47,6 @@
             </ItemsRepeater>
 
             <TextBlock Text="Channels" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <InfoBar IsOpen="True" IsClosable="False" Severity="Informational" Title="Channels do not change the sound yet" Message="Every source plays in stereo on Main. Of the choices below, only “None” for a source works: it turns that source off." AutomationProperties.AutomationId="ChannelStatus" />
             <tk:SettingsExpander Header="Channel count" Description="Sources play into pairs of these channels. Each output sends them to its device." AutomationProperties.AutomationId="ChannelCountSetting">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE9E9;" /></tk:SettingsExpander.HeaderIcon>
                 <ComboBox x:Name="CountBox" MinWidth="120" SelectionChanged="OnCountChanged" AutomationProperties.Name="Channel count" AutomationProperties.AutomationId="ChannelCountBox" />
