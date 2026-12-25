@@ -256,6 +256,8 @@ public sealed partial class ShowPage : Page
             ShowImport();
             OnBinsChanged(); // The bins can change while another page is open.
             Rebuild();
+            // The cards get their size when the list has its template.
+            if (_lastPlace is { } place) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => GoTo(place));
         };
         Unloaded += (_, _) =>
         {
@@ -315,6 +317,7 @@ public sealed partial class ShowPage : Page
     void Rebuild()
     {
         var selected = ServiceList.SelectedItem as ServiceItem;
+        var place = PlaceNow();
         _slides.Clear();
         _groups = [];
         _selection.Clear(); // A rebuild makes new slide items; the old selection no longer applies.
@@ -358,6 +361,60 @@ public sealed partial class ShowPage : Page
         _keepOutline = true;
         Refresh();
         _keepOutline = false;
+        _shownPlan = Plans.All.FirstOrDefault(p => p.IsCurrent);
+        if (place is not null) GoTo(place);
+    }
+
+    /// <summary>
+    /// Where the operator looks in the run list: the cards from the first one in view to the end, then the ones before it, and where the
+    /// first one is. A new list starts at the top, and the next card of these that it still has shows the place again.
+    /// </summary>
+    sealed record ListPlace(ServicePlan? Plan, List<(ServiceItem Item, Guid Slide, int Nth)> Cards, double Top);
+    ServicePlan? _shownPlan;
+    /// <summary>The place at the last visit: each visit makes this page anew.</summary>
+    static ListPlace? _lastPlace;
+
+    protected override void OnNavigatingFrom(Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs e)
+    {
+        _lastPlace = PlaceNow();
+        base.OnNavigatingFrom(e);
+    }
+
+    /// <summary>The cards by what they show. An arrangement can play a slide more than once, so each has its turn.</summary>
+    List<(ServiceItem Item, Guid Slide, int Nth)> CardKeys()
+    {
+        var turns = new Dictionary<(ServiceItem, Guid), int>();
+        return [.. _slides.Select(s =>
+        {
+            var key = (s.Slide.Item, s.Slide.Id);
+            turns[key] = turns.GetValueOrDefault(key) + 1;
+            return (s.Slide.Item, s.Slide.Id, turns[key]);
+        })];
+    }
+
+    ListPlace? PlaceNow()
+    {
+        if (_runScroll is null || _runScroll.VerticalOffset < 0.5 || RunList.ItemsPanelRoot is not Panel panel) return null;
+        double edge = Math.Max(RunList.Padding.Top, StuckHeaderEdge());
+        var first = panel.Children.OfType<GridViewItem>().Where(c => c.Visibility == Visibility.Visible && c.ActualHeight > 0)
+            .Select(c => (Top: TopOf(c), c.ActualHeight, At: RunList.ItemFromContainer(c) is SlideItem s ? _slides.IndexOf(s) : -1))
+            .Where(x => x.At >= 0 && x.Top + x.ActualHeight > edge + 0.5).OrderBy(x => x.Top).ThenBy(x => x.At).ToList();
+        if (first.Count == 0) return null;
+        var keys = CardKeys();
+        return new(_shownPlan, [.. keys.Skip(first[0].At), .. keys.Take(first[0].At).Reverse()], first[0].Top);
+    }
+
+    void GoTo(ListPlace place)
+    {
+        if (_runScroll is null || place.Plan != _shownPlan) return;
+        var now = CardKeys();
+        int n = place.Cards.FindIndex(now.Contains);
+        if (n < 0) return;
+        var card = _slides[now.IndexOf(place.Cards[n])];
+        RunList.ScrollIntoView(card, ScrollIntoViewAlignment.Leading);
+        RunList.UpdateLayout();
+        if (n > 0) ScrollBelowHeader(card, force: true);
+        else if (RunList.ContainerFromItem(card) is GridViewItem c) _runScroll.ChangeView(null, Math.Max(0, _runScroll.VerticalOffset + TopOf(c) - place.Top), null, disableAnimation: true);
     }
 
     void Refresh()
