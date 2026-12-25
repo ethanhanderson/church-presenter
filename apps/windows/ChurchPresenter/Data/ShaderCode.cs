@@ -89,6 +89,7 @@ public static partial class ShaderCode
         float _angle;
         float _passed;
         float4 _level[7];
+        static int _steps = 0;
         static const float PI = 3.14159265;
         #define Aspect (Size.x / Size.y)
         float4 PictureEdge(float2 uv) { return _read0(clamp(uv * Size, 0.5, Size - 0.5)); }
@@ -251,12 +252,52 @@ public static partial class ShaderCode
             return input is null ? "" : $"{(input.Kind == InputKind.Color ? "float4" : "float")} {input.Name};";
         });
         if (wrong is not null) return new(null, wrong, at);
+        if (ShaderCatalog.IsKept(code)) return MakeAll(lines, plain);
+        // Some loops must end at a number that the compiler knows, and then it takes only the text as it is.
+        var bounded = Bounded(lines);
+        return bounded != lines && MakeAll(bounded, plain) is { Code: not null } made ? made : MakeAll(lines, plain);
+    }
+
+    static Program MakeAll(string lines, string plain)
+    {
         bool first = SoftenFunction().IsMatch(plain);
         var made = Make(lines, "Draw", Enum.GetValues<Reads>());
         if (made.Code is null || !first || !(made.Has(Reads.Soft) || made.Has(Reads.SoftSecond))) return made;
         // What Soften gives cannot be blurred before it is there, and the frame before belongs to Draw.
         var soften = Make(lines, "Soften", new[] { Reads.Picture });
         return soften.Code is null ? soften : made with { First = soften, Moves = made.Moves || soften.Moves };
+    }
+
+    /// <summary>The steps of all loops together for one pixel. Code that needs more is much too slow for a screen.</summary>
+    const int MostSteps = 20_000;
+
+    /// <summary>
+    /// The same code, where each loop also ends when the pixel used up its steps. A loop that never ends stops the graphics card, also
+    /// when it draws only one pixel, so the speed check could not find it. Loops with a small number in them stay as they are, because
+    /// the compiler writes them out. Ensures: every line keeps its number.
+    /// </summary>
+    internal static string Bounded(string code)
+    {
+        var text = new StringBuilder();
+        int done = 0;
+        foreach (Match m in Loop().Matches(code))
+        {
+            int open = m.Index + m.Length, end = open, depth = 1;
+            var parts = new List<int>();
+            for (; end < code.Length; end++)
+            {
+                if (code[end] == '(') depth++;
+                else if (code[end] == ')' && --depth == 0) break;
+                else if (code[end] == ';' && depth == 1) parts.Add(end);
+            }
+            bool counts = m.Value[0] == 'f';
+            if (open < done || depth != 0 || parts.Count != (counts ? 2 : 0) || SmallLoop().IsMatch(code[open..end]) || Unrolled().IsMatch(code[Math.Max(0, m.Index - 40)..m.Index])) continue;
+            var (from, to) = counts ? (parts[0] + 1, parts[1]) : (open, end);
+            var asks = code[from..to];
+            text.Append(code, done, from - done).Append(string.IsNullOrWhiteSpace(asks) ? "" : $"({asks}) && ").Append($"_steps++ < {MostSteps}");
+            done = to;
+        }
+        return text.Append(code, done, code.Length - done).ToString();
     }
 
     /// <summary>Compiles one function of a text.</summary>
@@ -333,6 +374,9 @@ public static partial class ShaderCode
     [GeneratedRegex(@"//[^\n]*|/\*.*?\*/", RegexOptions.Singleline)] private static partial Regex Comments();
     [GeneratedRegex(@"\bfloat4\s+Draw\s*\(")] private static partial Regex DrawFunction();
     [GeneratedRegex(@"\bfloat4\s+Soften\s*\(")] private static partial Regex SoftenFunction();
+    [GeneratedRegex(@"\b(for|while)\s*\(")] private static partial Regex Loop();
+    [GeneratedRegex(@"^\s*(?:u?int\s+)?(\w+)\s*=\s*-?\d{1,2}\s*;\s*\1\s*<=?\s*\d{1,2}\s*;\s*(?:\1\s*\+\+|\+\+\s*\1)\s*$")] private static partial Regex SmallLoop();
+    [GeneratedRegex(@"\[\s*unroll[^\]]*\]\s*$")] private static partial Regex Unrolled();
     [GeneratedRegex(@"\b([A-Za-z_]\w*)\s*\(")] private static partial Regex Call();
     [GeneratedRegex(@"\b(?:float|int|uint|bool)[1-4]?(?:x[1-4])?\s+([A-Za-z_]\w*)\s*\(")] private static partial Regex Definition();
     [GeneratedRegex(@"\((?<line>\d+),[^)]*\):\s*error\s+\w+:\s*(?<what>[^\n]*)")] private static partial Regex ErrorLine();

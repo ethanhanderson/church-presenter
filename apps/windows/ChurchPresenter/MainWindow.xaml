@@ -149,7 +149,7 @@
             </TitleBar.RightHeader>
         </TitleBar>
 
-        <!-- What the user has to know about the library: it did not open, a save failed, or a backup took its place. Below it, about the screens: a display is gone, or a test pattern covers the show. -->
+        <!-- What the user has to know about the library: it did not open, a save failed, or a backup took its place. Below it, about the screens: a display is gone, a test pattern covers the show, or a shader is too slow to show. -->
         <StackPanel Grid.Row="1">
         <InfoBar x:Name="LibraryBar" IsOpen="False" Margin="8,0,8,8" CloseButtonClick="OnLibraryBarClosed" AutomationProperties.AutomationId="LibraryBar">
             <InfoBar.ActionButton>
@@ -159,6 +159,11 @@
         <InfoBar x:Name="ScreensBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnScreensBarClosed" AutomationProperties.AutomationId="ScreensBar">
             <InfoBar.ActionButton>
                 <Button x:Name="ScreensBarButton" Click="OnScreensBarAction" AutomationProperties.AutomationId="ScreensBarAction" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+        <InfoBar x:Name="ShaderBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" Severity="Warning" CloseButtonClick="OnShaderBarClosed" AutomationProperties.AutomationId="ShaderBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="ShaderBarButton" Content="Open the shader" Click="OnShaderBarAction" AutomationProperties.AutomationId="ShaderBarAction" />
             </InfoBar.ActionButton>
         </InfoBar>
         </StackPanel>

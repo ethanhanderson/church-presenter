@@ -24,9 +24,10 @@ public partial class NavCard : SettingsCard
 
     protected override AutomationPeer OnCreateAutomationPeer() => new NavCardPeer(this);
 
-    sealed partial class NavCardPeer(NavCard owner) : SettingsCardAutomationPeer(owner), IInvokeProvider
+    /// <summary>Windows can keep a peer after its page is gone. A field with the card would then keep the card and the page in memory, so the peer asks for its Owner.</summary>
+    sealed partial class NavCardPeer(NavCard card) : SettingsCardAutomationPeer(card), IInvokeProvider
     {
         protected override object? GetPatternCore(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPatternCore(p);
-        public void Invoke() => owner.Open();
+        public void Invoke() => (Owner as NavCard)?.Open();
     }
 }

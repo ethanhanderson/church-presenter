@@ -45,6 +45,7 @@ public sealed partial class SettingsPage : Page
             : $"{Library.All.Count} presentations, {MediaBin.Items.Count} media items{(missing > 0 ? $", {missing} missing" : "")}. Backups, deleted items and file checks.";
     }
 
+    void OnMediaClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MediaSettingsPage));
     void OnLibraryClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LibrarySettingsPage));
     void OnAudioClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(AudioSettingsPage));
     void OnScreensClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ScreensSettingsPage));

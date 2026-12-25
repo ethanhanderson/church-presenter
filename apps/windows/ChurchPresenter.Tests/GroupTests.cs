@@ -177,6 +177,41 @@ public sealed class GroupTests
         CollectionAssert.AreEqual(new[] { Red, was, Red }, Read(song).Slides.Select(s => s.GroupColor).ToList(), "on the disk");
     }
 
+    /// <summary>
+    /// A song that is not open is stored again when something new takes a name that it uses. That must not make the color of its group
+    /// the own color of its slides, or an undo of that color does not give the slides their own back.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a label")]
+    [DataRow("a group")]
+    [DataRow("a shader")]
+    public void ANewNameLeavesTheOwnColorsOfAClosedSong(string what)
+    {
+        var was = Group("Chorus").Color;
+        var song = Song("Closed", ("Chorus", Red, "Kids stand"), ("Chorus", was, ""), ("Kids stand", Red, ""));
+        Restart();
+        Group("Chorus").Color = Blue;
+        Assert.IsTrue(AppLibrary.SaveNow());
+        var stored = Rows()[song.Id].Json;
+        switch (what)
+        {
+            case "a label": LabelCatalog.All.Add(new SlideTag { Name = "Kids stand", Color = Blue }); break;
+            case "a group": GroupCatalog.All.Add(new SlideGroup { Name = "Kids stand", Color = Blue }); break;
+            default: ShaderCatalog.All.Add(new Shader { Name = "Kids stand" }); break;
+        }
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        Assert.IsFalse(Library.IsLoaded(song.Id));
+        if (what != "a shader") Assert.AreNotEqual(stored, Rows()[song.Id].Json, "the song has a link to it now");
+        Assert.AreEqual(Blue, Library.Find(song.Id)!.Summary.First!.GroupColor, "the list shows the color of the group");
+
+        Group("Chorus").Color = was;
+        Assert.IsTrue(AppLibrary.SaveNow());
+        var last = what == "a group" ? Blue : Red;
+        CollectionAssert.AreEqual(new[] { Red, was, last }, Read(song).Slides.Select(s => s.GroupColor).ToList());
+        Restart();
+        CollectionAssert.AreEqual(new[] { Red, was, last }, Read(song).Slides.Select(s => s.GroupColor).ToList(), "on the disk");
+    }
+
     /// <summary>A group that a presentation had for itself joins the library with the first group of that name.</summary>
     [TestMethod]
     public void ANewGroupTakesTheSlidesThatHaveItsName()

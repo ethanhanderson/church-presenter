@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -30,9 +31,11 @@ public sealed partial class TransportBar : UserControl
         Scrub.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _scrubbing = true), true);
         Scrub.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => EndScrub()), true);
         Scrub.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndScrub()), true);
-        Loaded += (_, _) => { _live.OutputChanged += Update; Update(); };
-        Unloaded += (_, _) => { _live.OutputChanged -= Update; Watch(null); };
+        Loaded += (_, _) => { _live.OutputChanged += Update; _live.PropertyChanged += OnLiveProperty; Update(); };
+        Unloaded += (_, _) => { _live.OutputChanged -= Update; _live.PropertyChanged -= OnLiveProperty; Watch(null); };
     }
+
+    void OnLiveProperty(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(LiveState.Continuous)) PaintAttributes(_shown); }
 
     /// <summary>Timed sources whose layer is on. An image or a live input has no time to drive, so it gets no tab.</summary>
     List<TransportSource> Active() => _live.Transport.Where(t => t.Duration > 0 && _live.Layers.Any(l => l.Key == t.LayerKey && l.IsOn)).ToList();
@@ -159,7 +162,7 @@ public sealed partial class TransportBar : UserControl
 
     /// <summary>
     /// Role: background media plays under the slides, foreground media over them, audio has no picture.
-    /// Ending: loops, or plays once and stops.
+    /// Ending: what this cue does when it is over.
     /// </summary>
     void PaintAttributes(TransportSource? t)
     {
@@ -174,8 +177,14 @@ public sealed partial class TransportBar : UserControl
         RoleMark.Glyph = glyph;
         ToolTipService.SetToolTip(RoleMark, role);
         AutomationProperties.SetName(RoleMark, role);
-        var ending = t?.IsLooping == true ? "Loops" : "Plays once, then stops";
-        LoopMark.Glyph = t is null ? "" : t.IsLooping ? "\uE8EE" : "\uE8ED";
+        var (mark, ending) = t is not null && _live.ServiceGoesOn(t) ? ("\uE893", "At the end: the next item of the service starts") : t?.AtEnd switch
+        {
+            EndAction.Loop => ("\uE8EE", "Loops"),
+            EndAction.Next => ("\uE893", "At the end: goes to the next one"),
+            EndAction.Stop when kind != LayerKind.Audio => ("\uE71A", "At the end: stops and clears the layer"),
+            _ => ("\uE8ED", kind == LayerKind.Audio ? "Plays once, then stops" : "Plays once, then holds the last picture"),
+        };
+        LoopMark.Glyph = t is null ? "" : mark;
         ToolTipService.SetToolTip(LoopMark, ending);
         AutomationProperties.SetName(LoopMark, ending);
     }
@@ -214,8 +223,13 @@ public sealed partial class TransportBar : UserControl
             EndMenu.Items.Add(item);
         }
         EndMenu.Items.Add(new MenuFlyoutSeparator());
-        var loop = new ToggleMenuFlyoutItem { Text = "Loop", IsChecked = _shown?.IsLooping == true, IsEnabled = _shown is not null, Icon = new FontIcon { Glyph = "" } };
-        loop.Click += (_, _) => { if (_shown is { } t) { t.IsLooping = loop.IsChecked; PaintSource(); } };
-        EndMenu.Items.Add(loop);
+        // For this cue only. The item in the bin keeps its own choice.
+        bool audio = _shown?.LayerKey == "audio";
+        foreach (var (action, text, _) in BinMenu.EndChoices(audio))
+        {
+            var item = new RadioMenuFlyoutItem { Text = "At the end: " + text.ToLowerInvariant(), GroupName = "atEnd", IsEnabled = _shown is not null, IsChecked = _shown is { } now && (now.AtEnd == action || audio && action == EndAction.Hold && now.AtEnd == EndAction.Stop) };
+            item.Click += (_, _) => { if (_shown is { } t) { t.AtEnd = action; PaintSource(); } };
+            EndMenu.Items.Add(item);
+        }
     }
 }

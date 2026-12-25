@@ -218,16 +218,21 @@ public sealed partial class ShowPage
         return true;
     }
 
+    void OnViewOptionsOpening(object? sender, object e) => ContinuousCheck.IsChecked = _live.Continuous;
+    void OnContinuousToggled(object sender, RoutedEventArgs e) => _live.Continuous = ContinuousCheck.IsChecked == true;
+
     void OnMediaInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItem is BinItem i && !CtrlSelect(i.IsAudio ? _audioSel : _mediaSel, i)) CueBinItem(i);
+        bool alt = _cuePressMods.HasFlag(Windows.System.VirtualKeyModifiers.Menu) || Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (args.InvokedItem is BinItem i && !CtrlSelect(i.IsAudio ? _audioSel : _mediaSel, i)) CueBinItem(i, ready: alt);
     }
 
     /// <summary>Plays a bin item on its layer, replacing what played there. With no file there is nothing to play, so what is on air stays.</summary>
-    void CueBinItem(BinItem i)
+    /// <param name="ready">Alt+click: the first picture shows, and Play in the transport starts it.</param>
+    void CueBinItem(BinItem i, bool ready = false)
     {
         if (i.IsMissing) _live.Announce($"{i.Name}: file missing, nothing played");
-        else _live.Cue(i.Layer, i.ToCue());
+        else _live.Cue(i.Layer, i.ToCue(), ready);
     }
 
     // ---- Props ----

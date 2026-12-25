@@ -14,7 +14,7 @@ These ProPresenter features have a counterpart now, so the catalog does not list
 
 - Show view: playlist, slide grid, easy view and table view, media bin, audio bin, preview with a screen picker, clear buttons and clear groups.
 - Show panels: Audio, Stage (with stage message), Timers, Messages, Props, Macros.
-- Edit view: slide canvas, object inspector, label, enabled, notes, theme, arrangement, slide background media.
+- Edit view: slide canvas, object inspector, label, hot key, enabled, notes, theme, arrangement, slide background media.
 - Reflow editor with one text box for each slide.
 - Bible view: the scripture dialog and lookup.
 - More menu: Stage editor, Theme editor and Props editor (Edit page tabs).
@@ -23,7 +23,7 @@ These ProPresenter features have a counterpart now, so the catalog does not list
 - Looks: layer sets (Settings › Layer sets).
 - Stage layouts (Settings › Stage layouts).
 - Macros, with steps, triggers, shortcuts, variables and collections (Settings › Macros).
-- Audio devices, outputs and routing (Settings › Audio).
+- Audio devices and outputs (Settings › Audio). The page has routing, but it does not change the sound yet.
 
 ## Out of scope
 
@@ -37,7 +37,7 @@ Priority: **1** helps every Sunday operator, **2** helps setup or rehearsal, **3
 
 | # | ProPresenter feature | What it does | Placement | WinUI design | Pri |
 |---|---|---|---|---|---|
-| S2 | Continuous playlist | When one item ends, the next item in the service starts. | Show: a toggle in View options. | `ToggleMenuFlyoutItem` in the existing View options flyout. | 2 |
+| S2 | Continuous playlist | Built: when one item ends, the next item in the service starts. | Show: "Go on by itself" in View options. | `CheckBox` in the existing View options flyout. | 2 |
 | S3 | Toolbar Text | Quick font, size, caps, alignment, stroke and shadow for the selected presentation, without the editor. | Show: "Quick format…" in the item's More options. | `CommandBarFlyout` anchored to the item header: `FontIcon` toggle buttons for alignment, `NumberBox` for size, `ToggleSplitButton` for stroke and shadow. Changes go through the undo stack. | 2 |
 | S4 | Toolbar Theme | Apply a theme to the selected slides. Built: the Themes editor and `cpres apply-theme` apply a theme to a whole item. | Show: "Apply theme" in the slide context menu (multi-select). | `Flyout` with a `GridView` of theme thumbnails. Same picker as the Slides inspector theme box. | 2 |
 | S5 | Capture: record and stream | Record the program output to disk, or stream it, with a preset, a source screen and a destination. | Show: a record button with a timer in the top bar. Settings › Capture for presets (see T9). | `ToggleButton` with a red dot glyph and an elapsed time; an `InfoBar` reports a failure. Resi stays out; disk and RTMP only. | 3 |
@@ -53,22 +53,22 @@ Priority: **1** helps every Sunday operator, **2** helps setup or rehearsal, **3
 | E4 | Mask editor | Masks are shapes that crop a layer or a look (for example a rounded lower third). | Edit: a new "Mask" document type in the chooser, on the shared canvas. Layer sets choose a mask for each layer. | Same canvas and inspector as Props; the inspector has Name and Size only. A mask picker `ComboBox` in Settings › Layer sets. | 3 |
 | E5 | Chord chart | Attach a chord chart file to a slide for the band's stage screen. | Edit: Slide inspector. Stage layouts get a chord chart region. | `Button` with a thumbnail and a file picker, plus Remove. | 3 |
 | E6 | Rulers, theme guides, slide guides, zoom | Canvas aids from the Editor menu. | Edit: the canvas bottom bar, next to Safe area. | `ToggleButton`s with `FontIcon`s for rulers and guides; a zoom `Slider` with a `ComboBox` of presets. | 3 |
-| E7 | Import text from the clipboard | Built: a song or a presentation from pasted words, with a preview of its slides and the order that it plays. A song knows headings such as "Verse 1", "Chorus:" and "[Bridge]". Missing: text from a file. | Edit chooser: New › From text…. It opens in Reflow. | A `ContentDialog` with `RadioButtons`, a title, a multi-line `TextBox` and a `GridView` of slide cards. | 1 |
+| E7 | Import text from the clipboard | Built: a song or a presentation from pasted words, with a preview of its slides and the order that it plays. A song knows headings such as "Verse 1", "Chorus:" and "[Bridge]". The words can come from a text file, also in an older encoding. One item gets at most 300 slides. | Edit chooser: New › From text…. It opens in Reflow. | A `ContentDialog` with `RadioButtons`, a title, a multi-line `TextBox` and a `GridView` of slide cards. | 1 |
 
 ### Settings pages
 
 | # | ProPresenter section | What it holds | Placement | WinUI design | Pri |
 |---|---|---|---|---|---|
 | T1 | Groups and Slide labels | Built: names, colors, order and the key of a group. A change reaches every slide. | Settings › Groups and labels. | A `SelectorBar` for groups and labels, and a `ListView` that can be reordered; each row has a color button with a `Flyout`, a name `TextBox`, a key button and a menu. | 1 |
-| T2 | Key mappings | Built: the keys of commands, macros and slide groups, with search, filters and a reset. Missing: the hot key of a slide is saved, but it does nothing. | Settings › Keyboard shortcuts. Ctrl+1 and Ctrl+2 stay fixed. | `AutoSuggestBox` search, a `SelectorBar` for the filters (All, Customized, No key, Conflicts), a list for each part of the app; a `ContentDialog` records the next key, and its `InfoBar` names a conflict. | 1 |
+| T2 | Key mappings | Built: the keys of commands, macros, slide groups and slides, with search, filters and a reset. | Settings › Keyboard shortcuts. Ctrl+1 and Ctrl+2 stay fixed. | `AutoSuggestBox` search, a `SelectorBar` for the filters (All, Customized, No key, Conflicts), a list for each part of the app; a `ContentDialog` records the next key, and its `InfoBar` names a conflict. | 1 |
 | T3 | Bibles | Installed translations and the default one. | Make the existing "Bibles" card open a page. KJV and other public-domain texts only. | A `ListView` of translations with a default `RadioButton`; Import in a `CommandBar`. | 2 |
 | T4 | Network | Network name, port, remote control on or off with a password, stage app on or off, a TCP/IP API port, the NDI network card. | Make the existing "Remote control" card open Settings › Network. | `SettingsExpander` groups; `ToggleSwitch` with a `PasswordBox`; `NumberBox` for ports; a read-only IP address with a copy button. | 2 |
 | T5 | Inputs | Video inputs (cameras, capture cards) and audio inputs: name, device, audio source, delay, a live preview. | New page: Settings › Inputs. A video input is then a media bin item and a slide action. | `SelectorBar` Video / Audio; a `ListView` of inputs with Add and Remove; a preview area; `ComboBox` device pickers; `NumberBox` delay. | 2 |
-| T6 | Screens: rendering and launch | Built: turn on screens at launch. The outputs draw on the graphics card. Missing: performance stats on screen, timing source, bit depth. | Settings › Screens: a Rendering section at the bottom. | Toolkit `SettingsCard`s with `ToggleSwitch` and `ComboBox`. | 2 |
+| T6 | Screens: rendering and launch | Built: turn on screens at launch, performance numbers, 8 or 10 bits. The outputs draw on the graphics card. The timing source needs no choice, because each output follows its own display. | Settings › Screens: a Rendering section at the bottom. | Toolkit `SettingsCard`s with `ToggleSwitch` and `ComboBox`. | 2 |
 | T7 | Screens: one output in detail | Built: the same picture or one wide picture with a blend, background color, output color, corner pin. Missing: alpha key, output target and video delay. | New sub-page: Settings › Screens › (screen name), as Audio › (output) works now. | `BreadcrumbBar` trail; `SelectorBar` for Hardware, Color, Corner pin and Alpha key; corner pin as four `NumberBox` pairs over a drawn preview; a `ColorPicker` for the screen color. | 2 |
-| T8 | Test patterns and windowed outputs | Built: six test patterns with text on chosen screens, and rehearsal windows. Missing: a logo in the pattern, and a pattern for audio and video sync. | Settings › Screens: a Test pattern section and an "Add windowed output" item. | `SettingsExpander` with a pattern `ComboBox`, a screen `ComboBox`, a `TextBox` for the text, and a `ToggleSwitch` "Show now"; windowed output in the existing Add menu. | 2 |
+| T8 | Test patterns and windowed outputs | Built: test patterns with text and a logo on chosen screens, a pattern for the sync of picture and sound, and rehearsal windows. | Settings › Screens: a Test pattern section and an "Add windowed output" item. | `SettingsExpander` with a pattern `ComboBox`, a screen `ComboBox`, a `TextBox` for the text, and a `ToggleSwitch` "Show now"; windowed output in the existing Add menu. | 2 |
 | T9 | Capture | Presets, source screen, destination (disk file or RTMP), format. | New page: Settings › Capture. | `SettingsExpander` per preset; `ComboBox`es; a folder picker for disk; a `TextBox` for the RTMP URL and a `PasswordBox` for the key. | 3 |
-| T10 | Media and Import | Built: an import copies the file into the library, a name that is taken gets a number, and Settings › Library shows missing files, files that are not in the bins, and deleted items. Missing: a list of media that nothing uses, Alt-click to stop autoplay, audio behavior of foreground media, scaling, and image and video defaults (behavior, duration, next, playback, end). | New page: Settings › Media, from the existing "Content folder" card. One page for both ProPresenter sections. | Toolkit `SettingsCard`s grouped by "Content folder", "When media is added" and "Playback"; a `Button` "Clean up unused media" opens a `ContentDialog` that lists the files and their size before it deletes anything. | 2 |
+| T10 | Media and Import | Built: an import copies the file into the library, a name that is taken gets a number, and Settings › Library shows missing files, files that are not in the bins, and deleted items. Settings › Media has the defaults for images and videos (behavior, size, end), the audio behavior of foreground media, and the media that nothing uses. Alt+click puts an item on without playing. Missing: a time that an image stays before the next one. | Settings › Media. One page for both ProPresenter sections. | Toolkit `SettingsCard`s grouped by "New files", "Playback" and "Storage"; a `Button` "Clean up unused media" opens a `ContentDialog` that lists the files and their size before it deletes anything. | 2 |
 | T11 | Devices and MIDI map | Control lighting, switchers and other devices; map MIDI notes to commands. | New page: Settings › Devices. | A `GridView` of device tiles with an "Add device" tile that opens a `ContentDialog`; the MIDI map as a `ListView` like the key mappings page. | 3 |
 | T12 | Language | The app language. | Settings root: a `ComboBox` card. | `SettingsCard` with a `ComboBox`; an `InfoBar` says that a restart applies it. | 3 |
 
@@ -99,6 +99,6 @@ If the inputs and capture items grow (several cameras, multi-view, recording sta
 
 ## Suggested order
 
-1. Priority 1: E7 new from text, T1 groups and labels, T2 key mappings. Built, but for the hot key of a slide (T2).
-2. Priority 2: the Settings pages that have cards with no page today (T3 Bibles, T4 Network), then the rest of T7 for screens, T10 media, C1 scheduling, E1 and E2 presentation details.
+1. Priority 1: E7 new from text, T1 groups and labels, T2 key mappings. Built.
+2. Priority 2: the Settings pages that have cards with no page today (T3 Bibles, T4 Network), then the rest of T7 for screens, C1 scheduling, E1 and E2 presentation details.
 3. Priority 3 when the app needs them.

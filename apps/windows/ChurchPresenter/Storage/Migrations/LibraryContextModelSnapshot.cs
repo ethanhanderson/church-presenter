@@ -22,6 +22,9 @@ namespace ChurchPresenter.Storage.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("AtEnd")
+                        .HasColumnType("INTEGER");
+
                     b.Property<long>("CreatedAt")
                         .HasColumnType("INTEGER");
 
@@ -45,14 +48,14 @@ namespace ChurchPresenter.Storage.Migrations
                     b.Property<Guid?>("FolderId")
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("Foreground")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Input")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<bool>("IsAudio")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("Loop")
                         .HasColumnType("INTEGER");
 
                     b.Property<long>("ModifiedAt")

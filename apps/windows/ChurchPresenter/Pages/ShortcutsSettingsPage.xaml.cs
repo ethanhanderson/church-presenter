@@ -19,7 +19,13 @@ public sealed class KeyRow(object source) : Observable
     public bool IsChanged => Command is { } c && Shortcuts.IsChanged(c);
     public string Note => !IsChanged ? "" : Command!.Default.Length > 0 ? $"Customized. It started with {Command.Default}." : "Customized. It started with no key.";
     public string ResetText => Command is { Default.Length: > 0 } c ? $"Reset to {c.Default}" : "Reset to no key";
-    public string Conflict => string.Join(", ", (IsFixed ? [] : Shortcuts.Users(Key, Source)).Select(u => u.Name)) is { Length: > 0 } others ? $"Also the key of {others}" : "";
+    /// <summary>For a group: the presentations where a slide has its key.</summary>
+    public IReadOnlyList<string> Slides { get; set; } = [];
+    public string Conflict => string.Join(". ", new[]
+    {
+        string.Join(", ", (IsFixed ? [] : Shortcuts.Users(Key, Source)).Select(u => u.Name)) is { Length: > 0 } others ? $"Also the key of {others}" : "",
+        Slides.Count > 0 ? $"Also the hot key of a slide, which goes first, in {Shortcuts.Some(Slides)}" : "",
+    }.Where(t => t.Length > 0));
     public string Spoken => string.Join(", ", new[] { Name, Key.Length > 0 ? Key : Without, IsFixed ? "cannot change" : "", Note, Conflict }.Where(t => t.Length > 0));
 
     public void Refresh() { foreach (var p in new[] { nameof(Name), nameof(Key), nameof(IsChanged), nameof(Note), nameof(Conflict), nameof(Spoken) }) Raise(p); }
@@ -62,8 +68,17 @@ public sealed partial class ShortcutsSettingsPage : Page
             return _all.Find(s => s.Title == title && s.All.SequenceEqual(rows)) ?? new(title, rows);
         }
         KeySection Area(string title, KeyArea area) => Section(title, Shortcuts.Commands.Where(c => c.Area == area));
+        ReadSlides(GroupCatalog.All.Select(g => known.GetValueOrDefault(g) ?? (known[g] = new KeyRow(g))));
         _all = [Area("Every page", KeyArea.Everywhere), Area("Show page", KeyArea.Show), Section("Slide groups, on the Show page", GroupCatalog.All), Section("Macros, on every page", LiveState.Current.Macros), Area("Edit page", KeyArea.Edit), Area("Lists", KeyArea.Lists)];
         Refresh();
+    }
+
+    /// <summary>Finds the slides that have the key of a group. It reads the library, so it runs when a key can have changed and not at each letter of a search.</summary>
+    static void ReadSlides(IEnumerable<KeyRow> groups)
+    {
+        var rows = groups.ToList();
+        var slides = AppLibrary.SlidesWithKey(rows.Select(r => (SlideGroup)r.Source).Where(g => g.Shortcut.Length == 1).Select(g => (g, g.Shortcut[0])).ToList());
+        foreach (var r in rows) r.Slides = slides[((SlideGroup)r.Source).Id].ToList();
     }
 
     /// <summary>Shows the rows that the search and the filter let through.</summary>
@@ -98,6 +113,7 @@ public sealed partial class ShortcutsSettingsPage : Page
     {
         if (e.ClickedItem is not KeyRow { IsFixed: false } row) return;
         await KeyDialog.ShowAsync(XamlRoot, row.Source);
+        if (row.Source is SlideGroup) ReadSlides(_all.SelectMany(s => s.All).Where(r => r.Source is SlideGroup));
         Refresh();
         if (sender is ListView list && list.ContainerFromItem(row) is ListViewItem item) item.Focus(FocusState.Programmatic);
     }

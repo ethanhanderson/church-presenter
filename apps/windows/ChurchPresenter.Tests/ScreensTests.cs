@@ -68,7 +68,7 @@ public sealed class ScreensTests
         Live.SetOutputs(added, [On(Side), new(Guid.CreateVersion7(), OutputKind.Window)]);
         Live.SetOutputs(Screen("main"), [On(Wall)]);
         Live.RenameScreen(Screen("lobby"), "Foyer");
-        Live.SetOutputs(Screen("main"), Screen("main").Outputs.Select(o => o with { Corners = new CornerPin().With(1, -0.05, 0.02), Color = new(Red: 0.9, Gamma: 1.2) }).ToList());
+        Live.SetOutputs(Screen("main"), Screen("main").Outputs.Select(o => o with { Corners = new CornerPin().With(1, -0.05, 0.02), Color = new(Red: 0.9, Gamma: 1.2), Bits = 10 }).ToList());
         Screen("main").Arrangement = new(PictureFit.Bars, true, 0.1, 2);
         Screen("lobby").Background = "#00B140";
         var before = Shown();
@@ -89,6 +89,22 @@ public sealed class ScreensTests
         Restart();
         Assert.AreEqual("Main projectors Clean feed False, Lobby Full True, Stage monitor Pastor True", string.Join(", ", Live.Screens.Select(s => $"{s.Name} {s.Look} {s.IsEnabled}")));
         Assert.IsTrue(Live.Screens.All(s => s.Outputs.Count == 0));
+    }
+
+    /// <summary>A library from before the color depth could be chosen says nothing about it.</summary>
+    [TestMethod]
+    public void AnOldOutputHas8Bits()
+    {
+        Live.SetOutputs(Screen("main"), [On(Wall) with { Bits = 10 }]);
+        Assert.IsTrue(AppLibrary.SaveNow());
+        AppLibrary.Store!.Write(db =>
+        {
+            var row = db.Settings.Single(s => s.Key == "outputs");
+            StringAssert.Contains(row.Json, ",\"Bits\":10");
+            row.Json = row.Json.Replace(",\"Bits\":10", "");
+        });
+        Restart();
+        Assert.AreEqual(8, Screen("main").Outputs[0].Bits);
     }
 
     [TestMethod]

@@ -11,6 +11,8 @@ namespace ChurchPresenter.Data;
 /// </summary>
 public sealed record Display(string Id, string Name, int Number, RectInt32 Bounds, bool IsPrimary)
 {
+    /// <summary>The bits of each color that Windows sends to it now; 0 when Windows does not say.</summary>
+    public int Bits { get; init; }
     public string Size => $"{Bounds.Width}×{Bounds.Height}";
     public string Label => $"Display {Number} · {Name} · {Size}";
 }
@@ -72,15 +74,15 @@ public static class Displays
         // Windows can call three displays 1, 2 and 10. The operator reads 1, 2 and 3.
         return [.. found.OrderBy(f => NumberIn(f.Gdi)).Select((f, i) =>
         {
-            var (path, name) = monitors.GetValueOrDefault(f.Gdi, ("", ""));
-            return new Display(path.Length > 0 ? path : f.Gdi, name.Length > 0 ? name : "Built-in or unknown display", i + 1, f.Area.OuterBounds, f.Area.IsPrimary);
+            var (path, name, bits) = monitors.GetValueOrDefault(f.Gdi, ("", "", 0));
+            return new Display(path.Length > 0 ? path : f.Gdi, name.Length > 0 ? name : "Built-in or unknown display", i + 1, f.Area.OuterBounds, f.Area.IsPrimary) { Bits = bits };
         })];
     }
 
-    /// <summary>The device path and the model name of the monitor behind each GDI device name, such as \\.\DISPLAY2.</summary>
-    static Dictionary<string, (string Path, string Name)> Monitors()
+    /// <summary>The device path, the model name and the bits of each color of the monitor behind each GDI device name, such as \\.\DISPLAY2.</summary>
+    static Dictionary<string, (string Path, string Name, int Bits)> Monitors()
     {
-        var result = new Dictionary<string, (string, string)>();
+        var result = new Dictionary<string, (string, string, int)>();
         const uint onlyActive = 2;
         // The displays can change between the two calls, and then the second one says that the space is too small.
         for (int tries = 0; tries < 3; tries++)
@@ -94,8 +96,9 @@ public static class Displays
                 var source = new SourceName { Header = new() { Type = 1, Size = Marshal.SizeOf<SourceName>(), Adapter = p.SourceAdapter, Id = p.SourceId } };
                 var target = new TargetName { Header = new() { Type = 2, Size = Marshal.SizeOf<TargetName>(), Adapter = p.TargetAdapter, Id = p.TargetId } };
                 if (DisplayConfigGetDeviceInfo(ref source) != 0 || DisplayConfigGetDeviceInfo(ref target) != 0) continue;
+                var color = new ColorInfo { Header = new() { Type = 9, Size = Marshal.SizeOf<ColorInfo>(), Adapter = p.TargetAdapter, Id = p.TargetId } };
                 // Two monitors that show the same picture are one display area: the first one names it.
-                result.TryAdd(source.Gdi, (target.Path, target.Name));
+                result.TryAdd(source.Gdi, (target.Path, target.Name, DisplayConfigGetDeviceInfo(ref color) == 0 ? color.Bits : 0));
             }
             return result;
         }
@@ -134,6 +137,8 @@ public static class Displays
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Path;
     }
 
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] struct ColorInfo { public Header Header; public uint Flags; public int Encoding, Bits; }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct MonitorInfo
     {
@@ -149,4 +154,5 @@ public static class Displays
     [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags, ref uint pathCount, [Out] PathInfo[] paths, ref uint modeCount, [Out] ModeInfo[] modes, IntPtr topology);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceName name);
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref TargetName name);
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref ColorInfo info);
 }

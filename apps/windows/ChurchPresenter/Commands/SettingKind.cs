@@ -14,9 +14,9 @@ sealed class SettingKind : Kind
     enum TransitionKind { Cut, Dissolve, Advanced }
 
     sealed record AppPart(ElementTheme Theme = ElementTheme.Default);
-    sealed record ShowPart(bool PlayThrough = false, bool Shuffle = false, ScriptureOptions? Scripture = null);
+    sealed record ShowPart(bool PlayThrough = false, bool Shuffle = false, bool Continuous = false, ScriptureOptions? Scripture = null);
     /// <summary>Name is what a display is called. The app fills it in, and an agent does not have to write it.</summary>
-    sealed record OutputPart(OutputKind Kind = OutputKind.Display, string? Display = null, string? Name = null, Guid? Id = null, CornerPin? Corners = null, OutputColor? Color = null);
+    sealed record OutputPart(OutputKind Kind = OutputKind.Display, string? Display = null, string? Name = null, Guid? Id = null, CornerPin? Corners = null, OutputColor? Color = null, int Bits = 8);
     sealed record ScreenPart(string? Key = null, string? Name = null, ScreenGroup? Group = null, string? Look = null, bool Enabled = false, OutputPart[]? Outputs = null, Arrangement? Arrangement = null, string? Background = null);
     sealed record ScreensPart(ScreenPart[] Screens, bool OnAtStart = true);
     sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1);
@@ -30,13 +30,13 @@ sealed class SettingKind : Kind
     static LiveState Live => LiveState.Current;
     static readonly Part[] Parts =
     [
-        new("screens", "The audience and stage screens. Look is a layer set, or a stage layout on a stage screen. Outputs says where the screen shows: Kind Display with the number, name or identity of a display in Display, or Kind Window for a rehearsal window. Add a screen without a Key; leave one out to remove it. Corners moves the corners of the picture on a display, as a part of its width and height, and Color sets Red, Green and Blue (0 to 1), Gamma and Black. Arrangement says how the displays share the picture: Fit is Fill, Bars or Stretch; IsWide makes one wide picture with an Overlap of 0 to 0.5. OnAtStart false starts the app with every screen off", typeof(ScreensPart),
+        new("screens", "The audience and stage screens. Look is a layer set, or a stage layout on a stage screen. Outputs says where the screen shows: Kind Display with the number, name or identity of a display in Display, or Kind Window for a rehearsal window. Add a screen without a Key; leave one out to remove it. Corners moves the corners of the picture on a display, as a part of its width and height, and Color sets Red, Green and Blue (0 to 1), Gamma and Black. Bits is 8, or 10 for softer gradients on a display that gets 10 bits from Windows. Arrangement says how the displays share the picture: Fit is Fill, Bars or Stretch; IsWide makes one wide picture with an Overlap of 0 to 0.5. OnAtStart false starts the app with every screen off", typeof(ScreensPart),
             ScreensNow, CheckScreens, next =>
             {
                 var part = (ScreensPart)next;
                 Live.ScreensOnAtStart = part.OnAtStart;
                 Live.SetScreens([.. part.Screens.Select(s => new ScreenState(s.Key, s.Name!, s.Group!.Value, s.Look!, s.Enabled, Live.FindScreen(s.Key!)?.OldNames.ToArray(),
-                    [.. s.Outputs!.Select(o => new ScreenOutput(o.Id!.Value, o.Kind, o.Display ?? "", o.Name ?? "", o.Corners, o.Color))], s.Arrangement, s.Background!))]);
+                    [.. s.Outputs!.Select(o => new ScreenOutput(o.Id!.Value, o.Kind, o.Display ?? "", o.Name ?? "", o.Corners, o.Color, Bits: o.Bits))], s.Arrangement, s.Background!))]);
             }),
         new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content. Leave out a layer of your own to remove it", typeof(LayersPart),
             () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity))]), CheckLayers,
@@ -54,11 +54,18 @@ sealed class SettingKind : Kind
             foreach (var n in names) Live.MacroCollections.Add(n);
         }),
         new("audio", "The channels, the outputs with their device, volume, delay and routes, and the channel pair of each source", typeof(AudioSettings), () => LibrarySettings.Audio, CheckAudio, next => LibrarySettings.Apply((AudioSettings)next)),
-        new("show", "How the audio bin plays on, and how a passage becomes slides", typeof(ShowPart), () => new ShowPart(Live.PlayThrough, Live.Shuffle, ScriptureOptions.Last), (next, _, wrong) =>
+        new("media", "How a new image or video starts in the bin, and whether a video in the foreground fades the audio bin out. Scale is Fill, Fit or Stretch. AtEnd is Hold, Loop, Stop or Next", typeof(MediaSettings), () => MediaSettings.Current, (next, _, wrong) =>
+        {
+            var m = (MediaSettings)next;
+            m = m with { Images = m.Images ?? new(), Videos = m.Videos ?? new() };
+            foreach (var (name, scale) in new[] { ("Images", m.Images.Scale), ("Videos", m.Videos.Scale) }) if (scale is not ("Fill" or "Fit" or "Stretch")) wrong($"content.{name}.Scale is Fill, Fit or Stretch");
+            return m;
+        }, next => MediaSettings.Current = (MediaSettings)next),
+        new("show", "How the audio bin plays on, whether the service goes on by itself, and how a passage becomes slides. With Continuous, the next item starts when the video or the song of a media card ends; everything else waits for the operator", typeof(ShowPart), () => new ShowPart(Live.PlayThrough, Live.Shuffle, Live.Continuous, ScriptureOptions.Last), (next, _, wrong) =>
         {
             if (((ShowPart)next).Scripture is { VersesPerSlide: < 1 or > 3 }) wrong("content.Scripture.VersesPerSlide goes from 1 to 3");
             return next;
-        }, next => { var s = (ShowPart)next; (Live.PlayThrough, Live.Shuffle, ScriptureOptions.Last) = (s.PlayThrough, s.Shuffle, s.Scripture ?? new()); }),
+        }, next => { var s = (ShowPart)next; (Live.PlayThrough, Live.Shuffle, Live.Continuous, ScriptureOptions.Last) = (s.PlayThrough, s.Shuffle, s.Continuous, s.Scripture ?? new()); }),
         new("shortcuts", "The key of each command: Ctrl, Alt and Shift with a key, as Ctrl+Shift+K, or F1 to F24, PageUp or PageDown alone. An empty text is no key, and null is the key that the command starts with. A macro has its key in its Shortcut, and so does a group", typeof(Dictionary<string, string?>),
             () => Shortcuts.Commands.Where(c => !c.IsFixed).ToDictionary(c => c.Id, c => (string?)Shortcuts.KeyOf(c)), CheckShortcuts, next =>
                 Shortcuts.Changes = Shortcuts.Commands.Where(c => !c.IsFixed && ((Dictionary<string, string?>)next)[c.Id] != c.Default).ToDictionary(c => c.Id, c => ((Dictionary<string, string?>)next)[c.Id]!)),
@@ -113,7 +120,7 @@ sealed class SettingKind : Kind
     }
 
     static ScreensPart ScreensNow() => new([.. Live.Screens.Select(s => new ScreenPart(s.Key, s.Name, s.Group, s.Look, s.IsEnabled,
-        [.. s.Outputs.Select(o => new OutputPart(o.Kind, o.Kind == OutputKind.Display ? o.Display : null, o.Kind == OutputKind.Display ? o.Connected?.Name ?? o.DisplayName : null, o.Id, o.Corners, o.Color))], s.Arrangement, s.Background))], Live.ScreensOnAtStart);
+        [.. s.Outputs.Select(o => new OutputPart(o.Kind, o.Kind == OutputKind.Display ? o.Display : null, o.Kind == OutputKind.Display ? o.Connected?.Name ?? o.DisplayName : null, o.Id, o.Corners, o.Color, o.Bits))], s.Arrangement, s.Background))], Live.ScreensOnAtStart);
 
     static object CheckScreens(object value, object before, Action<string> wrong)
     {
@@ -146,7 +153,8 @@ sealed class SettingKind : Kind
                 var old = now?.Outputs!.FirstOrDefault(x => x.Id == o.Id && o.Id is not null);
                 if (o.Corners is { IsValid: false }) wrong($"content.Screens[{name}].Outputs: a corner moves at most {CornerPin.In} to the middle and {CornerPin.Out} away from it");
                 if (o.Color is { IsValid: false }) wrong($"content.Screens[{name}].Outputs: Red, Green and Blue go from 0 to 1, Gamma from {OutputColor.MinGamma} to {OutputColor.MaxGamma} and Black from 0 to {OutputColor.MaxBlack}");
-                if (o.Kind == OutputKind.Window) { outputs.Add(new(o.Kind, null, null, old?.Id ?? Guid.CreateVersion7())); continue; }
+                if (!ScreenOutput.Depths.Contains(o.Bits)) wrong($"content.Screens[{name}].Outputs: Bits is {string.Join(" or ", ScreenOutput.Depths)}");
+                if (o.Kind == OutputKind.Window) { outputs.Add(new(o.Kind, null, null, old?.Id ?? Guid.CreateVersion7(), Bits: o.Bits)); continue; }
                 var display = Displays.Match(o.Display ?? "");
                 // A display that is not connected stays, and waits. A new one has to be there.
                 var known = display is null ? now?.Outputs!.FirstOrDefault(x => x.Kind == OutputKind.Display && x.Display == o.Display) : null;
@@ -155,7 +163,7 @@ sealed class SettingKind : Kind
                 if (done.SelectMany(d => d.Outputs!.Select(x => (x, d.Name))).Concat(outputs.Select(x => (x, (string?)name))).FirstOrDefault(x => x.x.Display == id) is { x: not null } two) wrong($"content.Screens: {display?.Label ?? known!.Name} is in two outputs, of {two.Item2} and {name}. A display shows one screen");
                 // Without an Id it is the output that has this display now, so its window stays open.
                 old ??= now?.Outputs!.FirstOrDefault(x => x.Display == id);
-                outputs.Add(new(o.Kind, id, display?.Name ?? known!.Name, old?.Id ?? Guid.CreateVersion7(), o.Corners, o.Color));
+                outputs.Add(new(o.Kind, id, display?.Name ?? known!.Name, old?.Id ?? Guid.CreateVersion7(), o.Corners, o.Color, o.Bits));
             }
             done.Add(new(s.Key ?? LiveState.FreeScreenKey(), name, group, look, s.Enabled, [.. outputs], arrangement, background));
         }

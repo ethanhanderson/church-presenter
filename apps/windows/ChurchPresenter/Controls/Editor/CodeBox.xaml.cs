@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
 using Microsoft.UI.Dispatching;
@@ -18,9 +19,10 @@ public sealed partial class CodeBox : UserControl
     sealed record Draft(string From, string Text);
     static readonly ConditionalWeakTable<object, Draft> Drafts = [];
 
-    readonly DispatcherQueueTimer _typed, _rest;
+    readonly DispatcherTimer _typed, _rest;
     object? _owner;
     Action<string> _set = _ => { };
+    Func<bool>? _full;
     /// <summary>The code of the owner, as this box knows it. Another code there comes from an undo or another page.</summary>
     string _code = "";
     string? _before;
@@ -30,28 +32,22 @@ public sealed partial class CodeBox : UserControl
     {
         InitializeComponent();
         HelpText.Text = ShaderCode.Help;
-        (_typed, _rest) = (Timer(300, Check), Timer(1500, EndStep));
-        Unloaded += (_, _) => Leave();
-    }
-
-    DispatcherQueueTimer Timer(int ms, Action act)
-    {
-        var t = DispatcherQueue.CreateTimer();
-        (t.Interval, t.IsRepeating) = (TimeSpan.FromMilliseconds(ms), false);
-        t.Tick += (_, _) => act();
-        return t;
+        (_typed, _rest) = (Ui.Pause(300, Check), Ui.Pause(1500, EndStep));
+        Loaded += (_, _) => { ShaderSpeed.Changed -= OnSpeed; ShaderSpeed.Changed += OnSpeed; };
+        Unloaded += (_, _) => { ShaderSpeed.Changed -= OnSpeed; Leave(); };
     }
 
     static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
     string Text => Lines(Box.Text);
 
     /// <summary>Shows the code of an owner: a layer or a shader. The text of the user stays when nobody else changed the code.</summary>
-    public void Show(object owner, string code, Action<string> set)
+    /// <param name="full">Whether the code draws in one picture with media, words or a shape; see <see cref="CodeUse"/>.</param>
+    public void Show(object owner, string code, Action<string> set, Func<bool>? full = null)
     {
         code = Lines(code);
         if (ReferenceEquals(owner, _owner) && code == _code) return;
         if (!ReferenceEquals(owner, _owner)) Leave();
-        (_owner, _code, _set) = (owner, code, set);
+        (_owner, _code, _set, _full) = (owner, code, set, full);
         Box.Text = Drafts.TryGetValue(owner, out var draft) && draft.From == code ? draft.Text : code;
         Check();
     }
@@ -88,11 +84,13 @@ public sealed partial class CodeBox : UserControl
         var made = await ShaderCode.Compile(text);
         if (!ReferenceEquals(owner, _owner) || owner is null || text != Text) return;
         Say(made.Error, made.Line);
+        if (made.Error is null) SaySpeed();
         if (made.Error is not null || text == _code) return;
         _before ??= _code;
         _code = text;
         Drafts.Remove(owner);
         _set(text);
+        SaySpeed();
         _rest.Stop();
         _rest.Start();
     }
@@ -105,6 +103,17 @@ public sealed partial class CodeBox : UserControl
         var (after, set) = (_code, _set);
         if (before != after) UndoStack.Edit.Record("Change shader code", () => set(after), () => set(before));
     }
+
+    /// <summary>The time of the code comes a moment after the code itself.</summary>
+    void SaySpeed()
+    {
+        if (_owner is null || _line > 0 || Text != _code || ShaderSpeed.Note(new CodeUse[] { new(_code, _full?.Invoke() == true) }) is not { } slow) return;
+        StateIcon.Glyph = "\uE7BA";
+        StateText.Text = slow;
+        StateText.Style = (Style)Application.Current.Resources["CriticalCaptionTextStyle"];
+        ToolTipService.SetToolTip(StateText, slow);
+    }
+    void OnSpeed() => DispatcherQueue.TryEnqueue(SaySpeed);
 
     void Say(string? error, int line)
     {

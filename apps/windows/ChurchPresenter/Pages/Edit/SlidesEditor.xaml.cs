@@ -430,7 +430,10 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         if (SlideLabelBox.Text != slide.SlideLabel) SlideLabelBox.Text = slide.SlideLabel;
         SetChoices(SlideGroupBox, GroupCatalog.Choices(item), slide.Group);
         SlideEnabled.IsOn = slide.IsEnabled;
-        if (SlideHotKey.Text != slide.HotKey) SlideHotKey.Text = slide.HotKey;
+        if (SlideHotKey.Text != slide.KeyText) SlideHotKey.Text = slide.KeyText;
+        HotKeyNote.Text = Shortcuts.SlideNote(slide) ?? "";
+        HotKeyWarning.Visibility = Ui.Has(HotKeyNote.Text);
+        HotKeyHelp.Visibility = HotKeyNote.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
         SlideBackground.Content = BackgroundOf(slide);
         SlideTransition.Place = TransitionPlace.Of(new[] { slide });
         FillActions(slide);
@@ -547,10 +550,17 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnEditGroups(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(GroupsSettingsPage));
 
-    void OnHotKeyLostFocus(object sender, RoutedEventArgs e)
+    void OnHotKeyChanging(TextBox sender, TextBoxBeforeTextChangingEventArgs args) => args.Cancel = args.NewText.Length > 0 && Shortcuts.SlideKey(args.NewText) is null;
+
+    /// <summary>The key is one character, so it is whole as soon as it is typed. The next one that is typed replaces it.</summary>
+    void OnHotKeyChanged(object sender, TextChangedEventArgs e)
     {
-        if (_slide is { } s) Commit("Change hot key", s.HotKey, SlideHotKey.Text.Trim(), v => s.HotKey = v);
+        if (SlideHotKey.FocusState != FocusState.Unfocused) SlideHotKey.SelectAll();
+        // The box also changes when another slide shows here, and then it has the key of that slide.
+        if (_slide is { } s && Shortcuts.SlideKey(SlideHotKey.Text)?.ToString() is var key && (key ?? "") != s.KeyText) Commit("Change hot key", s.HotKey, key ?? "", v => s.HotKey = v);
     }
+
+    void OnHotKeyFocus(object sender, RoutedEventArgs e) => SlideHotKey.SelectAll();
 
     void OnEnabledToggled(object sender, RoutedEventArgs e)
     {

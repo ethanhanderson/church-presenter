@@ -63,7 +63,7 @@ public sealed partial class TransitionPicker : UserControl
 
     readonly TransitionPlace _place;
     readonly Transition? _before;
-    readonly DispatcherQueueTimer _settle;
+    readonly DispatcherTimer _settle;
     /// <summary>What the picker shows. The place gets it when the slider rests.</summary>
     Transition? _now;
     /// <summary>The last one of its own, so the buttons Default and Cut do not lose it.</summary>
@@ -83,9 +83,7 @@ public sealed partial class TransitionPicker : UserControl
         // A prop has no level above, and the bar has its own button for the cut.
         KindGroup.Visibility = Ui.Vis(place.Above is not null || place.Step.Length > 0);
         KindGroup.Children[0].Visibility = Ui.Vis(place.Above is not null);
-        _settle = DispatcherQueue.CreateTimer();
-        (_settle.Interval, _settle.IsRepeating) = (TimeSpan.FromMilliseconds(200), false);
-        _settle.Tick += (_, _) => Give();
+        _settle = Ui.Pause(200, Give);
         Gallery.Fill();
         Load();
     }

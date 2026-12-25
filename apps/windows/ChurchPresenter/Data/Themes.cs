@@ -5,7 +5,7 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// One layout inside a theme, such as "Lyrics lower third". Its first text object is the style that slides take when the
-/// theme is applied; other objects are the theme's own shapes. A theme slide has no words of its own: Sample is preview text.
+/// theme is applied; copies of the other objects, such as shapes, shaders and filters, go into those slides. A theme slide has no words of its own: Sample is preview text.
 /// </summary>
 public sealed class ThemeSlide : Observable
 {
@@ -22,6 +22,9 @@ public sealed class ThemeSlide : Observable
     [Stored] public ObservableCollection<CanvasObject> Objects { get; } = [];
     /// <summary>The text object whose style slides take. Requires: Objects has a text object.</summary>
     public CanvasObject TextBox => Objects.First(o => o.Kind == CanvasKind.Text);
+
+    /// <summary>The place for a new background: over the backgrounds that are there, and below all other objects, so it hides no words.</summary>
+    public int BackgroundPlace => Objects.TakeWhile(o => o.Kind is CanvasKind.Shader or CanvasKind.Media).Count();
 }
 
 public sealed class Theme : Observable, IContent
@@ -54,34 +57,72 @@ public static class ThemeCatalog
         return LiveState.Current.Items.Where(i => i.Theme == path).ToList();
     }
 
+    static CanvasObject WordsOf(Slide s) => s.Objects.First(o => o.IsSlideText);
+
     /// <summary>
     /// Applies a theme slide to slides: each slide's words object takes the theme text box's style and geometry, and the item's
-    /// Theme is set when every slide of it is given. The words stay.
+    /// Theme is set when every slide of it is given. The words stay. The other objects of the theme slide come into the slides, below
+    /// or above the words as in the theme, and take the place of those of an earlier theme. The slide's own objects stay.
     /// </summary>
-    public static void Apply(Theme theme, ThemeSlide slide, IEnumerable<Slide> slides)
+    public static void Apply(Theme theme, ThemeSlide slide, IEnumerable<Slide> slides) => Steps(theme, slide, slides.ToList()).Do();
+
+    /// <summary>The two halves of an undo step. Do can run again after Undo, and then the slides have the same objects again, because later steps know them.</summary>
+    public static (Action Do, Action Undo) Steps(Theme theme, ThemeSlide slide, IReadOnlyList<Slide> slides)
     {
-        var given = slides.ToList();
-        var style = slide.TextBox;
-        foreach (var s in given) s.Objects.First(o => o.IsSlideText).CopyStyleFrom(style, geometry: true);
-        var path = PathOf(theme, slide);
-        foreach (var item in given.Select(s => s.Item).Distinct().ToList())
+        var words = slide.TextBox;
+        int at = slide.Objects.IndexOf(words);
+        List<CanvasObject> Copies(Func<int, bool> which) => slide.Objects.Where((o, i) => i != at && which(i)).Select(o => { var c = o.Clone(); c.FromTheme = true; return c; }).ToList();
+        var style = words.Clone();
+        var changes = slides.Select(s =>
         {
-            if (item.Slides.All(given.Contains)) item.Theme = path;
-            item.RaiseSlidesChanged();
+            var before = s.Objects.ToList();
+            var own = before.Where(o => !o.FromTheme).ToList();
+            own.InsertRange(own.IndexOf(WordsOf(s)) + 1, Copies(i => i > at));
+            return (Slide: s, Style: WordsOf(s).Clone(), Before: before, After: Copies(i => i < at).Concat(own).ToList());
+        }).ToList();
+        var items = slides.Select(s => s.Item).Distinct().Select(i => (Item: i, i.Theme, Whole: i.Slides.All(slides.Contains))).ToList();
+        var path = PathOf(theme, slide);
+
+        void Show()
+        {
+            foreach (var i in items) i.Item.RaiseSlidesChanged();
+            LiveState.Current.RebuildSlides();
         }
-        LiveState.Current.RebuildSlides();
+        return (() =>
+        {
+            foreach (var c in changes) { Put(c.Slide, c.After); WordsOf(c.Slide).CopyStyleFrom(style, geometry: true); }
+            foreach (var i in items) if (i.Whole) i.Item.Theme = path;
+            Show();
+        }, () =>
+        {
+            foreach (var c in changes) { Put(c.Slide, c.Before); WordsOf(c.Slide).CopyStyleFrom(c.Style, geometry: true); }
+            foreach (var i in items) i.Item.Theme = i.Theme;
+            Show();
+        });
+    }
+
+    /// <summary>Makes these the objects of the slide. What stays is not taken out, so an editor that shows it keeps its selection.</summary>
+    static void Put(Slide slide, List<CanvasObject> objects)
+    {
+        var now = slide.Objects;
+        for (int i = now.Count - 1; i >= 0; i--) if (!objects.Contains(now[i])) now.RemoveAt(i);
+        for (int i = 0; i < objects.Count; i++)
+            if (now.IndexOf(objects[i]) is var was && was < 0) now.Insert(i, objects[i]);
+            else if (was != i) now.Move(was, i);
+    }
+
+    /// <summary>Gives a new slide the look of another one: the style of its words and what the theme put on it.</summary>
+    public static void CopyLook(Slide from, Slide to)
+    {
+        WordsOf(to).CopyStyleFrom(WordsOf(from), geometry: true);
+        Put(to, from.Objects.Where(o => o.FromTheme || o.IsSlideText).Select(o => o.IsSlideText ? WordsOf(to) : o.Clone()).ToList());
     }
 
     /// <summary>Applies a theme slide to a whole item, as one undo step.</summary>
     public static void ApplyTo(ServiceItem item, Theme theme, ThemeSlide slide)
     {
-        var slides = item.Slides.ToList();
-        // Undo puts each words object back with Clone and CopyStyleFrom, because Apply changes style and geometry together.
-        var saved = slides.Select(s => s.Objects.First(o => o.IsSlideText)).Select(w => (Words: w, Style: w.Clone())).ToList();
-        string previous = item.Theme;
-        UndoStack.Edit.Do("Apply theme",
-            () => Apply(theme, slide, slides),
-            () => { saved.ForEach(p => p.Words.CopyStyleFrom(p.Style, true)); item.Theme = previous; });
+        var (apply, back) = Steps(theme, slide, item.Slides.ToList());
+        UndoStack.Edit.Do("Apply theme", apply, back);
     }
 
     /// <summary>The themes a new library starts with: "Worship" (the default for songs) and "Clean".</summary>

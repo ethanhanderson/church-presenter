@@ -46,15 +46,17 @@ public sealed class OutputTests
         t.Sought += Jumped;
         try
         {
-            (media.IsOn, t.IsLooping, t.Duration, t.Position, t.IsPlaying) = (true, false, 2, 0.5, true);
+            (media.IsOn, t.AtEnd, t.Duration, t.Position, t.IsPlaying) = (true, EndAction.Hold, 2, 0.5, true);
             jumps = 0;
             Live.Tick();
             Assert.AreEqual((1.5, true), (t.Position, t.IsPlaying), "without a player each tick is a second");
             Live.Tick();
             Assert.AreEqual((2.0, false), (t.Position, t.IsPlaying), "the end");
 
-            Live.PlayedTo = _ => 1.25;
             t.IsPlaying = true;
+            Assert.AreEqual((0.0, 1), (t.Position, jumps), "a start at the end begins again");
+            jumps = 0;
+            Live.PlayedTo = _ => 1.25;
             Live.Tick();
             Assert.AreEqual((1.25, true), (t.Position, t.IsPlaying), "the player says where it is");
             Live.PlayedTo = _ => 2;
@@ -129,6 +131,34 @@ public sealed class OutputTests
         Assert.AreEqual(output, preview with { Time = output.Time, Layers = [.. preview.Layers.Select(l => l.Key == "slide" ? l with { Opacity = 1 } : l)] }, "all else is the same");
         over = false;
         Assert.AreEqual(1, Shown(), "the pointer left the button");
+    }
+
+    /// <summary>A media card with no file cannot replace anything: the words before it stay on the screens, also after an edit of the service.</summary>
+    [TestMethod]
+    public void ACardWithAMissingFileLeavesTheWordsUp()
+    {
+        var song = new ServiceItem { Title = "Doxology" };
+        song.Slides.Add(new() { Item = song, Number = 1, Text = "Praise God, from whom all blessings flow" });
+        song.Slides.Add(new() { Item = song, Number = 2, Text = "Praise him, all creatures here below" });
+        var card = LiveState.MediaItem("Gone", new(MediaKind.Video, "No such file"));
+        Live.Service.Add(new("Test", [song, card]));
+        Live.RebuildSlides();
+        try
+        {
+            string Shown() => string.Join(" ", Builder().Build(Live.Snapshot(), Main, 16 / 9.0).Layers.First(l => l.Key == "slide").Items.OfType<TextItem>().Select(t => t.Words));
+            Live.TakeSlide(Live.Slides.IndexOf(song.Slides[1]));
+            string words = Shown();
+            StringAssert.Contains(words, "creatures");
+            int at = Live.Slides.IndexOf(card.Slides[0]);
+            Live.TakeSlide(at);
+            Assert.AreEqual(words, Shown());
+            Assert.AreEqual(at, Live.LiveSlideIndex, "Next goes on past the card");
+            Live.RebuildSlides();
+            Assert.AreEqual((words, at), (Shown(), Live.LiveSlideIndex), "after an edit");
+            Live.TakeSlide(Live.Slides.IndexOf(song.Slides[0]));
+            StringAssert.Contains(Shown(), "blessings");
+        }
+        finally { Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); }
     }
 
     /// <summary>In a service a slide and its media change as one, so both take the transition of the slide. Media from the bin takes the one of the media.</summary>
@@ -257,7 +287,84 @@ public sealed class OutputTests
         finally { End(output, window); }
     }
 
+    /// <summary>The picture must not stop when the operator changes the depth, and a card that cannot do it stays at 8.</summary>
+    [TestMethod]
+    public void AnOutputGoesOnWithAnotherColorDepth()
+    {
+        int shows = 0;
+        var output = Start(out var window, () => Interlocked.Increment(ref shows));
+        try
+        {
+            output.Show(Plan(Frame(Layer(1, new BoxItem(new(0, 0, 960, 1080), new(Colors.White))))));
+            output.Resize(320, 180);
+            Until(() => shows == 1, "the first picture");
+            foreach (var bits in new[] { 10, 8 })
+            {
+                output.Bits = bits;
+                Until(() => output.Count.Now.Bits == bits, $"{bits} bits");
+                int before = output.Frames;
+                Until(() => output.Frames > before, "a picture after the change");
+                Assert.IsTrue(output.HasPicture);
+            }
+            Assert.AreEqual(1, shows);
+        }
+        finally { End(output, window); }
+    }
+
+    // ---- What came late ----
+
+    /// <summary>A display with 60 pictures each second. Each step is a picture: what it is, and the refresh at which it came.</summary>
+    static PictureCount.Numbers Counted(params (bool Follows, int Video, double At)[] pictures)
+    {
+        var count = new PictureCount();
+        count.Cut(1 / 60.0, 8);
+        var video = new object();
+        uint id = 0;
+        foreach (var (follows, frame, at) in pictures)
+        {
+            if (frame > 0) count.Video(video, frame / 24.0);
+            count.Gave(++id, follows, null);
+            // A picture without a time: Windows only told of the next one.
+            if (at > 0) count.Came(new(id, 100 + at / 60));
+        }
+        return count.Now;
+    }
+
+    [TestMethod]
+    public void OnlyAPictureThatHadToComeCanBeLate()
+    {
+        // It moves, one picture stays for three, and then it stands still for a second and moves again.
+        var n = Counted((false, 0, 1), (true, 0, 2), (true, 0, 5), (true, 0, 6), (false, 0, 66), (true, 0, 67)).Moves;
+        Assert.AreEqual((4, 1, 50.0), (n.Pictures, n.Late, Math.Round(n.Longest, 3)));
+        CollectionAssert.AreEqual(new[] { 3, 0, 1, 0, 0 }, n.Held);
+        // Windows told nothing of two pictures. They came in time when the one after them did.
+        n = Counted((false, 0, 1), (true, 0, 0), (true, 0, 0), (true, 0, 4)).Moves;
+        Assert.AreEqual((3, 0), (n.Pictures, n.Late));
+        n = Counted((false, 0, 1), (true, 0, 0), (true, 0, 0), (true, 0, 7)).Moves;
+        Assert.AreEqual((3, 1, 66.667), (n.Pictures, n.Late, Math.Round(n.Longest, 3)));
+    }
+
+    [TestMethod]
+    public void TheGapsOfAVideoCountItsOwnPictures()
+    {
+        // 24 pictures each second: each one shows for 2 or 3 pictures of the display. That is not late, but 6 is.
+        var n = Counted((false, 1, 1), (true, 1, 2), (true, 2, 3), (true, 2, 4), (true, 2, 5), (true, 3, 6), (true, 3, 7), (true, 3, 8), (true, 3, 9), (true, 3, 10), (true, 3, 11), (true, 4, 12));
+        Assert.AreEqual((3, 1, 100.0, 50.0), (n.Video.Pictures, n.Video.Late, Math.Round(n.Video.Longest, 3), Math.Round(n.Normal, 3)));
+        CollectionAssert.AreEqual(new[] { 0, 1, 1, 0, 1 }, n.Video.Held);
+    }
+
     /// <summary>The window is never shown. A size that no graphics card can do has the same effect as a lost device: the picture fails.</summary>
+    /// <summary>A DispatcherQueueTimer in a control holds its page forever, and each garbage collection then stops the outputs for longer.</summary>
+    [TestMethod]
+    public void NoControlHasATimerThatHoldsItsPage()
+    {
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        var controls = typeof(MainWindow).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(Microsoft.UI.Xaml.UIElement))).ToList();
+        Assert.IsGreaterThan(20, controls.Count);
+        var bad = controls.SelectMany(t => t.GetFields(own)).Where(f => f.FieldType == typeof(Microsoft.UI.Dispatching.DispatcherQueueTimer)).Select(f => $"{f.DeclaringType!.Name}.{f.Name}");
+        Assert.AreEqual("", string.Join(", ", bad), "Use Ui.Pause for these.");
+    }
+
     [TestMethod]
     public void AnOutputStartsAgainAfterAProblem()
     {

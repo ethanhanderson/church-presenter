@@ -37,6 +37,7 @@ public sealed partial class OutputPage : Page
         AddColor("Blue", 0, 100, 1, c => c.Blue * 100, (c, v) => c with { Blue = v / 100 }, v => $"{v:0} %");
         AddColor("Middle tones", OutputColor.MinGamma, OutputColor.MaxGamma, 0.05, c => c.Gamma, (c, v) => c with { Gamma = Math.Round(v, 2) }, v => $"{v:0.00}");
         AddColor("Black level", 0, OutputColor.MaxBlack * 100, 0.5, c => c.Black * 100, (c, v) => c with { Black = v / 100 }, v => $"{v:0.#} %");
+        BitsBox.ItemsSource = ScreenOutput.Depths.Select(b => $"{b} bits").ToArray();
         Loaded += (_, _) => { _live.OutputChanged += Refresh; OutputWindows.Changed += Refresh; Refresh(); };
         Unloaded += (_, _) =>
         {
@@ -129,6 +130,13 @@ public sealed partial class OutputPage : Page
         var color = o.Color ?? OutputColor.None;
         foreach (var (slider, text, get, _, say) in _colors) { slider.Value = get(color); text.Text = say(get(color)); }
         ResetColor.IsEnabled = color != OutputColor.None;
+        BitsBox.SelectedIndex = Math.Max(0, Array.IndexOf(ScreenOutput.Depths, o.Bits));
+        BitsCard.Description = "10 bits make fades and soft gradients smoother. " + (o.Connected?.Bits switch
+        {
+            null or 0 => "Only a display that gets 10 bits from Windows shows them.",
+            >= 10 and var b => $"Windows sends {b} bits to this display now.",
+            var b => $"Windows sends {b} bits to this display now, so 10 would change little. The graphics card's own settings can change that.",
+        });
         GridSwitch.IsOn = OutputWindows.Pattern is { Kind: PatternKind.Grid } p && p.Screen == _of.Screen.Key;
         _filling = false;
     }
@@ -151,6 +159,7 @@ public sealed partial class OutputPage : Page
     void Put(ScreenOutput next) => _live.SetOutputs(_of.Screen, _of.Screen.Outputs.Select(o => o.Id == next.Id ? next : o));
 
     void OnGrid(object sender, RoutedEventArgs e) { if (!_filling) OutputWindows.Pattern = GridSwitch.IsOn ? new(PatternKind.Grid, _of.Screen.Key, "") : null; }
+    void OnBits(object sender, SelectionChangedEventArgs e) { if (!_filling && BitsBox.SelectedIndex >= 0 && _of.Output is { } o) Put(o with { Bits = ScreenOutput.Depths[BitsBox.SelectedIndex] }); }
     void OnResetCorners(object sender, RoutedEventArgs e) { if (_of.Output is { } o) Put(o with { Corners = null }); }
     void OnResetColor(object sender, RoutedEventArgs e) { if (_of.Output is { } o) Put(o with { Color = null }); }
 }

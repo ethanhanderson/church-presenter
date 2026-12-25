@@ -52,7 +52,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     public bool CurrentRunning => Current?.IsRunning == true;
     public string CurrentStatus => Current is null ? "" : Current.LastRun is null && !Current.IsRunning ? "Not run yet." : Current.StatusText;
 
-    readonly DispatcherQueueTimer _dryTimer;
+    readonly DispatcherTimer _dryTimer;
     // True while the page fills controls from a macro, so their change handlers do not write back or move a shortcut.
     bool _loading;
     // True while the page itself changes StepRows, so only a drag reorder writes the order back to the macro.
@@ -64,10 +64,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     public MacrosSettingsPage()
     {
         InitializeComponent();
-        _dryTimer = DispatcherQueue.CreateTimer();
-        _dryTimer.Interval = TimeSpan.FromMilliseconds(250);
-        _dryTimer.IsRepeating = false;
-        _dryTimer.Tick += (_, _) => RecomputeDryRun();
+        _dryTimer = Ui.Pause(250, RecomputeDryRun);
         ColorGrid.ItemsSource = MacroSwatch.All;
         GlyphGrid.ItemsSource = GlyphOption.All;
         StepRows.CollectionChanged += OnRowsChanged;

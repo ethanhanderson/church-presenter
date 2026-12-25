@@ -107,13 +107,150 @@ public sealed class ShaderTests
         Assert.IsLessThan(4, Off(pixel(150, 50), Red), $"{pixel(150, 50)}");
     }
 
+    /// <summary>
+    /// The check sees after a few pixels that a code is too slow, so the check itself is short. A screen then shows its picture without the
+    /// code and says which code that was. A code that is fast enough draws, and has no note.
+    /// </summary>
+    [TestMethod]
+    public async Task AShaderThatCanStopTheGraphicsCardIsLeftOut()
+    {
+        const string fast = "float4 Draw(float2 uv) { return float4(0, 0.5, 0, 1); }";
+        const string slow = "float4 Draw(float2 uv) { float a = uv.x; for (int i = 0; i < 15000; i++) { [unroll] for (int j = 0; j < 40; j++) a = frac(sin(a * 91.7 + i) * 437.5 + cos(a + uv.y)); } return float4(a, a, a, 1); }";
+        Assert.IsNull(await ShaderSpeed.NoteAsync([new(fast)]));
+        Assert.StartsWith("Much too slow", await ShaderSpeed.NoteAsync([new(slow)]));
+        Assert.AreEqual(ShaderPace.Runs, ShaderSpeed.Of(fast, ShaderValues.None, 3840, 2160));
+        Assert.AreEqual(ShaderPace.Stops, ShaderSpeed.Of(slow, ShaderValues.None, 1920, 1080));
+
+        using var device = new CanvasDevice();
+        var left = new List<string>();
+        var picture = new EffectStep(All, [new BoxItem(All, new(Red))], "", ShaderValues.None);
+        Assert.IsLessThan(4, Off(Draw(device, Whole(new EffectItem(All, All, [picture, new(All, null, slow, ShaderValues.None)])), 1920, 1080, left.Add)(900, 500), Red));
+        Assert.Contains(slow, left);
+        left.Clear();
+        Assert.IsLessThan(4, Off(Draw(device, Whole(new EffectItem(All, All, [picture, new(All, null, fast, ShaderValues.None)])), 1920, 1080, left.Add)(900, 500), Color.FromArgb(255, 0, 128, 0)));
+        Assert.IsEmpty(left);
+    }
+
+    /// <summary>
+    /// The mark of a code counts the size that the plan really gives it: 1080 lines for code alone, and all lines of the output in one
+    /// picture with media, words or a shape. So the marks and the plan must agree for each kind of layer.
+    /// </summary>
+    [TestMethod]
+    public void TheMarkCountsTheRealSizeOfABackground()
+    {
+        const string code = "float4 Draw(float2 uv) { return float4(0, 0.5, 0, 1); }";
+        CanvasObject Code() => ShaderCatalog.CodeLayer("Code", code);
+        CanvasObject Of(CanvasKind kind) => new() { Kind = kind, Name = "Other", Text = "Words", W = 400, H = 200, FontSize = 40, Fill = Red };
+        var glass = Of(CanvasKind.Shape);
+        glass.Material = ShaderCatalog.Effects(ShaderUse.Shape).First().Name;
+        var turned = Code();
+        turned.Rotation = 10;
+        (string Name, CanvasObject[] Layers, bool Background, bool Slide)[] cases =
+        [
+            ("code", [Code()], false, false),
+            ("code and a filter", [Code(), ShaderCatalog.FilterLayer("Invert")], false, false),
+            ("media", [Code(), Of(CanvasKind.Media)], true, false),
+            ("words", [Code(), Of(CanvasKind.Text)], true, false),
+            ("a shape", [Code(), Of(CanvasKind.Shape)], true, false),
+            ("glass", [Code(), glass], true, true),
+            ("words and a filter", [Code(), Of(CanvasKind.Text), ShaderCatalog.FilterLayer("Invert")], true, true),
+            ("turned code and words", [turned, Of(CanvasKind.Text)], false, false),
+        ];
+        // Whether the plan draws the code itself, and not something around it, with all lines.
+        static bool IsFull(FramePlan plan) => plan.Layers.SelectMany(l => l.Items).OfType<EffectItem>().Any(e => e.IsFull && e.Steps.Any(s => s.Code == code));
+        var plans = new PlanBuilder(_ => new(1.33, 1.08), _ => 0);
+        foreach (var (name, layers, background, slide) in cases)
+        {
+            var shader = new Shader { Name = "Test", Use = ShaderUse.Background };
+            var theme = new ThemeSlide { Name = "Test" };
+            foreach (var o in layers) { shader.Layers.Add(o); theme.Objects.Add(o); }
+            Assert.AreEqual(background, IsFull(plans.Card(shader)!), $"plan of a background with {name}");
+            Assert.AreEqual(background, ShaderCatalog.CodesOf(shader).Contains(new(code, true)), $"mark of a background with {name}");
+            Assert.AreEqual(slide, IsFull(plans.OnScreen(theme)), $"plan of a slide with {name}");
+            Assert.AreEqual(slide, ShaderCatalog.CodesOf(theme.Objects).Contains(new(code, true)), $"mark of a slide with {name}");
+        }
+
+        // At 4K the same code has four times as many pixels.
+        double alone = ShaderSpeed.Usual(new(code));
+        ShaderSpeed.Output(3840, 2160);
+        Assert.AreEqual(2.0736, alone, 1e-6);
+        Assert.AreEqual(2.0736, ShaderSpeed.Usual(new(code)), 1e-6);
+        Assert.AreEqual(8.2944, ShaderSpeed.Usual(new(code, true)), 1e-6);
+    }
+
+    /// <summary>A new background of a theme hides no words, and shows over the background that was there.</summary>
+    [TestMethod]
+    public void ANewBackgroundOfAThemeGoesBelowTheWords()
+    {
+        var slide = new ThemeSlide { Name = "Full" };
+        Assert.AreEqual(0, slide.BackgroundPlace);
+        slide.Objects.Add(new CanvasObject { Kind = CanvasKind.Shape, Name = "Bar" });
+        slide.Objects.Add(new CanvasObject { Kind = CanvasKind.Text, Name = "Text" });
+        Assert.AreEqual(0, slide.BackgroundPlace);
+        slide.Objects.Insert(slide.BackgroundPlace, ShaderCatalog.CodeLayer("Sky", ShaderCatalog.StarterCode(ShaderUse.Background)));
+        Assert.AreEqual(1, slide.BackgroundPlace);
+    }
+
+    /// <summary>A loop that never ends would stop the graphics card already in the smallest picture. The line of an error stays the same.</summary>
+    [TestMethod]
+    public void ALoopHasAnEnd()
+    {
+        Assert.Contains("_steps++", ShaderCode.Bounded("float4 Draw(float2 uv) { float a = 0; while (a < 1) a -= uv.x; return a; }"));
+        Assert.Contains("_steps++", ShaderCode.Bounded("input float N = 5 (1 to 9);\nfloat4 Draw(float2 uv) { float a = 0; for (int i = 0; i < N; i++) a += i; return a; }"));
+        Assert.IsNull(ShaderCode.Problem("float4 Draw(float2 uv) { float a = 0; while (a < 1) a -= 0.001; return a; }"));
+        Assert.StartsWith("Line 2:", ShaderCode.Problem("float4 Draw(float2 uv) { float a = 0; for (int i = 0; i < 900; i++) a += i;\n return b; }"));
+    }
+
+    /// <summary>A prop without filters is drawn and stored as before.</summary>
+    [TestMethod]
+    public void AFilterChangesAProp()
+    {
+        using var device = new CanvasDevice();
+        ShaderCode.Compile(ShaderCatalog.FindEffect(ShaderUse.Filter, "Invert")!.Code).Wait();
+        var prop = new PropItem { Name = "Box", FillColor = Red, W = 80, H = 45, HAlign = Microsoft.UI.Xaml.HorizontalAlignment.Center, VAlign = Microsoft.UI.Xaml.VerticalAlignment.Center };
+        Color Middle() => Draw(device, new PlanBuilder(_ => new(1.33, 1.08), _ => 0).Card(prop)!)(96, 54);
+        Assert.IsLessThan(4, Off(Middle(), Red));
+        Assert.DoesNotContain("Filters", ContentJson.Write(prop));
+        prop.Filters = [new("Invert")];
+        Assert.IsLessThan(4, Off(Middle(), Color.FromArgb(255, 55, 255, 255)), $"{Middle()}");
+        Assert.HasCount(1, ContentJson.Read<PropItem>(ContentJson.Write(prop)).Filters);
+    }
+
+    /// <summary>The layers of a theme are below and above the words as in the theme, and the slide's own objects stay. Another theme takes the place of the first one.</summary>
+    [TestMethod]
+    public void AThemeBringsItsLayers()
+    {
+        Theme Make(string name, params CanvasObject[] objects) { var t = new Theme { Name = name }; var s = new ThemeSlide { Name = "Full" }; foreach (var o in objects) s.Objects.Add(o); t.Slides.Add(s); return t; }
+        CanvasObject Words() => new() { Kind = CanvasKind.Text, Name = "Text", X = 100, Y = 100, W = 500, H = 300, FontSize = 40 };
+        var one = Make("One", ShaderCatalog.CodeLayer("Sky", ShaderCatalog.StarterCode(ShaderUse.Background)), Words(), ShaderCatalog.FilterLayer("Invert"));
+        var two = Make("Two", Words());
+        var item = LiveState.Make("Song", ItemKind.Presentation, "", "", [("Slide", "Amazing grace")]);
+        var slide = item.Slides[0];
+        slide.Objects.Add(new CanvasObject { Kind = CanvasKind.Shape, Name = "Own" });
+        string Names() => string.Join(", ", slide.Objects.Select(o => o.IsSlideText ? "words" : o.Name));
+        string before = Names();
+
+        var (apply, back) = ThemeCatalog.Steps(one, one.Slides[0], item.Slides);
+        apply();
+        Assert.AreEqual("Sky, words, Invert, Own", Names());
+        Assert.AreEqual("One/Full", item.Theme);
+        var layers = slide.Objects.ToList();
+        back();
+        Assert.AreEqual(before, Names());
+        apply();
+        CollectionAssert.AreEqual(layers, slide.Objects, "a later undo step knows these objects");
+        ThemeCatalog.Apply(two, two.Slides[0], item.Slides);
+        Assert.AreEqual("words, Own", Names());
+    }
+
     static int Off(Color a, Color b) => Math.Max(Math.Max(Math.Abs(a.R - b.R), Math.Abs(a.G - b.G)), Math.Abs(a.B - b.B));
 
-    static Func<int, int, Color> Draw(CanvasDevice device, PlanItem item) => Draw(device, new FramePlan(1920, 1080, 1920, 1080, PictureFit.Fill, Colors.Black, [new("a", 1, 0, [item])], 0));
+    static FramePlan Whole(PlanItem item) => new(1920, 1080, 1920, 1080, PictureFit.Fill, Colors.Black, [new("a", 1, 0, [item])], 0);
+    static Func<int, int, Color> Draw(CanvasDevice device, PlanItem item) => Draw(device, Whole(item));
 
-    static Func<int, int, Color> Draw(CanvasDevice device, FramePlan plan, int w = 192, int h = 108)
+    static Func<int, int, Color> Draw(CanvasDevice device, FramePlan plan, int w = 192, int h = 108, Action<string>? leaves = null)
     {
-        using var painter = new PlanPainter(device);
+        using var painter = new PlanPainter(device, leaves: leaves);
         using var target = new CanvasRenderTarget(device, w, h, 96);
         painter.Set(new(plan, new(PictureSlice.Normal), false, 1, null, null), w, h);
         using (var ds = target.CreateDrawingSession()) painter.Paint(ds, 10);

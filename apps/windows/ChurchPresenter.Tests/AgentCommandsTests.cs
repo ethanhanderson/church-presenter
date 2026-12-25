@@ -319,6 +319,26 @@ public sealed class AgentCommandsTests
         Assert.HasCount(1, MediaBin.Find("Evening light")!.Filters);
     }
 
+    /// <summary>Loop is the name from before AtEnd. A document that still has it works.</summary>
+    [TestMethod]
+    public async Task LoopStillWorksForMedia()
+    {
+        async Task<string> Now() => (await Run("get", "media", Media))["content"]!["AtEnd"]!.ToString();
+        await Run("set", "media", Media, "AtEnd=Next");
+        await Run("set", "media", Media, "Loop=true");
+        Assert.AreEqual("Loop", await Now());
+        await Run("set", "media", Media, "Loop=false");
+        Assert.AreEqual("Hold", await Now());
+        await Refused("invalid", () => Run("set", "media", Media, "Loop=true", "AtEnd=Stop"));
+        await Refused("invalid", () => Run("set", "media", "Mountain dusk", "AtEnd=Loop"));
+        await Refused("invalid", () => Run("set", "setting", "media", "Videos.Scale=Zoom"));
+        await Run("set", "setting", "media", "Videos.AtEnd=Stop", "ForegroundStopsAudio=true");
+        Assert.AreEqual((EndAction.Stop, true), (MediaSettings.Current.Videos.AtEnd, MediaSettings.Current.ForegroundStopsAudio));
+        await Run("undo");
+        Assert.AreEqual(MediaSettings.Default, MediaSettings.Current);
+        Assert.IsEmpty((System.Text.Json.Nodes.JsonArray)await Run("list", "media", "--unused"));
+    }
+
     /// <summary>A library from before media items had filters opens, and its items then can have them.</summary>
     [TestMethod]
     public async Task AnOldLibraryGetsFiltersOnMedia()

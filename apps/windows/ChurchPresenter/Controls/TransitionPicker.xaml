@@ -27,7 +27,7 @@
         <ScrollViewer Grid.Row="1" Grid.Column="1" Padding="0,0,14,0" Margin="0,0,-14,0">
             <StackPanel Spacing="12">
                 <Border CornerRadius="{StaticResource ThumbCornerRadius}" Height="157.5" Width="280" Background="Black">
-                    <controls:PlanPanel x:Name="Preview" />
+                    <controls:PlanPanel x:Name="Preview" Radius="4" />
                 </Border>
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>

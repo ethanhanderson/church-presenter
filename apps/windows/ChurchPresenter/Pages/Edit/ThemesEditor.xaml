@@ -39,6 +39,22 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
+                <Button x:Name="ThemeInsertShader" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE706;" FontSize="16" /><TextBlock Text="Shader" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Name="ThemeInsertFilter" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeInsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontSize="16" /><TextBlock Text="Filter" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 <Button x:Name="ThemeSlideNew" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="ThemeSlideNew" AutomationProperties.Name="New theme slide" ToolTipService.ToolTip="New theme slide">
                     <FontIcon Glyph="&#xE710;" FontSize="16" />

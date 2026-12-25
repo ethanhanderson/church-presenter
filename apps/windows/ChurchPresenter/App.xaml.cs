@@ -82,6 +82,7 @@ public partial class App : Application
         // Before the library opens: a macro for "when a service opens" waits for the window.
         LiveState.Current.IsAttended = !background;
         Displays.Start();
+        Controls.Rendering.SoundDevices.Start();
         // The controls take as long as the disk, so the window is made while another thread reads the library.
         if (!background) Window = new MainWindow();
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());

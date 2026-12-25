@@ -105,6 +105,15 @@ public static class Ask
         return await picker.PickSingleFileAsync() is { } one ? new[] { one.Path } : Array.Empty<string>();
     }
 
+    /// <summary>The Windows file picker for one text file. Returns its path; null when the user cancels.</summary>
+    public static async Task<string?> TextFileAsync(FrameworkElement from)
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = "Use this file" };
+        picker.FileTypeChoices.Add("Text files", new List<string> { ".txt", ".text", ".md" });
+        picker.FileTypeChoices.Add("All files", new List<string> { "*" });
+        return (await picker.PickSingleFileAsync())?.Path;
+    }
+
     /// <summary>Runs a library change and says why when the disk refuses it. The lists keep what is stored.</summary>
     public static void Try(string what, Action change)
     {

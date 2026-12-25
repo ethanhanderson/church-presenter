@@ -18,6 +18,7 @@
                     <Thickness x:Key="BreadcrumbBarChevronPadding">11,0</Thickness>
                 </BreadcrumbBar.Resources>
             </BreadcrumbBar>
+            <InfoBar x:Name="Status" IsOpen="False" IsClosable="False" Margin="0,0,0,8" AutomationProperties.AutomationId="OutputStatus" />
 
             <tk:SettingsCard x:Name="OnCard" Header="Send audio" Description="Embeds the app's audio in the video outputs.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7E8;" /></tk:SettingsCard.HeaderIcon>
@@ -40,7 +41,7 @@
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE74F;" /></tk:SettingsCard.HeaderIcon>
                 <ToggleSwitch x:Name="MuteSwitch" Toggled="OnMuteToggled" AutomationProperties.AutomationId="OutputMuteSwitch" />
             </tk:SettingsCard>
-            <tk:SettingsCard x:Name="DelayCard" Header="Delay" Description="Holds the sound back so it matches video that reaches the screens late.">
+            <tk:SettingsCard x:Name="DelayCard" Header="Delay" Description="Holds the sound back so it matches video that reaches the screens late. A change starts with the next video or song.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></tk:SettingsCard.HeaderIcon>
                 <NumberBox x:Name="DelayBox" Minimum="0" Maximum="1500" SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Inline" MinWidth="140"
                            ValidationMode="InvalidInputOverwritten" ValueChanged="OnDelayChanged" AutomationProperties.Name="Delay in milliseconds" AutomationProperties.AutomationId="OutputDelay" />
@@ -49,7 +50,7 @@
             <controls:NavCard x:Name="RoutingCard" Header="Channel routing" Opened="OnRoutingClick" Margin="0,16,0,0" AutomationProperties.AutomationId="RoutingCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8AB;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <tk:SettingsCard Header="Test sound" Description="Plays a short tone on every routed channel.">
+            <tk:SettingsCard x:Name="TestCard" Header="Test sound" Description="Plays a short chime on this device, at this volume.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE995;" /></tk:SettingsCard.HeaderIcon>
                 <Button x:Name="TestButton" Content="Play" MinWidth="96" Click="OnTest" AutomationProperties.AutomationId="OutputTest" />
             </tk:SettingsCard>

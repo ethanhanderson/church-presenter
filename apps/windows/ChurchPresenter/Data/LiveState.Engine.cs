@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using ChurchPresenter.Storage;
 using Windows.UI;
 
 namespace ChurchPresenter.Data;
@@ -38,7 +39,7 @@ public sealed partial class LiveState : IScriptHost
 
     public OutputSnapshot Snapshot() => new(
         Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds)),
-        _liveSlide, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _liveSlide < 0 ? _carried : null };
+        _liveSlide, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _carried };
 
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
@@ -433,18 +434,22 @@ public sealed partial class LiveState : IScriptHost
     {
         if (SourceCatalog.Find(name) is not { } e) { Skip($"{name}: not in the bins"); return false; }
         if (e.Missing) { Skip($"{name}: file missing, nothing played"); return false; }
-        Cue(e.Layer, e.Cue with { Loop = list.Loops(name) });
-        _track = (list, name, list.Tracks.IndexOf(name));
+        // The playlist says if the song loops. What else the song does at its end is its own choice.
+        Cue(e.Layer, e.Cue with { AtEnd = list.Loops(name) ? EndAction.Loop : e.Cue.AtEnd == EndAction.Loop ? EndAction.Hold : e.Cue.AtEnd });
+        _track = (list, name, list.Tracks.IndexOf(name), Transport.FirstOrDefault(t => t.LayerKey == e.Layer)?.CueOrder ?? 0);
         return true;
     }
 
-    /// <summary>The playlist song on air and where it was, so play-through still knows what comes next after it is removed.</summary>
-    (AudioPlaylist List, string Name, int Index)? _track;
+    /// <summary>
+    /// The playlist song on air and where it was, so play-through still knows what comes next after it is removed. Cue is its place in
+    /// the order of all cues: the same song from the bin or from a card is another cue.
+    /// </summary>
+    (AudioPlaylist List, string Name, int Index, int Cue)? _track;
     /// <summary>The audio playlist that plays now, or null.</summary>
     internal AudioPlaylist? PlayingList => L("audio").IsOn ? _track?.List : null;
 
     /// <summary>The index play-through continues after: the song's place now, or the place before the song that took its slot.</summary>
-    static int PlaceOf((AudioPlaylist List, string Name, int Index) t)
+    static int PlaceOf((AudioPlaylist List, string Name, int Index, int Cue) t)
     {
         int now = t.List.Tracks.IndexOf(t.Name);
         return now >= 0 ? now : t.Index - 1;
@@ -459,19 +464,21 @@ public sealed partial class LiveState : IScriptHost
         return list.Tracks[pick >= at ? pick + 1 : pick];
     }
 
-    /// <summary>Plays a named file from the media or audio bin on its layer. A missing file plays nothing.</summary>
-    public bool CueSource(string name)
+    /// <summary>Plays a named file from the media or audio bin on its layer. A missing file plays nothing. See Cue for ready.</summary>
+    public bool CueSource(string name, bool ready = false)
     {
         if (SourceCatalog.Find(name) is not { } e) { Skip($"{name}: not in the bins"); return false; }
         if (e.Missing) { Skip($"{name}: file missing, nothing played"); return false; }
         if (_inMacro > 0 || _dry)
         {
+            int cues = CueCount;
             bool ok = PutCue(e.Layer, e.Cue);
-            if (ok) Log($"Played {name} on {L(e.Layer).Name}");
+            if (ready && CueCount != cues && Transport.FirstOrDefault(t => t.LayerKey == e.Layer) is { } waits) waits.IsPlaying = false;
+            if (ok) Log($"{(ready ? "Put" : "Played")} {name} on {L(e.Layer).Name}");
             if (!_dry) RaiseOutput();
             return ok;
         }
-        Cue(e.Layer, e.Cue);
+        Cue(e.Layer, e.Cue, ready);
         return true;
     }
 
@@ -731,6 +738,7 @@ public sealed partial class LiveState : IScriptHost
             case "contains": return S(0).Contains(S(1), StringComparison.OrdinalIgnoreCase);
             case "random": return (double)Random.Shared.Next(1, Math.Max(1, (int)ToNumber(a.Count > 0 ? a[0] : 6.0)) + 1);
             case "play": CueSource(S(0)); return true;
+            case "ready": CueSource(S(0), ready: true); return true;
             case "clear": Execute(new ClearStep { Layers = a.Count == 0 ? Layers.Select(l => l.Key).ToArray() : a.Select((_, i) => Lay(i).Key).ToArray() }); return true;
             case "show": Execute(new MessageStep { Message = S(0), Show = true }); return true;
             case "hide": Execute(new MessageStep { Show = false }); return true;
@@ -985,11 +993,11 @@ public sealed partial class LiveState : IScriptHost
     public Func<TransportSource, double?>? PlayedTo { get; set; }
     void EngineTick(DateTime now)
     {
-        var ended = new List<string>();
+        var ended = new List<(string Layer, int Cue)>();
         foreach (var t in Transport.Where(t => t.IsPlaying && L(t.LayerKey).IsOn))
         {
             var next = PlayedTo?.Invoke(t) ?? t.Position + 1;
-            if (next >= t.Duration) { if (t.IsLooping) next = 0; else { next = t.Duration; t.IsPlaying = false; ended.Add(t.LayerKey); } }
+            if (next >= t.Duration) { if (t.IsLooping) next = 0; else { next = t.Duration; t.IsPlaying = false; ended.Add((t.LayerKey, t.CueOrder)); } }
             t.GoOn(next);
         }
 
@@ -1027,7 +1035,7 @@ public sealed partial class LiveState : IScriptHost
             else if (r.WaitLayer is { } key && MediaPlaying(key) is null) Advance(r);
         }
 
-        foreach (var key in ended) OnMediaEnded(key);
+        foreach (var (key, cue) in ended) OnMediaEnded(key, cue);
         foreach (var name in timersEnded) FireTriggers(TriggerKind.TimerEnds, name, $"timer {name} ended");
 
         var clock = now.ToString("h:mm tt");
@@ -1038,28 +1046,6 @@ public sealed partial class LiveState : IScriptHost
             if (!first) FireTriggers(TriggerKind.ClockTime, clock, $"clock reached {now:h:mm}");
         }
         if (changed) RaiseOutput();
-    }
-
-    void OnMediaEnded(string key)
-    {
-        if (key == "audio" && PlayThrough)
-        {
-            var current = L("audio").Content;
-            if (_track is { } t && current.StartsWith(t.Name, StringComparison.Ordinal) && Playlists.Contains(t.List))
-            {
-                if (NextTrack(t.List, PlaceOf(t)) is { } after) CueTrack(t.List, after);
-                FireTriggers(TriggerKind.MediaEnds, key, $"{L(key).Name} ended");
-                return;
-            }
-            foreach (var list in Playlists)
-            {
-                int at = list.Tracks.ToList().FindIndex(p => current.StartsWith(p, StringComparison.Ordinal));
-                if (at < 0) continue;
-                if (NextTrack(list, at) is { } next) CueTrack(list, next);
-                break;
-            }
-        }
-        FireTriggers(TriggerKind.MediaEnds, key, $"{L(key).Name} ended");
     }
 
     // ---- Sample macros ----

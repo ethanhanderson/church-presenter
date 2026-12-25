@@ -28,12 +28,15 @@ public sealed partial class AudioOutputPage : Page
         DelayBox.Value = _o.DelayMs;
         OnSwitch.IsOn = _o.IsOn;
         _filling = false;
+        _o.PropertyChanged += OnOutputChanged;
+        TestCard.Visibility = Ui.Vis(!_o.CanTurnOff);
         Refresh();
     }
 
     /// <summary>The routing summary, the volume figure, and which cards apply while the output is off or follows Main.</summary>
     void Refresh()
     {
+        ShowStatus();
         VolumeText.Text = $"{_o.Volume:0}";
         RoutingCard.IsEnabled = !_o.FollowsMain && _o.IsOn;
         RoutingCard.Description = _o.FollowsMain ? "Uses Main's routing"
@@ -78,13 +81,37 @@ public sealed partial class AudioOutputPage : Page
 
     void OnRoutingClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(AudioRoutingPage), _o);
 
-    /// <summary>The prototype plays no sound, so the button shows the tone playing for as long as a real one lasts.</summary>
     async void OnTest(object sender, RoutedEventArgs e)
     {
         TestButton.Content = "Playing";
         TestButton.IsEnabled = false;
-        await Task.Delay(1500);
+        var problem = await Controls.Rendering.SoundDeck.Test(_o);
         TestButton.Content = "Play";
         TestButton.IsEnabled = _o.IsOn;
+        if (problem.Length > 0) (Status.Severity, Status.Title, Status.Message, Status.IsOpen) = (InfoBarSeverity.Error, "The test sound did not play", problem, true);
     }
+
+    /// <summary>What the operator must know about this output: a device that is not there, or an output that plays nothing yet.</summary>
+    void ShowStatus()
+    {
+        var (severity, title, message) =
+            _o.Key != "main" ? (InfoBarSeverity.Informational, $"{_o.Title} plays no sound yet", _o.CanTurnOff ? "The app has no SDI or NDI output now. These choices are kept for when it has one." : "Nothing in the app plays to Preview now. Only the test sound uses this device.")
+            : !_o.Device.IsConnected ? (InfoBarSeverity.Warning, $"{_o.Device.Name} is not connected", "The sound comes from the Windows default until the device is back.")
+            : _o.Device == AudioDevice.None ? (InfoBarSeverity.Warning, "Main has no device", "Nothing is heard. Choose a device.")
+            : (InfoBarSeverity.Success, "", "");
+        (Status.Severity, Status.Title, Status.Message, Status.IsOpen) = (severity, title, message, title.Length > 0);
+    }
+
+    /// <summary>A device came or went while the page is open.</summary>
+    void OnOutputChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(AudioOutput.Devices) or nameof(AudioOutput.Device))) return;
+        _filling = true;
+        DeviceBox.ItemsSource = _o.Devices;
+        DeviceBox.SelectedItem = _o.Device;
+        _filling = false;
+        Refresh();
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e) => _o.PropertyChanged -= OnOutputChanged;
 }

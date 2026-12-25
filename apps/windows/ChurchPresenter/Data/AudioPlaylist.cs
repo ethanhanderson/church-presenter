@@ -20,7 +20,7 @@ public sealed class AudioPlaylist : Observable, IContent
     [Stored] public Dictionary<string, bool> LoopChoices { get; } = [];
 
     /// <summary>True when the song plays again at its end: the playlist's choice, else the file's own loop flag.</summary>
-    public bool Loops(string name) => LoopChoices.TryGetValue(name, out var v) ? v : SourceCatalog.Find(name)?.Cue.Loop == true;
+    public bool Loops(string name) => LoopChoices.TryGetValue(name, out var v) ? v : SourceCatalog.Find(name)?.Cue.AtEnd == Storage.EndAction.Loop;
 
     public void SetLoops(string name, bool loops) { LoopChoices[name] = loops; Raise(nameof(Tracks)); }
 

@@ -16,9 +16,11 @@ public sealed partial class TransitionControl : UserControl
     public TransitionControl()
     {
         InitializeComponent();
-        TransitionSettings.Changed += layer => { if (layer == _layer) Apply(); };
-        Loaded += (_, _) => Apply();
+        Loaded += (_, _) => { TransitionSettings.Changed -= OnSetting; TransitionSettings.Changed += OnSetting; Apply(); };
+        Unloaded += (_, _) => TransitionSettings.Changed -= OnSetting;
     }
+
+    void OnSetting(string layer) { if (layer == _layer) Apply(); }
 
     /// <summary>The layer this group sets, shown as its label: "Slides" or "Media".</summary>
     public string Layer

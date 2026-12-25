@@ -24,7 +24,7 @@ public sealed class SlideItem : Observable
     bool? _start;
     /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
     public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
-    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}: {Slide.Text.Replace('\n', ' ')}";
+    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}: {Slide.Text.Replace('\n', ' ')}";
     /// <summary>The slide's label, with the color that the library gives it. A label of this slide only has a neutral color.</summary>
     public string LabelText => Slide.SlideLabel;
     public Visibility LabelVisibility => LabelText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -518,11 +518,11 @@ public sealed partial class ShowPage : Page
         DispatcherQueue.TryEnqueue(() => (RunList.ContainerFromItem(_slides[i]) as Control)?.Focus(FocusState.Programmatic));
     }
 
-    /// <summary>Clicker keys and group keys, before any list or scroll viewer can use them.</summary>
+    /// <summary>The keys of slides and groups, before any list or scroll viewer can use them. A key that stays down counts once.</summary>
     void OnPagePreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (HasModifier() || InEditor()) return;
-        if (KeyChar(e.Key) is { } c && JumpToGroup(c)) e.Handled = true;
+        if (HasModifier() || InEditor() || CommandKeys.IsPaused) return;
+        if (KeyChar(e.Key) is { } c && JumpTo(c, take: !e.KeyStatus.WasKeyDown)) e.Handled = true;
     }
 
     /// <summary>Arrows and Space when the run list, the outline or the show bar has focus, or nothing does.</summary>
@@ -555,19 +555,13 @@ public sealed partial class ShowPage : Page
     };
 
     /// <summary>
-    /// A group key takes the next start of that group in the live item, after the live slide, so with an arrangement
-    /// the second Chorus follows Verse 2. Past the last one it goes back to the first. With nothing live, it uses
-    /// the item picked in the outline.
+    /// Takes the slide or the group with this key, in the live item. With nothing live, it uses the item picked in the outline.
+    /// <see cref="Shortcuts.SlideFor"/> has the order of the keys. Returns true when the key goes somewhere, also when take is false.
     /// </summary>
-    bool JumpToGroup(char key)
+    bool JumpTo(char key, bool take)
     {
-        var item = _live.LiveItem ?? ServiceList.SelectedItem as ServiceItem;
-        if (item?.GroupForKey(key) is not { } group) return false;
-        var starts = Enumerable.Range(0, _live.Slides.Count)
-            .Where(i => _live.Slides[i] is var s && s.Item == item && s.Group == group && _live.StartsGroup(i)).ToList();
-        if (starts.Count == 0) return false;
-        int live = _live.LiveItem == item ? _live.LiveSlideIndex : -1;
-        int target = starts.FirstOrDefault(i => i > live, starts[0]);
+        if ((_live.LiveItem ?? ServiceList.SelectedItem as ServiceItem) is not { } item || Shortcuts.SlideFor(_live, item, key) is not { } target) return false;
+        if (!take) return true;
         _anchor = _slides[target];
         _live.TakeSlide(target);
         KeepLiveInView();
@@ -911,6 +905,8 @@ public sealed partial class ShowPage : Page
     }
 
     // ---- Preview ----
+    void OnConfigureScreens(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(ScreensSettingsPage));
+
     void OnPopOut(object sender, RoutedEventArgs e)
     {
         var w = new Window { Title = "Program preview", ExtendsContentIntoTitleBar = true };

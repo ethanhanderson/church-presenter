@@ -40,8 +40,8 @@ public static class AgentCommands
                 "describe" => Describe(r),
                 "list" => ListItems(r),
                 "get" => Get(r),
-                "apply" => Editor.Apply(Editor.Parse(r.Inputs), r.Has("dry-run"), r.Has("force")),
-                "set" => Set(r),
+                "apply" => await Apply(Editor.Parse(r.Inputs), r),
+                "set" => await Set(r),
                 "delete" => Delete(r),
                 "restore" => r.Args.Length == 0 ? Editor.Deleted() : Editor.Restore(string.Join(' ', r.Args)),
                 "undo" => Editor.UndoLast(),
@@ -51,6 +51,8 @@ public static class AgentCommands
                 "import" => await Import(r),
                 "render" => await Render(r),
                 "live" => RunLive(r),
+                "pattern" => Pattern(r),
+                "performance" => Speed(r),
                 "open" => Open(r),
                 "show" => App.ShowWindow() ? new JsonObject { ["window"] = true } : throw new CommandException("not-open", "The app is closing."),
                 "stop" => Stop(),
@@ -115,6 +117,14 @@ public static class AgentCommands
         var kind = KindArg(r);
         NeedLibrary();
         var items = kind.List();
+        if (r.Has("unused"))
+        {
+            if (kind.Key != "media") throw CommandException.Usage("Only media has --unused.");
+            var unused = UnusedMedia.Find();
+            if (unused.Problem.Length > 0) throw new CommandException("conflict", unused.Problem);
+            var ids = unused.Items.Select(i => i.Id.ToString()).ToHashSet();
+            items = items.Where(i => ids.Contains(i.Id));
+        }
         if (r.Flag("folder") is { } folder) items = items.Where(i => i.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase));
         if ((r.Flag("find") ?? (r.Args.Length > 1 ? string.Join(' ', r.Args[1..]) : null)) is { } find) items = items.Where(i => i.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || i.Detail.Contains(find, StringComparison.OrdinalIgnoreCase));
         return List(items, i =>
@@ -146,7 +156,13 @@ public static class AgentCommands
 
     // ---- Edit ----
 
-    static JsonObject Set(Request r)
+    static async Task<JsonNode> Apply(List<Document> docs, Request r)
+    {
+        await ShaderRules.Measure(docs.Select(d => d.Content));
+        return Editor.Apply(docs, r.Has("dry-run"), r.Has("force"));
+    }
+
+    static async Task<JsonNode> Set(Request r)
     {
         // The name can come without quotes: what has an = starts the values.
         int values = Array.FindIndex(r.Args, a => a.Contains('='));
@@ -165,7 +181,7 @@ public static class AgentCommands
             else if (path.Equals("folder", StringComparison.OrdinalIgnoreCase)) folder = value;
             else Json.Set(content, path, value);
         }
-        return Editor.Apply([new(kind, item.Id, kind.Revision(item.Id), name, folder, content, item.Name)], r.Has("dry-run"), r.Has("force"));
+        return await Apply([new(kind, item.Id, kind.Revision(item.Id), name, folder, content, item.Name)], r);
     }
 
     static JsonObject Delete(Request r)
@@ -310,6 +326,55 @@ public static class AgentCommands
     {
         int height = width * 9 / 16;
         return new JsonObject { ["file"] = Convert.ToBase64String(await StillPictures.Png(plan, width, height)), ["type"] = "image/png", ["width"] = width, ["height"] = height };
+    }
+
+    // ---- The outputs ----
+
+    static JsonObject Pattern(Request r)
+    {
+        if (r.Args.Length > 1) throw Usage(r);
+        if (r.Args is [var name])
+        {
+            bool off = name.Equals("off", StringComparison.OrdinalIgnoreCase);
+            if (!off && !TestPattern.All.Any(p => p.Kind.ToString().Equals(name, StringComparison.OrdinalIgnoreCase))) throw Usage(r);
+            if (!AgentAccess.CanGoLive) throw CommandException.Live("A test pattern covers the screens.");
+            if (App.Window is null) throw new CommandException("not-open", "The app has no window open, so no screen shows. Use show first.");
+            var screen = r.Flag("screen") is not { } s ? "" : Live.FindScreen(s)?.Key ?? throw CommandException.NotFound($"No screen has the name \"{s}\". They are {string.Join(", ", Live.Screens.Select(x => x.Name))}.");
+            if (r.Flag("logo") is { Length: > 0 } logo && MediaBin.Find(logo) is not { Kind: MediaKind.Image }) throw CommandException.NotFound($"No image in the library has the name \"{logo}\".");
+            var color = r.Flag("color") ?? "#FFFFFF";
+            if (!(color.Length == 7 && color[0] == '#' && color[1..].All(char.IsAsciiHexDigit))) throw CommandException.Usage("--color is #RRGGBB.");
+            OutputWindows.Pattern = off ? null : new(Enum.Parse<PatternKind>(name, true), screen, r.Flag("text") ?? "", color, r.Flag("logo") ?? "");
+        }
+        var result = new JsonObject { ["pattern"] = OutputWindows.Pattern?.Kind.ToString().ToLowerInvariant() ?? "off" };
+        if (OutputWindows.Pattern is { } p) result["screen"] = p.Screen.Length == 0 ? "every screen" : Live.FindScreen(p.Screen)?.Name;
+        return result;
+    }
+
+    static JsonObject Speed(Request r)
+    {
+        if (r.Args.Length > 0) throw Usage(r);
+        if (r.Has("reset")) Performance.Reset();
+        static JsonNode Ms(double ms) => Math.Round(ms, 1);
+        static JsonObject? Time(Timed kind, double limit) => Performance.Of(kind) is not { } t ? null : new() { ["count"] = t.Count, ["lastMs"] = Ms(t.Last), ["medianMs"] = Ms(t.Median), ["longestMs"] = Ms(t.Longest), ["limitMs"] = limit };
+        static JsonObject Series(PictureCount.Series s) => new() { ["pictures"] = s.Pictures, ["late"] = s.Late, ["longestMs"] = Ms(s.Longest), ["heldFor1To5Pictures"] = new JsonArray([.. s.Held.Select(n => (JsonNode)n)]) };
+        return new()
+        {
+            ["since"] = Performance.Since.ToString("s"),
+            ["start"] = Performance.Start is { } start ? new JsonObject { ["ms"] = Ms(start), ["limitMs"] = Performance.StartLimit } : null,
+            ["click"] = Time(Timed.Click, Performance.ClickLimit),
+            ["command"] = Time(Timed.Command, Performance.ClickLimit),
+            ["screensOn"] = Time(Timed.On, Performance.SwitchLimit),
+            ["screensOff"] = Time(Timed.Off, Performance.SwitchLimit),
+            ["outputs"] = List(OutputWindows.Counts, o =>
+            {
+                var n = o.Count.Now;
+                var result = new JsonObject { ["screen"] = o.Screen.Name, ["shows"] = o.Output.Label, ["picturesEachSecond"] = Ms(n.Rate), ["bits"] = n.Bits, ["moves"] = Series(n.Moves) };
+                if (n.Video.Pictures > 0) { result["video"] = Series(n.Video); result["video"]!["normalMs"] = Ms(n.Normal); result["video"]!["limitMs"] = Performance.VideoLimit; }
+                return result;
+            }),
+            ["pagesInMemory"] = new JsonObject(Performance.Pages.Select(p => KeyValuePair.Create(p.Name, (JsonNode?)p.Count))),
+            ["about"] = "Each time ends when Windows gives the picture to the display. The delay of the display comes after that. start: from the start of the program to its first picture. click: from the mouse or the key to the first picture of the change; a transition only begins there. command: the same for a change from a menu, a macro, a timer or an agent. screensOff ends when Windows hides the output. moves: pictures of all that moves, late by half a picture or more. video: new pictures of a video, late when the one before them stayed longer than normalMs; a video with 24 each second holds some for 50 ms on a display with 60. A window that another window covers has no numbers, because Windows does not show it. pagesInMemory: 2 or 3 of one page are normal; a number that grows with each visit is a fault.",
+        };
     }
 
     // ---- The live show ----

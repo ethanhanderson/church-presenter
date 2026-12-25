@@ -18,10 +18,21 @@ public static class BinMenu
 
     /// <param name="at">The card or row that the questions open beside.</param>
     /// <param name="play">Plays the item; null where the page plays nothing.</param>
-    public static void Fill(IList<MenuFlyoutItemBase> items, BinItem i, FrameworkElement at, Action? play)
+    /// <param name="ready">Puts the item on, and it waits for Play.</param>
+    public static void Fill(IList<MenuFlyoutItemBase> items, BinItem i, FrameworkElement at, Action? play, Action? ready = null)
     {
         bool can = MediaBin.CanChange;
-        if (play is not null) { items.Add(Command("Play", "\uE768", !i.IsMissing, play)); items.Add(new MenuFlyoutSeparator()); }
+        if (play is not null)
+        {
+            items.Add(Command("Play", "\uE768", !i.IsMissing, play));
+            if (ready is not null && i.Seconds > 0)
+            {
+                var wait = Command("Put on without playing", "\uE769", !i.IsMissing, ready);
+                wait.KeyboardAcceleratorTextOverride = "Alt+click";
+                items.Add(wait);
+            }
+            items.Add(new MenuFlyoutSeparator());
+        }
         items.Add(Command("Rename…", "\uE8AC", can, () => Ask.Name(at, "Name", i.Name, "Rename", name => Ask.Try("Rename", () => MediaBin.Rename(i, name)))));
         if (i.Shader is { } shader) items.Add(Command("Edit", "\uE70F", can, () => Pages.EditPage.Open(shader)));
         else items.Add(Command("Playback options…", "\uE713", can, () => Playback(at, i)));
@@ -70,6 +81,14 @@ public static class BinMenu
 
     // ---- Playback options ----
 
+    /// <summary>What an item can do at its end, in the words of the menus. A song has no last picture, so it only stops.</summary>
+    public static (EndAction Action, string Text, string Glyph)[] EndChoices(bool audio) => audio
+        ? [(EndAction.Hold, "Stop", "\uE71A"), (EndAction.Loop, "Loop", "\uE8EE"), (EndAction.Next, "Go to the next one", "\uE893")]
+        : [(EndAction.Hold, "Hold the last picture", "\uE769"), (EndAction.Loop, "Loop", "\uE8EE"), (EndAction.Stop, "Stop and clear", "\uE71A"), (EndAction.Next, "Go to the next one", "\uE893")];
+
+    internal static readonly string[] Behaviors = ["Background: under the words", "Foreground: takes the words off"];
+    internal static readonly (string Name, string Text)[] Scales = [("Fill", "Fill the screen"), ("Fit", "Fit inside the screen"), ("Stretch", "Stretch to the screen")];
+
     static void Playback(FrameworkElement at, BinItem i)
     {
         bool timed = i.FileSeconds > 0;
@@ -77,7 +96,10 @@ public static class BinMenu
         T Add<T>(T control, string id) where T : FrameworkElement { AutomationProperties.SetAutomationId(control, id); panel.Children.Add(control); return control; }
 
         var problem = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Style = (Style)Application.Current.Resources["CriticalCaptionTextStyle"] };
-        var loop = timed ? Add(new ToggleSwitch { Header = "Loop", IsOn = i.Loop }, "PlaybackLoop") : null;
+        // An image has no end, so it has no choice here.
+        var ends = EndChoices(i.IsAudio);
+        var end0 = timed ? Add(new ComboBox { Header = "At the end", ItemsSource = ends.Select(e => e.Text).ToArray(), SelectedIndex = Math.Max(0, Array.FindIndex(ends, e => e.Action == i.AtEnd)), HorizontalAlignment = HorizontalAlignment.Stretch }, "PlaybackAtEnd") : null;
+        var behaviors = i.IsAudio ? null : Add(new ComboBox { Header = "Behavior", ItemsSource = Behaviors, SelectedIndex = i.Foreground ? 1 : 0, HorizontalAlignment = HorizontalAlignment.Stretch }, "PlaybackBehavior");
         string startText = BinItem.Time(i.Start), endText = BinItem.Time(i.End > 0 ? i.End : i.FileSeconds);
         var start = timed ? new TextBox { Header = "Start", Text = startText } : null;
         var end = timed ? new TextBox { Header = "End", Text = endText } : null;
@@ -90,8 +112,7 @@ public static class BinMenu
             panel.Children.Add(problem);
         }
         var volume = i.Kind != MediaKind.Image ? Add(new Slider { Header = "Volume", Minimum = 0, Maximum = 100, Value = Math.Round(i.Volume * 100) }, "PlaybackVolume") : null;
-        var scales = new[] { "Fill", "Fit", "Stretch" };
-        var fit = i.IsAudio ? null : Add(new ComboBox { Header = "Size on the screen", ItemsSource = new[] { "Fill the screen", "Fit inside the screen", "Stretch to the screen" }, SelectedIndex = Math.Max(0, Array.IndexOf(scales, i.Scale)), HorizontalAlignment = HorizontalAlignment.Stretch }, "PlaybackFit");
+        var fit = i.IsAudio ? null : Add(new ComboBox { Header = "Size on the screen", ItemsSource = Scales.Select(s => s.Text).ToArray(), SelectedIndex = Math.Max(0, Array.FindIndex(Scales, s => s.Name == i.Scale)), HorizontalAlignment = HorizontalAlignment.Stretch }, "PlaybackFit");
 
         (double From, double To)? Part()
         {
@@ -107,9 +128,12 @@ public static class BinMenu
             var (from, to) = Part()!.Value;
             Ask.Try("Playback options", () => MediaBin.Change(i, c =>
             {
-                if (loop is not null) (c.Loop, c.StartSeconds, c.EndSeconds) = (loop.IsOn, from, to);
+                if (end0 is not null) (c.StartSeconds, c.EndSeconds) = (from, to);
+                // A song that clears its layer shows as "Stop" too. It changes only when the user chose another line.
+                if (end0 is not null && ends[end0.SelectedIndex].Action is var action && !(i.IsAudio && action == EndAction.Hold && i.AtEnd == EndAction.Stop)) c.AtEnd = action;
+                if (behaviors is not null) c.Foreground = behaviors.SelectedIndex == 1;
                 if (volume is not null) c.Volume = volume.Value / 100;
-                if (fit is not null) c.Scale = scales[fit.SelectedIndex];
+                if (fit is not null) c.Scale = Scales[fit.SelectedIndex].Name;
             }));
         }, open =>
         {

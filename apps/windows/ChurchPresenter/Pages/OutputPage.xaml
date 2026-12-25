@@ -53,6 +53,11 @@
                 <ToggleSwitch x:Name="GridSwitch" Toggled="OnGrid" AutomationProperties.Name="Show a grid while you adjust" AutomationProperties.AutomationId="OutputGrid" />
             </tk:SettingsCard>
 
+            <tk:SettingsCard x:Name="BitsCard" Header="Color depth">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F9;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="BitsBox" MinWidth="120" SelectionChanged="OnBits" AutomationProperties.Name="Color depth" AutomationProperties.AutomationId="OutputBits" />
+            </tk:SettingsCard>
+
             <tk:SettingsExpander x:Name="CornersCard" Header="Corners" Description="Makes the picture straight when the projector stands at an angle. Drag a corner above, or type the pixels." IsExpanded="True" Margin="0,8,0,0">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE7A8;" /></tk:SettingsExpander.HeaderIcon>
                 <Button x:Name="ResetCorners" Content="Reset" Click="OnResetCorners" AutomationProperties.Name="Reset the corners" AutomationProperties.AutomationId="ResetCorners" />

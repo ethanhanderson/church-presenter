@@ -51,7 +51,7 @@ static class KeyDialog
             if (refusal is not null) Show("Use another key", InfoBarSeverity.Error, refusal);
             else if (others.Find(o => o.IsFixed) is { } keeps) Show("Use another key", InfoBarSeverity.Error, $"{key} is always “{keeps.Name}”.");
             else if (others.Count > 0) Show($"{key} is in use", InfoBarSeverity.Warning, $"“{string.Join("” and “", others.Select(o => o.Name))}” loses this key if you replace it.");
-            else if (isGroup && AppLibrary.SlidesWithKey(key[0]) is { Count: > 0 } songs) Show("A slide has this hot key too", InfoBarSeverity.Informational, $"{string.Join(", ", songs.Take(3))}{(songs.Count > 3 ? $" and {songs.Count - 3} more" : "")}");
+            else if (source is SlideGroup g && AppLibrary.SlidesWithKey([(g, key[0])])[g.Id].ToList() is { Count: > 0 } songs) Show("A slide has this hot key too", InfoBarSeverity.Warning, $"In {Shortcuts.Some(songs)}, {key} goes to that slide and not to {name}.");
             else Show(null, InfoBarSeverity.Informational, "");
         }
 

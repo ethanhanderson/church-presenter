@@ -113,10 +113,23 @@
                     <tk:SettingsCard x:Name="PatternScreenCard" Header="Show on" Description="The outputs of one screen, or all of them.">
                         <ComboBox x:Name="PatternScreenBox" MinWidth="220" SelectionChanged="OnPattern" AutomationProperties.Name="Show on" AutomationProperties.AutomationId="PatternScreen" />
                     </tk:SettingsCard>
+                    <tk:SettingsCard x:Name="PatternLogoCard" Header="Logo" Description="An image of the library, over the text.">
+                        <ComboBox x:Name="PatternLogoBox" MinWidth="220" SelectionChanged="OnPattern" AutomationProperties.Name="Logo" AutomationProperties.AutomationId="PatternLogo" />
+                    </tk:SettingsCard>
                     <tk:SettingsCard x:Name="PatternTextCard" Header="Text">
                         <TextBox x:Name="PatternTextBox" MinWidth="220" TextChanged="OnPattern" AutomationProperties.Name="Text" AutomationProperties.AutomationId="PatternText" />
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+
+            <!-- The numbers are for a person who looks for the cause of a picture that is not smooth, so they are at the end. -->
+            <TextBlock Text="Rendering" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,24,0,4" />
+            <tk:SettingsExpander x:Name="PicturesCard" Header="Pictures that came late" AutomationProperties.AutomationId="RenderingPictures">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE9D9;" /></tk:SettingsExpander.HeaderIcon>
+                <Button Content="Count again" Click="OnCountAgain" ToolTipService.ToolTip="Sets the numbers to zero" AutomationProperties.AutomationId="RenderingReset" />
+            </tk:SettingsExpander>
+            <tk:SettingsExpander x:Name="TimesCard" Header="Speed" Description="Each time ends when Windows gives the picture to the display. The display adds its own delay." AutomationProperties.AutomationId="RenderingTimes">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xEC4A;" /></tk:SettingsExpander.HeaderIcon>
             </tk:SettingsExpander>
         </StackPanel>
         </Grid>

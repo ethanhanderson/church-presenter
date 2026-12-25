@@ -22,10 +22,14 @@
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{x:Bind Note, Mode=OneWay}" Visibility="{x:Bind app:Ui.Has(Note), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind app:Ui.Has(Conflict), Mode=OneWay}">
-                        <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                        <TextBlock Text="{x:Bind Conflict, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                    </StackPanel>
+                    <Grid ColumnSpacing="6" Visibility="{x:Bind app:Ui.Has(Conflict), Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Conflict, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="Wrap" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                    </Grid>
                 </StackPanel>
                 <Border Grid.Column="1" Style="{StaticResource KeyCapStyle}" VerticalAlignment="Center" Visibility="{x:Bind app:Ui.Has(Key), Mode=OneWay}">
                     <TextBlock Text="{x:Bind Key, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" />

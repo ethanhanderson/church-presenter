@@ -1,6 +1,7 @@
 using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
+using CommunityToolkit.WinUI.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -26,9 +27,11 @@ public sealed partial class ScreensSettingsPage : Page
             Live.OutputChanged += Refresh;
             Live.Screens.CollectionChanged += OnScreensChanged;
             OutputWindows.Changed += ShowPattern;
+            Live.Ticked += ShowNumbers;
             Rebind();
+            ShowNumbers();
         };
-        Unloaded += (_, _) => { Live.OutputChanged -= Refresh; Live.Screens.CollectionChanged -= OnScreensChanged; OutputWindows.Changed -= ShowPattern; };
+        Unloaded += (_, _) => { Live.OutputChanged -= Refresh; Live.Screens.CollectionChanged -= OnScreensChanged; OutputWindows.Changed -= ShowPattern; Live.Ticked -= ShowNumbers; };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e) => SettingsNav.Show(Crumbs, Frame, SettingsNav.Root, SettingsNav.Screens);
@@ -175,6 +178,11 @@ public sealed partial class ScreensSettingsPage : Page
         if (PatternScreenBox.ItemsSource is not List<Entry> old || !old.SequenceEqual(entries)) PatternScreenBox.ItemsSource = entries;
         PatternScreenBox.SelectedItem = ((List<Entry>)PatternScreenBox.ItemsSource).FirstOrDefault(x => x.Key == was) ?? entries[0];
         if (p is not null && PatternTextBox.Text != p.Text) PatternTextBox.Text = p.Text;
+        const string noLogo = "No logo";
+        var logo = p is not null ? p.Logo : PatternLogoBox.SelectedItem as string ?? "";
+        var logos = MediaBin.Items.Where(i => i.Kind == MediaKind.Image && !i.IsMissing).Select(i => i.Name).Order(StringComparer.CurrentCultureIgnoreCase).Prepend(noLogo).ToArray();
+        if (PatternLogoBox.ItemsSource is not string[] before || !before.SequenceEqual(logos)) PatternLogoBox.ItemsSource = logos;
+        PatternLogoBox.SelectedIndex = Math.Max(0, Array.IndexOf(logos, logo));
         PatternSwitch.IsOn = p is not null;
         ShowPatternChoices();
         _filling = false;
@@ -183,7 +191,8 @@ public sealed partial class ScreensSettingsPage : Page
     void ShowPatternChoices()
     {
         PatternColorCard.Visibility = Ui.Vis(ChosenKind == PatternKind.Solid);
-        PatternTextCard.Visibility = Ui.Vis(ChosenKind != PatternKind.Solid);
+        PatternTextCard.Visibility = Ui.Vis(ChosenKind is not (PatternKind.Solid or PatternKind.Sync));
+        PatternLogoCard.Visibility = Ui.Vis(TestPattern.HasLogo(ChosenKind));
         PatternTextCard.Description = ChosenKind == PatternKind.Words ? "The words to read. Empty shows a Bible verse." : "In the middle of the pattern. Empty shows the name of the screen.";
     }
 
@@ -191,6 +200,45 @@ public sealed partial class ScreensSettingsPage : Page
     {
         if (_filling) return;
         ShowPatternChoices();
-        OutputWindows.Pattern = PatternSwitch.IsOn ? new(ChosenKind, (PatternScreenBox.SelectedItem as Entry)?.Key ?? "", PatternTextBox.Text, Solids[Math.Max(0, PatternColorBox.SelectedIndex)].Hex) : null;
+        OutputWindows.Pattern = PatternSwitch.IsOn ? new(ChosenKind, (PatternScreenBox.SelectedItem as Entry)?.Key ?? "", PatternTextBox.Text, Solids[Math.Max(0, PatternColorBox.SelectedIndex)].Hex, PatternLogoBox.SelectedIndex > 0 ? (string)PatternLogoBox.SelectedItem : "") : null;
+    }
+
+    // ---- Rendering ----
+
+    readonly Dictionary<string, (SettingsCard Card, TextBlock Text)> _numbers = [];
+
+    void OnCountAgain(object sender, RoutedEventArgs e) { Performance.Reset(); ShowNumbers(); }
+
+    /// <summary>The numbers change while the page is open, so the rows stay and only their texts change.</summary>
+    void ShowNumbers()
+    {
+        void Row(SettingsExpander into, string key, string name, string about, string text)
+        {
+            if (!_numbers.TryGetValue(key, out var row))
+            {
+                var value = new TextBlock { TextAlignment = TextAlignment.Right };
+                _numbers[key] = row = (new() { Content = value }, value);
+                into.Items.Add(row.Card);
+            }
+            (row.Card.Header, row.Card.Description, row.Text.Text) = (name, about, text);
+            AutomationProperties.SetName(row.Card, $"{name}: {text}");
+        }
+
+        static string Count(int n) => n.ToString("N0");
+        var outputs = OutputWindows.Counts.Select(o => (o.Screen, o.Output, o.Count.Now)).ToList();
+        int late = outputs.Sum(o => o.Now.Moves.Late), all = outputs.Sum(o => o.Now.Moves.Pictures);
+        PicturesCard.Description = (outputs.Count == 0 ? "No output is open" : all == 0 ? "Nothing moved on the outputs" : late == 0 ? $"None of {Count(all)} pictures that moved" : $"{Count(late)} of {Count(all)} pictures that moved") + $", since {Performance.Since:t}";
+        foreach (var gone in _numbers.Where(n => Guid.TryParse(n.Key, out var id) && !outputs.Exists(o => o.Output.Id == id)).ToList()) { PicturesCard.Items.Remove(gone.Value.Card); _numbers.Remove(gone.Key); }
+        foreach (var (s, o, n) in outputs)
+            Row(PicturesCard, o.Id.ToString(), $"{s.Name} · {o.ShortName}",
+                $"{n.Rate:0.#} pictures each second, {n.Bits} bits" + (n.Video.Pictures > 0 ? $". Longest gap in a video {n.Video.Longest:0} ms, limit {Performance.VideoLimit:0} ms{(n.Normal > Performance.VideoLimit + 1 ? $". This video itself has a new picture only each {n.Normal:0} ms" : "")}" : ""),
+                n.Moves.Pictures == 0 ? "Nothing moved here" : $"{Count(n.Moves.Late)} late, longest {n.Moves.Longest:0} ms");
+
+        static string Text(Performance.Times? t, double limit) => (t is null ? "Not measured" : t.Count == 1 ? $"{t.Last:0} ms" : $"{t.Median:0} ms, longest {t.Longest:0} ms") + $" · limit {limit:0} ms";
+        Row(TimesCard, "start", "Start", "From the start of the program to its first picture with the service", Performance.Start is { } start ? $"{start / 1000:0.0} s · limit {Performance.StartLimit / 1000:0.0} s" : "Not measured");
+        Row(TimesCard, "click", "Click or key", "Until the change begins on the output", Text(Performance.Of(Timed.Click), Performance.ClickLimit));
+        Row(TimesCard, "command", "Other change", "From a menu, a macro, a timer or an agent until the change begins on the output", Text(Performance.Of(Timed.Command), Performance.ClickLimit));
+        Row(TimesCard, "on", "Screen on", "Until its picture is on the display", Text(Performance.Of(Timed.On), Performance.SwitchLimit));
+        Row(TimesCard, "off", "Screen off", "Until Windows hides the output", Text(Performance.Of(Timed.Off), Performance.SwitchLimit));
     }
 }

@@ -5,6 +5,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
 
@@ -31,7 +32,9 @@ public enum OutputState
 /// </summary>
 static class OutputWindows
 {
-    sealed record Open(Screen Screen, AppWindow Window, OutputRenderer Picture) { public required ScreenOutput Output { get; set; } public RectInt32 Bounds { get; set; } public bool Under { get; set; } public bool IsOn { get; set; } }
+    sealed record Open(Screen Screen, AppWindow Window, OutputRenderer Picture) { public required ScreenOutput Output { get; set; } public RectInt32 Bounds { get; set; } public bool Under { get; set; } public bool IsOn { get; set; }
+        /// <summary>The time to measure until the window is on the display with its picture.</summary>
+        public PictureCount.Ask? On { get; set; } }
 
     static readonly Dictionary<Guid, Open> _open = [];
     /// <summary>One builder for each picture: the displays of a wall show parts of the same plan, so their fades start together.</summary>
@@ -40,6 +43,11 @@ static class OutputWindows
     static readonly HashSet<Guid> _closed = [];
     static Window? _main;
     static bool _waiting;
+    /// <summary>When the operator last used the mouse or the keys, and when the change that waits now came. On the clock of <see cref="Performance.Now"/>.</summary>
+    static double _input = double.NaN, _asked = double.NaN;
+
+    /// <summary>What came late on each output that is open now.</summary>
+    public static IEnumerable<(Screen Screen, ScreenOutput Output, PictureCount Count)> Counts => _open.Values.Select(o => (o.Screen, o.Output, o.Picture.Count));
 
     /// <summary>Raised when an output came or went, or the test pattern changed.</summary>
     public static event Action? Changed;
@@ -56,7 +64,11 @@ static class OutputWindows
         SourceCatalog.Changed += Later;
         // The operator's window can move to the display of an output.
         main.AppWindow.Changed += (_, e) => { if (e.DidPositionChange) Later(); };
+        // Buttons mark these events as handled. The key comes before its command, and the mouse says itself when it was.
+        main.Content.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) => _input = Performance.Now is var now && now - e.GetCurrentPoint(null).Timestamp / 1e6 is var ago and >= 0 and < 1 ? now - ago : now), true);
+        main.Content.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler((_, _) => _input = Performance.Now), true);
         Later();
+        Performance.WindowOpened();
     }
 
     /// <summary>Closes every output with the operator's window.</summary>
@@ -77,7 +89,7 @@ static class OutputWindows
     }
 
     /// <summary>The clock and the timers of a stage screen move with no other change.</summary>
-    static void OnTick() { if (_open.Values.Any(o => o.IsOn && o.Screen.Group == ScreenGroup.Stage)) Later(); }
+    static void OnTick() { if (_open.Values.Any(o => o.IsOn && o.Screen.Group == ScreenGroup.Stage)) { Later(); _asked = double.NaN; } }
 
     public static OutputState StateOf(Screen s, ScreenOutput o) =>
         !s.IsEnabled ? OutputState.Off : o.IsMissing ? OutputState.Waits : _closed.Contains(o.Id) ? OutputState.Closed : OutputState.Shows;
@@ -89,7 +101,19 @@ static class OutputWindows
     static void Later()
     {
         if (_waiting || App.Queue is not { } queue) return;
+        _asked = Performance.Now;
         _waiting = queue.TryEnqueue(DispatcherQueuePriority.Normal, () => { _waiting = false; Sync(); });
+    }
+
+    /// <summary>
+    /// The time to measure for the change that came now. A click or a key counts from that moment, when the change came at once after
+    /// it. A change of a macro, of an agent or of a timer counts from the change.
+    /// </summary>
+    static PictureCount.Ask? TakeAsk(Timed? kind = null)
+    {
+        if (double.IsNaN(_asked)) return null;
+        bool input = _asked - _input is >= 0 and < 0.25;
+        return new(kind ?? (input ? Timed.Click : Timed.Command), input ? _input : _asked);
     }
 
     static void Sync()
@@ -104,22 +128,30 @@ static class OutputWindows
         var here = Displays.Of(_main.AppWindow);
         foreach (var (id, w) in want)
         {
-            if (!_open.TryGetValue(id, out var open)) { _open[id] = open = Make(w.Screen, w.Output); changed = true; }
-            open.Output = w.Output;
+            bool isNew = !_open.TryGetValue(id, out var open);
+            if (isNew) { _open[id] = open = Make(w.Screen, w.Output); changed = true; }
+            open!.Output = w.Output;
             if (open.Window.Title != TitleOf(w.Screen)) open.Window.Title = TitleOf(w.Screen);
             if (w.Output.Connected is { } display) Place(open, display, under: display == here);
             if (open.IsOn == w.Screen.IsEnabled) continue;
             open.IsOn = w.Screen.IsEnabled;
             changed = true;
             // The plan that comes now makes the picture, and the window comes with it.
-            if (!open.IsOn) { open.Window.Hide(); open.Picture.Rest(); }
+            // A new output also makes its window and its device. That is not the time of the switch.
+            if (open.IsOn) { open.On = isNew ? null : TakeAsk(Timed.On); continue; }
+            open.On = null;
+            open.Window.Hide();
+            open.Picture.Rest();
+            if (TakeAsk(Timed.Off) is { } off) Performance.Add(off.Kind, Performance.Now - off.From);
         }
-        Draw();
+        Draw(TakeAsk());
+        (_asked, _input) = (double.NaN, double.NaN);
         if (changed) Changed?.Invoke();
     }
 
     /// <summary>Gives each output its plan.</summary>
-    static void Draw()
+    /// <param name="ask">The time to measure until the change is on the displays.</param>
+    static void Draw(PictureCount.Ask? ask = null)
     {
         var now = LiveState.Current.Snapshot();
         var used = new Dictionary<(string, double), PlanBuilder>();
@@ -136,7 +168,9 @@ static class OutputWindows
                 var builder = used[key] = _builders.GetValueOrDefault(key) ?? new PlanBuilder(XamlFonts.Measure, VideoDeck.On, null, VideoDeck.Clip);
                 made[key] = frame = FrameOf(builder, now, s, o, shape);
             }
-            open.Picture.Show(PlanOf(s, o, frame));
+            open.Picture.Bits = o.Bits;
+            // The first picture of an output also makes its device, so its time says nothing about a change.
+            open.Picture.Show(PlanOf(s, o, frame), open.On is null && open.Picture.HasPicture ? ask : null);
         }
         _builders = used;
     }
@@ -193,6 +227,8 @@ static class OutputWindows
         const int noActivate = 4;
         ShowWindow(Win32Interop.GetWindowFromWindowId(open.Window.Id), noActivate);
         if (open.Under) open.Window.MoveInZOrderBelow(_main!.AppWindow.Id);
+        open.Picture.Appeared(open.On);
+        open.On = null;
     }
 
     static void Close(Guid id)
@@ -265,6 +301,7 @@ static class OutputWindows
         {
             if (_pattern == value) return;
             _pattern = value;
+            VideoDeck.Sync(); // The clip of the sync pattern.
             Draw();
             Changed?.Invoke();
         }

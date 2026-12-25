@@ -25,6 +25,9 @@
             <controls:NavCard x:Name="LibraryCard" Header="Library" Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
+            <controls:NavCard Header="Media" Description="How new images and videos start, and the files that nothing uses." Opened="OnMediaClick" AutomationProperties.AutomationId="MediaSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE714;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
             <controls:NavCard Header="Groups and labels" Description="The names and colors that slides use, such as Verse 1 and Key change." Opened="OnGroupsClick" AutomationProperties.AutomationId="GroupsSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EC;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>

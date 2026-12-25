@@ -16,15 +16,30 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <RadioButtons x:Name="Kind" MaxColumns="2" SelectedIndex="0" SelectionChanged="OnChanged" AutomationProperties.Name="What to make" AutomationProperties.AutomationId="FromTextKind">
                 <RadioButton Content="Song" AutomationProperties.AutomationId="FromTextSong" />
                 <RadioButton Content="Presentation" AutomationProperties.AutomationId="FromTextPresentation" />
             </RadioButtons>
             <TextBox x:Name="TitleBox" Grid.Row="1" Header="Title" TextChanged="OnChanged" AutomationProperties.AutomationId="FromTextTitle" />
-            <TextBox x:Name="Words" Grid.Row="2" Header="Text" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch" TextChanged="OnChanged" PlaceholderText="Paste the words here" ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     AutomationProperties.AutomationId="FromTextWords" />
-            <TextBlock x:Name="Help" Grid.Row="3" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            <Grid Grid.Row="2" RowSpacing="4">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="WordsLabel" Text="Text" VerticalAlignment="Center" />
+                <Button x:Name="OpenFile" HorizontalAlignment="Right" Click="OnOpenFile" AutomationProperties.AutomationId="FromTextOpenFile">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8E5;" FontSize="16" />
+                        <TextBlock Text="Open a text file…" />
+                    </StackPanel>
+                </Button>
+                <TextBox x:Name="Words" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch" TextChanged="OnChanged" PlaceholderText="Paste the words here, or open a text file" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.LabeledBy="{x:Bind WordsLabel}" AutomationProperties.AutomationId="FromTextWords" />
+            </Grid>
+            <InfoBar x:Name="FileNote" Grid.Row="3" IsOpen="False" AutomationProperties.AutomationId="FromTextFileNote" />
+            <TextBlock x:Name="Help" Grid.Row="4" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         </Grid>
         <Grid Grid.Column="1" RowSpacing="8">
             <Grid.RowDefinitions>
@@ -34,6 +49,7 @@
             </Grid.RowDefinitions>
             <TextBlock x:Name="Count" Text="Preview" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.AutomationId="FromTextCount" AutomationProperties.LiveSetting="Polite" />
             <TextBlock x:Name="Order" Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="FromTextOrder" />
+            <InfoBar x:Name="TooLong" Grid.Row="1" Severity="Warning" Title="The text is too long" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="FromTextTooLong" />
             <GridView x:Name="Preview" Grid.Row="2" SelectionMode="None" Padding="0,0,8,0" AutomationProperties.Name="Preview" AutomationProperties.AutomationId="FromTextPreview">
                 <GridView.ItemTemplate>
                     <DataTemplate x:DataType="pages:SlideItem">

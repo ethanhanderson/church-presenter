@@ -156,7 +156,7 @@ static class Samples
         {
             var source = Path.Combine(AppContext.BaseDirectory, "Assets", "Samples", file);
             if (known.Contains(Path.GetFileNameWithoutExtension(file)) || !File.Exists(source)) continue;
-            media.Import(source, FolderId(kind, folder), probe: f => MediaProbe.Read(f, store.Paths, out _), setUp: c => { c.Detail = detail; c.Loop = loop; });
+            media.Import(source, FolderId(kind, folder), probe: f => MediaProbe.Read(f, store.Paths, out _), setUp: c => { c.Detail = detail; c.AtEnd = loop ? EndAction.Loop : EndAction.Hold; });
         }
         MediaBin.Reload();
         Fill(live, library: true, longNames: false);
@@ -168,12 +168,12 @@ static class Samples
     {
         BinItem M(string name, string folder, MediaKind kind, double seconds, bool loop, int height, uint a, uint b, string picture = "", bool missing = false, string input = "") => new()
         {
-            Name = name, FolderId = FolderId(FolderKind.Media, folder), Kind = kind, FileSeconds = seconds, Loop = loop, Width = height * 16 / 9, Height = height,
+            Name = name, FolderId = FolderId(FolderKind.Media, folder), Kind = kind, FileSeconds = seconds, AtEnd = loop ? EndAction.Loop : EndAction.Hold, Width = height * 16 / 9, Height = height,
             TintA = C(a), TintB = C(b), Picture = picture, IsMissing = missing, Input = input,
         };
         BinItem A(string name, string artist, string folder, double seconds, bool loop, uint a, uint b) => new()
         {
-            IsAudio = true, Name = name, Detail = artist, FolderId = FolderId(FolderKind.Audio, folder), Kind = MediaKind.Audio, FileSeconds = seconds, Loop = loop, TintA = C(a), TintB = C(b),
+            IsAudio = true, Name = name, Detail = artist, FolderId = FolderId(FolderKind.Audio, folder), Kind = MediaKind.Audio, FileSeconds = seconds, AtEnd = loop ? EndAction.Loop : EndAction.Hold, TintA = C(a), TintB = C(b),
         };
         const MediaKind video = MediaKind.Video, image = MediaKind.Image;
         return

@@ -27,6 +27,10 @@
                     <TextBlock Text="{x:Bind Item.TableText, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
+                    <Border Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" BorderBrush="#99FFFFFF" BorderThickness="1" Visibility="{x:Bind controls:Ui.Has(Item.Slide.KeyText), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind controls:SlideThumbnail.KeyTip(Item.Slide.KeyText), Mode=OneWay}">
+                        <TextBlock Text="{x:Bind Item.Slide.KeyText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="White" MinWidth="8" TextAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
                     <Border Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.ActionVisibility, Mode=OneWay}">
                         <FontIcon Glyph="{x:Bind Item.ActionGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
                     </Border>

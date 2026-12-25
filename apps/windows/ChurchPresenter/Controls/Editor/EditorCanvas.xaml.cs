@@ -48,7 +48,7 @@ public sealed partial class EditorCanvas : UserControl
     {
         var o = ShowsCode && _following && SelectedObject is { Kind: CanvasKind.Shader, IsLocked: false, Code.Length: > 0 } sel ? sel : null;
         if (o is null) Code.Leave();
-        else Code.Show(o, o.Code, code => o.Code = code);
+        else Code.Show(o, o.Code, code => o.Code = code, () => Objects is { } all && ShaderCatalog.CodesOf(all.ToList()).Contains(new(o.Code, true)));
         Code.Visibility = o is null ? Visibility.Collapsed : Visibility.Visible;
         CodeRow.Height = o is null ? new(0) : new(2, GridUnitType.Star);
     }

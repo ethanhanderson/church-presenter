@@ -44,7 +44,7 @@ public sealed partial class LibrarySettingsPage : Page
         ContentKind.AudioPlaylist => "Audio playlist", ContentKind.Playlist => "Service", ContentKind.MediaCue => "Media", _ => k.ToString(),
     };
 
-    static string Size(long bytes) => bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(1, bytes >> 10)} KB";
+    internal static string Size(long bytes) => bytes <= 0 ? "0 KB" : bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(1, bytes >> 10)} KB";
     static string When(DateTime local) => 
         (local.Date == DateTime.Today ? "today" : local.ToString(local.Year == DateTime.Today.Year ? "ddd, MMM d" : "MMM d, yyyy", CultureInfo.CurrentCulture)) + local.ToString("', 'h:mm tt", CultureInfo.CurrentCulture);
 

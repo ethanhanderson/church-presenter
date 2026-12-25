@@ -1,0 +1,485 @@
+using ChurchPresenter.Commands;
+using ChurchPresenter.Controls.Rendering;
+using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
+using Microsoft.EntityFrameworkCore;
+
+namespace ChurchPresenter.Tests;
+
+/// <summary>What happens at the end of a video or a song, the service that goes on by itself, and the list of media that nothing uses.</summary>
+[TestClass, DoNotParallelize]
+public sealed class MediaTests
+{
+    static LiveState Live => LiveState.Current;
+    string _root = "";
+
+    [TestInitialize]
+    public void Start()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N"));
+        Displays.Set([]);
+        AppLibrary.Open(new LibraryPaths(_root));
+        Assert.AreEqual("", AppLibrary.Problem);
+        (Live.Continuous, Live.PlayThrough, Live.Shuffle, MediaSettings.Current) = (false, false, false, MediaSettings.Default);
+    }
+
+    [TestCleanup]
+    public void Stop()
+    {
+        foreach (var t in Live.Transport) t.IsPlaying = false;
+        foreach (var l in Live.Layers) (l.IsOn, l.IsLocked) = (false, false);
+        (Live.Continuous, Live.PlayThrough, Live.Shuffle, MediaSettings.Current) = (false, false, false, MediaSettings.Default);
+        AppLibrary.Close();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_root, true); } catch (IOException) { }
+    }
+
+    static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "Assets", "Samples", name);
+
+    /// <summary>Windows starts each round of a loop at 0, but the first picture of these files comes later. The numbers are those of ffprobe.</summary>
+    [TestMethod]
+    [DataRow("Clouds loop.mp4", 0.0833, 10)]
+    [DataRow("Countdown 5 min.mp4", 1, 300)]
+    [DataRow("Welcome bumper.mp4", 0.0833, 8)]
+    public void AVideoPlaysFromItsFirstPictureToItsLast(string name, double first, double length)
+    {
+        using var file = File.OpenRead(Sample(name));
+        var item = new BinItem { Name = name, Kind = MediaKind.Video, FileSeconds = length };
+        var whole = PlayerFiles.PartOf(file, item)!.Value;
+        Assert.AreEqual(0, file.Position);
+        Assert.AreEqual(first, whole.Start, 0.001);
+        Assert.AreEqual(length, whole.Seconds, 0.001);
+        (item.Start, item.End) = (3, 6);
+        Assert.AreEqual((3, 3), PlayerFiles.PartOf(file, item));
+        item.End = 0;
+        var rest = PlayerFiles.PartOf(file, item)!.Value;
+        Assert.AreEqual(3, rest.Start);
+        Assert.AreEqual(first + length, rest.Start + rest.Seconds, 0.001);
+    }
+
+    [TestMethod]
+    public void ASongOrAnUnknownFilePlaysAsItIs()
+    {
+        using var song = File.OpenRead(Sample("Soft chime.m4a"));
+        Assert.IsNull(Mp4Pictures.Read(song));
+        Assert.IsNull(PlayerFiles.PartOf(song, new BinItem { IsAudio = true, Kind = MediaKind.Audio, FileSeconds = 2 }));
+        using var text = new MemoryStream([.. Enumerable.Range(0, 300).Select(i => (byte)(i * 7))]);
+        Assert.IsNull(PlayerFiles.PartOf(text, new BinItem { Kind = MediaKind.Video, FileSeconds = 9 }));
+        Assert.AreEqual((2, 4), PlayerFiles.PartOf(text, new BinItem { Kind = MediaKind.Video, FileSeconds = 9, Start = 2, End = 6 }));
+    }
+
+    static BinItem Add(string name, MediaType type = MediaType.Video, Guid? folder = null, EndAction end = EndAction.Hold)
+    {
+        var file = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N") + (type switch { MediaType.Audio => ".mp3", MediaType.Image => ".png", _ => ".mp4" }));
+        File.WriteAllText(file, Guid.NewGuid().ToString());
+        var cue = AppLibrary.Media!.Import(file, folder, name, probe: _ => new() { Seconds = type == MediaType.Image ? 0 : 60, Width = 1920, Height = 1080 }, setUp: c => c.AtEnd = end);
+        File.Delete(file);
+        MediaBin.Reload();
+        var item = MediaBin.Items.Single(i => i.Id == cue.Id);
+        Assert.AreEqual(name, item.Name);
+        return item;
+    }
+
+    static TransportSource On(string layer) => Live.Transport.Single(t => t.LayerKey == layer);
+    static string Plays(string layer) => Live.L(layer).IsOn ? Live.CueOn(layer)?.Source ?? "" : "";
+    static void EndOf(string layer) { var t = On(layer); Live.PlayedOut(t, t.CueOrder); }
+
+    // ---- End actions ----
+
+    [TestMethod]
+    public void EachEndActionDoesWhatItSays()
+    {
+        var folder = Library.Folders.First(f => f.Kind == FolderKind.Media).Id;
+        var (a, b) = (Add("Video A", folder: folder), Add("Video B", folder: folder));
+        Add("Other folder");
+
+        Live.Cue("media", a.ToCue());
+        EndOf("media");
+        Assert.AreEqual(("Video A", false), (Plays("media"), On("media").IsPlaying), "hold keeps the last picture");
+
+        MediaBin.Change(a, c => c.AtEnd = EndAction.Stop);
+        Live.Cue("media", a.ToCue());
+        EndOf("media");
+        Assert.IsFalse(Live.L("media").IsOn, "stop clears the layer");
+
+        MediaBin.Change(a, c => c.AtEnd = EndAction.Next);
+        Live.Cue("media", a.ToCue());
+        EndOf("media");
+        Assert.AreEqual(("Video B", true), (Plays("media"), On("media").IsPlaying), "next is the next one of the folder");
+        MediaBin.Change(b, c => c.AtEnd = EndAction.Next);
+
+        MediaBin.Change(a, c => c.AtEnd = EndAction.Loop);
+        Live.Cue("media", a.ToCue());
+        EndOf("media");
+        Assert.AreEqual(("Video A", true), (Plays("media"), On("media").IsPlaying), "a loop has no end");
+    }
+
+    [TestMethod]
+    public void WhatIsOverStartsAgain()
+    {
+        var song = Add("Again", MediaType.Audio);
+        Live.Cue("audio", song.ToCue());
+        On("audio").GoOn(20);
+        Live.Cue("audio", song.ToCue());
+        Assert.AreEqual(20, On("audio").Position, "it plays on while it plays");
+        EndOf("audio");
+        Live.Cue("audio", song.ToCue());
+        Assert.AreEqual((0.0, true), (On("audio").Position, On("audio").IsPlaying));
+        EndOf("audio");
+        On("audio").IsPlaying = true;
+        Assert.AreEqual(0.0, On("audio").Position, "Play starts it again");
+    }
+
+    [TestMethod]
+    public void OneEndCountsOnce()
+    {
+        var folder = Library.Folders.First(f => f.Kind == FolderKind.Media).Id;
+        Add("End 1", folder: folder, end: EndAction.Next); Add("End 2", folder: folder, end: EndAction.Next); Add("End 3", folder: folder, end: EndAction.Next);
+        Live.Cue("media", MediaBin.Find("End 1")!.ToCue());
+        var t = On("media");
+        int first = t.CueOrder;
+        Live.PlayedOut(t, first);
+        Live.PlayedOut(t, first);
+        Live.Tick();
+        Assert.AreEqual("End 2", Plays("media"), "the event of the player and the tick saw the same end");
+    }
+
+    [TestMethod]
+    public void ALockedLayerIsNotCleared()
+    {
+        Live.Cue("media", Add("Locked one", end: EndAction.Stop).ToCue());
+        Live.L("media").IsLocked = true;
+        EndOf("media");
+        Assert.AreEqual("Locked one", Plays("media"));
+    }
+
+    [TestMethod]
+    public void ReadyShowsWithoutPlaying()
+    {
+        Live.Cue("media", Add("Ready one").ToCue(), ready: true);
+        Assert.AreEqual(("Ready one", false, 0.0), (Plays("media"), On("media").IsPlaying, On("media").Position));
+    }
+
+    [TestMethod]
+    public void AForegroundItemTakesTheWordsOff()
+    {
+        var item = Add("Front");
+        void Words() => Live.TakeSlide(Live.Slides.ToList().FindIndex(s => s is { IsMedia: false, IsEnabled: true }));
+        Words();
+        Live.Cue("media", item.ToCue());
+        Assert.IsTrue(Live.L("slide").IsOn, "a background plays under the words");
+
+        MediaBin.Change(item, c => c.Foreground = true);
+        Live.Cue("audio", Add("Pad", MediaType.Audio).ToCue());
+        Live.Cue("media", item.ToCue());
+        Assert.AreEqual((false, true), (Live.L("slide").IsOn, Live.L("audio").IsOn));
+
+        MediaSettings.Current = MediaSettings.Default with { ForegroundStopsAudio = true };
+        Live.Cue("media", item.ToCue());
+        Assert.IsFalse(Live.L("audio").IsOn);
+
+        Words();
+        Live.L("slide").IsLocked = true;
+        Live.Cue("media", item.ToCue());
+        Assert.IsTrue(Live.L("slide").IsOn, "a locked layer stays");
+    }
+
+    [TestMethod]
+    public void ASongThatCannotPlayDoesNotStopThePlaylistForEver()
+    {
+        var names = new[] { "Song 1", "Song 2", "Song 3" };
+        foreach (var n in names) Add(n, MediaType.Audio);
+        var list = new AudioPlaylist { Name = "Broken" };
+        foreach (var n in names) list.Tracks.Add(n);
+        Live.Playlists.Add(list);
+        Live.PlayThrough = true;
+        Assert.IsTrue(Live.CueTrack(list, "Song 1"));
+        int tries = 0;
+        for (; tries < 20 && On("audio").IsPlaying; tries++) Live.PlayFailed(On("audio"), On("audio").CueOrder, "cannot play");
+        Assert.IsLessThanOrEqualTo(3, tries);
+        Assert.AreEqual((false, false), (On("audio").IsPlaying, Live.L("audio").IsOn));
+        Assert.IsTrue(Live.CueTrack(list, "Song 1"));
+        Assert.IsTrue(On("audio").IsPlaying, "a click tries again");
+    }
+
+    // ---- The service that goes on ----
+
+    /// <summary>Adds a media card to the open service, as a drop from the bin does.</summary>
+    static void Card(string name, MediaKind kind = MediaKind.Video)
+    {
+        var item = LiveState.MediaItem(name, new(kind, name));
+        Library.Keep(item);
+        Live.Service[0].Add(item);
+        Live.RebuildSlides();
+    }
+
+    /// <summary>Adds cards one after the other. Returns the place of each one's slide.</summary>
+    static int[] Service(params BinItem[] cards)
+    {
+        foreach (var c in cards) Card(c.Name, c.Kind);
+        return [.. cards.Select(c => Live.Slides.ToList().FindIndex(s => s.IsMedia && s.Media!.Name == c.Name))];
+    }
+
+    [TestMethod]
+    public void TheServiceGoesOnOnlyWhereSomethingEnds()
+    {
+        var (video, audio, image, last) = (Add("Bumper"), Add("Prelude", MediaType.Audio), Add("Notice", MediaType.Image), Add("Outro"));
+        var at = Service(video, audio, image, last);
+
+        Live.TakeSlide(at[0]);
+        EndOf("media");
+        Assert.AreEqual(at[0], Live.LiveSlideIndex, "it waits when the choice is off");
+
+        Live.Continuous = true;
+        Live.TakeSlide(at[0]);
+        EndOf("media");
+        Assert.AreEqual((at[1], "Prelude"), (Live.LiveSlideIndex, Plays("audio")));
+        EndOf("audio");
+        Assert.AreEqual((at[2], "Notice"), (Live.LiveSlideIndex, Plays("media")));
+        for (int i = 0; i < 5; i++) Live.Tick();
+        Assert.AreEqual(at[2], Live.LiveSlideIndex, "an image has no end");
+
+        // A video from the bin that ends over the service must not move the service.
+        Live.Cue("media", Add("From the bin").ToCue());
+        EndOf("media");
+        Assert.AreEqual(at[2], Live.LiveSlideIndex);
+    }
+
+    [TestMethod]
+    public void AllRulesOnMakeOneStep()
+    {
+        var folder = Library.Folders.First(f => f.Kind == FolderKind.Audio).Id;
+        var (song, next, card) = (Add("Hymn", MediaType.Audio, folder, EndAction.Next), Add("Hymn after", MediaType.Audio, folder), Add("Card after"));
+        var list = new AudioPlaylist { Name = "All" };
+        list.Tracks.Add("Hymn"); list.Tracks.Add("Hymn after");
+        Live.Playlists.Add(list);
+        (Live.Continuous, Live.PlayThrough) = (true, true);
+        var at = Service(song, card);
+
+        Live.TakeSlide(at[0]);
+        EndOf("audio");
+        Assert.AreEqual((at[1], "Card after", "Hymn"), (Live.LiveSlideIndex, Plays("media"), Plays("audio")), "the song of a card belongs to the service");
+
+        Live.TakeSlide(at[0]);
+        Assert.IsTrue(Live.CueTrack(list, "Hymn"));
+        EndOf("audio");
+        Assert.AreEqual((at[0], next.Name), (Live.LiveSlideIndex, Plays("audio")), "the song of a playlist belongs to the playlist");
+    }
+
+    [TestMethod]
+    public void TheServiceWaitsWhenNobodyIsThere()
+    {
+        var at = Service(Add("Alone"), Add("Alone 2"));
+        Live.Continuous = true;
+        Live.TakeSlide(at[0]);
+        Live.IsAttended = false;
+        try { EndOf("media"); Assert.AreEqual(at[0], Live.LiveSlideIndex); }
+        finally { Live.IsAttended = true; }
+    }
+
+    // ---- Unused media ----
+
+    static List<string> Unused()
+    {
+        var found = UnusedMedia.Find();
+        Assert.AreEqual("", found.Problem);
+        return [.. found.Items.Select(i => i.Name)];
+    }
+
+    void Restart()
+    {
+        AppLibrary.Close();
+        Live.History.Clear();
+        AppLibrary.Open(new LibraryPaths(_root));
+        Assert.AreEqual("", AppLibrary.Problem);
+    }
+
+    /// <summary>Each place that can name a media item. The item is unused before, used after, and still used after a new start.</summary>
+    static IEnumerable<object[]> Places => Uses.Keys.Select(k => new object[] { k });
+    static readonly Dictionary<string, Action<string>> Uses = new()
+    {
+        ["slide media"] = n => Song().Slides[0].Media = new SlideMedia(MediaKind.Video, n),
+        ["object on a slide"] = n => { var s = Song().Slides[0]; s.Objects.Add(new CanvasObject { MediaFile = n }); },
+        ["theme"] = n => ThemeCatalog.All[0].Slides[0].Objects.Add(new CanvasObject { MediaFile = n }),
+        ["theme media action"] = n => ThemeCatalog.All[0].Slides[0].MediaAction = n,
+        ["shader"] = n => ShaderCatalog.All.First(s => s.Use == ShaderUse.Background).Layers.Add(new CanvasObject { MediaFile = n }),
+        ["macro cue"] = n => NewMacro(new CueStep { Source = n }),
+        ["macro script play"] = n => NewMacro(new ScriptStep { Code = $"play(\"{n}\")" }),
+        ["macro script ready"] = n => NewMacro(new ScriptStep { Code = $"x = 1\nif x == 1\nready( \"{n}\" )\nend" }),
+        ["macro script layer"] = n => NewMacro(new ScriptStep { Code = $"layer(\"media\", \"{n}\")" }),
+        ["macro script part of a name"] = n => NewMacro(new ScriptStep { Code = $"n = 2\nplay(\"{n[..5]}\" + n)" }),
+        ["macro variable"] = n => NewMacro(new SetVariableStep { Name = "clip", Value = $"\"{n}\"" }, new ScriptStep { Code = "play(clip)" }),
+        ["slide action"] = n => Song().Slides[0].Actions.Add(new CueStep { Source = n }),
+        ["custom layer"] = n => Live.ArrangeLayers([new("mine", "Mine", LayerKind.Video, n, 1), .. Live.Layers.Select(l => new LayerSetting(l.Key, l.Name, l.Kind, l.Content, l.Opacity))]),
+        ["audio playlist"] = n => Live.Playlists[0].Tracks.Add(n),
+        ["service card"] = n => Card(n),
+        ["message text"] = n => Live.Messages[0].Template += $" {n}",
+    };
+    static ServiceItem Song() => Live.Items.First(i => i.Slides.Count > 0 && !i.Slides[0].IsMedia);
+    static void NewMacro(params MacroStep[] steps) { var m = new Macro { Name = $"M {Guid.NewGuid():N}" }; foreach (var s in steps) m.Steps.Add(s); Live.Macros.Add(m); }
+
+    [TestMethod, DynamicData(nameof(Places))]
+    public void MediaInUseIsNeverInTheList(string place)
+    {
+        const string name = "Café (A & B) <1>’ä";
+        Add(name);
+        Add("Nobody has this");
+        CollectionAssert.IsSubsetOf(new[] { name, "Nobody has this" }, Unused(), "both start unused");
+        Uses[place](name);
+        var now = Unused();
+        Assert.DoesNotContain(name, now, place);
+        Assert.Contains("Nobody has this", now);
+        Restart();
+        Assert.DoesNotContain(name, Unused(), $"{place}, after a new start");
+        Assert.Contains("Nobody has this", Unused());
+    }
+
+    [TestMethod]
+    public void DeletedContentStillProtectsItsMedia()
+    {
+        Add("Kept by a macro");
+        NewMacro(new CueStep { Source = "Kept by a macro" });
+        Assert.IsTrue(AppLibrary.SaveNow());
+        Live.Macros.RemoveAt(Live.Macros.Count - 1);
+        Assert.DoesNotContain("Kept by a macro", Unused(), "Recently deleted can bring the macro back");
+        Restart();
+        Assert.DoesNotContain("Kept by a macro", Unused());
+    }
+
+    [TestMethod]
+    public void ARenameKeepsTheUse()
+    {
+        var item = Add("Before");
+        NewMacro(new CueStep { Source = "Before" });
+        Assert.IsTrue(AppLibrary.SaveNow());
+        MediaBin.Rename(item, "Quite another name");
+        Assert.DoesNotContain("Quite another name", Unused());
+    }
+
+    [TestMethod]
+    public void WhatWasOnTheScreensIsInUse()
+    {
+        Live.Cue("media", Add("On now").ToCue());
+        Assert.DoesNotContain("On now", Unused());
+        Live.Cue("media", Add("On later").ToCue());
+        Assert.DoesNotContain("On now", Unused(), "the history can bring it back");
+        Live.L("media").IsOn = false;
+        Assert.DoesNotContain("On later", Unused());
+    }
+
+    [TestMethod]
+    public void NoListWhenTheAppCannotKnow()
+    {
+        Add("Unknown");
+        Assert.IsTrue(AppLibrary.SaveNow());
+        AppLibrary.Store!.Write(db => { db.Documents.First(d => d.Kind == ContentKind.Theme).Json = "{ not json"; });
+        AppLibrary.Store.Dispose();
+        AppLibrary.Open(new LibraryPaths(_root));
+        var found = UnusedMedia.Find();
+        Assert.IsEmpty(found.Items);
+        Assert.AreNotEqual("", found.Problem);
+    }
+
+    [TestMethod]
+    public void ACleanUpComesBackAsOne()
+    {
+        var items = new[] { Add("Gone 1"), Add("Gone 2", MediaType.Audio), Add("Gone 3", MediaType.Image) };
+        var twin = MediaBin.Duplicate(items[0]);
+        Assert.AreEqual(items[1].Bytes, UnusedMedia.Bytes([items[0], items[1]]), "the twin still plays the file");
+        Assert.AreEqual(items[0].Bytes, UnusedMedia.Bytes([items[0], twin]), "one file counts once");
+        var files = items.ToDictionary(i => i.Id, i => File.ReadAllText(i.File));
+        MediaBin.Delete(items);
+        Assert.IsTrue(items.All(i => MediaBin.Items.All(x => x.Id != i.Id)));
+        CollectionAssert.IsSubsetOf(items.Select(i => i.Id).ToList(), AppLibrary.RecentlyDeleted().Select(d => d.Id).ToList());
+        Assert.IsNotNull(Trash.Undo("media"));
+        foreach (var i in items) Assert.AreEqual(files[i.Id], File.ReadAllText(MediaBin.Items.Single(x => x.Id == i.Id).File), i.Name);
+    }
+
+    // ---- Settings ----
+
+    [TestMethod]
+    public void TheChoicesComeBackAfterAStart()
+    {
+        var media = new MediaSettings(new(true, "Fit"), new(true, "Stretch", EndAction.Stop), true);
+        (Live.Continuous, MediaSettings.Current) = (true, media);
+        AppLibrary.Close();
+        (Live.Continuous, MediaSettings.Current) = (false, MediaSettings.Default);
+        AppLibrary.Open(new LibraryPaths(_root));
+        Assert.AreEqual((true, media), (Live.Continuous, MediaSettings.Current));
+
+        StoredCue New(string name, MediaType type) { var c = new StoredCue { Name = name }; media.Apply(c, type); return c; }
+        var (video, loop, image, song) = (New("Bumper", MediaType.Video), New("Clouds Loop", MediaType.Video), New("Loop", MediaType.Image), New("Hymn", MediaType.Audio));
+        Assert.AreEqual((true, "Stretch", EndAction.Stop), (video.Foreground, video.Scale, video.AtEnd));
+        Assert.AreEqual(EndAction.Loop, loop.AtEnd);
+        Assert.AreEqual((true, "Fit", EndAction.Hold), (image.Foreground, image.Scale, image.AtEnd));
+        Assert.AreEqual((false, EndAction.Hold), (song.Foreground, song.AtEnd));
+    }
+
+    [TestMethod]
+    public void AnAudioDeviceThatIsNotThereStaysTheChoice()
+    {
+        var audio = AudioSetup.Current;
+        var main = audio.Output("main");
+        try
+        {
+            var usb = new AudioDevice("USB mixer", 8);
+            audio.SetHardware([new("Speakers", 2), usb]);
+            main.Device = main.Devices.Single(d => d.Name == "USB mixer");
+            main.AutoRoute();
+            var before = ContentJson.Write(LibrarySettings.Audio);
+            audio.SetHardware([new("Speakers", 2)]);
+            Assert.AreEqual(("USB mixer", false, 8), (main.Device.Name, main.Device.IsConnected, main.DeviceChannels));
+            Assert.AreEqual(before, ContentJson.Write(LibrarySettings.Audio), "the setup stays as the user made it");
+            LibrarySettings.Apply(LibrarySettings.Audio);
+            Assert.AreEqual(before, ContentJson.Write(LibrarySettings.Audio), "also after a load");
+            audio.SetHardware([new("Speakers", 2), usb]);
+            Assert.IsTrue(main.Device.IsConnected);
+
+            // A name that only the app's own samples had. Nobody chose it.
+            main.Want("Headphones", 2);
+            audio.SetHardware([new("Speakers", 2)]);
+            Assert.AreEqual("Windows default", main.Device.Name);
+        }
+        finally { audio.SetHardware([]); main.Device = main.Devices[0]; main.AutoRoute(); }
+    }
+
+    /// <summary>A layer is as loud as Main, and silent when Main is off, muted, without a device or a route, or when the source is off.</summary>
+    [TestMethod]
+    public void TheLevelFollowsMain()
+    {
+        var audio = AudioSetup.Current;
+        var main = audio.Output("main");
+        double volume = main.Volume;
+        try
+        {
+            (main.Volume, main.IsMuted) = (40, false);
+            Assert.AreEqual(0.4, audio.LevelOf("audio"), 1e-9);
+            main.IsMuted = true;
+            Assert.AreEqual(0, audio.LevelOf("audio"));
+            main.IsMuted = false;
+            main.ClearRoutes();
+            Assert.AreEqual(0, audio.LevelOf("audio"));
+        }
+        finally { (main.Volume, main.IsMuted) = (volume, false); main.AutoRoute(); }
+    }
+
+    /// <summary>A library from before end actions: its loops stay loops, and the rest holds the last picture.</summary>
+    [TestMethod]
+    public void AnOldLibraryKeepsItsLoops()
+    {
+        Add("Old loop", end: EndAction.Loop); Add("Old once"); Add("Old song loop", MediaType.Audio, end: EndAction.Loop);
+        AppLibrary.Close();
+        using (var store = new LibraryStore(new LibraryPaths(_root)))
+            store.Write(db =>
+            {
+                db.Database.ExecuteSqlRaw("ALTER TABLE Cues DROP COLUMN Foreground");
+                db.Database.ExecuteSqlRaw("ALTER TABLE Cues RENAME COLUMN AtEnd TO Loop");
+                db.Database.ExecuteSqlRaw("DELETE FROM __EFMigrationsHistory WHERE MigrationId LIKE '%_EndActions'");
+            });
+        AppLibrary.Open(new LibraryPaths(_root));
+        Assert.AreEqual("", AppLibrary.Problem);
+        Assert.IsTrue(AppLibrary.Store!.Report.Upgraded);
+        Assert.AreEqual((EndAction.Loop, EndAction.Hold, EndAction.Loop), (MediaBin.Find("Old loop")!.AtEnd, MediaBin.Find("Old once")!.AtEnd, MediaBin.Find("Old song loop")!.AtEnd));
+        Assert.IsTrue(MediaBin.Items.All(i => !i.Foreground));
+    }
+}

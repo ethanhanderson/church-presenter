@@ -16,7 +16,7 @@ public sealed partial class FilterPicker : UserControl
 
     readonly BinItem _item;
     readonly IReadOnlyList<FilterUse> _before;
-    readonly DispatcherQueueTimer _settle;
+    readonly DispatcherTimer _settle;
     /// <summary>What the picker shows. The item gets it when a slider rests, because each change is stored.</summary>
     IReadOnlyList<FilterUse> _now;
 
@@ -26,9 +26,7 @@ public sealed partial class FilterPicker : UserControl
         _item = item;
         _before = _now = item.Filters;
         TitleText.Text = $"Filters of {item.Name}";
-        _settle = DispatcherQueue.CreateTimer();
-        (_settle.Interval, _settle.IsRepeating) = (TimeSpan.FromMilliseconds(200), false);
-        _settle.Tick += (_, _) => Give();
+        _settle = Ui.Pause(200, Give);
         List.PresetSaved += Gallery.Fill;
         Gallery.Fill();
         Load();

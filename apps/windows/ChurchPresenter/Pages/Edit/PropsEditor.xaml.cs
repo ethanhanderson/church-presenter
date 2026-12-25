@@ -175,6 +175,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
             o.Fill = p.FillColor;
             o.Text = p.Mark;
             o.TextColor = p.MarkColor;
+            o.Filters = p.Filters;
             o.FontSize = Math.Min(p.H * K * 0.5, 72);
         }
         finally { _syncing = false; }
@@ -185,6 +186,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (o.Fill != p.FillColor) p.FillColor = o.Fill;
         p.Mark = o.Text;
         p.MarkColor = o.TextColor;
+        p.Filters = o.Filters;
         p.W = o.W / K;
         p.H = o.H / K;
         p.Place = PlaceFor(p.HAlign, p.VAlign, o.X, o.Y, o.W, o.H);
@@ -305,7 +307,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         return new PropItem
         {
             Name = UniqueName(o.Name + " copy"), Mark = o.Mark, FillColor = o.FillColor, MarkColor = o.MarkColor, AutoClear = o.AutoClear,
-            W = o.W, H = o.H, Place = o.Place, HAlign = o.HAlign, VAlign = o.VAlign, Move = o.Move, EditorBackground = o.EditorBackground,
+            W = o.W, H = o.H, Place = o.Place, HAlign = o.HAlign, VAlign = o.VAlign, Move = o.Move, Filters = o.Filters, EditorBackground = o.EditorBackground,
         };
     }
 

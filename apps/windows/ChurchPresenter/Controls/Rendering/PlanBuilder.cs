@@ -1,5 +1,6 @@
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
+using static ChurchPresenter.Data.ShaderCatalog;
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -108,7 +109,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         if (t.IsCut) return PlanMove.Cut;
         var found = ShaderCatalog.FindEffect(ShaderUse.Transition, t.Name);
         var move = new PlanMove((found ?? ShaderCatalog.FindEffect(ShaderUse.Transition, Transition.DissolveName))!.Code, found is null ? ShaderValues.None : t.Values ?? ShaderValues.None, t.Seconds);
-        _ = ShaderCode.Compile(move.Code); // It is ready before the first use.
+        _ = ShaderSpeed.IsReady(move.Code, move.Values); // It is ready before the first use.
         return move;
     }
 
@@ -214,14 +215,6 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         return [new EffectItem(whole, whole, behind is { Count: > 0 } ? [new EffectStep(whole, behind, "", ShaderValues.None), .. steps] : steps)];
     }
 
-    /// <summary>Whether an object works on what is below it, or mixes with it.</summary>
-    static bool NeedsBelow(CanvasObject o) => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || ReadsBelow(o.Code) || MaterialOf(o) is not null;
-
-    static bool ReadsBelow(string code) => code.Contains("Picture", StringComparison.Ordinal) || code.Contains("Soft", StringComparison.Ordinal);
-
-    /// <summary>What a shape is made of, or null for a shape with a plain color and for other objects.</summary>
-    static Effect? MaterialOf(CanvasObject o) => o is { Kind: CanvasKind.Shape, Material.Length: > 0 } ? ShaderCatalog.FindEffect(ShaderUse.Shape, o.Material) : null;
-
     /// <summary>
     /// A shape as a step: the code of its material, or of a plain color for a form that is not a box. The code draws the turn of the
     /// object, so glass bends a picture that stands straight.
@@ -246,7 +239,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             var area = room.Of(o);
             if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => s with { HoldsEdge = true, Opacity = o.Opacity }));
             else if (MaterialOf(o) is not null && !HasFilters(o)) steps.Add(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend });
-            else if (o is { Kind: CanvasKind.Shader, Code.Length: > 0, Rotation: 0, CornerRadius: 0 } && !HasFilters(o)) steps.Add(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend });
+            else if (IsCode(o)) steps.Add(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend });
             else steps.Add(new(area, [Object(o, words(o), room, extra?.Invoke(o))], "", ShaderValues.None) { Blend = o.Blend });
         }
         return [.. steps];
@@ -258,8 +251,6 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         foreach (var (name, value) in room.Values ?? ShaderValues.None) if (ShaderCode.InputsOf(o.Code).Any(i => i.Name == name)) values = values.With(name, value);
         return new(area, null, o.Code, values);
     }
-
-    static bool HasFilters(CanvasObject o) => o.Filters.Count > 0 && ShaderCatalog.Expand(o.Filters).Any();
 
     static IEnumerable<EffectStep> Filters(CanvasObject o, Rect area, Rect box) => Filters(o.Filters, area, box);
     static IEnumerable<EffectStep> Filters(IEnumerable<FilterUse> filters, Rect area, Rect box) =>
@@ -338,7 +329,9 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         double x = left + p.HAlign switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => freeX, _ => freeX / 2 };
         double y = top + p.VAlign switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => freeY, _ => freeY / 2 };
         var area = new Rect(x, y, pw, ph);
-        return [new BoxItem(area, new(p.FillColor), 24), Words(p.Mark, Math.Min(ph * 0.5, 72), 700, p.MarkColor, area) with { Cut = true }];
+        Items<PlanItem> plain = [new BoxItem(area, new(p.FillColor), 24), Words(p.Mark, Math.Min(ph * 0.5, 72), 700, p.MarkColor, area) with { Cut = true }];
+        var wide = new Rect(x - FilterRoom, y - FilterRoom, pw + 2 * FilterRoom, ph + 2 * FilterRoom);
+        return Filters(p.Filters, wide, area).ToArray() is { Length: > 0 } filters ? [new EffectItem(wide, wide, [new EffectStep(wide, plain, "", ShaderValues.None), .. filters])] : plain;
     }
 
     // ---- Stage ----

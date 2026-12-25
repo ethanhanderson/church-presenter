@@ -27,7 +27,7 @@ static class LibrarySettings
     /// <summary>The transitions with a star and the last ones that were used.</summary>
     sealed record Gallery(string[] Favorites, string[] Recent);
     sealed record AppSettings(ElementTheme Theme);
-    sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages);
+    sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages, bool Continuous = false);
     /// <summary>The audio setup as it is now.</summary>
     public static AudioSettings Audio
     {
@@ -46,7 +46,8 @@ static class LibrarySettings
         var live = LiveState.Current;
         StoredSetting Row(string key, object value) => new() { Key = key, Json = ContentJson.Write(value) };
         yield return Row("app", new AppSettings(App.Theme));
-        yield return Row("show", new ShowSettings(Plans.Current.Id, live.PlayThrough, live.Shuffle, ScriptureOptions.Last, [.. Scripture.Recent]));
+        yield return Row("show", new ShowSettings(Plans.Current.Id, live.PlayThrough, live.Shuffle, ScriptureOptions.Last, [.. Scripture.Recent], live.Continuous));
+        yield return Row("media", MediaSettings.Current);
         yield return Row("screens", live.ScreenStates.Select(s => new ScreenSetting(s.Key!, s.Look, s.Enabled, s.Name, s.Group, s.OldNames, s.Background)).ToArray());
         yield return Row("outputs", new ComputerScreens(live.ScreensOnAtStart, live.Screens.Where(s => s.Outputs.Count > 0).ToDictionary(s => s.Key, s => s.Outputs.ToArray()),
             live.Screens.Where(s => s.Arrangement != new Arrangement()).ToDictionary(s => s.Key, s => s.Arrangement)));
@@ -78,10 +79,11 @@ static class LibrarySettings
         TransitionSettings.Favorites.Clear(); TransitionSettings.Recent.Clear();
         if (Get<Gallery>("gallery") is { } gallery) { TransitionSettings.Favorites.AddRange(gallery.Favorites ?? []); TransitionSettings.Recent.AddRange(gallery.Recent ?? []); }
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
+        MediaSettings.Current = Get<MediaSettings>("media") is { } media ? media with { Images = media.Images ?? new(), Videos = media.Videos ?? new() } : MediaSettings.Default;
         Shortcuts.Changes = Get<Dictionary<string, string>>("shortcuts") ?? [];
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
         if (Get<ShowSettings>("show") is not { } show) return null;
-        (live.PlayThrough, live.Shuffle, ScriptureOptions.Last) = (show.PlayThrough, show.Shuffle, show.Scripture ?? new());
+        (live.PlayThrough, live.Shuffle, live.Continuous, ScriptureOptions.Last) = (show.PlayThrough, show.Shuffle, show.Continuous, show.Scripture ?? new());
         Scripture.Recent.Clear();
         foreach (var p in show.Passages ?? []) Scripture.Recent.Add(p);
         return show.Plan;
@@ -108,8 +110,7 @@ static class LibrarySettings
         foreach (var s in a.Outputs)
         {
             if (audio.Outputs.FirstOrDefault(o => o.Key == s.Key) is not { } o) continue;
-            // A device that is not in this PC now leaves the output on the device it has.
-            if (o.Devices.FirstOrDefault(d => d.Name == s.Device) is { } device) o.Device = device;
+            o.Want(s.Device, s.Routes.Select(r => int.TryParse(r.Split('>')[^1], out var to) ? to : 0).DefaultIfEmpty().Max());
             (o.Volume, o.DelayMs, o.IsOn) = (s.Volume, s.Delay, s.On);
             o.ClearRoutes();
             foreach (var r in s.Routes)

@@ -530,35 +530,45 @@ float4 Draw(float2 uv)
 //# Dispersion Blur | Blurs | A blur that parts the colors
 input float Radius = 60 (0 to 200);
 
+// Both pictures with this blur. Soft goes up to 130, so a larger blur is the mean of six.
+float4 Both(float2 uv, float radius, float t)
+{
+    float r = min(radius, 130), away = sqrt(max(radius * radius - r * r, 0) / 2);
+    int count = away < 1 ? 1 : 6;
+    float4 sum = 0;
+    [loop] for (int i = 0; i < count; i++)
+    {
+        float2 p = uv + (count > 1 ? float2(cos(i * PI / 3), sin(i * PI / 3)) * away * Unit : 0);
+        sum += lerp(Soft(p, r), SoftTo(p, r), t);
+    }
+    return sum / count;
+}
+
 float4 Draw(float2 uv)
 {
     float k = sin(Progress * PI) * Radius, t = Ease(Progress);
-    float4 sum = 0;
-    for (int i = 0; i < 24; i++)
-    {
-        float r = sqrt((i + 0.5) / 24), a = i * 2.39996;
-        float2 d = float2(cos(a), sin(a)) * r * k * Unit;
-        float4 g = lerp(FromEdge(uv + d), ToEdge(uv + d), t), m = lerp(FromEdge(uv + d * 1.5), ToEdge(uv + d * 1.5), t);
-        float4 n = lerp(FromEdge(uv + d * 0.6), ToEdge(uv + d * 0.6), t);
-        sum += float4(m.r, g.g, n.b, max(g.a, max(m.a, n.a)));
-    }
-    return sum / 24;
+    float4 r = Both(uv, k * 1.5, t), g = Both(uv, k, t), b = Both(uv, k * 0.6, t);
+    return float4(r.r, g.g, b.b, max(g.a, max(r.a, b.a)));
 }
 
 //# Blur | Blurs | Goes out of focus and comes back
 input float Radius = 50 (0 to 200);
 
-float4 Draw(float2 uv)
+// Both pictures with this blur. Soft goes up to 130, so a larger blur is the mean of six.
+float4 Both(float2 uv, float radius, float t)
 {
-    float k = sin(Progress * PI) * Radius, t = Ease(Progress);
+    float r = min(radius, 130), away = sqrt(max(radius * radius - r * r, 0) / 2);
+    int count = away < 1 ? 1 : 6;
     float4 sum = 0;
-    for (int i = 0; i < 40; i++)
+    [loop] for (int i = 0; i < count; i++)
     {
-        float2 d = float2(cos(i * 2.39996), sin(i * 2.39996)) * sqrt((i + 0.5) / 40) * k * Unit;
-        sum += lerp(FromEdge(uv + d), ToEdge(uv + d), t);
+        float2 p = uv + (count > 1 ? float2(cos(i * PI / 3), sin(i * PI / 3)) * away * Unit : 0);
+        sum += lerp(Soft(p, r), SoftTo(p, r), t);
     }
-    return sum / 40;
+    return sum / count;
 }
+
+float4 Draw(float2 uv) { return Both(uv, sin(Progress * PI) * Radius, Ease(Progress)); }
 
 //# Noisy Zoom | Blurs | A fast zoom with grain
 input float Strength = 0.35 (0 to 1);

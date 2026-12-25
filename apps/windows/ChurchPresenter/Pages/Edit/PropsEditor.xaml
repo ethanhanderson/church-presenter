@@ -93,6 +93,7 @@
                     <SelectorBarItem Text="Prop" IsSelected="True" AutomationProperties.AutomationId="PropTab" />
                     <SelectorBarItem Text="Shape" AutomationProperties.AutomationId="PropShapeTab" />
                     <SelectorBarItem Text="Text" AutomationProperties.AutomationId="PropTextTab" />
+                    <SelectorBarItem Text="Effects" AutomationProperties.AutomationId="PropEffectsTab" />
                 </SelectorBar>
                 <ScrollViewer Grid.Row="1">
                     <Grid Padding="16,8,16,16">
@@ -124,7 +125,7 @@
                                 <TextBlock Text="Only in this editor. The screens never show it." Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
                         </StackPanel>
-                        <editor:ObjectInspector x:Name="Ins" ShowTabs="False" Visibility="Collapsed" />
+                        <editor:ObjectInspector x:Name="Ins" ShowTabs="False" ShowBlend="False" Visibility="Collapsed" />
                     </Grid>
                 </ScrollViewer>
             </Grid>

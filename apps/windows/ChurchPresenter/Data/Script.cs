@@ -304,6 +304,7 @@ public static class ScriptFunctions
         ("contains", "contains(a, b)", "True when text a contains text b", false),
         ("random", "random(6)", "A whole number from 1 to n", false),
         ("play", "play(\"Countdown 5 min\")", "Plays a media or audio file", true),
+        ("ready", "ready(\"Welcome bumper\")", "Puts a media or audio file on, and it waits for Play", true),
         ("clear", "clear(\"media\", \"audio\")", "Clears layers (not locked ones)", true),
         ("show", "show(\"Welcome guests\")", "Shows a message", true),
         ("hide", "hide()", "Hides the message", true),

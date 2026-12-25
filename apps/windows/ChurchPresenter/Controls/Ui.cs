@@ -10,6 +10,18 @@ namespace ChurchPresenter.Controls;
 /// </summary>
 public static class Ui
 {
+    /// <summary>
+    /// A timer that calls this once, some time after its last start. For a control or a page: XAML knows this timer, so it goes away with
+    /// them. A DispatcherQueueTimer holds its handler from outside, so a page that has one stays in memory forever, and then each garbage
+    /// collection stops the outputs for longer.
+    /// </summary>
+    public static DispatcherTimer Pause(int ms, Action act)
+    {
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+        t.Tick += (_, _) => { t.Stop(); act(); };
+        return t;
+    }
+
     public static SolidColorBrush Brush(Color c) => new(c);
     public static Visibility Vis(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Hide(bool b) => b ? Visibility.Collapsed : Visibility.Visible;

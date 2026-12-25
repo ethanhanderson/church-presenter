@@ -2,10 +2,17 @@ using System.Collections.ObjectModel;
 
 namespace ChurchPresenter.Data;
 
-/// <summary>A Windows sound device the prototype offers. The names and channel counts are dummy data.</summary>
-public sealed record AudioDevice(string Name, int Channels)
+/// <summary>
+/// A place that Windows can play sound on. IsConnected is false for a device that the setup names and that is not there now: the
+/// sound then comes from the Windows default, and goes back when the device is there again.
+/// </summary>
+public sealed record AudioDevice(string Name, int Channels, bool IsConnected = true)
 {
-    public override string ToString() => Name;
+    /// <summary>The device that Windows uses for sound now. It follows the choice in the Windows settings.</summary>
+    public static AudioDevice Default { get; } = new("Windows default", 2);
+    /// <summary>No sound at all.</summary>
+    public static AudioDevice None { get; } = new("None", 0);
+    public override string ToString() => IsConnected ? Name : $"{Name} (not connected)";
 }
 
 /// <summary>
@@ -32,8 +39,8 @@ public sealed class AudioOutput : Observable
     public required string Key { get; init; }
     public required string Title { get; init; }
     public required string Glyph { get; init; }
-    /// <summary>The devices this output can use. Preview also offers "Listen on Main".</summary>
-    public required IReadOnlyList<AudioDevice> Devices { get; init; }
+    /// <summary>The devices this output can use, and the one it wants when that one is not connected. Preview also offers "Listen on Main".</summary>
+    public required IReadOnlyList<AudioDevice> Devices { get; set => Set(ref field, value); }
     /// <summary>Main only: the room hears the speaker's voice later than the video, so audio can wait up to 1500 ms.</summary>
     public bool HasDelay => Key == "main";
     /// <summary>SDI and NDI is off until the church turns it on; Main and Preview are always on.</summary>
@@ -45,6 +52,29 @@ public sealed class AudioOutput : Observable
         get => _device;
         set { if (value is not null && Set(ref _device, value)) { TrimRoutes(); Raise(nameof(Summary)); Raise(nameof(DeviceChannels)); } }
     }
+    /// <summary>
+    /// Offers the devices that are there now. Ensures: the output still wants the device it had, connected or not, with its routes.
+    /// </summary>
+    internal void Offer(IReadOnlyList<AudioDevice> devices)
+    {
+        var wanted = devices.FirstOrDefault(d => d.Name == Device.Name) ?? Device with { IsConnected = false };
+        Devices = wanted.IsConnected ? devices : (AudioDevice[])[.. devices.Where(d => d != AudioDevice.None), wanted, .. devices.Where(d => d == AudioDevice.None)];
+        Device = wanted;
+    }
+
+    /// <summary>
+    /// Takes the device that a library names. A device that is not there stays the choice of the output, with as many channels as the
+    /// library routes to it. A video output is no device of Windows, so it keeps the one it has.
+    /// </summary>
+    internal void Want(string name, int channels)
+    {
+        if (Devices.FirstOrDefault(d => d.Name == name) is { } known) { Device = known; return; }
+        if (CanTurnOff || name.Length == 0) return;
+        _device = new(name, Math.Max(2, channels), IsConnected: false);
+        Offer(Devices.Where(d => d.IsConnected).ToArray());
+        Raise(nameof(Device)); Raise(nameof(Summary)); Raise(nameof(DeviceChannels));
+    }
+
     /// <summary>"Listen on Main" has no channels of its own: Preview then follows Main's routing.</summary>
     public int DeviceChannels => Device.Channels;
     public bool FollowsMain => Key == "preview" && Device.Channels == 0;
@@ -66,7 +96,7 @@ public sealed class AudioOutput : Observable
         {
             // Off shows on the switch beside it, so the description keeps naming the device.
             if (!IsOn) return Device.Name;
-            var parts = new List<string> { Device.Name };
+            var parts = new List<string> { Device.IsConnected ? Device.Name : $"{Device.Name} is not connected, so the Windows default plays" };
             if (IsMuted) parts.Add("muted");
             if (DelayMs > 0) parts.Add($"{DelayMs:0} ms delay");
             return string.Join(" · ", parts);
@@ -134,7 +164,10 @@ public sealed class AudioSource : Observable
 
 /// <summary>
 /// The machine's audio setup. It belongs to this computer, not to a scenario, so a scenario load keeps it.
-/// The prototype plays no sound: these settings show the controls and keep their values.
+/// The players play in stereo on the device of Main, with its volume, mute and delay. A MediaPlayer has no way to send a channel to a
+/// chosen channel of the device, so the routes, the channel pairs, solo and tone are kept and do nothing yet. Preview, SDI and NDI
+/// send nothing yet either. Those need a mixer of our own, for example XAudio2 with an output matrix, that gets the samples from
+/// Media Foundation.
 /// </summary>
 public sealed class AudioSetup : Observable
 {
@@ -144,10 +177,37 @@ public sealed class AudioSetup : Observable
 
     public static readonly int[] ChannelCounts = [2, 4, 8, 16];
 
-    static readonly AudioDevice[] Hardware =
-    [
-        new("Windows default", 2), new("USB Audio Interface", 8), new("Speakers (Realtek)", 2), new("Headphones", 2), new("None", 0),
-    ];
+    static readonly AudioDevice ListenOnMain = new("Listen on Main", 0);
+    /// <summary>The names in libraries from before the app looked for real devices. Nobody chose them.</summary>
+    static readonly string[] Samples = ["USB Audio Interface", "Speakers (Realtek)", "Headphones"];
+
+    /// <summary>
+    /// The devices that Windows has now. Until the app has looked, there are only the Windows default and None. Ensures: an output
+    /// keeps the device that the user chose, also while it is not connected.
+    /// </summary>
+    public void SetHardware(IReadOnlyList<AudioDevice> connected)
+    {
+        Output("main").Offer((AudioDevice[])[AudioDevice.Default, .. connected, AudioDevice.None]);
+        Output("preview").Offer((AudioDevice[])[ListenOnMain, AudioDevice.Default, .. connected]);
+        foreach (var o in Outputs.Where(o => !o.Device.IsConnected && Samples.Contains(o.Device.Name)))
+        {
+            o.Device = o.Devices.First(d => d.Name == AudioDevice.Default.Name);
+            o.Devices = o.Devices.Where(d => d.IsConnected).ToArray();
+            if (o.RouteCount == 0) o.AutoRoute();
+        }
+    }
+
+    /// <summary>Raised when something changed that a player follows: an output, or the source that is off.</summary>
+    public event Action? SoundChanged;
+
+    /// <summary>How loud a layer is on Main, from 0 to 1.</summary>
+    public double LevelOf(string layer)
+    {
+        var main = Output("main");
+        bool off = !main.IsOn || main.IsMuted || main.Device == AudioDevice.None || main.RouteCount == 0
+            || (_sources.TryGetValue(layer, out var s) ? s.Pair : _savedPairs.GetValueOrDefault(layer)) < 0;
+        return off ? 0 : main.Volume / 100;
+    }
 
     public ObservableCollection<AudioChannel> Channels { get; } = [];
     public ObservableCollection<AudioOutput> Outputs { get; } = [];
@@ -213,16 +273,21 @@ public sealed class AudioSetup : Observable
     AudioSetup()
     {
         ChannelCount = 4;
-        var main = new AudioOutput { Setup = this, Key = "main", Title = "Main", Glyph = "", Devices = Hardware, Device = Hardware[1] };
+        var main = new AudioOutput { Setup = this, Key = "main", Title = "Main", Glyph = "", Devices = (AudioDevice[])[AudioDevice.Default, AudioDevice.None], Device = AudioDevice.Default };
         var preview = new AudioOutput
         {
             Setup = this, Key = "preview", Title = "Preview", Glyph = "",
-            Devices = (AudioDevice[])[new AudioDevice("Listen on Main", 0), .. Hardware.Where(d => d.Channels > 0)],
+            Devices = (AudioDevice[])[ListenOnMain, AudioDevice.Default], Device = ListenOnMain,
         };
-        preview.Device = preview.Devices[0];
         var sdi = new AudioOutput { Setup = this, Key = "sdi", Title = "SDI and NDI", Glyph = "", Devices = (AudioDevice[])[new("Video output 1", 16), new("NDI: ChurchPresenter", 8)], IsOn = false };
         sdi.Device = sdi.Devices[0];
-        foreach (var o in new[] { main, preview, sdi }) { o.AutoRoute(); Outputs.Add(o); }
+        foreach (var o in new[] { main, preview, sdi }) 
+        {
+            o.AutoRoute();
+            o.PropertyChanged += (_, _) => SoundChanged?.Invoke();
+            o.RoutesChanged += () => SoundChanged?.Invoke();
+            Outputs.Add(o);
+        }
     }
 
     public AudioOutput Output(string key) => Outputs.First(o => o.Key == key);
@@ -242,7 +307,10 @@ public sealed class AudioSetup : Observable
     AudioSource Source(string key, string name, string glyph, int pair)
     {
         if (!_sources.TryGetValue(key, out var s))
+        {
             _sources[key] = s = new AudioSource { Key = key, Name = name, Glyph = glyph, Pair = _savedPairs.TryGetValue(key, out var saved) ? Math.Clamp(saved, -1, PairCount - 1) : pair };
+            s.PropertyChanged += (_, _) => SoundChanged?.Invoke();
+        }
         return s;
     }
 }

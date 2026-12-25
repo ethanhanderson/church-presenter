@@ -74,6 +74,7 @@ sealed class ListKind<T> : Kind where T : class, IContent
             }
             change = Change(doc, now, now.Id, name, "", View(next), () => Put(after), () => Put(before), Live(item));
         }
+        change.Notes.AddRange(ShaderRules.Notes(next));
         batch.Later.Add(() => NoteNames(next, batch, change.Notes));
         return change;
     }
@@ -179,6 +180,9 @@ sealed class PresentationKind : Kind
         {
             var s = item.Slides[i];
             if (s.Group.Trim().Length == 0) Wrong($"content.Slides[{i}] needs a Group, such as \"Verse 1\".");
+            // A key that is no letter or digit can be in an old library. It does nothing there, so only a new one is refused.
+            if (s.HotKey.Length > 0 && now?.Slides.Find(x => x.Id == s.Id)?.HotKey != s.HotKey)
+                s.HotKey = Shortcuts.SlideKey(s.HotKey)?.ToString() ?? throw CommandException.Invalid($"{where}: content.Slides[{i}].HotKey: \"{s.HotKey}\" is not one letter A to Z or one digit.");
             if (s.StoredObjects is { } objects)
             {
                 // get leaves out the default words object, so an agent that adds a picture to such a slide sends a list without it.
@@ -242,6 +246,9 @@ sealed class PresentationKind : Kind
             }
             change = Change(doc, now, now.Id, name, folderName, View(next), () => Put(after, name, folder), () => Put(before, wasName, wasFolder), OnAir(now.Id));
         }
+        foreach (var keyed in next.Slides.Where(s => s.KeyText.Length > 0).DistinctBy(s => s.KeyText))
+            if (Shortcuts.SlideNote(keyed) is { } note) change.Notes.Add($"Slide {keyed.Number}: {note}");
+        change.Notes.AddRange(ShaderRules.Notes(next));
         var groups = SongEdit.Groups(next);
         if (next.IsSong)
         {
@@ -413,8 +420,9 @@ sealed class FolderKindOfAgents : Kind
 /// <summary>The media and audio bins. A new item comes from a file, with the command import.</summary>
 sealed class MediaKindOfAgents : Kind
 {
-    sealed record Media(string Detail = "", bool Loop = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", Transition? Transition = null, IReadOnlyList<FilterUse>? Filters = null);
-    static Media Now(BinItem i) => new(i.Detail, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
+    /// <summary>Loop is how a document from before AtEnd says it. Now never writes it.</summary>
+    sealed record Media(string Detail = "", EndAction AtEnd = EndAction.Hold, bool Foreground = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", Transition? Transition = null, IReadOnlyList<FilterUse>? Filters = null, bool? Loop = null);
+    static Media Now(BinItem i) => new(i.Detail, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
 
     public override Type ContentType => typeof(Media);
     static BinItem Item(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
@@ -443,6 +451,14 @@ sealed class MediaKindOfAgents : Kind
         var name = NameFor(doc, now, batch);
         var folder = FolderFor(doc with { Id = now.Id }, item.FolderId, batch);
         var next = (Media)Parse(Whole(doc, Content(now.Id)), ContentType, doc.Where);
+        if (next.Loop is { } loops)
+        {
+            // The command set sends the whole content, so an AtEnd that is the one of now says nothing new.
+            if (next.AtEnd != item.AtEnd && loops != (next.AtEnd == EndAction.Loop)) throw CommandException.Invalid($"{doc.Where}: content.Loop and content.AtEnd say different things. Give only content.AtEnd.");
+            next = next with { AtEnd = loops ? EndAction.Loop : next.AtEnd == EndAction.Loop ? EndAction.Hold : next.AtEnd, Loop = null };
+        }
+        if (item.Kind == MediaKind.Image && next.AtEnd != EndAction.Hold) throw CommandException.Invalid($"{doc.Where}: an image has no end, so content.AtEnd stays Hold.");
+        if (item.IsAudio && next.Foreground) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Foreground.");
         if (next.Scale is not ("Fill" or "Fit" or "Stretch")) throw CommandException.Invalid($"{doc.Where}: content.Scale is Fill, Fit or Stretch.");
         if (next.Volume is < 0 or > 1) throw CommandException.Invalid($"{doc.Where}: content.Volume goes from 0 to 1.");
         if (next.Start < 0 || next.End < 0 || next.End > 0 && next.End <= next.Start) throw CommandException.Invalid($"{doc.Where}: content.End is after content.Start, or 0 for the end of the file. Both are seconds.");
@@ -459,13 +475,15 @@ sealed class MediaKindOfAgents : Kind
             MediaBin.Change(item, c =>
             {
                 (c.Name, c.FolderId, c.Detail) = (to.Name, to.Folder, to.Media.Detail);
-                (c.Loop, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (to.Media.Loop, to.Media.Start, to.Media.End, to.Media.Volume, to.Media.Scale);
+                (c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (to.Media.AtEnd, to.Media.Foreground, to.Media.Start, to.Media.End, to.Media.Volume, to.Media.Scale);
                 c.Transition = to.Media.Transition is { } t ? ContentJson.Write(t) : "";
                 c.Filters = MediaBin.Write(to.Media.Filters ?? []);
             });
             LiveState.Current.NotifyOutput();
         }
         var folderName = doc.Folder ?? item.Folder;
-        return Change(doc, now, now.Id, name, folderName, Json.Of(next), () => Put((name, folder, next)), () => Put(before), OnAir(now.Id));
+        var change = Change(doc, now, now.Id, name, folderName, Json.Of(next), () => Put((name, folder, next)), () => Put(before), OnAir(now.Id));
+        change.Notes.AddRange(ShaderRules.Notes(next.Filters ?? []));
+        return change;
     }
 }

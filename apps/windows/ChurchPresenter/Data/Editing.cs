@@ -113,6 +113,9 @@ public sealed class CanvasObject : Observable
     /// <summary>True for the one text object that holds the slide's words.</summary>
     public bool IsSlideText { get; set; }
 
+    /// <summary>The object came into a slide with a theme. The next theme takes it out again.</summary>
+    [SkipUsual(false)] public bool FromTheme { get; set; }
+
     public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", CanvasKind.Shader => "\uE790", CanvasKind.Filter => "\uE71C", _ => "\uEB9F" };
 
     /// <summary>A copy with no owner and no listeners.</summary>
@@ -120,7 +123,7 @@ public sealed class CanvasObject : Observable
     {
         Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
         Form = Form, Points = Points, Depth = Depth, Material = Material,
-        X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden,
+        X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
@@ -224,7 +227,7 @@ public static partial class SongEdit
             var (group, words) = parsed[i];
             if (!colors.TryGetValue(group, out var color)) colors[group] = color = GroupCatalog.Find(group)?.Color ?? GroupPalette.Next(colors.Values);
             var slide = i < old.Count ? old[i] : NewSlide(item, template, group, color);
-            if (i >= old.Count && old.Count > 0) slide.Objects.First(o => o.IsSlideText).CopyStyleFrom(old[^1].Objects.First(o => o.IsSlideText), geometry: true);
+            if (i >= old.Count && old.Count > 0) ThemeCatalog.CopyLook(old[^1], slide);
             slide.Group = group;
             slide.GroupColor = color;
             slide.Text = words;
@@ -324,9 +327,9 @@ public static partial class SongEdit
     /// <summary>
     /// A new song or presentation with the slides of a text; null when the text has no words. With <paramref name="headings"/>, one
     /// line above the first heading is the title and no slide, unless <paramref name="title"/> is another one. With no title, the
-    /// item takes that line, or else its first line of words.
+    /// item takes that line, or else <paramref name="file"/>, the name of the file with the text, or else its first line of words.
     /// </summary>
-    public static ServiceItem? FromText(string title, ItemKind kind, string text, bool headings)
+    public static ServiceItem? FromText(string title, ItemKind kind, string text, bool headings, string file = "")
     {
         var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
         var first = lines.Select((l, i) => (Text: l.Trim(), At: i)).Where(l => l.Text.Length > 0).Take(2).ToList();
@@ -338,6 +341,7 @@ public static partial class SongEdit
         }
         var words = ParseReflow(string.Join('\n', lines), kind == ItemKind.Song ? "Verse 1" : "Slide", headings);
         if (words.Count == 0) return null;
+        if (title.Length == 0) title = file.Trim();
         if (title.Length == 0) title = words[0].Text.Split('\n')[0].Trim().TrimEnd(',', ';', '.', ':');
         if (title.Length > 60) title = title[..60].TrimEnd();
         return LiveState.Make(title, kind, Library.SectionName, "", [.. words], groupColors: kind == ItemKind.Song ? [.. words.Select(w => ColorFor(w.Group))] : null);
@@ -598,7 +602,7 @@ public static partial class SongEdit
         foreach (var slide in source.Slides)
         {
             var copy = CopyOf(item, slide, slide.Text, full: true);
-            copy.Number = slide.Number;
+            (copy.Number, copy.HotKey) = (slide.Number, slide.HotKey);
             foreach (var step in slide.Actions.Steps) copy.Actions.InsertExisting(copy.Actions.Count, step.Copy());
             item.Slides.Add(copy);
         }

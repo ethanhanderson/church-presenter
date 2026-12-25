@@ -59,6 +59,7 @@ public sealed partial class MainWindow : Window
         // Apply the Settings theme at startup; without this the app follows the Windows app mode until Settings opens.
         App.ShowTheme(this);
         // The page comes before the title bar: Windows needs a moment before it can change that, and the page fills the wait.
+        Controls.Rendering.Performance.Follow(ContentFrame);
         ContentFrame.Navigate(typeof(ShowPage));
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -106,7 +107,8 @@ public sealed partial class MainWindow : Window
         _live.OutputChanged += UpdateGroupTips;
         _live.OutputChanged += ShowScreensState;
         OutputWindows.Changed += ShowScreensState;
-        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; };
+        ShaderSpeed.LeftOut += OnShaderLeftOut;
+        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; ShaderSpeed.LeftOut -= OnShaderLeftOut; };
         UpdateGroupTips();
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
         ShowLibraryState();
@@ -240,6 +242,42 @@ public sealed partial class MainWindow : Window
     void OnScreensBarAction(object sender, RoutedEventArgs e)
     {
         if (OutputWindows.Pattern is not null) OutputWindows.Pattern = null; else OpenSettings(typeof(ScreensSettingsPage));
+    }
+
+    // ---- Shaders that are too slow ----
+    /// <summary>The code that the bar is about, and those that the operator read about.</summary>
+    string _slowCode = "";
+    readonly HashSet<string> _slowRead = [];
+
+    /// <summary>An output shows its picture without a shader. The operator must know why, because the preview has no other sign.</summary>
+    void OnShaderLeftOut(string code) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_slowCode == code || _slowRead.Contains(code)) return;
+        _slowCode = code;
+        var name = ShaderCatalog.NameOf(code);
+        ShaderBar.Title = $"{(name.Length > 0 ? name : "A shader")} is too slow for this graphics card";
+        ShaderBar.Message = "The screens show everything else. Windows can restart a graphics card that works too long on one picture, and then all screens go dark.";
+        ShaderBarButton.Visibility = Ui.Has(name);
+        ShaderBar.Visibility = Visibility.Visible;
+        ShaderBar.IsOpen = true;
+        _live.Announce(ShaderBar.Title);
+    });
+
+    void OnShaderBarClosed(InfoBar sender, object args) => CloseShaderBar();
+
+    void OnShaderBarAction(object sender, RoutedEventArgs e)
+    {
+        var name = ShaderCatalog.NameOf(_slowCode);
+        CloseShaderBar();
+        if (ShaderCatalog.All.Find(s => s.Name == name) is { } shader) EditPage.Open(shader);
+    }
+
+    void CloseShaderBar()
+    {
+        _slowRead.Add(_slowCode);
+        _slowCode = "";
+        ShaderBar.IsOpen = false;
+        ShaderBar.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>

@@ -227,7 +227,7 @@ public sealed partial class ShowPage
         while (d is not null and not ItemContainer && d != sender) d = VisualTreeHelper.GetParent(d);
         var menu = new MenuFlyout();
         var at = d as FrameworkElement ?? (FrameworkElement)sender;
-        if (d is ItemContainer { Tag: BinItem i }) BinMenu.Fill(menu.Items, i, at, () => CueBinItem(i));
+        if (d is ItemContainer { Tag: BinItem i }) BinMenu.Fill(menu.Items, i, at, () => CueBinItem(i), () => CueBinItem(i, ready: true));
         else menu.Items.Add(MenuCommand("Import files…", "\uE710", ImportButton.IsEnabled, () => OnImport(ImportButton, new RoutedEventArgs())));
         if (d is not ItemContainer && BinFolders.SelectedItem is not BinFolder { IsAudio: true }) menu.Items.Add(MenuCommand("New shader", Edit.Glyphs.Shader, MediaBin.CanChange, () => ShaderFlyout.ShowAt(NewShaderButton)));
         UndoMenu.Fill(menu, "media");

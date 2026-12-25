@@ -111,8 +111,10 @@ public sealed class Slide : Observable
     public string SlideLabel { get => _label; set => Set(ref _label, value); }
     /// <summary>A disabled slide is skipped by Next and Previous in the show.</summary>
     public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
-    /// <summary>A single key that takes this slide live; empty for none.</summary>
-    public string HotKey { get => _hotKey; set => Set(ref _hotKey, value); }
+    /// <summary>The letter or digit that takes this slide live, in its own presentation only; empty for none. See <see cref="Shortcuts.SlideFor"/>.</summary>
+    public string HotKey { get => _hotKey; set { if (Set(ref _hotKey, value)) Raise(nameof(KeyText)); } }
+    /// <summary>The hot key as the app uses it: a capital letter or a digit. Empty also for an old text that is no key.</summary>
+    public string KeyText => Shortcuts.SlideKey(_hotKey)?.ToString() ?? "";
     ObservableCollection<CanvasObject>? _objects;
     /// <summary>The objects on the slide, top last. Made on first use, with the words object first.</summary>
     [JsonIgnore] public ObservableCollection<CanvasObject> Objects => _objects ??= [CanvasObject.SlideText(this)];
@@ -291,21 +293,24 @@ public sealed class ServiceItem : Observable, IContent
     /// <summary>
     /// The key that jumps to each group, as ProPresenter's group hotkeys do. A group of the library that has a key of its own
     /// keeps it. Of the others, a numbered group takes its number (Verse 2 is 2); any other takes the first letter of its name that the item has not used (Chorus is C,
-    /// then Coda is O). Ensures: each key belongs to one group of this item; a group with no free key has none.
+    /// then Coda is O). A key that takes a slide goes to that slide, so a group has it only when the slide is the first of the group.
+    /// Ensures: each key belongs to one group of this item; a group with no free key has none.
     /// </summary>
     public IReadOnlyDictionary<string, char> GroupKeys()
     {
         var map = new Dictionary<string, char>();
         var used = new HashSet<char>();
         var groups = Slides.Select(s => s.Group).Distinct().ToList();
+        var keyed = Slides.Where(s => s.KeyText.Length > 0).ToList();
+        bool Take(char key, string group) => keyed.All(s => s.KeyText[0] != key || s.Group == group && Slides.First(x => x.Group == group) == s) && used.Add(key);
         foreach (var group in groups)
-            if (GroupCatalog.Find(group)?.Shortcut is [var own] && used.Add(own)) map[group] = own;
+            if (GroupCatalog.Find(group)?.Shortcut is [var own] && Take(own, group)) map[group] = own;
         foreach (var group in groups.Where(g => !map.ContainsKey(g)))
         {
             char last = group.Length > 0 ? group[^1] : ' ';
-            if (char.IsAsciiDigit(last) && (group.Length == 1 || !char.IsAsciiDigit(group[^2])) && used.Add(last)) { map[group] = last; continue; }
+            if (char.IsAsciiDigit(last) && (group.Length == 1 || !char.IsAsciiDigit(group[^2])) && Take(last, group)) { map[group] = last; continue; }
             foreach (var ch in group.ToUpperInvariant())
-                if (ch is >= 'A' and <= 'Z' && used.Add(ch)) { map[group] = ch; break; }
+                if (ch is >= 'A' and <= 'Z' && Take(ch, group)) { map[group] = ch; break; }
         }
         return map;
     }
@@ -324,12 +329,14 @@ public sealed class ServiceSection : List<ServiceItem>
 /// What one media-type layer (media, announcements, audio) plays. A new cue on a layer replaces the one before it.
 /// Picture is a still for the output (see <see cref="Controls.Pictures"/>); without one the output draws the two tint colors.
 /// </summary>
-public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0, bool Loop = false, string Picture = "", Color? TintA = null, Color? TintB = null)
+public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0, EndAction AtEnd = EndAction.Hold, string Picture = "", Color? TintA = null, Color? TintB = null)
 {
     /// <summary>The name of the bin item it came from, so that a rename of the item reaches a cue that is playing.</summary>
     public string Source { get; init; } = "";
     /// <summary>How the picture sits on the screen: Fill crops it, Fit leaves bars, Stretch changes its shape.</summary>
     public string Scale { get; init; } = "Fill";
+    /// <summary>It takes the words off the screens as it comes on, unless a slide brought it.</summary>
+    public bool Foreground { get; init; }
     /// <summary>How it comes on; null for the transition of all media. A cue that a slide of the service brought has the transition of that slide.</summary>
     public Transition? Transition { get; init; }
 
@@ -345,7 +352,6 @@ public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0,
         SourceCatalog.Find(m.Name) is { } e ? (e.Layer, e.Cue) : (m.Kind == MediaKind.Audio ? "audio" : "media", new LayerCue(m.Name, m.Kind));
 }
 
-/// <summary>A timed source the transport card drives: media, announcements or audio.</summary>
 /// <summary>The play state of one timed layer (media, announcements, audio, a custom video box), driven by the transport bar.</summary>
 public sealed class TransportSource : Observable
 {
@@ -366,9 +372,12 @@ public sealed class TransportSource : Observable
     /// <summary>The time went on to here.</summary>
     internal void GoOn(double position) { if (Set(ref _pos, position, nameof(Position))) Raise(nameof(TimeText)); }
     bool _playing;
-    public bool IsPlaying { get => _playing; set => Set(ref _playing, value); }
-    bool _loop;
-    public bool IsLooping { get => _loop; set => Set(ref _loop, value); }
+    /// <summary>A start at the end begins again from the start.</summary>
+    public bool IsPlaying { get => _playing; set { if (value && !_playing && Duration > 0 && Position >= Duration) Position = 0; Set(ref _playing, value); } }
+    EndAction _atEnd;
+    /// <summary>What happens at the end of this cue. It starts as the choice of the item, and the operator can change it while it plays.</summary>
+    public EndAction AtEnd { get => _atEnd; set { if (Set(ref _atEnd, value)) Raise(nameof(IsLooping)); } }
+    public bool IsLooping => AtEnd == EndAction.Loop;
     public string TimeText => $"{Fmt(Position)} / {Fmt(Duration)}";
     static string Fmt(double s) => $"{(int)s / 60}:{(int)s % 60:00}";
 }
@@ -525,7 +534,8 @@ public sealed partial class LiveState : Observable
     sealed record LivePlace(Slide Slide, int Nth, int At);
     // A live slide that an edit or another arrangement removed. An undo can bring it back, and then it goes on screen again.
     LivePlace? _liveWanted;
-    // The slide on screen from the service that was open before. It has no place in this one, and stays up until the next slide is taken.
+    // The slide on the screens when it is not the one at the live place: it is from the service that was open before, or the live place is a
+    // media card with no file, which cannot replace it. It stays up until the next slide is taken.
     Slide? _carried;
     public Slide? LiveSlide => _carried ?? SlideAt(_liveSlide);
     public Slide? NextSlide => LiveSlideIndex + 1 < Slides.Count ? Slides[LiveSlideIndex + 1] : null;
@@ -602,7 +612,8 @@ public sealed partial class LiveState : Observable
 
     /// <summary>
     /// Puts a cue on a media-type layer and replaces what was on it, as ProPresenter does: one layer, one source.
-    /// The same file already on air keeps playing from where it is, so retaking a slide does not restart its loop.
+    /// The same file already on air keeps playing from where it is, so retaking a slide does not restart its loop. One that is
+    /// over starts again, but not behind a slide with words: the next verse with the same background keeps the last picture.
     /// Raises no event; callers raise OutputChanged once after all their layer changes.
     /// </summary>
     bool PutCue(string key, LayerCue cue)
@@ -615,13 +626,14 @@ public sealed partial class LiveState : Observable
             Skip($"{layer.Name} is locked: held {cue.Title}");
             return false;
         }
-        bool same = layer.IsOn && _cues.TryGetValue(key, out var old) && old.Title == cue.Title;
+        bool same = layer.IsOn && _cues.TryGetValue(key, out var old) && old.Title == cue.Title && !(_bringer is null or { IsMedia: true } && IsOver(key));
         _cues[key] = cue;
         layer.Content = cue.Title;
         layer.IsOn = true;
         _lastClear?.Remove(key); // Undo must not bring back what this cue replaced.
         // A retake of the file already on air is not a new cue: it keeps its place and does not pull the transport.
         if (!same && !_dry) TrackCue(key, cue);
+        MakeRoom(key, cue);
         return true;
     }
 
@@ -648,7 +660,7 @@ public sealed partial class LiveState : Observable
         t.Glyph = layer.Glyph;
         t.Title = cue.Title;
         t.Duration = cue.Duration;
-        t.IsLooping = cue.Loop;
+        t.AtEnd = cue.AtEnd;
         t.CueOrder = ++_cueOrder;
         t.GoOn(0);
         t.IsPlaying = cue.Duration > 0;
@@ -657,9 +669,13 @@ public sealed partial class LiveState : Observable
     }
 
     /// <summary>Cues a source from a bin or a macro on its layer, replacing what played there.</summary>
-    public void Cue(string key, LayerCue cue)
+    /// <param name="ready">Shows the first picture and waits for Play. The same item already on air goes on.</param>
+    public void Cue(string key, LayerCue cue, bool ready = false)
     {
-        if (PutCue(key, cue)) Commit($"{L(key).Name}: {cue.Title}", key == "audio" ? "\uEC4F" : "\uE714");
+        int cues = CueCount;
+        bool put = PutCue(key, cue);
+        if (ready && CueCount != cues && Transport.FirstOrDefault(t => t.LayerKey == key) is { } t) t.IsPlaying = false;
+        if (put) Commit($"{L(key).Name}: {cue.Title}", key == "audio" ? "\uEC4F" : "\uE714");
         Raise(nameof(CanUndo));
         RaiseOutput();
     }
@@ -732,11 +748,12 @@ public sealed partial class LiveState : Observable
     public void TakeSlide(int index)
     {
         if (index < 0 || index >= Slides.Count) return;
-        var previousItem = LiveSlide?.Item;
+        var before = LiveSlide;
+        var previousItem = before?.Item;
         _liveSlide = index;
         _liveWanted = null;
-        _carried = null;
         var s = Slides[index];
+        _carried = s.IsMedia && s.Item.IsMissing ? before : null;
         var slide = L("slide");
         if (s.IsMedia && s.Item.IsMissing) Note($"{s.Item.Title}: file missing, output did not change");
         else if (s.IsMedia) slide.IsOn = false;
@@ -885,7 +902,7 @@ public sealed partial class LiveState : Observable
     /// <summary>Rebuilds the flat slide list after the running order or an item's slides change. The live slide keeps its place.</summary>
     public void RebuildSlides()
     {
-        var live = _liveSlide < 0 ? null : LiveSlide;
+        var live = SlideAt(_liveSlide);
         var wanted = _liveWanted;
         if (wanted is null && live is not null)
         {

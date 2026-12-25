@@ -200,6 +200,44 @@ public static class Shortcuts
         }
     }
 
+    // ---- The keys of slides ----
+
+    /// <summary>The key that a text names, for a slide: a letter A to Z, also a small one, or a digit. Null when it is something else.</summary>
+    public static char? SlideKey(string text) => text is [var c] && char.IsAsciiLetterOrDigit(c) ? char.ToUpperInvariant(c) : null;
+
+    /// <summary>
+    /// The slide that a letter or a digit takes on the Show page: its index in the slides of the show, or null. The order is:
+    /// 1. A text box, a list of choices or a dialog that has the focus gets the key, and nothing goes live.
+    /// 2. A command or a macro cannot have such a key: its key has Ctrl or Alt with it, or is a function key, PageUp or PageDown.
+    /// 3. The hot key of a slide of this item. It is only for this slide, so it goes before the key of a group, which is for every song.
+    /// 4. The key of a group of this item, at the start of the group.
+    /// When more than one place has the key, such as a chorus that plays again, the next one after the live slide goes live, and
+    /// after the last one the first. A slide that Next skips goes live too, because the operator asks for it by name.
+    /// </summary>
+    public static int? SlideFor(LiveState live, ServiceItem item, char key)
+    {
+        var mine = Enumerable.Range(0, live.Slides.Count).Where(i => live.Slides[i].Item == item).ToList();
+        var places = mine.Where(i => live.Slides[i].KeyText == key.ToString()).ToList();
+        if (places.Count == 0 && item.GroupForKey(key) is { } group) places = mine.Where(i => live.Slides[i].Group == group && live.StartsGroup(i)).ToList();
+        if (places.Count == 0) return null;
+        int now = live.LiveItem == item ? live.LiveSlideIndex : -1;
+        return places.FirstOrDefault(i => i > now, places[0]);
+    }
+
+    /// <summary>The first three names, and how many more there are.</summary>
+    public static string Some(IReadOnlyList<string> names) => $"{string.Join(", ", names.Take(3))}{(names.Count > 3 ? $" and {names.Count - 3} more" : "")}";
+
+    /// <summary>What else has the hot key of this slide in its presentation; null when nothing has. It is no error, because the order is fixed.</summary>
+    public static string? SlideNote(Slide slide)
+    {
+        if (slide.KeyText is not [var key]) return null;
+        var slides = slide.Item.Slides;
+        var same = slides.Where(s => s != slide && s.KeyText == slide.KeyText).Select(s => s.Number).ToList();
+        if (same.Count > 0) return $"{(same.Count == 1 ? $"Slide {same[0]} has" : $"Slides {string.Join(", ", same.SkipLast(1))} and {same[^1]} have")} the key {key} too. Each press goes to the next one.";
+        var group = slides.Select(s => s.Group).Distinct().FirstOrDefault(g => GroupCatalog.Find(g)?.Shortcut == slide.KeyText);
+        return group is null || slide.Group == group && slides.First(s => s.Group == group) == slide ? null : $"{key} is the key of the group {group}. In this presentation it goes to this slide and not to {group}.";
+    }
+
     /// <summary>An item that comes back from a delete gives up its key when something else has it now.</summary>
     public static void GiveWay(object item)
     {

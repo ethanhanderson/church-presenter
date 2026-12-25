@@ -269,7 +269,20 @@
                                       AutomationProperties.AutomationId="SlideGroupBox" />
                             <HyperlinkButton Content="Edit groups and labels" Padding="0" Margin="0,-10,0,0" Click="OnEditGroups" AutomationProperties.AutomationId="SlideEditGroups" />
                             <ToggleSwitch x:Name="SlideEnabled" Header="Enabled" OnContent="Played in the show" OffContent="Skipped in the show" Toggled="OnEnabledToggled" AutomationProperties.AutomationId="SlideEnabled" />
-                            <TextBox x:Name="SlideHotKey" Header="Hot key" MaxLength="1" Width="96" HorizontalAlignment="Left" LostFocus="OnHotKeyLostFocus" AutomationProperties.AutomationId="SlideHotKey" />
+                            <StackPanel Spacing="4">
+                                <TextBox x:Name="SlideHotKey" Header="Hot key" MaxLength="1" Width="96" HorizontalAlignment="Left" PlaceholderText="None" CharacterCasing="Upper" IsSpellCheckEnabled="False"
+                                         BeforeTextChanging="OnHotKeyChanging" TextChanged="OnHotKeyChanged" GotFocus="OnHotKeyFocus" AutomationProperties.AutomationId="SlideHotKey" />
+                                <TextBlock x:Name="HotKeyHelp" Text="One letter or digit. On the Show page it goes to this slide." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                <Grid x:Name="HotKeyWarning" ColumnSpacing="6" Visibility="Collapsed">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="&#xE7BA;" FontSize="12" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                    <TextBlock x:Name="HotKeyNote" Grid.Column="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap"
+                                               AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="SlideHotKeyNote" />
+                                </Grid>
+                            </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Background" />
                                 <DropDownButton x:Name="SlideBackground" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="SlideBackground">

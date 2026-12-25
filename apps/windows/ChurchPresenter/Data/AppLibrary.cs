@@ -393,13 +393,28 @@ public static class AppLibrary
             .Join(db.Documents.Where(d => d.DeletedAt == null), r => r.DocumentId, d => d.Id, (r, d) => d.Name).OrderBy(n => n).ToList());
     }
 
-    /// <summary>The names of the presentations that have a slide with this hot key.</summary>
-    public static IReadOnlyList<string> SlidesWithKey(char key)
+    /// <summary>
+    /// For each group, the names of the presentations where its key goes to a slide and not to the group, because that slide has the same
+    /// hot key. Keys has the key that each group has, or can get.
+    /// </summary>
+    public static ILookup<Guid, string> SlidesWithKey(List<(SlideGroup Group, char Key)> keys)
     {
-        if (!IsOpen) return [];
-        SaveNow();
-        string upper = $"\"HotKey\":\"{key}\"", lower = $"\"HotKey\":\"{char.ToLowerInvariant(key)}\"";
-        return Store!.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation && d.DeletedAt == null && (d.Json.Contains(upper) || d.Json.Contains(lower))).Select(d => d.Name).OrderBy(n => n).ToList());
+        var found = new List<(Guid Group, string Name)>();
+        if (IsOpen && keys.Count > 0)
+        {
+            SaveNow();
+            foreach (var d in Store!.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation && d.DeletedAt == null && EF.Functions.Like(d.Json, "%\"HotKey\":\"_\"%")).OrderBy(d => d.Name).ToList()))
+            {
+                List<Slide> slides;
+                try { slides = ContentLinks.ReadContent<ServiceItem>(d.Json).Slides; } catch (Exception e) when (e is not OutOfMemoryException) { continue; }
+                foreach (var (group, key) in keys)
+                {
+                    var name = ContentLinks.NameIn(d.Json, group.Id) ?? group.Name;
+                    if (slides.Find(s => s.Group == name) is { } first && slides.Any(s => s != first && s.KeyText == key.ToString())) found.Add((group.Id, d.Name));
+                }
+            }
+        }
+        return found.ToLookup(f => f.Group, f => f.Name);
     }
 
     /// <summary>One deleted item, for the Recently deleted list.</summary>
@@ -602,7 +617,7 @@ public static class AppLibrary
         }
         foreach (var (row, item) in Users(seen))
         {
-            var (json, links) = ContentLinks.Pack(item);
+            var (json, links) = ContentLinks.Repack(row.Json, item);
             var summary = PresentationSummary.Of(item);
             var text = ContentJson.Write(summary);
             if (Library.Find(row.Id) is { } entry) (entry.Summary, entry.SummaryJson, row.Name, row.FolderId) = (summary, text, entry.Title, entry.FolderId);

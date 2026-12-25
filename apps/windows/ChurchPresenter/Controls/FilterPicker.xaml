@@ -21,7 +21,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <Border CornerRadius="{StaticResource ThumbCornerRadius}" Height="180" Width="320" Background="Black">
-                <controls:PlanPanel x:Name="Preview" />
+                <controls:PlanPanel x:Name="Preview" Radius="4" />
             </Border>
             <ScrollViewer Grid.Row="1" Padding="0,0,14,0" Margin="0,0,-14,0">
                 <controls:FilterList x:Name="List" ShowsAdd="False" Changed="OnChanged" />

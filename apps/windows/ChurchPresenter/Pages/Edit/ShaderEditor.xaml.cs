@@ -25,7 +25,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     bool _hooked;
     /// <summary>The filters before a slider moved, until the step is on the undo stack.</summary>
     (Shader Shader, string Step, IReadOnlyList<FilterUse> Before)? _changing;
-    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _rest;
+    readonly DispatcherTimer _rest;
 
     public ShaderEditor()
     {
@@ -51,9 +51,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
         ShapeGallery.Picked += t => { ShapeFlyout.Hide(); Add(ShaderCatalog.ShapeOf(t.Effect)); };
         AllFilters.Changed += OnFilters;
-        _rest = DispatcherQueue.CreateTimer();
-        (_rest.Interval, _rest.IsRepeating) = (TimeSpan.FromMilliseconds(500), false);
-        _rest.Tick += (_, _) => KeepFilters();
+        _rest = Ui.Pause(500, KeepFilters);
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
         TryFields.Changed += v => { _try = v; ShowSample(); };
@@ -188,7 +186,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     {
         bool on = true;
         if (_shader is { Use: not ShaderUse.Background, IsPreset: false } s) Code.Show(s, s.Code, code => s.Code = code);
-        else if (_selected is { Kind: CanvasKind.Shader, Code.Length: > 0 } layer) Code.Show(layer, layer.Code, code => layer.Code = code);
+        else if (_selected is { Kind: CanvasKind.Shader, Code.Length: > 0 } layer) Code.Show(layer, layer.Code, code => layer.Code = code, () => _shader is { } b && ShaderCatalog.CodesOf(b).Contains(new(layer.Code, true)));
         else { on = false; Code.Leave(); }
         CodePane.Visibility = Ui.Vis(on);
         CodeRow.Height = on ? new(2, GridUnitType.Star) : new(0);

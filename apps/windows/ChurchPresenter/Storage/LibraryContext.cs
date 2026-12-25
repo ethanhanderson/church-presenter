@@ -60,6 +60,12 @@ public sealed class StoredReference
 }
 
 /// <summary>
+/// What a video or a song does when it is over. The numbers are in the library: 0 and 1 are from the time when an item only had a
+/// loop or none. Hold leaves the last picture on the screens, Stop clears the layer, and Next goes to what comes after it.
+/// </summary>
+public enum EndAction { Hold = 0, Loop = 1, Stop = 2, Next = 3 }
+
+/// <summary>
 /// An item of the media or audio bin: how to play a file. Two cues can play one file in two ways, for example a loop and
 /// the same video from 0:10 to 0:20.
 /// </summary>
@@ -77,7 +83,9 @@ public sealed class StoredCue
     public string Input { get; set; } = "";
     /// <summary>The artist or another line under the name.</summary>
     public string Detail { get; set; } = "";
-    public bool Loop { get; set; }
+    public EndAction AtEnd { get; set; }
+    /// <summary>True when it takes the words off the screens as it comes on; false when it plays under them.</summary>
+    public bool Foreground { get; set; }
     public double StartSeconds { get; set; }
     /// <summary>Where it stops; 0 for the end of the file.</summary>
     public double EndSeconds { get; set; }

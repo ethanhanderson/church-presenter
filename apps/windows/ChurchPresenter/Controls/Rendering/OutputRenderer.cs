@@ -29,6 +29,8 @@ sealed class OutputRenderer
     long _size;
     volatile float _scale = 1;
     volatile bool _stop, _moved;
+    volatile int _bits = 8;
+    volatile PictureCount.Ask? _ask;
 
     /// <summary>
     /// Requires: the window has no XAML and lives until the thread ended. Shows comes after the first picture is there, and again after
@@ -44,7 +46,11 @@ sealed class OutputRenderer
         _thread.Start();
     }
 
-    public void Show(OutputPlan plan) { if (plan.Equals(_plan)) return; _plan = plan; _wake.Set(); }
+    /// <param name="ask">The time to measure until this plan is on the display.</param>
+    public void Show(OutputPlan plan, PictureCount.Ask? ask = null) { if (plan.Equals(_plan)) return; _plan = plan; _ask = ask; _wake.Set(); }
+
+    /// <summary>The window came on the display now, and this time ends with the next picture on it.</summary>
+    public void Appeared(PictureCount.Ask? ask) { if (ask is null) return; _ask = ask; _wake.Set(); }
 
     /// <summary>Takes the picture away until the next plan. That one starts new, so nothing old fades out.</summary>
     public void Rest() { _plan = null; Interlocked.Increment(ref _turn); _wake.Set(); }
@@ -56,6 +62,12 @@ sealed class OutputRenderer
 
     /// <summary>The window has this size in pixels now, or it is on another display. Scale is the pixels in one unit of a panel.</summary>
     public void Resize(int width, int height, double scale = 1) { _scale = (float)scale; Interlocked.Exchange(ref _size, (long)width << 32 | (uint)height); _moved = true; _wake.Set(); }
+
+    /// <summary>The bits of each color that go to the display, 8 or 10. The picture goes on without a stop.</summary>
+    public int Bits { get => _bits; set { if (_bits == value) return; _bits = value; _moved = true; _wake.Set(); } }
+
+    /// <summary>What came late. A preview does not count.</summary>
+    public PictureCount Count { get; } = new();
 
     /// <summary>Ends the thread. The window can go away after Done, which runs on that thread.</summary>
     public void Stop(Action done) { _done = done; _stop = true; _wake.Set(); }
@@ -96,10 +108,13 @@ sealed class OutputRenderer
         using var chain = new WaitableSwapChain(device, _panel is null ? _window : 0, w, h, _radius > 0);
         _panel?.Invoke(chain.Share());
         PlanPainter? painter = null;
+        var count = PictureCount.Here = _panel is null ? Count : null;
+        double length = 1 / Rate;
         int turn = -1;
         OutputPlan? drawn = null;
         var beat = new Beat();
         int refreshes = 1;
+        int bits = 8;
         bool rest = false;
         CanvasGeometry? corners = null;
         _moved = true;
@@ -108,25 +123,37 @@ sealed class OutputRenderer
             while (!_stop)
             {
                 // Nothing moves: sleep until there is something new. One picture each second finds out if the device is lost.
-                if (rest) _wake.WaitOne(1000);
-                chain.Wait(1000);
+                if (rest)
+                {
+                    // The last picture is on the display only now, and somebody waits for its time.
+                    bool woke = count is { Waits: true } && _wake.WaitOne(50);
+                    if (!woke) { if (count is { Waits: true }) count.Came(chain.LastShown(length)); _wake.WaitOne(1000); }
+                }
+                bool follows = !rest && chain.Wait(1000);
+                if (rest) chain.Wait(1000);
                 if (_stop) return;
+                count?.Came(chain.LastShown(length));
                 if (_moved)
                 {
                     _moved = false;
                     (w, h) = Size();
-                    if (w != chain.Width || h != chain.Height) { chain.Resize(w, h); drawn = null; }
+                    if (w != chain.Width || h != chain.Height || bits != _bits) { chain.Resize(w, h, bits = _bits); drawn = null; }
                     if (_panel is not null) chain.Scale(_scale, _scale);
                     corners?.Dispose();
                     corners = _radius > 0 ? Corners(device, w, h, (float)(_radius * _scale)) : null;
                     double hz = Refresh(_window);
                     refreshes = Math.Clamp((int)Math.Round(hz / (_panel is null ? Rate : PreviewRate)), 1, 4);
-                    beat = new Beat(refreshes / hz);
+                    beat = new Beat(length = refreshes / hz);
+                    count?.Cut(length, chain.Bits);
+                    follows = false;
                 }
+                // The time first and the plan after it: Show sets them the other way.
+                var ask = _ask;
                 // The turn first: a rest that comes between the two lines is seen in the next picture.
                 int now = _turn;
                 var plan = _plan;
-                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device); (turn, drawn) = (now, null); }
+                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device, leaves: _panel is null ? ShaderSpeed.Leave : null); (turn, drawn) = (now, null); }
+                painter.IsDeep = chain.Bits > 8;
                 double time = beat.Next(FrameClock.Now);
                 if (plan is not null && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
                 using (var ds = chain.Draw())
@@ -140,6 +167,10 @@ sealed class OutputRenderer
                 }
                 chain.Present(refreshes);
                 _frames++;
+                // While the new content still loads, this is not the picture that somebody waits for.
+                if (plan is null || painter.IsLoading) ask = null;
+                if (ask is not null) Interlocked.CompareExchange(ref _ask, null, ask);
+                count?.Gave(chain.Presented, follows, ask);
                 rest = plan is null || !painter.Moves;
                 if (plan is not null && _shown != turn) { _shown = turn; _shows(); }
             }

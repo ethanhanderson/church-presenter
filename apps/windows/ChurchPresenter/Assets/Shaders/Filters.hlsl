@@ -1711,12 +1711,14 @@ float4 Draw(float2 uv)
         float2 c = i + float2(a % 3, a / 3) - 1, d = Middle(c, n, k) - p;
         if (dot(d, d) < best) { best = dot(d, d); near = d; id = c; }
     }
+    // Only the shards next to this one can have an edge with it.
+    float2 own = id;
     id.y -= n * floor(id.y / n);
     float away = 1e4;
     float2 normal = float2(1, 0);
-    [unroll] for (int b = 0; b < 25; b++)
+    [unroll] for (int b = 0; b < 9; b++) if (b != 4)
     {
-        float2 d = Middle(i + float2(b % 5, b / 5) - 2, n, k) - p, apart = d - near;
+        float2 d = Middle(own + float2(b % 3, b / 3) - 1, n, k) - p, apart = d - near;
         float long_ = length(apart);
         if (long_ > 0.01) { float e = dot((near + d) * 0.5, apart / long_); if (e < away) { away = e; normal = apart / long_; } }
     }

@@ -43,6 +43,7 @@
                     <Thickness x:Key="BreadcrumbBarChevronPadding">11,0</Thickness>
                 </BreadcrumbBar.Resources>
             </BreadcrumbBar>
+            <InfoBar IsOpen="True" IsClosable="False" Severity="Warning" Title="Routing does not change the sound yet" Message="Everything plays in stereo on the first two channels of the device. The Windows media player that the app uses cannot send a channel to a chosen channel. Routes, solo and tone are kept for when the app has its own mixer. With no route at all, Main is silent." AutomationProperties.AutomationId="RoutingStatus" />
 
             <CommandBar DefaultLabelPosition="Right" HorizontalAlignment="Left" Margin="-4,0,0,0">
                 <AppBarButton Label="One to one" Click="OnAuto" ToolTipService.ToolTip="Channel 1 to 1, 2 to 2, and so on" AutomationProperties.AutomationId="RoutingAuto">

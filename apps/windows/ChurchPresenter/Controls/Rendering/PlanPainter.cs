@@ -22,8 +22,15 @@ namespace ChurchPresenter.Controls.Rendering;
 /// is left out, and the others stay; only a lost device throws.
 /// </summary>
 /// <param name="shared">The pictures of files that several painters of this device use. Without it the painter keeps its own.</param>
-sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = null) : IDisposable
+/// <param name="leaves">Hears the code of each shader that the painter leaves out, because it is too slow for this graphics card.</param>
+sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = null, Action<string>? leaves = null) : IDisposable
 {
+    /// <summary>The output shows 10 bits of each color, so new textures have 16. What is there already keeps its 8.</summary>
+    public bool IsDeep { get; set; }
+
+    /// <summary>Something new still loads, so a layer shows what was there before.</summary>
+    public bool IsLoading => _layers.Exists(l => l.Next is not null && l.Want.Opacity > 0);
+
     /// <summary>Seconds. A picture that takes longer comes in when it is ready.</summary>
     const double LongestWait = 0.5;
 
@@ -65,6 +72,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         var place = PlaceOf(plan, w, h);
         bool moved = place != _place;
         (_plan, _place, _space) = (plan, place, place.Whole(plan.Frame));
+        if (moved && leaves is not null) ShaderSpeed.Output(_space.W, _space.H);
         var next = new List<Shown>(plan.Frame.Layers.Count);
         double now = FrameClock.Now;
         foreach (var l in plan.Frame.Layers)
@@ -563,7 +571,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     void Begin(Shown l, Content? from, PlanMove move, double time)
     {
-        if (move.Seconds <= 0 || Ready(move) is not { } ready) { from?.Dispose(); l.Turn?.Dispose(); l.Turn = null; return; }
+        if (move.Seconds <= 0 || Ready(move, _space) is not { } ready) { from?.Dispose(); l.Turn?.Dispose(); l.Turn = null; return; }
         if (l.Turn is { } running)
         {
             // A change in the middle of a transition goes on from the picture that shows now.
@@ -578,12 +586,20 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         l.Turn = new Turn(from, RunnerOf(ready.Program, ready.Move, _space), l.Start(time), move.Seconds);
     }
 
-    /// <summary>The transition, or a dissolve while its code compiles or when it has an error. A slide never waits for that.</summary>
-    static (PlanMove Move, ShaderCode.Program Program)? Ready(PlanMove move)
+    /// <summary>The transition, or a dissolve while its code compiles, when it has an error, or when it is too slow. A slide never waits for that.</summary>
+    (PlanMove Move, ShaderCode.Program Program)? Ready(PlanMove move, Space space)
     {
-        foreach (var m in new[] { move, PlanMove.Dissolve(move.Seconds) })
-            if (ShaderCode.Compile(m.Code) is { IsCompletedSuccessfully: true, Result: { Code: not null } program }) return (m, program);
+        foreach (var m in new[] { move, PlanMove.Dissolve(move.Seconds) }) if (Runs(m.Code, m.Values, space.W, space.H) is { } program) return (m, program);
         return null;
+    }
+
+    /// <summary>The program of a code, or null when it cannot run on a picture of this size: it is not ready, has an error, or would stop the graphics card.</summary>
+    ShaderCode.Program? Runs(string code, ShaderValues values, int w, int h)
+    {
+        if (ShaderCode.Compile(code) is not { IsCompletedSuccessfully: true, Result: { Code: not null } program }) return null;
+        var pace = ShaderSpeed.Of(code, values, w, h);
+        if (pace == ShaderPace.Stops) leaves?.Invoke(code);
+        return pace == ShaderPace.Runs ? program : null;
     }
 
     static Runner RunnerOf(ShaderCode.Program program, PlanMove move, Space space) => new(program, move.Code, move.Values, space.W, space.H, new(0, 0, 1, 1), space.H / 1080.0);
@@ -642,10 +658,10 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             case PictureItem p: return Find(p.File, p.Area, p.Scale).IsCompleted;
             case VideoItem v: return VideoDeck.HasFrame(v.Video) && (v.Still.Length == 0 || Find(v.Still, v.Area, v.Scale).IsCompleted);
             case GroupItem g: return Prepare(g.Items);
-            case MixItem m: return Prepare(m.From) & Prepare(m.To) & (m.Move.Code.Length == 0 || ShaderCode.Compile(m.Move.Code).IsCompleted);
+            case MixItem m: return Prepare(m.From) & Prepare(m.To) & (m.Move.Code.Length == 0 || ShaderSpeed.IsReady(m.Move.Code, m.Move.Values));
             case EffectItem e:
                 bool ready = true;
-                foreach (var s in e.Steps.Span) ready &= s.Content is { } content ? Prepare(content) : ShaderCode.Compile(s.Code).IsCompleted;
+                foreach (var s in e.Steps.Span) ready &= s.Content is { } content ? Prepare(content) : ShaderSpeed.IsReady(s.Code, s.Values);
                 return ready;
             default: return true;
         }
@@ -701,14 +717,14 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     EffectPart EffectOf(EffectItem e, Space space)
     {
         // Shaders draw soft light, so more than 1080 lines cost time on the graphics card and show nothing more. Words and edges need them.
-        var inside = Inside(e.Area, e.Inner, space, e.Steps.Any(s => s.Content is not null || s.Shape is not null) ? e.Lines : 1080);
+        var inside = Inside(e.Area, e.Inner, space, e.IsFull ? e.Lines : 1080);
         var steps = new List<Step>();
         foreach (var s in e.Steps)
         {
             if (s.Content is { } content) { steps.Add(new(s, Parts(content, inside), null)); continue; }
-            // Code that is not ready, or that has an error, does nothing.
-            if (ShaderCode.Compile(s.Code) is not { IsCompletedSuccessfully: true, Result: { Code: not null } program }) continue;
             var (_, _, w, h) = Pixels(s.Area, inside);
+            // Code that is not ready, that has an error or that is too slow does nothing.
+            if (Runs(s.Code, s.Values, w, h) is not { } program) continue;
             Rect box = new((s.Box.X - s.Area.X) / s.Area.Width, (s.Box.Y - s.Area.Y) / s.Area.Height, s.Box.Width / s.Area.Width, s.Box.Height / s.Area.Height);
             steps.Add(new(s, null, new(program, s.Code, s.Values, w, h, box, inside.M.M22, s.HoldsEdge, s.Shape)));
         }
@@ -718,7 +734,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     MixPart MixOf(MixItem m, Space inside)
     {
         Content Side(Items<PlanItem> items) => new(items, "", 0) { Parts = Parts(items, inside) };
-        return new(m, inside, Side(m.From), Side(m.To), m.Move.Seconds > 0 && Ready(m.Move) is { } ready ? RunnerOf(ready.Program, ready.Move, inside) : null);
+        return new(m, inside, Side(m.From), Side(m.To), m.Move.Seconds > 0 && Ready(m.Move, inside) is { } ready ? RunnerOf(ready.Program, ready.Move, inside) : null);
     }
 
     static (int X, int Y, int W, int H) Pixels(Rect area, Space space)
@@ -749,7 +765,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         return part;
     }
 
-    CanvasRenderTarget Target(int w, int h, bool fine = false) => new(device, w, h, 96, fine ? DirectXPixelFormat.R16G16B16A16Float : DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
+    CanvasRenderTarget Target(int w, int h, bool fine = false) => new(device, w, h, 96, fine ? DirectXPixelFormat.R16G16B16A16Float : IsDeep ? DirectXPixelFormat.R16G16B16A16UIntNormalized : DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Premultiplied);
 
     void Draw(CanvasDrawingSession ds, PlanItem item, Matrix3x2 m)
     {

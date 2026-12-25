@@ -20,6 +20,10 @@ public enum ShaderUse
     Shape,
 }
 
+/// <summary>A code in a content item.</summary>
+/// <param name="IsFull">It draws in one picture with media, words or a shape, so it has the full size of the output and not 1080 lines.</param>
+public readonly record struct CodeUse(string Code, bool IsFull = false);
+
 /// <summary>How a layer mixes with what is below it.</summary>
 public enum PictureBlend { Normal, Add, Screen, Multiply, Overlay, SoftLight }
 
@@ -155,6 +159,45 @@ public static class ShaderCatalog
 
     /// <summary>Whether this is code of the app. It stays compiled after its first use. Every thread can ask.</summary>
     public static bool IsKept(string code) => code == PlainShape.Code || Codes.Value.Contains(code);
+
+    /// <summary>The codes of the library that this shader draws with: its own, those of its layers, and those of its filters.</summary>
+    public static IEnumerable<CodeUse> CodesOf(Shader s) => (s.Code.Length > 0 ? [new(s.Code)] : Array.Empty<CodeUse>()).Concat(CodesOfLayers(s.Layers)).Concat(CodesOf(s.Filters)).Distinct();
+    public static IEnumerable<CodeUse> CodesOf(Effect e) => e.IsPreset ? CodesOf(e.Filters) : new CodeUse[] { new(e.Code) };
+    public static IEnumerable<CodeUse> CodesOf(IEnumerable<FilterUse> filters) => Expand(filters).Select(f => new CodeUse(f.Filter.Code));
+
+    /// <summary>The codes of the objects of a slide. They make one picture only when one of them works on what is below it.</summary>
+    /// <param name="behind">The slide has a background shader below its objects.</param>
+    public static IEnumerable<CodeUse> CodesOf(IReadOnlyCollection<CanvasObject> objects, bool behind = false) => CodesOf(objects, objects.Any(NeedsBelow) && (behind || objects.Any(HasEdges)), 0);
+
+    /// <summary>The codes of the layers of a background, which always make one picture.</summary>
+    static IEnumerable<CodeUse> CodesOfLayers(IReadOnlyCollection<CanvasObject> layers, int depth = 0) => CodesOf(layers, layers.Any(HasEdges), depth);
+
+    static IEnumerable<CodeUse> CodesOf(IEnumerable<CanvasObject> objects, bool full, int depth) => depth > 8 ? Array.Empty<CodeUse>() : objects.SelectMany(o => (o.Kind switch
+    {
+        CanvasKind.Shader when o.Code.Length > 0 => new CodeUse[] { new(o.Code, full && IsCode(o)) },
+        CanvasKind.Shader when Find(o.Shader) is { } s => CodesOfLayers(s.Layers, depth + 1).Concat(CodesOf(s.Filters)),
+        CanvasKind.Shape when MaterialOf(o) is { } m => new CodeUse[] { new(m.Code) },
+        _ => Array.Empty<CodeUse>(),
+    }).Concat(CodesOf(o.Filters)));
+
+    // ---- How objects make one picture. The plan and the marks of the speed use the same rules. ----
+
+    /// <summary>Whether an object works on what is below it, or mixes with it. Then all objects make one picture.</summary>
+    public static bool NeedsBelow(CanvasObject o) => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || ReadsBelow(o.Code) || MaterialOf(o) is not null;
+    public static bool ReadsBelow(string code) => code.Contains("Picture", StringComparison.Ordinal) || code.Contains("Soft", StringComparison.Ordinal);
+
+    /// <summary>What a shape is made of, or null for a shape with a plain color and for other objects.</summary>
+    public static Effect? MaterialOf(CanvasObject o) => o is { Kind: CanvasKind.Shape, Material.Length: > 0 } ? FindEffect(ShaderUse.Shape, o.Material) : null;
+    public static bool HasFilters(CanvasObject o) => o.Filters.Count > 0 && Expand(o.Filters).Any();
+
+    /// <summary>Whether an object in such a picture is only code, which draws straight on it.</summary>
+    public static bool IsCode(CanvasObject o) => o is { Kind: CanvasKind.Shader, Code.Length: > 0, Rotation: 0, CornerRadius: 0 } && !HasFilters(o);
+
+    /// <summary>Whether an object can have words or edges, such as media, text or a shape. Then the picture has the full size of the output.</summary>
+    static bool HasEdges(CanvasObject o) => o.Kind != CanvasKind.Filter && !IsCode(o);
+
+    /// <summary>The name of the shader in the library that has this code, or empty.</summary>
+    public static string NameOf(string code) => All.Find(s => s.Code == code || s.Layers.Any(l => l.Code == code))?.Name ?? "";
 
     /// <summary>The code of the transition that always works. Every thread can read it.</summary>
     public static string DissolveCode => Moves.Value.First(e => e.Name == Transition.DissolveName).Code;

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
 
@@ -27,6 +28,7 @@ static class ShaderRules
                 break;
             case PropItem prop:
                 Check(prop.Move, batch, "content.Transition", wrong);
+                Check(prop.Filters, batch, "content", wrong);
                 break;
             case Shader shader:
                 if (ShaderCatalog.All.Find(s => s.Id == shader.Id) is { } now && now.Use != shader.Use) wrong($"content.Use: it is a {now.Use}, and that cannot change.");
@@ -51,6 +53,64 @@ static class ShaderRules
                     if (shader.Filters.Count > 0) wrong($"a {shader.Use} has no Filters.");
                     if (ShaderCode.Problem(shader.Code) is { } error) wrong($"content.Code: {error}");
                 }
+                break;
+        }
+    }
+
+    // ---- Speed ----
+
+    /// <summary>Measures the shaders that these documents name or have in them, so the notes of the command can say which ones are too slow.</summary>
+    public static async Task Measure(IEnumerable<JsonNode> documents)
+    {
+        var codes = new HashSet<CodeUse>();
+        void Read(JsonNode? node)
+        {
+            if (node is JsonArray list) { foreach (var n in list) Read(n); return; }
+            if (node is not JsonObject o) return;
+            foreach (var (key, value) in o)
+                if (value is not JsonValue v || !v.TryGetValue<string>(out var text)) Read(value);
+                else if (text.Length == 0) continue;
+                else if (key.Equals("Code", StringComparison.OrdinalIgnoreCase)) codes.Add(new(text));
+                else if (key.ToLowerInvariant() is "name" or "shader" or "material" or "transition") codes.UnionWith(CodesOf(text));
+        }
+        foreach (var d in documents) Read(d);
+        if (codes.Count > 0) await ShaderSpeed.NoteAsync(codes);
+    }
+
+    static IEnumerable<CodeUse> CodesOf(string name) => Enum.GetValues<ShaderUse>().Select(use => ShaderCatalog.FindEffect(use, name)).OfType<Effect>().SelectMany(ShaderCatalog.CodesOf)
+        .Concat(ShaderCatalog.Find(name) is { } s ? ShaderCatalog.CodesOf(s) : Array.Empty<CodeUse>());
+
+    /// <summary>What an agent must know about the speed of the shaders in this content. It is no error, because another computer can be fast enough.</summary>
+    public static IEnumerable<string> Notes(object content) => Places(content).Select(p => (p.Where, Note: ShaderSpeed.Note(p.Codes.Distinct()))).Where(p => p.Note is not null)
+        .GroupBy(p => p.Note).Select(g => $"{g.First().Where}{(g.Count() > 1 ? $" and {g.Count() - 1} more" : "")}: {g.Key}");
+
+    static IEnumerable<(string Where, IEnumerable<CodeUse> Codes)> Places(object content)
+    {
+        static CodeUse[] Move(Transition? t) => t is not null && ShaderCatalog.FindEffect(ShaderUse.Transition, t.Name) is { } e ? [new(e.Code)] : [];
+        switch (content)
+        {
+            case ServiceItem item:
+                yield return ("content.Transition", Move(item.Transition));
+                for (int i = 0; i < item.Slides.Count; i++)
+                {
+                    var s = item.Slides[i];
+                    yield return ($"content.Slides[{i}]", ShaderCatalog.Find(s.Shader) is { } b ? ShaderCatalog.CodesOf(b).Concat(ShaderCatalog.CodesOf(s.StoredObjects ?? [], behind: true)) : ShaderCatalog.CodesOf(s.StoredObjects ?? []));
+                    yield return ($"content.Slides[{i}].Transition", Move(s.Transition));
+                }
+                break;
+            case Theme theme:
+                for (int i = 0; i < theme.Slides.Count; i++) yield return ($"content.Slides[{i}]", ShaderCatalog.CodesOf(theme.Slides[i].Objects));
+                break;
+            case PropItem prop:
+                yield return ("content.Filters", ShaderCatalog.CodesOf(prop.Filters));
+                yield return ("content.Transition", Move(prop.Move));
+                break;
+            case Shader shader:
+                yield return ("content", ShaderCatalog.CodesOf(shader));
+                yield return ("content.Transition", Move(shader.Transition));
+                break;
+            case IReadOnlyList<FilterUse> filters:
+                yield return ("content.Filters", ShaderCatalog.CodesOf(filters));
                 break;
         }
     }

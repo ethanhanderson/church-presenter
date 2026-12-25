@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
 using Microsoft.UI.Xaml;
@@ -13,7 +14,7 @@ namespace ChurchPresenter.Controls;
 public sealed partial class FilterList : UserControl
 {
     /// <summary>The line of one filter: its switch, its values and its menu.</summary>
-    sealed record Row(string Name, Expander Expander, CheckBox On, ShaderFields Fields, TextBlock Note);
+    sealed record Row(string Name, Expander Expander, CheckBox On, ShaderFields Fields, TextBlock Note, InfoBadge Slow);
     readonly List<Row> _rows = [];
     IReadOnlyList<FilterUse> _filters = [];
     /// <summary>The place of the filter that the user added last. It opens, because its values are what comes next.</summary>
@@ -25,7 +26,14 @@ public sealed partial class FilterList : UserControl
     /// <summary>The user opens a filter in the editor, so a flyout that holds this list must close.</summary>
     public event Action? Leaves;
 
-    public FilterList() => InitializeComponent();
+    public FilterList()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => { if (!_hears) { _hears = true; ShaderSpeed.Changed += OnSpeed; } ShowNotes(); };
+        Unloaded += (_, _) => { if (_hears) { _hears = false; ShaderSpeed.Changed -= OnSpeed; } };
+    }
+    bool _hears;
+    void OnSpeed() => DispatcherQueue.TryEnqueue(ShowNotes);
 
     /// <summary>False when the gallery is beside the list already.</summary>
     public bool ShowsAdd { get; set { field = value; AddFilter.Visibility = Ui.Vis(value); } } = true;
@@ -49,13 +57,26 @@ public sealed partial class FilterList : UserControl
         foreach (var (row, use) in _rows.Zip(filters))
         {
             row.On.IsChecked = use.IsOn;
-            var effect = ShaderCatalog.FindEffect(ShaderUse.Filter, use.Name);
-            row.Note.Text = effect is null ? "This filter is not in the library any more." : effect.IsPreset ? $"A preset: {string.Join(", ", effect.Filters.Select(f => f.Name))}. It is the same in every place that uses it."
-                : effect.Inputs.Count == 0 ? "This filter has no values." : "";
-            row.Note.Visibility = Ui.Has(row.Note.Text);
-            row.Fields.Show(effect?.Inputs ?? [], use.Values);
+            row.Fields.Show(ShaderCatalog.FindEffect(ShaderUse.Filter, use.Name)?.Inputs ?? [], use.Values);
         }
+        ShowNotes();
         _loading = false;
+    }
+
+    /// <summary>What there is to know about each filter, also that it is slow on this graphics card.</summary>
+    void ShowNotes()
+    {
+        foreach (var row in _rows)
+        {
+            var effect = ShaderCatalog.FindEffect(ShaderUse.Filter, row.Name);
+            var text = effect is null ? "This filter is not in the library any more." : effect.IsPreset ? $"A preset: {string.Join(", ", effect.Filters.Select(f => f.Name))}. It is the same in every place that uses it."
+                : effect.Inputs.Count == 0 ? "This filter has no values." : "";
+            var slow = effect is null ? null : ShaderSpeed.Note(ShaderCatalog.CodesOf(effect));
+            row.Note.Text = $"{text}{(text.Length > 0 && slow is not null ? "\n" : "")}{slow}";
+            row.Note.Visibility = Ui.Has(row.Note.Text);
+            row.Slow.Visibility = Ui.Vis(slow is not null);
+            ToolTipService.SetToolTip(row.Slow, slow);
+        }
     }
 
     public void Add(string name)
@@ -77,16 +98,19 @@ public sealed partial class FilterList : UserControl
         var menu = new MenuFlyout();
         menu.Opening += (_, _) => FillMenu(menu.Items, name, at);
         more.Flyout = menu;
-        var head = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto } }, Children = { on, title, more } };
+        var slow = new InfoBadge { Style = (Style)Application.Current.Resources["CautionIconInfoBadgeStyle"], VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(slow, $"{name} is slow on this graphics card");
+        var head = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new() { Width = GridLength.Auto }, new(), new() { Width = GridLength.Auto }, new() { Width = GridLength.Auto } }, Children = { on, title, slow, more } };
         Grid.SetColumn(title, 1);
-        Grid.SetColumn(more, 2);
+        Grid.SetColumn(slow, 2);
+        Grid.SetColumn(more, 3);
         var fields = new ShaderFields();
         fields.Changed += v => { if (!_loading) Set("Change filter values", l => l[at] = l[at] with { Values = v.Count > 0 ? v : null }, done: false); };
         var note = new TextBlock { Style = (Style)Application.Current.Resources["EditorHintTextStyle"] };
         var box = new Expander { Header = head, Content = new StackPanel { Children = { note, fields } }, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsExpanded = at == _added };
         AutomationProperties.SetName(box, name);
         AutomationProperties.SetAutomationId(box, $"Filter{at + 1}");
-        return new(name, box, on, fields, note);
+        return new(name, box, on, fields, note, slow);
     }
 
     void FillMenu(IList<MenuFlyoutItemBase> items, string name, int at)

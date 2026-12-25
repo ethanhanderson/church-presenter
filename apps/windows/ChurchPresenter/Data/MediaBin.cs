@@ -18,7 +18,11 @@ public sealed class BinItem : Observable, ISelectable
     public string Detail { get; set; } = "";
     public Guid? FolderId { get; set; }
     public MediaKind Kind { get; set; }
-    public bool Loop { get; set; }
+    /// <summary>What it does when it is over.</summary>
+    public EndAction AtEnd { get; set; }
+    public bool Loop => AtEnd == EndAction.Loop;
+    /// <summary>It takes the words off the screens as it comes on; else it plays under them.</summary>
+    public bool Foreground { get; set; }
     /// <summary>The part of the file that plays. End is 0 for the end of the file.</summary>
     public double Start { get; set; }
     public double End { get; set; }
@@ -74,9 +78,9 @@ public sealed class BinItem : Observable, ISelectable
         GradientStops = { new GradientStop { Color = TintA, Offset = 0 }, new GradientStop { Color = TintB, Offset = 1 } },
     };
 
-    public LayerCue ToCue() => new(IsAudio && Detail.Length > 0 ? $"{Name} · {Detail}" : Name, Kind, Seconds, Loop,
+    public LayerCue ToCue() => new(IsAudio && Detail.Length > 0 ? $"{Name} · {Detail}" : Name, Kind, Seconds, AtEnd,
         // The output shows an image itself, not its smaller still.
-        Kind == MediaKind.Image && File.Length > 0 && !IsMissing ? File : Picture, TintA, TintB) { Source = Name, Scale = Scale, Transition = Transition };
+        Kind == MediaKind.Image && File.Length > 0 && !IsMissing ? File : Picture, TintA, TintB) { Source = Name, Scale = Scale, Foreground = Foreground, Transition = Transition };
 
     public void RaiseAll() => Raise("");
 }
@@ -112,7 +116,7 @@ public static class MediaBin
         {
             var file = c.FileId is { } id ? files.GetValueOrDefault(id) : null;
             var i = known.GetValueOrDefault(c.Id) ?? new BinItem { Id = c.Id, IsAudio = c.IsAudio };
-            (i.Name, i.Detail, i.FolderId, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.Loop, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
+            (i.Name, i.Detail, i.FolderId, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
             i.Transition = Read<Transition>(c.Transition);
             i.Filters = Read<FilterUse[]>(c.Filters) ?? [];
             i.Kind = c.IsAudio ? MediaKind.Audio : file?.Type == MediaType.Image ? MediaKind.Image : MediaKind.Video;
@@ -178,6 +182,7 @@ public static class MediaBin
         var paths = AppLibrary.Store!.Paths;
         var ids = new List<Guid>();
         var shaders = ShaderCatalog.Backgrounds.Select(s => s.Name).ToList();
+        var defaults = MediaSettings.Current;
         var failed = new List<string>();
         for (int n = 0; n < files.Count && !cancel.IsCancellationRequested; n++)
         {
@@ -193,8 +198,7 @@ public static class MediaBin
                     return store.Import(file, audio ? audioFolder : mediaFolder, Library.FreeName(Path.GetFileNameWithoutExtension(file), shaders), probe: f => MediaProbe.Read(f, paths, out tags), setUp: c =>
                     {
                         c.Detail = tags.Artist;
-                        // "Clouds loop.mp4" is a loop. The operator can change it in the item's menu.
-                        c.Loop = c.Name.Contains("loop", StringComparison.OrdinalIgnoreCase);
+                        defaults.Apply(c, MediaStore.Types.GetValueOrDefault(Path.GetExtension(file)));
                     }, progress: report, cancel: cancel);
                 }, cancel);
                 ids.Add(cue.Id);

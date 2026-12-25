@@ -57,12 +57,15 @@ public sealed partial class ObjectInspector : UserControl
         set { _showTabs = value; Refresh(); }
     }
 
+    /// <summary>When false, the Effects tab has no choice for the mix with what is below, for something that is not an object of a slide.</summary>
+    public bool ShowBlend { set => Effects.ShowBlend = value; }
+
     int _tab;
     bool _showWords = true, _showTabs = true, _loading;
     CanvasObject? _wordsTarget;
     string _wordsBefore = "";
     readonly Dictionary<string, Step> _steps = [];
-    readonly DispatcherQueueTimer _settle;
+    readonly DispatcherTimer _settle;
     readonly Control[] _fields;
 
     /// <summary>The style that Copy style took, shared by every inspector, so a style can move from a slide to a prop.</summary>
@@ -76,10 +79,7 @@ public sealed partial class ObjectInspector : UserControl
     {
         InitializeComponent();
         Effects.Owner = this;
-        _settle = DispatcherQueue.GetForCurrentThread().CreateTimer();
-        _settle.Interval = TimeSpan.FromMilliseconds(500);
-        _settle.IsRepeating = false;
-        _settle.Tick += (_, _) => Flush();
+        _settle = Ui.Pause(500, Flush);
         InsFont.ItemsSource = s_fonts.Value;
         InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
         _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, MaterialBox, EditMaterial, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
@@ -88,7 +88,19 @@ public sealed partial class ObjectInspector : UserControl
         foreach (var s in new[] { InsRotation, InsOpacity, InsRadius, InsDepth })
             s.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => Flush()), true);
         Bar.SelectedItem = Bar.Items[0];
+        Loaded += (_, _) => { Follow(); Refresh(); };
+        Unloaded += (_, _) => Follow();
         Refresh();
+    }
+
+    CanvasObject? _followed;
+
+    /// <summary>The object lives in the library. It would keep this inspector and its page in memory, so the inspector follows it only while it shows.</summary>
+    void Follow()
+    {
+        if (_followed is not null) _followed.PropertyChanged -= OnTargetProperty;
+        _followed = IsLoaded ? Target : null;
+        if (_followed is not null) _followed.PropertyChanged += OnTargetProperty;
     }
 
     // ---- Target ----
@@ -102,8 +114,7 @@ public sealed partial class ObjectInspector : UserControl
         // The code or the filters are the point of such a layer.
         if (now?.Kind is CanvasKind.Shader or CanvasKind.Filter && _showTabs) SelectedTab = 2;
         else if (!words && _tab == 1) SelectedTab = 0;
-        if (old is not null) old.PropertyChanged -= OnTargetProperty;
-        if (now is not null) now.PropertyChanged += OnTargetProperty;
+        Follow();
         Refresh();
     }
 

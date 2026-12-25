@@ -16,6 +16,7 @@ public sealed partial class EffectsPanel : UserControl
 
     public EffectsPanel() => InitializeComponent();
 
+    internal bool ShowBlend { set => BlendBox.Visibility = Ui.Vis(value); }
     internal ObjectInspector Owner { get; set; } = null!;
     CanvasObject? Target => Owner.Target;
 

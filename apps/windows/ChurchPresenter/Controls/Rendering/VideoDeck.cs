@@ -3,16 +3,19 @@ using ChurchPresenter.Data;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Dispatching;
 using Windows.Graphics.DirectX;
+using Windows.Media;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 
 namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
-/// Plays the videos of the layers: one player for each layer, so the sound comes once and every output shows the same moment. The
-/// live state says what plays, and the transport of the layer says if it plays and where. Ensures: a player never changes the live
-/// state. The live state asks <see cref="PlayedTo"/> each second, and without a player it counts the seconds itself. A video in an
-/// object of a slide or of a shader is a clip: it has no transport, no sound and no end, and it plays while something shows it.
+/// Plays the videos of the layers, and <see cref="SoundDeck"/> plays the songs of the audio layer beside them: one player for each
+/// layer, so the sound comes once and every output shows the same moment. The live state says what plays, and the transport of the
+/// layer says if it plays and where. Ensures: a player never changes the live state. The live state asks <see cref="PlayedTo"/> each
+/// second, and without a player it counts the seconds itself. A player says at once when it is at the end, and when it cannot play the
+/// file. A video in an object of a slide or of a shader is a clip: it has no transport, no sound and no end, and it plays while
+/// something shows it.
 /// </summary>
 static class VideoDeck
 {
@@ -35,10 +38,95 @@ static class VideoDeck
         public volatile VideoFrames[] Outputs = [];
         double _offset = double.NaN;
 
+        /// <summary>Only with a delay on Main: a second player that plays the sound of the file.</summary>
+        public MediaPlayer? Voice;
+        public Stream? VoiceFile;
+        public MediaSource? VoiceMedia;
+        /// <summary>
+        /// For a video with a sound that loops, or that has a delay. It leads the player and turns back in time at the end of a round,
+        /// and it keeps the sound the delay behind the picture. It must not start before the files are open.
+        /// Windows plays a sound with one channel 5 dB quieter with a clock, so a video that plays once has none.
+        /// </summary>
+        public MediaTimelineController? Clock;
+        /// <summary>Seconds of one picture.</summary>
+        public double Step;
+        volatile bool _voiceOpen;
+        /// <summary>
+        /// For a video without a sound. A list has the next round ready before this one ends, so the picture never waits. It is not
+        /// for a video with a sound: from the second round, the sound comes later than its picture.
+        /// </summary>
+        public MediaPlaybackList? List;
+        bool Opens => Clock is not null && !(IsOpen && (Voice is null || _voiceOpen));
+
+        bool _loops;
+        public bool IsLooping
+        {
+            set
+            {
+                _loops = value;
+                if (Clock is not null) Clock.IsLoopingEnabled = value;
+                else if (List is not null) List.AutoRepeatEnabled = value;
+                else Player.IsLoopingEnabled = value;
+                SetEnd();
+            }
+        }
+        /// <summary>
+        /// Without a length the clock never comes to an end. In a loop it turns one and a half pictures early, because the player needs
+        /// that time to go back: later, it misses the first picture, and sometimes the picture stands still for a round.
+        /// </summary>
+        void SetEnd()
+        {
+            if (Clock is null || !IsOpen) return;
+            double all = ((Player.Source as MediaPlaybackItem)?.DurationLimit ?? Player.PlaybackSession.NaturalDuration).TotalSeconds;
+            var end = TimeSpan.FromSeconds(_loops ? Math.Max(Step, all - Step * 1.5) : all);
+            if (Clock.Duration != end) Clock.Duration = end;
+        }
+        public void Play()
+        {
+            if (Clock is not null) { if (!Opens && !HasEnded && Clock.State != MediaTimelineControllerState.Running) Clock.Resume(); }
+            else if (Player.PlaybackSession.PlaybackState is not (MediaPlaybackState.Playing or MediaPlaybackState.Opening or MediaPlaybackState.Buffering) && !HasEnded || !IsOpen) Player.Play();
+        }
+        public void Pause() { if (Clock is null) Player.Pause(); else if (Clock.State == MediaTimelineControllerState.Running) Clock.Pause(); }
+        public void Seek(double seconds)
+        {
+            if (Clock is not null) { Clock.Position = TimeSpan.FromSeconds(seconds); return; }
+            // Without this the picture of a list stops after a jump, because the list has the next round ready.
+            List?.MoveTo(0);
+            Player.PlaybackSession.Position = TimeSpan.FromSeconds(seconds);
+        }
+
         // Threads of the player.
-        public void OnOpened(MediaPlayer sender, object e) => IsOpen = true;
-        public void OnFailed(MediaPlayer sender, MediaPlayerFailedEventArgs e) => HasFailed = true;
-        public void OnEnded(MediaPlayer sender, object e) => HasEnded = true;
+        public void OnOpened(MediaPlayer sender, object e)
+        {
+            IsOpen = true;
+            SetEnd();
+            if (Clock is not null) _queue?.TryEnqueue(Sync);
+        }
+        public void OnVoiceOpened(MediaPlayer sender, object e) { _voiceOpen = true; _queue?.TryEnqueue(Sync); }
+        /// <summary>The picture plays without its sound. When the picture fails too, a moment later, only that message counts.</summary>
+        public void OnVoiceFailed(MediaPlayer sender, MediaPlayerFailedEventArgs e)
+        {
+            var why = $"{Item.Name} plays without sound: {e.Error}";
+            _voiceOpen = true;
+            _queue?.TryEnqueue(() => { Sync(); After(1, () => { if (IsOpen && !HasFailed) Live.Announce(why); }); });
+        }
+        public void OnClockEnded(MediaTimelineController sender, object e) => OnEnded(Player, e);
+        public void OnFailed(MediaPlayer sender, MediaPlayerFailedEventArgs e) => Fail(e.Error);
+        /// <summary>A list says itself that its item did not open.</summary>
+        public void OnItemFailed(MediaPlaybackList sender, MediaPlaybackItemFailedEventArgs e) =>
+            Fail(e.Error.ErrorCode is MediaPlaybackItemErrorCode.SourceNotSupportedError or MediaPlaybackItemErrorCode.DecodeError ? MediaPlayerError.SourceNotSupported : MediaPlayerError.Unknown);
+        void Fail(MediaPlayerError error)
+        {
+            if (HasFailed) return;
+            HasFailed = true;
+            var why = PlayerFiles.Why(Item, error);
+            if (Source is not null) _queue?.TryEnqueue(() => { if (Find(Source) == this) Live.PlayFailed(Source, Order, why); });
+        }
+        public void OnEnded(MediaPlayer sender, object e)
+        {
+            HasEnded = true;
+            if (Source is not null) _queue?.TryEnqueue(() => { if (Find(Source) == this) Live.PlayedOut(Source, Order); });
+        }
         public void OnFrame(MediaPlayer sender, object e)
         {
             lock (Copy)
@@ -68,6 +156,7 @@ static class VideoDeck
     static readonly HashSet<TransportSource> _heard = [];
     static int _count;
     static bool _runs;
+    static DispatcherQueue? _queue;
 
     static LiveState Live => LiveState.Current;
 
@@ -77,9 +166,11 @@ static class VideoDeck
     {
         if (_runs) return;
         _runs = true;
+        _queue = DispatcherQueue.GetForCurrentThread();
+        SoundDeck.Start();
         Live.OutputChanged += Sync;
         Live.PlayedTo = PlayedTo;
-        foreach (var o in AudioSetup.Current.Outputs) o.PropertyChanged += OnSound;
+        AudioSetup.Current.SoundChanged += OnSound;
         Sync();
     }
 
@@ -89,7 +180,8 @@ static class VideoDeck
         _runs = false;
         Live.OutputChanged -= Sync;
         Live.PlayedTo = null;
-        foreach (var o in AudioSetup.Current.Outputs) o.PropertyChanged -= OnSound;
+        AudioSetup.Current.SoundChanged -= OnSound;
+        SoundDeck.Stop();
         foreach (var t in _heard) { t.PropertyChanged -= OnTransport; t.Sought -= OnSought; }
         _heard.Clear();
         foreach (var p in _layers.Values.Concat(_clips.Values)) End(p);
@@ -114,7 +206,9 @@ static class VideoDeck
             LayerKind.Media or LayerKind.Video when Live.CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
             _ => [],
         });
-        return ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false }).ToHashSet();
+        var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false }).ToHashSet();
+        if (OutputWindows.Pattern?.Kind == PatternKind.Sync) clips.Add(TestPattern.SyncVideo);
+        return clips;
     }
 
     /// <summary>The bin item that a layer must play, or null when it shows no video or the file is not there.</summary>
@@ -122,8 +216,9 @@ static class VideoDeck
         && MediaBin.Find(cue.Source) is { File.Length: > 0, IsMissing: false } item ? item : null;
 
     /// <summary>Makes the players follow the layers and their transports.</summary>
-    static void Sync()
+    public static void Sync()
     {
+        if (!_runs) return;
         foreach (var t in Live.Transport) if (_heard.Add(t)) { t.PropertyChanged += OnTransport; t.Sought += OnSought; }
         foreach (var t in _heard.Where(t => !Live.Transport.Contains(t)).ToList()) { _heard.Remove(t); t.PropertyChanged -= OnTransport; t.Sought -= OnSought; }
         foreach (var layer in Live.Layers)
@@ -136,11 +231,13 @@ static class VideoDeck
             }
             if (_layers.TryGetValue(layer.Key, out var p)) Follow(p, layer);
         }
+        SoundDeck.Sync();
         var clips = WantedClips();
         foreach (var name in clips.Where(c => !_clips.ContainsKey(c)))
         {
-            var p = _clips[name] = Open(null, MediaBin.Find(name)!);
-            p.Player.IsMuted = true;
+            var p = _clips[name] = Open(null, name == TestPattern.SyncVideo ? TestPattern.SyncClip : MediaBin.Find(name)!);
+            // Only the clip of the sync pattern has a sound: its beep, as loud as the media layer.
+            if (name == TestPattern.SyncVideo) Sound(p); else p.Player.IsMuted = true;
             if (!p.HasFailed) p.Player.Play();
         }
         foreach (var name in _clips.Keys.Where(c => !clips.Contains(c)).ToList()) { _clips.Remove(name, out var old); EndSoon(old!); }
@@ -156,79 +253,107 @@ static class VideoDeck
         var player = p.Player;
         // The media keys of the keyboard and the lock screen must not stop a video on the screens.
         player.CommandManager.IsEnabled = false;
-        player.IsLoopingEnabled = source?.IsLooping ?? true;
+        double delay = source is null ? 0 : AudioSetup.Current.Output("main").DelayMs;
+        var pictures = PlayerFiles.Look(item);
+        p.Step = Math.Clamp(pictures?.Step ?? 0, 1 / 60d, 1 / 10d);
+        // A clip has no sound, except that of the sync pattern.
+        if (pictures is { SoundEnd: 0 } || source is null && item != TestPattern.SyncClip) p.List = new();
+        else if (delay > 0 || source is { IsLooping: true }) p.Clock = new();
+        if (p.Clock is not null && delay > 0) p.Voice = new() { AudioCategory = MediaPlayerAudioCategory.Movie };
+        p.IsLooping = source?.IsLooping ?? true;
         player.MediaOpened += p.OnOpened;
         player.MediaFailed += p.OnFailed;
         player.MediaEnded += p.OnEnded;
         player.VideoFrameAvailable += p.OnFrame;
-        try
+        if (p.List is not null) p.List.ItemFailed += p.OnItemFailed;
+        if (p.Clock is { } clock)
         {
-            // Opened in this way, the library can still rename or move the file while it plays.
-            p.File = new FileStream(item.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var media = p.Media = MediaSource.CreateFromStream(p.File.AsRandomAccessStream(), TypeOf(item.File));
-            bool part = item.Start > 0 || item.End > item.Start && item.End < item.FileSeconds;
-            player.Source = part ? new MediaPlaybackItem(media, TimeSpan.FromSeconds(item.Start), TimeSpan.FromSeconds(item.Seconds)) : media;
-            if (source?.Position > 0) player.PlaybackSession.Position = TimeSpan.FromSeconds(source.Position);
+            clock.Ended += p.OnClockEnded;
+            clock.Position = TimeSpan.FromSeconds(source!.Position);
+            player.TimelineController = clock;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { p.HasFailed = true; }
+        if (p.Voice is { } voice)
+        {
+            voice.TimelineController = p.Clock;
+            voice.CommandManager.IsEnabled = false;
+            voice.TimelineControllerPositionOffset = TimeSpan.FromMilliseconds(-delay);
+            voice.MediaOpened += p.OnVoiceOpened;
+            voice.MediaFailed += p.OnVoiceFailed;
+            (p.VoiceFile, p.VoiceMedia, _) = PlayerFiles.Open(voice, item, 0);
+        }
+        (p.File, p.Media, var problem) = PlayerFiles.Open(player, item, p.Clock is null ? source?.Position ?? 0 : 0, p.List);
+        if (problem.Length > 0) { p.HasFailed = true; if (source is not null) _queue?.TryEnqueue(() => { if (Find(source) == p) Live.PlayFailed(source, p.Order, problem); }); }
         return p;
     }
-
-    static string TypeOf(string file) => Path.GetExtension(file).ToLowerInvariant() switch
-    {
-        ".mov" => "video/quicktime", ".wmv" => "video/x-ms-wmv", ".mkv" => "video/x-matroska", ".webm" => "video/webm", ".avi" => "video/avi", ".mpg" or ".mpeg" => "video/mpeg", _ => "video/mp4",
-    };
 
     static void Follow(Playing p, Layer layer)
     {
         if (p.HasFailed) return;
-        p.Player.IsLoopingEnabled = p.Source!.IsLooping;
+        p.IsLooping = p.Source!.IsLooping;
         Sound(p);
         if (layer.IsOn)
         {
             p.IsLeaving = false;
-            if (p.Source.IsPlaying) { if (p.Player.PlaybackSession.PlaybackState is not (MediaPlaybackState.Playing or MediaPlaybackState.Opening or MediaPlaybackState.Buffering) && !p.HasEnded || !p.IsOpen) p.Player.Play(); }
-            else p.Player.Pause();
+            if (p.Source.IsPlaying) p.Play(); else p.Pause();
         }
         else if (!p.IsLeaving)
         {
             p.IsLeaving = true;
-            After(layer.FadeSeconds + 0.3, () => { if (p.IsLeaving) p.Player.Pause(); });
+            After(layer.FadeSeconds + 0.3, () => { if (p.IsLeaving) p.Pause(); });
         }
     }
 
     static void Sound(Playing p)
     {
-        var main = AudioSetup.Current.Outputs.First(o => o.Key == "main");
-        p.Player.IsMuted = main.IsMuted || !main.IsOn;
-        p.Player.Volume = Math.Clamp(p.Item.Volume * main.Volume / 100, 0, 1);
+        double level = AudioSetup.Current.LevelOf(p.Source?.LayerKey ?? "media");
+        var main = AudioSetup.Current.Output("main");
+        var player = p.Voice ?? p.Player;
+        if (p.Voice is not null)
+        {
+            p.Player.IsMuted = true;
+            var behind = TimeSpan.FromMilliseconds(-main.DelayMs);
+            if (p.Voice.TimelineControllerPositionOffset != behind) p.Voice.TimelineControllerPositionOffset = behind;
+        }
+        player.IsMuted = level <= 0;
+        player.Volume = Math.Clamp(p.Item.Volume * level, 0, 1);
+        SoundDevices.Send(player, main);
     }
 
-    static void OnSound(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { foreach (var p in _layers.Values) Sound(p); }
+    static void OnSound()
+    {
+        foreach (var p in _layers.Values.Where(p => !p.HasFailed)) Sound(p);
+        if (_clips.TryGetValue(TestPattern.SyncVideo, out var beep) && !beep.HasFailed) Sound(beep);
+        SoundDeck.OnSound();
+    }
 
     static void OnTransport(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TransportSource.IsPlaying) or nameof(TransportSource.IsLooping) && Find((TransportSource)sender!) is { } p
+        if (e.PropertyName is not (nameof(TransportSource.IsPlaying) or nameof(TransportSource.IsLooping))) return;
+        PictureCount.VideoBreaks();
+        SoundDeck.Sync();
+        if (Find((TransportSource)sender!) is { } p
             && Live.Layers.FirstOrDefault(l => l.Key == p.Source!.LayerKey) is { } layer) Follow(p, layer);
     }
 
     /// <summary>The operator moved the transport.</summary>
     static void OnSought(TransportSource t)
     {
+        SoundDeck.OnSought(t);
         if (Find(t) is not { HasFailed: false } p) return;
         p.HasEnded = false;
-        p.Player.PlaybackSession.Position = TimeSpan.FromSeconds(t.Position);
+        PictureCount.VideoBreaks();
+        p.Seek(t.Position);
     }
 
     static Playing? Find(TransportSource t) => _layers.TryGetValue(t.LayerKey, out var p) && p.Source == t && p.Order == t.CueOrder ? p : null;
 
     /// <summary>Where the video of a transport is, or null when no video plays for it.</summary>
-    static double? PlayedTo(TransportSource t) => Find(t) is { IsOpen: true, HasFailed: false } p ? p.HasEnded ? t.Duration : Math.Min(p.Player.PlaybackSession.Position.TotalSeconds, t.Duration) : null;
+    static double? PlayedTo(TransportSource t) => Find(t) is { IsOpen: true, HasFailed: false } p ? p.HasEnded ? t.Duration : Math.Min(p.Player.PlaybackSession.Position.TotalSeconds, t.Duration) : SoundDeck.PlayedTo(t);
 
     /// <summary>The outputs show the old video until the new one is there and its transition is over, so it must not stop at once.</summary>
     static void EndSoon(Playing p)
     {
-        p.Player.IsMuted = true;
+        (p.Voice ?? p.Player).IsMuted = true;
         After(1 + new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds), () => End(p));
     }
 
@@ -241,6 +366,22 @@ static class VideoDeck
         p.Player.MediaFailed -= p.OnFailed;
         p.Player.MediaEnded -= p.OnEnded;
         p.Player.VideoFrameAvailable -= p.OnFrame;
+        if (p.List is not null) p.List.ItemFailed -= p.OnItemFailed;
+        if (p.Clock is { } clock)
+        {
+            clock.Ended -= p.OnClockEnded;
+            p.Player.TimelineController = null;
+        }
+        if (p.Voice is { } voice)
+        {
+            voice.MediaOpened -= p.OnVoiceOpened;
+            voice.MediaFailed -= p.OnVoiceFailed;
+            voice.TimelineController = null;
+            voice.Source = null;
+            voice.Dispose();
+            p.VoiceMedia?.Dispose();
+            p.VoiceFile?.Dispose();
+        }
         // The player does not close its source, and the source holds the decoder.
         p.Player.Source = null;
         p.Player.Dispose();
@@ -251,7 +392,7 @@ static class VideoDeck
     /// <summary>The timers that wait. A timer that nothing holds goes away with the next garbage collection and never comes.</summary>
     static readonly HashSet<DispatcherQueueTimer> _waits = [];
 
-    static void After(double seconds, Action work)
+    internal static void After(double seconds, Action work)
     {
         var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         (timer.Interval, timer.IsRepeating) = (TimeSpan.FromSeconds(seconds), false);
@@ -311,9 +452,10 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
         catch (Exception) { return; }
         lock (_lock)
         {
+            double at = due == 0 ? 0 : due + Delay;
             // After a jump in the video the old times mean nothing.
-            if (_newest >= 0 && due < _due[_newest]) Array.Fill(_due, double.MaxValue);
-            (_due[slot], _newest) = (due == 0 ? 0 : due + Delay, slot);
+            if (_newest >= 0 && at < _due[_newest]) Array.Fill(_due, double.MaxValue);
+            (_due[slot], _newest) = (at, slot);
         }
     }
 
@@ -329,7 +471,9 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
                 if (_due[i] <= time && (best < 0 || _due[i] > _due[best])) best = i;
                 if (_due[i] < _due[first]) first = i;
             }
-            return _ring[best >= 0 ? best : first];
+            int slot = best >= 0 ? best : first;
+            PictureCount.Here?.Video(this, _due[slot]);
+            return _ring[slot];
         }
     }
 

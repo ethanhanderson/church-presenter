@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the shaders and transitions of section 4, and step A of section 5 are built too. The rest is not.
+This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the shaders and transitions of section 4, and the steps A, B and C of section 5 are built too. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -29,11 +29,13 @@ Built. The compositor of section 2 draws the windows.
 | Picture | `Data/OutputPicture.cs` | How displays share the picture (the same picture, or one wide picture with an overlap), the corners and the color. |
 | Displays | `Data/Displays.cs` | An output remembers the device path of its display and its shape, and not its number. |
 | Windows | `Controls/Rendering/OutputWindows.cs` | One borderless window for each output. It never takes the focus and never moves to another display by itself. While the screen is off, the window is hidden and black, and its device stays ready. |
-| Test patterns | `Controls/Rendering/TestPattern.cs` | Six patterns that cover the outputs. They are never saved. |
+| Test patterns | `Controls/Rendering/TestPattern.cs` | Seven patterns that cover the outputs, one of them for the sync of picture and sound, with text and a logo. They are never saved. |
 
 The setting `screens` has all of it for agents. A change to a screen that is on needs the live permission.
 
-Left for the compositor: alpha key, video delay, bit depth and HDR, NDI, performance numbers, and one display that shows several screens.
+**An output has 8 or 10 bits for each color.** Win2D cannot draw on a 10-bit buffer, so the output draws with 16 bits and Direct3D copies the picture. Frames of a video stay at 8 bits.
+
+Left for the compositor: alpha key and video delay (step D), HDR, NDI, and one display that shows several screens.
 
 ## 2. The GPU output pipeline
 
@@ -51,7 +53,8 @@ LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor 
 | Output | `OutputRenderer.cs`, `WaitableSwapChain.cs` | One thread, one graphics device and one swap chain for each output. After an error it makes them again from the last plan. |
 | Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, the canvas of the slide, theme, prop and shader editors, and the preview in the transition and filter pickers. It has its own renderer in a `SwapChainPanel`, with a low priority. |
 | Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the effect gallery, media cards with a shader or a filter, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
-| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one with no sound for each video in the objects of a slide or a shader, in frame server mode. Each output gets a copy of each frame. |
+| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one with no sound for each video in the objects of a slide or a shader, in frame server mode. Each output gets a copy of each frame. A video that loops has no stop at the end of a round: `Mp4Pictures.cs` finds the time of its first picture, and a list with one item, or a timeline controller for a video with sound, starts the next round. |
+| Sound | `SoundDeck.cs`, `SoundDevices.cs` | Plays the audio bin, with a fade between two songs. Videos and songs play on the Main device, with its level and its delay. |
 
 Decisions, with the reason from measurements on three displays (240, 60 and 60.26 Hz):
 
@@ -60,7 +63,7 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 - **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
 - **A preview never uses the device of an output.** It draws the same plan again, at about 30 pictures a second (60 on a 240 Hz display). A second preview is a second swap chain, and Microsoft advises at most four `SwapChainPanel`s, so a list of cards uses still pictures. A preview that is hidden has no renderer: the editors of the Edit page stay in memory, and only the one that shows has a swap chain.
 - **A preview shows the still of a video.** To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
-- **A page that appears can stop the video for a moment.** 0.1 to 0.4 s after a change to the Show page, the player and the output both wait for Windows for up to about 200 ms. The output draws in 1 ms, and the gap is the same without the previews and the card pictures. The cause is not known.
+- **A page that appears can stop the video for a moment.** A garbage collection stops the output thread and the player. Its length grows with the XAML objects in memory, so a page that stays after it closes makes each gap longer. Do not put a `DispatcherQueueTimer` in a control: use `Ui.Pause`. Take each handler of a static event off again when the control goes away. `cpres performance` counts the pages in memory. The gap no longer grows, but it can still be over the limit.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
 - **`OutputSnapshot` stays on the UI thread.** `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Give only the plan to another thread, and never put a GPU object into a plan.
 
@@ -71,7 +74,9 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 | Start until the service shows | 1.5 s | 0.9 s, 1.4 s until every card has its picture | 13.8 s |
 | Click on a slide | 60 ms | 12 to 38 ms | 110 to 230 ms |
 | Audience screens on or off | 50 ms | 9 to 35 ms | 22 to 46 ms |
-| Longest gap in a video that plays | 50 ms | 51 ms at rest, 83 ms with the UI thread stopped, up to about 200 ms at a page change, **over the limit** | not measured |
+| Longest gap in a video that plays | 50 ms | 50 ms at rest and at the end of a loop, 50 to 83 ms at a page change, **over the limit** | not measured |
+
+The row for the video was measured on 25 December 2026, on a small window and at 2560×720, not at 4K. The app timed itself there. The same run gave: start 1.0 s, but 3.0 s for the first start after a publish; a click 37 ms at most; screens on 50.4 ms at most; screens off 7 to 11 ms in the middle and 53 ms once.
 
 These are also true, on a real display:
 
@@ -79,9 +84,17 @@ These are also true, on a real display:
 - The picture is right for each picture fit, with moved corners, with a changed output color, with a layer that fades, and in a rehearsal window. Look at the display itself: `cpres render screen` shows the whole picture, without the corners and the output color. The page of an output shows them.
 - A slide, a prop and a stage layout look the same in the preview and on the output. A card is different on purpose: behind a slide it shows the slide's own color, or a checkerboard, and no output shows these.
 
-Do not make unit tests of the times, because other work on the computer changes them. The app must count late frames and measure these times itself, and `cpres` must report them (T6, performance numbers). That is not built. Do not add a separate program to measure. Unit tests of the outputs are only for faults that a person sees too late, such as an output that does not start again.
+Do not make unit tests of the times, because other work on the computer changes them. The app must count late frames and measure these times itself, and `cpres` must report them (T6, performance numbers). `cpres performance` and Settings › Screens › Rendering show them. Each time ends when Windows gives the picture to the display, not when the light changes. An output that another window covers has no numbers. Do not add a separate program to measure. Unit tests of the outputs are only for faults that a person sees too late, such as an output that does not start again.
 
 What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposite`), another thread reads the library while the UI thread makes the window, and the page comes before the title bar. Do not read the library in the constructor of a page or the window.
+
+Limits of the playback now:
+
+- **Channel routing does not change the sound.** A `MediaPlayer` has no channels to route. This needs a mixer of our own, such as XAudio2.
+- **The sound can be too early.** In a file with B-frames, Windows plays the sound about 70 ms before its picture.
+- **A loop of a video with sound** does not show the last picture of each round. When the operator turns the loop on while the video plays, it has a gap of about 60 ms until it is put on again.
+- **Mono sound is 4.8 dB quieter** in a video that loops or that has a delay on Main.
+- **WMV and MKV files** can still stop for a moment at the end of a round.
 
 Next stages:
 
@@ -133,6 +146,10 @@ Rules:
 - **What does not change stays.** A background that stays the same does not take part in the transition of the words.
 - **A change in the middle of a transition goes on from the picture on the screen**, so a fast operator never sees a jump.
 - **Code that does not compile never stops the show.** `cpres apply` refuses it. The editor keeps the text and shows the error; a transition with an error becomes a dissolve.
+- **A shader that could stop the graphics card never reaches a screen.** The app measures new code first, on a device of its own (`ShaderSpeed.cs`). Over 250 ms for one picture, the screens leave it out: a filter shows the picture without it, and a transition becomes a dissolve. The operator sees a warning. Over one frame, it runs and has a mark. The mark counts the size that the code really draws: 1080 lines for a background of code only, and the size of the largest output for the rest.
+- **A loop in a shader ends after 20,000 steps.**
+- **A theme brings its layers.** Applying another theme replaces them, and the slide's own objects stay. In the theme editor a new shader goes below the words.
+- **A prop has filters**, with the same list as an object.
 - **The picker refuses one close in its first second.** The Windows App SDK takes the focus from a flyout after the first swap chain in it, and the flyout closes. Test this again after an update of the SDK, and remove the code when the fault is gone.
 
 **Times of the effects.** One frame at 1920×1080, measured on 25 December 2026 with no other heavy work on the computer. The memory is for all pictures of the frame. A frame at 60 Hz has 16.7 ms.
@@ -140,22 +157,20 @@ Rules:
 | Set | RTX 5090, slowest | RTX 5090, memory | Radeon graphics in the processor, slowest | Radeon, middle |
 | --- | --- | --- | --- | --- |
 | 48 backgrounds | 0.3 ms | 25 MB | 13 ms (Mountain ridges) | 3.7 ms |
-| 91 filters | 1.2 ms | 34 to 73 MB | 17 ms (Cracked glass) | 3.8 ms |
+| 91 filters | 1.2 ms | 34 to 73 MB | 13 ms (Compression) | 3.8 ms |
 | 26 materials, five shapes at the same time | 2.9 ms | 50 to 103 MB | 16 ms (Ice) | 6.9 ms |
-| 56 transitions | 1.8 ms | 68 to 88 MB | 21 ms (Dispersion Blur) | 2.9 ms |
+| 56 transitions | 2.5 ms (Blur) | 68 to 88 MB | 11 ms (Dispersion Blur) | 2.9 ms |
 | Five filters and frosted glass over a picture | 1.5 ms | 86 MB | 21 ms | |
 
-At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Transitions, and backgrounds of shader code only, have at most 1080 lines, so they cost the same on a 4K screen. A background with words, media or a shape has up to 2160 lines, because edges need them, so it costs more there. That cost is not measured. On the Radeon these are over one frame: Cracked glass, the transitions Blur and Dispersion Blur, and long lists of filters.
-
-Left: a check that a new shader is fast enough before it goes live. A shader that is too slow can make Windows reset the graphics card, and that takes every screen away for a moment. Also left: filters on props, and a shader layer and a filter layer in the insert bar of the theme editor, which has only text and shapes.
+At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Backgrounds of shader code only, and transitions of media, have at most 1080 lines, so they cost the same on a 4K screen. Transitions between slides, filters, and backgrounds with words, media or a shape have the full size. A background with a picture, words and two shapes takes 2.7 ms at 4K on the RTX 5090 and 55 ms on the Radeon. On the Radeon at 1080 lines each effect alone stays under one frame, but a long list of filters does not. At 4K these are over one frame there: backgrounds with media, Cracked glass, and the slide transitions Dispersion Blur (35 ms) and Noise Dissolve (20 ms). Not every effect was measured at 4K on the Radeon.
 
 ## 5. ProPresenter features, in order
 
 | Step | Features (numbers of the gap catalog) | What it adds to the model and commands |
 | --- | --- | --- |
-| A | T1 groups and labels, T2 key mappings, E7 new from text | Built, with S1, the slide actions. Kinds `group` and `label`; the setting `shortcuts`; `cpres set-text --headings`. `Data/Shortcuts.cs` has every command that can have a key. The hot key of a slide is saved, but it does nothing yet. |
-| B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1), but for performance numbers and bit depth. |
-| C | Video and audio playback, S2 continuous playlist, T10 media | Video plays on the outputs (section 2). The audio bin does not play yet. An item gets an end action. |
+| A | T1 groups and labels, T2 key mappings, E7 new from text | Built, with S1, the slide actions. Kinds `group` and `label`; the setting `shortcuts`; `cpres set-text --headings`. `Data/Shortcuts.cs` has every command that can have a key. The hot key of a slide takes it live on the Show page; `Shortcuts.SlideFor` has the order of the keys. New from text also reads a text file. |
+| B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1). |
+| C | Video and audio playback, S2 continuous playlist, T10 media | Built. Videos and the audio bin play (section 2). Each item has an end action: hold, stop, loop or go to the next one (`Data/LiveState.Ends.cs`). "Go on by itself" on the Show page starts the next item of the service. Settings › Media has the choices for new files, what the audio does when a video plays in the foreground, and the media that nothing uses (`Data/UnusedMedia.cs`, `cpres list media --unused`). |
 | D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. Edge blend, corners and color are built (section 1). All are steps in the compositor. |
 | E | S5 and T9 record and stream, S6 timecode | One more output of the compositor. |
 | F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, C1 calendar, F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |
@@ -183,8 +198,9 @@ Missing: a log of changes with a time and a device, a rule for two edits of one 
 2. Step A, beside it: it needs no new system. Built.
 3. The compositor, with video playback. Built, for the output windows and the previews.
 4. Shaders and transitions. Built.
-5. Layer properties and step D on the compositor.
-6. MCP and cloud sync at any time.
+5. Steps B and C. Built.
+6. Layer properties and step D on the compositor. Next.
+7. MCP and cloud sync at any time.
 
 ## Sources
 

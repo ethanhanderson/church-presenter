@@ -44,6 +44,9 @@ public sealed class PropItem : Observable, ISelectable, IContent
     public double TransitionSeconds { get; set => Set(ref field, Math.Clamp(value, 0, Data.Transition.Longest)); } = 0.3;
     public ShaderValues? TransitionValues { get; set => Set(ref field, value); }
     [JsonIgnore] public Transition Move { get => new(Transition, TransitionSeconds, TransitionValues); set => (Transition, TransitionSeconds, TransitionValues) = (value.Name, value.Seconds, value.Values); }
+    IReadOnlyList<FilterUse> _filters = [];
+    /// <summary>The filters on the prop, the first one first. A change is a new list.</summary>
+    [SkipEmpty] public IReadOnlyList<FilterUse> Filters { get => _filters; set { if (_filters.SequenceEqual(value ?? [])) return; _filters = value?.ToArray() ?? []; Raise(nameof(Filters)); } }
     /// <summary>Drawn behind the prop in the editor only, to see it better. Never on a screen.</summary>
     public Color EditorBackground { get => _editorBackground; set => Set(ref _editorBackground, value); }
     bool _live;

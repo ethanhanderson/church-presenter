@@ -30,7 +30,7 @@ public static class AgentProtocol
         new("status", "", "What is open, what is on the screens, and what you are allowed to do"),
         new("kinds", "", "The kinds of content and settings, with how many there are"),
         new("describe", "<kind>", "The format of a kind: its rules and its JSON schema"),
-        new("list", "<kind> [--folder F] [--find text]", "The items of a kind: name, id, folder and a short line"),
+        new("list", "<kind> [--folder F] [--find text] [--unused]", "The items of a kind: name, id, folder and a short line. list media --unused has only the files that nothing uses"),
         new("get", "<kind> <name or id>... [--out file]", "Items as JSON. Edit that and give it to apply. All items of a kind: get <kind> --all"),
         new("apply", "[file...] [--dry-run] [--force]", "Makes the app have these items: updates and new ones, as one undo step. Reads standard input when there is no file"),
         new("set", "<kind> <name> <path=value>... [--dry-run]", "Changes single values: set theme Sunday Slides[0].Objects[0].FontSize=80. Items[+]=… adds to a list"),
@@ -43,14 +43,16 @@ public static class AgentProtocol
         new("import", "<file>... [--folder F]", "Copies media or audio files into the library"),
         new("render", "<kind> <name> --out file.png [--slide n] [--width n]", "A picture of a presentation, theme, prop, stage-layout, shader or effect, or of a screen now: render screen Lobby --out a.png. It is what the displays show; a video shows its still"),
         new("live", "'<line>'... [--dry-run]", "Runs script lines on the live output: live 'goto(\"Doxology\")' 'look(\"Teaching\")'. describe live lists the functions"),
+        new("pattern", "[grid|bars|steps|focus|words|solid|sync|off] [--screen S] [--text T] [--logo image] [--color #RRGGBB]", "Covers the screens with a test pattern, or takes it away with off. With no name: which one is on"),
+        new("performance", "[--reset]", "How fast the app is: the time until it shows the service, from a click to the display, and which pictures of each output came late. --reset counts from now on"),
         new("open", "<service>", "Opens a service on the Show page"),
         new("show", "", "Opens the window, or brings it to the front"),
         new("stop", "", "Ends the app when it has no window open"),
     ];
 
     /// <summary>The options that take a value. Every other option is a switch.</summary>
-    public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data"];
-    public static readonly string[] Switches = ["dry-run", "force", "all", "output", "headings"];
+    public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data", "screen", "text", "logo", "color"];
+    public static readonly string[] Switches = ["dry-run", "force", "all", "output", "headings", "reset", "unused"];
 
     public static string Request(string command, IEnumerable<string> args, IReadOnlyDictionary<string, string> flags, IEnumerable<(string Name, string Text)> inputs) => new JsonObject
     {

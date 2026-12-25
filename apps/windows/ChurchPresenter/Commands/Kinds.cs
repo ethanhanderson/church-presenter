@@ -33,6 +33,7 @@ static class Kinds
             "Transition is how the slides come on: {\"Name\": \"Push\", \"Seconds\": 0.6, \"Values\": {\"Direction\": \"Up\"}}. A slide can have its own, which goes before the one of the presentation, and that one goes before the setting transitions. Leave it out for the level above. See the kind effect.",
             "Shader is a shader of the library behind the objects of a slide. An object can also be of the Kind Shader or Filter, and each object can have Filters. See describe shader.",
             "Theme is \"Theme/Slide\" and only names the theme. Use apply-theme to give the slides its style.",
+            "HotKey is one letter or digit that takes this slide live on the Show page, or empty. It works in its own presentation only, and there it goes before the key of a group. Two slides can share one: each press goes to the next.",
             "Actions run when the slide goes live. Each one has a $type, as in a macro, but no waits and no logic.",
         ],
     };
@@ -43,13 +44,13 @@ static class Kinds
         new MediaKindOfAgents
         {
             Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image, a sound or a live input in the bins",
-            Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "Filters change its picture everywhere it shows: a list of {\"Name\": \"Film grain\", \"Values\": {\"Amount\": 0.3}}. A name is that of a filter or a preset, see list effect and list shader.", "A moving background from code is of the kind shader."],
+            Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "AtEnd is what it does when it is over: Hold keeps the last picture, Loop starts again, Stop clears the layer, and Next goes to the next slide of the service, the next song of the playlist, or the next item of its folder.", "Foreground true takes the words off the screens when it comes on. False plays it under them.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "Filters change its picture everywhere it shows: a list of {\"Name\": \"Film grain\", \"Values\": {\"Amount\": 0.3}}. A name is that of a filter or a preset, see list effect and list shader.", "A moving background from code is of the kind shader."],
         },
         new ListKind<Theme>
         {
             Key = "theme", Order = 2, Stored = ContentKind.Theme, Items = () => ThemeCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = t => string.Join(", ", t.Slides.Select(s => s.Name)),
             Help = "A theme: named layouts that give slides their text style and place",
-            Rules = ["The first text object of a slide is the style that apply-theme gives. Sample is the text that the editor shows in it.", "Objects are on a frame of 1920×1080, the top one last.", "A change to a theme does not change slides that have its style already. Use apply-theme for that."],
+            Rules = ["The first text object of a slide is the style that apply-theme gives. Sample is the text that the editor shows in it.", "Objects are on a frame of 1920×1080, the top one last.", "apply-theme also puts the other objects of the theme slide into the slides: shapes, pictures, shaders and filters. Those that come before the first text object are below the words, and the others above them.", "A change to a theme does not change slides that have its style already. Use apply-theme for that."],
             Check = (t, wrong) =>
             {
                 if (t.Name.Contains('/')) wrong("a theme's name has no /, because \"Theme/Slide\" names a slide of it.");
@@ -63,7 +64,7 @@ static class Kinds
         {
             Key = "prop", Stored = ContentKind.Prop, Items = () => PropCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = p => p.Meta,
             Help = "A logo, a bug or a title bar on top of the slides", Live = p => p.IsLive ? "It is on the screens." : null,
-            Rules = ["Sizes and Place are in units of 1/160 of the screen's width: the frame is 160×90.", "HAlign and VAlign choose the corner, and Place is the margin from it: left,top,right,bottom.", "AutoClear is in seconds; 0 keeps the prop until it is cleared.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect."],
+            Rules = ["Sizes and Place are in units of 1/160 of the screen's width: the frame is 160×90.", "HAlign and VAlign choose the corner, and Place is the margin from it: left,top,right,bottom.", "AutoClear is in seconds; 0 keeps the prop until it is cleared.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect.", "Filters change how the prop looks: a list of {\"Name\": \"Glow\", \"Values\": {}}. A name is that of an effect or of a shader with the Use Filter."],
             Check = (p, wrong) => { if (p.W <= 0 || p.H <= 0) wrong("a prop needs its size in content.W and content.H."); if (p.AutoClear < 0) wrong("content.AutoClear is 0 or more."); },
         },
         new ListKind<StageLayout>
@@ -136,7 +137,7 @@ static class Kinds
                 "A slide uses a group when its Group is the name of it. A new name or a new color here reaches every slide that uses it.",
                 "A Group that is not in this list is one of that presentation only, with the GroupColor of its slides.",
                 "A group that is deleted leaves its slides their Group and their color.",
-                "Shortcut is one letter or digit that goes to the group in the live item. When it is empty, each item picks a free one.",
+                "Shortcut is one letter or digit that goes to the group in the live item. When it is empty, each item picks a free one. The HotKey of a slide goes before it.",
             ],
             Check = (g, wrong) =>
             {

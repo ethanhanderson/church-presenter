@@ -45,6 +45,11 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeInsertText.Click += (_, _) => Insert("Insert text", new CanvasObject { Kind = CanvasKind.Text, Name = "Text", Text = "Text", X = 160, Y = 120, W = 800, H = 160, FontSize = 64 });
         ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
         ShapeGallery.Picked += tile => { ShapeFlyout.Hide(); Insert("Insert shape", ShaderCatalog.ShapeOf(tile.Effect)); };
+        ShaderFlyout.Opening += (_, _) => ShaderGallery.Fill();
+        ShaderGallery.Picked += tile => { ShaderFlyout.Hide(); Insert("Insert shader", InsertMenus.Layer(tile), _slide?.BackgroundPlace); };
+        ShaderGallery.OwnClicked += () => { ShaderFlyout.Hide(); Insert("Insert shader", InsertMenus.NewCode(), _slide?.BackgroundPlace); };
+        FilterFlyout.Opening += (_, _) => FilterGallery.Fill();
+        FilterGallery.Picked += tile => { FilterFlyout.Hide(); Insert("Insert filter", ShaderCatalog.FilterLayer(tile.Name)); };
         ThemeSlideNew.Click += (_, _) => AddSlide(false);
         ThemeSlideDuplicate.Click += (_, _) => AddSlide(true);
         ThemeSlideDelete.Click += (_, _) => DeleteSlide();
@@ -184,7 +189,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void UpdateButtons()
     {
         var has = _slide is not null;
-        ThemeInsertText.IsEnabled = ThemeInsertShape.IsEnabled = ThemeSlideNew.IsEnabled = ThemeSlideDuplicate.IsEnabled = has;
+        ThemeInsertText.IsEnabled = ThemeInsertShape.IsEnabled = ThemeInsertShader.IsEnabled = ThemeInsertFilter.IsEnabled = ThemeSlideNew.IsEnabled = ThemeSlideDuplicate.IsEnabled = has;
         ThemeSlideDelete.IsEnabled = has && _theme!.Slides.Count > 1;
         var items = EditSession.TextItems;
         ThemeApply.IsEnabled = has && items.Count > 0;
@@ -282,11 +287,13 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     // ---- Insert, new, duplicate, delete ----
 
-    void Insert(string step, CanvasObject o)
+    /// <param name="place">How many objects stay below it; null puts it on top.</param>
+    void Insert(string step, CanvasObject o, int? place = null)
     {
         if (_slide is not { } slide) return;
+        int at = place ?? slide.Objects.Count;
         UndoStack.Edit.Do(step,
-            () => { slide.Objects.Add(o); _selected = o; },
+            () => { slide.Objects.Insert(at, o); _selected = o; },
             () => { slide.Objects.Remove(o); if (ReferenceEquals(_selected, o)) _selected = null; });
     }
 
@@ -376,15 +383,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void ApplyTo(IReadOnlyList<ServiceItem> items, string name)
     {
         if (_theme is not { } theme || _slide is not { } slide || items.Count == 0) return;
-        var slides = items.SelectMany(i => i.Slides).ToList();
-        var styles = slides.Select(s => s.Objects.FirstOrDefault(o => o.IsSlideText)).OfType<CanvasObject>().Select(o => (Words: o, Before: o.Clone())).ToList();
-        var themes = items.Select(i => (Item: i, i.Theme)).ToList();
-        UndoStack.Edit.Do(name,
-            () => ThemeCatalog.Apply(theme, slide, slides),
-            () =>
-            {
-                foreach (var (words, before) in styles) words.CopyStyleFrom(before, true);
-                foreach (var (item, path) in themes) item.Theme = path;
-            });
+        var (apply, back) = ThemeCatalog.Steps(theme, slide, items.SelectMany(i => i.Slides).ToList());
+        UndoStack.Edit.Do(name, apply, back);
     }
 }

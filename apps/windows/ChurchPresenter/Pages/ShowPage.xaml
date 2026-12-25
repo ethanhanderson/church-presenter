@@ -521,13 +521,14 @@
                     </StackPanel>
                     <!--
                         View options, next to the view switch as in ProPresenter: Slides by group, and a background color that
-                        fills transparent slides in the thumbnails only (the screens never change). Two rows, no captions:
-                        each label says what it does, and the effect shows at once behind the menu.
+                        fills transparent slides in the thumbnails only (the screens never change). These two rows have no captions:
+                        each label says what it does, and the effect shows at once behind the menu. The third row changes the live
+                        show later on, so it says what goes on by itself and what waits.
                     -->
                     <Button x:Name="ThumbOptions" Style="{StaticResource BarButtonStyle}" ToolTipService.ToolTip="View options" AutomationProperties.Name="View options" AutomationProperties.AutomationId="ThumbOptions">
                         <FontIcon Glyph="&#xE790;" FontSize="16" />
                         <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight">
+                            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnViewOptionsOpening">
                                 <Grid Width="248" ColumnSpacing="12" RowSpacing="4">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -536,7 +537,12 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="36" />
                                         <RowDefinition Height="36" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
+                                        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Padding="0,4,0,0" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                            <CheckBox x:Name="ContinuousCheck" Content="Go on by itself" Checked="OnContinuousToggled" Unchecked="OnContinuousToggled" AutomationProperties.AutomationId="ContinuousCheck" />
+                                            <TextBlock Text="The next item starts when the video or song of a media card ends. Song lyrics, presentations, passages, images, live inputs and loops have no end, so they wait for you." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="28,0,0,4" />
+                                        </StackPanel>
                                         <CheckBox x:Name="ByGroupCheck" Content="Slides by group" VerticalAlignment="Center" Checked="OnByGroupToggled" Unchecked="OnByGroupToggled" AutomationProperties.AutomationId="ByGroupCheck" />
                                         <CheckBox x:Name="ThumbColorCheck" Grid.Row="1" Content="Thumbnail background" VerticalAlignment="Center" Checked="OnThumbColorToggled" Unchecked="OnThumbColorToggled" AutomationProperties.AutomationId="ThumbColorCheck" />
                                         <!-- The color well: a swatch that opens the color choices, as ProPresenter's does. -->
@@ -843,7 +849,7 @@
                                 <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Configure screens…">
+                                <MenuFlyoutItem Text="Configure screens…" Click="OnConfigureScreens">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
                             </MenuFlyout>
@@ -891,7 +897,7 @@
                             <Flyout x:Name="LayersFlyout" Placement="LeftEdgeAlignedTop">
                                 <controls:LayersPanel />
                             </Flyout>
-                            <Flyout x:Name="HistoryFlyout" Placement="LeftEdgeAlignedTop" Opening="OnHistoryOpening">
+                            <Flyout x:Name="HistoryFlyout" Placement="LeftEdgeAlignedTop" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}" Opening="OnHistoryOpening">
                                 <Grid Width="560" ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

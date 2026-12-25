@@ -23,7 +23,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 {
     const int MaxChars = 40, MaxLines = 4;
 
-    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
+    readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     ServiceItem? _item;
     /// <summary>One slide on the left. Heading is the group name where a run of the group starts, else null. Plays counts how often the arrangement plays the group.</summary>
     readonly record struct WordsRow(Slide Slide, string? Heading, int Plays);
@@ -52,9 +52,6 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     {
         InitializeComponent();
         Switch.Current = PresentationView.Reflow;
-        _timer = DispatcherQueue.CreateTimer();
-        _timer.Interval = TimeSpan.FromMilliseconds(400);
-        _timer.IsRepeating = false;
         _timer.Tick += (_, _) =>
         {
             _timer.Stop();
@@ -175,7 +172,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
     /// </summary>
     void SyncBoxes()
     {
-        if (_item is null || _applying || _timer.IsRunning) return;
+        if (_item is null || _applying || _timer.IsEnabled) return;
         if (!BoxesMatch()) { RebuildBoxes(FocusedIndex() is >= 0 and var at ? _rows[at].Slide : null); return; }
         _syncing = true;
         for (int i = 0; i < _boxes.Count; i++)
@@ -406,7 +403,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
 
     void FlushPending()
     {
-        if (!_timer.IsRunning || _dragFrom >= 0) return;
+        if (!_timer.IsEnabled || _dragFrom >= 0) return;
         _timer.Stop();
         ApplyTyped();
     }

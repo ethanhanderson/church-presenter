@@ -16,10 +16,12 @@ public enum OutputKind { Display, Window }
 
 /// <summary>
 /// One place where a screen shows. Display is the identity of the display (see <see cref="Data.Display.Id"/>), and DisplayName is
-/// what it was called, so the app can name a display that is not connected.
+/// what it was called, so the app can name a display that is not connected. Bits are the bits of each color that the app sends: 8, or 10
+/// for soft fades and gradients on a display that can show them.
 /// </summary>
-public sealed record ScreenOutput(Guid Id, OutputKind Kind, string Display = "", string DisplayName = "", CornerPin? Corners = null, OutputColor? Color = null, double Shape = 0)
+public sealed record ScreenOutput(Guid Id, OutputKind Kind, string Display = "", string DisplayName = "", CornerPin? Corners = null, OutputColor? Color = null, double Shape = 0, int Bits = 8)
 {
+    public static readonly int[] Depths = [8, 10];
     /// <summary>The display now; null when it is not connected, and for a window.</summary>
     [JsonIgnore] public Display? Connected => Kind == OutputKind.Display ? Displays.Find(Display) : null;
     [JsonIgnore] public bool IsMissing => Kind == OutputKind.Display && Connected is null;

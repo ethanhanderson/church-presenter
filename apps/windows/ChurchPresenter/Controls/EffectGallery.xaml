@@ -43,8 +43,12 @@
             </GridView.ItemContainerStyle>
             <GridView.ItemTemplate>
                 <DataTemplate x:DataType="controls:EffectTile">
-                    <StackPanel Width="128" Spacing="4" Padding="0,0,0,6" AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Note}">
-                        <controls:ItemImage Item="{x:Bind Look}" Width="128" />
+                    <StackPanel Width="128" Spacing="4" Padding="0,0,0,6" AutomationProperties.Name="{x:Bind FullName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Note, Mode=OneWay}">
+                        <Grid>
+                            <controls:ItemImage Item="{x:Bind Look}" Width="128" />
+                            <!-- The tooltip says how slow it is on this graphics card. -->
+                            <InfoBadge Visibility="{x:Bind controls:Ui.Vis(IsSlow), Mode=OneWay}" Style="{StaticResource CautionIconInfoBadgeStyle}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="4" />
+                        </Grid>
                         <TextBlock Text="{x:Bind Name}" Margin="6,0" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     </StackPanel>
                 </DataTemplate>

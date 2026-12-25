@@ -123,4 +123,78 @@ public sealed class ShortcutTests
         await Set("ClearAll=null");
         Assert.AreEqual("F1", Shortcuts.KeyOf("ClearAll"));
     }
+
+    // ---- The hot key of a slide ----
+
+    static ServiceItem Keyed(params (string Group, string Key)[] slides)
+    {
+        var item = LiveState.Make("Keyed", ItemKind.Song, Library.SectionName, "", [.. slides.Select((s, n) => (s.Group, $"words {n}"))]);
+        for (int i = 0; i < slides.Length; i++) item.Slides[i].HotKey = slides[i].Key;
+        SongEdit.EnsureArrangements(item);
+        item.UseDefaultArrangement();
+        Library.Add(item);
+        Live.Service[0].Add(item);
+        Live.RebuildSlides();
+        return item;
+    }
+
+    /// <summary>The number in the show of the slide that a key takes, and then takes it. 0 when the key goes nowhere.</summary>
+    static int Press(ServiceItem item, char key)
+    {
+        if (Shortcuts.SlideFor(Live, item, key) is not { } at) return 0;
+        Live.TakeSlide(at);
+        return Live.NumberOf(at);
+    }
+
+    [TestMethod]
+    public void TheKeyOfASlideGoesBeforeTheKeyOfAGroup()
+    {
+        Shortcuts.Assign(Group("Chorus"), "C");
+        var item = Keyed(("Verse 1", ""), ("Verse 1", "c"), ("Chorus", ""), ("Bridge", "7"), ("Bridge", "-"));
+        item.Slides[3].IsEnabled = false;
+        Assert.AreEqual(2, Press(item, 'C'), "the slide, also with a small letter from an old library");
+        Assert.AreEqual(4, Press(item, '7'), "a slide that Next skips");
+        Assert.AreEqual(0, Press(item, '-'));
+        Assert.AreEqual("Verse 1=1 Chorus=H Bridge=B", Keys(item), "a card never shows a key that goes to another place");
+        Assert.AreEqual(3, Press(item, 'H'));
+        Assert.AreEqual("C is the key of the group Chorus. In this presentation it goes to this slide and not to Chorus.", Shortcuts.SlideNote(item.Slides[1]));
+
+        // Another song has the key of the group as before.
+        var other = Keyed(("Verse 1", ""), ("Chorus", ""));
+        Assert.AreEqual(2, Press(other, 'C'));
+
+        item.Slides[1].HotKey = "";
+        item.Slides[2].HotKey = "C";
+        Assert.AreEqual("Verse 1=1 Chorus=C Bridge=B", Keys(item), "the slide and the group are one place");
+        Assert.IsNull(Shortcuts.SlideNote(item.Slides[2]));
+        static string Keys(ServiceItem item) => string.Join(" ", item.GroupKeys().OrderBy(k => item.Slides.FindIndex(s => s.Group == k.Key)).Select(k => $"{k.Key}={k.Value}"));
+    }
+
+    [TestMethod]
+    public void AKeyThatPlaysInMorePlacesGoesToTheNextOne()
+    {
+        var item = Keyed(("Verse 1", ""), ("Chorus", "K"), ("Verse 2", "K"));
+        SongEdit.PlayingArrangement(item).Order.Clear();
+        foreach (var g in new[] { "Verse 1", "Chorus", "Verse 2", "Chorus" }) SongEdit.PlayingArrangement(item).Order.Add(g);
+        Live.RebuildSlides();
+        CollectionAssert.AreEqual(new[] { 2, 3, 4, 2 }, Enumerable.Range(0, 4).Select(_ => Press(item, 'K')).ToArray());
+        Assert.AreEqual("Slide 3 has the key K too. Each press goes to the next one.", Shortcuts.SlideNote(item.Slides[1]));
+    }
+
+    [TestMethod]
+    public async Task AgentsSetTheKeyOfASlide()
+    {
+        var item = Keyed(("Verse 1", ""), ("Verse 1", ""), ("Chorus", ""));
+        async Task<string> SetKey(string key) => (await AgentCommands.Run(new("set", ["presentation", "Keyed", $"Slides[1].HotKey={key}"], [], []))).ToJsonString();
+        await SetKey("k");
+        Assert.AreEqual("K", item.Slides[1].HotKey);
+        Assert.Contains("\"HotKey\":\"K\"", (await AgentCommands.Run(new("get", ["presentation", "Keyed"], [], []))).ToJsonString());
+        foreach (var bad in new[] { "F5", "?", "Ctrl+K" }) Assert.Contains("is not one letter", (await Assert.ThrowsExactlyAsync<CommandException>(() => SetKey(bad))).Message);
+        Shortcuts.Assign(Group("Chorus"), "C");
+        Assert.Contains("the key of the group Chorus", await SetKey("C"));
+
+        // The settings page reads the same from the library.
+        CollectionAssert.AreEqual(new[] { "Keyed" }, AppLibrary.SlidesWithKey([(Group("Chorus"), 'C'), (Group("Verse 1"), 'C'), (Group("Bridge"), 'C')])[Group("Chorus").Id].ToArray());
+        CollectionAssert.AreEqual(new[] { Group("Chorus").Id, Group("Verse 1").Id }, AppLibrary.SlidesWithKey([(Group("Chorus"), 'C'), (Group("Verse 1"), 'C'), (Group("Bridge"), 'C')]).Select(g => g.Key).ToArray());
+    }
 }

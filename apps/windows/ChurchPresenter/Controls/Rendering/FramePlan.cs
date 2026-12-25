@@ -78,6 +78,8 @@ sealed record PictureItem(Rect Area, string File, PictureScale Scale, double Rad
 /// <param name="Inner">The part of the units of the steps that Area shows.</param>
 sealed record EffectItem(Rect Area, Rect Inner, Items<EffectStep> Steps) : PlanItem
 {
+    /// <summary>It has words or edges, so it needs all lines of the output. Code alone draws soft light, and 1080 lines are enough.</summary>
+    public bool IsFull => Steps.Any(s => s.Content is not null || s.Shape is not null);
     /// <summary>Degrees around the middle of Area.</summary>
     public double Angle { get; init; }
     public double Opacity { get; init; } = 1;

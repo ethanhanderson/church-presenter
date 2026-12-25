@@ -62,6 +62,7 @@ public static partial class ContentLinks
                 break;
             case PropItem prop:
                 prop.Transition = V(ContentKind.Shader, prop.Transition);
+                prop.Filters = Filters(prop.Filters);
                 break;
             case LookPreset look:
                 foreach (var (screen, set) in look.Layers.ToList())
@@ -141,7 +142,7 @@ public static partial class ContentLinks
         int at = texts.Count == 1 ? 0 : 1;
         ContentKind? kind = (call.Groups["name"].Value.ToLowerInvariant(), texts.Count) switch
         {
-            ("play", 1) => ContentKind.MediaCue,
+            ("play" or "ready", 1) => ContentKind.MediaCue,
             ("show", 1) => ContentKind.Message,
             ("prop", 1) => ContentKind.Prop,
             ("look", 1) => ContentKind.Look,
@@ -168,16 +169,35 @@ public static partial class ContentLinks
     sealed record Envelope(ContentLink[]? Links, JsonElement Content);
 
     /// <summary>The content as the library stores it, with a link for each name in it.</summary>
-    public static (string Json, IReadOnlyList<ContentLink> Links) Pack(object content)
+    public static (string Json, IReadOnlyList<ContentLink> Links) Pack(object content) => Pack(content, []);
+
+    static (string Json, IReadOnlyList<ContentLink> Links) Pack(object content, Dictionary<Guid, Color> earlier)
     {
         var links = new Dictionary<(ContentKind, string), ContentLink>();
         Visit(content, (kind, name) =>
         {
-            if (!links.ContainsKey((kind, name)) && ContentNames.Find(kind, name) is { } to) links[(kind, name)] = new(kind, to.Id, name, to.Part, kind == ContentKind.Group ? ContentNames.ColorOf(to.Id) : null);
+            if (!links.ContainsKey((kind, name)) && ContentNames.Find(kind, name) is { } to) links[(kind, name)] = new(kind, to.Id, name, to.Part, kind != ContentKind.Group ? null : earlier.TryGetValue(to.Id, out var color) ? color : ContentNames.ColorOf(to.Id));
             return name;
         });
         var list = links.Values.ToArray();
         return (ContentJson.Write(new Envelope(list.Length > 0 ? list : null, ContentJson.Element(content))), list);
+    }
+
+    /// <summary>
+    /// The stored form of a presentation that is not open and only gets new links. Its slides keep the colors that they had at their last
+    /// edit, and the links keep the color that each group had then. With the colors of now, a slide loses its own color for good.
+    /// Requires: item was read from stored.
+    /// </summary>
+    public static (string Json, IReadOnlyList<ContentLink> Links) Repack(string stored, ServiceItem item)
+    {
+        var was = ContentJson.Read<Envelope>(stored);
+        var groups = (was.Links ?? []).Where(l => l is { Kind: ContentKind.Group, Color: not null }).DistinctBy(l => l.Id).ToDictionary(l => l.Id, l => l.Color!.Value);
+        var own = ((ServiceItem)ContentJson.Read(was.Content, typeof(ServiceItem))).Slides.DistinctBy(s => s.Id).ToDictionary(s => s.Id, s => s.GroupColor);
+        var shown = item.Slides.Select(s => s.GroupColor).ToList();
+        foreach (var s in item.Slides)
+            if (ContentNames.Find(ContentKind.Group, s.Group) is { } group && groups.ContainsKey(group.Id) && own.TryGetValue(s.Id, out var color)) s.GroupColor = color;
+        try { return Pack(item, groups); }
+        finally { for (int i = 0; i < shown.Count; i++) item.Slides[i].GroupColor = shown[i]; } // The list of the library draws these slides.
     }
 
     /// <summary>

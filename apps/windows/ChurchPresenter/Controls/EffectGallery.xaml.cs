@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -6,14 +7,20 @@ namespace ChurchPresenter.Controls;
 
 /// <summary>One picture of the gallery. The same effect can be in two groups, so a tile is not a record.</summary>
 /// <param name="background">The background of the library that the tile shows; null for an effect.</param>
-public sealed class EffectTile(Effect effect, Shader? background = null)
+public sealed class EffectTile(Effect effect, Shader? background = null) : Observable
 {
     public Effect Effect => effect;
     public Shader? Background => background;
     public object Look => (object?)background ?? effect;
     public string Name => effect.Name;
+    string? _slow;
+    /// <summary>What to know about its speed on this graphics card, or null when it is fast enough or has no time yet.</summary>
+    public string? Slow { get => _slow; private set { if (Set(ref _slow, value)) { Raise(nameof(Note)); Raise(nameof(IsSlow)); Raise(nameof(FullName)); } } }
+    public bool IsSlow => _slow is not null;
+    public string FullName => IsSlow ? $"{Name}, slow on this graphics card" : Name;
     /// <summary>What the effect does, or null, because an empty tooltip shows as an empty box.</summary>
-    public string? Note => effect.Note.Length > 0 ? effect.Note : null;
+    public string? Note => string.Join("\n\n", new[] { effect.Note, _slow }.Where(t => !string.IsNullOrEmpty(t))) is { Length: > 0 } note ? note : null;
+    public void ReadSpeed() => Slow = ShaderSpeed.Note(background is null ? ShaderCatalog.CodesOf(effect) : ShaderCatalog.CodesOf(background));
     public override string ToString() => effect.Name;
 }
 
@@ -34,7 +41,20 @@ public sealed partial class EffectGallery : UserControl
     /// <summary>The user wants to write a new one.</summary>
     public event Action? OwnClicked;
 
-    public EffectGallery() => InitializeComponent();
+    readonly DispatcherTimer _speeds;
+    bool _hears;
+
+    public EffectGallery()
+    {
+        InitializeComponent();
+        _speeds = Ui.Pause(300, ReadSpeeds);
+        Loaded += (_, _) => { if (!_hears) { _hears = true; ShaderSpeed.Changed += OnSpeed; } ReadSpeeds(); };
+        Unloaded += (_, _) => { if (_hears) { _hears = false; ShaderSpeed.Changed -= OnSpeed; } _speeds.Stop(); };
+    }
+
+    // Many times come one after the other, on the thread of the check. The marks follow a few times each second.
+    void OnSpeed() => DispatcherQueue.TryEnqueue(() => { if (_hears && !_speeds.IsEnabled) _speeds.Start(); });
+    void ReadSpeeds() { if (_hears) foreach (var tile in (Groups.Source as List<EffectGroup>)?.SelectMany(g => g) ?? []) tile.ReadSpeed(); }
 
     public ShaderUse Use { get; set; } = ShaderUse.Transition;
 
@@ -103,6 +123,7 @@ public sealed partial class EffectGallery : UserControl
         Nothing.Visibility = Ui.Vis(groups.Count == 0);
         _filling = false;
         Mark();
+        ReadSpeeds();
     }
 
     void Mark()
