@@ -41,7 +41,7 @@ sealed class SettingKind : Kind
         new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content. Leave out a layer of your own to remove it", typeof(LayersPart),
             () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity))]), CheckLayers,
             next => Live.ArrangeLayers(((LayersPart)next).Layers.Select(l => new LayerSetting(l.Key!, l.Name!, l.Kind!.Value, l.Content ?? "", l.Opacity)).ToList())),
-        new("transitions", "How slides and media change when they have no Transition of their own. Kind is Cut, Dissolve or Advanced. Advanced is the name of a transition, and Values sets its inputs: see the kind effect", typeof(TransitionsPart),
+        new("transitions", "How slides and media change when they have no Transition of their own. Slides is also for the media that a slide or a media card of a service brings; Media is for media that plays from the bin or a macro. Kind is Cut, Dissolve or Advanced. Advanced is the name of a transition, and Values sets its inputs: see the kind effect", typeof(TransitionsPart),
             () => new TransitionsPart(Transition("Slides"), Transition("Media")), CheckTransitions, next =>
             {
                 var t = (TransitionsPart)next;

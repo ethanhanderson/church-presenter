@@ -64,6 +64,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         bool moved = place != _place;
         (_plan, _place, _space) = (plan, place, place.Whole(plan.Frame));
         var next = new List<Shown>(plan.Frame.Layers.Count);
+        double now = FrameClock.Now;
         foreach (var l in plan.Frame.Layers)
         {
             var s = _layers.Find(x => x.Key == l.Key) ?? new Shown(l.Key);
@@ -72,7 +73,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             if (moved || !ReferenceEquals((s.Next ?? s.Now)?.Items, l.Items))
             {
                 s.Next?.Dispose();
-                s.Next = new Content(l.Items, l.Id, FrameClock.Now) { IsSame = moved };
+                s.Next = new Content(l.Items, l.Id, now) { IsSame = moved };
             }
             s.Want = (l.Opacity, l.Fade, plan.Frame.Time);
             s.Plan = l;
@@ -176,6 +177,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public readonly string Key = key;
         /// <summary>What shows, and what comes after it as soon as it has loaded.</summary>
         public Content? Now, Next;
+        /// <summary>Next can come in this frame.</summary>
+        public bool Goes;
         /// <summary>The transition that brings Now, while it runs.</summary>
         public Turn? Turn;
         public PlanLayer? Plan;
@@ -353,6 +356,9 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         bool changed = false;
         foreach (var l in _layers)
+            if (l.Next is { } next && (l.Want.Opacity > 0 || l.IsNew))
+                l.Goes = Prepare(next.Items) || time - next.Since > LongestWait || l.Now is null && !Waits(next.Items);
+        foreach (var l in _layers)
         {
             if (l.Turn is { } turn && turn.At(time) >= 1) { turn.Dispose(); l.Turn = null; changed = true; }
             if (l.Next is { } next)
@@ -364,8 +370,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 }
                 else
                 {
-                    bool ready = Prepare(next.Items);
-                    if (ready || time - next.Since > LongestWait || l.Now is null && !Waits(next.Items)) { Make(next, !ready); Swap(l, next, time); changed = true; }
+                    if (l.Goes && !Holds(l, next)) { Make(next, !Prepare(next.Items)); Swap(l, next, time); changed = true; }
                     else Moves = true;
                 }
             }
@@ -381,6 +386,13 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         }
         if (changed) Forget();
     }
+
+    /// <summary>
+    /// A slide and its media that change with one transition start together, or the words would leave before the picture behind them.
+    /// A cut does not wait, and nothing waits longer than <see cref="LongestWait"/>.
+    /// </summary>
+    bool Holds(Shown l, Content next) => !l.IsNew && l.Plan is { Enter: { Seconds: > 0 } move } && _layers.Exists(o =>
+        !o.Goes && o.Next is { } other && other.Since == next.Since && other.Id != o.Now?.Id && o.Want.Opacity > 0 && move.Equals(o.Plan?.Enter));
 
     /// <summary>Puts new content on a layer, with its transition when the layer shows something else now.</summary>
     void Swap(Shown l, Content next, double time)

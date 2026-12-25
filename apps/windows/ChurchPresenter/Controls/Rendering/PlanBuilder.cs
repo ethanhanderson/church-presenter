@@ -79,7 +79,9 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             if (live.Layers.FirstOrDefault(l => l.Key == order[i]) is not { IsVisual: true } layer) continue;
             var st = o.Layer(layer.Key);
             var (id, enter) = Change(o, layer, st);
-            layers.Add(new(layer.Key, look.ShowsLayer(layer.Key) ? Opacity(o, layer.Key) : 0, st.Fade > 0 ? st.Fade : QuickFade, Layer(o, layer, st, lowerThird, w, h))
+            // A media card has no words, but it is a slide: the words before it leave with its transition, and not with a quick fade.
+            bool empty = layer.Kind == LayerKind.Slide && !st.On && SlideOf(o) is { IsMedia: true };
+            layers.Add(new(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, lowerThird, w, h))
             {
                 Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.Kind == LayerKind.Slide ? 0 : WordsFade,
             });

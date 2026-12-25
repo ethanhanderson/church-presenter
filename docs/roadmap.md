@@ -115,8 +115,9 @@ Built. A shader is content of the library, of the kind `shader`, with one of thr
 
 Rules:
 
-- **The nearest transition wins**, as in ProPresenter: the slide, then the presentation, then the bar for all slides. Media: the item, then the bar for all media.
-- **Slides and media change each on their own.** A background that stays the same does not take part in the transition of the words.
+- **The nearest transition wins**, as in ProPresenter: the slide, then the presentation, then the bar for all slides. Media from the bin or from a macro: the item, then the bar for all media.
+- **A slide of a service and its media change as one.** Media that a slide or a media card brings takes the transition of that slide. The slide and the presentation come first, then the media item, then the bar for all slides. The words before a media card leave with it too.
+- **What does not change stays.** A background that stays the same does not take part in the transition of the words.
 - **A change in the middle of a transition goes on from the picture on the screen**, so a fast operator never sees a jump.
 - **Code that does not compile never stops the show.** `cpres apply` refuses it. The editor keeps the text and shows the error; a transition with an error becomes a dissolve.
 - **The picker refuses one close in its first second.** The Windows App SDK takes the focus from a flyout after the first swap chain in it, and the flyout closes. Test this again after an update of the SDK, and remove the code when the fault is gone.

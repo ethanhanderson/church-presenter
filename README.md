@@ -81,7 +81,7 @@ A shader is content of the library, as a presentation is. It is a background, a 
 
 - A background is a stack of layers: shader code, words, media, shapes and filters. A words layer can follow the live slide.
 - A filter changes an object on a slide, or all that is below a filter layer.
-- The bar of the Show page sets the transition of all slides and of all media. The menu of a slide, a presentation or a media item gives it its own.
+- The bar of the Show page sets the transition of all slides and of all media. In a service, the media of a slide and the media cards take the one of the slides. The one of the media is for media from the bin and from macros. The menu of a slide, a presentation or a media item gives it its own.
 - To add an effect to the app, add it to a file in `Assets/Shaders`. The gallery, the agents and the tests find it there.
 
 ## Build and run

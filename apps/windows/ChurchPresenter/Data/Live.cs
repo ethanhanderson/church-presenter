@@ -330,7 +330,7 @@ public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0,
     public string Source { get; init; } = "";
     /// <summary>How the picture sits on the screen: Fill crops it, Fit leaves bars, Stretch changes its shape.</summary>
     public string Scale { get; init; } = "Fill";
-    /// <summary>How it comes on; null for the transition of all media.</summary>
+    /// <summary>How it comes on; null for the transition of all media. A cue that a slide of the service brought has the transition of that slide.</summary>
     public Transition? Transition { get; init; }
 
     /// <summary>"m:ss" to seconds; empty for an image or a live input.</summary>
@@ -607,6 +607,7 @@ public sealed partial class LiveState : Observable
     /// </summary>
     bool PutCue(string key, LayerCue cue)
     {
+        if (_bringer is { } slide) cue = cue with { Transition = TransitionSettings.For(slide, cue) };
         var layer = L(key);
         if (layer.IsLocked && !(layer.IsOn && _cues.TryGetValue(key, out var kept) && kept.Title == cue.Title))
         {
@@ -623,6 +624,9 @@ public sealed partial class LiveState : Observable
         if (!same && !_dry) TrackCue(key, cue);
         return true;
     }
+
+    /// <summary>The slide that goes live now, while its media and its actions run. What they put on a layer comes with its transition.</summary>
+    Slide? _bringer;
 
     int _cueOrder;
 
@@ -743,13 +747,19 @@ public sealed partial class LiveState : Observable
             _lastClear?.Remove("slide");
         }
         if (!s.IsMedia && s.Media is { IsMissing: true } gone) Note($"{gone.Name}: file missing, nothing played");
-        if (s.Media is { IsMissing: false } m)
-        {
-            var (key, cue) = LayerCue.From(m);
-            PutCue(key, cue);
-        }
         bool startsGroup = StartsGroup(index);
-        var macros = RunSlideActions(s);
+        List<Macro> macros;
+        _bringer = s;
+        try
+        {
+            if (s.Media is { IsMissing: false } m)
+            {
+                var (key, cue) = LayerCue.From(m);
+                PutCue(key, cue);
+            }
+            macros = RunSlideActions(s);
+        }
+        finally { _bringer = null; }
         Raise(nameof(CanUndo));
         MarkLiveItem();
         Raise(nameof(LiveSlideIndex));

@@ -73,7 +73,10 @@ public static class TransitionSettings
         if (Recent.Count > 6) Recent.RemoveAt(6);
     }
 
-    /// <summary>The transition that brings a slide.</summary>
-    public static Transition For(Slide? slide) => slide?.Transition ?? slide?.Item?.Transition ?? Of(Slides).Transition;
+    /// <summary>The transition that brings a slide: its own, the one of its presentation, for a media card the one of the media item, or the one of all slides.</summary>
+    public static Transition For(Slide? slide) => slide is { IsMedia: true, Media: { } m } ? For(slide, LayerCue.From(m).Cue) : slide?.Transition ?? slide?.Item?.Transition ?? Of(Slides).Transition;
+    /// <summary>The transition of media that a slide of the service brings. The slide and its media change as one, so it is the one of the slide.</summary>
+    public static Transition For(Slide slide, LayerCue cue) => slide.Transition ?? slide.Item?.Transition ?? cue.Transition ?? Of(Slides).Transition;
+    /// <summary>The transition of media that plays by itself, such as from the bin or from a macro.</summary>
     public static Transition For(LayerCue? cue) => cue?.Transition ?? Of(Media).Transition;
 }

@@ -131,6 +131,48 @@ public sealed class OutputTests
         Assert.AreEqual(1, Shown(), "the pointer left the button");
     }
 
+    /// <summary>In a service a slide and its media change as one, so both take the transition of the slide. Media from the bin takes the one of the media.</summary>
+    [TestMethod]
+    public void MediaOfASlideComesWithTheTransitionOfTheSlide()
+    {
+        var saved = TransitionSettings.All.ToDictionary();
+        var files = MediaBin.Items.Where(i => i is { IsAudio: false, IsMissing: false, Transition: null }).Take(3).ToList();
+        SlideMedia Media(int i) => new(files[i].Kind, files[i].Name);
+        var song = new ServiceItem { Title = "Doxology" };
+        song.Slides.Add(new() { Item = song, Number = 1, Text = "Praise God, from whom all blessings flow", Media = Media(0) });
+        song.Slides.Add(new() { Item = song, Number = 2, Text = "Praise him, all creatures here below", Media = Media(1), Transition = new("Iris", 1) });
+        var card = LiveState.MediaItem(files[2].Name, Media(2));
+        Live.Service.Add(new("Test", [song, card]));
+        Live.RebuildSlides();
+        try
+        {
+            TransitionSettings.Restore(new Dictionary<string, TransitionSetting> { ["Slides"] = new(2, "Push", 1.5), ["Media"] = new(0, "Push", 0.2) });
+            var builder = Builder();
+            PlanLayer Layer(string key) => builder.Build(Live.Snapshot(), Main, 16 / 9.0).Layers.First(l => l.Key == key);
+            void Comes(Transition want, string why)
+            {
+                Assert.AreEqual(PlanBuilder.Move(want), Layer("slide").Enter, $"the words: {why}");
+                Assert.AreEqual(PlanBuilder.Move(want), Layer("media").Enter, $"the media: {why}");
+            }
+            Transition push = new("Push", 1.5);
+            Live.TakeSlide(Live.Slides.IndexOf(song.Slides[0]));
+            Comes(push, "all slides");
+            Live.TakeSlide(Live.Slides.IndexOf(song.Slides[1]));
+            Comes(new("Iris", 1), "the slide has its own");
+            Live.TakeSlide(Live.Slides.IndexOf(card.Slides[0]));
+            Comes(push, "a media card is a slide too");
+            Assert.AreEqual((1.0, 0), (Layer("slide").Opacity, Layer("slide").Items.Count), "the words leave with the transition, and not with a fade");
+            Live.CueSource(files[0].Name);
+            Assert.AreEqual(PlanMove.Cut, Layer("media").Enter, "the operator played it from the bin");
+        }
+        finally
+        {
+            Live.Service.RemoveAt(Live.Service.Count - 1);
+            Live.RebuildSlides();
+            TransitionSettings.Restore(saved);
+        }
+    }
+
     // ---- Pixels ----
 
     static readonly Color Gray = Color.FromArgb(255, 128, 128, 128);

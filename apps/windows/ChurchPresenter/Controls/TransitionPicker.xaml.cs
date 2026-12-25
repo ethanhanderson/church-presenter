@@ -35,7 +35,7 @@ public sealed record TransitionPlace(string Title, Func<Transition?> Get, Action
         var before = first.Item is { } item && item.Slides.IndexOf(first) is > 0 and var i ? item.Slides[i - 1] : null;
         return new(slides.Count == 1 ? $"Transition of slide {first.Number}" : $"Transition of {slides.Count} slides",
             () => first.Transition, t => { foreach (var s in slides) s.Transition = t; LiveState.Current.NotifyOutput(); },
-            () => first.Item?.Transition is { } own ? (own, "the presentation") : AllSlides)
+            () => first.Item?.Transition is { } own ? (own, "the presentation") : first is { IsMedia: true, Media: { } m } && LayerCue.From(m).Cue.Transition is { } media ? (media, "the media item") : AllSlides)
         { Step = "Change slide transition", Look = (before, first) };
     }
 
