@@ -27,6 +27,7 @@ public static partial class ContentLinks
         {
             case ServiceItem item:
                 item.Theme = V(ContentKind.Theme, item.Theme);
+                item.Transition = Transition(item.Transition);
                 foreach (var s in item.Slides) Visit(s, visit);
                 foreach (var a in item.Arrangements)
                     for (int i = 0; i < a.Order.Count; i++)
@@ -39,21 +40,34 @@ public static partial class ContentLinks
                 s.SlideLabel = V(ContentKind.Label, s.SlideLabel);
                 if (s.Media is { } m && V(ContentKind.MediaCue, m.Name) is var cue && cue != m.Name) s.Media = m with { Name = cue };
                 foreach (var step in s.Actions.Steps) Visit(step, visit);
-                foreach (var o in s.StoredObjects ?? []) o.MediaFile = V(ContentKind.MediaCue, o.MediaFile);
+                s.Shader = V(ContentKind.MediaCue, s.Shader);
+                s.Transition = Transition(s.Transition);
+                foreach (var o in s.StoredObjects ?? []) Object(o);
                 break;
             case Theme theme:
                 foreach (var s in theme.Slides)
                 {
                     s.MediaAction = V(ContentKind.MediaCue, s.MediaAction);
-                    foreach (var o in s.Objects) o.MediaFile = V(ContentKind.MediaCue, o.MediaFile);
+                    foreach (var o in s.Objects) Object(o);
                 }
+                break;
+            case Shader shader:
+                shader.Transition = Transition(shader.Transition);
+                foreach (var o in shader.Layers)
+                {
+                    Object(o);
+                    if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
+                }
+                break;
+            case PropItem prop:
+                prop.Transition = V(ContentKind.Shader, prop.Transition);
                 break;
             case LookPreset look:
                 foreach (var (screen, set) in look.Layers.ToList())
                     if (V(ContentKind.LayerSet, set) is var now && now != set) look.Layers[screen] = now;
                 break;
             case ShowMessage message:
-                message.Template = TimerToken().Replace(message.Template, t => $"{{timer:{V(ContentKind.Timer, t.Groups[1].Value)}}}");
+                message.Template = Timers(message.Template);
                 break;
             case AudioPlaylist list:
                 for (int i = 0; i < list.Tracks.Count; i++)
@@ -82,6 +96,15 @@ public static partial class ContentLinks
                 break;
             case MacroStep step: VisitStep(step, V); break;
         }
+        string Timers(string text) => TimerToken().Replace(text, t => $"{{timer:{V(ContentKind.Timer, t.Groups[1].Value)}}}");
+        // The names of the app's own filters and transitions are in no index, so they stay as they are.
+        Transition? Transition(Transition? t) => t is not null && V(ContentKind.Shader, t.Name) is var now && now != t.Name ? t with { Name = now } : t;
+        void Object(CanvasObject o)
+        {
+            o.MediaFile = V(ContentKind.MediaCue, o.MediaFile);
+            o.Shader = V(ContentKind.MediaCue, o.Shader);
+            if (o.Filters.Any(f => V(ContentKind.Shader, f.Name) != f.Name)) o.Filters = o.Filters.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray();
+        }
     }
 
     static void VisitStep(MacroStep step, Func<ContentKind, string, string> v)
@@ -95,7 +118,7 @@ public static partial class ContentLinks
             case GoToStep s: s.Item = v(ContentKind.Presentation, s.Item); break;
             case RunMacroStep s: s.Macro = v(ContentKind.Macro, s.Macro); break;
             case LookStep s: s.Look = v(s.Screen.Length == 0 ? ContentKind.Look : ScreenLook(s.Screen), s.Look); break;
-            // A color, a text or a shader name on a layer is not a cue, and the names index then leaves it alone.
+            // A color or a text on a layer is not a cue, and the names index then leaves it alone.
             case LayerStep s: s.Content = v(ContentKind.MediaCue, s.Content); break;
             case IfStep s: s.Condition = Script(s.Condition, v); break;
             case RepeatStep s: s.Times = Script(s.Times, v); break;
@@ -160,7 +183,7 @@ public static partial class ContentLinks
     /// </summary>
     public static void WarmUp()
     {
-        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new ServiceItem { Slides = { new Slide() } }];
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new ServiceItem { Slides = { new Slide() } }];
         // Without the names, which belong to the UI thread.
         foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
     }
@@ -177,20 +200,22 @@ public static partial class ContentLinks
         var content = ContentJson.Read(e.Content, type);
         if (e.Links is not { Length: > 0 }) return content;
         var names = new Dictionary<(ContentKind, string), string>();
-        var colors = new Dictionary<string, Color>();
+        var colors = new Dictionary<string, (Guid Group, Color Was, Color Now)>();
         foreach (var link in e.Links)
         {
             if (ContentNames.NameOf(link.Kind, link.Id, link.Part) is { } now)
             {
                 ContentNames.Prefer(link, now);
                 if (now != link.Name) names[(link.Kind, link.Name)] = now;
-                if (link.Color is { } was && ContentNames.ColorOf(link.Id) is { } color && color != was) colors[now] = color;
+                if (link.Color is { } was && ContentNames.ColorOf(link.Id) is { } color && color != was) colors[now] = (link.Id, was, color);
             }
             // The item is deleted. Its id stays known, so the next save keeps the link and a restore finds it again.
             else ContentNames.Remember(link);
         }
         if (names.Count > 0) Visit(content, (kind, name) => names.GetValueOrDefault((kind, name), name));
-        if (content is ServiceItem item) foreach (var s in item.Slides) if (colors.TryGetValue(s.Group, out var color)) s.GroupColor = color;
+        if (content is ServiceItem item)
+            foreach (var s in item.Slides)
+                if (colors.TryGetValue(s.Group, out var c)) { ContentNames.KeepOwn(c.Group, c.Was, s); s.GroupColor = c.Now; }
         return content;
     }
 
@@ -218,9 +243,18 @@ public static class ContentNames
 
     /// <summary>The color of each group and label at the last look, also of deleted ones.</summary>
     static readonly Dictionary<Guid, Color> _colors = [];
-    /// <summary>One change of a group's color. A slide that had a color of its own gets it back when the change is taken back.</summary>
-    sealed record Paint(Color From, Color To, List<(Slide Slide, Color Was)> Own);
+    /// <summary>
+    /// One change of a group's color. A slide that had a color of its own gets it back when the change is taken back. Own has the ids
+    /// of those slides, because each place of a presentation in the service has its own slide objects.
+    /// </summary>
+    sealed record Paint(Color From, Color To, Dictionary<Guid, Color> Own);
     static readonly Dictionary<Guid, List<Paint>> _paints = [];
+
+    /// <summary>Call before a slide that was not in memory at the change gets the new color of its group. Was is the group's color at the save of the slide.</summary>
+    public static void KeepOwn(Guid group, Color was, Slide slide)
+    {
+        if (slide.GroupColor != was && _paints.TryGetValue(group, out var paints)) paints.FindLast(p => p.From == was)?.Own.TryAdd(slide.Id, slide.GroupColor);
+    }
 
     /// <summary>The color that a group had at the last look: the one that its slides follow now.</summary>
     public static Color? ColorOf(Guid id) => _colors.TryGetValue(id, out var c) ? c : null;
@@ -269,9 +303,10 @@ public static class ContentNames
         foreach (var t in live.Timers) yield return (ContentKind.Timer, t.Id, null, t.Name);
         foreach (var m in live.Messages) yield return (ContentKind.Message, m.Id, null, m.Name);
         foreach (var m in live.Macros) yield return (ContentKind.Macro, m.Id, null, m.Name);
-        foreach (var c in MediaBin.Items) yield return (ContentKind.MediaCue, c.Id, null, c.Name);
+        foreach (var c in MediaBin.Items.Where(i => i.Kind != MediaKind.Shader)) yield return (ContentKind.MediaCue, c.Id, null, c.Name);
         foreach (var g in GroupCatalog.All) yield return (ContentKind.Group, g.Id, null, g.Name);
         foreach (var l in LabelCatalog.All) yield return (ContentKind.Label, l.Id, null, l.Name);
+        foreach (var s in ShaderCatalog.All) yield return (s.Use == ShaderUse.Background ? ContentKind.MediaCue : ContentKind.Shader, s.Id, null, s.Name);
     }
 
     /// <summary>
@@ -333,11 +368,14 @@ public static class ContentNames
             if (!_paints.TryGetValue(g.Id, out var paints)) _paints[g.Id] = paints = [];
             // An undo gives back the color from before. The slides that had another one then get that one.
             var back = paints.Count > 0 && paints[^1].From == g.Color && paints[^1].To == was ? paints[^1] : null;
-            var own = slides.Where(s => s.GroupColor != was).Select(s => (s, s.GroupColor)).ToList();
-            foreach (var s in slides) s.GroupColor = g.Color;
-            if (back is null) { paints.Add(new(was, g.Color, own)); continue; }
-            paints.Remove(back);
-            foreach (var (slide, color) in back.Own) if (slide.Group == name) slide.GroupColor = color;
+            if (back is not null) paints.Remove(back);
+            else
+            {
+                var own = new Dictionary<Guid, Color>();
+                foreach (var s in slides) if (s.GroupColor != was) own[s.Id] = s.GroupColor;
+                paints.Add(new(was, g.Color, own));
+            }
+            foreach (var s in slides) s.GroupColor = back is not null && back.Own.TryGetValue(s.Id, out var color) ? color : g.Color;
         }
         return any;
     }

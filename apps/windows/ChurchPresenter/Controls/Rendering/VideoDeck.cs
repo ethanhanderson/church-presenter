@@ -11,16 +11,18 @@ namespace ChurchPresenter.Controls.Rendering;
 /// <summary>
 /// Plays the videos of the layers: one player for each layer, so the sound comes once and every output shows the same moment. The
 /// live state says what plays, and the transport of the layer says if it plays and where. Ensures: a player never changes the live
-/// state. The live state asks <see cref="PlayedTo"/> each second, and without a player it counts the seconds itself.
+/// state. The live state asks <see cref="PlayedTo"/> each second, and without a player it counts the seconds itself. A video in an
+/// object of a slide or of a shader is a clip: it has no transport, no sound and no end, and it plays while something shows it.
 /// </summary>
 static class VideoDeck
 {
     /// <summary>A video that plays on a layer. Its number goes into the plans, because a plan holds only values.</summary>
-    sealed class Playing(int number, TransportSource source, BinItem item)
+    sealed class Playing(int number, TransportSource? source, BinItem item)
     {
         public readonly int Number = number;
-        public readonly TransportSource Source = source;
-        public readonly int Order = source.CueOrder;
+        /// <summary>Null for a clip.</summary>
+        public readonly TransportSource? Source = source;
+        public readonly int Order = source?.CueOrder ?? 0;
         public readonly BinItem Item = item;
         public readonly MediaPlayer Player = new() { IsVideoFrameServerEnabled = true, AudioCategory = MediaPlayerAudioCategory.Movie };
         public Stream? File;
@@ -60,6 +62,8 @@ static class VideoDeck
     }
 
     static readonly Dictionary<string, Playing> _layers = [];
+    /// <summary>By the name of the media item.</summary>
+    static readonly Dictionary<string, Playing> _clips = [];
     static readonly ConcurrentDictionary<int, Playing> _numbers = [];
     static readonly HashSet<TransportSource> _heard = [];
     static int _count;
@@ -88,12 +92,30 @@ static class VideoDeck
         foreach (var o in AudioSetup.Current.Outputs) o.PropertyChanged -= OnSound;
         foreach (var t in _heard) { t.PropertyChanged -= OnTransport; t.Sought -= OnSought; }
         _heard.Clear();
-        foreach (var p in _layers.Values) End(p);
+        foreach (var p in _layers.Values.Concat(_clips.Values)) End(p);
         _layers.Clear();
+        _clips.Clear();
     }
 
     /// <summary>The number of the video on a layer, or 0. It stays while the layer fades out.</summary>
-    public static int On(string layer) => _layers.TryGetValue(layer, out var p) && Live.Transport.Contains(p.Source) && p.Order == p.Source.CueOrder ? p.Number : 0;
+    public static int On(string layer) => _layers.TryGetValue(layer, out var p) && Live.Transport.Contains(p.Source!) && p.Order == p.Source!.CueOrder ? p.Number : 0;
+
+    /// <summary>The number of a video that an object shows, or 0 when it is not a video that plays now.</summary>
+    public static int Clip(string media) => _clips.TryGetValue(media, out var p) ? p.Number : 0;
+
+    /// <summary>The videos in the objects of the live slide and of the shaders that are on.</summary>
+    static HashSet<string> WantedClips()
+    {
+        IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
+        var objects = Live.Layers.Where(l => l.IsOn).SelectMany(l => l.Kind switch
+        {
+            LayerKind.Slide when Live.LiveSlide is { } s => s.Objects.Concat(LayersOf(s.Shader)),
+            LayerKind.Shader => LayersOf(l.Content),
+            LayerKind.Media or LayerKind.Video when Live.CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
+            _ => [],
+        });
+        return ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false }).ToHashSet();
+    }
 
     /// <summary>The bin item that a layer must play, or null when it shows no video or the file is not there.</summary>
     static BinItem? Wanted(Layer layer) => layer.Kind is LayerKind.Media or LayerKind.Video && Live.CueOn(layer.Key) is { Kind: MediaKind.Video } cue
@@ -114,19 +136,27 @@ static class VideoDeck
             }
             if (_layers.TryGetValue(layer.Key, out var p)) Follow(p, layer);
         }
+        var clips = WantedClips();
+        foreach (var name in clips.Where(c => !_clips.ContainsKey(c)))
+        {
+            var p = _clips[name] = Open(null, MediaBin.Find(name)!);
+            p.Player.IsMuted = true;
+            if (!p.HasFailed) p.Player.Play();
+        }
+        foreach (var name in _clips.Keys.Where(c => !clips.Contains(c)).ToList()) { _clips.Remove(name, out var old); EndSoon(old!); }
         // A layer that is gone, or that shows something else now.
         foreach (var (key, p) in _layers.ToList())
             if (On(key) == 0 || Live.Layers.FirstOrDefault(l => l.Key == key) is not { } layer || layer.IsOn && Wanted(layer) is null) { _layers.Remove(key); EndSoon(p); }
     }
 
-    static Playing Open(TransportSource source, BinItem item)
+    static Playing Open(TransportSource? source, BinItem item)
     {
         var p = new Playing(++_count, source, item);
         _numbers[p.Number] = p;
         var player = p.Player;
         // The media keys of the keyboard and the lock screen must not stop a video on the screens.
         player.CommandManager.IsEnabled = false;
-        player.IsLoopingEnabled = source.IsLooping;
+        player.IsLoopingEnabled = source?.IsLooping ?? true;
         player.MediaOpened += p.OnOpened;
         player.MediaFailed += p.OnFailed;
         player.MediaEnded += p.OnEnded;
@@ -138,7 +168,7 @@ static class VideoDeck
             var media = p.Media = MediaSource.CreateFromStream(p.File.AsRandomAccessStream(), TypeOf(item.File));
             bool part = item.Start > 0 || item.End > item.Start && item.End < item.FileSeconds;
             player.Source = part ? new MediaPlaybackItem(media, TimeSpan.FromSeconds(item.Start), TimeSpan.FromSeconds(item.Seconds)) : media;
-            if (source.Position > 0) player.PlaybackSession.Position = TimeSpan.FromSeconds(source.Position);
+            if (source?.Position > 0) player.PlaybackSession.Position = TimeSpan.FromSeconds(source.Position);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { p.HasFailed = true; }
         return p;
@@ -152,7 +182,7 @@ static class VideoDeck
     static void Follow(Playing p, Layer layer)
     {
         if (p.HasFailed) return;
-        p.Player.IsLoopingEnabled = p.Source.IsLooping;
+        p.Player.IsLoopingEnabled = p.Source!.IsLooping;
         Sound(p);
         if (layer.IsOn)
         {
@@ -179,7 +209,7 @@ static class VideoDeck
     static void OnTransport(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(TransportSource.IsPlaying) or nameof(TransportSource.IsLooping) && Find((TransportSource)sender!) is { } p
-            && Live.Layers.FirstOrDefault(l => l.Key == p.Source.LayerKey) is { } layer) Follow(p, layer);
+            && Live.Layers.FirstOrDefault(l => l.Key == p.Source!.LayerKey) is { } layer) Follow(p, layer);
     }
 
     /// <summary>The operator moved the transport.</summary>
@@ -195,8 +225,12 @@ static class VideoDeck
     /// <summary>Where the video of a transport is, or null when no video plays for it.</summary>
     static double? PlayedTo(TransportSource t) => Find(t) is { IsOpen: true, HasFailed: false } p ? p.HasEnded ? t.Duration : Math.Min(p.Player.PlaybackSession.Position.TotalSeconds, t.Duration) : null;
 
-    /// <summary>The outputs show the old video until the new one is there, so it must not stop at once.</summary>
-    static void EndSoon(Playing p) { p.Player.IsMuted = true; After(1, () => End(p)); }
+    /// <summary>The outputs show the old video until the new one is there and its transition is over, so it must not stop at once.</summary>
+    static void EndSoon(Playing p)
+    {
+        p.Player.IsMuted = true;
+        After(1 + new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds), () => End(p));
+    }
 
     static void End(Playing p)
     {

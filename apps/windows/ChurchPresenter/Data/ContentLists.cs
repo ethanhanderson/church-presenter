@@ -4,19 +4,20 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// Rename, copy and delete for the kinds that are whole in memory: themes, props, stage layouts, layer sets, looks, audio
-/// playlists, groups and labels. The library and the settings pages share these; the save finds what changed by itself.
+/// playlists, groups, labels and shaders. The library and the settings pages share these; the save finds what changed by itself.
 /// </summary>
 public static class ContentLists
 {
     static IList ListOf(IContent item) => item switch
     {
         Theme => ThemeCatalog.All, PropItem => PropCatalog.All, StageLayout => StageLayout.All, Look => LookCatalog.All, LookPreset => LookPresets.All, AudioPlaylist => LiveState.Current.Playlists,
-        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All,
+        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All, Shader => ShaderCatalog.All,
         _ => throw new ArgumentException($"No list holds a {item.GetType().Name}."),
     };
 
     static string FreeName(IContent item, string name)
     {
+        if (item is Shader s) return Library.FreeName(name, ShaderCatalog.Taken(s.Use, s));
         var free = Library.FreeName(name, ListOf(item).Cast<IContent>().Where(x => x != item).Select(x => x.Name));
         // A song that has another group with this name keeps two groups.
         for (int n = 2; item is SlideGroup g && AppLibrary.HasBoth(g, free) is not null; n++) free = Library.FreeName($"{name} {n}", GroupCatalog.All.Where(x => x != item).Select(x => x.Name));
@@ -30,8 +31,7 @@ public static class ContentLists
         name = item is Theme ? name.Replace('/', '-').Trim() : name.Trim();
         if (name.Length == 0 || name == item.Name) return;
         item.Name = FreeName(item, name);
-        ContentNames.Sync();
-        Publish();
+        Publish(item);
     }
 
     /// <summary>Puts a copy after the item. Ensures: the copy shares no id with it, so each one saves on its own.</summary>
@@ -46,14 +46,14 @@ public static class ContentLists
         copy.Name = FreeName(copy, $"{item.Name} copy");
         if (copy is SlideGroup g) g.Shortcut = "";
         list.Insert(list.IndexOf(item) + 1, copy);
-        Publish();
+        Publish(copy);
         return copy;
     }
 
     /// <summary>Why an item cannot be deleted now, for the menu; empty when it can.</summary>
     public static string Kept(IContent item)
     {
-        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag) && ListOf(item).Count < 2) return "the only one";
+        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag or Shader) && ListOf(item).Count < 2) return "the only one";
         if (item is PropItem { IsLive: true }) return "on screen now";
         if (item is StageLayout or Look && LiveState.Current.Screens.Any(s => s.Look == item.Name && item is StageLayout == (s.Group == ScreenGroup.Stage))) return "a screen uses it";
         return "";
@@ -68,21 +68,21 @@ public static class ContentLists
         if (at < 0) return;
         AppLibrary.SaveNow(); // What uses the item is linked to its id before the item goes.
         list.RemoveAt(at);
-        Publish();
+        Publish(item);
         Trash.Push("library", item.Name, () =>
         {
             if (list.Contains(item)) return;
             item.Name = FreeName(item, item.Name);
             Shortcuts.GiveWay(item);
             list.Insert(Trash.At(at, list.Count), item);
-            Publish();
+            Publish(item);
         }, item.Id);
     }
 
     /// <summary>Changes an item as a step that Undo takes back, on its settings page and on the Edit page.</summary>
     public static void Edit(string name, IContent about, Action redo, Action undo)
     {
-        void Run(Action change) { change(); ContentNames.Sync(); Publish(); }
+        void Run(Action change) { change(); Publish(about); }
         UndoStack.Edit.Do(name, () => Run(redo), () => Run(undo), about: about);
     }
 
@@ -103,8 +103,11 @@ public static class ContentLists
         Edit(name, item, () => Put(to), () => Put(from));
     }
 
-    static void Publish()
+    /// <summary>Call after a change of an item that these methods did not make, so that every page shows it.</summary>
+    public static void Publish(IContent item)
     {
+        ContentNames.Sync();
+        if (item is Shader) MediaBin.ShowShaders();
         LiveState.Current.NotifyOutput();
         Library.RaiseChanged();
     }

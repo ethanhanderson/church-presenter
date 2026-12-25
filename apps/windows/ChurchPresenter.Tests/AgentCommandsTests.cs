@@ -48,7 +48,7 @@ public sealed class AgentCommandsTests
         return e.Message;
     }
 
-    static IEnumerable<string> Writable => Kinds.All.Where(k => k.Key != "shader").Select(k => k.Key);
+    static IEnumerable<string> Writable => Kinds.All.Where(k => k.Key != "effect").Select(k => k.Key);
 
     /// <summary>Everything that agents can read, by kind and id. Two equal results mean that nothing changed.</summary>
     static async Task<SortedDictionary<string, string>> Everything()

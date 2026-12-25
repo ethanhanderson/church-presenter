@@ -5,19 +5,19 @@
     xmlns:controls="using:ChurchPresenter.Controls">
     <!--
         The one slide thumbnail every page uses, so a slide looks the same wherever it appears.
-        It stacks what the screen would show: the backdrop (a media action's still, the slide's own background, or for a
-        transparent slide a checkerboard or the thumbnail background color), then the words. A media action adds its icon
+        It shows the slide as a screen draws it, over what the slide brings with it: a media action's still, its shader or its own
+        background, or for a transparent slide a checkerboard or the thumbnail background color. A media action adds its icon
         top-left and its length bottom-left, as ProPresenter marks it. The thumbnail keeps 16:9 at any width.
         Bindings are OneWay so a recycled list container redraws for its new slide.
     -->
-    <Grid CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}" Background="{x:Bind Item.ThumbBackdrop, Mode=OneWay}">
-        <Viewbox Stretch="Uniform">
+    <Grid CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
+        <controls:ItemImage Item="{x:Bind Item.Slide, Mode=OneWay}" />
+        <Viewbox Stretch="Uniform" Visibility="{x:Bind Item.MissingMediaVisibility, Mode=OneWay}">
             <Grid Width="320" Height="180">
-                <TextBlock Text="{x:Bind Item.Slide.Text, Mode=OneWay}" Foreground="White" FontSize="{x:Bind Item.Slide.Item.ThumbFontSize, Mode=OneWay}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20,0" FontFamily="Segoe UI Variable Display" />
-                <FontIcon Glyph="{x:Bind Item.Slide.Item.Glyph, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" Visibility="{x:Bind Item.MissingMediaVisibility, Mode=OneWay}" />
+                <FontIcon Glyph="{x:Bind Item.Slide.Item.Glyph, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" />
             </Grid>
         </Viewbox>
-        <!-- The media badge, then the badge for the slide's other actions: the first action's icon and a "+N" count. -->
+        <!-- The media badge, the badge for the slide's other actions (the first action's icon and a "+N" count), and the one for its own transition. -->
         <StackPanel x:Name="Badges" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
             <Border x:Name="ActionBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.ActionVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.ActionLine, Mode=OneWay}">
                 <FontIcon x:Name="ActionIcon" Glyph="{x:Bind Item.ActionGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
@@ -28,6 +28,10 @@
                     <FontIcon x:Name="ActionsIcon" Glyph="{x:Bind Item.ActionsGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
                     <TextBlock x:Name="ActionsCount" Text="{x:Bind Item.ActionsMore, Mode=OneWay}" Visibility="{x:Bind Item.ActionsMoreVisibility, Mode=OneWay}" FontSize="11" Foreground="White" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
+            </Border>
+            <Border x:Name="TransitionBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.TransitionVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.TransitionTip, Mode=OneWay}"
+                    AutomationProperties.AutomationId="SlideTransitionBadge" AutomationProperties.Name="{x:Bind Item.TransitionTip, Mode=OneWay}">
+                <FontIcon x:Name="TransitionIcon" Glyph="&#xE8AB;" FontSize="11" Foreground="White" />
             </Border>
         </StackPanel>
         <Border x:Name="LengthBadge" Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5" Visibility="{x:Bind Item.ActionLengthVisibility, Mode=OneWay}">

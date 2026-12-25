@@ -1,12 +1,11 @@
 using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Windows.System;
 using Windows.UI;
 
@@ -20,20 +19,17 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 {
     const double K = 12, FrameW = 1920, FrameH = 1080;
     static readonly (string Text, double Seconds)[] ClearChoices = [("Never", 0), ("10 s", 10), ("30 s", 30), ("1 min", 60), ("5 min", 300)];
-    static readonly string[] TransitionNames = ["Cut", "Dissolve", "Push", "Wipe"];
     static readonly string[] Behind = ["Live slide", "Checkerboard", "Editor background"];
 
     readonly Dictionary<PropItem, CanvasObject> _proxies = [];
     readonly Dictionary<string, (HorizontalAlignment H, VerticalAlignment V)> _anchors = [];
     PropItem? _prop;
-    int _lastIndex, _mode = -1;
+    int _lastIndex;
     bool _syncing, _hooked;
-    string _underlayKey = "";
 
     public PropsEditor()
     {
         InitializeComponent();
-        PropTransition.ItemsSource = TransitionNames;
         PropClearAfter.ItemsSource = ClearChoices.Select(c => c.Text).ToList();
         PropPreviewBehind.ItemsSource = Behind;
         PropPreviewBehind.SelectedIndex = 0;
@@ -61,7 +57,8 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropShow.Click += (_, _) => ToggleShow();
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
-        PropPreviewBehind.SelectionChanged += (_, _) => ApplyBackdrop();
+        Canvas.Behind = BehindProp;
+        PropPreviewBehind.SelectionChanged += (_, _) => Canvas.DrawPicture();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         PropTabs.SelectionChanged += (_, _) => ShowTab();
         Canvas.SelectionChanged += (_, _) => Canvas.SelectedObject = _prop is null ? null : ProxyOf(_prop);
@@ -69,7 +66,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         PropMark.LostFocus += (_, _) => CommitMark();
         PropMark.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitMark(); };
-        PropTransition.SelectionChanged += (_, _) => CommitTransition();
         PropClearAfter.SelectionChanged += (_, _) => CommitClearAfter();
         PropEditorBg.ColorChanged += (_, c) => CommitEditorBg(c);
         foreach (var key in _anchors.Keys)
@@ -117,7 +113,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         if (!_hooked || _prop is null) return;
         UpdateLive();
-        ApplyUnderlay();
+        Canvas.DrawPicture();
     }
 
     // ---- Proxy: the prop as one canvas object ----
@@ -218,7 +214,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         BindCanvas();
         UpdateLive();
         UpdateUndo();
-        ApplyBackdrop();
+        Canvas.DrawPicture();
     }
 
     void BindCanvas()
@@ -234,7 +230,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (PropName.Text != p.Name) PropName.Text = p.Name;
         if (PropMark.Text != p.Mark) PropMark.Text = p.Mark;
         foreach (var (key, a) in _anchors) AnchorButton(key).IsChecked = a.H == p.HAlign && a.V == p.VAlign;
-        PropTransition.SelectedItem = p.Transition;
+        PropTransition.Place = TransitionPlace.Of(p);
         PropClearAfter.SelectedIndex = Array.FindIndex(ClearChoices, c => c.Seconds == LiveState.Current.PropAutoClear(p.Name));
         PropEditorBg.Color = p.EditorBackground;
     }
@@ -258,67 +254,19 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropShowIcon.Glyph = live ? "\uE894" : "\uE768";
     }
 
-    // ---- Backdrop and underlay ----
+    // ---- What is behind the prop ----
 
-    void ApplyBackdrop()
+    Items<PlanItem> BehindProp(PlanBuilder b) => PropPreviewBehind.SelectedIndex switch
     {
-        if (_prop is null) return;
-        var mode = PropPreviewBehind.SelectedIndex;
-        Canvas.Backdrop = mode switch
-        {
-            1 => ThumbView.TransparentBackdrop(),
-            2 => new SolidColorBrush(_prop.EditorBackground),
-            _ => null,
-        };
-        if (mode != _mode) _underlayKey = "";
-        _mode = mode;
-        ApplyUnderlay();
-    }
-
-    void ApplyUnderlay()
-    {
-        var key = _mode == 0 ? LiveWords() ?? "" : "off";
-        var tag = _mode + "|" + key;
-        if (tag == _underlayKey) return;
-        _underlayKey = tag;
-        Canvas.Underlay = _mode == 0 ? BuildLiveUnderlay(LiveWords()) : null;
-    }
+        1 => PlanBuilder.Empty(),
+        2 => PlanBuilder.Behind(_prop?.EditorBackground ?? default),
+        _ => b.Behind(LiveWords()),
+    };
 
     static string? LiveWords()
     {
         var live = LiveState.Current;
         return live.L("slide").IsOn && live.LiveSlide is { } s ? s.Text : null;
-    }
-
-    // Program output colors: a dark gradient and white words, as a screen shows a slide.
-    static UIElement BuildLiveUnderlay(string? words)
-    {
-        var grid = new Grid
-        {
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new(0, 0), EndPoint = new(1, 1),
-                GradientStops =
-                {
-                    new GradientStop { Color = Color.FromArgb(255, 0x3A, 0x35, 0x52), Offset = 0 },
-                    new GradientStop { Color = Color.FromArgb(255, 0x1C, 0x22, 0x36), Offset = 1 },
-                },
-            },
-        };
-        var hint = words is null;
-        grid.Children.Add(new TextBlock
-        {
-            Text = hint ? "No slide is live" : words,
-            FontSize = hint ? 56 : 96,
-            FontWeight = hint ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.Bold,
-            Foreground = new SolidColorBrush(hint ? Color.FromArgb(140, 255, 255, 255) : Colors.White),
-            TextAlignment = TextAlignment.Center,
-            TextWrapping = TextWrapping.Wrap,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(160),
-        });
-        return grid;
     }
 
     // ---- Commands ----
@@ -357,7 +305,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         return new PropItem
         {
             Name = UniqueName(o.Name + " copy"), Mark = o.Mark, FillColor = o.FillColor, MarkColor = o.MarkColor, AutoClear = o.AutoClear,
-            W = o.W, H = o.H, Place = o.Place, HAlign = o.HAlign, VAlign = o.VAlign, Transition = o.Transition, EditorBackground = o.EditorBackground,
+            W = o.W, H = o.H, Place = o.Place, HAlign = o.HAlign, VAlign = o.VAlign, Move = o.Move, EditorBackground = o.EditorBackground,
         };
     }
 
@@ -426,12 +374,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         if (_syncing || _prop is not { } p) return;
         Edit("Change prop words", p.Mark, PropMark.Text, (x, v) => x.Mark = v);
-    }
-
-    void CommitTransition()
-    {
-        if (_syncing || _prop is not { } p || PropTransition.SelectedItem is not string to) return;
-        Edit("Change prop transition", p.Transition, to, (x, v) => x.Transition = v);
     }
 
     void CommitClearAfter()

@@ -39,8 +39,11 @@ public sealed class PropItem : Observable, ISelectable, IContent
     public Thickness Place { get => _place; set => Set(ref _place, value); }
     public HorizontalAlignment HAlign { get => _hAlign; set { if (Set(ref _hAlign, value)) Raise(nameof(Meta)); } }
     public VerticalAlignment VAlign { get => _vAlign; set { if (Set(ref _vAlign, value)) Raise(nameof(Meta)); } }
-    /// <summary>The prop's own transition, which replaces the Props panel transition, as in ProPresenter.</summary>
+    /// <summary>The name of the transition that brings the prop, and its length.</summary>
     public string Transition { get => _transition; set => Set(ref _transition, value); }
+    public double TransitionSeconds { get; set => Set(ref field, Math.Clamp(value, 0, Data.Transition.Longest)); } = 0.3;
+    public ShaderValues? TransitionValues { get; set => Set(ref field, value); }
+    [JsonIgnore] public Transition Move { get => new(Transition, TransitionSeconds, TransitionValues); set => (Transition, TransitionSeconds, TransitionValues) = (value.Name, value.Seconds, value.Values); }
     /// <summary>Drawn behind the prop in the editor only, to see it better. Never on a screen.</summary>
     public Color EditorBackground { get => _editorBackground; set => Set(ref _editorBackground, value); }
     bool _live;

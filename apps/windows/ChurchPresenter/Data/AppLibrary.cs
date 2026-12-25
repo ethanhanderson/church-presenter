@@ -98,6 +98,8 @@ public static class AppLibrary
     {
         /// <summary>What a library from before groups and labels were content gets; null for every other library.</summary>
         public (List<SlideGroup> Groups, List<SlideTag> Labels)? Made { get; init; }
+        /// <summary>True for a library from before shaders were content. It gets the ones that every app had.</summary>
+        public bool NeedsShaders { get; init; }
     }
 
     /// <summary>
@@ -133,6 +135,7 @@ public static class AppLibrary
         db.Settings.ToDictionary(s => s.Key, s => s.Json))
     {
         Made = db.Settings.Any(s => s.Key == "groups" && s.Json == "\"make\"") ? GroupCatalog.FromContent(db.Documents.Where(d => d.Kind == ContentKind.Presentation).Select(d => d.Json)) : null,
+        NeedsShaders = db.Settings.Any(s => s.Key == "shaders" && s.Json == "\"make\""),
     });
 
     /// <summary>
@@ -250,10 +253,17 @@ public static class AppLibrary
             LabelCatalog.All.AddRange(made.Labels);
             _updating = true;
         }
-        ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind, r.Id, (Guid?)null, r.Name)));
+        if (read.NeedsShaders)
+        {
+            foreach (var s in ShaderCatalog.Samples()) { s.Name = Library.FreeName(s.Name, ShaderCatalog.Taken(s.Use)); ShaderCatalog.All.Add(s); }
+            _updating = true;
+        }
+        // Content names a background as it names a media item.
+        ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind == ContentKind.Shader && r.Json.Contains("\"Use\":\"Background\"", StringComparison.Ordinal) ? ContentKind.MediaCue : r.Kind, r.Id, (Guid?)null, r.Name)));
         foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
         ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s)))));
         foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
+        MediaBin.ShowShaders();
         ContentNames.Sync();
 
         var current = LibrarySettings.Apply(read.Settings);
@@ -281,6 +291,7 @@ public static class AppLibrary
             ContentKind.Playlist => Into<ServicePlan>(Plans.All),
             ContentKind.Group => Into<SlideGroup>(GroupCatalog.All),
             ContentKind.Label => Into<SlideTag>(LabelCatalog.All),
+            ContentKind.Shader => Into<Shader>(ShaderCatalog.All),
             _ => null,
         };
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
@@ -426,6 +437,7 @@ public static class AppLibrary
         {
             // Services may have the same name; the other kinds are found by it.
             if (row.Kind != ContentKind.Playlist) back.Name = Library.FreeName(back.Name, Catalog().Where(c => c.Kind == row.Kind && c.Item != back).Select(c => c.Item.Name));
+            if (back is Shader shader) { shader.Name = Library.FreeName(shader.Name, ShaderCatalog.Taken(shader.Use, shader)); MediaBin.ShowShaders(); }
             Shortcuts.GiveWay(back);
             ContentNames.Sync();
             if (row.Kind == ContentKind.ClearGroup) LiveState.Current.NotifyClearGroups();
@@ -531,6 +543,7 @@ public static class AppLibrary
         foreach (var x in Plans.All) yield return (ContentKind.Playlist, x);
         foreach (var x in GroupCatalog.All) yield return (ContentKind.Group, x);
         foreach (var x in LabelCatalog.All) yield return (ContentKind.Label, x);
+        foreach (var x in ShaderCatalog.All) yield return (ContentKind.Shader, x);
     }
 
     /// <summary>Writes the running order on screen into the open plan.</summary>
@@ -620,14 +633,14 @@ public static class AppLibrary
     static bool _updating;
 
     /// <summary>
-    /// The presentations that are not loaded and use a name that a group or a label got just now. They have no link to it yet, so a
+    /// The presentations that are not loaded and use a name that a group, a label or a shader got just now. They have no link to it yet, so a
     /// later change of the item would not reach them. The caller stores them again, with the link.
     /// </summary>
     static List<(StoredDocument Row, ServiceItem Item)> Users(HashSet<Guid> loaded)
     {
         bool Fresh(IContent x) => _saved.GetValueOrDefault(x.Id) is not { DeletedAt: null } was || was.Name != x.Name;
         var (groups, labels) = (GroupCatalog.All.Where(Fresh).ToList(), LabelCatalog.All.Where(Fresh).ToList());
-        var texts = groups.Select(g => g.Name).Concat(labels.Select(l => l.Name)).Distinct().Select(ContentJson.Write).ToList();
+        var texts = groups.Select(g => g.Name).Concat(labels.Select(l => l.Name)).Concat(ShaderCatalog.All.Where(Fresh).Select(s => s.Name)).Distinct().Select(ContentJson.Write).ToList();
         var found = new List<(StoredDocument, ServiceItem)>();
         if (texts.Count == 0) return found;
         foreach (var row in Store!.Read(db => db.Documents.Where(d => d.Kind == ContentKind.Presentation).AsEnumerable().Where(d => !loaded.Contains(d.Id) && texts.Any(t => d.Json.Contains(t, StringComparison.Ordinal))).ToList()))

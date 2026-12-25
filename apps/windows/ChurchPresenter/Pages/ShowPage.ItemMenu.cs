@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -21,14 +22,14 @@ public sealed partial class ShowPage
         if (d is not ListViewItem row || ServiceList.ItemFromContainer(row) is not ServiceItem item) return;
         e.Handled = true;
         var menu = new MenuFlyout();
-        FillItemMenu(menu, item);
+        FillItemMenu(menu, item, row);
         if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, new FlyoutShowOptions { Position = at });
         else menu.ShowAt(row);
     }
 
     void OnItemMenuOpening(object? sender, object e)
     {
-        if (sender is MenuFlyout { Target.DataContext: RunGroup g } menu) FillItemMenu(menu, g.Item);
+        if (sender is MenuFlyout { Target: { DataContext: RunGroup g } at } menu) FillItemMenu(menu, g.Item, at);
     }
 
     void OnArrangementMenuOpening(object? sender, object e)
@@ -38,7 +39,8 @@ public sealed partial class ShowPage
         AddArrangements(menu.Items, g.Item);
     }
 
-    void FillItemMenu(MenuFlyout menu, ServiceItem item)
+    /// <param name="at">The row or button that the transition picker opens beside.</param>
+    void FillItemMenu(MenuFlyout menu, ServiceItem item, FrameworkElement at)
     {
         var items = menu.Items;
         items.Clear();
@@ -54,6 +56,7 @@ public sealed partial class ShowPage
             AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
         }
+        items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
         items.Add(new MenuFlyoutSeparator());
         items.Add(MoveCommand("Move up", "\uE74A", item, -1));
         items.Add(MoveCommand("Move down", "\uE74B", item, 1));
@@ -133,14 +136,13 @@ public sealed partial class ShowPage
     void AddShaders(IList<MenuFlyoutItemBase> items, ServiceItem item)
     {
         var current = item.Slides.FirstOrDefault()?.Shader ?? "";
-        foreach (var name in new[] { "" }.Concat(ShaderCatalog.All.Select(x => x.Name)))
+        foreach (var name in new[] { "" }.Concat(ShaderCatalog.Backgrounds.Select(x => x.Name)))
             AddChoice(items, name.Length == 0 ? "None" : name, "shader", name == current, () => SetItemShader(item, name));
     }
 
     void SetItemShader(ServiceItem item, string shader)
     {
         foreach (var sl in item.Slides) sl.Shader = shader;
-        foreach (var si in _slides.Where(x => x.Slide.Item == item)) si.RefreshBackdrop();
         _live.NotifyOutput();
         ShowFlash(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
     }

@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:pages="using:ChurchPresenter.Pages"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:editor="using:ChurchPresenter.Controls.Editor">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -115,7 +116,7 @@
                                 </Grid>
                                 <TextBlock Text="A corner prop stays in its corner on any screen size." Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
-                            <ComboBox x:Name="PropTransition" Header="Transition" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropTransition" />
+                            <controls:TransitionField x:Name="PropTransition" AutomationProperties.AutomationId="PropTransition" />
                             <ComboBox x:Name="PropClearAfter" Header="Clear after" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropClearAfter" />
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Editor background" />

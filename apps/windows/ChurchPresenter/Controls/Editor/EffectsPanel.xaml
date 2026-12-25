@@ -1,0 +1,37 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.EffectsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- What shader code does with an object: the code that a shader layer draws, the filters of the object, and how it mixes with what is below it. -->
+    <StackPanel Spacing="14">
+        <StackPanel x:Name="SourcePanel" Spacing="12">
+            <ComboBox x:Name="Source" Header="Shader" HorizontalAlignment="Stretch" SelectionChanged="OnSource" AutomationProperties.AutomationId="InsShader" />
+            <controls:ShaderFields x:Name="Values" Changed="OnValues" />
+            <Button x:Name="EditCode" HorizontalAlignment="Stretch" Click="OnEditCode" AutomationProperties.AutomationId="InsEditCode" />
+        </StackPanel>
+        <ComboBox x:Name="BlendBox" Header="Mix with what is below" HorizontalAlignment="Stretch" SelectionChanged="OnBlend" AutomationProperties.AutomationId="InsBlend">
+            <x:String>Normal</x:String>
+            <x:String>Add</x:String>
+            <x:String>Screen</x:String>
+            <x:String>Multiply</x:String>
+            <x:String>Overlay</x:String>
+            <x:String>Soft light</x:String>
+        </ComboBox>
+        <StackPanel Spacing="4">
+            <Grid>
+                <TextBlock Text="Filters" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                <DropDownButton x:Name="AddFilter" HorizontalAlignment="Right" AutomationProperties.AutomationId="InsAddFilter" AutomationProperties.Name="Add filter">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Add" /></StackPanel>
+                    <DropDownButton.Flyout>
+                        <Flyout x:Name="GalleryFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="Gallery" Width="440" Height="500" Use="Filter" Picked="OnPicked" />
+                        </Flyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </Grid>
+            <TextBlock x:Name="NoFilters" Style="{StaticResource EditorHintTextStyle}" />
+            <StackPanel x:Name="Rows" Spacing="4" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

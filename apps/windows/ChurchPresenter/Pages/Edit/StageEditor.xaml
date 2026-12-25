@@ -84,7 +84,7 @@
 
             <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
                 <Border Margin="32" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <controls:StageSchematic x:Name="StageCanvas" ShowBounds="True" controls:RoundClip.Radius="3" />
+                    <editor:StageCanvas x:Name="Canvas" controls:RoundClip.Radius="3" AutomationProperties.AutomationId="StageCanvas" />
                 </Border>
             </Grid>
 

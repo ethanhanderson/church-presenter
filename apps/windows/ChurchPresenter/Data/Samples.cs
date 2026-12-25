@@ -217,6 +217,8 @@ static class Samples
         PropCatalog.All.AddRange(PropCatalog.Samples());
         GroupCatalog.All.AddRange(GroupCatalog.Samples());
         LabelCatalog.All.AddRange(LabelCatalog.Samples());
+        ShaderCatalog.All.AddRange(ShaderCatalog.Samples());
+        MediaBin.ShowShaders();
         StageLayout.All.AddRange(StageLayout.Samples());
         LookCatalog.All.AddRange(LookCatalog.Samples());
         foreach (var l in LookPresets.Samples()) LookPresets.All.Add(l);
@@ -301,9 +303,9 @@ static class Samples
         S("Sermon: Grace Upon Grace", 1).Notes = "Pastor walks up after the last song";
         S("Sermon: Grace Upon Grace", 5).Notes = "Hold until the pastor says \"forms us\"";
         S("Doxology", 1).Notes = "Congregation stands";
-        // GPU shader backgrounds: drawn live behind the words, no video file needed.
+        // Shaders of the library: the first is the background of its slides, and the second plays on the media layer until another cue comes.
         foreach (var s in items["Doxology"].Slides) s.Shader = "Light rays";
-        foreach (var s in items["Welcome announcements"].Slides) s.Shader = "Waves";
+        S("Welcome announcements", 1).Media = new(MediaKind.Shader, "Waves");
     }
 
     static void AddPlans(Dictionary<string, ServiceItem> made, ServiceItem countdown, ServiceItem? baptism)

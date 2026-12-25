@@ -112,7 +112,7 @@ public sealed partial class LiveState : IScriptHost
         var layer = new Layer
         {
             Key = key, Name = name.Trim().Length > 0 ? name.Trim() : $"Layer {_customCount}", Kind = kind, Glyph = Layer.KindGlyph(kind),
-            Content = kind switch { LayerKind.Shader => ShaderCatalog.All[0].Name, LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" },
+            Content = kind switch { LayerKind.Shader => ShaderCatalog.Backgrounds.FirstOrDefault()?.Name ?? "", LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" },
             Opacity = kind == LayerKind.Color ? 0.5 : 1,
         };
         int at = kind == LayerKind.Color ? 0 : Layers.IndexOf(L(kind == LayerKind.Text ? "slide" : "media"));
@@ -1013,6 +1013,8 @@ public sealed partial class LiveState : IScriptHost
             }
             if (m.HideLeft > 0 && --m.HideLeft <= 0) HideMessage();
         }
+        // The words of a shader can have a timer.
+        changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { LayerKind.Slide => LiveSlide?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
 
         foreach (var r in _runs.ToList())
         {

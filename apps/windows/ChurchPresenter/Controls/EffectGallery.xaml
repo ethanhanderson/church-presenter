@@ -1,0 +1,53 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.EffectGallery"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!--
+        All filters or all transitions, as pictures under one heading for each category, with the favorites and the last ones first.
+        ProPresenter has the same list in its transition window.
+    -->
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
+    </UserControl.Resources>
+    <Grid RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <AutoSuggestBox x:Name="Search" PlaceholderText="Search" QueryIcon="Find" TextChanged="OnSearch" AutomationProperties.AutomationId="GallerySearch" AutomationProperties.Name="Search" />
+            <ComboBox x:Name="Category" Grid.Column="1" MinWidth="140" SelectionChanged="OnCategory" AutomationProperties.AutomationId="GalleryCategory" AutomationProperties.Name="Category" />
+        </Grid>
+        <GridView x:Name="Tiles" Grid.Row="1" Margin="0,0,-8,0" SelectionMode="Single" SelectionChanged="OnSelected"
+                  AutomationProperties.AutomationId="GalleryTiles" AutomationProperties.Name="Effects">
+            <GridView.GroupStyle>
+                <GroupStyle HidesIfEmpty="True">
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate x:DataType="controls:EffectGroup">
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </GridView.GroupStyle>
+            <GridView.ItemContainerStyle>
+                <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                    <Setter Property="Margin" Value="0,0,8,8" />
+                </Style>
+            </GridView.ItemContainerStyle>
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="controls:EffectTile">
+                    <StackPanel Width="128" Spacing="4" Padding="0,0,0,6" AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Note}">
+                        <controls:ItemImage Item="{x:Bind Effect}" Width="128" />
+                        <TextBlock Text="{x:Bind Name}" Margin="6,0" Style="{StaticResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+        <TextBlock x:Name="Nothing" Grid.Row="1" Text="Nothing matches" Style="{StaticResource EditorHintTextStyle}" HorizontalAlignment="Center" Margin="0,24" Visibility="Collapsed" />
+    </Grid>
+</UserControl>

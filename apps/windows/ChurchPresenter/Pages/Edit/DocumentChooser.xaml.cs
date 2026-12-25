@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace ChurchPresenter.Pages.Edit;
 
 /// <summary>Where a chooser card comes from; the filter shows one source or all of them.</summary>
-public enum ChooserSource { Service = 1, Library, Themes, Props, Stage }
+public enum ChooserSource { Service = 1, Library, Themes, Props, Stage, Shaders }
 
 /// <summary>One card on the chooser. Open returns the target to edit; for a library entry it first adds the entry to the service.</summary>
 public sealed class ChooserEntry
@@ -14,7 +14,7 @@ public sealed class ChooserEntry
     public string Detail { get; init; } = "";
     public string Glyph { get; init; } = "";
     public ChooserSource Source { get; init; }
-    /// <summary>What the card draws: a SlideItem, ThemeSlide, PropItem or StageLayout, or null for a target with nothing to draw.</summary>
+    /// <summary>What the card draws: a SlideItem, ThemeSlide, PropItem, StageLayout or Shader, or null for a target with nothing to draw.</summary>
     public object? Look { get; init; }
     public Func<object> Open { get; init; } = null!;
 }
@@ -26,6 +26,7 @@ public sealed partial class LookSelector : DataTemplateSelector
     public DataTemplate? Theme { get; set; }
     public DataTemplate? Prop { get; set; }
     public DataTemplate? Stage { get; set; }
+    public DataTemplate? Shader { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
@@ -33,6 +34,7 @@ public sealed partial class LookSelector : DataTemplateSelector
         ThemeSlide => Theme,
         PropItem => Prop,
         StageLayout => Stage,
+        Data.Shader => Shader,
         _ => null,
     };
 
@@ -61,6 +63,9 @@ public sealed partial class DocumentChooser : UserControl
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
         NewStage.Click += (_, _) => Pick(Make(StageLayout.All, StageLayout.Blank(), "New stage layout"));
+        NewShader.Click += (_, _) => MakeShader(ShaderUse.Background);
+        NewFilter.Click += (_, _) => MakeShader(ShaderUse.Filter);
+        NewTransition.Click += (_, _) => MakeShader(ShaderUse.Transition);
     }
 
     /// <summary>Shows the chooser fresh: empty search with focus, all sources, current contents.</summary>
@@ -101,6 +106,8 @@ public sealed partial class DocumentChooser : UserControl
             yield return new() { Title = p.Name, Detail = $"Prop · {p.Meta}", Glyph = Glyphs.Prop, Source = ChooserSource.Props, Look = p, Open = () => p };
         foreach (var l in StageLayout.All)
             yield return new() { Title = l.Name, Detail = $"Stage layout · {l.Detail}", Glyph = Glyphs.Stage, Source = ChooserSource.Stage, Look = l, Open = () => l };
+        foreach (var s in ShaderCatalog.All.OrderBy(s => s.Use))
+            yield return new() { Title = s.Name, Detail = s.Use switch { ShaderUse.Filter => "Filter", ShaderUse.Transition => "Transition", _ => s.Layers.Count == 1 ? "Shader · 1 layer" : $"Shader · {s.Layers.Count} layers" }, Glyph = s.Use switch { ShaderUse.Filter => "\uE71C", ShaderUse.Transition => Glyphs.Transition, _ => Glyphs.Shader }, Source = ChooserSource.Shaders, Look = s, Open = () => s };
     }
 
     /// <summary>Adds a new item to the end of its list as one undo step. Undo removes it, and the Edit page then closes its tab.</summary>
@@ -108,6 +115,13 @@ public sealed partial class DocumentChooser : UserControl
     {
         UndoStack.Edit.Do(name, () => list.Add(item), () => list.Remove(item));
         return item;
+    }
+
+    void MakeShader(ShaderUse use)
+    {
+        var shader = ShaderCatalog.Blank(use);
+        ContentLists.Add(use switch { ShaderUse.Filter => "New filter", ShaderUse.Transition => "New transition", _ => "New shader" }, shader);
+        Pick(shader);
     }
 
     /// <summary>Puts a new item in the library and at the end of the service, as one undo step. A title in use gets a number.</summary>

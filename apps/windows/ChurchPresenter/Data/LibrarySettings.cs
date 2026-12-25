@@ -24,6 +24,8 @@ sealed record AudioSettings(int Channels, string[] Names, double Transition, Out
 /// </summary>
 static class LibrarySettings
 {
+    /// <summary>The transitions with a star and the last ones that were used.</summary>
+    sealed record Gallery(string[] Favorites, string[] Recent);
     sealed record AppSettings(ElementTheme Theme);
     sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages);
     /// <summary>The audio setup as it is now.</summary>
@@ -50,11 +52,13 @@ static class LibrarySettings
             live.Screens.Where(s => s.Arrangement != new Arrangement()).ToDictionary(s => s.Key, s => s.Arrangement)));
         yield return Row("layers", live.Layers.Select(l => new LayerSetting(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : "", l.Opacity)).ToArray());
         yield return Row("macros", live.MacroCollections.ToArray());
-        yield return Row("transitions", TransitionControl.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
+        yield return Row("transitions", TransitionSettings.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
         yield return Row("audio", Audio);
         yield return Row("agents", AgentAccess.Now);
         yield return Row("shortcuts", Shortcuts.Changes.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value));
         yield return Row("groups", "made"); // An update of the library sets this to "make": see AppLibrary.
+        yield return Row("shaders", "made");
+        yield return Row("gallery", new Gallery([.. TransitionSettings.Favorites], [.. TransitionSettings.Recent]));
     }
 
     /// <summary>Puts the stored settings back. Requires: the library's content is loaded. Returns the service that was open.</summary>
@@ -70,7 +74,9 @@ static class LibrarySettings
         ApplyScreens(Get<ScreenSetting[]>("screens") ?? [], Get<ComputerScreens>("outputs") ?? new(true, []));
         if (Get<LayerSetting[]>("layers") is { } layers) live.RestoreLayers(layers);
         foreach (var name in Get<string[]>("macros") ?? []) live.MacroCollections.Add(name);
-        TransitionControl.Restore(Get<Dictionary<string, TransitionSetting>>("transitions") ?? []);
+        TransitionSettings.Restore(Get<Dictionary<string, TransitionSetting>>("transitions") ?? []);
+        TransitionSettings.Favorites.Clear(); TransitionSettings.Recent.Clear();
+        if (Get<Gallery>("gallery") is { } gallery) { TransitionSettings.Favorites.AddRange(gallery.Favorites ?? []); TransitionSettings.Recent.AddRange(gallery.Recent ?? []); }
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
         Shortcuts.Changes = Get<Dictionary<string, string>>("shortcuts") ?? [];
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);

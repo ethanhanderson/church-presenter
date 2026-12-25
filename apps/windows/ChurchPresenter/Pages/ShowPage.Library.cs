@@ -177,6 +177,19 @@ public sealed partial class ShowPage
         }
     }
 
+    // ---- Shaders ----
+
+    void OnNewShader(object sender, RoutedEventArgs e) => NewShader();
+
+    /// <summary>Makes a background in the open folder and opens it in the editor.</summary>
+    void NewShader()
+    {
+        var shader = ShaderCatalog.Blank(ShaderUse.Background);
+        if (BinFolders.SelectedItem is BinFolder { IsAudio: false, Folder: { } folder }) shader.FolderId = folder.Id;
+        ContentLists.Add("New shader", shader);
+        EditPage.Open(shader);
+    }
+
     // ---- Item menu ----
 
     void OnBinItemMenu(UIElement sender, ContextRequestedEventArgs e)
@@ -188,6 +201,7 @@ public sealed partial class ShowPage
         var at = d as FrameworkElement ?? (FrameworkElement)sender;
         if (d is ItemContainer { Tag: BinItem i }) BinMenu.Fill(menu.Items, i, at, () => CueBinItem(i));
         else menu.Items.Add(MenuCommand("Import files…", "\uE710", ImportButton.IsEnabled, () => OnImport(ImportButton, new RoutedEventArgs())));
+        if (d is not ItemContainer && BinFolders.SelectedItem is not BinFolder { IsAudio: true }) menu.Items.Add(MenuCommand("New shader", Edit.Glyphs.Shader, MediaBin.CanChange, NewShader));
         UndoMenu.Fill(menu, "media");
         if (e.TryGetPosition(at, out var p)) menu.ShowAt(at, new FlyoutShowOptions { Position = p });
         else menu.ShowAt(at);

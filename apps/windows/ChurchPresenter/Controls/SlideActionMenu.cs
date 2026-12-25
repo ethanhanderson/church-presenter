@@ -131,7 +131,8 @@ public static class SlideActionMenu
     /// </summary>
     /// <param name="anchor">Where the words box for a stage message opens: the card.</param>
     /// <param name="changed">Called after each change, so the card redraws its badges.</param>
-    public static MenuFlyout ForSlide(Slide slide, LiveState live, FrameworkElement anchor, Action changed, Action openInEditor)
+    /// <param name="selected">The slides that get the transition: the selection when the card is in it.</param>
+    public static MenuFlyout ForSlide(Slide slide, LiveState live, FrameworkElement anchor, Action changed, Action openInEditor, IReadOnlyList<Slide> selected)
     {
         var menu = new MenuFlyout();
         menu.Opening += (_, _) =>
@@ -156,6 +157,9 @@ public static class SlideActionMenu
             var edit = new MenuFlyoutItem { Text = "Edit actions…", Icon = new FontIcon { Glyph = "\uE70F" } };
             edit.Click += (_, _) => openInEditor();
             menu.Items.Add(edit);
+            menu.Items.Add(new MenuFlyoutSeparator());
+            var place = TransitionPlace.Of(selected);
+            menu.Items.Add(BinMenu.Command(slide.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, true, () => TransitionPicker.Open(anchor, place, changed)));
         };
         return menu;
     }

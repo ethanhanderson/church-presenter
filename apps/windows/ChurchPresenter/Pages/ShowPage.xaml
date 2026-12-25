@@ -163,7 +163,10 @@
                         <ColumnDefinition Width="56" />
                     </Grid.ColumnDefinitions>
                     <Border Height="36" Background="{x:Bind Fill, Mode=OneWay}" CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
-                        <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="12" Foreground="#CCFFFFFF" />
+                        <Grid>
+                            <FontIcon Glyph="{x:Bind KindGlyph, Mode=OneWay}" FontSize="12" Foreground="#CCFFFFFF" />
+                            <controls:ItemImage Item="{x:Bind Shader}" />
+                        </Grid>
                     </Border>
                     <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{x:Bind Meta, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
@@ -733,6 +736,7 @@
                                           <Viewbox Stretch="Uniform">
                                               <Grid Width="160" Height="90" />
                                           </Viewbox>
+                                          <controls:ItemImage Item="{x:Bind Shader}" />
                                           <Border Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" Visibility="{x:Bind HasLength, Mode=OneWay}">
                                               <TextBlock Text="{x:Bind Length, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
                                           </Border>
@@ -792,12 +796,13 @@
             <!-- Media bar, as in ProPresenter: import and the media transition on the left, layout and size on the right. The filter is in the header. -->
             <Grid x:Name="MediaBar" Grid.Row="2" Grid.Column="1" Height="48" Padding="8,0" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource LayerOnMicaBaseAltFillColorTertiaryBrush}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button x:Name="ImportButton" Style="{StaticResource BarButtonStyle}" Click="OnImport" ToolTipService.ToolTip="Import media files" AutomationProperties.Name="Import media files" AutomationProperties.AutomationId="ImportMedia"><FontIcon Glyph="&#xE710;" FontSize="16" /></Button>
+                    <Button x:Name="NewShaderButton" Style="{StaticResource BarButtonStyle}" Click="OnNewShader" ToolTipService.ToolTip="New shader" AutomationProperties.Name="New shader" AutomationProperties.AutomationId="NewShader"><FontIcon Glyph="&#xE706;" FontSize="16" /></Button>
                     <Button x:Name="NewBinFolderButton" Style="{StaticResource BarButtonStyle}" Click="OnNewBinFolder" ToolTipService.ToolTip="New folder" AutomationProperties.Name="New folder" AutomationProperties.AutomationId="NewBinFolder"><FontIcon Glyph="&#xE8F4;" FontSize="16" /></Button>
                     <AppBarSeparator Padding="2,0" />
                     <controls:TransitionControl x:Name="BinMediaTransition" Layer="Media" AutomationProperties.AutomationId="BinMediaTransition" />

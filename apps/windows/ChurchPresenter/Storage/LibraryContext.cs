@@ -8,7 +8,7 @@ namespace ChurchPresenter.Storage;
 public enum ContentKind
 {
     Presentation = 1, Playlist = 2, Theme = 3, Prop = 4, StageLayout = 5, LayerSet = 6, Look = 7, ClearGroup = 8,
-    Timer = 9, Message = 10, AudioPlaylist = 11, Macro = 12, Group = 13, Label = 14,
+    Timer = 9, Message = 10, AudioPlaylist = 11, Macro = 12, Group = 13, Label = 14, Shader = 15,
     /// <summary>A media cue. It has its own table; the kind marks references to it.</summary>
     MediaCue = 20,
 }
@@ -84,6 +84,8 @@ public sealed class StoredCue
     public double Volume { get; set; } = 1;
     /// <summary>How the picture fills the screen: Fill, Fit or Stretch.</summary>
     public string Scale { get; set; } = "Fill";
+    /// <summary>The transition that brings it, as JSON; empty for the one of all media.</summary>
+    public string Transition { get; set; } = "";
     public int Order { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime ModifiedAt { get; set; }

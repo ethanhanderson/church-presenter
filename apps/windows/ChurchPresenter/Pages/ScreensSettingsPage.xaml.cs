@@ -152,7 +152,7 @@ public sealed partial class ScreensSettingsPage : Page
     {
         var res = Application.Current.Resources;
         var tile = new StackPanel { Width = 128, Padding = new Thickness(4, 4, 4, 8), Spacing = 2 };
-        tile.Children.Add(new Border { Style = (Style)res["CardBorderStyle"], Width = 120, Height = 67.5, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 0, 4), Child = new TestPattern(kind, "", kind == PatternKind.Words ? "" : name).Draw(name, PictureSlice.Normal, "") });
+        tile.Children.Add(new Border { Style = (Style)res["CardBorderStyle"], Width = 120, Height = 67.5, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 0, 4), Child = new ItemImage { Item = new TestPattern(kind, "", kind == PatternKind.Words ? "" : name) } });
         tile.Children.Add(new TextBlock { Text = name, Style = (Style)res["BodyTextBlockStyle"] });
         tile.Children.Add(new TextBlock { Text = use, Style = (Style)res["SecondaryCaptionTextStyle"], TextWrapping = TextWrapping.Wrap });
         var item = new GridViewItem { Content = tile, Tag = kind, VerticalContentAlignment = VerticalAlignment.Top };

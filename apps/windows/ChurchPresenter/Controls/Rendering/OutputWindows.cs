@@ -129,20 +129,28 @@ static class OutputWindows
             var (s, o) = (open.Screen, open.Output);
             var size = open.Window.ClientSize;
             if (size.Width < 1 || size.Height < 1) continue; // Minimized.
-            var slice = s.Slice(o);
-            // A rehearsal window has its own shape. It shows the whole picture, so a wall gets bars above and below it.
-            bool window = o.Kind == OutputKind.Window;
-            double shape = !window ? slice.Shape : s.IsWall ? s.Shape : (double)size.Width / size.Height;
+            double shape = ShapeOf(s, o, (double)size.Width / size.Height);
             var key = (s.Key, shape);
             if (!made.TryGetValue(key, out var frame))
             {
-                var builder = used[key] = _builders.GetValueOrDefault(key) ?? new PlanBuilder(XamlFonts.Measure, VideoDeck.On);
-                made[key] = frame = _pattern is { } p && p.Covers(s) ? builder.Build(p, s.Name, shape, s.IsWall ? "" : o.Connected?.Size ?? "") : builder.Build(now, s, shape);
+                var builder = used[key] = _builders.GetValueOrDefault(key) ?? new PlanBuilder(XamlFonts.Measure, VideoDeck.On, null, VideoDeck.Clip);
+                made[key] = frame = FrameOf(builder, now, s, o, shape);
             }
-            open.Picture.Show(new(frame, slice, window, s.Arrangement.Curve, o.Corners, o.Color));
+            open.Picture.Show(PlanOf(s, o, frame));
         }
         _builders = used;
     }
+
+    // The preview of an output uses the same three steps.
+
+    /// <summary>The shape of the picture. A rehearsal window has its own; it shows the whole picture, so a wall gets bars above and below it.</summary>
+    public static double ShapeOf(Screen s, ScreenOutput o, double window) => o.Kind != OutputKind.Window ? s.Slice(o).Shape : s.IsWall ? s.Shape : window;
+
+    /// <summary>The show, or the test pattern when one covers the screen.</summary>
+    public static FramePlan FrameOf(PlanBuilder builder, OutputSnapshot now, Screen s, ScreenOutput o, double shape) =>
+        _pattern is { } p && p.Covers(s) ? builder.Build(p, s.Name, shape, s.IsWall ? "" : o.Connected?.Size ?? "") : builder.Build(now, s, shape);
+
+    public static OutputPlan PlanOf(Screen s, ScreenOutput o, FramePlan frame) => new(frame, s.Slice(o), o.Kind == OutputKind.Window, s.Arrangement.Curve, o.Corners, o.Color);
 
     static string TitleOf(Screen s) => $"{s.Name} - ChurchPresenter output";
 

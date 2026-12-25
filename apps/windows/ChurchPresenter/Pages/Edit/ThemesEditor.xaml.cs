@@ -1,7 +1,7 @@
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Windows.System;
 using Windows.UI;
 
@@ -26,6 +26,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     public ThemesEditor()
     {
         InitializeComponent();
+        Canvas.Behind = _ => PlanBuilder.Behind(_slide?.Background ?? default);
+        Ins.Canvas = Canvas;
         WireEvents();
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
@@ -34,7 +36,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     }
 
     /// <summary>The backdrop of a theme slide: its background color, or the checkerboard when it is transparent.</summary>
-    public static Brush BackdropFor(Color background) => background.A > 0 ? new SolidColorBrush(background) : ThumbView.TransparentBackdrop();
 
     void WireEvents()
     {
@@ -133,7 +134,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void SyncCanvas()
     {
         if (!ReferenceEquals(Canvas.Objects, _slide?.Objects)) Canvas.Objects = _slide?.Objects;
-        Canvas.Backdrop = BackdropFor(_slide?.Background ?? default);
+        Canvas.DrawPicture();
     }
 
     void SyncPanel()

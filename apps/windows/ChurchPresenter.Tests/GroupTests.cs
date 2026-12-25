@@ -144,6 +144,39 @@ public sealed class GroupTests
         foreach (var e in new[] { own, plain, later }) Assert.AreEqual(Blue, Read(e).Slides[0].GroupColor, e.Title);
     }
 
+    /// <summary>A song that is first opened after the change gives its slides their own colors back too, and so does a copy made after it.</summary>
+    [TestMethod]
+    public void AnUndoOfAColorReachesASongOpenedAfterIt()
+    {
+        var was = Group("Chorus").Color;
+        var (song, twice) = (Song("Opened later", ("Verse 1", Red, ""), ("Chorus", was, ""), ("Chorus", Red, "")), Song("Plays twice", ("Verse 1", Red, ""), ("Chorus", Red, "")));
+        Restart();
+        var (looks, place) = (Looks(Read(twice)), Library.ForService(twice.Id, twice.Title));
+        Live.Service[0].Add(place);
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        Color[] steps = [Blue, Color.FromArgb(255, 90, 140, 70)];
+        foreach (var color in steps) { Group("Chorus").Color = color; Assert.IsTrue(AppLibrary.SaveNow()); }
+
+        Assert.IsFalse(Library.IsLoaded(song.Id));
+        var later = Read(song);
+        CollectionAssert.AreEqual(new[] { Red, steps[1], steps[1] }, later.Slides.Select(s => s.GroupColor).ToList());
+        var second = Library.ForService(twice.Id, twice.Title);
+        Assert.AreNotSame(place, second);
+        Live.Service[0].Add(second);
+
+        Group("Chorus").Color = steps[0];
+        Assert.IsTrue(AppLibrary.SaveNow());
+        CollectionAssert.AreEqual(new[] { Red, steps[0], steps[0] }, later.Slides.Select(s => s.GroupColor).ToList(), "one of two steps back");
+        Group("Chorus").Color = was;
+        ContentNames.Sync();
+        CollectionAssert.AreEqual(new[] { Red, was, Red }, later.Slides.Select(s => s.GroupColor).ToList());
+        Assert.AreEqual(looks, Looks(place));
+        Assert.AreEqual(looks, Looks(second), "the second place of the song");
+        Assert.IsTrue(AppLibrary.SaveNow());
+        Restart();
+        CollectionAssert.AreEqual(new[] { Red, was, Red }, Read(song).Slides.Select(s => s.GroupColor).ToList(), "on the disk");
+    }
+
     /// <summary>A group that a presentation had for itself joins the library with the first group of that name.</summary>
     [TestMethod]
     public void ANewGroupTakesTheSlidesThatHaveItsName()

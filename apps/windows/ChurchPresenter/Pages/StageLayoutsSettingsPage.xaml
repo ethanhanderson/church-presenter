@@ -48,7 +48,7 @@
                                   <RowDefinition Height="Auto" />
                               </Grid.RowDefinitions>
                               <Border CornerRadius="{StaticResource ThumbCornerRadius}">
-                                  <controls:StageSchematic Layout="{x:Bind}" controls:RoundClip.Radius="{StaticResource ThumbRadius}" />
+                                  <controls:ItemImage Item="{x:Bind}" controls:RoundClip.Radius="{StaticResource ThumbRadius}" />
                               </Border>
                               <Grid Grid.Row="1" Margin="6,0">
                                   <StackPanel>

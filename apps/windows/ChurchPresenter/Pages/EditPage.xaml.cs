@@ -231,6 +231,7 @@ public sealed partial class EditPage : Page
             Theme theme => Editor<ThemesEditor>().Open(theme),
             PropItem prop => Editor<PropsEditor>().Open(prop),
             StageLayout layout => Editor<StageEditor>().Open(layout),
+            Shader shader => Editor<ShaderEditor>().Open(shader),
             _ => Chooser,
         };
         foreach (UIElement child in Host.Children) child.Visibility = ReferenceEquals(child, shown) ? Visibility.Visible : Visibility.Collapsed;

@@ -36,6 +36,9 @@
                             <TextBlock Text="{x:Bind Item.ActionsMore, Mode=OneWay}" Visibility="{x:Bind Item.ActionsMoreVisibility, Mode=OneWay}" FontSize="11" Foreground="White" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.TransitionVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.TransitionTip, Mode=OneWay}">
+                        <FontIcon Glyph="&#xE8AB;" FontSize="11" Foreground="White" />
+                    </Border>
                 </StackPanel>
             </Grid>
             <Grid Grid.Row="1" Height="30" Margin="2,0" ColumnSpacing="8">

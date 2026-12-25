@@ -5,7 +5,8 @@ using Windows.UI;
 
 namespace ChurchPresenter.Data;
 
-public enum CanvasKind { Text, Shape, Media }
+/// <summary>A Filter object draws nothing of its own: its filters change all that is below it, inside its box.</summary>
+public enum CanvasKind { Text, Shape, Media, Shader, Filter }
 public enum TextAlign { Left, Center, Right }
 public enum TextVAlign { Top, Middle, Bottom }
 /// <summary>How the screen writes the words: as typed, ALL CAPS, Title Case or lower case.</summary>
@@ -77,29 +78,45 @@ public sealed class CanvasObject : Observable
     /// <summary>The media bin item that a media object shows, by name. ContentLinks keeps it right after a rename.</summary>
     public string MediaFile { get => _media; set => Set(ref _media, value); }
 
+    string _shader = "", _code = "";
+    ShaderValues _values = ShaderValues.None;
+    /// <summary>The background of the library that a shader object shows, by name. ContentLinks keeps it right after a rename.</summary>
+    [SkipEmpty] public string Shader { get => _shader; set => Set(ref _shader, value); }
+    /// <summary>The HLSL that a shader object draws, in place of a background of the library; empty for none.</summary>
+    [SkipEmpty] public string Code { get => _code; set => Set(ref _code, value); }
+    /// <summary>What this object sets for the inputs of its shader.</summary>
+    [SkipEmpty] public ShaderValues Values { get => _values; set => Set(ref _values, value ?? ShaderValues.None); }
+    IReadOnlyList<FilterUse> _filters = [];
+    /// <summary>The filters on this object, the first one first. A change is a new list.</summary>
+    [SkipEmpty] public IReadOnlyList<FilterUse> Filters { get => _filters; set { if (_filters.SequenceEqual(value ?? [])) return; _filters = value?.ToArray() ?? []; Raise(nameof(Filters)); } }
+    PictureBlend _blend;
+    /// <summary>How the object mixes with what is below it.</summary>
+    [SkipEmpty] public PictureBlend Blend { get => _blend; set => Set(ref _blend, value); }
+
     /// <summary>The slide whose words this object holds; null for other objects.</summary>
     [JsonIgnore] public Slide? Owner { get; set; }
     /// <summary>True for the one text object that holds the slide's words.</summary>
     public bool IsSlideText { get; set; }
 
-    public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", _ => "\uEB9F" };
+    public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", CanvasKind.Shader => "\uE790", CanvasKind.Filter => "\uE71C", _ => "\uEB9F" };
 
     /// <summary>A copy with no owner and no listeners.</summary>
     public CanvasObject Clone() => new CanvasObject
     {
-        Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile,
+        Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
 
-    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, fit, shadow, outline, fill, radius) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
+    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, fit, shadow, outline, fill, radius, filters, blend) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
     public void CopyStyleFrom(CanvasObject other, bool geometry)
     {
         FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic;
         Align = other.Align; VAlign = other.VAlign; TextColor = other.TextColor; Case = other.Case; ScaleToFit = other.ScaleToFit;
         Shadow = other.Shadow; ShadowDistance = other.ShadowDistance; ShadowAngle = other.ShadowAngle; ShadowColor = other.ShadowColor;
         StrokeWidth = other.StrokeWidth; StrokeColor = other.StrokeColor; Fill = other.Fill; CornerRadius = other.CornerRadius;
+        Filters = other.Filters; Blend = other.Blend;
         if (!geometry) return;
         X = other.X; Y = other.Y; W = other.W; H = other.H;
     }
@@ -110,7 +127,7 @@ public sealed class CanvasObject : Observable
 
     /// <summary>The words as the screen shows them, after Case.</summary>
     public string ShownText => ShowCase(PreviewText ?? Text);
-    string ShowCase(string text) => Case switch
+    internal string ShowCase(string text) => Case switch
     {
         TextCase.Upper => text.ToUpperInvariant(),
         TextCase.Lower => text.ToLowerInvariant(),
@@ -121,7 +138,7 @@ public sealed class CanvasObject : Observable
     /// <summary>Every value the screen draws, in one string. When it changes, the object must draw again.</summary>
     public string DrawKey =>
         $"{Kind},{X},{Y},{W},{H},{Rotation},{Opacity},{FontFamily},{ShownSize},{Bold},{Italic},{Align},{VAlign},{TextColor},{ShownText},{ScaleToFit}," +
-        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile}";
+        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Blend},{string.Join(";", Filters)}";
 
     /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
     public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;
@@ -534,7 +551,7 @@ public static partial class SongEdit
     {
         Item = item, Group = group, GroupColor = color,
         BgA = template?.BgA ?? default, BgB = template?.BgB ?? default,
-        IsTransparent = template?.IsTransparent ?? false, IsMedia = template?.IsMedia ?? false, Shader = template?.Shader ?? "",
+        IsTransparent = template?.IsTransparent ?? false, IsMedia = template?.IsMedia ?? false, Shader = template?.Shader ?? "", Transition = template?.Transition,
     };
 
     /// <summary>A new slide in the group and look of <paramref name="source"/>, with its object styles. A full copy keeps media, notes and label.</summary>
@@ -558,7 +575,7 @@ public static partial class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Glyph = source.Glyph, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale,
+            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition,
         };
         foreach (var slide in source.Slides)
         {

@@ -18,7 +18,7 @@ public sealed class ContentTests
     [
         typeof(ServiceItem), typeof(Theme), typeof(PropItem), typeof(StageLayout), typeof(Look), typeof(LookPreset),
         typeof(ClearGroup), typeof(ShowTimer), typeof(ShowMessage), typeof(AudioPlaylist), typeof(Macro), typeof(ServicePlan),
-        typeof(SlideGroup), typeof(SlideTag),
+        typeof(SlideGroup), typeof(SlideTag), typeof(Shader),
     ];
     static IEnumerable<object[]> AllKinds => Kinds.Select(t => new object[] { t });
 
@@ -49,7 +49,7 @@ public sealed class ContentTests
         [
             "CanvasObject.AllCaps", "CanvasObject.Owner", "CanvasObject.PreviewText",
             "Macro.CurrentStep", "Macro.IsRunning", "Macro.IsSelected", "Macro.LastReason", "Macro.LastRun", "Macro.WaitText", "MacroStep.Depth", "MacroStep.Error",
-            "PropItem.ClearsIn", "PropItem.IsLive", "PropItem.IsSelected",
+            "PropItem.ClearsIn", "PropItem.IsLive", "PropItem.IsSelected", "PropItem.Move",
             "ServiceItem.Arrangement", "ServiceItem.IsLive", "ServiceItem.Section", "ServicePlan.IsCurrent",
             "ShowMessage.HideLeft", "ShowMessage.IsSelected", "ShowMessage.IsShowing", "ShowTimer.IsSelected", "Slide.Item", "Slide.Number",
         ];
@@ -65,7 +65,7 @@ public sealed class ContentTests
         // Each of these is worked out from stored properties.
         CollectionAssert.AreEqual(KnownLists, found, string.Join(", ", found));
     }
-    static readonly string[] KnownLists = ["Macro.ActionSteps", "Macro.Log", "Slide.Objects"];
+    static readonly string[] KnownLists = ["Macro.ActionSteps", "Macro.Log", "Shader.Inputs", "Slide.Objects"];
 
 
     // ---- Random content ----
@@ -115,6 +115,7 @@ public sealed class ContentTests
             return a;
         }
         if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)) return Make(t.GetGenericArguments()[0].MakeArrayType(), r);
+        if (t == typeof(ShaderValues)) return new ShaderValues(Enumerable.Range(0, r.Next(4)).Select(_ => KeyValuePair.Create((string)Make(typeof(string), r), (string)Make(typeof(string), r))));
         if (typeof(IEnumerable).IsAssignableFrom(t)) { var list = Activator.CreateInstance(t)!; Fill(list, r); return list; }
         if (t.GetCustomAttributes<JsonDerivedTypeAttribute>().ToList() is { Count: > 0 } derived && t.IsAbstract) return Make(derived[r.Next(derived.Count)].DerivedType, r);
 

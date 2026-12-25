@@ -5,7 +5,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using System.ComponentModel;
 using Windows.UI;
 
@@ -34,6 +33,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         InitializeComponent();
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
+        ObjInspector.Canvas = SlideCanvas;
         ObjList.SelectionChanged += (_, o) => SetObject(o);
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
         PresTextScale.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => CommitScale()), true);
@@ -202,7 +202,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         SlideCanvas.Objects = slide.Objects;
         ObjList.Objects = slide.Objects;
-        SlideCanvas.Backdrop = BackdropOf(slide);
+        SlideCanvas.Behind = b => b.Behind(slide);
         if (!same || (_obj is not null && !slide.Objects.Contains(_obj))) SetObject(null);
         _syncing = true;
         if (SlideNotes.Text != slide.Notes) SlideNotes.Text = slide.Notes;
@@ -212,19 +212,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         RefreshPosition();
         UpdateFit();
         FillInspector();
-    }
-
-    // The row's backdrop already covers a media still, a shader and a transparent slide, as the card shows them.
-    Brush BackdropOf(Slide slide)
-    {
-        var row = _rows.FirstOrDefault(r => ReferenceEquals(r.Slide, slide));
-        if (row is not null) return row.ThumbBackdrop;
-        if (slide.IsTransparent) return ThumbView.TransparentBackdrop();
-        return new LinearGradientBrush
-        {
-            StartPoint = new(0, 0), EndPoint = new(1, 1),
-            GradientStops = { new() { Color = slide.BgA }, new() { Color = slide.BgB, Offset = 1 } },
-        };
     }
 
     void UpdateLive()
@@ -364,22 +351,10 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         AddObject(o);
     }
 
-    /// <summary>Lists the pictures and videos of the library: one submenu for each folder, then the items in no folder.</summary>
-    void OnMediaMenuOpening(object sender, object e)
-    {
-        MediaMenu.Items.Clear();
-        var media = MediaBin.Items.Where(i => !i.IsAudio && i.Input.Length == 0).ToLookup(i => i.FolderId);
-        foreach (var f in Library.FoldersOf(FolderKind.Media).Where(f => media.Contains(f.Id)))
-        {
-            var sub = new MenuFlyoutSubItem { Text = f.Name, Icon = new FontIcon { Glyph = "\uE8B7" } };
-            foreach (var i in media[f.Id]) sub.Items.Add(Choice(i));
-            MediaMenu.Items.Add(sub);
-        }
-        foreach (var i in media.Where(g => g.Key is not { } id || Library.Folders.All(f => f.Id != id)).SelectMany(g => g)) MediaMenu.Items.Add(Choice(i));
-        if (MediaMenu.Items.Count == 0) MediaMenu.Items.Add(new MenuFlyoutItem { Text = "No media. Import files on the Show page.", IsEnabled = false });
-
-        MenuFlyoutItem Choice(BinItem i) => Controls.BinMenu.Command(i.Name, i.Kind == MediaKind.Image ? "\uEB9F" : "\uE714", !i.IsMissing, () => InsertMedia(i));
-    }
+    void OnMediaMenuOpening(object sender, object e) => InsertMenus.Media(MediaMenu.Items, InsertMedia);
+    void OnShaderMenuOpening(object sender, object e) => InsertMenus.Shaders(ShaderMenu.Items, null, AddObject);
+    void OnFilterGalleryOpening(object sender, object e) { FilterGallery.Selected = ""; FilterGallery.Fill(); }
+    void OnFilterPicked(Effect effect) { FilterFlyout.Hide(); AddObject(ShaderCatalog.FilterLayer(effect.Name)); }
 
     void InsertMedia(BinItem i)
     {
@@ -437,6 +412,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         PresTextScale.Header = $"Text size · {PresTextScale.Value}%";
         _scaleStart = item.TextScale;
         _scaleDirty = false;
+        PresTransition.Place = TransitionPlace.Of(item);
     }
 
     // A ComboBox rebuilt inside its own SelectionChanged misbehaves, so the list is only rewritten when it differs.
@@ -458,7 +434,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SetChoices(SlideGroupBox, GroupCatalog.Choices(item), slide.Group);
         SlideEnabled.IsOn = slide.IsEnabled;
         if (SlideHotKey.Text != slide.HotKey) SlideHotKey.Text = slide.HotKey;
-        SlideBackground.Text = BackgroundOf(slide);
+        SlideBackground.Content = BackgroundOf(slide);
+        SlideTransition.Place = TransitionPlace.Of(new[] { slide });
         FillActions(slide);
     }
 
@@ -466,6 +443,31 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (slide.Media is { } m) return string.Join(" · ", new[] { m.KindName, m.Name, m.Length }.Where(x => x.Length > 0));
         return slide.Shader.Length > 0 ? $"Shader · {slide.Shader}" : "Theme background";
+    }
+
+    /// <summary>The shader behind the words. A media action of the slide covers it, so the menu says so.</summary>
+    void OnBackgroundMenuOpening(object sender, object e)
+    {
+        BackgroundMenu.Items.Clear();
+        if (_slide is not { } slide || _item is not { } item) return;
+        if (slide.Media is not null)
+        {
+            BackgroundMenu.Items.Add(new MenuFlyoutItem { Text = "The media action of the slide covers the background", IsEnabled = false });
+            BackgroundMenu.Items.Add(new MenuFlyoutSeparator());
+        }
+        foreach (var name in ShaderCatalog.Backgrounds.Select(b => b.Name).Prepend(""))
+        {
+            var choice = new RadioMenuFlyoutItem { Text = name.Length == 0 ? "Theme background" : name, GroupName = "SlideShader", IsChecked = name == slide.Shader };
+            choice.Click += (_, _) => Commit("Change background", slide.Shader, name, v => slide.Shader = v);
+            BackgroundMenu.Items.Add(choice);
+        }
+        BackgroundMenu.Items.Add(new MenuFlyoutSeparator());
+        BackgroundMenu.Items.Add(BinMenu.Command("Use on all slides", "\uE8C8", item.Slides.Any(s => s.Shader != slide.Shader), () =>
+        {
+            var (name, before) = (slide.Shader, item.Slides.Select(s => (Slide: s, s.Shader)).ToList());
+            UndoStack.Edit.Do("Change background of all slides", () => before.ForEach(b => b.Slide.Shader = name), () => before.ForEach(b => b.Slide.Shader = b.Shader));
+        }));
+        if (ShaderCatalog.Find(slide.Shader) is { } shader) BackgroundMenu.Items.Add(BinMenu.Command($"Edit {shader.Name}", "\uE70F", true, () => EditPage.Open(shader)));
     }
 
     void Commit<T>(string name, T before, T after, Action<T> set)

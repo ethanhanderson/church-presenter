@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Windows.UI;
 
 namespace ChurchPresenter.Controls;
 
@@ -52,8 +51,8 @@ public sealed class LibraryRow
     public string SpokenName => Missing ? $"{Title}, file missing" : Title;
     /// <summary>Items that can join a service as their own item: songs, scripture and presentations.</summary>
     public bool CanAdd => Target is LibraryEntry;
-    /// <summary>Everything but media and audio files opens in an editor.</summary>
-    public bool CanEdit => Kind is not (LibraryKind.Media or LibraryKind.Audio);
+    /// <summary>Everything but media and audio files opens in an editor. A shader is a media item without a file.</summary>
+    public bool CanEdit => Bin?.Shader is not null || Kind is not (LibraryKind.Media or LibraryKind.Audio);
     public bool CanPlay => Kind is LibraryKind.Media or LibraryKind.Audio;
 
     /// <summary>The whole library, read fresh, so items made in the Edit page or added to the service show at once.</summary>
@@ -280,31 +279,12 @@ public sealed partial class LibraryBrowser : UserControl
         _ => ("", "", ""),
     };
 
-    /// <summary>
-    /// A first look at the item: a song or scripture shows its first words over the transparent backdrop, as slide thumbnails
-    /// do; a presentation its first slide on a dark card; a stage layout its schematic. Media and props show no preview.
-    /// </summary>
+    /// <summary>A first look at the item: the first slide of a presentation, or a stage layout. Media and props show no preview.</summary>
     void Preview(LibraryRow r)
     {
-        PreviewStage.Visibility = Visibility.Collapsed;
-        PreviewText.Text = "";
-        PreviewCard.Visibility = Visibility.Visible;
-        switch (r.Target)
-        {
-            case LibraryEntry e:
-                PreviewText.Text = e.Summary.First is { Text.Length: > 0 } first ? first.Text : e.Title.Replace("Sermon: ", "");
-                PreviewCard.Background = e.Kind is ItemKind.Song or ItemKind.Scripture ? ThumbView.TransparentBackdrop()
-                    : new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Color = Color.FromArgb(255, 0x1d, 0x2b, 0x53) }, new() { Color = Color.FromArgb(255, 0x3b, 0x1f, 0x4f), Offset = 1 } } };
-                break;
-            case StageLayout l:
-                PreviewStage.Layout = l;
-                PreviewStage.Visibility = Visibility.Visible;
-                PreviewCard.Background = new SolidColorBrush(Microsoft.UI.Colors.Black);
-                break;
-            default:
-                PreviewCard.Visibility = Visibility.Collapsed;
-                break;
-        }
+        object? first = r.Target switch { LibraryEntry e => Library.Look(e).Slides.FirstOrDefault(), StageLayout l => l, _ => null };
+        PreviewCard.Visibility = Vis(first is not null);
+        PreviewImage.Item = first;
     }
 
     void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -338,7 +318,7 @@ public sealed partial class LibraryBrowser : UserControl
     /// <summary>Edits the item where it is: the service copy of an entry if the service has one, otherwise the library item alone.</summary>
     void Edit(LibraryRow r)
     {
-        object target = r.Target is LibraryEntry e ? EditSession.TextItems.FirstOrDefault(i => i.Id == e.Id) ?? (object)Library.Open(e) : r.Target;
+        object target = r.Target is LibraryEntry e ? EditSession.TextItems.FirstOrDefault(i => i.Id == e.Id) ?? (object)Library.Open(e) : r.Bin?.Shader ?? r.Target;
         Opened?.Invoke();
         EditPage.Open(target, start: StartArrangement.Default);
     }

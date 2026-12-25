@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the next large systems fit into the app: a GPU output pipeline, flexible layers, custom shaders, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The first stage of section 2, the GPU output, and step A of section 5 are built too. The rest is not.
+This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the shaders and transitions of section 4, and step A of section 5 are built too. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -10,7 +10,7 @@ This file says how the next large systems fit into the app: a GPU output pipelin
 | --- | --- | --- |
 | Content by id, with links | `Data/ContentLinks.cs`, `Storage` | A new kind of content is one model class and one value of `ContentKind`. Saving, renames and Recently deleted then work. |
 | Commands | `Commands` | A new kind of content is one line in `Kinds.All`. Then `cpres` can list, read, change, check and undo it. |
-| `OutputSnapshot` | `Data/Output.cs` | One record says what every screen shows at one moment. The preview, a macro's dry run, the history and `cpres render` draw from it. |
+| `OutputSnapshot` | `Data/Output.cs` | One record says what every screen shows at one moment. The outputs, the preview, a macro's dry run, the history and `cpres render` draw from it. |
 | The layer stack | `LiveState.Layers`, `ArrangeLayers` | The operator and agents add, order and remove layers. A layer set and a clear group use the layer's key. |
 
 Three rules keep this true:
@@ -37,11 +37,11 @@ Left for the compositor: alpha key, video delay, bit depth and HDR, NDI, perform
 
 ## 2. The GPU output pipeline
 
-The first stage is built: the output windows draw through the compositor and play video. The previews in the app still make XAML elements with `OutputView`.
+Built: the compositor draws the output windows with their video, each preview and small picture in the app, and `cpres render`. There is one drawing code, so a new kind of layer or object needs only `PlanBuilder` and `PlanPainter`.
 
 ```
 LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor → outputs
-             UI thread        plain values, UI thread      a thread for each output    display and window now; NDI, record and preview later
+             UI thread        plain values, UI thread      a thread for each output    display, window and preview now; NDI and record later
 ```
 
 | Part | Where (`Controls/Rendering`) | What it does |
@@ -49,6 +49,8 @@ LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor 
 | Plan | `FramePlan.cs`, `PlanBuilder.cs` | Plain values for one picture: ordered layers with source, place, opacity and transition. The UI thread makes it from the snapshot. |
 | Drawing | `PlanPainter.cs` | Draws a plan with Win2D on Direct3D 11. Text and shapes stay in textures until the slide changes. |
 | Output | `OutputRenderer.cs`, `WaitableSwapChain.cs` | One thread, one graphics device and one swap chain for each output. After an error it makes them again from the last plan. |
+| Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, and the edit canvas. It has its own renderer in a `SwapChainPanel`, with a low priority. |
+| Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
 | Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, in frame server mode. Each output gets a copy of each frame. |
 
 Decisions, with the reason from measurements on three displays (240, 60 and 60.26 Hz):
@@ -56,42 +58,70 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 - **Each output draws at the rate of its own display.** One clock for all displays repeats or drops pictures on every display with another rate. A display that is faster than 60 Hz shows each picture for 2, 3 or 4 refreshes.
 - **One device for each output.** Win2D lets one thread at a time into a device, so on a shared device one slow display makes all of them slow.
 - **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
+- **A preview never uses the device of an output.** It draws the same plan again, at about 30 pictures a second (60 on a 240 Hz display). A second preview is a second swap chain, and Microsoft advises at most four `SwapChainPanel`s, so a list of cards uses still pictures.
+- **A preview shows the still of a video.** To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
+- **A page that appears can stop the video for a moment.** 0.1 to 0.4 s after a change to the Show page, the player and the output both wait for Windows for up to about 200 ms. The output draws in 1 ms, and the gap is the same without the previews and the card pictures. The cause is not known.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
 - **`OutputSnapshot` stays on the UI thread.** `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Give only the plan to another thread, and never put a GPU object into a plan.
 
-**Speed.** Measured on the development computer at 4K and 60 Hz, from the action to the changed pixels on the display. ProPresenter 22.2 is the baseline, and it opened a larger library than the app, which had the samples.
+**Acceptance criteria.** A change to the outputs, the start or the page load is finished when it is inside these limits. Measured on the development computer at 4K and 60 Hz, from the action to the changed pixels on the display. ProPresenter 22.2 is the baseline, and it opened a larger library than the app, which had the samples. The previews on the compositor did not change these times: the build before them gave the same in turn.
 
-| Action | ChurchPresenter | ProPresenter |
-| --- | --- | --- |
-| Start until the service shows | 0.9 s | 13.8 s |
-| Click on a slide | 24 to 50 ms | 110 to 230 ms |
-| Audience screens on | 17 to 31 ms | 22 to 46 ms |
-| Audience screens off | 12 to 25 ms | 24 to 44 ms |
+| Check | Limit | ChurchPresenter | ProPresenter |
+| --- | --- | --- | --- |
+| Start until the service shows | 1.5 s | 0.9 s, 1.4 s until every card has its picture | 13.8 s |
+| Click on a slide | 60 ms | 12 to 38 ms | 110 to 230 ms |
+| Audience screens on or off | 50 ms | 9 to 35 ms | 22 to 46 ms |
+| Longest gap in a video that plays | 50 ms | 51 ms at rest, 83 ms with the UI thread stopped, up to about 200 ms at a page change, **over the limit** | not measured |
+
+These are also true, on a real display:
+
+- The picture goes on while the UI thread is busy.
+- The picture is right for each picture fit, with moved corners, with a changed output color, with a layer that fades, and in a rehearsal window. Look at the display itself: `cpres render screen` shows the whole picture, without the corners and the output color. The page of an output shows them.
+- A slide, a prop and a stage layout look the same in the preview and on the output.
+
+Do not make unit tests of the times, because other work on the computer changes them. The app must count late frames and measure these times itself, and `cpres` must report them (T6, performance numbers). That is not built. Do not add a separate program to measure. Unit tests of the outputs are only for faults that a person sees too late, such as an output that does not start again.
 
 What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposite`), another thread reads the library while the UI thread makes the window, and the page comes before the title bar. Do not read the library in the constructor of a page or the window.
 
 Next stages:
 
 - **Blend and mask** of a layer, with Direct2D effects.
-- **The previews** become small copies of the screen's picture. Win2D warns against more than one or two swap chains on a page, so a page with many cards uses image sources.
-
-**How to change over.** `cpres render` draws with XAML, and `cpres render --output` draws with the compositor, so the two pictures can be compared. The output windows have moved. Next come the previews, then `OffscreenHost`. Remove the XAML drawing when no caller is left. Until then, a new kind of layer or object needs both `OutputView` and `PlanBuilder`.
 
 ## 3. Flexible layers
 
 The stack stays data: an ordered list in the setting `layers`. ProPresenter has a fixed set, and the operator's own layers are a strength of this app.
 
-- New properties go on the layer, each with a default: place and size, mask, blend mode, transition. An old library then opens without a change.
+- New properties go on the layer, each with a default: place and size, mask, blend mode. The transition is built, on the content and not on the layer (section 4). An old library then opens without a change.
 - New kinds of layer are new sources for the compositor: a camera or capture input, an NDI input, a second slide layer.
-- A layer that the operator adds can play in every layer set and clear group, as now. The renderer must not depend on a name. `OutputView` and `PlanBuilder` still do: a layer set with the name "Lower third" gets another slide layout. That choice becomes a property of the layer set.
+- A layer that the operator adds can play in every layer set and clear group, as now. The renderer must not depend on a name. `PlanBuilder` still does: a layer set with the name "Lower third" gets another slide layout. That choice becomes a property of the layer set.
 
-## 4. Custom shaders
+## 4. Shaders and transitions
 
-`cpres get shader` works now, but only to read. To make shaders content:
+Built. A shader is content of the library, of the kind `shader`, with one of three uses:
 
-- Add the kind `shader`: HLSL text, a note, two colors and named number inputs with a range. The four built-in shaders become its first items.
-- Compile when the item is saved, with `D3DCompile`. A shader that does not compile is refused with the line and the message, as a macro script is now. Store the text; the compiled form is a cache.
-- Draw a new shader off-screen before it can go live. A shader that is too slow can make Windows reset the GPU, and that takes every screen away for a moment.
+| Use | What it is | Where it goes |
+| --- | --- | --- |
+| Background | A stack of layers: shader code, words, a media item, a shape, or a filter over all that is below. A words layer can show the live slide. | The media bin, a slide, a layer of the output |
+| Filter | Code that changes one object, or all that is below a filter layer | The Effects tab of an object on a slide, in a theme or in a background |
+| Transition | Code that mixes the old and the new picture | The bar of the Show page, a slide, a presentation, a media item, a shader, a prop |
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Language | `Data/ShaderCode.cs` | HLSL with `float4 Draw(float2 uv)`. A line such as `input float Speed = 0.3 (0 to 2);` makes a control in the editor and a value for agents. It compiles with `D3DCompile` and gives the line of an error. The library stores the text only. |
+| Built-in effects | `Assets/Shaders/*.hlsl` | The filters and the transitions of the app, in the same language. They cannot change. "Make my own copy" puts one into the library. A new effect is only a new part in these files. |
+| Catalog | `Data/Shaders.cs` | Finds an effect by its name: first the library, then the app. |
+| Drawing | `FramePlan.cs`, `PlanPainter.cs` | A filter is an `EffectItem` of a plan layer. A transition is a `PlanMove` on the layer that comes in. |
+| Choice | `Data/TransitionSettings.cs`, `Controls/TransitionPicker.xaml` | The settings of the bar, and the gallery with a moving preview. |
+
+Rules:
+
+- **The nearest transition wins**, as in ProPresenter: the slide, then the presentation, then the bar for all slides. Media: the item, then the bar for all media.
+- **Slides and media change each on their own.** A background that stays the same does not take part in the transition of the words.
+- **A change in the middle of a transition goes on from the picture on the screen**, so a fast operator never sees a jump.
+- **Code that does not compile never stops the show.** `cpres apply` refuses it. The editor keeps the text and shows the error; a transition with an error becomes a dissolve.
+- **The picker refuses one close in its first second.** The Windows App SDK takes the focus from a flyout after the first swap chain in it, and the flyout closes. Test this again after an update of the SDK, and remove the code when the fault is gone.
+
+Left: a check that a new shader is fast enough before it goes live. A shader that is too slow can make Windows reset the graphics card, and that takes every screen away for a moment. Also left: filters on props, and a shader layer from the insert menu of a theme.
 
 ## 5. ProPresenter features, in order
 
@@ -125,9 +155,10 @@ Missing: a log of changes with a time and a device, a rule for two edits of one 
 
 1. Real screens with the drawing of today. Built.
 2. Step A, beside it: it needs no new system. Built.
-3. The compositor, with video playback. Built for the output windows. The previews come next.
-4. Layer properties, custom shaders and step D on the compositor.
-5. MCP and cloud sync at any time.
+3. The compositor, with video playback. Built, for the output windows and the previews.
+4. Shaders and transitions. Built.
+5. Layer properties and step D on the compositor.
+6. MCP and cloud sync at any time.
 
 ## Sources
 

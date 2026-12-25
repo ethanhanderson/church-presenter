@@ -381,11 +381,11 @@ public sealed class AppLibraryTests
     [TestMethod]
     public void ASampleLeavesNoTransition()
     {
-        var before = Controls.TransitionControl.All.ToDictionary();
+        var before = TransitionSettings.All.ToDictionary();
         Live.Load(LiveState.Scenarios[1]);
-        Controls.TransitionControl.Restore(new Dictionary<string, Controls.TransitionSetting> { ["Slides"] = new(0, "Push", 3) });
+        TransitionSettings.Restore(new Dictionary<string, TransitionSetting> { ["Slides"] = new(0, "Push", 3) });
         Live.Load(LiveState.Scenarios[0]);
-        CollectionAssert.AreEquivalent(before, Controls.TransitionControl.All.ToDictionary());
+        CollectionAssert.AreEquivalent(before, TransitionSettings.All.ToDictionary());
     }
 
     [TestMethod]

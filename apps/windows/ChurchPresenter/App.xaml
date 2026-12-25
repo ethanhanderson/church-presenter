@@ -53,6 +53,12 @@
             <Style x:Key="CriticalCaptionTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
                 <Setter Property="Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
             </Style>
+            <!-- A flyout is 456 wide at most, which is too small for a gallery with a preview. -->
+            <Style x:Key="WideFlyoutStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                <Setter Property="MaxWidth" Value="1000" />
+                <Setter Property="MaxHeight" Value="760" />
+                <Setter Property="Padding" Value="20,16,20,16" />
+            </Style>
             <Style x:Key="SecondaryIconStyle" TargetType="FontIcon">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>

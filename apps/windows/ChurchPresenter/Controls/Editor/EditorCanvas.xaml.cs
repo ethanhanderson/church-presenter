@@ -1,21 +1,20 @@
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
-using Microsoft.UI.Text;
+using ChurchPresenter.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using System.Collections.Specialized;
-using System.ComponentModel;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.Foundation;
 using Windows.System;
-using Windows.UI;
 
 namespace ChurchPresenter.Controls.Editor;
 
 /// <summary>
-/// The shared editing canvas. Set Objects and Backdrop; read and set SelectedObject.
+/// The shared editing canvas. Set Objects and Behind; read and set SelectedObject. The picture is a plan that the painter of the
+/// outputs draws, so the editor is exactly what the audience sees.
 /// A click on an unlocked, visible object selects it; a click on empty frame clears the selection.
 /// Ensures: the canvas redraws when Objects changes, when any object's property changes, and when SelectedObject changes.
 /// Hidden objects are not drawn; locked objects are drawn but cannot be picked.
@@ -27,29 +26,28 @@ public sealed partial class EditorCanvas : UserControl
 {
     public static readonly DependencyProperty ObjectsProperty = DependencyProperty.Register(nameof(Objects), typeof(IList<CanvasObject>), typeof(EditorCanvas), new PropertyMetadata(null, (d, _) => ((EditorCanvas)d).OnObjectsChanged()));
     public static readonly DependencyProperty SelectedObjectProperty = DependencyProperty.Register(nameof(SelectedObject), typeof(CanvasObject), typeof(EditorCanvas), new PropertyMetadata(null, (d, _) => ((EditorCanvas)d).Redraw()));
-    public static readonly DependencyProperty BackdropProperty = DependencyProperty.Register(nameof(Backdrop), typeof(Brush), typeof(EditorCanvas), new PropertyMetadata(null, (d, e) => ((EditorCanvas)d).Frame.Background = (Brush?)e.NewValue));
     public static readonly DependencyProperty ShowSafeAreaProperty = DependencyProperty.Register(nameof(ShowSafeArea), typeof(bool), typeof(EditorCanvas), new PropertyMetadata(false, (d, e) => ((EditorCanvas)d).SafeArea.Visibility = (bool)e.NewValue ? Visibility.Visible : Visibility.Collapsed));
 
     public IList<CanvasObject>? Objects { get => (IList<CanvasObject>?)GetValue(ObjectsProperty); set => SetValue(ObjectsProperty, value); }
     public CanvasObject? SelectedObject { get => (CanvasObject?)GetValue(SelectedObjectProperty); set => SetValue(SelectedObjectProperty, value); }
-    /// <summary>What the frame shows behind the objects: the slide background, a checkerboard or a preview slide.</summary>
-    public Brush? Backdrop { get => (Brush?)GetValue(BackdropProperty); set => SetValue(BackdropProperty, value); }
     public bool ShowSafeArea { get => (bool)GetValue(ShowSafeAreaProperty); set => SetValue(ShowSafeAreaProperty, value); }
 
     /// <summary>Raised when a click on the canvas changes the selection (not when SelectedObject is set in code).</summary>
     public event EventHandler<CanvasObject?>? SelectionChanged;
 
-    /// <summary>Optional element drawn under the objects, inside the frame, such as a live slide behind a prop.</summary>
-    public UIElement? Underlay
+    /// <summary>What the frame shows behind the objects. The canvas asks for it at each drawing.</summary>
+    internal Func<PlanBuilder, Items<PlanItem>>? Behind { get; set { field = value; DrawPicture(); } }
+
+    /// <summary>The code of the selected shader layer is open under the picture.</summary>
+    public bool ShowsCode { get; set { field = value; SyncCode(); } }
+
+    void SyncCode()
     {
-        get => _underlay;
-        set
-        {
-            if (_underlay is not null) Frame.Children.Remove(_underlay);
-            _underlay = value;
-            // Index 0 is the hit rectangle; the underlay goes right above it, below the objects.
-            if (value is not null) Frame.Children.Insert(1, value);
-        }
+        var o = ShowsCode && _following && SelectedObject is { Kind: CanvasKind.Shader, IsLocked: false, Code.Length: > 0 } sel ? sel : null;
+        if (o is null) Code.Leave();
+        else Code.Show(o, o.Code, code => o.Code = code);
+        Code.Visibility = o is null ? Visibility.Collapsed : Visibility.Visible;
+        CodeRow.Height = o is null ? new(0) : new(2, GridUnitType.Star);
     }
 
     /// <summary>A drag in progress: the object, where the pointer started, the object's box then, and the handle (null to move).</summary>
@@ -58,83 +56,71 @@ public sealed partial class EditorCanvas : UserControl
         public bool Moved { get; set; }
     }
 
-    UIElement? _underlay;
+    readonly PlanBuilder _builder = new(XamlFonts.Measure, _ => 0);
+    readonly ObjectWatch _objects;
     Drag? _drag;
-    INotifyCollectionChanged? _watched;
-    readonly List<CanvasObject> _hooked = [];
 
     public EditorCanvas()
     {
         InitializeComponent();
+        _objects = new(Redraw);
+        Fit.SizeChanged += (_, e) => (Picture.Width, Picture.Height) = (e.NewSize.Width, e.NewSize.Height);
         Frame.PointerPressed += OnPressed;
         Frame.PointerMoved += OnMoved;
         Frame.PointerReleased += OnReleased;
         Frame.PointerCaptureLost += OnCaptureLost;
-        Unloaded += (_, _) => Unhook();
+        Loaded += (_, _) => Follow();
+        Unloaded += (_, _) => Follow();
     }
 
-    // ---- Watching the objects ----
+    bool _following;
+
+    /// <summary>The events can come in the other order when an element moves, so only its state now counts.</summary>
+    void Follow()
+    {
+        if (IsLoaded == _following) return;
+        _following = IsLoaded;
+        if (_following) { SourceCatalog.Changed += DrawPicture; ThumbView.Changed += DrawPicture; }
+        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; }
+        _objects.Objects = _following ? Objects : null;
+        Redraw();
+    }
 
     void OnObjectsChanged()
     {
-        Unhook();
-        if (Objects is INotifyCollectionChanged c) { _watched = c; c.CollectionChanged += OnCollectionChanged; }
-        HookObjects();
+        if (!_following) return;
+        _objects.Objects = Objects;
         Redraw();
     }
-
-    void Unhook()
-    {
-        if (_watched is not null) _watched.CollectionChanged -= OnCollectionChanged;
-        _watched = null;
-        UnhookObjects();
-    }
-
-    void HookObjects()
-    {
-        if (Objects is null) return;
-        foreach (var o in Objects) { o.PropertyChanged += OnObjectChanged; _hooked.Add(o); }
-    }
-
-    void UnhookObjects()
-    {
-        foreach (var o in _hooked) o.PropertyChanged -= OnObjectChanged;
-        _hooked.Clear();
-    }
-
-    void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        UnhookObjects();
-        HookObjects();
-        Redraw();
-    }
-
-    void OnObjectChanged(object? sender, PropertyChangedEventArgs e) => Redraw();
 
     // ---- Drawing ----
 
-    /// <summary>Rebuilds the drawn objects and the selection outline.</summary>
+    /// <summary>Draws the objects and the selection outline again.</summary>
     public void Redraw()
     {
         Layer.Children.Clear();
         SelectionLayer.Children.Clear();
+        SyncCode();
+        DrawPicture();
         if (Objects is null) return;
-        foreach (var o in Objects.Where(o => !o.IsHidden)) Layer.Children.Add(Build(o));
+        foreach (var o in Objects.Where(o => !o.IsHidden)) Layer.Children.Add(Box(o));
         if (SelectedObject is { IsHidden: false } sel && Objects.Contains(sel)) SelectionLayer.Children.Add(Outline(sel));
         DrawGuides();
     }
 
-    static FrameworkElement Build(CanvasObject o)
+    /// <summary>Draws only the picture. Nothing happens when it is the same.</summary>
+    public void DrawPicture()
     {
-        // The screens' own drawing, so the editor is exactly what the audience sees.
-        var box = ObjectVisual.Build(o, o.ShownText, o.Kind == CanvasKind.Media ? NoPicture(o) : null);
-        Canvas.SetLeft(box, o.X);
-        Canvas.SetTop(box, o.Y);
+        if (_following) Picture.Show(ItemPicture.Whole(_builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [])));
+    }
+
+    static Border Box(CanvasObject o)
+    {
+        var box = new Border { Width = o.W, Height = o.H };
+        Place(box, o);
         AutomationProperties.SetName(box, o.Name);
         return box;
     }
-
-    const double Pad = 16;
 
     /// <summary>Position and turn an element to match an object. The turn is about the center, as on the screens.</summary>
     static void Place(FrameworkElement e, CanvasObject o)
@@ -143,17 +129,6 @@ public sealed partial class EditorCanvas : UserControl
         Canvas.SetTop(e, o.Y);
         e.RenderTransformOrigin = new Point(0.5, 0.5);
         e.RenderTransform = new RotateTransform { Angle = o.Rotation };
-    }
-
-    /// <summary>Tells the user which media item has no picture. Only the editor shows it.</summary>
-    static UIElement NoPicture(CanvasObject o)
-    {
-        var why = SourceCatalog.Find(o.MediaFile) switch { null => "not in the library", { Missing: true } => "file missing", _ => "no picture" };
-        var light = new SolidColorBrush(Color.FromArgb(255, 220, 220, 225));
-        var stack = new StackPanel { Spacing = 12, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        stack.Children.Add(new FontIcon { Glyph = "\uEB9F", FontSize = 96, Foreground = light });
-        stack.Children.Add(new TextBlock { Text = $"{o.MediaFile} · {why}", FontSize = 40, Foreground = light, TextTrimming = TextTrimming.CharacterEllipsis });
-        return new Border { Background = new SolidColorBrush(Color.FromArgb(255, 28, 28, 32)), Child = stack, Padding = new Thickness(Pad) };
     }
 
     /// <summary>The outline and eight handles, in one canvas that turns with the object.</summary>

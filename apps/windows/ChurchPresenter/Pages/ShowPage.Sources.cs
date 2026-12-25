@@ -157,6 +157,7 @@ public sealed partial class ShowPage
         BinEmpty.Visibility = Ui.Vis(n == 0);
         ImportButton.IsEnabled = MediaBin.CanChange && !MediaImport.IsRunning;
         NewBinFolderButton.IsEnabled = MediaBin.CanChange;
+        NewShaderButton.IsEnabled = MediaBin.CanChange && !audio;
         BinCount.Visibility = q.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -190,7 +191,7 @@ public sealed partial class ShowPage
         bool table = BinViewMode.SelectedIndex == 1;
         MediaGrid.Layout = table ? new StackLayout { Spacing = 2 } : _binGridLayout;
         MediaGrid.ItemTemplate = table ? (DataTemplate)Resources["MediaRowTemplate"] : _binGridTemplate;
-        BinSizePanel.Visibility = table ? Visibility.Collapsed : Visibility.Visible;
+        ShowSizes();
     }
 
     void OnBinSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)

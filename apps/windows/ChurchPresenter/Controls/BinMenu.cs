@@ -23,7 +23,9 @@ public static class BinMenu
         bool can = MediaBin.CanChange;
         if (play is not null) { items.Add(Command("Play", "\uE768", !i.IsMissing, play)); items.Add(new MenuFlyoutSeparator()); }
         items.Add(Command("Rename…", "\uE8AC", can, () => Ask.Name(at, "Name", i.Name, "Rename", name => Ask.Try("Rename", () => MediaBin.Rename(i, name)))));
-        items.Add(Command("Playback options…", "\uE713", can, () => Playback(at, i)));
+        if (i.Shader is { } shader) items.Add(Command("Edit", "\uE70F", can, () => Pages.EditPage.Open(shader)));
+        else items.Add(Command("Playback options…", "\uE713", can, () => Playback(at, i)));
+        if (!i.IsAudio) items.Add(Command(i.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, can, () => TransitionPicker.Open(at, TransitionPlace.Of(i))));
         var move = new MenuFlyoutSubItem { Text = "Move to", Icon = new FontIcon { Glyph = "\uE8DE" }, IsEnabled = can };
         foreach (var f in Library.FoldersOf(i.IsAudio ? FolderKind.Audio : FolderKind.Media).Prepend(null))
         {
@@ -34,7 +36,7 @@ public static class BinMenu
         items.Add(move);
         items.Add(Command("Duplicate", "\uE8C8", can, () => Ask.Try("Duplicate", () => MediaBin.Duplicate(i))));
         items.Add(new MenuFlyoutSeparator());
-        if (i.Input.Length == 0)
+        if (i.Input.Length == 0 && i.Shader is null)
         {
             items.Add(Command(i.IsMissing ? "Find file…" : "Replace file…", "\uE8E5", can && !i.IsLive, () => Relink(at, i)));
             items.Add(Command("Show in File Explorer", "\uE838", i.File.Length > 0 && !i.IsMissing, () => Ask.ShowInExplorer(i.File)));

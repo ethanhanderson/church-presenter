@@ -284,42 +284,33 @@ public static class AgentCommands
         {
             var screen = Live.FindScreen(name)
                 ?? throw CommandException.NotFound($"No screen has the name \"{name}\". They are {string.Join(", ", Live.Screens.Select(s => s.Name))}.");
-            return r.Has("output") ? await Picture(ItemPicture.PlanOfScreen(screen), width) : await Picture(() => ItemPicture.OfScreen(screen), width);
+            return await Picture(ItemPicture.OfScreen(screen), width);
         }
         var kind = Kinds.Of(r.Args[0]);
         var item = kind.Find(name);
-        if (r.Has("output")) return await Picture(kind.Key switch
-        {
-            "presentation" => Slide(PresentationKind.Open(item.Id).Slides, s => s.Number.ToString(), ItemPicture.PlanOfSlide),
-            "prop" => ItemPicture.PlanOfProp(PropCatalog.All.First(p => p.Id.ToString() == item.Id)),
-            "stage-layout" => ItemPicture.PlanOfStage(StageLayout.All.First(l => l.Id.ToString() == item.Id)),
-            _ => throw CommandException.Invalid($"render --output works for a presentation, prop, stage-layout and screen, and not for a {kind.Key}."),
-        }, width);
-        Func<Microsoft.UI.Xaml.FrameworkElement> picture = kind.Key switch
+        return await Picture(kind.Key switch
         {
             "presentation" => Pick(PresentationKind.Open(item.Id).Slides, s => s.Number.ToString(), ItemPicture.OfSlide),
             "theme" => Pick(ThemeCatalog.All.First(t => t.Id.ToString() == item.Id).Slides, s => s.Name, ItemPicture.OfThemeSlide),
-            "prop" => () => ItemPicture.OfProp(PropCatalog.All.First(p => p.Id.ToString() == item.Id)),
-            "stage-layout" => () => ItemPicture.OfStage(StageLayout.All.First(l => l.Id.ToString() == item.Id)),
-            "shader" => () => ItemPicture.OfShader(ShaderCatalog.Find(item.Id)!),
-            _ => throw CommandException.Invalid($"A {kind.Key} has no picture. render works for a presentation, theme, prop, stage-layout, shader and screen."),
-        };
-        return await Picture(picture, width);
+            "prop" => ItemPicture.OfProp(PropCatalog.All.First(p => p.Id.ToString() == item.Id)),
+            "stage-layout" => ItemPicture.Of(StageLayout.All.First(l => l.Id.ToString() == item.Id)),
+            "shader" => ItemPicture.Of(ShaderCatalog.All.First(s => s.Id.ToString() == item.Id)),
+            "effect" => ItemPicture.Of(EffectKind.ById(item.Id)),
+            _ => throw CommandException.Invalid($"A {kind.Key} has no picture. render works for a presentation, theme, prop, stage-layout, shader, effect and screen."),
+        }, width);
 
-        // The slide is checked now, before a window opens for it.
-        Func<Microsoft.UI.Xaml.FrameworkElement> Pick<T>(IList<T> slides, Func<T, string> named, Func<T, Microsoft.UI.Xaml.FrameworkElement> draw) => Slide<T, Func<Microsoft.UI.Xaml.FrameworkElement>>(slides, named, s => () => draw(s));
-
-        TPicture Slide<T, TPicture>(IList<T> slides, Func<T, string> named, Func<T, TPicture> draw)
+        OutputPlan Pick<T>(IList<T> slides, Func<T, string> named, Func<T, OutputPlan> plan)
         {
             var want = r.Flag("slide") ?? "1";
-            var slide = int.TryParse(want, out var n) && n >= 1 && n <= slides.Count ? slides[n - 1] : slides.FirstOrDefault(s => named(s).Equals(want, StringComparison.OrdinalIgnoreCase)) ?? throw CommandException.NotFound($"{item.Name} has no slide {want}. It has {slides.Count}, counted from 1.");
-            return draw(slide);
+            return plan(int.TryParse(want, out var n) && n >= 1 && n <= slides.Count ? slides[n - 1] : slides.FirstOrDefault(s => named(s).Equals(want, StringComparison.OrdinalIgnoreCase)) ?? throw CommandException.NotFound($"{item.Name} has no slide {want}. It has {slides.Count}, counted from 1."));
         }
     }
 
-    static async Task<JsonNode> Picture(Func<Microsoft.UI.Xaml.FrameworkElement> make, int width) => Answer(await OffscreenHost.Draw(make, width, width * 9 / 16));
-    static async Task<JsonNode> Picture(OutputPlan plan, int width) => Answer(await OffscreenHost.Draw(plan, width, width * 9 / 16));
-    static JsonObject Answer((byte[] Png, int W, int H) p) => new() { ["file"] = Convert.ToBase64String(p.Png), ["type"] = "image/png", ["width"] = p.W, ["height"] = p.H };
+    static async Task<JsonNode> Picture(OutputPlan plan, int width)
+    {
+        int height = width * 9 / 16;
+        return new JsonObject { ["file"] = Convert.ToBase64String(await StillPictures.Png(plan, width, height)), ["type"] = "image/png", ["width"] = width, ["height"] = height };
+    }
 
     // ---- The live show ----
 

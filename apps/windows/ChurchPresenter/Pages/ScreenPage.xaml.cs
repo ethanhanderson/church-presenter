@@ -30,7 +30,7 @@ public sealed partial class ScreenPage : Page
         foreach (var (name, hex) in Colors)
         {
             var b = new Button { Content = name };
-            b.Click += (_, _) => BackgroundPicker.Color = OutputView.ParseColor(hex);
+            b.Click += (_, _) => BackgroundPicker.Color = Ui.ParseColor(hex);
             BackgroundPresets.Children.Add(b);
         }
         Loaded += (_, _) => { _live.OutputChanged += Refresh; OutputWindows.Changed += Refresh; Refresh(); };
@@ -65,7 +65,7 @@ public sealed partial class ScreenPage : Page
         var looks = _s.LookOptions;
         if (LookBox.ItemsSource is not string[] shown || !shown.SequenceEqual(looks)) LookBox.ItemsSource = looks;
         LookBox.SelectedItem = _s.Look;
-        var color = OutputView.ParseColor(_s.Background);
+        var color = Ui.ParseColor(_s.Background);
         BackgroundSwatch.Background = Ui.Brush(color);
         BackgroundText.Text = Colors.FirstOrDefault(c => c.Hex == _s.Background).Name ?? _s.Background;
         AutomationProperties.SetName(BackgroundButton, $"Background color, {BackgroundText.Text}");

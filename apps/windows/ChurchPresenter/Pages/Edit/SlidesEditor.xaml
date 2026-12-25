@@ -54,6 +54,28 @@
                         <MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" Opening="OnMediaMenuOpening" />
                     </Button.Flyout>
                 </Button>
+                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE706;" FontSize="16" />
+                        <TextBlock Text="Shader" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="ShaderMenu" Placement="BottomEdgeAlignedLeft" Opening="OnShaderMenuOpening" />
+                    </Button.Flyout>
+                </Button>
+                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE71C;" FontSize="16" />
+                        <TextBlock Text="Filter" />
+                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnFilterGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" Picked="OnFilterPicked" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
                 <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" Click="OnUndo" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
                     <FontIcon Glyph="&#xE7A7;" FontSize="16" />
@@ -228,6 +250,7 @@
                             <ComboBox x:Name="PresTheme" Header="Theme" HorizontalAlignment="Stretch" PlaceholderText="No theme" SelectionChanged="OnThemeChanged" AutomationProperties.AutomationId="PresTheme" />
                             <Slider x:Name="PresTextScale" Header="Text size" Minimum="50" Maximum="200" StepFrequency="5" TickFrequency="25" TickPlacement="Outside" Value="100"
                                     ValueChanged="OnScaleChanged" LostFocus="OnScaleLostFocus" KeyUp="OnScaleKeyUp" AutomationProperties.AutomationId="PresTextScale" />
+                            <controls:TransitionField x:Name="PresTransition" AutomationProperties.AutomationId="PresTransition" />
                         </StackPanel>
                     </ScrollViewer>
                     <ScrollViewer x:Name="SlideScroll" Grid.Row="1" Visibility="Collapsed">
@@ -239,10 +262,15 @@
                             <HyperlinkButton Content="Edit groups and labels" Padding="0" Margin="0,-10,0,0" Click="OnEditGroups" AutomationProperties.AutomationId="SlideEditGroups" />
                             <ToggleSwitch x:Name="SlideEnabled" Header="Enabled" OnContent="Played in the show" OffContent="Skipped in the show" Toggled="OnEnabledToggled" AutomationProperties.AutomationId="SlideEnabled" />
                             <TextBox x:Name="SlideHotKey" Header="Hot key" MaxLength="1" Width="96" HorizontalAlignment="Left" LostFocus="OnHotKeyLostFocus" AutomationProperties.AutomationId="SlideHotKey" />
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="Background" Style="{StaticResource EditorHintTextStyle}" />
-                                <TextBlock x:Name="SlideBackground" TextWrapping="Wrap" AutomationProperties.AutomationId="SlideBackground" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Background" />
+                                <DropDownButton x:Name="SlideBackground" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="SlideBackground">
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout x:Name="BackgroundMenu" Opening="OnBackgroundMenuOpening" />
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
                             </StackPanel>
+                            <controls:TransitionField x:Name="SlideTransition" AutomationProperties.AutomationId="SlideTransition" />
                             <!--
                                 Slide actions, after the media action. A ListView, so the actions reorder by drag as in the
                                 WinUI Gallery's reorder sample; each row has a More menu (Change, Move up, Move down, Remove)

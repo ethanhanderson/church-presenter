@@ -10,12 +10,16 @@ sealed class ListKind<T> : Kind where T : class, IContent
 {
     public required Func<IList> Items { get; init; }
     public required ContentKind Stored { get; init; }
+    /// <summary>The kind of name that content uses for an item, when that is not Stored.</summary>
+    public Func<T, ContentKind>? NamedAs { get; init; }
     public Func<T, string> Detail { get; init; } = _ => "";
     /// <summary>Throws a problem that the format allows and the app does not.</summary>
     public Action<T, Action<string>> Check { get; init; } = (_, _) => { };
     public Func<T, string?> Live { get; init; } = _ => null;
     /// <summary>Runs after a change to an item. The value tells whether the item was the live look.</summary>
     public Action<T, bool> Changed { get; init; } = (_, _) => { };
+    /// <summary>Runs after undo took a new item away.</summary>
+    public Action<T> Withdrawn { get; init; } = _ => { };
     public Func<T, string> Keep { get; init; } = _ => "";
     public required Action<T> Remove { get; init; }
 
@@ -47,16 +51,17 @@ sealed class ListKind<T> : Kind where T : class, IContent
         (json["Id"], json["Name"]) = (id.ToString(), name);
         var next = (T)Parse(json, typeof(T), doc.Where);
         Check(next, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
+        ShaderRules.Check(next, batch, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         // A setter can correct a value that the document left out only when it runs, so a new item goes through its stored form.
         if (now is null) next = ContentLinks.Unpack<T>(ContentLinks.Pack(next).Json);
-        batch.Names.Add((Stored, name));
+        batch.Names.Add((NamedAs?.Invoke(next) ?? Stored, name));
         if (next is Theme theme) foreach (var s in theme.Slides) batch.Names.Add((Stored, ThemeCatalog.PathOf(theme, s)));
 
         var after = ContentLinks.Pack(next).Json;
         var known = new Dictionary<Guid, object>();
         Change change;
         if (now is null)
-            change = Change(doc, null, id.ToString(), name, "", View(next), () => { Items().Add(next); Changed(next, false); }, () => Items().Remove(next), null);
+            change = Change(doc, null, id.ToString(), name, "", View(next), () => { Items().Add(next); Changed(next, false); }, () => { Items().Remove(next); Withdrawn(next); }, null);
         else
         {
             var item = Item(now.Id);
@@ -142,6 +147,7 @@ sealed class PresentationKind : Kind
         (json["Id"], json["Title"]) = (id.ToString(), name);
         var next = (ServiceItem)Parse(json, typeof(ServiceItem), doc.Where);
         CheckItem(next, json, now is null ? null : Open(now.Id), doc.Where);
+        ShaderRules.Check(next, batch, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         return ChangeTo(doc, now, next, name, folder, batch);
     }
 
@@ -173,7 +179,6 @@ sealed class PresentationKind : Kind
         {
             var s = item.Slides[i];
             if (s.Group.Trim().Length == 0) Wrong($"content.Slides[{i}] needs a Group, such as \"Verse 1\".");
-            if (s.Shader.Length > 0 && ShaderCatalog.Find(s.Shader) is null) Wrong($"content.Slides[{i}].Shader: no shader has the name \"{s.Shader}\".");
             if (s.StoredObjects is { } objects)
             {
                 // get leaves out the default words object, so an agent that adds a picture to such a slide sends a list without it.
@@ -408,12 +413,12 @@ sealed class FolderKindOfAgents : Kind
 /// <summary>The media and audio bins. A new item comes from a file, with the command import.</summary>
 sealed class MediaKindOfAgents : Kind
 {
-    sealed record Media(string Detail = "", bool Loop = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill");
+    sealed record Media(string Detail = "", bool Loop = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", Transition? Transition = null);
 
     public override Type ContentType => typeof(Media);
     static BinItem Item(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
-    public override IEnumerable<Listed> List() => MediaBin.Items.Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
-    public override JsonObject Content(string id) => Item(id) is var i ? Json.Of(new Media(i.Detail, i.Loop, i.Start, i.End, i.Volume, i.Scale)) : null!;
+    public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Shader is null).Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
+    public override JsonObject Content(string id) => Item(id) is var i ? Json.Of(new Media(i.Detail, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Transition)) : null!;
     public override JsonObject? Info(string id)
     {
         var i = Item(id);
@@ -440,8 +445,10 @@ sealed class MediaKindOfAgents : Kind
         if (next.Scale is not ("Fill" or "Fit" or "Stretch")) throw CommandException.Invalid($"{doc.Where}: content.Scale is Fill, Fit or Stretch.");
         if (next.Volume is < 0 or > 1) throw CommandException.Invalid($"{doc.Where}: content.Volume goes from 0 to 1.");
         if (next.Start < 0 || next.End < 0 || next.End > 0 && next.End <= next.Start) throw CommandException.Invalid($"{doc.Where}: content.End is after content.Start, or 0 for the end of the file. Both are seconds.");
+        if (next.Transition?.Problem is { } bad) throw CommandException.Invalid($"{doc.Where}: content.Transition: {bad}. See list effect.");
+        if (ShaderCatalog.Find(name) is not null) throw new CommandException("conflict", $"{doc.Where}: a shader has the name \"{name}\".");
         batch.Names.Add((ContentKind.MediaCue, name));
-        var before = (item.Name, Folder: item.FolderId, Media: new Media(item.Detail, item.Loop, item.Start, item.End, item.Volume, item.Scale));
+        var before = (item.Name, Folder: item.FolderId, Media: new Media(item.Detail, item.Loop, item.Start, item.End, item.Volume, item.Scale, item.Transition));
         // The store writes at once, and a new folder must have its row before an item can be in it.
         void Put((string Name, Guid? Folder, Media Media) to)
         {
@@ -450,20 +457,10 @@ sealed class MediaKindOfAgents : Kind
             {
                 (c.Name, c.FolderId, c.Detail) = (to.Name, to.Folder, to.Media.Detail);
                 (c.Loop, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (to.Media.Loop, to.Media.Start, to.Media.End, to.Media.Volume, to.Media.Scale);
+                c.Transition = to.Media.Transition is { } t ? ContentJson.Write(t) : "";
             });
         }
         var folderName = doc.Folder ?? item.Folder;
         return Change(doc, now, now.Id, name, folderName, Json.Of(next), () => Put((name, folder, next)), () => Put(before), OnAir(now.Id));
     }
-}
-
-/// <summary>The GPU shaders. The app has a fixed set now, so an agent can read and use them, not change them.</summary>
-sealed class ShaderKind : Kind
-{
-    sealed record Shader(string Note, Windows.UI.Color A, Windows.UI.Color B);
-
-    public override Type ContentType => typeof(Shader);
-    public override IEnumerable<Listed> List() => ShaderCatalog.All.Select(s => new Listed(s.Name, s.Name, "", s.Note));
-    public override JsonObject Content(string id) => ShaderCatalog.Find(id) is { } s ? Json.Of(new Shader(s.Note, s.A, s.B)) : null!;
-    public override Change Prepare(Document doc, Batch batch) => throw CommandException.Invalid($"{doc.Where}: the shaders are part of the app, so this version cannot change them or add one. Use the name of a shader on a slide or on a shader layer.");
 }

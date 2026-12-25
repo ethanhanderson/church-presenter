@@ -1,30 +1,29 @@
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using Microsoft.UI;
-using Microsoft.UI.Text;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Windows.UI;
-using Windows.UI.Text;
+using Windows.Foundation;
 
 namespace ChurchPresenter.Controls;
 
 /// <summary>
-/// Draws one screen's output inside a Viewbox, so the large preview, the small screen cards and the output itself are the same
-/// picture at different sizes. The slides are 1920×1080. On a display of another shape the frame is larger than the slide on one
-/// side, so the background fills the display (see <see cref="PictureFit"/>). One element per layer, so a cleared
-/// layer disappears and a hovered clear button can fade only its layer.
+/// Shows what one screen, or one output of it, shows. It draws the same plans as the displays, so the operator sees what the audience
+/// sees, with two differences that are for the operator: a layer that a click would clear is weaker, and a screen that is off says so.
+/// A video shows its still, because a copy of each frame for a preview could make an output late.
 /// </summary>
-public sealed class OutputView : UserControl
+public sealed partial class OutputView : UserControl
 {
     readonly LiveState _live = LiveState.Current;
-    readonly Grid _canvas = new() { Width = 1920, Height = 1080 };
-    readonly Viewbox _fit = new();
-    readonly Grid _shape = new();
-    readonly Viewbox _box = new() { Stretch = Stretch.Uniform };
-    readonly Grid _root = new();
+    readonly PlanBuilder _builder;
+    readonly Grid _root = new() { Background = new SolidColorBrush(Colors.Black) };
     readonly Grid _offPanel = new();
     readonly TextBlock _offText = new();
+    PlanPanel? _moving;
+    PlanImage? _still;
+    bool _loaded, _waiting;
 
     public static readonly DependencyProperty ScreenProperty =
         DependencyProperty.Register(nameof(Screen), typeof(Screen), typeof(OutputView), new PropertyMetadata(null, (d, _) => ((OutputView)d).Render()));
@@ -40,302 +39,74 @@ public sealed class OutputView : UserControl
     /// </summary>
     public OutputSnapshot? Snapshot { get => (OutputSnapshot?)GetValue(SnapshotProperty); set => SetValue(SnapshotProperty, value); }
 
-    /// <summary>True for the main preview: it shows the layer fade and a fuller off state.</summary>
+    /// <summary>
+    /// Requires: set before it loads. True for a preview of the live screen: it moves, it fades a layer that a click would clear, and
+    /// it has a fuller off state. False for a small picture that stands still.
+    /// </summary>
     public bool IsMain { get; set; }
 
-    /// <summary>Width divided by height. Null takes the shape that the screen has.</summary>
-    public double? Shape { get => _givenShape; set { if (_givenShape == value) return; _givenShape = value; Render(); } }
-    double? _givenShape;
-
-    OutputSnapshot _o = null!;
+    /// <summary>One output of the screen, or null for the whole picture. It then has the part, the corners, the color and the test pattern of that display.</summary>
+    public ScreenOutput? Output { get; set { field = value; Render(); } }
 
     public OutputView()
     {
-        _fit.Child = _canvas;
-        _shape.Children.Add(_fit);
-        _box.Child = _shape;
+        _builder = new(XamlFonts.Measure, _ => 0, key => IsMain && Snapshot is null && _live.IsDimmed(key));
         _offPanel.Style = (Style)Application.Current.Resources["OutputOffPanelStyle"];
-        _offText.HorizontalAlignment = HorizontalAlignment.Center;
-        _offText.VerticalAlignment = VerticalAlignment.Center;
+        (_offText.HorizontalAlignment, _offText.VerticalAlignment) = (HorizontalAlignment.Center, VerticalAlignment.Center);
         _offPanel.Children.Add(_offText);
-        _root.Children.Add(_box);
         _root.Children.Add(_offPanel);
-        _root.Background = new SolidColorBrush(Colors.Black);
         Content = _root;
-        Loaded += (_, _) => { _live.OutputChanged += Render; _live.Ticked += OnTick; SourceCatalog.Changed += Render; Render(); };
-        Unloaded += (_, _) => { _live.OutputChanged -= Render; _live.Ticked -= OnTick; SourceCatalog.Changed -= Render; };
+        Loaded += (_, _) => Follow();
+        Unloaded += (_, _) => Follow();
+        SizeChanged += (_, _) => { if (Output is not null) Render(); };
+    }
+
+    /// <summary>The events can come in the other order when an element moves, so only its state now counts.</summary>
+    void Follow()
+    {
+        if (IsLoaded == _loaded) return;
+        _loaded = IsLoaded;
+        if (_loaded)
+        {
+            _live.OutputChanged += Later; _live.Ticked += OnTick; SourceCatalog.Changed += Later; OutputWindows.Changed += Later;
+            Render();
+        }
+        else { _live.OutputChanged -= Later; _live.Ticked -= OnTick; SourceCatalog.Changed -= Later; OutputWindows.Changed -= Later; }
     }
 
     /// <summary>The clock and the timers of a stage screen move with no other change.</summary>
-    void OnTick() { if (Snapshot is null && Screen is { Group: ScreenGroup.Stage }) Render(); }
+    void OnTick() { if (Snapshot is null && Screen is { Group: ScreenGroup.Stage }) Later(); }
+
+    /// <summary>Many changes come in one step, such as a macro. The preview draws after the last one, and after the outputs have their plans.</summary>
+    void Later()
+    {
+        if (_waiting) return;
+        _waiting = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, () => { _waiting = false; Render(); });
+    }
+
+    /// <summary>The size of the picture in the place that there is.</summary>
+    protected override Size MeasureOverride(Size room)
+    {
+        var size = PlanImage.Fit(room, _shape);
+        base.MeasureOverride(size);
+        return size;
+    }
+    double _shape = PictureSlice.Normal;
 
     void Render()
     {
-        var s = Screen;
-        if (s is null) return;
-        _o = Snapshot ?? _live.Snapshot();
-        bool on = _o.Enabled.TryGetValue(s.Key, out var enabled) ? enabled : s.IsEnabled;
-        _offPanel.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        _box.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (Screen is { } screen && screen.Shape != _shape) { _shape = screen.Shape; InvalidateMeasure(); }
+        if (!_loaded || Screen is not { } s) return;
+        if ((IsMain || Output is not null) && _moving is null) _root.Children.Insert(0, _moving = new PlanPanel { Name = "Screen" });
+        if (_moving is null && _still is null) _root.Children.Insert(0, _still = new PlanImage());
+        var now = Snapshot ?? _live.Snapshot();
+        bool on = (now.Enabled.TryGetValue(s.Key, out var enabled) ? enabled : s.IsEnabled) || Output is not null && OutputWindows.Pattern?.Covers(s) == true;
+        _offPanel.Visibility = Ui.Hide(on);
         _offText.Text = on ? "" : IsMain ? _live.OffReason(s) : !_live.IsGroupOn(s.Group) ? $"{s.Group} off" : "Off";
         _offText.Style = (Style)Application.Current.Resources[IsMain ? "OutputOffMainTextStyle" : "OutputOffTextStyle"];
-        if (!on) return;
-
-        Frame(s);
-        if (s.Group == ScreenGroup.Stage) DrawStage(s);
-        else DrawAudience(lowerThird: _o.LookOf(s) == "Lower third", s);
+        var plan = !on ? null : Output is not { } o ? ItemPicture.Whole(_builder.Build(now, s, s.Shape))
+            : ActualHeight < 1 ? null : OutputWindows.PlanOf(s, o, OutputWindows.FrameOf(_builder, now, s, o, OutputWindows.ShapeOf(s, o, ActualWidth / ActualHeight)));
+        _moving?.Show(plan);
+        _still?.Show(plan, keep: true);
     }
-
-    /// <summary>Gives the picture the shape of the display, in the way the screen asks for.</summary>
-    void Frame(Screen s)
-    {
-        double shape = Shape ?? s.Shape;
-        const double w = 1920, h = 1080;
-        bool wide = shape >= PictureSlice.Normal;
-        (_shape.Width, _shape.Height) = (wide ? h * shape : w, wide ? h : w / shape);
-        (_canvas.Width, _canvas.Height) = s.Arrangement.Fit == PictureFit.Fill ? (_shape.Width, _shape.Height) : (w, h);
-        _fit.Stretch = s.Arrangement.Fit == PictureFit.Stretch ? Stretch.Fill : Stretch.Uniform;
-        if (_colorDrawn == s.Background) return;
-        _colorDrawn = s.Background;
-        _canvas.Background = new SolidColorBrush(ParseColor(s.Background));
-    }
-    string _colorDrawn = "";
-
-    double Op(string key)
-    {
-        if (!_o.IsOn(key)) return 0;
-        return _o.Layer(key).Opacity * (IsMain && Snapshot is null && _live.IsDimmed(key) ? 0.45 : 1);
-    }
-
-    void Add(UIElement e, string key)
-    {
-        e.Opacity = Op(key);
-        _canvas.Children.Add(e);
-    }
-
-    // Each audience layer draws into a host that lives as long as this view. A host rebuilds its content only when
-    // what it shows changes, so a fade can run across renders and a shader keeps its GPU resources.
-    readonly Dictionary<string, (Grid Host, string Sig)> _hosts = [];
-    readonly Dictionary<string, Viewbox> _shaders = [];
-    bool _stageDrawn;
-
-    void DrawAudience(bool lowerThird, Screen s)
-    {
-        if (_stageDrawn) { _canvas.Children.Clear(); _stageDrawn = false; }
-        var look = LookCatalog.Find(_o.LookOf(s));
-        var order = _o.Order.Count > 0 ? _o.Order : _live.Layers.Select(l => l.Key).ToList();
-        var wanted = new List<Grid>();
-        for (int i = order.Count - 1; i >= 0; i--) // Bottom of the stack first.
-        {
-            var key = order[i];
-            if (_live.Layers.FirstOrDefault(l => l.Key == key) is not { IsVisual: true } layer) continue;
-            var (sig, build) = Plan(layer, lowerThird);
-            if (!_hosts.TryGetValue(key, out var h)) h = (new Grid(), "\0");
-            if (h.Sig != sig) { h.Host.Children.Clear(); if (build() is { } e) h.Host.Children.Add(e); h.Sig = sig; }
-            _hosts[key] = h;
-            double fade = _o.Layer(key).Fade;
-            h.Host.OpacityTransition = Snapshot is null ? new ScalarTransition { Duration = TimeSpan.FromSeconds(fade > 0 ? fade : 0.12) } : null;
-            h.Host.Opacity = look.ShowsLayer(key) ? Op(key) : 0;
-            wanted.Add(h.Host);
-        }
-        foreach (var gone in _hosts.Keys.Where(k => !order.Contains(k)).ToList()) _hosts.Remove(gone);
-        if (!_canvas.Children.SequenceEqual(wanted))
-        {
-            _canvas.Children.Clear();
-            foreach (var g in wanted) _canvas.Children.Add(g);
-        }
-    }
-
-    /// <summary>The shader of a slot, which keeps its GPU resources, in a new box that fills the place it gets.</summary>
-    Viewbox Shader(string slot, string name)
-    {
-        // The old box can be out of the tree already, and the view then does not know its parent. So the old box gives the view back.
-        var v = _shaders.TryGetValue(slot, out var old) ? (ShaderView)old.Child : new ShaderView { Width = 640, Height = 360 };
-        if (old is not null) old.Child = null;
-        v.Shader = name;
-        return _shaders[slot] = new Viewbox { Stretch = Stretch.Fill, Child = v };
-    }
-
-    /// <summary>What a layer draws, and a signature that changes only when that drawing must change.</summary>
-    (string Sig, Func<UIElement?> Build) Plan(Layer layer, bool lowerThird)
-    {
-        var st = _o.Layer(layer.Key);
-        switch (layer.Kind)
-        {
-            case LayerKind.Media:
-                return ($"{st.Cue?.Title}|{st.Cue?.Picture}", () => new Border { Background = MediaFill(st.Cue) });
-            case LayerKind.Slide:
-            {
-                var slide = _o.Carried ?? _live.SlideAt(_o.LiveSlide);
-                return ($"{_o.LiveSlide}|{lowerThird}|{slide?.Text}|{slide?.Shader}|{slide?.Item.TextScale}|{ObjectsKey(slide)}", () => SlideLayer(slide, lowerThird));
-            }
-            case LayerKind.Announcements:
-                return (st.Content, () => Bumper(st.Content));
-            case LayerKind.Props:
-                return ($"{st.Content}|{lowerThird}", () => PropLayer(st.Content, lowerThird));
-            case LayerKind.Messages:
-                return (st.Content, () => new Border
-                {
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Padding = new Thickness(56, 22, 56, 22),
-                    Background = new SolidColorBrush(Color.FromArgb(0xB3, 0, 0, 0)),
-                    Child = Text(st.Content, 42, Colors.White, TextAlignment.Left),
-                });
-            case LayerKind.Text:
-                return (st.Content, () => new Border
-                {
-                    VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(0, 0, 0, 64), Padding = new Thickness(40, 16, 40, 16), CornerRadius = new CornerRadius(10),
-                    Background = new SolidColorBrush(Color.FromArgb(0x99, 0, 0, 0)),
-                    Child = Text(st.Content, 48, Colors.White, TextAlignment.Center, FontWeights.SemiBold),
-                });
-            case LayerKind.Shader:
-                return (st.Content, () => Shader(layer.Key, st.Content));
-            case LayerKind.Color:
-                return (st.Content, () => new Border { Background = new SolidColorBrush(ParseColor(st.Content)) });
-            case LayerKind.Video:
-                // A picture-in-picture box, for example a sign language interpreter over the lyrics.
-                return ($"{st.Cue?.Title}|{st.Cue?.Picture}", () => new Border
-                {
-                    Width = 560, Height = 315, Margin = new Thickness(0, 0, 64, 64), CornerRadius = new CornerRadius(16),
-                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(0x66, 255, 255, 255)), BorderThickness = new Thickness(3),
-                    Background = MediaFill(st.Cue),
-                });
-            default:
-                return ("", () => null);
-        }
-    }
-
-    UIElement SlideLayer(Slide? slide, bool lowerThird)
-    {
-        var g = new Grid();
-        if (lowerThird)
-        {
-            g.Children.Add(new Border
-            {
-                VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(120, 0, 120, 90),
-                Padding = new Thickness(48, 28, 48, 28),
-                CornerRadius = new CornerRadius(12),
-                Background = new SolidColorBrush(Color.FromArgb(0xCC, 0, 0, 0)),
-                Child = Text(slide is { IsMedia: true } ? "" : slide?.Text.Replace('\n', ' ') ?? "", 56 * (slide?.Item.TextScale ?? 1), Colors.White, TextAlignment.Left),
-            });
-            return g;
-        }
-        // A slide's shader background draws behind its words, live on the GPU, and covers the media layer below.
-        if (slide is { Shader.Length: > 0 }) g.Children.Add(Shader("slide", slide.Shader));
-        if (slide is not null) g.Children.Add(ObjectsCanvas(slide));
-        return g;
-    }
-
-    /// <summary>Every value of the slide's objects, as one string, so an edit changes the render cache key.</summary>
-    static string ObjectsKey(Slide? slide)
-    {
-        if (slide is null) return "";
-        return string.Join(";", slide.Objects.Select(o => o.Kind == CanvasKind.Media ? $"{o.DrawKey},{ObjectVisual.PictureOf(o)}" : o.DrawKey));
-    }
-
-    /// <summary>The slide's objects in order, on a 1920×1080 canvas. Editor-only flags (hidden, locked) do not apply here.</summary>
-    static Canvas ObjectsCanvas(Slide slide)
-    {
-        var canvas = new Canvas { Width = 1920, Height = 1080 };
-        foreach (var o in slide.Objects)
-        {
-            var box = ObjectBox(o, slide);
-            Canvas.SetLeft(box, o.X);
-            Canvas.SetTop(box, o.Y);
-            canvas.Children.Add(box);
-        }
-        return canvas;
-    }
-
-    static Border ObjectBox(CanvasObject o, Slide slide)
-    {
-        // A media slide's own picture is the words' backdrop, so its words object draws nothing over the media.
-        string words = slide is { IsMedia: true } && o.IsSlideText ? "" : o.ShownText;
-        return ObjectVisual.Build(o, words);
-    }
-
-    UIElement Bumper(string content)
-    {
-        var bumper = new Grid
-        {
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new(0, 0), EndPoint = new(1, 1),
-                GradientStops = { new GradientStop { Color = Color.FromArgb(255, 0x0e, 0x3a, 0x5c), Offset = 0 }, new GradientStop { Color = Color.FromArgb(255, 0x2a, 0x1f, 0x4f), Offset = 1 } },
-            },
-        };
-        var t = Text(content, 110, Colors.White, TextAlignment.Center, FontWeights.Bold);
-        t.HorizontalAlignment = HorizontalAlignment.Center;
-        t.VerticalAlignment = VerticalAlignment.Center;
-        bumper.Children.Add(t);
-        return bumper;
-    }
-
-    UIElement? PropLayer(string content, bool lowerThird)
-    {
-        // Props: the prop that is on, at its own place and size (its card is a 160×90 picture of the frame).
-        if (PropCatalog.Find(content) is not { } prop) return null;
-        const double k = 1920 / 160.0;
-        return new Border
-        {
-            Width = prop.W * k, Height = prop.H * k,
-            Margin = new Thickness(prop.Place.Left * k, prop.Place.Top * k, prop.Place.Right * k, prop.Place.Bottom * k + (lowerThird && prop.VAlign == VerticalAlignment.Bottom ? 200 : 0)),
-            HorizontalAlignment = prop.HAlign, VerticalAlignment = prop.VAlign,
-            CornerRadius = new CornerRadius(24),
-            Background = prop.Fill,
-            Child = Text(prop.Mark, Math.Min(prop.H * k * 0.5, 72), prop.MarkColor, TextAlignment.Center, FontWeights.Bold),
-        };
-    }
-
-    internal static Color ParseColor(string hex)
-    {
-        hex = hex.TrimStart('#');
-        return hex.Length == 6 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var v)
-            ? Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v) : Colors.Black;
-    }
-
-    /// <summary>What the media layer plays: the cue's still, or its two tint colors.</summary>
-    static Brush MediaFill(LayerCue? cue)
-    {
-        if (cue is { Picture.Length: > 0 })
-            return new ImageBrush { ImageSource = Pictures.Load(cue.Picture), Stretch = cue.Scale switch { "Fit" => Stretch.Uniform, "Stretch" => Stretch.Fill, _ => Stretch.UniformToFill } };
-        var (a, b) = Tints(cue);
-        return new LinearGradientBrush
-        {
-            StartPoint = new(0, 0), EndPoint = new(1, 1),
-            GradientStops = { new GradientStop { Color = a, Offset = 0 }, new GradientStop { Color = b, Offset = 1 } },
-        };
-    }
-
-
-    /// <summary>The two colors of a cue that has no picture.</summary>
-    internal static (Color A, Color B) Tints(LayerCue? cue) => cue is { Kind: MediaKind.Video, TintA: null } ? (Color.FromArgb(255, 0x1d, 0x2b, 0x53), Color.FromArgb(255, 0x3b, 0x1f, 0x4f))
-        : (cue?.TintA ?? Color.FromArgb(255, 0x4a, 0x2a, 0x14), cue?.TintB ?? Color.FromArgb(255, 0x21, 0x15, 0x2b));
-
-    StageSchematic? _stage;
-
-    /// <summary>A stage screen shows its layout with the words, clock and timer of now. When its layout is gone it takes the first one, so it does not go blank.</summary>
-    void DrawStage(Screen s)
-    {
-        _stage ??= new StageSchematic();
-        _stage.Frame(_canvas.Width, _canvas.Height);
-        if (!_canvas.Children.Contains(_stage)) { _canvas.Children.Clear(); _hosts.Clear(); _canvas.Children.Add(_stage); }
-        _stageDrawn = true;
-        _stage.Show(StageLayout.All.FirstOrDefault(l => l.Name == _o.LookOf(s)) ?? StageLayout.All.FirstOrDefault(), StageContent.Of(_o, Op("slide")));
-    }
-
-    static TextBlock Text(string s, double size, Color c, TextAlignment align, FontWeight? weight = null) => new()
-    {
-        Text = s,
-        FontSize = size,
-        FontWeight = weight ?? FontWeights.SemiBold,
-        Foreground = new SolidColorBrush(c),
-        TextAlignment = align,
-        TextWrapping = TextWrapping.Wrap,
-        LineHeight = size * 1.25,
-        FontFamily = new FontFamily("Segoe UI Variable Display"),
-    };
 }

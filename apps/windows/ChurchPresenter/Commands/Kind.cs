@@ -240,6 +240,8 @@ public abstract class Kind
         {
             // A group or a label that is not in the library is one of the presentation's own.
             if (kind is ContentKind.Group or ContentKind.Label) return name;
+            // ShaderRules checked these.
+            if (kind == ContentKind.Shader) return name;
             if (batch.Names.Contains((kind, name)) || kind == ContentKind.Presentation && batch.Presentations.ContainsKey(name) || kind == ContentKind.MediaCue && free.Contains(name)) return name;
             var text = ContentNames.Find(kind, name) is not { } to ? $"No {Kinds.WordFor(kind)} has the name \"{name}\"."
                 : ContentNames.NameOf(kind, to.Id, to.Part) is null ? $"The {Kinds.WordFor(kind)} \"{name}\" is deleted." : null;

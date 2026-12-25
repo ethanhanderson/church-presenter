@@ -36,7 +36,6 @@ public sealed partial class StageEditor : UserControl, IEditorView
     {
         if (ReferenceEquals(layout, _layout)) return this;
         _layout = layout;
-        StageCanvas.Layout = layout;
         StageElements.ItemsSource = layout.Regions.Select(r => new RegionItem { Region = r }).ToList();
         StageElements.SelectedIndex = 0;
         return this;
@@ -84,7 +83,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
     void OnStageElementChanged(object sender, SelectionChangedEventArgs e)
     {
         if (StageElements.SelectedItem is not RegionItem r) return;
-        StageCanvas.SelectedIndex = StageElements.SelectedIndex;
+        Canvas.Show(_layout, StageElements.SelectedIndex);
         StageElementName.Text = r.Label;
         _loading = true;
         RegX.Value = r.Region.X; RegY.Value = r.Region.Y; RegW.Value = r.Region.W; RegH.Value = r.Region.H;

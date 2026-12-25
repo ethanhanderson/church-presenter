@@ -68,6 +68,10 @@ namespace ChurchPresenter.Storage.Migrations
                     b.Property<double>("StartSeconds")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("Transition")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Volume")
                         .HasColumnType("REAL");
 

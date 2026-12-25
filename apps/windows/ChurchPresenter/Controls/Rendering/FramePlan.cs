@@ -20,7 +20,22 @@ sealed record FramePlan(double Width, double Height, double FrameWidth, double F
 /// One layer, or one element of a stage layout. The items draw first to last. Fade is the seconds that a change of the opacity takes.
 /// The builder gives the same Items object while the content is equal, so the object itself tells if a layer must draw again.
 /// </summary>
-sealed record PlanLayer(string Key, double Opacity, double Fade, Items<PlanItem> Items);
+sealed record PlanLayer(string Key, double Opacity, double Fade, Items<PlanItem> Items)
+{
+    /// <summary>What the layer shows: a slide, a cue. While it is the same, other items are an edit, and they come without a transition.</summary>
+    public string Id { get; init; } = "";
+    /// <summary>How something else comes on this layer. Null for a layer with no transitions: it changes at once, and its opacity fades.</summary>
+    public PlanMove? Enter { get; init; }
+    /// <summary>Seconds of a soft change to other items of the same thing, such as new live words in a shader. 0 is at once.</summary>
+    public double Refresh { get; init; }
+}
+
+/// <summary>A transition: the code of its shader, or no code for a cut.</summary>
+sealed record PlanMove(string Code, ShaderValues Values, double Seconds)
+{
+    public static PlanMove Cut { get; } = new("", ShaderValues.None, 0);
+    public static PlanMove Dissolve(double seconds) => new(ShaderCatalog.DissolveCode, ShaderValues.None, seconds);
+}
 
 /// <summary>A list that cannot change and that is equal to another list with equal items.</summary>
 [CollectionBuilder(typeof(ItemsBuilder), nameof(ItemsBuilder.Create))]
@@ -57,8 +72,33 @@ enum PictureScale { Fill, Fit, Stretch }
 /// <summary>A picture from a file. File is a full path.</summary>
 sealed record PictureItem(Rect Area, string File, PictureScale Scale, double Radius = 0) : PlanItem;
 
-/// <summary>A shader of <see cref="ShaderCatalog"/>. It moves all the time.</summary>
-sealed record ShaderItem(Rect Area, string File, Color A, Color B) : PlanItem;
+/// <summary>
+/// A picture that shader code makes or changes. The steps work on one picture, the first one first, and then the picture goes on Area.
+/// </summary>
+/// <param name="Inner">The part of the units of the steps that Area shows.</param>
+sealed record EffectItem(Rect Area, Rect Inner, Items<EffectStep> Steps) : PlanItem
+{
+    /// <summary>Degrees around the middle of Area.</summary>
+    public double Angle { get; init; }
+    public double Opacity { get; init; } = 1;
+    public double Radius { get; init; }
+}
+
+/// <summary>Draws items on the picture, or runs code. Area and Box are in the units of the steps.</summary>
+sealed record EffectStep(Rect Area, Items<PlanItem>? Content, string Code, ShaderValues Values)
+{
+    /// <summary>The code changes what is there. Otherwise its picture goes over it.</summary>
+    public bool Changes { get; init; }
+    /// <summary>What the code knows as its box: the object, without the room around it.</summary>
+    public Rect Box { get; init; } = Area;
+    /// <summary>The picture goes on after its edge, because the thing that the code changes has no edge there.</summary>
+    public bool HoldsEdge { get; init; }
+    public double Opacity { get; init; } = 1;
+    public PictureBlend Blend { get; init; }
+}
+
+/// <summary>A transition between two sample pictures, for the gallery. Progress is null for one that runs again and again.</summary>
+sealed record MixItem(Rect Area, Items<PlanItem> From, Items<PlanItem> To, PlanMove Move, double? Progress) : PlanItem;
 
 /// <summary>A video that plays. Video is its number in <see cref="VideoDeck"/>. Until its first frame is there, Still shows, or else the paint.</summary>
 sealed record VideoItem(Rect Area, int Video, string Still, Paint Paint, PictureScale Scale, double Radius = 0) : PlanItem;

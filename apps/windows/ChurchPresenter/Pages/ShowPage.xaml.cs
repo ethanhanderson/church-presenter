@@ -7,9 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
 using System.Collections.ObjectModel;
 using Windows.System;
 using Windows.UI;
@@ -77,22 +75,6 @@ public sealed class SlideItem : Observable
         static double L(byte v) { double s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
         return 0.2126 * L(c.R) + 0.7152 * L(c.G) + 0.0722 * L(c.B);
     }
-    /// <summary>
-    /// What fills the thumbnail behind the words, as ProPresenter draws it:
-    /// a media action's still, filling the thumbnail edge to edge; else the slide's own background; else, for a
-    /// transparent slide, the operator's thumbnail background color or a checkerboard. The color never covers a slide
-    /// with a media action: an audio action, or a missing file, shows the checkerboard. Thumbnails only.
-    /// </summary>
-    public Brush ThumbBackdrop =>
-        // A shader is drawn live only on the outputs; a thumbnail shows its two colors, so a long slide list stays light.
-        Slide.Shader.Length > 0 && ShaderCatalog.Find(Slide.Shader) is { } sh && Slide.Media is not { Picture.Length: > 0 }
-            ? new LinearGradientBrush { StartPoint = new(0, 1), EndPoint = new(1, 0), GradientStops = { new() { Color = Dim(sh.B) }, new() { Color = Dim(sh.A), Offset = 1 } } }
-        : Slide.Media is { Picture.Length: > 0 } m ? _picture ??= new ImageBrush { ImageSource = Controls.Pictures.Load(m.Picture, 480), Stretch = Stretch.UniformToFill }
-        : !Slide.IsTransparent ? new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Color = Slide.BgA }, new() { Color = Slide.BgB, Offset = 1 } } }
-        : ThumbView.UseColor && Slide.Media is null ? new SolidColorBrush(ThumbView.Color) : ThumbView.Checker;
-    ImageBrush? _picture;
-    static Color Dim(Color c) => Color.FromArgb(255, (byte)(c.R * 0.55), (byte)(c.G * 0.55), (byte)(c.B * 0.55));
-    public void RefreshBackdrop() { _picture = null; Raise(nameof(ThumbBackdrop)); }
     /// <summary>The action icon in the thumbnail's top-left corner, as ProPresenter marks a slide that fires media.</summary>
     public Visibility ActionVisibility => Slide.Media is null ? Visibility.Collapsed : Visibility.Visible;
     public string ActionGlyph => Slide.Media?.Glyph ?? "";
@@ -106,17 +88,20 @@ public sealed class SlideItem : Observable
     public string ActionsMore => Slide.Actions.Count > 1 ? $"+{Slide.Actions.Count - 1}" : "";
     public Visibility ActionsMoreVisibility => Slide.Actions.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     public string ActionsTip => SlideActions.Describe(Slide.Actions);
-    /// <summary>Raises the action badge properties after the slide's actions change.</summary>
+    /// <summary>A badge for a transition of the slide's own, so the operator knows that this slide comes in another way.</summary>
+    public Visibility TransitionVisibility => Slide.Transition is null ? Visibility.Collapsed : Visibility.Visible;
+    public string TransitionTip => Slide.Transition is { } own ? $"Transition: {own.Text}" : "";
+    /// <summary>Raises the badge properties after the slide's actions or its transition change.</summary>
     public void RefreshActions()
     {
         Raise(nameof(ActionsVisibility)); Raise(nameof(ActionsGlyph)); Raise(nameof(ActionsMore));
-        Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip));
+        Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip)); Raise(nameof(TransitionVisibility)); Raise(nameof(TransitionTip));
     }
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
     public string ActionLength => Slide.Media?.Length ?? "";
-    /// <summary>Raises what depends on the media file, after the bin changed: its still, its length and whether it is missing.</summary>
-    public void RefreshMedia() { _picture = null; Raise(""); }
+    /// <summary>Raises what depends on the media file, after the bin changed: its length and whether it is missing.</summary>
+    public void RefreshMedia() => Raise("");
     /// <summary>The media file name, at the right of the label row, as ProPresenter's footer shows it.</summary>
     public string MediaFileName => Slide.Media?.Name ?? "";
     /// <summary>A large icon in place of the picture, for a media item whose file is missing.</summary>
@@ -151,11 +136,6 @@ public static class ThumbView
     /// <summary>Raised when the option changes, so every thumbnail on every page redraws.</summary>
     public static event Action? Changed;
     public static void RaiseChanged() => Changed?.Invoke();
-    /// <summary>The backdrop for anything transparent drawn as a thumbnail: the option's color, or the checkerboard.</summary>
-    public static Brush TransparentBackdrop() => UseColor ? new SolidColorBrush(Color) : Checker;
-    static ImageBrush? _checker;
-    /// <summary>One shared brush; UniformToFill keeps the squares square in any 16:9 thumbnail.</summary>
-    public static ImageBrush Checker => _checker ??= new ImageBrush { ImageSource = new BitmapImage(new Uri("ms-appx:///Assets/Checker.png")), Stretch = Stretch.UniformToFill };
 }
 
 /// <summary>A named color for the thumbnail background swatches.</summary>
@@ -423,7 +403,8 @@ public sealed partial class ShowPage : Page
         while (d is not null && !(d is FrameworkElement { DataContext: SlideItem })) d = VisualTreeHelper.GetParent(d);
         if (d is not FrameworkElement { DataContext: SlideItem card } anchor) return;
         e.Handled = true;
-        var menu = SlideActionMenu.ForSlide(card.Slide, _live, anchor, card.RefreshActions, () => OpenSlideInEditor(card.Slide));
+        var menu = SlideActionMenu.ForSlide(card.Slide, _live, anchor, card.RefreshActions, () => OpenSlideInEditor(card.Slide),
+            _selection.Contains(card) ? _slides.Where(_selection.Contains).Select(s => s.Slide).ToArray() : new[] { card.Slide });
         if (e.TryGetPosition(anchor, out var at)) menu.ShowAt(anchor, new FlyoutShowOptions { Position = at });
         else menu.ShowAt(anchor);
     }
@@ -682,7 +663,7 @@ public sealed partial class ShowPage : Page
         RunList.ItemTemplate = (DataTemplate)Resources[mode switch { 1 => "RunEasyTemplate", 2 => "RunTableTemplate", _ => "RunGridTemplate" }];
         RunList.ItemContainerStyle = (Style)Resources[table ? "RunRowItemStyle" : "RunCardItemStyle"];
         RunList.ItemsPanel = (ItemsPanelTemplate)Resources[table ? "RunStackPanel" : "RunWrapPanel"];
-        SizePanel.Visibility = table ? Visibility.Collapsed : Visibility.Visible;
+        ShowSizes();
         // A new panel rebuilds the containers; size the cards and keep the live slide in view once it has laid out.
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { SizeCards(); ScrollToLive(true); });
     }
@@ -695,14 +676,27 @@ public sealed partial class ShowPage : Page
         Sidebar.Visibility = _sidebarOn ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Two transition groups need room: below this width they drop their labels and shorten their sliders.</summary>
-    void OnShowBarSizeChanged(object sender, SizeChangedEventArgs e)
+    void OnShowBarSizeChanged(object sender, SizeChangedEventArgs e) => FitBars(e.NewSize.Width);
+
+    /// <summary>
+    /// A bar that is not wide enough drops the labels of the transitions first, then the names of their effects, then the size slider.
+    /// The media bar is as wide as the show bar, so it follows the same rule and the two bars space alike.
+    /// </summary>
+    void FitBars(double width)
     {
-        bool compact = e.NewSize.Width < 1240;
-        SlideTransition.Compact = compact;
-        ShowMediaTransition.Compact = compact;
-        // The media bar is as wide as the show bar, so its transition follows the same rule and the two bars space alike.
-        BinMediaTransition.Compact = compact;
+        bool two = BinRow.Height.Value == 0, noLabel = width < 1240, noName = width < (two ? 1000 : 800);
+        foreach (var t in new[] { SlideTransition, ShowMediaTransition, BinMediaTransition }) (t.Compact, t.HidesName) = (noLabel, noName);
+        _sizeFits = width >= (two ? 860 : 700);
+        ShowSizes();
+    }
+
+    bool _sizeFits = true;
+
+    /// <summary>A size slider shows when its bar has room, and not over a table, which has one size.</summary>
+    void ShowSizes()
+    {
+        SizePanel.Visibility = _sizeFits && ViewMode.SelectedIndex != 2 ? Visibility.Visible : Visibility.Collapsed;
+        BinSizePanel.Visibility = _sizeFits && BinViewMode.SelectedIndex != 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---- Media pane ----
@@ -719,6 +713,7 @@ public sealed partial class ShowPage : Page
         if (!open && BinRow.Height.Value > 0) _binHeight = BinRow.Height;
         MediaToggle.IsChecked = open;
         BinRow.Height = open ? _binHeight : new GridLength(0);
+        FitBars(ShowBar.ActualWidth);
         MediaPane.Visibility = BinSplitter.Visibility = SplitLine.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         ShowMediaTransition.Visibility = ShowMediaSeparator.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -1240,7 +1235,7 @@ public sealed partial class ShowPage : Page
         var thumb = new Border
         {
             Width = 80, Height = 45, CornerRadius = (CornerRadius)res["ThumbCornerRadius"],
-            Child = new Controls.StageSchematic { Layout = StageLayout.All.FirstOrDefault(l => l.Name == sc.Look) },
+            Child = new Controls.ItemImage { Item = StageLayout.All.FirstOrDefault(l => l.Name == sc.Look) },
         };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = sc.Name, Style = (Style)res["BodyStrongTextBlockStyle"], TextTrimming = TextTrimming.CharacterEllipsis });

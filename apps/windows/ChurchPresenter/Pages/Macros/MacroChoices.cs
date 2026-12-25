@@ -65,7 +65,7 @@ public static class MacroChoices
     /// <summary>The engine finds a layer by key or by name, so the editor does the same.</summary>
     public static Layer? FindLayer(string nameOrKey) => Live.Layers.FirstOrDefault(l => l.Name == nameOrKey || l.Key == nameOrKey);
 
-    public static List<Choice> Shaders => ShaderCatalog.All.Select(s => new Choice(s.Name, s.Name)).ToList();
+    public static List<Choice> Shaders => ShaderCatalog.Backgrounds.Select(s => new Choice(s.Name, s.Name)).ToList();
 
     /// <summary>A video layer plays only files it can find, so missing files are not offered.</summary>
     public static List<Choice> VideoFiles => SourceCatalog.All.Where(e => e.Layer == "media" && !e.Missing).Select(e => new Choice(e.Name, e.Name)).ToList();
@@ -76,7 +76,7 @@ public static class MacroChoices
     public static string DefaultContent(Layer? layer) => layer?.Kind switch
     {
         LayerKind.Text => "Text",
-        LayerKind.Shader => ShaderCatalog.All[0].Name,
+        LayerKind.Shader => ShaderCatalog.Backgrounds.FirstOrDefault()?.Name ?? "",
         LayerKind.Color => "#000000",
         LayerKind.Video => VideoFiles.FirstOrDefault()?.Value as string ?? "",
         _ => "",

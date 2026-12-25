@@ -14,14 +14,17 @@
                 <DataTemplate x:DataType="pages:SlideItem"><controls:SlideThumbnail Item="{x:Bind}" /></DataTemplate>
             </local:LookSelector.Slide>
             <local:LookSelector.Theme>
-                <DataTemplate x:DataType="data:ThemeSlide"><editor:EditorCanvas Objects="{x:Bind Objects}" Backdrop="{x:Bind local:ThemesEditor.BackdropFor(Background)}" /></DataTemplate>
+                <DataTemplate x:DataType="data:ThemeSlide"><controls:ItemImage Item="{x:Bind}" /></DataTemplate>
             </local:LookSelector.Theme>
             <local:LookSelector.Prop>
                 <DataTemplate x:DataType="data:PropItem"><controls:PropThumbnail Prop="{x:Bind}" /></DataTemplate>
             </local:LookSelector.Prop>
             <local:LookSelector.Stage>
-                <DataTemplate x:DataType="data:StageLayout"><controls:StageSchematic Layout="{x:Bind}" /></DataTemplate>
+                <DataTemplate x:DataType="data:StageLayout"><controls:ItemImage Item="{x:Bind}" /></DataTemplate>
             </local:LookSelector.Stage>
+            <local:LookSelector.Shader>
+                <DataTemplate x:DataType="data:Shader"><controls:ItemImage Item="{x:Bind}" /></DataTemplate>
+            </local:LookSelector.Shader>
         </local:LookSelector>
     </UserControl.Resources>
     <!--
@@ -37,7 +40,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <TextBlock Text="Open something to edit" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <AutoSuggestBox x:Name="Search" Grid.Row="1" QueryIcon="Find" PlaceholderText="Search songs, scripture, presentations, themes, props and stage layouts"
+            <AutoSuggestBox x:Name="Search" Grid.Row="1" QueryIcon="Find" PlaceholderText="Search songs, scripture, presentations, themes, props, stage layouts and shaders"
                             AutomationProperties.AutomationId="ChooserSearch" AutomationProperties.Name="Search" />
             <Grid Grid.Row="2" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -52,6 +55,7 @@
                     <SelectorBarItem Text="Themes" AutomationProperties.AutomationId="ChooseThemes" />
                     <SelectorBarItem Text="Props" AutomationProperties.AutomationId="ChooseProps" />
                     <SelectorBarItem Text="Stage layouts" AutomationProperties.AutomationId="ChooseStage" />
+                    <SelectorBarItem Text="Shaders" AutomationProperties.AutomationId="ChooseShaders" />
                 </SelectorBar>
                 <!-- The full library, shared with the Show page: folders, details and the services that use each item. -->
                 <Button x:Name="BrowseLibrary" Grid.Column="1" VerticalAlignment="Center" AutomationProperties.AutomationId="ChooseBrowseLibrary" AutomationProperties.Name="Browse the library">
@@ -67,6 +71,10 @@
                             <MenuFlyoutItem x:Name="NewTheme" Text="Theme" AutomationProperties.AutomationId="NewTheme"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewProp" Text="Prop" AutomationProperties.AutomationId="NewProp"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B9;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewStage" Text="Stage layout" AutomationProperties.AutomationId="NewStage"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="NewShader" Text="Shader" AutomationProperties.AutomationId="NewShader"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE706;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewFilter" Text="Filter" AutomationProperties.AutomationId="NewFilter"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71C;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewTransition" Text="Transition" AutomationProperties.AutomationId="NewTransition"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AB;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>

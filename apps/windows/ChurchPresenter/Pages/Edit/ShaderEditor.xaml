@@ -1,0 +1,134 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.ShaderEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/QuietToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Style="{StaticResource EditorHeaderStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="ShaderName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="ShaderName" AutomationProperties.Name="Shader name" ToolTipService.ToolTip="Shader name" />
+            <TextBlock x:Name="UseText" Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource EditorHintTextStyle}" AutomationProperties.AutomationId="ShaderUse" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <!-- The layers of a background: the same objects as on a slide. -->
+                <StackPanel x:Name="InsertButtons" Orientation="Horizontal" Spacing="4">
+                    <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE706;" FontSize="16" /><TextBlock Text="Shader" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                        <Button.Flyout><MenuFlyout x:Name="ShaderMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                    </Button>
+                    <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontSize="16" /><TextBlock Text="Filter" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                        <Button.Flyout>
+                            <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text, such as the live words">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                        <Button.Flyout><MenuFlyout x:Name="TextMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                    </Button>
+                    <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertMedia" AutomationProperties.Name="Insert media" ToolTipService.ToolTip="Insert a picture or a video">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEB9F;" FontSize="16" /><TextBlock Text="Media" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                        <Button.Flyout><MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                    </Button>
+                    <Button x:Name="InsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="LayerInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert shape">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /></StackPanel>
+                    </Button>
+                    <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                </StackPanel>
+                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                </Button>
+                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Navigator: the layers of a background. A filter and a transition are one text of code, so they have none. -->
+            <Grid x:Name="Navigator" Style="{StaticResource EditorNavigatorStyle}" Width="264">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Layers" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <editor:ObjectList x:Name="LayerList" Grid.Row="1" />
+            </Grid>
+
+            <!-- The picture moves as on the screens, and the code is under it. -->
+            <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="3*" />
+                    <RowDefinition x:Name="CodeRow" Height="2*" />
+                </Grid.RowDefinitions>
+                <editor:EditorCanvas x:Name="Canvas" Margin="32,24" AutomationProperties.AutomationId="ShaderCanvas" />
+                <Viewbox x:Name="TryBox" Margin="32,24">
+                    <Border Width="960" Height="540"><controls:PlanPanel x:Name="TryPanel" /></Border>
+                </Viewbox>
+                <Border x:Name="CodePane" Grid.Row="1" Padding="16,12,16,8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource LayerOnMicaBaseAltFillColorTertiaryBrush}">
+                    <editor:CodeBox x:Name="Code" />
+                </Border>
+            </Grid>
+
+            <!-- Inspector: the shader, or the selected layer. -->
+            <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
+                <ScrollViewer>
+                    <Grid Padding="16,8,16,16">
+                        <StackPanel x:Name="ShaderTab" Spacing="14">
+                            <TextBlock x:Name="ShaderTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBox x:Name="ShaderNote" Header="Note" TextWrapping="Wrap" AutomationProperties.AutomationId="ShaderNote" />
+                            <controls:TransitionField x:Name="ShaderTransition" AutomationProperties.AutomationId="ShaderTransition" />
+                            <StackPanel x:Name="TryValues" Spacing="8">
+                                <TextBlock Text="Values to try" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock x:Name="TryHint" Style="{StaticResource EditorHintTextStyle}" />
+                                <controls:ShaderFields x:Name="TryFields" />
+                            </StackPanel>
+                            <StackPanel x:Name="UsedPanel" Spacing="4">
+                                <TextBlock Text="Used by" />
+                                <TextBlock x:Name="UsedBy" TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" AutomationProperties.AutomationId="ShaderUsedBy" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="LayerPanel" Spacing="12" Visibility="Collapsed">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="LayerName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Layer name" ToolTipService.ToolTip="Layer name" />
+                                <Button x:Name="LayerDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
+                            </Grid>
+                            <editor:ObjectInspector x:Name="Ins" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

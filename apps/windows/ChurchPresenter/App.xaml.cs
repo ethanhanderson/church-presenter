@@ -1,4 +1,5 @@
 using ChurchPresenter.Commands;
+using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
@@ -98,7 +99,7 @@ public partial class App : Application
     {
         Window ??= new MainWindow();
         Window.ShowLibrary();
-        Window.Closed += (_, _) => { OutputWindows.Stop(); Window = null; End(); };
+        Window.Closed += (_, _) => { PlanPanel.StopAll(); OutputWindows.Stop(); Window = null; End(); };
         Window.Activate();
         OutputWindows.Start(Window);
         LiveState.Current.IsAttended = true;

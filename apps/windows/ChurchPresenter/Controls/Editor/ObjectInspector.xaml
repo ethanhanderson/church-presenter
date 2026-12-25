@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:editor="using:ChurchPresenter.Controls.Editor">
-    <!-- The object tabs of the inspector, shared by every editor: Shape (place, size, fill) and Text (words and style). -->
+    <!-- The object tabs of the inspector, shared by every editor: Shape (place, size, fill), Text (words and style) and Effects (shader code and filters). -->
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -14,6 +14,7 @@
         <SelectorBar x:Name="Bar" Margin="12,8,12,0" SelectionChanged="OnTabChanged" AutomationProperties.Name="Object tabs">
             <SelectorBarItem Text="Shape" AutomationProperties.AutomationId="InsShapeTab" />
             <SelectorBarItem x:Name="TextTabItem" Text="Text" AutomationProperties.AutomationId="InsTextTab" />
+            <SelectorBarItem Text="Effects" AutomationProperties.AutomationId="InsEffectsTab" />
         </SelectorBar>
 
         <ScrollViewer x:Name="ShapeTab" Grid.Row="1" Padding="16,8,16,16">
@@ -52,7 +53,7 @@
                 <Slider x:Name="InsRotation" Header="Rotation" Minimum="-180" Maximum="180" ValueChanged="OnRotation" AutomationProperties.AutomationId="InsRotation" />
                 <Slider x:Name="InsOpacity" Header="Opacity" Minimum="0" Maximum="100" ValueChanged="OnOpacity" AutomationProperties.AutomationId="InsOpacity" />
                 <Slider x:Name="InsRadius" Header="Corner radius" Minimum="0" Maximum="96" ValueChanged="OnRadius" AutomationProperties.AutomationId="InsRadius" />
-                <StackPanel Spacing="4">
+                <StackPanel x:Name="FillPanel" Spacing="4">
                     <TextBlock Text="Fill" />
                     <editor:ColorWell x:Name="InsFill" ColorChanged="OnFill" AutomationProperties.AutomationId="InsFill" AutomationProperties.Name="Fill color" />
                 </StackPanel>
@@ -142,6 +143,10 @@
                     <editor:ColorWell x:Name="InsShadowColor" ColorChanged="OnShadowColor" AutomationProperties.AutomationId="InsShadowColor" AutomationProperties.Name="Shadow color" />
                 </StackPanel>
             </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer x:Name="EffectsTab" Grid.Row="1" Padding="16,8,16,16">
+            <editor:EffectsPanel x:Name="Effects" />
         </ScrollViewer>
     </Grid>
 </UserControl>

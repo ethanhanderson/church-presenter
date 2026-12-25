@@ -19,7 +19,8 @@ public sealed partial class OutputPage : Page
     static readonly string[] CornerNames = ["Top left", "Top right", "Bottom right", "Bottom left"];
 
     readonly LiveState _live = LiveState.Current;
-    readonly OutputPane _pane = new();
+    /// <summary>In the dark theme, because the text on a screen that is off is white or gray on black.</summary>
+    readonly OutputView _pane = new() { RequestedTheme = ElementTheme.Dark };
     readonly Thumb[] _corners = new Thumb[4];
     readonly NumberBox[] _x = new NumberBox[4], _y = new NumberBox[4];
     readonly List<(Slider Slider, TextBlock Text, Func<OutputColor, double> Get, Func<OutputColor, double, OutputColor> Set, Func<double, string> Say)> _colors = [];
@@ -114,7 +115,7 @@ public sealed partial class OutputPage : Page
         double shape = w / h, pw = Math.Min(620, 300 * shape), ph = pw / shape;
         (_pane.Width, _pane.Height) = (pw, ph);
         (Corners.Width, Corners.Height) = (pw * (1 + 2 * CornerPin.Out) + 24, ph * (1 + 2 * CornerPin.Out) + 24);
-        _pane.Show(_of.Screen, o, OutputWindows.Pattern);
+        (_pane.Screen, _pane.Output) = (_of.Screen, o);
         DisplayCard.Description = o.Label + (OutputWindows.StateOf(_of.Screen, o) switch { OutputState.Waits => ". Not connected", OutputState.Off => ". The screen is off", _ => "" });
         var pins = (o.Corners ?? new()).All;
         (double X, double Y)[] at = [(0, 0), (1, 0), (1, 1), (0, 1)];

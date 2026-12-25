@@ -21,6 +21,10 @@ public interface IContent
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class StoredAttribute : Attribute;
 
+/// <summary>Marks a value that is stored only when there is something in it. Content from before the value then stays as it was saved.</summary>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class SkipEmptyAttribute : Attribute;
+
 /// <summary>
 /// How content is stored as JSON. The model classes are the format: each property with a public setter is stored, and each
 /// list marked [Stored]; [JsonIgnore] marks live state. To rename a stored property, give it [JsonPropertyName] with the old
@@ -53,6 +57,7 @@ public static class ContentJson
         for (int i = type.Properties.Count - 1; i >= 0; i--)
         {
             var p = type.Properties[i];
+            if (p.AttributeProvider?.IsDefined(typeof(SkipEmptyAttribute), true) == true) p.ShouldSerialize = (_, v) => v is not (null or "" or PictureBlend.Normal or ShaderValues { Count: 0 } or System.Collections.ICollection { Count: 0 });
             if (p.AttributeProvider?.IsDefined(typeof(StoredAttribute), true) == true) p.ObjectCreationHandling = JsonObjectCreationHandling.Populate;
             // A record's constructor sets its properties, so those have an init setter and stay.
             else if (p.Set is null) type.Properties.RemoveAt(i);

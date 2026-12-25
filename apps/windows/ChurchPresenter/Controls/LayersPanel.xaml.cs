@@ -22,7 +22,7 @@ public sealed partial class LayersPanel : UserControl
         LayerList.ContextFlyout = UndoMenu.Background("layers");
     }
 
-    public static string[] ShaderNames => ShaderCatalog.All.Select(s => s.Name).ToArray();
+    public static string[] ShaderNames => ShaderCatalog.Backgrounds.Select(s => s.Name).ToArray();
     public static string[] VideoNames => SourceCatalog.All.Where(e => e.Layer == "media" && !e.Missing).Select(e => e.Name).ToArray();
     public static double Percent(double opacity) => Math.Round(opacity * 100);
     public static string OpacityName(string name) => $"{name} opacity";
@@ -34,7 +34,7 @@ public sealed partial class LayersPanel : UserControl
         Live.SetLocked(l.Key, !l.IsLocked);
         if (sender is ToggleButton t) t.IsChecked = l.IsLocked;
     }
-    public static SolidColorBrush Swatch(string hex) => new(OutputView.ParseColor(hex));
+    public static SolidColorBrush Swatch(string hex) => new(Ui.ParseColor(hex));
 
     static Layer? Of(object sender) => (sender as FrameworkElement)?.DataContext as Layer;
 

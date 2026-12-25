@@ -4,32 +4,38 @@ using Microsoft.Graphics.Canvas;
 namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
-/// Draws one output on its own thread, with its own graphics device, at the speed of its own display. So a busy operator window, a
-/// slow display or a heavy picture on another output does not stop this one. Before the first plan and while it rests, it keeps the
-/// device and a black picture ready, so a screen comes on in a moment. Ensures: it reads only plans; when the graphics card goes
+/// Draws one output, or one preview in the app, on its own thread, with its own graphics device, at the speed of its own display. So a
+/// busy operator window, a slow display or a heavy picture on another output does not stop this one. Before the first plan and while
+/// it rests, it keeps the device and a black picture ready, so a screen comes on in a moment. Ensures: it reads only plans; when the graphics card goes
 /// away, it makes everything again from the last plan. The methods return at once and work from every thread.
 /// </summary>
 sealed class OutputRenderer
 {
     /// <summary>A display that is faster shows each picture for 2, 3 or 4 refreshes. More pictures would only cost graphics power.</summary>
     const double Rate = 60;
+    /// <summary>A preview needs less. A display with 240 refreshes still shows 60, because Windows holds a picture for 4 at most.</summary>
+    const double PreviewRate = 30;
 
     readonly IntPtr _window;
     readonly Thread _thread;
     readonly AutoResetEvent _wake = new(false);
     readonly Action _shows;
+    readonly Action<IntPtr>? _panel;
     volatile OutputPlan? _plan;
     long _size;
+    volatile float _scale = 1;
     volatile bool _stop, _moved;
 
     /// <summary>
     /// Requires: the window has no XAML and lives until the thread ended. Shows comes after the first picture is there, and again after
     /// each rest.
     /// </summary>
-    public OutputRenderer(IntPtr window, string name, Action shows)
+    /// <param name="panel">For a preview: gives each new swap chain to its panel, and must release the pointer. The window then only
+    /// says which display it is on. A preview gets its turn after the outputs.</param>
+    public OutputRenderer(IntPtr window, string name, Action shows, Action<IntPtr>? panel = null)
     {
-        (_window, _shows) = (window, shows);
-        _thread = new Thread(Run) { Name = $"Output {name}", IsBackground = true, Priority = ThreadPriority.Highest };
+        (_window, _shows, _panel) = (window, shows, panel);
+        _thread = new Thread(Run) { Name = $"{(panel is null ? "Output" : "Preview")} {name}", IsBackground = true, Priority = panel is null ? ThreadPriority.Highest : ThreadPriority.BelowNormal };
         _thread.Start();
     }
 
@@ -43,8 +49,8 @@ sealed class OutputRenderer
     /// <summary>True when the window has a picture of now, and not black or a picture from before a rest.</summary>
     public bool HasPicture => _shown == _turn;
 
-    /// <summary>The window has this size in pixels now, or it is on another display.</summary>
-    public void Resize(int width, int height) { Interlocked.Exchange(ref _size, (long)width << 32 | (uint)height); _moved = true; _wake.Set(); }
+    /// <summary>The window has this size in pixels now, or it is on another display. Scale is the pixels in one unit of a panel.</summary>
+    public void Resize(int width, int height, double scale = 1) { _scale = (float)scale; Interlocked.Exchange(ref _size, (long)width << 32 | (uint)height); _moved = true; _wake.Set(); }
 
     /// <summary>Ends the thread. The window can go away after Done, which runs on that thread.</summary>
     public void Stop(Action done) { _done = done; _stop = true; _wake.Set(); }
@@ -82,7 +88,8 @@ sealed class OutputRenderer
         // One device for each output: Win2D lets one thread at a time into a device, so a shared one would make every display wait.
         using var device = new CanvasDevice();
         var (w, h) = Size();
-        using var chain = new WaitableSwapChain(device, _window, w, h);
+        using var chain = new WaitableSwapChain(device, _panel is null ? _window : 0, w, h);
+        _panel?.Invoke(chain.Share());
         PlanPainter? painter = null;
         int turn = -1;
         OutputPlan? drawn = null;
@@ -103,8 +110,9 @@ sealed class OutputRenderer
                     _moved = false;
                     (w, h) = Size();
                     if (w != chain.Width || h != chain.Height) { chain.Resize(w, h); drawn = null; }
+                    if (_panel is not null) chain.Scale(_scale, _scale);
                     double hz = Refresh(_window);
-                    refreshes = Math.Clamp((int)Math.Round(hz / Rate), 1, 4);
+                    refreshes = Math.Clamp((int)Math.Round(hz / (_panel is null ? Rate : PreviewRate)), 1, 4);
                     beat = new Beat(refreshes / hz);
                 }
                 // The turn first: a rest that comes between the two lines is seen in the next picture.

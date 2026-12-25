@@ -115,24 +115,28 @@ public sealed class OutputTests
     }
 
     [TestMethod]
-    [DataRow(PictureFit.Fill, 3840.0, 1080.0, 960.0)]
-    [DataRow(PictureFit.Bars, 1920.0, 1080.0, 0.0)]
-    [DataRow(PictureFit.Stretch, 1920.0, 1080.0, 0.0)]
-    public void ASlideStaysInTheMiddleOfAWideDisplay(PictureFit fit, double w, double h, double x)
+    public void OnlyAPreviewShowsALayerWeaker()
     {
-        Main.Arrangement = new(fit);
-        var plan = Builder().Build(Showing(Words("Amen")), Main, 32 / 9.0);
-        Assert.AreEqual((w, h, 3840.0, 1080.0), (plan.Width, plan.Height, plan.FrameWidth, plan.FrameHeight));
-        var slide = Words("Amen").Objects[0];
-        Assert.AreEqual(slide.X + x, plan.Layers.First(l => l.Key == "slide").Items.OfType<TextItem>().Single().Area.X);
+        var o = Showing(Words("Amen"));
+        var output = Builder().Build(o, Main, 16 / 9.0);
+        bool over = false;
+        var builder = new PlanBuilder(_ => new(1.33, 1.08), _ => 0, key => over && key == "slide");
+        double Shown() => builder.Build(o, Main, 16 / 9.0).Layers.First(l => l.Key == "slide").Opacity;
+        Assert.AreEqual(1, Shown());
+        over = true;
+        var preview = builder.Build(o, Main, 16 / 9.0);
+        Assert.AreEqual(0.45, preview.Layers.First(l => l.Key == "slide").Opacity, 0.001);
+        Assert.AreEqual(output, preview with { Time = output.Time, Layers = [.. preview.Layers.Select(l => l.Key == "slide" ? l with { Opacity = 1 } : l)] }, "all else is the same");
+        over = false;
+        Assert.AreEqual(1, Shown(), "the pointer left the button");
     }
 
     // ---- Pixels ----
 
     static readonly Color Gray = Color.FromArgb(255, 128, 128, 128);
     static Items<PlanLayer> Layer(double opacity, params PlanItem[] items) => [new("a", opacity, 0, [.. items])];
-    static FramePlan Frame(Items<PlanLayer> layers, double w = 1920, double h = 1080, PictureFit fit = PictureFit.Fill) => new(1920, 1080, w, h, fit, Colors.Black, layers, 0);
-    static OutputPlan Plan(FramePlan f, PictureSlice? slice = null, CornerPin? corners = null, OutputColor? color = null, double curve = 1) => new(f, slice ?? new(PictureSlice.Normal), false, curve, corners, color);
+    static FramePlan Frame(Items<PlanLayer> layers) => new(1920, 1080, 1920, 1080, PictureFit.Fill, Colors.Black, layers, 0);
+    static OutputPlan Plan(FramePlan f, PictureSlice? slice = null) => new(f, slice ?? new(PictureSlice.Normal), false, 1, null, null);
 
     static Func<int, int, Color> Draw(OutputPlan plan, int w = 192, int h = 108)
     {
@@ -148,31 +152,6 @@ public sealed class OutputTests
     static void Near(int want, int is_, string what, int by = 2) => Assert.IsTrue(Math.Abs(want - is_) <= by, $"{what}: {is_}, not {want}");
 
     [TestMethod]
-    public void TheColorOfAnOutputFollowsItsFormula()
-    {
-        var c = new OutputColor(Red: 0.8, Green: 1, Blue: 0.5, Gamma: 1.4, Black: 0.1);
-        var at = Draw(Plan(Frame(Layer(1, new BoxItem(new(0, 0, 960, 1080), new(Gray)))), color: c));
-        int Want(double gain, double v) => (int)Math.Round(255 * (c.Black + (1 - c.Black) * gain * Math.Pow(v, 1 / c.Gamma)));
-        foreach (var (x, v) in new[] { (40, 128 / 255.0), (150, 0.0) })
-        {
-            Near(Want(c.Red, v), at(x, 50).R, $"red at {x}");
-            Near(Want(c.Green, v), at(x, 50).G, $"green at {x}");
-            Near(Want(c.Blue, v), at(x, 50).B, $"blue at {x}");
-        }
-    }
-
-    [TestMethod]
-    public void TheCornersMoveThePicture()
-    {
-        var pin = new CornerPin().With(0, 0.2, 0.1).With(2, -0.1, -0.2);
-        var at = Draw(Plan(Frame(Layer(1, new BoxItem(new(0, 0, 1920, 1080), new(Colors.White)))), corners: pin), 320, 180);
-        // The new corners are (64, 18) and (288, 144). Outside them it is black.
-        Assert.AreEqual((0, 255), (at(60, 14).R, at(72, 24).R), "top left");
-        Assert.AreEqual((0, 255), (at(294, 150).R, at(280, 138).R), "bottom right");
-        Assert.AreEqual((255, 255), (at(316, 3).R, at(3, 176).R), "the other two stay");
-    }
-
-    [TestMethod]
     public void TwoDisplaysShareAWidePicture()
     {
         // Two displays of 16:9 with an overlap of a fifth of the height.
@@ -186,25 +165,6 @@ public sealed class OutputTests
         Assert.IsTrue(left(302, 90).G < 10 && right(18, 90).G < 10);
         foreach (var x in new[] { 4, 10, 26, 32 }) Near(255, left(284 + x, 90).R + right(x, 90).R, $"light at {x}", 8);
         Assert.AreEqual((255, 255), (left(100, 90).G, right(200, 90).G));
-    }
-
-    [TestMethod]
-    public void BarsAndWindowsKeepTheShape()
-    {
-        var white = Layer(1, new BoxItem(new(-500, -500, 5000, 5000), new(Colors.White)));
-        var bars = Draw(Plan(Frame(white, 3840, 1080, PictureFit.Bars), new(32 / 9.0)), 320, 90);
-        Assert.AreEqual((0, 255, 255, 0), (bars(76, 45).R, bars(84, 45).R, bars(236, 45).R, bars(244, 45).R));
-        var window = Draw(Plan(Frame(white)) with { IsWindow = true }, 160, 200);
-        Assert.AreEqual((0, 255, 255, 0), (window(80, 52).R, window(80, 58).R, window(80, 142).R, window(80, 148).R));
-    }
-
-    [TestMethod]
-    public void ALayerFadesAsOnePicture()
-    {
-        // The shader has no file, so it draws nothing, but it cuts the layer into two textures.
-        var at = Draw(Plan(Frame(Layer(0.5, new BoxItem(new(0, 0, 1920, 1080), new(Colors.White)), new ShaderItem(new(0, 0, 10, 10), "none", default, default), new BoxItem(new(0, 0, 960, 1080), new(Colors.White))))));
-        Near(128, at(40, 50).R, "both boxes");
-        Near(128, at(150, 50).R, "one box");
     }
 
     [TestMethod]

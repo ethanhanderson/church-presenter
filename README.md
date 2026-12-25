@@ -49,9 +49,12 @@ cpres get theme Worship --out worship.json # a working copy; the library stays t
 cpres apply worship.json --dry-run         # check it and see what changes
 cpres apply worship.json                   # one undo step, also for many items
 cpres render theme Worship --out worship.png
-cpres render screen "Main projectors" --output --out now.png   # drawn as the outputs draw it
+cpres render screen "Main projectors" --out now.png   # drawn as the outputs draw it
 cpres set presentation Doxology "Slides[0].Text=Amen"
 cpres set group Chorus Color=#A08445       # reaches every slide of the group
+cpres describe shader                      # the language of backgrounds, filters and transitions
+cpres list effect                          # the filters and transitions that the app has
+cpres render effect Transition/Mosaic --out mosaic.png
 cpres set setting shortcuts ClearAll=F9    # refused when another command has the key
 cpres set-text "Blessed Assurance" words.txt --headings   # a new song from pasted lyrics
 cpres undo
@@ -71,6 +74,15 @@ A screen is what an audience or the stage sees. Its outputs are the displays and
 - A display shows one screen at a time. On the display of the app window, the output stays below that window.
 - The name and the look of a screen are part of the show. The outputs, corners, color and wide picture belong to the computer.
 - An agent reads and changes all of it with `cpres get setting screens` and `cpres set setting screens`. A screen that is on also needs "Control the live output".
+
+## Shaders and transitions
+
+A shader is content of the library, as a presentation is. It is a background, a filter or a transition. `docs/roadmap.md`, section 4, has the design.
+
+- A background is a stack of layers: shader code, words, media, shapes and filters. A words layer can follow the live slide.
+- A filter changes an object on a slide, or all that is below a filter layer.
+- The bar of the Show page sets the transition of all slides and of all media. The menu of a slide, a presentation or a media item gives it its own.
+- To add an effect to the app, add it to a file in `Assets/Shaders`. The gallery, the agents and the tests find it there.
 
 ## Build and run
 
@@ -101,7 +113,7 @@ dotnet run
 | `apps/windows/ChurchPresenter/Controls` | Panels and controls that pages share. |
 | `apps/windows/ChurchPresenter/Pages` | One page for each navigation item. |
 | `apps/windows/ChurchPresenter/Styles` | Shared styles (toggle buttons, button groups). |
-| `apps/windows/ChurchPresenter/Assets` | Compiled shaders, the media of a new library, and the stills of the demo content. |
+| `apps/windows/ChurchPresenter/Assets` | The code of the built-in shaders, the media of a new library, and the stills of the demo content. |
 | `apps/windows/ChurchPresenter.Cli` | `cpres.exe`. It has no code for content; it sends the command and shows the answer. |
 | `apps/windows/ChurchPresenter.Tests` | Tests of the library, the commands and the outputs. |
 | `docs` | The missing ProPresenter features, and the roadmap for the GPU output and the other large systems. |

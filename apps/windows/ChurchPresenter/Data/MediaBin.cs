@@ -38,6 +38,10 @@ public sealed class BinItem : Observable, ISelectable
     public string Picture { get; set; } = "";
     public Color TintA { get; set; }
     public Color TintB { get; set; }
+    /// <summary>How it comes on; null for the transition of all media.</summary>
+    public Transition? Transition { get; set; }
+    /// <summary>The shader of the library that this shows; null for a file or an input.</summary>
+    public Shader? Shader { get; init; }
 
     bool _selected, _live;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -51,10 +55,10 @@ public sealed class BinItem : Observable, ISelectable
     public bool HasLength => Length.Length > 0;
     public static string Time(double s) => $"{(int)Math.Round(s) / 60}:{(int)Math.Round(s) % 60:00}";
     public string KindGlyph => IsAudio ? Loop ? "\uE8EE" : Seconds is > 0 and < 15 ? "\uE767" : "\uEC4F"
-        : Input.Length > 0 ? "\uE722" : Kind == MediaKind.Image ? "\uEB9F" : Loop ? "\uE8EE" : "\uE714";
+        : Shader is not null ? "\uE790" : Input.Length > 0 ? "\uE722" : Kind == MediaKind.Image ? "\uEB9F" : Loop ? "\uE8EE" : "\uE714";
     string Size => Height switch { 0 => "", >= 2160 => "4K", 1080 => "1080p", 720 => "720p", _ => $"{Width}×{Height}" };
     /// <summary>The line under the name in the media bin. A missing file says so there, in place of its size.</summary>
-    public string Meta => Input.Length > 0 ? Input
+    public string Meta => Shader is not null ? "Shader" : Input.Length > 0 ? Input
         : string.Join(" · ", new[] { Kind == MediaKind.Image ? "Image" : Loop ? "Loop" : "Video", IsMissing ? "file missing" : Size }.Where(x => x.Length > 0));
     public string Line => IsMissing ? "File missing" : Detail;
     public Visibility MissingVisibility => IsMissing ? Visibility.Visible : Visibility.Collapsed;
@@ -68,7 +72,7 @@ public sealed class BinItem : Observable, ISelectable
 
     public LayerCue ToCue() => new(IsAudio && Detail.Length > 0 ? $"{Name} · {Detail}" : Name, Kind, Seconds, Loop,
         // The output shows an image itself, not its smaller still.
-        Kind == MediaKind.Image && File.Length > 0 && !IsMissing ? File : Picture, TintA, TintB) { Source = Name, Scale = Scale };
+        Kind == MediaKind.Image && File.Length > 0 && !IsMissing ? File : Picture, TintA, TintB) { Source = Name, Scale = Scale, Transition = Transition };
 
     public void RaiseAll() => Raise("");
 }
@@ -98,18 +102,43 @@ public static class MediaBin
         var cues = store.Read(db => db.Cues.Where(c => c.DeletedAt == null).OrderBy(c => c.Order).ToList());
         var files = store.Read(db => db.Files.ToDictionary(f => f.Id));
         var known = _items.ToDictionary(i => i.Id);
+        var shaders = _items.Where(i => i.Shader is not null).ToList();
         _items.Clear();
         foreach (var c in cues)
         {
             var file = c.FileId is { } id ? files.GetValueOrDefault(id) : null;
             var i = known.GetValueOrDefault(c.Id) ?? new BinItem { Id = c.Id, IsAudio = c.IsAudio };
             (i.Name, i.Detail, i.FolderId, i.Loop, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.Loop, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
+            i.Transition = Read(c.Transition);
             i.Kind = c.IsAudio ? MediaKind.Audio : file?.Type == MediaType.Image ? MediaKind.Image : MediaKind.Video;
             i.File = file is null ? "" : store.Paths.Full(file.Path);
             i.IsMissing = c.Input.Length == 0 && !System.IO.File.Exists(i.File);
             (i.FileSeconds, i.Width, i.Height, i.Bytes) = file is null ? (0, 0, 0, 0) : (file.Seconds, file.Width, file.Height, file.Bytes);
             i.Picture = file is not null && MediaProbe.StillOf(store.Paths, file.Sha256) is var still && System.IO.File.Exists(still) ? still : "";
             (i.TintA, i.TintB) = Tints(c.Id);
+            _items.Add(i);
+        }
+        _items.AddRange(shaders);
+        Publish();
+    }
+
+    static Transition? Read(string json)
+    {
+        try { return json.Length == 0 ? null : ContentJson.Read<Transition>(json); } catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    /// <summary>
+    /// Shows the backgrounds of <see cref="ShaderCatalog"/> after the files. Call it after a change of one. Ensures: a shader that is
+    /// still there has the same object.
+    /// </summary>
+    public static void ShowShaders()
+    {
+        var known = _items.Where(i => i.Shader is not null).ToDictionary(i => i.Shader!);
+        _items.RemoveAll(i => i.Shader is not null);
+        foreach (var s in ShaderCatalog.Backgrounds)
+        {
+            var i = known.GetValueOrDefault(s) ?? new BinItem { Id = s.Id, Shader = s, Kind = MediaKind.Shader };
+            (i.Name, i.Detail, i.FolderId, i.Transition) = (s.Name, s.Note, s.FolderId, s.Transition);
             _items.Add(i);
         }
         Publish();
@@ -143,6 +172,7 @@ public static class MediaBin
         var store = Store;
         var paths = AppLibrary.Store!.Paths;
         var ids = new List<Guid>();
+        var shaders = ShaderCatalog.Backgrounds.Select(s => s.Name).ToList();
         var failed = new List<string>();
         for (int n = 0; n < files.Count && !cancel.IsCancellationRequested; n++)
         {
@@ -155,7 +185,7 @@ public static class MediaBin
                 var cue = await Task.Run(() =>
                 {
                     MediaTags tags = new();
-                    return store.Import(file, audio ? audioFolder : mediaFolder, probe: f => MediaProbe.Read(f, paths, out tags), setUp: c =>
+                    return store.Import(file, audio ? audioFolder : mediaFolder, Library.FreeName(Path.GetFileNameWithoutExtension(file), shaders), probe: f => MediaProbe.Read(f, paths, out tags), setUp: c =>
                     {
                         c.Detail = tags.Artist;
                         // "Clouds loop.mp4" is a loop. The operator can change it in the item's menu.
@@ -175,7 +205,8 @@ public static class MediaBin
     public static string Rename(BinItem item, string name)
     {
         if (name.Trim().Length == 0 || name.Trim() == item.Name) return item.Name;
-        return Change(item, c => c.Name = name).Name;
+        if (item.Shader is { } shader) { ContentLists.Rename(shader, name); return shader.Name; }
+        return Change(item, c => c.Name = Library.FreeName(name, ShaderCatalog.Backgrounds.Select(s => s.Name))).Name;
     }
 
     /// <summary>Changes how an item plays: its loop, part, volume or fit.</summary>
@@ -186,16 +217,25 @@ public static class MediaBin
         return cue;
     }
 
+    /// <summary>Sets how an item comes on; null for the transition of all media.</summary>
+    public static void SetTransition(BinItem item, Transition? transition)
+    {
+        if (item.Shader is { } shader) { shader.Transition = transition; ContentLists.Publish(shader); }
+        else Change(item, c => c.Transition = transition is null ? "" : ContentJson.Write(transition));
+    }
+
     public static void Move(IReadOnlyCollection<BinItem> items, Guid? folder)
     {
         if (items.Count == 0 || !CanChange) return;
         AppLibrary.SaveNow(); // A new folder must have its row before an item can be in it.
-        foreach (var i in items) Store.Update(i.Id, c => c.FolderId = folder);
+        foreach (var i in items) if (i.Shader is { } s) s.FolderId = folder; else Store.Update(i.Id, c => c.FolderId = folder);
+        ShowShaders();
         Reload();
     }
 
     public static BinItem Duplicate(BinItem item)
     {
+        if (item.Shader is { } shader) { var twin = ContentLists.Duplicate(shader); return _items.First(i => i.Shader == twin); }
         var copy = Store.Duplicate(item.Id);
         Reload();
         return _items.First(i => i.Id == copy.Id);
@@ -204,6 +244,8 @@ public static class MediaBin
     /// <summary>Deletes items. Their files go to the library's Trash folder, and Ctrl+Z or Recently deleted brings them back.</summary>
     public static void Delete(IReadOnlyCollection<BinItem> items)
     {
+        foreach (var i in items.Where(i => i.Shader is not null)) ContentLists.Delete(i.Shader!);
+        items = items.Where(i => i.Shader is null).ToList();
         if (items.Count == 0) return;
         var ids = items.Select(i => i.Id).ToList();
         AppLibrary.SaveNow(); // What uses the item is linked to its id before the item goes.

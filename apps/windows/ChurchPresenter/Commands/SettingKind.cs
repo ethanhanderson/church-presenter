@@ -12,7 +12,6 @@ namespace ChurchPresenter.Commands;
 sealed class SettingKind : Kind
 {
     enum TransitionKind { Cut, Dissolve, Advanced }
-    static readonly string[] Presets = ["Push", "Wipe", "Fade through black", "Zoom", "Flip"];
 
     sealed record AppPart(ElementTheme Theme = ElementTheme.Default);
     sealed record ShowPart(bool PlayThrough = false, bool Shuffle = false, ScriptureOptions? Scripture = null);
@@ -23,7 +22,7 @@ sealed class SettingKind : Kind
     sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1);
     sealed record LayersPart(LayerPart[] Layers);
     sealed record MacrosPart(string[] Collections);
-    sealed record TransitionPart(TransitionKind Kind = TransitionKind.Dissolve, string Advanced = "Push", double Seconds = 0.2);
+    sealed record TransitionPart(TransitionKind Kind = TransitionKind.Dissolve, string Advanced = "Push", double Seconds = 0.2, ShaderValues? Values = null);
     sealed record TransitionsPart(TransitionPart Slides, TransitionPart Media);
 
     sealed record Part(string Key, string Help, Type Type, Func<object> Now, Func<object, object, Action<string>, object> Check, Action<object> Put);
@@ -42,11 +41,11 @@ sealed class SettingKind : Kind
         new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content. Leave out a layer of your own to remove it", typeof(LayersPart),
             () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity))]), CheckLayers,
             next => Live.ArrangeLayers(((LayersPart)next).Layers.Select(l => new LayerSetting(l.Key!, l.Name!, l.Kind!.Value, l.Content ?? "", l.Opacity)).ToList())),
-        new("transitions", $"How slides and media change. Kind is Cut, Dissolve or Advanced. Advanced is {string.Join(", ", Presets)}", typeof(TransitionsPart),
+        new("transitions", "How slides and media change when they have no Transition of their own. Kind is Cut, Dissolve or Advanced. Advanced is the name of a transition, and Values sets its inputs: see the kind effect", typeof(TransitionsPart),
             () => new TransitionsPart(Transition("Slides"), Transition("Media")), CheckTransitions, next =>
             {
                 var t = (TransitionsPart)next;
-                TransitionControl.Restore(new Dictionary<string, TransitionSetting>(TransitionControl.All) { ["Slides"] = Stored(t.Slides), ["Media"] = Stored(t.Media) });
+                TransitionSettings.Restore(new Dictionary<string, TransitionSetting>(TransitionSettings.All) { ["Slides"] = Stored(t.Slides), ["Media"] = Stored(t.Media) });
             }),
         new("macros", "The collections of macros on the Show page, in order", typeof(MacrosPart), () => new MacrosPart([.. Live.MacroCollections]), CheckCollections, next =>
         {
@@ -197,7 +196,7 @@ sealed class SettingKind : Kind
             if (now is { IsCustom: false }) { if (l.Name is { } n && n != now.Name || l.Content is { Length: > 0 }) wrong($"content.Layers: {now.Name} is a built-in layer, so only its place and its Opacity can change"); done.Add(l with { Name = now.Name, Kind = now.Kind, Content = null }); continue; }
             var type = now?.Kind ?? l.Kind ?? LayerKind.Messages;
             if (type < LayerKind.Text) wrong("content.Layers: a new layer needs a Kind: Text, Shader, Color or Video");
-            var content = l.Content ?? now?.Content ?? type switch { LayerKind.Shader => ShaderCatalog.All[0].Name, LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" };
+            var content = l.Content ?? now?.Content ?? type switch { LayerKind.Shader => ShaderCatalog.Backgrounds.FirstOrDefault()?.Name ?? "", LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" };
             if (type == LayerKind.Shader && ShaderCatalog.Find(content) is null) wrong($"content.Layers: no shader has the name \"{content}\"");
             if (type == LayerKind.Color && !(content.Length == 7 && content[0] == '#' && content[1..].All(char.IsAsciiHexDigit))) wrong($"content.Layers: \"{content}\" is not a color. Write #RRGGBB");
             var name = (l.Name ?? now?.Name ?? $"{type} layer").Trim();
@@ -209,8 +208,8 @@ sealed class SettingKind : Kind
         return new LayersPart([.. done.OrderBy(d => d.Key == "audio")]);
     }
 
-    static TransitionPart Transition(string layer) => TransitionControl.All.TryGetValue(layer, out var s) ? new((TransitionKind)Math.Clamp(s.Kind, 0, 2), s.Advanced, s.Seconds) : new();
-    static TransitionSetting Stored(TransitionPart t) => new((int)t.Kind, t.Advanced, t.Seconds);
+    static TransitionPart Transition(string layer) => TransitionSettings.All.TryGetValue(layer, out var s) ? new((TransitionKind)Math.Clamp(s.Kind, 0, 2), s.Advanced, s.Seconds, s.Values) : new();
+    static TransitionSetting Stored(TransitionPart t) => new((int)t.Kind, t.Advanced, t.Seconds, t.Values);
 
     static object CheckTransitions(object value, object before, Action<string> wrong)
     {
@@ -219,8 +218,7 @@ sealed class SettingKind : Kind
         next = new(next.Slides ?? was.Slides, next.Media ?? was.Media);
         foreach (var t in new[] { next.Slides, next.Media })
         {
-            if (!Presets.Contains(t.Advanced)) wrong($"content: \"{t.Advanced}\" is not one of {string.Join(", ", Presets)}");
-            if (t.Seconds is < 0 or > 3) wrong("content: Seconds goes from 0 to 3");
+            if (new Transition(t.Advanced, t.Seconds, t.Values).Problem is { } problem) wrong($"content: {problem}. See list effect");
         }
         return next;
     }

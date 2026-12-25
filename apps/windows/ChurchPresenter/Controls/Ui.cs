@@ -15,6 +15,14 @@ public static class Ui
     public static Visibility Hide(bool b) => b ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility Has(string? s) => string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>The color of a text such as "#1F2937". Black when it is something else.</summary>
+    public static Color ParseColor(string hex)
+    {
+        hex = hex.TrimStart('#');
+        return hex.Length == 6 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var v)
+            ? Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v) : Microsoft.UI.Colors.Black;
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern short GetKeyState(int virtualKey);
 

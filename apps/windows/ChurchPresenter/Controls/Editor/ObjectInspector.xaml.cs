@@ -21,11 +21,17 @@ public sealed partial class ObjectInspector : UserControl
     public static readonly DependencyProperty TargetProperty = DependencyProperty.Register(nameof(Target), typeof(CanvasObject), typeof(ObjectInspector), new PropertyMetadata(null, (d, e) => ((ObjectInspector)d).OnTargetChanged((CanvasObject?)e.OldValue, (CanvasObject?)e.NewValue)));
     public CanvasObject? Target { get => (CanvasObject?)GetValue(TargetProperty); set => SetValue(TargetProperty, value); }
 
-    /// <summary>Shows the Text tab (0 Shape, 1 Text).</summary>
+    /// <summary>The background whose layers this inspector edits; null on a slide.</summary>
+    public Shader? Within { get; set; }
+
+    /// <summary>The canvas that can show the code of a shader layer; null when the editor has its own place for code.</summary>
+    public EditorCanvas? Canvas { get; set; }
+
+    /// <summary>The tab that shows (0 Shape, 1 Text, 2 Effects).</summary>
     public int SelectedTab
     {
         get => _tab;
-        set { _tab = value; Bar.SelectedItem = Bar.Items[Math.Clamp(value, 0, 1)]; ShowTab(); }
+        set { _tab = value; Bar.SelectedItem = Bar.Items[Math.Clamp(value, 0, 2)]; ShowTab(); }
     }
 
     /// <summary>When false, the Words box is hidden (theme slides, whose words are sample text).</summary>
@@ -69,6 +75,7 @@ public sealed partial class ObjectInspector : UserControl
     public ObjectInspector()
     {
         InitializeComponent();
+        Effects.Owner = this;
         _settle = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _settle.Interval = TimeSpan.FromMilliseconds(500);
         _settle.IsRepeating = false;
@@ -91,7 +98,9 @@ public sealed partial class ObjectInspector : UserControl
         // Only a text object has words, so a shape or a picture opens on the Shape tab and hides the Text tab.
         bool words = now is null || now.Kind == CanvasKind.Text;
         TextTabItem.Visibility = words ? Visibility.Visible : Visibility.Collapsed;
-        if (!words) SelectedTab = 0;
+        // The code or the filters are the point of such a layer.
+        if (now?.Kind is CanvasKind.Shader or CanvasKind.Filter && _showTabs) SelectedTab = 2;
+        else if (!words && _tab == 1) SelectedTab = 0;
         if (old is not null) old.PropertyChanged -= OnTargetProperty;
         if (now is not null) now.PropertyChanged += OnTargetProperty;
         Refresh();
@@ -110,6 +119,7 @@ public sealed partial class ObjectInspector : UserControl
         bool has = Target is not null;
         ShapeTab.Visibility = has && _tab == 0 ? Visibility.Visible : Visibility.Collapsed;
         TextTab.Visibility = has && _tab == 1 ? Visibility.Visible : Visibility.Collapsed;
+        EffectsTab.Visibility = Ui.Vis(has && _tab == 2);
     }
 
     /// <summary>Loads every field from the target. The guard stops the field events from writing the values back.</summary>
@@ -125,6 +135,7 @@ public sealed partial class ObjectInspector : UserControl
             if (t is null) return;
             LoadShape(t);
             LoadText(t);
+            Effects.Load(t);
             bool open = !t.IsLocked;
             foreach (var f in _fields) f.IsEnabled = open;
             InsAlign.IsEnabled = open;
@@ -141,6 +152,7 @@ public sealed partial class ObjectInspector : UserControl
         Put(InsX, t.X); Put(InsY, t.Y); Put(InsW, t.W); Put(InsH, t.H);
         Put(InsRotation, t.Rotation); Put(InsOpacity, t.Opacity * 100); Put(InsRadius, t.CornerRadius);
         InsFill.Color = t.Fill;
+        FillPanel.Visibility = Ui.Vis(t.Kind is not (CanvasKind.Shader or CanvasKind.Filter));
         BorderPanel.Visibility = t.Kind == CanvasKind.Shape ? Visibility.Visible : Visibility.Collapsed;
         Put(InsBorder, t.StrokeWidth);
         InsBorderColor.Color = t.StrokeColor;
@@ -181,7 +193,7 @@ public sealed partial class ObjectInspector : UserControl
     /// Writes a value to the target at once. The undo step opens with the value before the first change and ends with the
     /// last one; <paramref name="commit"/> closes it now, otherwise it closes when the edits pause.
     /// </summary>
-    void Change<T>(string key, string label, Func<CanvasObject, T> get, Action<CanvasObject, T> set, T value, bool commit)
+    internal void Change<T>(string key, string label, Func<CanvasObject, T> get, Action<CanvasObject, T> set, T value, bool commit)
     {
         if (_loading || Target is not { } t) return;
         if (!_steps.TryGetValue(key, out var step) || !ReferenceEquals(step.Target, t))

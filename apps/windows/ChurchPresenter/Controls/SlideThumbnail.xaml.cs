@@ -14,15 +14,7 @@ public sealed partial class SlideThumbnail : UserControl
     /// <summary>Small thumbnail: a smaller action icon and no length badge, which would cover the words.</summary>
     public bool Compact { get => (bool)GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
 
-    public SlideThumbnail()
-    {
-        InitializeComponent();
-        // The thumbnail background option lives on the Show page; every thumbnail on every page follows it.
-        Loaded += (_, _) => ThumbView.Changed += OnThumbViewChanged;
-        Unloaded += (_, _) => ThumbView.Changed -= OnThumbViewChanged;
-    }
-
-    void OnThumbViewChanged() => Item?.RefreshBackdrop();
+    public SlideThumbnail() => InitializeComponent();
 
     static void OnCompactChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -30,12 +22,12 @@ public sealed partial class SlideThumbnail : UserControl
         bool c = (bool)e.NewValue;
         t.Badges.Margin = new Thickness(c ? 3 : 5);
         t.Badges.Spacing = c ? 2 : 4;
-        foreach (var b in new[] { t.ActionBadge, t.ActionsBadge })
+        foreach (var b in new[] { t.ActionBadge, t.ActionsBadge, t.TransitionBadge })
         {
             b.Padding = c ? new Thickness(3, 1, 3, 1) : new Thickness(4, 2, 4, 2);
             b.MinHeight = c ? 0 : 20;
         }
-        t.ActionIcon.FontSize = t.ActionsIcon.FontSize = t.ActionsCount.FontSize = c ? 9 : 11;
+        t.ActionIcon.FontSize = t.ActionsIcon.FontSize = t.TransitionIcon.FontSize = t.ActionsCount.FontSize = c ? 9 : 11;
         t.LengthBadge.Opacity = c ? 0 : 1;
     }
 }

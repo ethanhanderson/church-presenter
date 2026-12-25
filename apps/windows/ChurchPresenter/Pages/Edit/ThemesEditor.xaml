@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ChurchPresenter.Data"
     xmlns:local="using:ChurchPresenter.Pages.Edit"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:editor="using:ChurchPresenter.Controls.Editor">
     <UserControl.Resources>
         <ResourceDictionary>
@@ -90,7 +91,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Border CornerRadius="{StaticResource ThumbCornerRadius}">
-                                    <editor:EditorCanvas IsHitTestVisible="False" Objects="{x:Bind Objects}" Backdrop="{x:Bind local:ThemesEditor.BackdropFor(Background), Mode=OneWay}" />
+                                    <controls:ItemImage Item="{x:Bind}" />
                                 </Border>
                                 <TextBlock Grid.Row="1" Margin="4,0" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             </Grid>

@@ -18,17 +18,8 @@
             <ToggleButton x:Name="DissolveItem" ToolTipService.ToolTip="Dissolve" AutomationProperties.Name="Dissolve">
                 <FontIcon Glyph="&#xE7A1;" FontSize="16" />
             </ToggleButton>
-            <ToggleButton x:Name="AdvancedItem" Click="OnAdvancedClick" ToolTipService.ToolTip="Advanced: Push" AutomationProperties.Name="Advanced transition">
+            <ToggleButton x:Name="AdvancedItem" Click="OnAdvancedClick" ToolTipService.ToolTip="Advanced" AutomationProperties.Name="Advanced transition">
                 <FontIcon Glyph="&#xE8AB;" FontSize="16" />
-                <FlyoutBase.AttachedFlyout>
-                    <MenuFlyout x:Name="AdvancedMenu" Placement="Top">
-                        <RadioMenuFlyoutItem Text="Push" GroupName="adv" IsChecked="True" Click="OnAdvancedPick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AB;" /></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
-                        <RadioMenuFlyoutItem Text="Wipe" GroupName="adv" Click="OnAdvancedPick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE76C;" /></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
-                        <RadioMenuFlyoutItem Text="Fade through black" GroupName="adv" Click="OnAdvancedPick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE706;" /></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
-                        <RadioMenuFlyoutItem Text="Zoom" GroupName="adv" Click="OnAdvancedPick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE71E;" /></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
-                        <RadioMenuFlyoutItem Text="Flip" GroupName="adv" Click="OnAdvancedPick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE7AD;" /></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
-                    </MenuFlyout>
-                </FlyoutBase.AttachedFlyout>
             </ToggleButton>
         </local:ButtonGroup>
         <TextBlock x:Name="AdvancedName" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -38,7 +29,7 @@
                 <Flyout Placement="Top">
                     <StackPanel Width="220" Spacing="4">
                         <TextBlock x:Name="DurationHeader" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                        <Slider x:Name="Duration" Minimum="0" Maximum="3" StepFrequency="0.1" Value="0.2" TickFrequency="0.5" TickPlacement="Outside" ValueChanged="OnDurationChanged" />
+                        <Slider x:Name="Duration" Minimum="0" Maximum="5" StepFrequency="0.1" Value="0.2" TickFrequency="0.5" TickPlacement="Outside" ValueChanged="OnDurationChanged" />
                     </StackPanel>
                 </Flyout>
             </Button.Flyout>
