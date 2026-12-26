@@ -4,20 +4,21 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// Rename, copy and delete for the kinds that are whole in memory: themes, props, stage layouts, layer sets, looks, audio
-/// playlists, groups, labels and shaders. The library and the settings pages share these; the save finds what changed by itself.
+/// playlists, groups, labels, shaders, masks and video inputs. The library and the settings pages share these; the save finds what changed by itself.
 /// </summary>
 public static class ContentLists
 {
     static IList ListOf(IContent item) => item switch
     {
         Theme => ThemeCatalog.All, PropItem => PropCatalog.All, StageLayout => StageLayout.All, Look => LookCatalog.All, LookPreset => LookPresets.All, AudioPlaylist => LiveState.Current.Playlists,
-        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All, Shader => ShaderCatalog.All,
+        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All, Shader => ShaderCatalog.All, Mask => MaskCatalog.All, VideoInput => VideoInputs.All,
         _ => throw new ArgumentException($"No list holds a {item.GetType().Name}."),
     };
 
     static string FreeName(IContent item, string name)
     {
         if (item is Shader s) return Library.FreeName(name, ShaderCatalog.Taken(s.Use, s));
+        if (item is VideoInput v) return VideoInputs.FreeName(name, v);
         var free = Library.FreeName(name, ListOf(item).Cast<IContent>().Where(x => x != item).Select(x => x.Name));
         // A song that has another group with this name keeps two groups.
         for (int n = 2; item is SlideGroup g && AppLibrary.HasBoth(g, free) is not null; n++) free = Library.FreeName($"{name} {n}", GroupCatalog.All.Where(x => x != item).Select(x => x.Name));
@@ -53,7 +54,7 @@ public static class ContentLists
     /// <summary>Why an item cannot be deleted now, for the menu; empty when it can.</summary>
     public static string Kept(IContent item)
     {
-        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag or Shader) && ListOf(item).Count < 2) return "the only one";
+        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag or Shader or Mask or VideoInput) && ListOf(item).Count < 2) return "the only one";
         if (item is PropItem { IsLive: true }) return "on screen now";
         if (item is StageLayout or Look && LiveState.Current.Screens.Any(s => s.Look == item.Name && item is StageLayout == (s.Group == ScreenGroup.Stage))) return "a screen uses it";
         return "";
@@ -106,8 +107,9 @@ public static class ContentLists
     /// <summary>Call after a change of an item that these methods did not make, so that every page shows it.</summary>
     public static void Publish(IContent item)
     {
+        // The bin comes first: a cue that is live follows a new name only when an item has it.
+        if (item is IBinContent) MediaBin.ShowContent();
         ContentNames.Sync();
-        if (item is Shader) MediaBin.ShowShaders();
         LiveState.Current.NotifyOutput();
         Library.RaiseChanged();
     }

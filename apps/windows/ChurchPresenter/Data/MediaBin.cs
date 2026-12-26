@@ -5,6 +5,15 @@ using Windows.UI;
 
 namespace ChurchPresenter.Data;
 
+/// <summary>Content that the media bin shows as an item, beside the files: a background or a video input.</summary>
+public interface IBinContent : IContent
+{
+    Guid? FolderId { get; set; }
+    /// <summary>How it comes on; null for the transition of all media.</summary>
+    Transition? Transition { get; set; }
+    IReadOnlyList<FilterUse> Filters { get; set; }
+}
+
 /// <summary>
 /// One item of the media or audio bin, as the lists show it. It mirrors a stored cue; <see cref="MediaBin"/> changes the
 /// cue and then this, so the object stays the same while its card is on screen.
@@ -46,10 +55,11 @@ public sealed class BinItem : Observable, ISelectable
     public Transition? Transition { get; set; }
     /// <summary>The filters on its picture, the first one first. The item looks like this everywhere: on a layer, on a slide and in the bin.</summary>
     public IReadOnlyList<FilterUse> Filters { get; set; } = [];
-    /// <summary>The shader of the library that this shows; null for a file or an input.</summary>
-    public Shader? Shader { get; init; }
+    /// <summary>The shader or the video input of the library that this shows; null for a file.</summary>
+    public IBinContent? Content { get; init; }
+    public Shader? Shader => Content as Shader;
     /// <summary>What the card draws as a picture: a shader, or a file with its filters. Null for the still of the file alone.</summary>
-    public object? Look => (object?)Shader ?? (Filters.Count > 0 && !IsAudio ? this : null);
+    public object? Look => (object?)Shader ?? (Input.Length > 0 || Filters.Count > 0 && !IsAudio ? this : null);
 
     bool _selected, _live;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -80,7 +90,7 @@ public sealed class BinItem : Observable, ISelectable
 
     public LayerCue ToCue() => new(IsAudio && Detail.Length > 0 ? $"{Name} · {Detail}" : Name, Kind, Seconds, AtEnd,
         // The output shows an image itself, not its smaller still.
-        Kind == MediaKind.Image && File.Length > 0 && !IsMissing ? File : Picture, TintA, TintB) { Source = Name, Scale = Scale, Foreground = Foreground, Transition = Transition };
+        Kind == MediaKind.Image && File.Length > 0 && !IsMissing ? File : Picture, Kind == MediaKind.Input ? Microsoft.UI.Colors.Black : TintA, Kind == MediaKind.Input ? Microsoft.UI.Colors.Black : TintB) { Source = Name, Scale = Scale, Foreground = Foreground, Transition = Transition };
 
     public void RaiseAll() => Raise("");
 }
@@ -110,7 +120,7 @@ public static class MediaBin
         var cues = store.Read(db => db.Cues.Where(c => c.DeletedAt == null).OrderBy(c => c.Order).ToList());
         var files = store.Read(db => db.Files.ToDictionary(f => f.Id));
         var known = _items.ToDictionary(i => i.Id);
-        var shaders = _items.Where(i => i.Shader is not null).ToList();
+        var content = _items.Where(i => i.Content is not null).ToList();
         _items.Clear();
         foreach (var c in cues)
         {
@@ -127,7 +137,7 @@ public static class MediaBin
             (i.TintA, i.TintB) = Tints(c.Id);
             _items.Add(i);
         }
-        _items.AddRange(shaders);
+        _items.AddRange(content);
         Publish();
     }
 
@@ -137,16 +147,22 @@ public static class MediaBin
     }
 
     /// <summary>
-    /// Shows the backgrounds of <see cref="ShaderCatalog"/> after the files. Call it after a change of one. Ensures: a shader that is
-    /// still there has the same object.
+    /// Shows the video inputs and the backgrounds of <see cref="ShaderCatalog"/> after the files. Call it after a change of one. Ensures:
+    /// one that is still there has the same object.
     /// </summary>
-    public static void ShowShaders()
+    public static void ShowContent()
     {
-        var known = _items.Where(i => i.Shader is not null).ToDictionary(i => i.Shader!);
-        _items.RemoveAll(i => i.Shader is not null);
+        var known = _items.Where(i => i.Content is not null).ToDictionary(i => i.Content!);
+        _items.RemoveAll(i => i.Content is not null);
+        foreach (var v in VideoInputs.All)
+        {
+            var i = known.GetValueOrDefault(v) ?? new BinItem { Id = v.Id, Content = v, Kind = MediaKind.Input, TintA = Color.FromArgb(255, 0x26, 0x26, 0x26), TintB = Color.FromArgb(255, 0x0d, 0x0d, 0x0d) };
+            (i.Name, i.Input, i.FolderId, i.Transition, i.Filters, i.Scale, i.Foreground) = (v.Name, v.Line, v.FolderId, v.Transition, v.Filters, v.Scale, v.Foreground);
+            _items.Add(i);
+        }
         foreach (var s in ShaderCatalog.Backgrounds)
         {
-            var i = known.GetValueOrDefault(s) ?? new BinItem { Id = s.Id, Shader = s, Kind = MediaKind.Shader };
+            var i = known.GetValueOrDefault(s) ?? new BinItem { Id = s.Id, Content = s, Kind = MediaKind.Shader };
             (i.Name, i.Detail, i.FolderId, i.Transition, i.Filters) = (s.Name, s.Note, s.FolderId, s.Transition, s.Filters);
             _items.Add(i);
         }
@@ -181,7 +197,7 @@ public static class MediaBin
         var store = Store;
         var paths = AppLibrary.Store!.Paths;
         var ids = new List<Guid>();
-        var shaders = ShaderCatalog.Backgrounds.Select(s => s.Name).ToList();
+        var taken = ContentTaken.ToList();
         var defaults = MediaSettings.Current;
         var failed = new List<string>();
         for (int n = 0; n < files.Count && !cancel.IsCancellationRequested; n++)
@@ -195,7 +211,7 @@ public static class MediaBin
                 var cue = await Task.Run(() =>
                 {
                     MediaTags tags = new();
-                    return store.Import(file, audio ? audioFolder : mediaFolder, Library.FreeName(Path.GetFileNameWithoutExtension(file), shaders), probe: f => MediaProbe.Read(f, paths, out tags), setUp: c =>
+                    return store.Import(file, audio ? audioFolder : mediaFolder, Library.FreeName(Path.GetFileNameWithoutExtension(file), taken), probe: f => MediaProbe.Read(f, paths, out tags), setUp: c =>
                     {
                         c.Detail = tags.Artist;
                         defaults.Apply(c, MediaStore.Types.GetValueOrDefault(Path.GetExtension(file)));
@@ -214,9 +230,12 @@ public static class MediaBin
     public static string Rename(BinItem item, string name)
     {
         if (name.Trim().Length == 0 || name.Trim() == item.Name) return item.Name;
-        if (item.Shader is { } shader) { ContentLists.Rename(shader, name); return shader.Name; }
-        return Change(item, c => c.Name = Library.FreeName(name, ShaderCatalog.Backgrounds.Select(s => s.Name))).Name;
+        if (item.Content is { } content) { ContentLists.Rename(content, name); return content.Name; }
+        return Change(item, c => c.Name = Library.FreeName(name, ContentTaken)).Name;
     }
+
+    /// <summary>The names of the items that are content. The store knows only those of the files.</summary>
+    static IEnumerable<string> ContentTaken => _items.Where(i => i.Content is not null).Select(i => i.Name);
 
     /// <summary>Changes how an item plays: its loop, part, volume or fit.</summary>
     public static StoredCue Change(BinItem item, Action<StoredCue> change)
@@ -229,7 +248,7 @@ public static class MediaBin
     /// <summary>Sets how an item comes on; null for the transition of all media.</summary>
     public static void SetTransition(BinItem item, Transition? transition)
     {
-        if (item.Shader is { } shader) { shader.Transition = transition; ContentLists.Publish(shader); }
+        if (item.Content is { } content) { content.Transition = transition; ContentLists.Publish(content); }
         else Change(item, c => c.Transition = transition is null ? "" : ContentJson.Write(transition));
     }
 
@@ -237,16 +256,16 @@ public static class MediaBin
     public static void SetFilters(BinItem item, IReadOnlyList<FilterUse> filters)
     {
         if (item.IsAudio || item.Filters.SequenceEqual(filters)) return;
-        if (item.Shader is { } shader) { shader.Filters = filters; ContentLists.Publish(shader); }
+        if (item.Content is { } content) { content.Filters = filters; ContentLists.Publish(content); }
         else { Change(item, c => c.Filters = Write(filters)); LiveState.Current.NotifyOutput(); }
     }
     public static string Write(IReadOnlyList<FilterUse> filters) => filters.Count == 0 ? "" : ContentJson.Write(filters.ToArray());
 
-    /// <summary>Gives renamed filters their new names in the items of the bin. The backgrounds follow as content does.</summary>
+    /// <summary>Gives renamed filters their new names in the items of the bin. The items that are content follow as content does.</summary>
     internal static void FollowNames(Func<ContentKind, string, string> map)
     {
         if (!CanChange) return;
-        foreach (var i in _items.Where(i => i.Shader is null && i.Filters.Any(f => map(ContentKind.Shader, f.Name) != f.Name)).ToList())
+        foreach (var i in _items.Where(i => i.Content is null && i.Filters.Any(f => map(ContentKind.Shader, f.Name) != f.Name)).ToList())
         {
             i.Filters = i.Filters.Select(f => f with { Name = map(ContentKind.Shader, f.Name) }).ToArray();
             Store.Update(i.Id, c => c.Filters = Write(i.Filters));
@@ -257,14 +276,14 @@ public static class MediaBin
     {
         if (items.Count == 0 || !CanChange) return;
         AppLibrary.SaveNow(); // A new folder must have its row before an item can be in it.
-        foreach (var i in items) if (i.Shader is { } s) s.FolderId = folder; else Store.Update(i.Id, c => c.FolderId = folder);
-        ShowShaders();
+        foreach (var i in items) if (i.Content is { } c) c.FolderId = folder; else Store.Update(i.Id, x => x.FolderId = folder);
+        ShowContent();
         Reload();
     }
 
     public static BinItem Duplicate(BinItem item)
     {
-        if (item.Shader is { } shader) { var twin = ContentLists.Duplicate(shader); return _items.First(i => i.Shader == twin); }
+        if (item.Content is { } content) { var twin = ContentLists.Duplicate(content); return _items.First(i => i.Content == twin); }
         var copy = Store.Duplicate(item.Id);
         Reload();
         return _items.First(i => i.Id == copy.Id);
@@ -273,8 +292,8 @@ public static class MediaBin
     /// <summary>Deletes items. Their files go to the library's Trash folder, and Ctrl+Z or Recently deleted brings them back.</summary>
     public static void Delete(IReadOnlyCollection<BinItem> items)
     {
-        foreach (var i in items.Where(i => i.Shader is not null)) ContentLists.Delete(i.Shader!);
-        items = items.Where(i => i.Shader is null).ToList();
+        foreach (var i in items.Where(i => i.Content is not null)) ContentLists.Delete(i.Content!);
+        items = items.Where(i => i.Content is null).ToList();
         if (items.Count == 0) return;
         var ids = items.Select(i => i.Id).ToList();
         AppLibrary.SaveNow(); // What uses the item is linked to its id before the item goes.

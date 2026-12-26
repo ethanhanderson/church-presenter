@@ -15,13 +15,24 @@ public enum GroupPower { Off, Some, All }
 public enum OutputKind { Display, Window }
 
 /// <summary>
+/// What an output gives a video mixer that puts the layers over a picture of its own. None: the normal picture. Fill: the layers on
+/// black, without the background of the screen. Key: white where the layers are, and gray where they are partly clear. A mixer
+/// needs both, so a screen has one output with the fill and one with the key.
+/// </summary>
+public enum OutputKey { None, Fill, Key }
+
+/// <summary>
 /// One place where a screen shows. Display is the identity of the display (see <see cref="Data.Display.Id"/>), and DisplayName is
 /// what it was called, so the app can name a display that is not connected. Bits are the bits of each color that the app sends: 8, or 10
-/// for soft fades and gradients on a display that can show them.
+/// for soft fades and gradients on a display that can show them. DelayMs shows each picture that much later, so a fast display waits
+/// for a camera picture or a slower display beside it.
 /// </summary>
-public sealed record ScreenOutput(Guid Id, OutputKind Kind, string Display = "", string DisplayName = "", CornerPin? Corners = null, OutputColor? Color = null, double Shape = 0, int Bits = 8)
+public sealed record ScreenOutput(Guid Id, OutputKind Kind, string Display = "", string DisplayName = "", CornerPin? Corners = null, OutputColor? Color = null, double Shape = 0, int Bits = 8,
+    [property: SkipUsual(OutputKey.None)] OutputKey Key = OutputKey.None, [property: SkipUsual(0)] int DelayMs = 0)
 {
     public static readonly int[] Depths = [8, 10];
+    /// <summary>The app keeps all pictures of this time on the graphics card: 30 at 60 in a second, or 250 MB for Full HD.</summary>
+    public const int MaxDelay = 500;
     /// <summary>The display now; null when it is not connected, and for a window.</summary>
     [JsonIgnore] public Display? Connected => Kind == OutputKind.Display ? Displays.Find(Display) : null;
     [JsonIgnore] public bool IsMissing => Kind == OutputKind.Display && Connected is null;

@@ -4,7 +4,7 @@ using ChurchPresenter.Data;
 namespace ChurchPresenter.Pages.Edit;
 
 /// <summary>What a tab on the Edit page holds. Chooser is the new-tab page, where the user picks what to open.</summary>
-public enum DocKind { Chooser, Presentation, Theme, Prop, Stage, Shader }
+public enum DocKind { Chooser, Presentation, Theme, Prop, Stage, Shader, Mask }
 
 /// <summary>The two views of a presentation: its slides on the canvas, or its words as text with arrangements.</summary>
 public enum PresentationView { Slides, Reflow }
@@ -22,7 +22,7 @@ public interface IEditorView
 }
 
 /// <summary>
-/// One tab on the Edit page: one thing the user edits. Target is a ServiceItem, Theme, PropItem, StageLayout or Shader, and is null
+/// One tab on the Edit page: one thing the user edits. Target is a ServiceItem, Theme, PropItem, StageLayout, Shader or Mask, and is null
 /// only for the chooser tab. View applies to presentations only.
 /// </summary>
 public sealed class EditDocument : Observable
@@ -42,6 +42,7 @@ public sealed class EditDocument : Observable
         PropItem p => p.Name,
         StageLayout l => l.Name,
         Shader s => s.Name,
+        Mask m => m.Name,
         _ => "New tab",
     };
 
@@ -62,6 +63,7 @@ public sealed class EditDocument : Observable
             PropItem => DocKind.Prop,
             StageLayout => DocKind.Stage,
             Shader => DocKind.Shader,
+            Mask => DocKind.Mask,
             _ => throw new ArgumentException("Not an editable target", nameof(target)),
         },
         Target = target,
@@ -72,7 +74,7 @@ public sealed class EditDocument : Observable
 /// <summary>The icon for each kind of document, so tabs and chooser cards use the same ones.</summary>
 public static class Glyphs
 {
-    public const string Song = "\uEC4F", Scripture = "\uE736", Presentation = "\uE8A5", Theme = "\uE790", Prop = "\uE8B9", Stage = "\uE7F4", Shader = "\uE706", Transition = "\uE8AB", NewTab = "\uE710";
+    public const string Song = "\uEC4F", Scripture = "\uE736", Presentation = "\uE8A5", Theme = "\uE790", Prop = "\uE8B9", Stage = "\uE7F4", Shader = "\uE706", Transition = "\uE8AB", Mask = "\uE7A8", NewTab = "\uE710";
 
     public static string Of(EditDocument d) => d.Target switch
     {
@@ -84,6 +86,7 @@ public static class Glyphs
         PropItem => Prop,
         StageLayout => Stage,
         Data.Shader => Shader,
+        Data.Mask => Mask,
         _ => NewTab,
     };
 }
@@ -198,6 +201,7 @@ public static class EditSession
         PropItem p => PropCatalog.All.Contains(p),
         StageLayout l => StageLayout.All.Contains(l),
         Shader s => ShaderCatalog.All.Contains(s),
+        Mask m => MaskCatalog.All.Contains(m),
         _ => false,
     };
 

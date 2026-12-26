@@ -22,6 +22,8 @@ sealed class ListKind<T> : Kind where T : class, IContent
     public Action<T> Withdrawn { get; init; } = _ => { };
     public Func<T, string> Keep { get; init; } = _ => "";
     public required Action<T> Remove { get; init; }
+    /// <summary>Facts about an item that nobody can write.</summary>
+    public Func<T, JsonObject?> Facts { get; init; } = _ => null;
 
     public override Type ContentType => typeof(T);
     IEnumerable<T> All => Items().Cast<T>();
@@ -29,6 +31,7 @@ sealed class ListKind<T> : Kind where T : class, IContent
 
     public override IEnumerable<Listed> List() => All.Select(i => new Listed(i.Id.ToString(), i.Name, "", Detail(i)));
     public override JsonObject Content(string id) => View(Item(id));
+    public override JsonObject? Info(string id) => Facts(Item(id));
     public override string? OnAir(string id) => Live(Item(id));
     public override string Kept(string id) => Keep(Item(id));
     public override void Delete(string id) => Remove(Item(id));
@@ -427,7 +430,7 @@ sealed class MediaKindOfAgents : Kind
 
     public override Type ContentType => typeof(Media);
     static BinItem Item(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
-    public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Shader is null).Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
+    public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Content is null).Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
     public override JsonObject Content(string id) => Json.Of(Now(Item(id)));
     public override JsonObject? Info(string id)
     {
@@ -466,7 +469,7 @@ sealed class MediaKindOfAgents : Kind
         if (next.Transition?.Problem is { } bad) throw CommandException.Invalid($"{doc.Where}: content.Transition: {bad}. See list effect.");
         if (item.IsAudio && next.Filters is { Count: > 0 }) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Filters.");
         ShaderRules.Check(next.Filters ?? [], batch, "content", problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
-        if (ShaderCatalog.Find(name) is not null) throw new CommandException("conflict", $"{doc.Where}: a shader has the name \"{name}\".");
+        if (MediaBin.Items.Any(i => i.Content is not null && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) throw new CommandException("conflict", $"{doc.Where}: a shader or a video input has the name \"{name}\".");
         batch.Names.Add((ContentKind.MediaCue, name));
         var before = (item.Name, Folder: item.FolderId, Media: Now(item));
         // The store writes at once, and a new folder must have its row before an item can be in it.

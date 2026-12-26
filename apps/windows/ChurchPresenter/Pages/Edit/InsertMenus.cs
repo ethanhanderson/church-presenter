@@ -12,7 +12,7 @@ static class InsertMenus
     public static void Media(IList<MenuFlyoutItemBase> items, Action<BinItem> pick)
     {
         items.Clear();
-        var media = MediaBin.Items.Where(i => !i.IsAudio && i.Input.Length == 0 && i.Shader is null).ToLookup(i => i.FolderId);
+        var media = MediaBin.Items.Where(i => !i.IsAudio && (i.Input.Length == 0 || i.Kind == MediaKind.Input) && i.Shader is null).ToLookup(i => i.FolderId);
         foreach (var f in Library.FoldersOf(FolderKind.Media).Where(f => media.Contains(f.Id)))
         {
             var sub = new MenuFlyoutSubItem { Text = f.Name, Icon = new FontIcon { Glyph = "\uE8B7" } };
@@ -22,7 +22,7 @@ static class InsertMenus
         foreach (var i in media.Where(g => g.Key is not { } id || Library.Folders.All(f => f.Id != id)).SelectMany(g => g)) items.Add(Choice(i));
         if (items.Count == 0) items.Add(new MenuFlyoutItem { Text = "No media. Import files on the Show page.", IsEnabled = false });
 
-        MenuFlyoutItem Choice(BinItem i) => BinMenu.Command(i.Name, i.Kind == MediaKind.Image ? "\uEB9F" : "\uE714", !i.IsMissing, () => pick(i));
+        MenuFlyoutItem Choice(BinItem i) => BinMenu.Command(i.Name, i.KindGlyph, !i.IsMissing, () => pick(i));
     }
 
     /// <summary>The object that shows what the user picked in a gallery of backgrounds: one of the library by its name, one of the app with its code.</summary>

@@ -38,6 +38,9 @@ public sealed partial class EditorCanvas : UserControl
     /// <summary>What the frame shows behind the objects. The canvas asks for it at each drawing.</summary>
     internal Func<PlanBuilder, Items<PlanItem>>? Behind { get; set { field = value; DrawPicture(); } }
 
+    /// <summary>Makes the whole picture in place of the objects over Behind, for an editor whose objects do not show as they are.</summary>
+    internal Func<PlanBuilder, FramePlan?>? Plan { get; set { field = value; DrawPicture(); } }
+
     /// <summary>The filters over all objects, as a background has them.</summary>
     internal IReadOnlyList<FilterUse> Filters { get; set { if (field.SequenceEqual(value)) return; field = value; DrawPicture(); } } = [];
 
@@ -114,7 +117,7 @@ public sealed partial class EditorCanvas : UserControl
     /// <summary>Draws only the picture. Nothing happens when it is the same.</summary>
     public void DrawPicture()
     {
-        if (_following) Picture.Show(ItemPicture.Whole(_builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters)));
+        if (_following) Picture.Show(ItemPicture.Whole(Plan?.Invoke(_builder) ?? _builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters)));
     }
 
     static Border Box(CanvasObject o)

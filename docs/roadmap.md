@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the shaders and transitions of section 4, and the steps A, B and C of section 5 are built too. The rest is not.
+This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the layers of section 3, the shaders and transitions of section 4, and the steps A, B, C and D of section 5 are built too, with the limits that each section names. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -27,6 +27,7 @@ Built. The compositor of section 2 draws the windows.
 | --- | --- | --- |
 | Model | `Data/Screens.cs` | A screen has a group, a look and a list of outputs. An output is a display or a rehearsal window. |
 | Picture | `Data/OutputPicture.cs` | How displays share the picture (the same picture, or one wide picture with an overlap), the corners and the color. |
+| Key and delay | `OutputKey`, `DelayMs` in `Data/Screens.cs` | Each output shows the picture, the fill or the key, and can be up to 500 ms late. |
 | Displays | `Data/Displays.cs` | An output remembers the device path of its display and its shape, and not its number. |
 | Windows | `Controls/Rendering/OutputWindows.cs` | One borderless window for each output. It never takes the focus and never moves to another display by itself. While the screen is off, the window is hidden and black, and its device stays ready. |
 | Test patterns | `Controls/Rendering/TestPattern.cs` | Seven patterns that cover the outputs, one of them for the sync of picture and sound, with text and a logo. They are never saved. |
@@ -35,7 +36,13 @@ The setting `screens` has all of it for agents. A change to a screen that is on 
 
 **An output has 8 or 10 bits for each color.** Win2D cannot draw on a 10-bit buffer, so the output draws with 16 bits and Direct3D copies the picture. Frames of a video stay at 8 bits.
 
-Left for the compositor: alpha key and video delay (step D), HDR, NDI, and one display that shows several screens.
+**Alpha key on a normal display output: fill and key.** Two outputs of one screen go to two inputs of a video mixer. One output shows the fill: the picture on black, with colors that are already multiplied with the alpha (premultiplied), so the mixer must add it and not multiply again. The other one shows the key: white where the picture is, gray where it is half transparent. The background of the screen is not in the key. Nothing holds the two outputs together in time, so one of them can be one picture late; give the earlier one a delay, or let the mixer align its inputs. For a mixer with only a chroma key, set the background of the screen to green. A display output has no alpha channel, so one cable cannot carry both.
+
+**Decision: no output target now.** An internal key (the card puts the picture over a video signal), an SDI output with fill and key on one card, and a genlock need a card such as a Blackmagic DeckLink or an AJA, and the SDK of its maker. The app has no such SDK and the development computer has no such card. An output is a display or a window, so there is nothing to choose, and the app has no empty setting for it. When a church has a card, it is one more output of the compositor, with its own thread.
+
+**The delay costs graphics memory.** The output keeps each picture until it is due. 500 ms at 60 Hz is 30 pictures: about 250 MB in Full HD and 1 GB in 4K, and twice that with 10 bits. An output without a delay keeps none. The sound has its own delay, on the page of its device.
+
+Left for the compositor: HDR, NDI, and one display that shows several screens.
 
 ## 2. The GPU output pipeline
 
@@ -54,6 +61,7 @@ LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor 
 | Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, the canvas of the slide, theme, prop and shader editors, and the preview in the transition and filter pickers. It has its own renderer in a `SwapChainPanel`, with a low priority. |
 | Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the effect gallery, media cards with a shader or a filter, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
 | Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one for each video in the objects of a slide or a shader, in frame server mode. It plays only the pictures. Each output gets a copy of each frame. A video that loops has no stop at the end of a round: `Mp4Pictures.cs` finds the time of its first picture and hides the sound from the player, and a list with one item starts the next round. |
+| Video input | `InputFeed.cs`, `Data/VideoInputs.cs` | A camera, a capture card or the test picture is a clip of `VideoDeck`: one player for all places that show it. The device is on only while something shows it, and until that has faded. When it stops, the operator gets a message and the app tries again every 3 seconds. After a refusal by Windows it waits until its window is active again. |
 | Sound | `SoundDeck.cs`, `SoundDevices.cs` | Plays the audio bin, with a fade between two songs, and the test tones. Videos and songs play on the Main device, with its level, its delay and its routes. |
 | Mixer | `MixedSound.cs`, `SoundFile.cs`, `SoundEngine.cs` | Plays one sound. Media Foundation decodes the file, and XAudio2 sends each channel to the channels of the device. The sound of a video follows its pictures. |
 
@@ -63,7 +71,7 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 - **One device for each output.** Win2D lets one thread at a time into a device, so on a shared device one slow display makes all of them slow.
 - **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
 - **A preview never uses the device of an output.** It draws the same plan again, at about 30 pictures a second (60 on a 240 Hz display). A second preview is a second swap chain, and Microsoft advises at most four `SwapChainPanel`s, so a list of cards uses still pictures. A preview that is hidden has no renderer: the editors of the Edit page stay in memory, and only the one that shows has a swap chain.
-- **A preview shows the still of a video.** To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
+- **A preview shows the still of a video.** The large preview of the Show page shows a video input live, because an input has no still. To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
 - **A page that appears can stop the video for a moment.** A garbage collection stops the output thread and the player. Its length grows with the XAML objects in memory, so a page that stays after it closes makes each gap longer. Do not put a `DispatcherQueueTimer` in a control: use `Ui.Pause`. Take each handler of a static event off again when the control goes away. `cpres performance` counts the pages in memory. The gap no longer grows, but it can still be over the limit.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
 - **The picture leads and the sound follows.** The sound starts at the place of the first picture, and its speed changes by at most 0.5 % to stay there. The place comes from the edit list of the MP4 file, which Windows ignores. On 25 December 2026, at an output with 60 pictures a second, the sound was within 13 ms of the picture in MP4 files, with and without B-frames, once and in a loop, and within 28 ms in an MKV file.
@@ -97,17 +105,24 @@ Limits of the playback now:
 - **When the operator turns the loop on while the video plays**, one picture can stay for up to 60 ms at that moment. The turns after it have no gap.
 - **WMV and MKV files** can still stop for a moment at the end of a round: 67 ms in an MKV file.
 
-Next stages:
-
-- **Blend and mask** of a layer of the output, with Direct2D effects. An object on a slide or in a shader can blend now.
+- **No real camera has been on.** The test picture proves the way from a live source to the outputs. A camera uses `MediaSource.CreateFromMediaFrameSource` in the same player, and Microsoft does not say that this works in frame server mode. Try a camera before you rely on this part. If it does not work, `MediaFrameReader` gives the pictures, and `InputFeed` is the only file that changes.
+- **Windows asks for permission for each app** when it uses a camera for the first time (Insider builds from autumn 2026, and soon all builds). So show each camera once on its page in Settings before a service. On the development computer, build 26340, a virtual camera first got no answer and then a refusal, and nobody saw a question. After 6 seconds without a picture, or after a refusal, the operator gets a message. The app has no signature, so Windows lists it as an unsigned app.
+- **A camera sends at most Full HD** to the outputs, with up to 60 pictures each second.
 
 ## 3. Flexible layers
 
+Built, except the last two kinds of source.
+
 The stack stays data: an ordered list in the setting `layers`. ProPresenter has a fixed set, and the operator's own layers are a strength of this app.
 
-- New properties go on the layer, each with a default: place and size, mask, blend mode. The transition is built, on the content and not on the layer (section 4). An old library then opens without a change.
-- New kinds of layer are new sources for the compositor: a camera or capture input, an NDI input, a second slide layer.
-- A layer that the operator adds can play in every layer set and clear group, as now. The renderer must not depend on a name. `PlanBuilder` still does: a layer set with the name "Lower third" gets another slide layout. That choice becomes a property of the layer set.
+- Each property has a default, so an old library opens without a change and looks the same.
+- **Place, size and blend mode** are on the layer (the setting `layers`, and the button of a layer in the Layers panel). They are part of the live state, so the history brings them back. A layer in a part of the screen makes its picture in the shape of that part.
+- **The mask** is on the layer set (`Masks` of a `layer-set`), because one screen can crop a layer that another one shows whole. A mask is content of its own, the kind `mask`: shapes, words and pictures on the canvas of the Edit page. What they cover shows, or, with "Hide the layer", what they do not cover. An object with a blur filter gives a soft edge.
+- **The transition** is on the content and not on the layer (section 4).
+- **The lower third** is a property of the layer set (`LowerThird`), and no longer its name. The update of the library turns it on for a set with the old name.
+- **A video input** is a source for a layer: the content of the media layer, of a layer that the operator adds, or an object of a slide or a shader.
+- A layer that the operator adds can play in every layer set and clear group. The renderer depends on no name.
+- Left: an NDI input and a second slide layer.
 
 ## 4. Shaders and transitions
 
@@ -172,7 +187,7 @@ At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Backgrounds of shader code o
 | A | T1 groups and labels, T2 key mappings, E7 new from text | Built, with S1, the slide actions. Kinds `group` and `label`; the setting `shortcuts`; `cpres set-text --headings`. `Data/Shortcuts.cs` has every command that can have a key. The hot key of a slide takes it live on the Show page; `Shortcuts.SlideFor` has the order of the keys. New from text also reads a text file. |
 | B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1). |
 | C | Video and audio playback, S2 continuous playlist, T10 media | Built. Videos and the audio bin play (section 2). Each item has an end action: hold, stop, loop or go to the next one (`Data/LiveState.Ends.cs`). "Go on by itself" on the Show page starts the next item of the service. Settings › Media has the choices for new files, what the audio does when a video plays in the foreground, and the media that nothing uses (`Data/UnusedMedia.cs`, `cpres list media --unused`). |
-| D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | A kind `input`, a kind `mask`; the rest are properties of an output. Edge blend, corners and color are built (section 1). All are steps in the compositor. |
+| D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | Built: the kind `input` for video, the kind `mask`, and the key and the delay of an output. Settings › Video inputs has a page for each input. Decided: no output target now (section 1). Left: **audio inputs**. The mixer plays files that it reads ahead (`ISamples`). A microphone needs a capture path with its own clock, a small buffer, and a correction when the clocks of two devices drift. That is a part of its own. An input has no delay of its own; the output has one. |
 | E | S5 and T9 record and stream, S6 timecode | One more output of the compositor. |
 | F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, C1 calendar, F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |
 | G | E3 builds, E5 chord charts, E6 guides, T11 MIDI, T12 language, F2 print | When the app needs them. |
@@ -200,7 +215,7 @@ Missing: a log of changes with a time and a device, a rule for two edits of one 
 3. The compositor, with video playback. Built, for the output windows and the previews.
 4. Shaders and transitions. Built.
 5. Steps B and C. Built.
-6. Layer properties and step D on the compositor. Next.
+6. Layer properties and step D on the compositor. Built, without audio inputs.
 7. MCP and cloud sync at any time.
 
 ## Sources

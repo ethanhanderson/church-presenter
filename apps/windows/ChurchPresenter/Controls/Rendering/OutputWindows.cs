@@ -169,6 +169,7 @@ static class OutputWindows
                 made[key] = frame = FrameOf(builder, now, s, o, shape);
             }
             open.Picture.Bits = o.Bits;
+            open.Picture.Delay = o.DelayMs / 1000.0;
             // The first picture of an output also makes its device, so its time says nothing about a change.
             open.Picture.Show(PlanOf(s, o, frame), open.On is null && open.Picture.HasPicture ? ask : null);
         }
@@ -184,7 +185,7 @@ static class OutputWindows
     public static FramePlan FrameOf(PlanBuilder builder, OutputSnapshot now, Screen s, ScreenOutput o, double shape) =>
         _pattern is { } p && p.Covers(s) ? builder.Build(p, s.Name, shape, s.IsWall ? "" : o.Connected?.Size ?? "") : builder.Build(now, s, shape);
 
-    public static OutputPlan PlanOf(Screen s, ScreenOutput o, FramePlan frame) => new(frame, s.Slice(o), o.Kind == OutputKind.Window, s.Arrangement.Curve, o.Corners, o.Color);
+    public static OutputPlan PlanOf(Screen s, ScreenOutput o, FramePlan frame) => new(frame, s.Slice(o), o.Kind == OutputKind.Window, s.Arrangement.Curve, o.Corners, o.Color, o.Key);
 
     static string TitleOf(Screen s) => $"{s.Name} - ChurchPresenter output";
 

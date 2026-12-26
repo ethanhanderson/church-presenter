@@ -18,7 +18,7 @@ public sealed partial class EditPage : Page
     readonly Dictionary<Type, UserControl> _editors = [];
     bool _syncing;
 
-    /// <summary>Opens the Edit page with a target in a tab: a ServiceItem, Theme, PropItem or StageLayout.</summary>
+    /// <summary>Opens the Edit page with a target in a tab: a ServiceItem, Theme, PropItem, StageLayout, Shader or Mask.</summary>
     public static void Open(object target, PresentationView? view = null, StartArrangement start = StartArrangement.Playing)
     {
         EditSession.Open(target, view, start);
@@ -232,6 +232,7 @@ public sealed partial class EditPage : Page
             PropItem prop => Editor<PropsEditor>().Open(prop),
             StageLayout layout => Editor<StageEditor>().Open(layout),
             Shader shader => Editor<ShaderEditor>().Open(shader),
+            Mask mask => Editor<MaskEditor>().Open(mask),
             _ => Chooser,
         };
         foreach (UIElement child in Host.Children) child.Visibility = ReferenceEquals(child, shown) ? Visibility.Visible : Visibility.Collapsed;

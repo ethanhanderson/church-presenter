@@ -179,7 +179,7 @@ public sealed partial class ItemImage : PlanImage
         Unhear();
         // The text size of a slide belongs to its presentation.
         foreach (var o in new[] { Item, (Item as Slide)?.Item }) if (o is INotifyPropertyChanged n) { n.PropertyChanged += OnChanged; _heard.Add(n); }
-        _objects.Objects = (Item as Slide)?.Objects ?? (Item as ThemeSlide)?.Objects ?? (Item as Shader)?.Layers;
+        _objects.Objects = (Item as Slide)?.Objects ?? (Item as ThemeSlide)?.Objects ?? (Item as Shader)?.Layers ?? (Item as Mask)?.Objects;
     }
 
     void Unhear()

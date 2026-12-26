@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml;
 
 namespace ChurchPresenter.Data;
 
-public sealed record LayerSetting(string Key, string Name, LayerKind Kind, string Content, double Opacity);
+public sealed record LayerSetting(string Key, string Name, LayerKind Kind, string Content, double Opacity, LayerArea? Area = null, [property: SkipEmpty] PictureBlend Blend = PictureBlend.Normal);
 /// <summary>What a screen is for. A library from before screens could be added has only the first three.</summary>
 sealed record ScreenSetting(string Key, string Look, bool Enabled, string? Name = null, ScreenGroup Group = ScreenGroup.Audience, string[]? OldNames = null, string Background = "#000000");
 /// <summary>
@@ -51,7 +51,7 @@ static class LibrarySettings
         yield return Row("screens", live.ScreenStates.Select(s => new ScreenSetting(s.Key!, s.Look, s.Enabled, s.Name, s.Group, s.OldNames, s.Background)).ToArray());
         yield return Row("outputs", new ComputerScreens(live.ScreensOnAtStart, live.Screens.Where(s => s.Outputs.Count > 0).ToDictionary(s => s.Key, s => s.Outputs.ToArray()),
             live.Screens.Where(s => s.Arrangement != new Arrangement()).ToDictionary(s => s.Key, s => s.Arrangement)));
-        yield return Row("layers", live.Layers.Select(l => new LayerSetting(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : "", l.Opacity)).ToArray());
+        yield return Row("layers", live.Layers.Select(l => new LayerSetting(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : "", l.Opacity, l.Area, l.Blend)).ToArray());
         yield return Row("macros", live.MacroCollections.ToArray());
         yield return Row("transitions", TransitionSettings.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
         yield return Row("audio", Audio);

@@ -45,7 +45,7 @@ static class Kinds
         new FolderKindOfAgents { Key = "folder", Order = 0, Help = "A folder for presentations, media or audio", Rules = ["Holds is Presentations, Media or Audio, and cannot change.", "A folder that is deleted leaves its items in no folder."] },
         new MediaKindOfAgents
         {
-            Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image, a sound or a live input in the bins",
+            Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image or a sound in the bins",
             Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "AtEnd is what it does when it is over: Hold keeps the last picture, Loop starts again, Stop clears the layer, and Next goes to the next slide of the service, the next song of the playlist, or the next item of its folder.", "Foreground true takes the words off the screens when it comes on. False plays it under them.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "Filters change its picture everywhere it shows: a list of {\"Name\": \"Film grain\", \"Values\": {\"Amount\": 0.3}}. A name is that of a filter or a preset, see list effect and list shader.", "A moving background from code is of the kind shader."],
         },
         new ListKind<Theme>
@@ -69,6 +69,39 @@ static class Kinds
             Rules = ["Sizes and Place are in units of 1/160 of the screen's width: the frame is 160×90.", "HAlign and VAlign choose the corner, and Place is the margin from it: left,top,right,bottom.", "AutoClear is in seconds; 0 keeps the prop until it is cleared.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect.", "Filters change how the prop looks: a list of {\"Name\": \"Glow\", \"Values\": {}}. A name is that of an effect or of a shader with the Use Filter."],
             Check = (p, wrong) => { if (p.W <= 0 || p.H <= 0) wrong("a prop needs its size in content.W and content.H."); if (p.AutoClear < 0) wrong("content.AutoClear is 0 or more."); },
         },
+        new ListKind<Mask>
+        {
+            Key = "mask", Stored = ContentKind.Mask, Items = () => MaskCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = m => m.Meta,
+            Help = "Which part of a layer shows on a screen", Live = m => Live.ScreensIn(ScreenGroup.Audience).FirstOrDefault(s => LookCatalog.Find(s.Look).Masks.Values.Contains(m.Name)) is { } s ? ShownOn(ScreenGroup.Audience, s.Look) : null,
+            Changed = (m, _) => ContentLists.Publish(m), Withdrawn = ContentLists.Publish,
+            Rules =
+            [
+                "Objects are as on a slide, on a frame of 1920×1080 that covers the layer. The layer shows where they are, and as strongly as they are solid; their colors do not count. Give a shape a solid Fill such as #FFFFFFFF, because it has none by default. Inverted true makes them holes.",
+                "The kinds Shape, Text and Media are useful here. The filter Blur gives a soft edge.",
+                "A layer set chooses the mask of each layer in its Masks. A mask without objects cuts nothing.",
+            ],
+        },
+        new ListKind<VideoInput>
+        {
+            Key = "input", Order = 1, Stored = ContentKind.Input, NamedAs = _ => ContentKind.MediaCue, Items = () => VideoInputs.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = v => v.Line,
+            Help = "A camera or a capture card, as an item of the media bin",
+            Live = v => Live.Layers.Any(l => l.IsOn && Live.CueOn(l.Key)?.Source == v.Name) ? "It is on the screens." : null,
+            Changed = (v, _) => ContentLists.Publish(v), Withdrawn = ContentLists.Publish,
+            Facts = _ => { var info = Json.Object(); info["cameras"] = new System.Text.Json.Nodes.JsonArray([.. Task.Run(VideoDevices.ListAsync).Result.Select(d => (System.Text.Json.Nodes.JsonNode)d.Name)]); return info; },
+            Rules =
+            [
+                "Source is Device or TestPicture. A Device needs its DeviceName, or a part of it. The get of any input lists the names of the cameras of this computer in info.cameras. Device is the id that Windows gives; leave it out.",
+                "Use an input as a media item: with cue media, as the Media of a slide with the Kind Input, or as an object of the Kind Media with its name in MediaFile.",
+                "Scale is Fill, Fit or Stretch. Foreground true takes the words off the screens as the input comes on. It has no sound.",
+                "The camera is on only while a screen shows the input. A render shows a card with its name.",
+            ],
+            Check = (v, wrong) =>
+            {
+                if (v.Source == VideoSource.Device && v.Device.Length == 0 && v.DeviceName.Length == 0) wrong("a Device needs a name in content.DeviceName.");
+                if (v.Scale is not ("Fill" or "Fit" or "Stretch")) wrong("content.Scale is Fill, Fit or Stretch.");
+                if (MediaBin.Items.Any(i => i.Id != v.Id && i.Name.Equals(v.Name, StringComparison.OrdinalIgnoreCase))) wrong($"another media item has the name \"{v.Name}\".");
+            },
+        },
         new ListKind<StageLayout>
         {
             Key = "stage-layout", Stored = ContentKind.StageLayout, Items = () => StageLayout.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => l.Detail,
@@ -80,8 +113,8 @@ static class Kinds
         {
             Key = "layer-set", Stored = ContentKind.LayerSet, Items = () => LookCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => string.Join(", ", l.Shows),
             Help = "Which layers one audience screen shows", Live = l => ShownOn(ScreenGroup.Audience, l.Name),
-            Rules = ["Shows has the keys of the built-in layers: msg, props, ann, slide, media. A layer of the user's own shows in every set."],
-            Check = (l, wrong) => { if (l.Shows.Except(VisualLayers).FirstOrDefault() is { } key) wrong($"content.Shows: \"{key}\" is not one of {string.Join(", ", VisualLayers)}."); },
+            Rules = ["Shows has the keys of the built-in layers: msg, props, ann, slide, media. A layer of the user's own shows in every set.", "LowerThird true puts the words of a slide on one plate at the bottom, and props at the bottom go above it.", "Masks has the name of a mask for the key of a layer. See the kind mask, and get setting layers for the keys."],
+            Check = (l, wrong) => { if (l.Shows.Except(VisualLayers).FirstOrDefault() is { } key) wrong($"content.Shows: \"{key}\" is not one of {string.Join(", ", VisualLayers)}."); if (l.Masks.Keys.FirstOrDefault(k => Live.Layers.FirstOrDefault(x => x.Key == k) is not { IsVisual: true }) is { } layer) wrong($"content.Masks: no layer that shows has the key \"{layer}\"."); },
         },
         new ListKind<LookPreset>
         {

@@ -117,7 +117,7 @@ public sealed partial class ScreenPage : Page
         foreach (var o in _s.Outputs) OutputCards.Children.Add(CardOf(o));
     }
 
-    static string Adjusted(ScreenOutput o) => (o.Corners is { IsStraight: false }, o.Color is { } c && c != OutputColor.None) switch
+    static string Adjusted(ScreenOutput o) => (o.Key switch { OutputKey.Fill => " · fill for a mixer", OutputKey.Key => " · key for a mixer", _ => "" }) + (o.DelayMs > 0 ? $" · {o.DelayMs} ms later" : "") + (o.Corners is { IsStraight: false }, o.Color is { } c && c != OutputColor.None) switch
     {
         (true, true) => " · corners and color set",
         (true, false) => " · corners set",
@@ -147,7 +147,7 @@ public sealed partial class ScreenPage : Page
         }
         if (_s.IsWall && o.Kind == OutputKind.Display) Action("\uE72B", "Move to the left", "MoveOutput", () => MoveLeft(o), _s.Outputs.First(x => x.Kind == OutputKind.Display) != o);
         Action("\uE74D", "Remove this output", "RemoveOutput", () => Put(_s.Outputs.Where(x => x.Id != o.Id)));
-        SettingsCard card = o.Kind == OutputKind.Display ? new NavCard() : new SettingsCard();
+        var card = new NavCard();
         card.Header = o.Label;
         card.Description = state switch
         {
@@ -160,7 +160,7 @@ public sealed partial class ScreenPage : Page
         card.Content = row;
         AutomationProperties.SetName(card, o.Label);
         AutomationProperties.SetAutomationId(card, "OutputCard");
-        if (card is NavCard nav) nav.Opened += (_, _) => SettingsNav.Open(Frame, typeof(OutputPage), new OutputPage.Of(_s, o.Id));
+        card.Opened += (_, _) => SettingsNav.Open(Frame, typeof(OutputPage), new OutputPage.Of(_s, o.Id));
         return card;
     }
 

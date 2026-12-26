@@ -15,7 +15,8 @@ namespace ChurchPresenter.Controls;
 /// sees, with two differences that are for the operator: a layer that a click would clear is weaker, and a screen that is off says so.
 /// It is one black frame in every state: the picture and the words are in it, and its corners and its line are the CornerRadius, the
 /// BorderBrush and the BorderThickness of this control. So it needs no Border around it.
-/// A video shows its still, because a copy of each frame for a preview could make an output late.
+/// A video shows its still, because a copy of each frame for a preview could make an output late. A video input has no still, so the main
+/// preview shows it live, and the operator sees that the camera is there.
 /// </summary>
 public sealed partial class OutputView : UserControl
 {
@@ -53,7 +54,8 @@ public sealed partial class OutputView : UserControl
 
     public OutputView()
     {
-        _builder = new(XamlFonts.Measure, _ => 0, key => IsMain && Snapshot is null && _live.IsDimmed(key));
+        _builder = new(XamlFonts.Measure, _ => 0, key => IsMain && Snapshot is null && _live.IsDimmed(key),
+            name => IsMain && Snapshot is null && MediaBin.Find(name) is { Kind: MediaKind.Input } ? VideoDeck.Clip(name) : 0);
         _root.Children.Add(_status);
         foreach (var (to, from) in new[] { (Grid.CornerRadiusProperty, nameof(CornerRadius)), (Grid.BorderBrushProperty, nameof(BorderBrush)), (Grid.BorderThicknessProperty, nameof(BorderThickness)) })
             _root.SetBinding(to, new Binding { Source = this, Path = new(from) });

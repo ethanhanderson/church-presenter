@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using ChurchPresenter.Data;
 using Microsoft.Graphics.Canvas;
@@ -64,7 +65,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     /// <summary>True while something moves or loads, so the next frame differs from this one.</summary>
     public bool Moves { get; private set; } = true;
     /// <summary>True when the last frame had every picture of the plan.</summary>
-    public bool IsReady => _layers.TrueForAll(l => l is { Next: null, Now: null or { Late: false } });
+    public bool IsReady => _layers.TrueForAll(l => l is { Next: null, Now: null or { Late: false }, Mask: null or { Late: false } });
 
     /// <summary>Takes a plan for an output of this size in pixels.</summary>
     public void Set(OutputPlan plan, int w, int h)
@@ -80,18 +81,28 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             var s = _layers.Find(x => x.Key == l.Key) ?? new Shown(l.Key);
             _layers.Remove(s);
             next.Add(s);
-            if (moved || !ReferenceEquals((s.Next ?? s.Now)?.Items, l.Items))
+            (s.X, s.Y, s.Space) = RoomOf(l);
+            if ((s.Next ?? s.Now) is not { } last || !ReferenceEquals(last.Items, l.Items) || last.Space != s.Space)
             {
                 s.Next?.Dispose();
-                s.Next = new Content(l.Items, l.Id, now) { IsSame = moved };
+                s.Next = new Content(l.Items, l.Id, s.Space, now);
             }
             s.Want = (l.Opacity, l.Fade, plan.Frame.Time);
             s.Plan = l;
+            if (l.Mask is null && s.Mask is not null) { s.Mask.Dispose(); (s.Mask, s.CutOf) = (null, null); Release(ref s.Cut); }
         }
         foreach (var gone in _layers) gone.Dispose();
         _layers.Clear();
         _layers.AddRange(next);
         Moves = true;
+    }
+
+    /// <summary>Where the pictures of a layer start, and their space. A layer with a place has its own pixels, so its words are sharp.</summary>
+    (int X, int Y, Space Space) RoomOf(PlanLayer l)
+    {
+        if (l.Place is not { } place) return (0, 0, _space);
+        var to = _space.Of(place);
+        return ((int)Math.Round(to.X), (int)Math.Round(to.Y), new(Size(to.Width), Size(to.Height), Matrix3x2.CreateScale((float)(to.Width / l.Width), (float)(to.Height / l.Height))));
     }
 
     static Place PlaceOf(OutputPlan p, int w, int h)
@@ -146,20 +157,36 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         var f = plan.Frame;
         var area = new Rect(_place.X, _place.Y, f.Width * _place.ScaleX, f.Height * _place.ScaleY);
-        ds.FillRectangle(area, f.Background);
+        // A fill and a key are the layers alone. The mixer that puts them together has the background.
+        var background = plan.Key == OutputKey.None ? f.Background : Colors.Black;
+        ds.FillRectangle(area, background);
         // Nothing goes outside the picture, or a layer would draw on the bars.
         bool cut = area.X > 0.5 || area.Y > 0.5;
         using (cut ? ds.CreateLayer(1, area) : null)
         {
             var layers = _layers.FindAll(l => l.Opacity > 0 && (l.Now is not null || l.Turn is not null));
             ds.Transform = Matrix3x2.CreateTranslation(_place.At.X, _place.At.Y);
-            if (layers.Exists(l => l.Now is { Sees: true } || l.Turn?.From is { Sees: true })) { Stack(layers, f.Background, time); ds.DrawImage(_whole); }
+            if (plan.Key == OutputKey.Key)
+            {
+                Stack(layers, Colors.Transparent, time);
+                using var white = new ColorMatrixEffect { Source = _whole, ColorMatrix = new() { M41 = 1, M42 = 1, M43 = 1, M54 = 1 } };
+                ds.DrawImage(white);
+            }
+            else if (layers.Exists(l => l.Sees || l.Plan!.Blend != PictureBlend.Normal)) { Stack(layers, background, time); ds.DrawImage(_whole); }
             else
             {
                 Release(ref _whole);
                 foreach (var l in layers)
-                    if (l.Turn is { } turn) Mix(ds, l, turn, time, []);
-                    else Draw(ds, l.Now!.Parts, (float)l.Opacity, _space, time);
+                {
+                    if (l.Plan!.Mask is not null) { var alone = Alone(l, time, []); ds.DrawImage(alone, l.X, l.Y, alone.Bounds, (float)l.Opacity, CanvasImageInterpolation.NearestNeighbor); Give(alone); continue; }
+                    var was = ds.Transform;
+                    ds.Transform = Matrix3x2.CreateTranslation(l.X, l.Y) * was;
+                    if (l.Turn is { } turn) Mix(ds, l, turn, time, [], (float)l.Opacity);
+                    else
+                        // An object that is partly outside the place of its layer does not show there.
+                        using (l.Plan.Place is null ? null : ds.CreateLayer(1, new Rect(0, 0, l.Now!.Space.W, l.Now.Space.H))) Draw(ds, l.Now!.Parts, (float)l.Opacity, l.Now.Space, time);
+                    ds.Transform = was;
+                }
             }
             ds.Transform = Matrix3x2.Identity;
         }
@@ -175,17 +202,45 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         using (var ds = _whole.CreateDrawingSession()) ds.Clear(background);
         foreach (var l in layers)
         {
-            if (l.Turn is { } turn) { Behind[] below = [new(_whole, Matrix3x2.Identity)]; Fill(l, turn, time, below); using var ds = _whole.CreateDrawingSession(); Mix(ds, l, turn, time, below); }
-            else if (l.Opacity >= 1 || !l.Now!.Sees) Onto(_whole, l.Now!.Parts, (float)l.Opacity, _space, time, []);
-            else
+            Behind[] below = [new(_whole!, Matrix3x2.CreateTranslation(l.X, l.Y))];
+            if (l.Plan is { Place: null, Mask: null, Blend: PictureBlend.Normal })
             {
-                var alone = Take(_space.W, _space.H);
-                using (var ds = alone.CreateDrawingSession()) ds.Clear(Colors.Transparent);
-                Onto(alone, l.Now.Parts, 1, _space, time, [new(_whole, Matrix3x2.Identity)]);
-                using (var ds = _whole.CreateDrawingSession()) ds.DrawImage(alone, 0, 0, alone.Bounds, (float)l.Opacity);
-                Give(alone);
+                if (l.Turn is { } turn) { Fill(l, turn, time, below); using var ds = _whole!.CreateDrawingSession(); Mix(ds, l, turn, time, below, (float)l.Opacity); continue; }
+                if (l.Opacity >= 1 || !l.Now!.Sees) { Onto(_whole!, l.Now!.Parts, (float)l.Opacity, l.Now.Space, time, []); continue; }
             }
+            var alone = Alone(l, time, below);
+            Lay(ref _whole, alone, l.X, l.Y, (float)l.Opacity, l.Plan!.Blend);
+            Give(alone);
         }
+    }
+
+    /// <summary>A layer as a picture of its own, cut by its mask, before its opacity. The caller gives the picture back.</summary>
+    /// <param name="below">What is behind the layer.</param>
+    CanvasRenderTarget Alone(Shown l, double time, Behind[] below)
+    {
+        var space = l.Turn?.Space ?? l.Now!.Space;
+        if (l.Turn is { } moving) Fill(l, moving, time, below);
+        var alone = Take(space.W, space.H);
+        using (var ds = alone.CreateDrawingSession())
+        {
+            ds.Clear(Colors.Transparent);
+            if (l.Turn is { } turn) Mix(ds, l, turn, time, below.Length > 0 ? below : [new(alone, Matrix3x2.Identity)], 1);
+        }
+        if (l.Turn is null) Onto(alone, l.Now!.Parts, 1, space, time, below);
+        if (l.Plan!.Mask is not { } mask) return alone;
+        var room = new Space(space.W, space.H, Matrix3x2.CreateScale(space.W / 1920f, space.H / 1080f));
+        if (l.Mask is not { } now || !ReferenceEquals(now.Items, mask) || now.Space != room || now.Late && Prepare(mask))
+        {
+            l.Mask?.Dispose();
+            Release(ref l.Cut);
+            l.Mask = new Content(mask, "", room, time);
+            Make(l.Mask, !Prepare(mask));
+        }
+        Fill(ref l.Cut, ref l.CutOf, l.Mask, room, time, []);
+        Moves |= l.Mask is { Late: true } or { Moves: true };
+        using (var ds = alone.CreateDrawingSession())
+            ds.DrawImage(l.Cut!, Vector2.Zero, l.Cut!.Bounds, 1, CanvasImageInterpolation.NearestNeighbor, l.Plan.IsInverted ? CanvasComposite.DestinationOut : CanvasComposite.DestinationIn);
+        return alone;
     }
 
     static void Release(ref CanvasRenderTarget? picture) { picture?.Dispose(); picture = null; }
@@ -224,6 +279,13 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         /// <summary>The transition that brings Now, while it runs.</summary>
         public Turn? Turn;
         public PlanLayer? Plan;
+        /// <summary>Where the layer starts in the picture, in pixels, and the space of what comes next on it.</summary>
+        public int X, Y;
+        public Space Space;
+        /// <summary>What cuts the layer, and its picture.</summary>
+        public Content? Mask, CutOf;
+        public CanvasRenderTarget? Cut;
+        public bool Sees => Now is { Sees: true } || Turn?.From is { Sees: true };
         public (double Opacity, double Fade, double Since) Want;
         public double Opacity;
         /// <summary>Content that came while the layer did not show. It loads when the layer is needed.</summary>
@@ -251,17 +313,17 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             return t < 1;
         }
 
-        public void Dispose() { Now?.Dispose(); Next?.Dispose(); Turn?.Dispose(); }
+        public void Dispose() { Now?.Dispose(); Next?.Dispose(); Turn?.Dispose(); Mask?.Dispose(); Cut?.Dispose(); }
     }
 
-    sealed partial class Content(Items<PlanItem> items, string id, double since) : IDisposable
+    sealed partial class Content(Items<PlanItem> items, string id, Space space, double since) : IDisposable
     {
         public readonly Items<PlanItem> Items = items;
         public readonly string Id = id;
         public readonly double Since = since;
+        /// <summary>The parts are for this space. Another size of the output or of the layer needs the same content again.</summary>
+        public readonly Space Space = space;
         public List<Part> Parts = [];
-        /// <summary>The same content for another size of the output.</summary>
-        public bool IsSame;
         /// <summary>A picture came too late, so the textures must be made again when it is there.</summary>
         public bool Late;
         public bool Moves => Parts.Exists(p => p.Moves);
@@ -270,8 +332,9 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     }
 
     /// <summary>A transition that runs. From is what showed before, or null for nothing.</summary>
-    sealed partial class Turn(Content? from, Runner runner, double start, double seconds) : IDisposable
+    sealed partial class Turn(Content? from, Runner runner, Space space, double start, double seconds) : IDisposable
     {
+        public readonly Space Space = space;
         public readonly Content? From = from;
         public readonly Runner Runner = runner;
         public CanvasRenderTarget? Old, New, Made;
@@ -518,7 +581,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         bool changed = false;
         foreach (var l in _layers)
             if (l.Next is { } next && (l.Want.Opacity > 0 || l.IsNew))
-                l.Goes = Prepare(next.Items) || time - next.Since > LongestWait || l.Now is null && !Waits(next.Items);
+                l.Goes = Prepare(next.Items) & (l.Plan!.Mask is not { } mask || Prepare(mask)) || time - next.Since > LongestWait || l.Now is null && !Waits(next.Items);
         foreach (var l in _layers)
         {
             if (l.Turn is { } turn && turn.At(time) >= 1) { turn.Dispose(); l.Turn = null; changed = true; }
@@ -535,7 +598,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                     else Moves = true;
                 }
             }
-            else if (l.Now is null && l.Skipped is { } skipped && l.Want.Opacity > 0) { l.Next = new Content(skipped.Items, skipped.Id, time); l.Skipped = null; Moves = true; }
+            else if (l.Now is null && l.Skipped is { } skipped && l.Want.Opacity > 0) { l.Next = new Content(skipped.Items, skipped.Id, l.Space, time); l.Skipped = null; Moves = true; }
             else if (l.Now is { Late: true } late)
             {
                 if (Prepare(late.Items)) { late.Dispose(); Make(late, false); if (l.Turn is { } t) t.NewOf = null; changed = true; } else Moves = true;
@@ -561,29 +624,29 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         var old = l.Now;
         (l.Now, l.Next) = (next, null);
         var plan = l.Plan!;
-        bool shows = l.Opacity > 0 && old is not null, other = old?.Id != next.Id;
-        var move = l.IsNew || next.IsSame ? null : l.Enters ? plan.Enter : !shows ? null : other ? plan.Enter : l.Turn is null && plan.Refresh > 0 ? PlanMove.Dissolve(plan.Refresh) : null;
+        bool shows = l.Opacity > 0 && old is not null, other = old?.Id != next.Id, resized = old is not null && old.Space != next.Space;
+        var move = l.IsNew || resized ? null : l.Enters ? plan.Enter : !shows ? null : other ? plan.Enter : l.Turn is null && plan.Refresh > 0 ? PlanMove.Dissolve(plan.Refresh) : null;
         if (move is { Seconds: > 0 }) { Begin(l, shows ? old : null, move, time); if (!shows) old?.Dispose(); return; }
         // A cut also ends what runs. An edit of what comes on goes on with the transition.
-        if (l.Turn is { } turn) { if (other || next.IsSame) { turn.Dispose(); l.Turn = null; } else turn.NewOf = null; }
+        if (l.Turn is { } turn) { if (other || resized) { turn.Dispose(); l.Turn = null; } else turn.NewOf = null; }
         old?.Dispose();
     }
 
     void Begin(Shown l, Content? from, PlanMove move, double time)
     {
-        if (move.Seconds <= 0 || Ready(move, _space) is not { } ready) { from?.Dispose(); l.Turn?.Dispose(); l.Turn = null; return; }
+        if (move.Seconds <= 0 || Ready(move, l.Now!.Space) is not { } ready) { from?.Dispose(); l.Turn?.Dispose(); l.Turn = null; return; }
         if (l.Turn is { } running)
         {
             // A change in the middle of a transition goes on from the picture that shows now.
             if (running.Made is { } picture)
             {
                 from?.Dispose();
-                from = new Content([], "", time) { Parts = [new StillPart(picture, 0, 0)] };
+                from = new Content([], "", l.Now.Space, time) { Parts = [new StillPart(picture, 0, 0)] };
                 running.Made = null;
             }
             running.Dispose();
         }
-        l.Turn = new Turn(from, RunnerOf(ready.Program, ready.Move, _space), l.Start(time), move.Seconds);
+        l.Turn = new Turn(from, RunnerOf(ready.Program, ready.Move, l.Now.Space), l.Now.Space, l.Start(time), move.Seconds);
     }
 
     /// <summary>The transition, or a dissolve while its code compiles, when it has an error, or when it is too slow. A slide never waits for that.</summary>
@@ -606,17 +669,18 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     /// <summary>One frame of a transition.</summary>
     /// <param name="below">Not empty when the picture of this frame is made already.</param>
-    void Mix(CanvasDrawingSession ds, Shown l, Turn turn, double time, Behind[] below)
+    void Mix(CanvasDrawingSession ds, Shown l, Turn turn, double time, Behind[] below, float opacity)
     {
         if (below.Length == 0) Fill(l, turn, time, below);
-        ds.DrawImage(turn.Made!, 0, 0, turn.Made!.Bounds, (float)l.Opacity, CanvasImageInterpolation.NearestNeighbor);
+        ds.DrawImage(turn.Made!, 0, 0, turn.Made!.Bounds, opacity, CanvasImageInterpolation.NearestNeighbor);
     }
 
     /// <summary>Makes the picture of a transition for this frame.</summary>
     void Fill(Shown l, Turn turn, double time, Behind[] below)
     {
-        bool old = Fill(ref turn.Old, ref turn.OldOf, turn.From, _space, time, below), now = Fill(ref turn.New, ref turn.NewOf, l.Now, _space, time, below);
-        turn.Made ??= Target(_space.W, _space.H);
+        var space = turn.Space;
+        bool old = Fill(ref turn.Old, ref turn.OldOf, turn.From, space, time, below), now = Fill(ref turn.New, ref turn.NewOf, l.Now, space, time, below);
+        turn.Made ??= Target(space.W, space.H);
         Keep(ref turn.SoftOld, ShaderCode.Reads.Soft, turn.Old!, old);
         Keep(ref turn.SoftNew, ShaderCode.Reads.SoftSecond, turn.New!, now);
         turn.Runner.Run(turn.Made, new(turn.Old, turn.New, turn.SoftOld, turn.SoftNew), time, turn.At(time));
@@ -624,7 +688,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         void Keep(ref CanvasRenderTarget? soft, ShaderCode.Reads which, CanvasRenderTarget picture, bool changed)
         {
             if (!turn.Runner.Has(which) || soft is not null && !changed) return;
-            var sizes = SoftSizes.Of(_space.W, _space.H);
+            var sizes = SoftSizes.Of(space.W, space.H);
             Soften(soft ??= Target(sizes.W, sizes.H, true), picture, turn.Runner.First, time);
         }
     }
@@ -673,7 +737,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         // Before the drawing: a file that comes while the textures are made is not in them.
         c.Late = late && c.Items.Any(i => i is not VideoItem && !Prepare(i));
-        c.Parts = Parts(c.Items, _space);
+        c.Parts = Parts(c.Items, c.Space);
     }
 
     /// <summary>Makes the textures. Items that stand still and are beside each other in the order share one.</summary>
@@ -733,7 +797,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     MixPart MixOf(MixItem m, Space inside)
     {
-        Content Side(Items<PlanItem> items) => new(items, "", 0) { Parts = Parts(items, inside) };
+        Content Side(Items<PlanItem> items) => new(items, "", inside, 0) { Parts = Parts(items, inside) };
         return new(m, inside, Side(m.From), Side(m.To), m.Move.Seconds > 0 && Ready(m.Move, inside) is { } ready ? RunnerOf(ready.Program, ready.Move, inside) : null);
     }
 
@@ -991,7 +1055,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 var alone = Take(inside.W, inside.H);
                 using (var ds = alone.CreateDrawingSession()) ds.Clear(Colors.Transparent);
                 Onto(alone, parts, 1, inside, time, sees ? [.. below, new(e.Picture, Matrix3x2.Identity)] : []);
-                Lay(e, alone, 0, 0, opacity, s.Plan.Blend);
+                Lay(ref e.Picture, alone, 0, 0, opacity, s.Plan.Blend);
                 Give(alone);
                 continue;
             }
@@ -1014,7 +1078,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 ds.DrawImage(e.Picture, -x, -y);
             }
             var made = Make(s, under ?? e.Picture, w, h, time);
-            if (!s.Plan.Changes) Lay(e, made, x, y, opacity, s.Plan.Blend);
+            if (!s.Plan.Changes) Lay(ref e.Picture, made, x, y, opacity, s.Plan.Blend);
             else if (all && !mixes && made != s.Past) { Give(e.Picture); (e.Picture, made) = (made, null); }
             else
             {
@@ -1056,12 +1120,13 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         return made;
     }
 
-    /// <summary>Puts a picture over the picture of an effect.</summary>
-    void Lay(EffectPart e, CanvasRenderTarget top, int x, int y, float opacity, PictureBlend blend)
+    /// <summary>Puts a picture over another one, and mixes them.</summary>
+    void Lay([NotNull] ref CanvasRenderTarget? into, CanvasRenderTarget top, int x, int y, float opacity, PictureBlend blend)
     {
+        ArgumentNullException.ThrowIfNull(into);
         if (blend is PictureBlend.Normal or PictureBlend.Add)
         {
-            using var ds = e.Picture!.CreateDrawingSession();
+            using var ds = into.CreateDrawingSession();
             if (blend == PictureBlend.Add) ds.Blend = CanvasBlend.Add;
             ds.DrawImage(top, x, y, top.Bounds, opacity);
             return;
@@ -1070,13 +1135,13 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         using var weak = new OpacityEffect { Source = placed, Opacity = opacity };
         using var mixed = new BlendEffect
         {
-            Background = e.Picture, Foreground = weak,
+            Background = into, Foreground = weak,
             Mode = blend switch { PictureBlend.Screen => BlendEffectMode.Screen, PictureBlend.Multiply => BlendEffectMode.Multiply, PictureBlend.Overlay => BlendEffectMode.Overlay, _ => BlendEffectMode.SoftLight },
         };
-        var next = Take(e.Inside.W, e.Inside.H);
+        var next = Take((int)into.SizeInPixels.Width, (int)into.SizeInPixels.Height);
         using (var ds = next.CreateDrawingSession()) { ds.Clear(Colors.Transparent); ds.DrawImage(mixed); }
-        Give(e.Picture);
-        e.Picture = next;
+        Give(into);
+        into = next;
     }
 
     /// <summary>Seconds that a sample stands still before its transition runs again.</summary>
@@ -1126,6 +1191,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             else if (i is EffectItem e) foreach (var x in e.Steps.SelectMany(s => s.Content ?? [])) Use(x);
             else if (i is MixItem m) foreach (var x in m.From.Concat(m.To)) Use(x);
         }
+        foreach (var l in _layers) if (l.Plan?.Mask is { } mask) foreach (var i in mask) Use(i);
         foreach (var c in _layers.SelectMany(l => new[] { l.Now, l.Next, l.Turn?.From })) if (c is not null) foreach (var i in c.Items) Use(i);
         _pictures.Keep(used.Contains);
     }

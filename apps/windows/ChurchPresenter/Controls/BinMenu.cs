@@ -35,6 +35,7 @@ public static class BinMenu
         }
         items.Add(Command("Rename…", "\uE8AC", can, () => Ask.Name(at, "Name", i.Name, "Rename", name => Ask.Try("Rename", () => MediaBin.Rename(i, name)))));
         if (i.Shader is { } shader) items.Add(Command("Edit", "\uE70F", can, () => Pages.EditPage.Open(shader)));
+        else if (i.Content is VideoInput input) items.Add(Command("Input settings…", "\uE713", can, () => MainWindow.Current?.OpenSettings(typeof(Pages.InputPage), input)));
         else items.Add(Command("Playback options…", "\uE713", can, () => Playback(at, i)));
         if (!i.IsAudio) items.Add(Command(i.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, can, () => TransitionPicker.Open(at, TransitionPlace.Of(i))));
         if (!i.IsAudio) items.Add(Command(i.Filters.Count == 0 ? "Filters…" : $"Filters: {string.Join(", ", i.Filters.Select(f => f.Name).Take(3))}{(i.Filters.Count > 3 ? " and more" : "")}…", "\uE71C", can, () => FilterPicker.Open(at, i)));
@@ -48,7 +49,7 @@ public static class BinMenu
         items.Add(move);
         items.Add(Command("Duplicate", "\uE8C8", can, () => Ask.Try("Duplicate", () => MediaBin.Duplicate(i))));
         items.Add(new MenuFlyoutSeparator());
-        if (i.Input.Length == 0 && i.Shader is null)
+        if (i.Input.Length == 0 && i.Content is null)
         {
             items.Add(Command(i.IsMissing ? "Find file…" : "Replace file…", "\uE8E5", can && !i.IsLive, () => Relink(at, i)));
             items.Add(Command("Show in File Explorer", "\uE838", i.File.Length > 0 && !i.IsMissing, () => Ask.ShowInExplorer(i.File)));

@@ -38,6 +38,8 @@ public sealed partial class OutputPage : Page
         AddColor("Middle tones", OutputColor.MinGamma, OutputColor.MaxGamma, 0.05, c => c.Gamma, (c, v) => c with { Gamma = Math.Round(v, 2) }, v => $"{v:0.00}");
         AddColor("Black level", 0, OutputColor.MaxBlack * 100, 0.5, c => c.Black * 100, (c, v) => c with { Black = v / 100 }, v => $"{v:0.#} %");
         BitsBox.ItemsSource = ScreenOutput.Depths.Select(b => $"{b} bits").ToArray();
+        KeyBox.ItemsSource = new[] { "Normal picture", "Fill: the layers on black", "Key: where the layers are" };
+        DelayBox.Maximum = ScreenOutput.MaxDelay;
         Loaded += (_, _) => { _live.OutputChanged += Refresh; OutputWindows.Changed += Refresh; Refresh(); };
         Unloaded += (_, _) =>
         {
@@ -117,6 +119,11 @@ public sealed partial class OutputPage : Page
         (Corners.Width, Corners.Height) = (pw * (1 + 2 * CornerPin.Out) + 24, ph * (1 + 2 * CornerPin.Out) + 24);
         (_pane.Screen, _pane.Output) = (_of.Screen, o);
         DisplayCard.Description = o.Label + (OutputWindows.StateOf(_of.Screen, o) switch { OutputState.Waits => ". Not connected", OutputState.Off => ". The screen is off", _ => "" });
+        // A window to rehearse with has no display to adjust.
+        bool isDisplay = o.Kind == OutputKind.Display;
+        foreach (var part in new FrameworkElement[] { Corners, ChangeButton, GridCard, BitsCard, CornersCard, ColorCard }) part.Visibility = Ui.Vis(isDisplay);
+        KeyBox.SelectedIndex = (int)o.Key;
+        DelayBox.Value = o.DelayMs;
         var pins = (o.Corners ?? new()).All;
         (double X, double Y)[] at = [(0, 0), (1, 0), (1, 1), (0, 1)];
         for (int i = 0; i < 4; i++)
@@ -160,6 +167,8 @@ public sealed partial class OutputPage : Page
 
     void OnGrid(object sender, RoutedEventArgs e) { if (!_filling) OutputWindows.Pattern = GridSwitch.IsOn ? new(PatternKind.Grid, _of.Screen.Key, "") : null; }
     void OnBits(object sender, SelectionChangedEventArgs e) { if (!_filling && BitsBox.SelectedIndex >= 0 && _of.Output is { } o) Put(o with { Bits = ScreenOutput.Depths[BitsBox.SelectedIndex] }); }
+    void OnKey(object sender, SelectionChangedEventArgs e) { if (!_filling && KeyBox.SelectedIndex >= 0 && _of.Output is { } o) Put(o with { Key = (OutputKey)KeyBox.SelectedIndex }); }
+    void OnDelay(NumberBox sender, NumberBoxValueChangedEventArgs e) { if (!_filling && _of.Output is { } o) Put(o with { DelayMs = double.IsNaN(sender.Value) ? 0 : (int)Math.Round(sender.Value) }); }
     void OnResetCorners(object sender, RoutedEventArgs e) { if (_of.Output is { } o) Put(o with { Corners = null }); }
     void OnResetColor(object sender, RoutedEventArgs e) { if (_of.Output is { } o) Put(o with { Color = null }); }
 }

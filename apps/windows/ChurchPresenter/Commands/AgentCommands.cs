@@ -311,10 +311,11 @@ public static class AgentCommands
             "presentation" => Pick(PresentationKind.Open(item.Id).Slides, s => s.Number.ToString(), ItemPicture.OfSlide),
             "theme" => Pick(ThemeCatalog.All.First(t => t.Id.ToString() == item.Id).Slides, s => s.Name, ItemPicture.OfThemeSlide),
             "prop" => ItemPicture.OfProp(PropCatalog.All.First(p => p.Id.ToString() == item.Id)),
+            "mask" => ItemPicture.Of(MaskCatalog.All.First(m => m.Id.ToString() == item.Id)),
             "stage-layout" => ItemPicture.Of(StageLayout.All.First(l => l.Id.ToString() == item.Id)),
             "shader" => ItemPicture.Of(ShaderCatalog.All.First(s => s.Id.ToString() == item.Id)),
             "effect" => ItemPicture.Of(EffectKind.ById(item.Id)),
-            _ => throw CommandException.Invalid($"A {kind.Key} has no picture. render works for a presentation, theme, prop, stage-layout, shader, effect and screen."),
+            _ => throw CommandException.Invalid($"A {kind.Key} has no picture. render works for a presentation, theme, prop, mask, stage-layout, shader, effect and screen."),
         }, width);
 
         OutputPlan Pick<T>(IList<T> slides, Func<T, string> named, Func<T, OutputPlan> plan)

@@ -14,7 +14,8 @@ namespace ChurchPresenter.Controls.Rendering;
 /// state says what plays, and the transport of the layer says if it plays and where. Ensures: a player never changes the live state. The
 /// live state asks <see cref="PlayedTo"/> each second, and without a player it counts the seconds itself. A player says at once when it
 /// is at the end, and when it cannot play the file. A video in an object of a slide or of a shader is a clip: it has no transport, no
-/// sound and no end, and it plays while something shows it.
+/// sound and no end, and it plays while something shows it. A video input is a clip too, also on a layer: it has no length, and two places
+/// that show one camera must share it.
 /// </summary>
 static class VideoDeck
 {
@@ -37,6 +38,12 @@ static class VideoDeck
         public volatile bool IsOpen, HasFrame, HasFailed, HasEnded;
         /// <summary>The layer went off. The video goes on until the layer has faded.</summary>
         public bool IsLeaving;
+        /// <summary>How often a clip left, so that a timer of an earlier time does nothing.</summary>
+        public int Leaves;
+        /// <summary>The device of a video input, while it is on.</summary>
+        public InputFeed? Feed;
+        /// <summary>What the feed was made from.</summary>
+        public (VideoSource, string, string) From = (item.Content as VideoInput)?.From ?? default;
         /// <summary>One thread at a time asks the player for a frame.</summary>
         public readonly Lock Copy = new();
         public volatile VideoFrames[] Outputs = [];
@@ -79,7 +86,14 @@ static class VideoDeck
             var why = $"{Item.Name} plays without sound: {PlayerFiles.Why(Item, error)}";
             _queue?.TryEnqueue(() => After(1, () => { if (IsOpen && !HasFailed) Live.Announce(why); }));
         }
-        public void OnFailed(MediaPlayer sender, MediaPlayerFailedEventArgs e) => Fail(e.Error);
+        public void OnFailed(MediaPlayer sender, MediaPlayerFailedEventArgs e) { if (Item.Kind == MediaKind.Input) Lost("the camera stopped, or another app has it"); else Fail(e.Error); }
+        /// <summary>A video input has no picture any more, or never had one.</summary>
+        public void Lost(string why)
+        {
+            if (HasFailed) return;
+            HasFailed = true;
+            _queue?.TryEnqueue(() => InputLost(this, why));
+        }
         /// <summary>A list says itself that its item did not open.</summary>
         public void OnItemFailed(MediaPlaybackList sender, MediaPlaybackItemFailedEventArgs e) =>
             Fail(e.Error.ErrorCode is MediaPlaybackItemErrorCode.SourceNotSupportedError or MediaPlaybackItemErrorCode.DecodeError ? MediaPlayerError.SourceNotSupported : MediaPlayerError.Unknown);
@@ -102,6 +116,7 @@ static class VideoDeck
             {
                 double due = Due();
                 foreach (var o in Outputs) o.Take(Player, due);
+                if (!HasFrame && Item.Kind == MediaKind.Input) _queue?.TryEnqueue(() => InputCame(this));
                 HasFrame = true;
             }
         }
@@ -122,6 +137,12 @@ static class VideoDeck
     static readonly Dictionary<string, Playing> _layers = [];
     /// <summary>By the name of the media item.</summary>
     static readonly Dictionary<string, Playing> _clips = [];
+    /// <summary>The video inputs that nothing shows any more, and whose device is still on for the last fade. A device opens only once.</summary>
+    static readonly Dictionary<string, Playing> _parting = [];
+    /// <summary>The video inputs with no picture, and how often the app tried again.</summary>
+    static readonly Dictionary<string, int> _lost = [];
+    /// <summary>The input that a settings page shows, or empty.</summary>
+    static string _watched = "";
     static readonly ConcurrentDictionary<int, Playing> _numbers = [];
     static readonly HashSet<TransportSource> _heard = [];
     static int _count;
@@ -154,9 +175,12 @@ static class VideoDeck
         SoundDeck.Stop();
         foreach (var t in _heard) { t.PropertyChanged -= OnTransport; t.Sought -= OnSought; }
         _heard.Clear();
-        foreach (var p in _layers.Values.Concat(_clips.Values)) End(p);
+        foreach (var p in _layers.Values.Concat(_clips.Values).Concat(_parting.Values)) End(p);
         _layers.Clear();
         _clips.Clear();
+        _parting.Clear();
+        _lost.Clear();
+        _why.Clear();
     }
 
     /// <summary>The number of the video on a layer, or 0. It stays while the layer fades out.</summary>
@@ -165,7 +189,16 @@ static class VideoDeck
     /// <summary>The number of a video that an object shows, or 0 when it is not a video that plays now.</summary>
     public static int Clip(string media) => _clips.TryGetValue(media, out var p) ? p.Number : 0;
 
-    /// <summary>The videos in the objects of the live slides and of the shaders that are on.</summary>
+    /// <summary>Turns a video input on for a settings page, or off again with an empty name.</summary>
+    public static void Watch(string input) { _watched = input; Sync(); }
+
+    /// <summary>Why an input that something shows has no picture; empty when it has one or nothing shows it.</summary>
+    public static string Trouble(string input) => _clips.TryGetValue(input, out var p) && (p.HasFailed || !p.HasFrame) ? _why.GetValueOrDefault(input, "") : "";
+    static readonly Dictionary<string, string> _why = [];
+    /// <summary>A video input got its first picture, or lost it. The UI thread.</summary>
+    public static event Action? InputChanged;
+
+    /// <summary>The videos in the objects of the live slides and of the shaders that are on, and the video inputs of these and of the layers.</summary>
     static HashSet<string> WantedClips()
     {
         IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
@@ -177,7 +210,9 @@ static class VideoDeck
             LayerKind.Media or LayerKind.Video when Live.CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
             _ => [],
         });
-        var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false }).ToHashSet();
+        var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false } or { Kind: MediaKind.Input }).ToHashSet();
+        foreach (var l in Live.Layers.Where(l => l.IsOn)) if (l.Kind is LayerKind.Media or LayerKind.Video && Live.CueOn(l.Key) is { Kind: MediaKind.Input } cue && MediaBin.Find(cue.Source) is not null) clips.Add(cue.Source);
+        if (_watched.Length > 0 && MediaBin.Find(_watched) is not null) clips.Add(_watched);
         if (OutputWindows.Pattern?.Kind == PatternKind.Sync) clips.Add(TestPattern.SyncVideo);
         return clips;
     }
@@ -204,13 +239,31 @@ static class VideoDeck
         }
         SoundDeck.Sync();
         var clips = WantedClips();
+        // An input that got another device starts again with that one. One with another name goes on.
+        // All go out before one comes in again, because two inputs can swap their names.
+        var moved = _clips.Concat(_parting).Where(c => c.Value.Item.Content is VideoInput v && (v.From != c.Value.From || v.Name != c.Key)).Select(c => (Name: c.Key, Clip: c.Value)).ToList();
+        var stay = moved.Where(m => _clips.GetValueOrDefault(m.Name) == m.Clip && ((VideoInput)m.Clip.Item.Content!).From == m.Clip.From).ToList();
+        foreach (var (name, p) in moved)
+        {
+            _clips.Remove(name);
+            _parting.Remove(name);
+            Forget(name);
+            if (!stay.Contains((name, p))) End(p);
+        }
+        foreach (var (_, p) in stay) _clips[p.Item.Name] = p;
         foreach (var name in clips.Where(c => !_clips.ContainsKey(c)))
         {
+            if (_parting.Remove(name, out var back))
+            {
+                back.IsLeaving = false;
+                if (!back.HasFailed) { _clips[name] = back; continue; }
+                End(back);
+            }
             var p = _clips[name] = Open(null, name == TestPattern.SyncVideo ? TestPattern.SyncClip : MediaBin.Find(name)!);
             if (!p.HasFailed) p.Play();
             Tell(p);
         }
-        foreach (var name in _clips.Keys.Where(c => !clips.Contains(c)).ToList()) { _clips.Remove(name, out var old); EndSoon(old!); }
+        foreach (var name in _clips.Keys.Where(c => !clips.Contains(c)).ToList()) { _clips.Remove(name, out var old); if (old!.Item.Kind == MediaKind.Input) Part(name, old); else EndSoon(old); }
         // A layer that is gone, or that shows something else now.
         foreach (var (key, p) in _layers.ToList())
             if (On(key) == 0 || Live.Layers.FirstOrDefault(l => l.Key == key) is not { } layer || layer.IsOn && Wanted(layer) is null) { _layers.Remove(key); EndSoon(p); }
@@ -230,10 +283,92 @@ static class VideoDeck
         player.VideoFrameAvailable += p.OnFrame;
         p.List.ItemFailed += p.OnItemFailed;
         // A clip has no sound, except that of the sync pattern.
+        if (item.Content is VideoInput input) { _ = StartAsync(p, input); return p; }
         (p.File, p.Media, p.Sound, var problem) = PlayerFiles.Open(player, p.List, item, source?.Position ?? 0, source is null && item != TestPattern.SyncClip ? null : p.Shown);
         p.Sound?.Failed += p.OnSoundFailed;
         if (problem.Length > 0) { p.HasFailed = true; if (source is not null) _queue?.TryEnqueue(() => { if (Find(source) == p) Live.PlayFailed(source, p.Order, problem); }); }
         return p;
+    }
+
+    // ---- Video inputs ----
+
+    /// <summary>The seconds without an answer after which the operator gets a message.</summary>
+    const double SilentFor = 6;
+
+    static void Forget(string input) { _lost.Remove(input); _why.Remove(input); }
+
+    static async Task StartAsync(Playing p, VideoInput input)
+    {
+        // The driver of a camera can take a request and never answer. The app goes on waiting, and the operator knows why the screen is black.
+        After(SilentFor, () =>
+        {
+            if (p.HasFrame || p.HasFailed || !_clips.TryGetValue(input.Name, out var now) || now != p || !_why.TryAdd(input.Name, "no picture comes from the camera. Windows can have a question open that asks if ChurchPresenter may use it")) return;
+            Live.Announce($"{input.Name} has no picture: {_why[input.Name]}");
+            InputChanged?.Invoke();
+        });
+        try
+        {
+            // Every second try shares the camera, because another app can have it for itself.
+            var feed = await InputFeed.OpenAsync(input, shared: _lost.GetValueOrDefault(input.Name) % 2 == 1, why => p.Lost(why.Length > 0 ? why : "the camera stopped"));
+            if (!_numbers.ContainsKey(p.Number)) { feed.Dispose(); return; }
+            p.Feed = feed;
+            // Without this the player collects pictures first, and the camera would be late.
+            p.Player.RealTimePlayback = true;
+            p.Player.IsMuted = true;
+            p.Player.Source = feed.Source;
+            p.Player.Play();
+        }
+        catch (InputFeed.Problem e) { p.Lost(e.Message); }
+    }
+
+    static void InputCame(Playing p)
+    {
+        Forget(p.Item.Name);
+        InputChanged?.Invoke();
+    }
+
+    /// <summary>Says once that an input has no picture, and tries again until it has one or nothing shows it.</summary>
+    static void InputLost(Playing p, string why)
+    {
+        var name = p.Item.Name;
+        // The device must be free for the next try and for other apps. The outputs keep the last picture.
+        p.Player.Source = null;
+        p.Feed?.Dispose();
+        p.Feed = null;
+        if (!_clips.TryGetValue(name, out var now) || now != p) return;
+        int tries = _lost[name] = _lost.GetValueOrDefault(name) + 1;
+        _why[name] = why;
+        if (tries == 1) Live.Announce($"{name} has no picture: {why}");
+        InputChanged?.Invoke();
+        if (why != InputFeed.Refused) After(3, () => Again(name, p));
+    }
+
+    static void Again(string name, Playing p)
+    {
+        if (!_clips.TryGetValue(name, out var now) || now != p) return;
+        _clips.Remove(name);
+        End(p);
+        Live.NotifyOutput();
+    }
+
+    /// <summary>One more try for the cameras that Windows refused. The user can come back from the settings of Windows.</summary>
+    public static void AskAgain()
+    {
+        foreach (var (name, p) in _clips.Where(c => c.Value.HasFailed && _why.GetValueOrDefault(c.Key) == InputFeed.Refused).ToList()) Again(name, p);
+    }
+
+    /// <summary>The device stays on until the outputs have faded, and comes back at once when something shows it again in that time.</summary>
+    static void Part(string name, Playing p)
+    {
+        _parting[name] = p;
+        p.IsLeaving = true;
+        int leaves = ++p.Leaves;
+        After(FadeOut, () =>
+        {
+            if (!p.IsLeaving || p.Leaves != leaves || !_parting.Remove(name)) return;
+            Forget(name);
+            End(p);
+        });
     }
 
     static void Follow(Playing p, Layer layer)
@@ -300,8 +435,11 @@ static class VideoDeck
     static void EndSoon(Playing p)
     {
         p.Sound?.Dispose();
-        After(1 + new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.Announcement), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds), () => End(p));
+        After(FadeOut, () => End(p));
     }
+
+    /// <summary>The seconds after which no output shows what went off now.</summary>
+    static double FadeOut => 1 + Math.Max(Live.Layers.Max(l => l.FadeSeconds), new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.Announcement), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds));
 
     static void End(Playing p)
     {
@@ -319,6 +457,7 @@ static class VideoDeck
         p.Player.Dispose();
         p.Media?.Dispose();
         p.File?.Dispose();
+        p.Feed?.Dispose();
     }
 
     /// <summary>The timers that wait. A timer that nothing holds goes away with the next garbage collection and never comes.</summary>

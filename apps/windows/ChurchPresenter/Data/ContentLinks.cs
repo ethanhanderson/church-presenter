@@ -60,6 +60,13 @@ public static partial class ContentLinks
                     if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
                 }
                 break;
+            case VideoInput input:
+                input.Transition = Transition(input.Transition);
+                input.Filters = Filters(input.Filters);
+                break;
+            case Mask mask:
+                foreach (var o in mask.Objects) Object(o);
+                break;
             case PropItem prop:
                 prop.Transition = V(ContentKind.Shader, prop.Transition);
                 prop.Filters = Filters(prop.Filters);
@@ -67,6 +74,10 @@ public static partial class ContentLinks
             case LookPreset look:
                 foreach (var (screen, set) in look.Layers.ToList())
                     if (V(ContentKind.LayerSet, set) is var now && now != set) look.Layers[screen] = now;
+                break;
+            case Look set:
+                foreach (var (layer, mask) in set.Masks.ToList())
+                    if (V(ContentKind.Mask, mask) is var cuts && cuts != mask) set.Masks[layer] = cuts;
                 break;
             case ShowMessage message:
                 message.Template = Timers(message.Template);
@@ -206,7 +217,7 @@ public static partial class ContentLinks
     /// </summary>
     public static void WarmUp()
     {
-        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new ServiceItem { Slides = { new Slide() } }];
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new ServiceItem { Slides = { new Slide() } }];
         // Without the names, which belong to the UI thread.
         foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
     }
@@ -326,9 +337,11 @@ public static class ContentNames
         foreach (var t in live.Timers) yield return (ContentKind.Timer, t.Id, null, t.Name);
         foreach (var m in live.Messages) yield return (ContentKind.Message, m.Id, null, m.Name);
         foreach (var m in live.Macros) yield return (ContentKind.Macro, m.Id, null, m.Name);
-        foreach (var c in MediaBin.Items.Where(i => i.Kind != MediaKind.Shader)) yield return (ContentKind.MediaCue, c.Id, null, c.Name);
+        foreach (var c in MediaBin.Items.Where(i => i.Content is null)) yield return (ContentKind.MediaCue, c.Id, null, c.Name);
         foreach (var g in GroupCatalog.All) yield return (ContentKind.Group, g.Id, null, g.Name);
         foreach (var l in LabelCatalog.All) yield return (ContentKind.Label, l.Id, null, l.Name);
+        foreach (var m in MaskCatalog.All) yield return (ContentKind.Mask, m.Id, null, m.Name);
+        foreach (var v in VideoInputs.All) yield return (ContentKind.MediaCue, v.Id, null, v.Name);
         foreach (var s in ShaderCatalog.All) yield return (s.Use == ShaderUse.Background ? ContentKind.MediaCue : ContentKind.Shader, s.Id, null, s.Name);
     }
 

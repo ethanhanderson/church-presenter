@@ -30,7 +30,7 @@ public static partial class UnusedMedia
         if (!AppLibrary.SaveNow()) { no = new([], $"The library cannot be saved now, so this list would not be right. {AppLibrary.SaveError}"); return null; }
         if (AppLibrary.Unreadable.Count > 0) { no = new([], "Some items of the library cannot be read, and they can use media. Settings › Library lists them."); return null; }
         var shown = Shown();
-        var files = MediaBin.Items.Where(i => i is { Shader: null, Input: "", IsMissing: false, File.Length: > 0 } && !shown.Contains(i.Name)).Select(i => (i.Id, i.Name, File: Path.GetFileName(i.File))).ToList();
+        var files = MediaBin.Items.Where(i => i is { Content: null, Input: "", IsMissing: false, File.Length: > 0 } && !shown.Contains(i.Name)).Select(i => (i.Id, i.Name, File: Path.GetFileName(i.File))).ToList();
         var store = AppLibrary.Store!;
         return () => Search(store, files);
     }

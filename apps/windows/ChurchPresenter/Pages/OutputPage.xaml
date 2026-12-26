@@ -48,11 +48,20 @@
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></tk:SettingsCard.HeaderIcon>
                 <DropDownButton x:Name="ChangeButton" Content="Change" AutomationProperties.Name="Change display" AutomationProperties.AutomationId="ChangeOutput" />
             </tk:SettingsCard>
-            <tk:SettingsCard Header="Show a grid while you adjust" Description="Covers this screen on every display. You see each corner and edge.">
+            <tk:SettingsCard x:Name="GridCard" Header="Show a grid while you adjust" Description="Covers this screen on every display. You see each corner and edge.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE80A;" /></tk:SettingsCard.HeaderIcon>
                 <ToggleSwitch x:Name="GridSwitch" Toggled="OnGrid" AutomationProperties.Name="Show a grid while you adjust" AutomationProperties.AutomationId="OutputGrid" />
             </tk:SettingsCard>
 
+
+            <tk:SettingsCard x:Name="KeyCard" Header="Picture for a video mixer" Description="A mixer can put the layers over a camera. It needs two outputs of this screen: one with the fill and one with the key.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8D7;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="KeyBox" MinWidth="200" SelectionChanged="OnKey" AutomationProperties.Name="Picture for a video mixer" AutomationProperties.AutomationId="OutputKey" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Delay" Description="Shows each picture later, in milliseconds, so that it comes at the same time as a camera picture or a slower display. The delay of the sound is on the page of the audio output.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></tk:SettingsCard.HeaderIcon>
+                <NumberBox x:Name="DelayBox" MinWidth="132" Minimum="0" SmallChange="10" LargeChange="50" SpinButtonPlacementMode="Inline" ValidationMode="InvalidInputOverwritten" ValueChanged="OnDelay" AutomationProperties.Name="Delay in milliseconds" AutomationProperties.AutomationId="OutputDelay" />
+            </tk:SettingsCard>
             <tk:SettingsCard x:Name="BitsCard" Header="Color depth">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F9;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="BitsBox" MinWidth="120" SelectionChanged="OnBits" AutomationProperties.Name="Color depth" AutomationProperties.AutomationId="OutputBits" />

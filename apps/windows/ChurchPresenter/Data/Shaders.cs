@@ -86,7 +86,7 @@ public sealed record FilterUse(string Name, ShaderValues? Values = null, bool Is
 /// shader code, words, a media item or a shape, each with its filters, or a filter that changes all that is below it. A filter, a
 /// transition and a shape have one text of code. A filter with a list of filters in place of code is a preset.
 /// </summary>
-public sealed class Shader : Observable, IContent
+public sealed class Shader : Observable, IBinContent
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
     public ShaderUse Use { get; init; }

@@ -5,7 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace ChurchPresenter.Pages.Edit;
 
 /// <summary>Where a chooser card comes from; the filter shows one source or all of them.</summary>
-public enum ChooserSource { Service = 1, Library, Themes, Props, Stage, Shaders }
+public enum ChooserSource { Service = 1, Library, Themes, Props, Masks, Stage, Shaders }
 
 /// <summary>One card on the chooser. Open returns the target to edit; for a library entry it first adds the entry to the service.</summary>
 public sealed class ChooserEntry
@@ -14,7 +14,7 @@ public sealed class ChooserEntry
     public string Detail { get; init; } = "";
     public string Glyph { get; init; } = "";
     public ChooserSource Source { get; init; }
-    /// <summary>What the card draws: a SlideItem, ThemeSlide, PropItem, StageLayout or Shader, or null for a target with nothing to draw.</summary>
+    /// <summary>What the card draws: a SlideItem, ThemeSlide, PropItem, Mask, StageLayout or Shader, or null for a target with nothing to draw.</summary>
     public object? Look { get; init; }
     public Func<object> Open { get; init; } = null!;
 }
@@ -27,6 +27,7 @@ public sealed partial class LookSelector : DataTemplateSelector
     public DataTemplate? Prop { get; set; }
     public DataTemplate? Stage { get; set; }
     public DataTemplate? Shader { get; set; }
+    public DataTemplate? Mask { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
@@ -35,6 +36,7 @@ public sealed partial class LookSelector : DataTemplateSelector
         PropItem => Prop,
         StageLayout => Stage,
         Data.Shader => Shader,
+        Data.Mask => Mask,
         _ => null,
     };
 
@@ -62,6 +64,7 @@ public sealed partial class DocumentChooser : UserControl
         NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
+        NewMask.Click += (_, _) => { var m = Mask.Blank(); ContentLists.Add("New mask", m); Pick(m); };
         NewStage.Click += (_, _) => Pick(Make(StageLayout.All, StageLayout.Blank(), "New stage layout"));
         NewShader.Click += (_, _) => MakeShader(ShaderUse.Background);
         NewFilter.Click += (_, _) => MakeShader(ShaderUse.Filter);
@@ -106,6 +109,8 @@ public sealed partial class DocumentChooser : UserControl
             yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Look = t.Slides.FirstOrDefault(), Open = () => t };
         foreach (var p in PropCatalog.All)
             yield return new() { Title = p.Name, Detail = $"Prop · {p.Meta}", Glyph = Glyphs.Prop, Source = ChooserSource.Props, Look = p, Open = () => p };
+        foreach (var m in MaskCatalog.All)
+            yield return new() { Title = m.Name, Detail = $"Mask · {m.Meta}", Glyph = Glyphs.Mask, Source = ChooserSource.Masks, Look = m, Open = () => m };
         foreach (var l in StageLayout.All)
             yield return new() { Title = l.Name, Detail = $"Stage layout · {l.Detail}", Glyph = Glyphs.Stage, Source = ChooserSource.Stage, Look = l, Open = () => l };
         foreach (var s in ShaderCatalog.All.OrderBy(s => s.Use))

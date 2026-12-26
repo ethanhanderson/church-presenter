@@ -67,9 +67,13 @@
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <TextBox Text="{x:Bind Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind local:Ui.Vis(IsCustom)}" Padding="6,2" MinHeight="26" AutomationProperties.Name="Layer name" />
                             <TextBlock Text="{x:Bind Name, Mode=OneWay}" Visibility="{x:Bind local:Ui.Hide(IsCustom)}" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                            <TextBlock Text="{x:Bind KindName}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind Line, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Button Width="32" Height="32" Padding="0" Visibility="{x:Bind IsVisual}" ToolTipService.ToolTip="Place and blend" AutomationProperties.Name="{x:Bind local:LayersPanel.PlaceName(Name), Mode=OneWay}">
+                                <FontIcon Glyph="&#xE799;" FontSize="14" />
+                                <Button.Flyout><Flyout Placement="Bottom"><local:LayerPlace Layer="{x:Bind}" /></Flyout></Button.Flyout>
+                            </Button>
                             <ToggleButton Width="32" Height="32" Padding="0" IsChecked="{x:Bind IsLocked, Mode=OneWay}" Click="OnToggleLock" Visibility="{x:Bind CanLock}"
                                           ToolTipService.ToolTip="Lock: slides and macros cannot replace this layer" AutomationProperties.Name="{x:Bind local:LayersPanel.LockName(Name), Mode=OneWay}">
                                 <FontIcon Glyph="&#xE72E;" FontSize="14" />

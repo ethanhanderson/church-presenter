@@ -28,6 +28,15 @@ sealed record PlanLayer(string Key, double Opacity, double Fade, Items<PlanItem>
     public PlanMove? Enter { get; init; }
     /// <summary>Seconds of a soft change to other items of the same thing, such as new live words in a shader. 0 is at once.</summary>
     public double Refresh { get; init; }
+    /// <summary>The part of the picture that the layer covers, or null for all of it. Its items are then on a frame of the size Width × Height.</summary>
+    public Rect? Place { get; init; }
+    public double Width { get; init; }
+    public double Height { get; init; }
+    /// <summary>How the layer mixes with the layers below it.</summary>
+    public PictureBlend Blend { get; init; }
+    /// <summary>The layer shows only where these items are, or only where they are not. They are on a frame of 1920×1080 that covers the layer.</summary>
+    public Items<PlanItem>? Mask { get; init; }
+    public bool IsInverted { get; init; }
 }
 
 /// <summary>A transition: the code of its shader, or no code for a cut.</summary>
@@ -155,7 +164,7 @@ sealed record TextItem(string Words, FontFace Face, double Size, double Pitch, d
 /// <summary>One output: the picture, the part of it that this display shows, and how the display must change it.</summary>
 /// <param name="Slice">See <see cref="PictureSlice"/>. It is not used for a window.</param>
 /// <param name="IsWindow">A window shows the whole picture, with bars when it has another shape.</param>
-sealed record OutputPlan(FramePlan Frame, PictureSlice Slice, bool IsWindow, double Curve, CornerPin? Corners, OutputColor? Color);
+sealed record OutputPlan(FramePlan Frame, PictureSlice Slice, bool IsWindow, double Curve, CornerPin? Corners, OutputColor? Color, OutputKey Key = OutputKey.None);
 
 /// <summary>The one clock of all that moves on the outputs, in seconds.</summary>
 static class FrameClock

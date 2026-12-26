@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.UI;
+using Windows.Graphics.DirectX;
 
 namespace ChurchPresenter.Controls.Rendering;
 
@@ -66,6 +67,10 @@ sealed class OutputRenderer
     /// <summary>The bits of each color that go to the display, 8 or 10. The picture goes on without a stop.</summary>
     public int Bits { get => _bits; set { if (_bits == value) return; _bits = value; _moved = true; _wake.Set(); } }
 
+    /// <summary>Seconds that each picture waits before it goes to the display.</summary>
+    public double Delay { get => Volatile.Read(ref _delay); set { if (Delay == value) return; Volatile.Write(ref _delay, value); _wake.Set(); } }
+    double _delay;
+
     /// <summary>What came late. A preview does not count.</summary>
     public PictureCount Count { get; } = new();
 
@@ -117,6 +122,7 @@ sealed class OutputRenderer
         int bits = 8;
         bool rest = false;
         CanvasGeometry? corners = null;
+        using var late = new LatePictures(device);
         _moved = true;
         try
         {
@@ -152,13 +158,35 @@ sealed class OutputRenderer
                 // The turn first: a rest that comes between the two lines is seen in the next picture.
                 int now = _turn;
                 var plan = _plan;
-                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device, leaves: _panel is null ? ShaderSpeed.Leave : null); (turn, drawn) = (now, null); }
+                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device, leaves: _panel is null ? ShaderSpeed.Leave : null); late.Clear(); (turn, drawn) = (now, null); }
                 painter.IsDeep = chain.Bits > 8;
                 double time = beat.Next(FrameClock.Now);
                 if (plan is not null && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
+                // While the new content still loads, this is not the picture that somebody waits for.
+                bool hasAsk = ask is not null && plan is not null;
+                double delay = Delay;
+                LatePictures.Picture? old = null;
+                if (delay > 0 && plan is not null)
+                {
+                    // A picture that stands still is painted once, and then the ones before it have their turn.
+                    if (painter.Moves || late.IsEmpty)
+                    {
+                        var next = late.Take(w, h, chain.Bits > 8);
+                        using (var into = next.CreateDrawingSession()) painter.Paint(into, time);
+                        if (painter.IsLoading) hasAsk = false;
+                        late.Add(next, time, hasAsk ? ask! with { From = ask.From + delay } : null);
+                        if (hasAsk) Interlocked.CompareExchange(ref _ask, null, ask);
+                    }
+                    old = late.At(time - delay + length / 2);
+                    ask = old?.Ask;
+                }
+                else late.Clear();
                 using (var ds = chain.Draw())
                 {
-                    painter.Paint(ds, time);
+                    // A display that shows a picture already does not go black when the operator sets a delay.
+                    if (delay <= 0 || plan is null || old is null && _shown == turn) painter.Paint(ds, time);
+                    else if (old is null) ds.Clear(Colors.Black);
+                    else { ds.Blend = CanvasBlend.Copy; ds.DrawImage(old.Image); }
                     if (corners is not null)
                     {
                         (ds.Transform, ds.Blend) = (Matrix3x2.Identity, CanvasBlend.Copy);
@@ -167,15 +195,62 @@ sealed class OutputRenderer
                 }
                 chain.Present(refreshes);
                 _frames++;
-                // While the new content still loads, this is not the picture that somebody waits for.
-                if (plan is null || painter.IsLoading) ask = null;
-                if (ask is not null) Interlocked.CompareExchange(ref _ask, null, ask);
+                if (old is null && (plan is null || painter.IsLoading || delay > 0)) ask = null;
+                if (old is not null) old.Ask = null;
+                else if (ask is not null) Interlocked.CompareExchange(ref _ask, null, ask);
                 count?.Gave(chain.Presented, follows, ask);
-                rest = plan is null || !painter.Moves;
-                if (plan is not null && _shown != turn) { _shown = turn; _shows(); }
+                rest = plan is null || !painter.Moves && !late.Waits;
+                if (plan is not null && (old is not null || delay <= 0) && _shown != turn) { _shown = turn; _shows(); }
             }
         }
         finally { painter?.Dispose(); corners?.Dispose(); }
+    }
+
+    /// <summary>The finished pictures of an output with a delay, in the order in which they were painted.</summary>
+    internal sealed partial class LatePictures(CanvasDevice device) : IDisposable
+    {
+        public sealed class Picture(CanvasRenderTarget image, double time) { public CanvasRenderTarget Image => image; public double Time => time; public PictureCount.Ask? Ask { get; set; } }
+
+        readonly Queue<Picture> _next = new();
+        readonly Stack<CanvasRenderTarget> _spare = new();
+        Picture? _now;
+
+        public bool IsEmpty => _now is null && _next.Count == 0;
+        /// <summary>A picture still waits for its time.</summary>
+        public bool Waits => _next.Count > 0;
+
+        /// <summary>A picture to paint. All pictures get this size, so the ones of another size go away.</summary>
+        public CanvasRenderTarget Take(int w, int h, bool deep)
+        {
+            var form = deep ? DirectXPixelFormat.R16G16B16A16UIntNormalized : DirectXPixelFormat.B8G8R8A8UIntNormalized;
+            if ((_next.TryPeek(out var any) ? any : _now)?.Image is { } has && (has.SizeInPixels.Width != w || has.SizeInPixels.Height != h || has.Format != form)) Clear();
+            return _spare.TryPop(out var spare) ? spare : new(device, w, h, 96, form, CanvasAlphaMode.Premultiplied);
+        }
+
+        public void Add(CanvasRenderTarget image, double time, PictureCount.Ask? ask) => _next.Enqueue(new(image, time) { Ask = ask });
+
+        /// <summary>The newest picture from this time or before it, or null when there is none yet.</summary>
+        public Picture? At(double time)
+        {
+            while (_next.TryPeek(out var p) && p.Time <= time)
+            {
+                if (_now is not null) _spare.Push(_now.Image);
+                // A picture that never showed still answers for the one after it.
+                p.Ask ??= _now?.Ask;
+                _now = _next.Dequeue();
+            }
+            return _now;
+        }
+
+        public void Clear()
+        {
+            _now?.Image.Dispose();
+            _now = null;
+            while (_next.TryDequeue(out var p)) p.Image.Dispose();
+            while (_spare.TryPop(out var s)) s.Dispose();
+        }
+
+        public void Dispose() => Clear();
     }
 
     /// <summary>What a rectangle with round corners leaves of the picture.</summary>

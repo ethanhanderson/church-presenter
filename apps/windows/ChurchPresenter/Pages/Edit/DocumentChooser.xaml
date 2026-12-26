@@ -25,6 +25,9 @@
             <local:LookSelector.Shader>
                 <DataTemplate x:DataType="data:Shader"><controls:ItemImage Item="{x:Bind}" /></DataTemplate>
             </local:LookSelector.Shader>
+            <local:LookSelector.Mask>
+                <DataTemplate x:DataType="data:Mask"><controls:ItemImage Item="{x:Bind}" /></DataTemplate>
+            </local:LookSelector.Mask>
         </local:LookSelector>
     </UserControl.Resources>
     <!--
@@ -40,7 +43,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <TextBlock Text="Open something to edit" Style="{StaticResource SubtitleTextBlockStyle}" />
-            <AutoSuggestBox x:Name="Search" Grid.Row="1" QueryIcon="Find" PlaceholderText="Search songs, scripture, presentations, themes, props, stage layouts and shaders"
+            <AutoSuggestBox x:Name="Search" Grid.Row="1" QueryIcon="Find" PlaceholderText="Search songs, scripture, presentations, themes, props, masks, stage layouts and shaders"
                             AutomationProperties.AutomationId="ChooserSearch" AutomationProperties.Name="Search" />
             <Grid Grid.Row="2" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
@@ -54,6 +57,7 @@
                     <SelectorBarItem Text="Library" AutomationProperties.AutomationId="ChooseLibrary" />
                     <SelectorBarItem Text="Themes" AutomationProperties.AutomationId="ChooseThemes" />
                     <SelectorBarItem Text="Props" AutomationProperties.AutomationId="ChooseProps" />
+                    <SelectorBarItem Text="Masks" AutomationProperties.AutomationId="ChooseMasks" />
                     <SelectorBarItem Text="Stage layouts" AutomationProperties.AutomationId="ChooseStage" />
                     <SelectorBarItem Text="Shaders" AutomationProperties.AutomationId="ChooseShaders" />
                 </SelectorBar>
@@ -70,6 +74,7 @@
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="NewTheme" Text="Theme" AutomationProperties.AutomationId="NewTheme"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE790;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewProp" Text="Prop" AutomationProperties.AutomationId="NewProp"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B9;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="NewMask" Text="Mask" AutomationProperties.AutomationId="NewMask"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7A8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutItem x:Name="NewStage" Text="Stage layout" AutomationProperties.AutomationId="NewStage"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="NewShader" Text="Shader" AutomationProperties.AutomationId="NewShader"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE706;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

@@ -94,6 +94,8 @@ public sealed class AgentCommandsTests
     [DataRow("prop", """{"Mark":"LIVE","W":20,"H":8}""")]
     [DataRow("stage-layout", """{}""")]
     [DataRow("layer-set", """{}""")]
+    [DataRow("mask", """{"Objects":[{"Kind":"Shape","Name":"Box","X":100,"Y":100,"W":800,"H":800}]}""")]
+    [DataRow("input", """{"Source":"Device","DeviceName":"Pulpit camera"}""")]
     [DataRow("look", """{}""")]
     [DataRow("clear-group", """{"Keys":["slide"]}""")]
     [DataRow("timer", """{"Kind":"Countdown","Duration":90}""")]

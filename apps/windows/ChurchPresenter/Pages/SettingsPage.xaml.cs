@@ -46,6 +46,7 @@ public sealed partial class SettingsPage : Page
     }
 
     void OnMediaClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MediaSettingsPage));
+    void OnInputsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(InputsSettingsPage));
     void OnLibraryClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LibrarySettingsPage));
     void OnAudioClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(AudioSettingsPage));
     void OnScreensClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ScreensSettingsPage));

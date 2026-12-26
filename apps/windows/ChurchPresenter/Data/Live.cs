@@ -31,6 +31,24 @@ public abstract class Observable : INotifyPropertyChanged
 /// </summary>
 public enum LayerKind { Messages, Props, Announcements, Slide, Media, Audio, Text, Shader, Color, Video }
 
+/// <summary>
+/// Where a layer is on the screen, as parts of its width and height from 0 to 1. The content fills the area as it fills a screen of
+/// that shape, so words stay whole and nothing is pulled.
+/// </summary>
+public sealed record LayerArea(double X = 0, double Y = 0, double Width = 1, double Height = 1)
+{
+    public const double Least = 0.02;
+    /// <summary>The area is on the screen and large enough to see. The small number is for sums of parts, such as 0.7 and 0.3.</summary>
+    [JsonIgnore] public bool IsValid => X >= 0 && Y >= 0 && Width >= Least && Height >= Least && X + Width <= 1 + 1e-6 && Y + Height <= 1 + 1e-6;
+    /// <summary>The nearest area that is valid, or null for the whole screen.</summary>
+    public static LayerArea? Of(double x, double y, double width, double height)
+    {
+        var a = new LayerArea(0, 0, Math.Clamp(width, Least, 1), Math.Clamp(height, Least, 1));
+        a = a with { X = Math.Round(Math.Clamp(x, 0, 1 - a.Width), 4), Y = Math.Round(Math.Clamp(y, 0, 1 - a.Height), 4) };
+        return a == new LayerArea() ? null : a;
+    }
+}
+
 public sealed class Layer : Observable
 {
     public string Key { get; init; } = "";
@@ -51,6 +69,15 @@ public sealed class Layer : Observable
     double _opacity = 1;
     /// <summary>How strongly the layer shows, 0 to 1. Every layer has it, so a lower third can sit at 80% over video.</summary>
     public double Opacity { get => _opacity; set => Set(ref _opacity, Math.Clamp(value, 0, 1)); }
+    LayerArea? _area;
+    /// <summary>Its place on the screen; null for all of it.</summary>
+    public LayerArea? Area { get => _area; set { if (Set(ref _area, value == new LayerArea() ? null : value)) Raise(nameof(Line)); } }
+    PictureBlend _blend;
+    /// <summary>How it mixes with the layers below it.</summary>
+    public PictureBlend Blend { get => _blend; set { if (Set(ref _blend, value)) Raise(nameof(Line)); } }
+    /// <summary>The kind, and what is not usual about its place and blend.</summary>
+    public string Line => string.Join(" · ", new[] { KindName, Area is { } a ? $"{a.Width * 100:0} × {a.Height * 100:0} %" : "", Blend == PictureBlend.Normal ? "" : BlendName(Blend) }.Where(t => t.Length > 0));
+    public static string BlendName(PictureBlend b) => b == PictureBlend.SoftLight ? "Soft light" : b.ToString();
     double _fade;
     /// <summary>Seconds the next opacity change takes on screen. A macro sets it to fade a layer in or out.</summary>
     public double FadeSeconds { get => _fade; set => Set(ref _fade, value); }
@@ -177,7 +204,7 @@ public sealed class Slide : Observable
     }
 }
 
-public enum MediaKind { Video, Image, Audio, Shader }
+public enum MediaKind { Video, Image, Audio, Shader, Input }
 
 /// <summary>
 /// A media action on a slide: the name of the media bin item it plays. What the item is now (its length, its picture, or
@@ -190,8 +217,8 @@ public sealed record SlideMedia(MediaKind Kind, string Name)
     public string Length => Source?.Length ?? "";
     /// <summary>A still for the thumbnail; empty for audio, or when the file is missing.</summary>
     public string Picture => Source is { Missing: false } e ? e.Cue.Picture : "";
-    public string Glyph => Kind switch { MediaKind.Video => "\uE714", MediaKind.Image => "\uEB9F", MediaKind.Shader => "\uE790", _ => "\uE8D6" };
-    public string KindName => Kind switch { MediaKind.Video => "Video", MediaKind.Image => "Image", MediaKind.Shader => "Shader", _ => "Audio" };
+    public string Glyph => Kind switch { MediaKind.Video => "\uE714", MediaKind.Image => "\uEB9F", MediaKind.Shader => "\uE790", MediaKind.Input => "\uE722", _ => "\uE8D6" };
+    public string KindName => Kind switch { MediaKind.Video => "Video", MediaKind.Image => "Image", MediaKind.Shader => "Shader", MediaKind.Input => "Live input", _ => "Audio" };
 }
 
 public sealed class ServiceItem : Observable, IContent
@@ -1079,7 +1106,7 @@ public sealed partial class LiveState : Observable
         _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
-        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear();
+        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear(); MaskCatalog.All.Clear(); VideoInputs.All.Clear();
         ClearGroups.Clear();
         Timers.Clear();
         Messages.Clear();

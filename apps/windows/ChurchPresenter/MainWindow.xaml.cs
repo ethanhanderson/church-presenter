@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
 
         _keys = new(Root, Keys);
         _keys.Attach();
+        Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Controls.Rendering.VideoDeck.AskAgain(); };
         AppWindow.Closing += OnClosing;
         // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
         if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";

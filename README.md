@@ -14,7 +14,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, video inputs, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output. The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
@@ -72,6 +72,9 @@ A screen is what an audience or the stage sees. Its outputs are the displays and
 
 - A picture never moves to another display by itself. When a display goes away, its output waits, and a red bar tells the operator on every page.
 - Each output draws on its own thread, at the refresh rate of its display and at about 60 pictures a second at most. A busy app window does not stop the outputs.
+- An output can show the fill or the key for a video mixer, and can be up to 500 ms late. Use two outputs of one screen for fill and key.
+- A layer set can give each layer a mask, and can show the slides as a lower third. A layer has a place, a size and a blend mode in the Layers panel.
+- A camera or a capture card is a video input (Settings > Video inputs). It is in the media bin, and it is on only while something shows it. Show it there once before a service, because Windows can ask for permission.
 - A display shows one screen at a time. On the display of the app window, the output stays below that window.
 - The name and the look of a screen are part of the show. The outputs, corners, color and wide picture belong to the computer.
 - An agent reads and changes all of it with `cpres get setting screens` and `cpres set setting screens`. A screen that is on also needs "Control the live output".

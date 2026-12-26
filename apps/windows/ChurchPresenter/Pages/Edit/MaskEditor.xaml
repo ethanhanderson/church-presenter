@@ -1,0 +1,124 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.MaskEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/QuietToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Style="{StaticResource EditorHeaderStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="MaskName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="MaskName" AutomationProperties.Name="Mask name" ToolTipService.ToolTip="Mask name" />
+            <TextBlock Grid.Column="1" Text="Mask" VerticalAlignment="Center" Style="{StaticResource EditorHintTextStyle}" />
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="MaskInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert a shape">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout><MenuFlyout x:Name="ShapeMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                </Button>
+                <Button x:Name="InsertText" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="MaskInsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text. The layer shows through the letters">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /></StackPanel>
+                </Button>
+                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="MaskInsertMedia" AutomationProperties.Name="Insert picture" ToolTipService.ToolTip="Insert a picture. Its clear parts hide the layer">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEB9F;" FontSize="16" /><TextBlock Text="Media" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout><MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <Button x:Name="MaskDuplicate" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="MaskDuplicate" AutomationProperties.Name="Duplicate mask" ToolTipService.ToolTip="Duplicate mask">
+                    <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                </Button>
+                <Button x:Name="MaskDelete" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="MaskDelete" AutomationProperties.Name="Delete mask" ToolTipService.ToolTip="Delete mask">
+                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A7;" FontSize="16" />
+                </Button>
+                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <FontIcon Glyph="&#xE7A6;" FontSize="16" />
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
+            </Grid.ColumnDefinitions>
+
+            <Grid Style="{StaticResource EditorNavigatorStyle}" Width="264">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Objects" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <editor:ObjectList x:Name="ObjectRows" Grid.Row="1" />
+            </Grid>
+
+            <!-- A sample picture: bright where the layer shows, dark where the mask hides it. -->
+            <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <editor:EditorCanvas x:Name="Canvas" Margin="32" AutomationProperties.AutomationId="MaskCanvas" />
+                <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="The layer shows where the picture is bright." VerticalAlignment="Center" Style="{StaticResource EditorHintTextStyle}" />
+                    <ToggleButton x:Name="SafeAreaToggle" Grid.Column="1" Style="{StaticResource BarToggleStyle}" AutomationProperties.AutomationId="SafeAreaToggle" AutomationProperties.Name="Safe area" ToolTipService.ToolTip="Show the safe area">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9A6;" FontSize="16" /><TextBlock Text="Safe area" /></StackPanel>
+                    </ToggleButton>
+                </Grid>
+            </Grid>
+
+            <!-- Inspector: the mask, or the selected object. -->
+            <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
+                <ScrollViewer>
+                    <Grid Padding="16,8,16,16">
+                        <StackPanel x:Name="MaskTab" Spacing="14">
+                            <TextBlock Text="Mask" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <ToggleSwitch x:Name="Inverted" Header="Objects" OffContent="Show the layer" OnContent="Hide the layer" AutomationProperties.AutomationId="MaskInverted" />
+                            <TextBlock Text="Only how solid an object is counts, and not its color. A blur filter makes a soft edge." TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Used by" />
+                                <TextBlock x:Name="UsedBy" TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" AutomationProperties.AutomationId="MaskUsedBy" />
+                                <TextBlock Text="Choose the mask of a layer in Settings › Looks and layer sets." TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="ObjectPanel" Spacing="12" Visibility="Collapsed">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ObjectName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
+                                <Button x:Name="ObjectDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
+                            </Grid>
+                            <editor:ObjectInspector x:Name="Ins" ShowBlend="False" />
+                        </StackPanel>
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

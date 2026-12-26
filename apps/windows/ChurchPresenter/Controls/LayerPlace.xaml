@@ -1,0 +1,26 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.LayerPlace"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Where a layer is on the screens, and how it mixes with the layers below it. It is in a flyout of the layer's row. -->
+    <StackPanel Width="288" Spacing="12">
+        <TextBlock x:Name="Title" Style="{StaticResource BodyStrongTextBlockStyle}" />
+        <ComboBox x:Name="Places" Header="Place" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="LayerPlaces" />
+        <Grid ColumnSpacing="8" RowSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <NumberBox x:Name="PlaceX" Header="Left, %" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" AutomationProperties.AutomationId="LayerX" />
+            <NumberBox x:Name="PlaceY" Grid.Column="1" Header="Top, %" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" AutomationProperties.AutomationId="LayerY" />
+            <NumberBox x:Name="PlaceW" Grid.Row="1" Header="Width, %" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" AutomationProperties.AutomationId="LayerW" />
+            <NumberBox x:Name="PlaceH" Grid.Row="1" Grid.Column="1" Header="Height, %" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" AutomationProperties.AutomationId="LayerH" />
+        </Grid>
+        <ComboBox x:Name="Blends" Header="Blend" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="LayerBlend" />
+        <TextBlock Text="On every screen that shows the layer. A mask is in the layer set of a screen." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

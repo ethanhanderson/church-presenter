@@ -1,7 +1,12 @@
 namespace ChurchPresenter.Data;
 
 /// <summary>One layer at one moment: whether it shows, its text or file name, and the media cue behind it.</summary>
-public sealed record LayerState(bool On, string Content, LayerCue? Cue, double Opacity = 1, double Fade = 0);
+public sealed record LayerState(bool On, string Content, LayerCue? Cue, double Opacity = 1, double Fade = 0)
+{
+    /// <summary>The place of the layer on the screen; null for all of it.</summary>
+    public LayerArea? Area { get; init; }
+    public PictureBlend Blend { get; init; }
+}
 
 /// <summary>
 /// Everything the screens show at one moment, frozen. The output views draw from a snapshot, so the same drawing

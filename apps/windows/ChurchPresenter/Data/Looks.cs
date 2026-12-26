@@ -15,6 +15,12 @@ public sealed class Look : IContent
     [Stored] public SortedSet<string> Shows { get; } = new(StringComparer.Ordinal);
     public string Name { get; set; } = "";
     public string Note { get; set; } = "";
+    /// <summary>
+    /// The words of a slide come as one plate at the bottom, and props at the bottom stay above it. The stream uses it: text over a camera.
+    /// </summary>
+    [SkipUsual(false)] public bool LowerThird { get; set; }
+    /// <summary>Layer key → the name of the mask that cuts the layer on this screen. A layer that is not here has none.</summary>
+    [Stored, SkipEmpty] public Dictionary<string, string> Masks { get; } = [];
     static readonly string[] BuiltIn = ["msg", "props", "ann", "slide", "media"];
     /// <summary>Audio always plays; a layer the operator added shows in every look.</summary>
     public bool ShowsLayer(string key) => key == "audio" || !BuiltIn.Contains(key) || Shows.Contains(key);
@@ -30,7 +36,7 @@ public static class LookCatalog
     [
         new("Full", "Every visual layer", "msg", "props", "ann", "slide", "media"),
         new("Lyrics only", "Text on black", "slide"),
-        new("Lower third", "Text over camera, for the stream", "msg", "props", "slide"),
+        new("Lower third", "Text over camera, for the stream", "msg", "props", "slide") { LowerThird = true },
         new("Announcements only", "Loops between services", "ann", "media"),
         new("Clean feed", "Media without text", "media"),
     ];

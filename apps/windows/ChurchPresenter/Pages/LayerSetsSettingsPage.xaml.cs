@@ -1,7 +1,9 @@
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace ChurchPresenter.Pages;
@@ -14,7 +16,9 @@ public sealed class LookRow
 {
     public Look Look { get; init; } = null!;
     public string Name => Look.Name;
-    public string Note => Look.Note;
+    /// <summary>The note, and what is not usual about the set.</summary>
+    public string Line => string.Join(" · ", new[] { Look.LowerThird ? "Lower third" : "", Look.Masks.Values.Count(m => MaskCatalog.Find(m) is not null) switch { 0 => "", 1 => "1 mask", var n => $"{n} masks" }, Look.Note }.Where(t => t.Length > 0));
+    public string MasksName => $"Masks and lower third of {Look.Name}";
     public string MoreName => $"More options for {Look.Name}";
     public string UsedBy
     {
@@ -125,6 +129,47 @@ public sealed partial class LayerSetsSettingsPage : Page
         menu.Items.Add(BinMenu.Command(kept.Length > 0 ? $"Delete ({kept})" : "Delete", "\uE74D", kept.Length == 0, () => Ask.Delete(b, look, () => ContentLists.Delete(look))));
         UndoMenu.Fill(menu, "library");
         menu.ShowAt(b);
+    }
+
+    /// <summary>A form in a flyout: how the words of a slide look in this set, and the mask of each layer. The screens follow at once.</summary>
+    void OnMasks(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: LookRow { Look: var look } } b) return;
+        var form = new StackPanel { Width = 288, Spacing = 12, Margin = new(0, 0, 16, 0) };
+        var third = new ToggleSwitch { Header = "Slides as a lower third", IsOn = look.LowerThird };
+        AutomationProperties.SetAutomationId(third, "LowerThird");
+        third.Toggled += (_, _) => { look.LowerThird = third.IsOn; LiveState.Current.NotifyOutput(); };
+        form.Children.Add(third);
+        const string none = "No mask";
+        foreach (var layer in LiveState.Current.Layers.Where(l => l.IsVisual))
+        {
+            var key = layer.Key;
+            look.Masks.TryGetValue(key, out var now);
+            var box = new ComboBox { Header = $"Mask of {layer.Name}", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = MaskCatalog.All.Select(m => m.Name).Prepend(none).ToArray(), PlaceholderText = now is null ? none : $"{now} (deleted)" };
+            // Search after the first choice, so a mask that has the same name does not count as it.
+            box.SelectedIndex = now is null ? 0 : MaskCatalog.All.FindIndex(m => m.Name == now) is >= 0 and var i ? i + 1 : -1;
+            AutomationProperties.SetAutomationId(box, $"Mask_{key}");
+            box.SelectionChanged += (_, _) =>
+            {
+                if (box.SelectedIndex < 0) return;
+                if (box.SelectedIndex == 0) look.Masks.Remove(key); else look.Masks[key] = (string)box.SelectedItem;
+                LiveState.Current.NotifyOutput();
+            };
+            form.Children.Add(box);
+        }
+        var flyout = new Flyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var make = new Button { Content = MaskCatalog.All.Count == 0 ? "New mask…" : "Edit masks…" };
+        make.Click += (_, _) =>
+        {
+            flyout.Hide();
+            var mask = MaskCatalog.All.FirstOrDefault(m => look.Masks.ContainsValue(m.Name)) ?? MaskCatalog.All.FirstOrDefault();
+            if (mask is null) ContentLists.Add("New mask", mask = Mask.Blank());
+            EditPage.Open(mask);
+        };
+        // The button stays in view when the layers scroll.
+        flyout.Content = new StackPanel { Spacing = 16, Children = { new ScrollViewer { Content = form, MaxHeight = 440 }, make } };
+        flyout.Closed += (_, _) => Fill();
+        flyout.ShowAt(b);
     }
 
     void OnAddLook(object sender, RoutedEventArgs e)

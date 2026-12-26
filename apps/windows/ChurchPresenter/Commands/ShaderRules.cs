@@ -26,9 +26,16 @@ static class ShaderRules
             case Theme theme:
                 for (int i = 0; i < theme.Slides.Count; i++) Check(theme.Slides[i].Objects, batch, $"content.Slides[{i}].Objects", wrong);
                 break;
+            case Mask mask:
+                Check(mask.Objects, batch, "content.Objects", wrong);
+                break;
             case PropItem prop:
                 Check(prop.Move, batch, "content.Transition", wrong);
                 Check(prop.Filters, batch, "content", wrong);
+                break;
+            case VideoInput input:
+                Check(input.Transition, batch, "content.Transition", wrong);
+                Check(input.Filters, batch, "content", wrong);
                 break;
             case Shader shader:
                 if (ShaderCatalog.All.Find(s => s.Id == shader.Id) is { } now && now.Use != shader.Use) wrong($"content.Use: it is a {now.Use}, and that cannot change.");

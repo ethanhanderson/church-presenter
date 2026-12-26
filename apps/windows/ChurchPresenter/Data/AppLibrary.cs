@@ -259,11 +259,11 @@ public static class AppLibrary
             _updating = true;
         }
         // Content names a background as it names a media item.
-        ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind == ContentKind.Shader && r.Json.Contains("\"Use\":\"Background\"", StringComparison.Ordinal) ? ContentKind.MediaCue : r.Kind, r.Id, (Guid?)null, r.Name)));
+        ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind == ContentKind.Shader && r.Json.Contains("\"Use\":\"Background\"", StringComparison.Ordinal) || r.Kind == ContentKind.Input ? ContentKind.MediaCue : r.Kind, r.Id, (Guid?)null, r.Name)));
         foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
         ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s)))));
         foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
-        MediaBin.ShowShaders();
+        MediaBin.ShowContent();
         ContentNames.Sync();
 
         var current = LibrarySettings.Apply(read.Settings);
@@ -292,6 +292,8 @@ public static class AppLibrary
             ContentKind.Group => Into<SlideGroup>(GroupCatalog.All),
             ContentKind.Label => Into<SlideTag>(LabelCatalog.All),
             ContentKind.Shader => Into<Shader>(ShaderCatalog.All),
+            ContentKind.Mask => Into<Mask>(MaskCatalog.All),
+            ContentKind.Input => Into<VideoInput>(VideoInputs.All),
             _ => null,
         };
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
@@ -452,7 +454,8 @@ public static class AppLibrary
         {
             // Services may have the same name; the other kinds are found by it.
             if (row.Kind != ContentKind.Playlist) back.Name = Library.FreeName(back.Name, Catalog().Where(c => c.Kind == row.Kind && c.Item != back).Select(c => c.Item.Name));
-            if (back is Shader shader) { shader.Name = Library.FreeName(shader.Name, ShaderCatalog.Taken(shader.Use, shader)); MediaBin.ShowShaders(); }
+            if (back is Shader shader) { shader.Name = Library.FreeName(shader.Name, ShaderCatalog.Taken(shader.Use, shader)); MediaBin.ShowContent(); }
+            if (back is VideoInput input) { input.Name = VideoInputs.FreeName(input.Name, input); MediaBin.ShowContent(); }
             Shortcuts.GiveWay(back);
             ContentNames.Sync();
             if (row.Kind == ContentKind.ClearGroup) LiveState.Current.NotifyClearGroups();
@@ -559,6 +562,8 @@ public static class AppLibrary
         foreach (var x in GroupCatalog.All) yield return (ContentKind.Group, x);
         foreach (var x in LabelCatalog.All) yield return (ContentKind.Label, x);
         foreach (var x in ShaderCatalog.All) yield return (ContentKind.Shader, x);
+        foreach (var x in MaskCatalog.All) yield return (ContentKind.Mask, x);
+        foreach (var x in VideoInputs.All) yield return (ContentKind.Input, x);
     }
 
     /// <summary>Writes the running order on screen into the open plan.</summary>

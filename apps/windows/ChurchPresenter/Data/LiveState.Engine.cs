@@ -38,7 +38,7 @@ public sealed partial class LiveState : IScriptHost
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
     public OutputSnapshot Snapshot() => new(
-        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds)),
+        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
             Announced = _announced.Index, CarriedAnnouncement = _announced.Carried, InAnnouncements = _place == _announced };
 
@@ -62,6 +62,7 @@ public sealed partial class LiveState : IScriptHost
             l.IsOn = st.On;
             l.Opacity = st.Opacity;
             l.FadeSeconds = st.Fade;
+            (l.Area, l.Blend) = (st.Area, st.Blend);
             if (st.Cue is { } c)
             {
                 bool changed = !_cues.TryGetValue(l.Key, out var old) || old.Title != c.Title;
@@ -155,7 +156,7 @@ public sealed partial class LiveState : IScriptHost
                 layer.Name = w.Name;
                 if (layer.Content != w.Content) { if (layer.IsVideo) { _cues.Remove(w.Key); layer.IsOn = false; } layer.Content = w.Content; }
             }
-            (layer.FadeSeconds, layer.Opacity) = (0, w.Opacity);
+            (layer.FadeSeconds, layer.Opacity, layer.Area, layer.Blend) = (0, w.Opacity, w.Area, w.Blend);
             at++;
         }
         NotifyClearGroups();
@@ -183,6 +184,7 @@ public sealed partial class LiveState : IScriptHost
             if (builtIn.Remove(s.Key, out var l)) l.Opacity = s.Opacity > 0 ? s.Opacity : 1;
             else if (s.Kind >= LayerKind.Text) l = new Layer { Key = s.Key, Name = s.Name, Kind = s.Kind, Glyph = Layer.KindGlyph(s.Kind), Content = s.Content, Opacity = s.Opacity };
             else continue;
+            (l.Area, l.Blend) = (s.Area is { IsValid: true } ? s.Area : null, s.Blend);
             order.Add(l);
             if (s.Key.StartsWith('c') && int.TryParse(s.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
         }
@@ -259,6 +261,24 @@ public sealed partial class LiveState : IScriptHost
         RaiseOutput();
     }
 
+    /// <summary>Puts a layer at a place on the screens (null for all of it), and says how it mixes with the layers below it.</summary>
+    public void SetPlace(string key, LayerArea? area, PictureBlend blend)
+    {
+        var l = L(key);
+        if (l.Area == area && l.Blend == blend) return;
+        (l.Area, l.Blend) = (area, blend);
+        CommitLast($"{l.Name} place", $": {(area is null ? "whole screen" : $"{area.Width:P0} × {area.Height:P0}")}, {Layer.BlendName(blend).ToLowerInvariant()} blend", l.Glyph);
+        RaiseOutput();
+    }
+
+    /// <summary>A drag of a slider and a spin button send many values: this keeps one history entry for them, not one per step.</summary>
+    void CommitLast(string what, string value, string glyph)
+    {
+        if (_batch == 0 && !_dry && History.Count > 0 && History[0].Summary.StartsWith(what, StringComparison.Ordinal) && (DateTime.Now - History[0].Time).TotalSeconds < 3)
+            History.RemoveAt(0);
+        Commit(what + value, glyph);
+    }
+
     /// <summary>Changes a layer's opacity, over seconds when asked, so a macro can fade a layer in or out.</summary>
     public void SetOpacity(string key, double value, double seconds = 0)
     {
@@ -266,10 +286,7 @@ public sealed partial class LiveState : IScriptHost
         l.FadeSeconds = seconds;
         l.Opacity = value;
         Log($"{l.Name} opacity {l.Opacity:P0}{(seconds > 0 ? $" over {seconds:0.#} s" : "")}");
-        // A slider drag sends many values: keep one history entry for it, not one per step.
-        if (_batch == 0 && !_dry && History.Count > 0 && History[0].Summary.StartsWith($"{l.Name} opacity", StringComparison.Ordinal) && (DateTime.Now - History[0].Time).TotalSeconds < 3)
-            History.RemoveAt(0);
-        Commit($"{l.Name} opacity {l.Opacity:P0}", l.Glyph);
+        CommitLast($"{l.Name} opacity", $" {l.Opacity:P0}", l.Glyph);
         RaiseOutput();
     }
 

@@ -218,7 +218,9 @@ static class Samples
         GroupCatalog.All.AddRange(GroupCatalog.Samples());
         LabelCatalog.All.AddRange(LabelCatalog.Samples());
         ShaderCatalog.All.AddRange(ShaderCatalog.Samples());
-        MediaBin.ShowShaders();
+        MaskCatalog.All.AddRange(MaskCatalog.Samples());
+        VideoInputs.All.AddRange(VideoInputs.Samples());
+        MediaBin.ShowContent();
         StageLayout.All.AddRange(StageLayout.Samples());
         LookCatalog.All.AddRange(LookCatalog.Samples());
         foreach (var l in LookPresets.Samples()) LookPresets.All.Add(l);

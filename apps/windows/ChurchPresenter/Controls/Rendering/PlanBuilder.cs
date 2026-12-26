@@ -41,8 +41,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     {
         var words = o.Layer("slide").On ? SlideOf(o) : null;
         _live = (words is { IsMedia: false } ? words.Text : "", words?.Item.Title ?? "");
-        bool wide = shape >= PictureSlice.Normal;
-        double fw = wide ? SlideHeight * shape : SlideWidth, fh = wide ? SlideHeight : SlideWidth / shape;
+        var (fw, fh) = FrameOf(shape);
         var (w, h) = s.Arrangement.Fit == PictureFit.Fill ? (fw, fh) : (SlideWidth, SlideHeight);
         return Keep(new(w, h, fw, fh, s.Arrangement.Fit, s.Group == ScreenGroup.Stage ? Colors.Black : Ui.ParseColor(s.Background),
             s.Group == ScreenGroup.Stage ? Stage(o, s, w, h) : Audience(o, s, w, h), FrameClock.Now));
@@ -55,12 +54,16 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         return Keep(new(w, SlideHeight, w, SlideHeight, PictureFit.Fill, Colors.Black, [new("pattern", 1, 0, pattern.Plan(screen, w, SlideHeight, size, Words))], FrameClock.Now));
     }
 
+    /// <summary>The smallest frame of this shape that holds a slide.</summary>
+    static (double W, double H) FrameOf(double shape) => shape >= PictureSlice.Normal ? (SlideHeight * shape, SlideHeight) : (SlideWidth, SlideWidth / shape);
+
     FramePlan Keep(FramePlan next)
     {
         var last = _last;
         if (last is not null)
         {
-            next = next with { Layers = [.. next.Layers.Select(l => last.Layers.FirstOrDefault(x => x.Key == l.Key) is { } old && old.Items.Equals(l.Items) ? l with { Items = old.Items } : l)] };
+            next = next with { Layers = [.. next.Layers.Select(l => last.Layers.FirstOrDefault(x => x.Key == l.Key) is { } old
+                ? l with { Items = old.Items.Equals(l.Items) ? old.Items : l.Items, Mask = l.Mask is not null && l.Mask.Equals(old.Mask) ? old.Mask : l.Mask } : l)] };
             if (next with { Time = last.Time } == last) return last;
         }
         return _last = next;
@@ -72,7 +75,6 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     {
         var live = LiveState.Current;
         var look = LookCatalog.Find(o.LookOf(s));
-        bool lowerThird = o.LookOf(s) == "Lower third";
         var order = o.Order.Count > 0 ? o.Order : live.Layers.Select(l => l.Key).ToList();
         var layers = new List<PlanLayer>();
         for (int i = order.Count - 1; i >= 0; i--) // Bottom of the stack first.
@@ -82,13 +84,20 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             var (id, enter) = Change(o, layer, st);
             // A media card has no words, but it is a slide: the words before it leave with its transition, and not with a quick fade.
             bool empty = !st.On && (layer.Kind == LayerKind.Slide && SlideOf(o) is { IsMedia: true } || layer.Kind == LayerKind.Announcements && AnnouncementOf(o) is { IsMedia: true });
-            layers.Add(new(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, lowerThird, w, h))
+            Rect? place = st.Area is { } a ? new(a.X * w, a.Y * h, a.Width * w, a.Height * h) : null;
+            var (lw, lh) = place is { } p ? FrameOf(p.Width / p.Height) : (w, h);
+            var made = new PlanLayer(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, look.LowerThird, lw, lh))
             {
                 Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.Kind is LayerKind.Slide or LayerKind.Announcements ? 0 : WordsFade,
-            });
+                Place = place, Width = place is null ? 0 : lw, Height = place is null ? 0 : lh, Blend = st.Blend,
+            };
+            layers.Add(look.Masks.TryGetValue(layer.Key, out var cut) && MaskCatalog.Find(cut) is { Objects.Count: > 0 } mask ? made with { Mask = Mask(mask.Objects), IsInverted = mask.Inverted } : made);
         }
         return [.. layers];
     }
+
+    /// <summary>The objects of a mask. A mask with none of them cuts nothing.</summary>
+    Items<PlanItem> Mask(IEnumerable<CanvasObject> objects) => Objects(objects.ToList(), o => Tokens(o.ShownText), default, Whole);
 
     static Slide? SlideOf(OutputSnapshot o) => o.Carried ?? LiveState.Current.SlideAt(o.LiveSlide);
     static Slide? AnnouncementOf(OutputSnapshot o) => o.CarriedAnnouncement ?? LiveState.Current.SlideAt(o.Announced);
@@ -171,9 +180,23 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         if (cue is { Kind: MediaKind.Shader }) return Background(cue.Source, area) is [EffectItem e] ? e with { Radius = radius } : new BoxItem(area, new(Colors.Black), radius);
         var (a, b) = Tints(cue);
         var scale = cue?.Scale switch { "Fit" => PictureScale.Fit, "Stretch" => PictureScale.Stretch, _ => PictureScale.Fill };
+        // On an output an input is live, or black until its first picture. A picture that stands still says what comes here.
+        if (cue is { Kind: MediaKind.Input }) return clip is null ? InputCard(cue.Title, area, radius) : clip(cue.Source) is > 0 and var live ? new VideoItem(area, live, "", new(Colors.Black), scale, radius) : new BoxItem(area, new(Colors.Black), radius);
         var still = cue is { Picture.Length: > 0 } ? Pictures.PathOf(cue.Picture) : "";
         if (cue is { Kind: MediaKind.Video } && video(layer) is > 0 and var n) return new VideoItem(area, n, still, new(a, b), scale, radius);
         return still.Length > 0 ? new PictureItem(area, still, scale, radius) : new BoxItem(area, new(a, b), radius);
+    }
+
+    /// <summary>A video input where no camera is on: in a card, in an editor and in a picture for an agent.</summary>
+    GroupItem InputCard(string name, Rect area, double radius)
+    {
+        double size = Math.Min(area.Height / 5, area.Width / 6), middle = area.Y + area.Height / 2;
+        return new(area, 0, 1,
+        [
+            new BoxItem(area, new(Rgb(0x1C1C20)), radius),
+            Words("\uE722", size, 400, Rgb(0x5C5C66), new(area.X, middle - size * 1.2, area.Width, size * 1.2), "Segoe Fluent Icons") with { OneLine = true },
+            Words(name, size * 0.45, 400, Rgb(0x8C8C96), new(area.X, middle + size * 0.1, area.Width, size * 0.8)) with { OneLine = true, Margin = new(size * 0.2, 0, size * 0.2, 0) },
+        ]);
     }
 
     /// <summary>The two colors of a cue that has no picture.</summary>
@@ -294,6 +317,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         var parts = new List<PlanItem>();
         if (o.Kind == CanvasKind.Shader) parts.AddRange(o.Code.Length > 0 ? [new EffectItem(area, area, [Code(o, area, room)])] : Background(o.Shader, area, o.Values, room.Depth));
         else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(Colors.Black), PictureScale.Fill, o.CornerRadius));
+        else if (item is { Kind: MediaKind.Input }) parts.Add(clip is null ? InputCard(item.Name, area, o.CornerRadius) : new BoxItem(area, new(Colors.Black), o.CornerRadius));
         else if (picture.Length > 0) parts.Add(new PictureItem(area, Pictures.PathOf(picture), PictureScale.Fill, o.CornerRadius));
         else if (o.Kind == CanvasKind.Shape && (o.Form != ShapeForm.Box || MaterialOf(o) is not null)) { var step = Shape(o, area); parts.Add(new EffectItem(step.Area, step.Area, [step])); }
         else if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
@@ -405,6 +429,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         Slide s => Still(new("behind", 1, 0, Behind(s)), new("slide", 1, 0, Objects(s.Objects, o => WordsOf(s, o), default, Whole))),
         ThemeSlide t => Still(new("behind", 1, 0, Behind(t.Background)), new("slide", 1, 0, Objects(t))),
         PropItem p => Still(new("behind", 1, 0, [Program, new BoxItem(new(96, 96, SlideWidth - 192, SlideHeight - 192), new(Color.FromArgb(0x14, 255, 255, 255)), 24)]), new("prop", 1, 0, Prop(p, false, SlideWidth, SlideHeight))),
+        Mask m => Sample(m, m.Objects),
         StageLayout l => Still([.. Stage(l, StageContent.Sample, SlideWidth, SlideHeight)]),
         BinItem { Shader: { } s } => Card(s),
         BinItem i => Still(new PlanLayer("media", 1, 0, [Media("", i.ToCue(), Whole, 0)])),
@@ -414,6 +439,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         TestPattern t => Still(new PlanLayer("pattern", 1, 0, t.Plan("", SlideWidth, SlideHeight, "", Words))),
         _ => null,
     };
+
+    /// <summary>A mask with these objects on a sample picture, which is dark where the mask hides it.</summary>
+    public FramePlan Sample(Mask m, IEnumerable<CanvasObject> objects)
+    {
+        var cut = Mask(objects);
+        return Keep(Still(new("behind", 1, 0, [.. SampleC, new BoxItem(Whole, new(Color.FromArgb(0xD8, 0, 0, 0)))]), new("mask", 1, 0, SampleC) { Mask = cut.Count > 0 ? cut : null, IsInverted = m.Inverted }));
+    }
 
     /// <summary>A theme slide on its own color, or on black, as a screen shows it.</summary>
     public FramePlan OnScreen(ThemeSlide t) => Still(new PlanLayer("slide", 1, 0, [new BoxItem(Whole, new(t.Background)), .. Objects(t)]));
@@ -496,7 +528,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// <summary>Tells which media item has no picture. Only the editor shows it.</summary>
     Items<PlanItem> NoPicture(CanvasObject o)
     {
-        if (o.Kind != CanvasKind.Media || PictureOf(o).Length > 0) return [];
+        if (o.Kind != CanvasKind.Media || PictureOf(o).Length > 0 || MediaBin.Find(o.MediaFile) is { Kind: MediaKind.Input }) return [];
         var why = SourceCatalog.Find(o.MediaFile) switch { null => "not in the library", { Missing: true } => "file missing", _ => "no picture" };
         var middle = o.Y + o.H / 2;
         return
@@ -524,7 +556,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     public Items<PlanItem> Behind(Slide s)
     {
         if (Background(s.Shader, Whole) is { Count: > 0 } shader) return shader;
-        if (s.Media is { Picture.Length: > 0 } or { Kind: MediaKind.Shader, IsMissing: false } && s.Media is { } m) return [new BoxItem(Whole, new(Colors.Black)), Media("", LayerCue.From(m).Cue, Whole, 0)];
+        if (s.Media is { Picture.Length: > 0 } or { Kind: MediaKind.Shader or MediaKind.Input, IsMissing: false } && s.Media is { } m) return [new BoxItem(Whole, new(Colors.Black)), Media("", LayerCue.From(m).Cue, Whole, 0)];
         return s.IsTransparent ? Empty(s.Media is null) : [new BoxItem(Whole, new(s.BgA, s.BgB))];
     }
 
