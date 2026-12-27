@@ -8,6 +8,17 @@
         the card color, then the name, as the Show page's "Slides by group" view has it.
     -->
     <StackPanel x:Name="Root" Spacing="4">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <VisualState x:Name="Rest" />
+                <!-- New letters take the Foreground of the box and not the color of its focus state. White letters do not show on the light theme's field. -->
+                <VisualState x:Name="Editing">
+                    <VisualState.Setters>
+                        <Setter Target="Box.Foreground" Value="{ThemeResource TextControlForegroundFocused}" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
         <TextBlock x:Name="LeftOut" Text="Not in this arrangement" Style="{StaticResource ReflowLeftOutHeadingStyle}" Visibility="Collapsed" />
         <StackPanel x:Name="Heading" Style="{StaticResource ReflowGroupHeadingStyle}" Visibility="Collapsed">
             <Ellipse x:Name="Dot" Style="{StaticResource ReflowGroupDotStyle}" />

@@ -13,6 +13,8 @@
     <Page.KeyboardAccelerators>
         <!-- The key that Windows gives a tab. The others come from Shortcuts, because the user can change them. -->
         <KeyboardAccelerator Key="F4" Modifiers="Control" Invoked="OnCloseTabKey" />
+        <!-- For every editor. Ctrl+Z comes from the window, which gets the key first. -->
+        <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
     </Page.KeyboardAccelerators>
     <Grid>
         <Grid.RowDefinitions>

@@ -108,6 +108,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         _attached = true;
         EditSession.CurrentItemChanged += OnSessionItemChanged;
         UndoStack.Edit.Changed += OnHistoryChanged;
+        UndoStack.Edit.Settling += FlushPending;
     }
 
     void Detach()
@@ -118,6 +119,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         _attached = false;
         EditSession.CurrentItemChanged -= OnSessionItemChanged;
         UndoStack.Edit.Changed -= OnHistoryChanged;
+        UndoStack.Edit.Settling -= FlushPending;
         HookItem(null);
     }
 
@@ -280,7 +282,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
             }
         }
         RefreshBoxes();
-        if (focus is not null) DispatcherQueue.TryEnqueue(() => { if (Focused?.Slide != focus) FocusBox(focus, atEnd: false, FocusState.Programmatic); });
+        if (focus is not null) DispatcherQueue.TryEnqueue(() => { if (Focused?.Slide != focus) FocusBox(focus, atEnd: false, FocusState.Programmatic); else MarkCards(focus); });
     }
 
     /// <summary>Shows each row again after an edit. While the operator types, the box with the caret keeps its text, because a space or an empty line at the end is not on the slide.</summary>
@@ -502,13 +504,20 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         RebuildBoxes(added);
     }
 
-    /// <summary>Ctrl+Enter splits the slide; Up at the start and Down at the end move to the box above or below.</summary>
+    /// <summary>
+    /// Ctrl+Enter splits the slide; Up at the start and Down at the end move to the box above or below. Ctrl+Z and Ctrl+Y use the
+    /// steps of the editor and not those of the box, because a box does not know about a split, a merge or another slide.
+    /// </summary>
     void OnBoxKeyDown(ReflowWords words, KeyRoutedEventArgs e)
     {
         var box = words.Box;
         int row = RowOf(words.Slide);
         var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        // AltGr also counts as Ctrl, and some keyboards type a letter with AltGr+Z.
+        var alt = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (e.Key == VirtualKey.Enter && ctrl) InsertBreak(words.Slide, box.SelectionStart);
+        else if (e.Key == VirtualKey.Z && ctrl && !alt) UndoInBox(words.Slide);
+        else if (e.Key == VirtualKey.Y && ctrl && !alt) UndoStack.Edit.Redo();
         else if (e.Key == VirtualKey.Up && !ctrl && box.SelectionLength == 0 && box.SelectionStart == 0 && row > 0) FocusBox(_rows[row - 1].Slide, atEnd: true, FocusState.Keyboard);
         else if (e.Key == VirtualKey.Down && !ctrl && box.SelectionLength == 0 && box.SelectionStart == box.Text.Length && row >= 0 && row < _rows.Count - 1) FocusBox(_rows[row + 1].Slide, atEnd: false, FocusState.Keyboard);
         else return;
@@ -525,16 +534,19 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         UndoStack.Edit.Record("Split long lines", () => SongEdit.Restore(item, after), () => SongEdit.Restore(item, before));
     }
 
-    void OnUndo(object sender, RoutedEventArgs e)
-    {
-        FlushPending();
-        UndoStack.Edit.Undo();
-    }
+    void OnUndo(object sender, RoutedEventArgs e) => UndoStack.Edit.Undo();
+    void OnRedo(object sender, RoutedEventArgs e) => UndoStack.Edit.Redo();
 
-    void OnRedo(object sender, RoutedEventArgs e)
+    /// <summary>An emptied box is no step yet, because its slide goes only when the operator leaves the box. So the words come back first.</summary>
+    void UndoInBox(Slide slide)
     {
-        FlushPending();
-        UndoStack.Edit.Redo();
+        if (_typed.TryGetValue(slide, out var words) && words.Trim().Length == 0)
+        {
+            _timer.Stop();
+            _typed.Remove(slide);
+            RefreshBoxes();
+        }
+        else UndoStack.Edit.Undo();
     }
 
     void RefreshHistory()

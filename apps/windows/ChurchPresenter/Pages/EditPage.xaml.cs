@@ -183,6 +183,31 @@ public sealed partial class EditPage : Page
 
     void OnCloseTabKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { args.Handled = true; EditSession.Close(EditSession.Selected); }
 
+    /// <summary>
+    /// Ctrl+Z while this page shows: takes back the newest step of the editors. False when the key is not for them, because something
+    /// newer that Ctrl+Z covers everywhere, such as a delete, goes first. The window calls this and not a key of the page, because
+    /// after a click on the canvas the focus is outside the page.
+    /// </summary>
+    public bool UndoStep()
+    {
+        if (!KeyIsForEditor) return false;
+        var steps = UndoStack.Edit;
+        steps.Settle();
+        if (!steps.CanUndo || LiveState.Current.UndoTime > steps.UndoTime) return false;
+        steps.Undo();
+        return true;
+    }
+
+    void OnRedoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!KeyIsForEditor) return;
+        args.Handled = true;
+        UndoStack.Edit.Redo();
+    }
+
+    /// <summary>False in a text box, which has its own undo, and in the chooser, which edits nothing.</summary>
+    bool KeyIsForEditor => EditSession.Selected.Kind != DocKind.Chooser && FocusManager.GetFocusedElement(XamlRoot) is not TextBox;
+
     static void Step(int by)
     {
         var docs = EditSession.Documents;

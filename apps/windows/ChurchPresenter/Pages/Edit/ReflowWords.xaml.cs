@@ -23,6 +23,8 @@ public sealed partial class ReflowWords : UserControl
         InitializeComponent();
         OnColor(More.Resources, "Button");
         OnColor(Box.Resources, "TextControl");
+        Box.GotFocus += (_, _) => VisualStateManager.GoToState(this, "Editing", false);
+        Box.LostFocus += (_, _) => VisualStateManager.GoToState(this, "Rest", false);
     }
 
     /// <summary>The slide that the box edits now.</summary>
@@ -56,7 +58,15 @@ public sealed partial class ReflowWords : UserControl
         AutomationProperties.SetAutomationId(Box, $"ReflowSlide{slide.Number}");
         AutomationProperties.SetName(Box, $"Slide {slide.Number}, {slide.Group}");
         Box.FontSize = textSize;
-        if (words is not null && Words != words) Box.Text = words;
+        if (words is not null && Words is var old && old != words)
+        {
+            // An undo changes the words under the caret. The caret goes to the end of the change, and not to the start of the box.
+            int most = Math.Min(old.Length, words.Length), head = 0, tail = 0;
+            while (head < most && old[head] == words[head]) head++;
+            while (tail < most - head && old[^(tail + 1)] == words[^(tail + 1)]) tail++;
+            Box.Text = words;
+            if (!other) Box.SelectionStart = words.Length - tail;
+        }
         // Ctrl+Z in the box must not bring back the words of the slide that it had before.
         if (other) Box.ClearUndoRedoHistory();
     }

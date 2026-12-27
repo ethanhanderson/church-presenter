@@ -201,11 +201,13 @@ public sealed class ShaderTests
 
     /// <summary>A transition can mix both pictures before the blur. The blur is then new in each frame, and at both ends it is the picture itself.</summary>
     [TestMethod]
-    public void ATransitionBlursTheMixOfBothPictures()
+    public async Task ATransitionBlursTheMixOfBothPictures()
     {
         using var device = new CanvasDevice();
         const string code = "float4 Soften(float2 uv) { return lerp(From(uv), To(uv), Progress); } float4 Draw(float2 uv) { return Soft(uv, 40); }";
         Assert.IsNull(ShaderCode.Problem(code));
+        // The painter leaves out code of a user until its time is there.
+        await ShaderSpeed.NoteAsync([new(code)]);
         foreach (var (at, wanted) in new[] { (0.0, Red), (1.0, Blue), (0.5, Color.FromArgb(255, 100, 0, 100)) })
         {
             var mix = new MixItem(All, [new BoxItem(All, new(Red))], [new BoxItem(All, new(Blue))], new(code, ShaderValues.None, 1), at);

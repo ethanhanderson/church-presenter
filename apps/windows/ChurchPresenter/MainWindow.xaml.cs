@@ -381,7 +381,12 @@ public sealed partial class MainWindow : Window
 
     void OnUndo(object sender, RoutedEventArgs e) => _live.Undo();
 
-    void OnUndoKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { if (!InTextBox()) { _live.UndoLast(); a.Handled = true; } }
+    void OnUndoKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) 
+    {
+        if (InTextBox()) return;
+        a.Handled = true;
+        if (ContentFrame.Content is not EditPage page || !page.UndoStep()) _live.UndoLast();
+    }
     void OnPageKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { Nav.SelectedItem = Nav.MenuItems[s.Key - VirtualKey.Number1]; a.Handled = true; }
     void ShowNextSample()
     {
