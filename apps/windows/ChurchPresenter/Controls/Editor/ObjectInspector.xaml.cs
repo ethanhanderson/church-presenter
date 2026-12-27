@@ -88,8 +88,8 @@ public sealed partial class ObjectInspector : UserControl
         foreach (var s in new[] { InsRotation, InsOpacity, InsRadius, InsDepth })
             s.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => Flush()), true);
         Bar.SelectedItem = Bar.Items[0];
-        Loaded += (_, _) => { Follow(); Refresh(); };
-        Unloaded += (_, _) => Follow();
+        Loaded += (_, _) => { UndoStack.Edit.Settling -= Flush; UndoStack.Edit.Settling += Flush; Follow(); Refresh(); };
+        Unloaded += (_, _) => { UndoStack.Edit.Settling -= Flush; Follow(); Flush(); };
         Refresh();
     }
 

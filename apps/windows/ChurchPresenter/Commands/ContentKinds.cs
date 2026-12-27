@@ -22,6 +22,8 @@ sealed class ListKind<T> : Kind where T : class, IContent
     public Action<T> Withdrawn { get; init; } = _ => { };
     public Func<T, string> Keep { get; init; } = _ => "";
     public required Action<T> Remove { get; init; }
+    /// <summary>Why a new item changes the live output by itself, or null.</summary>
+    public Func<T, string?> Arrives { get; init; } = _ => null;
     /// <summary>Facts about an item that nobody can write.</summary>
     public Func<T, JsonObject?> Facts { get; init; } = _ => null;
 
@@ -64,7 +66,7 @@ sealed class ListKind<T> : Kind where T : class, IContent
         var known = new Dictionary<Guid, object>();
         Change change;
         if (now is null)
-            change = Change(doc, null, id.ToString(), name, "", View(next), () => { Items().Add(next); Changed(next, false); }, () => { Items().Remove(next); Withdrawn(next); }, null);
+            change = Change(doc, null, id.ToString(), name, "", View(next), () => { Items().Add(next); Changed(next, false); }, () => { Items().Remove(next); Withdrawn(next); }, Arrives(next));
         else
         {
             var item = Item(now.Id);
@@ -180,6 +182,7 @@ sealed class PresentationKind : Kind
         void Wrong(string problem) => throw CommandException.Invalid($"{where}: {problem}");
         if (now is not null && now.Kind != item.Kind) Wrong($"it is a {now.Kind}, and that cannot change. Make a new item.");
         if (item.Slides.Count == 0) Wrong("it needs at least one slide.");
+        CheckLength(item, now, where);
         if (item.Slides.Select(s => s.Id).Distinct().Count() < item.Slides.Count) Wrong("two slides have the same Id. Leave out the Id of a new slide.");
         for (int i = 0; i < item.Slides.Count; i++)
         {
@@ -199,6 +202,12 @@ sealed class PresentationKind : Kind
         if (item.Arrangements.Select(a => a.Id).Distinct().Count() < item.Arrangements.Count) Wrong("two arrangements have the same Id.");
         if (item.Arrangements.Any(a => a.Name.Trim().Length == 0) || item.Arrangements.Select(a => a.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() < item.Arrangements.Count) Wrong("each arrangement needs a name of its own.");
         if (item.DefaultArrangement is { } marked && item.Arrangements.All(a => a.Id != marked)) Wrong("content.DefaultArrangement is not the Id of an arrangement here.");
+    }
+
+    /// <summary>The limit of the New from text dialog. An item that has more already can stay as long as it is.</summary>
+    public static void CheckLength(ServiceItem item, ServiceItem? now, string where)
+    {
+        if (item.Slides.Count > Math.Max(SongEdit.MostSlides, now?.Slides.Count ?? 0)) throw CommandException.Invalid($"{where}: it has {item.Slides.Count} slides. One item can have at most {SongEdit.MostSlides}. Make more than one item.");
     }
 
     /// <summary>The change that gives a presentation the content of another copy. Requires: next is a copy that nothing else uses.</summary>

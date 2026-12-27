@@ -10,11 +10,11 @@ namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
 /// The picture of a video input, as a source for a player. A camera is on from here until Dispose. Make and dispose it on the UI thread.
-/// It never uses a microphone.
+/// It never uses a microphone: the sound of an input is an <see cref="AudioInput"/>.
 /// </summary>
 sealed partial class InputFeed : IDisposable
 {
-    /// <summary>Says why an input has no picture, in words for the operator.</summary>
+    /// <summary>Says why an input has no picture or no sound, in words for the operator.</summary>
     public sealed class Problem(string message) : Exception(message);
 
     /// <summary>The user or Windows refused the camera. To ask again and again does not help.</summary>
@@ -69,7 +69,10 @@ sealed partial class InputFeed : IDisposable
         _capture?.Dispose();
     }
 
-    /// <summary>Color bars with a white line that goes from the left to the right in 4 seconds.</summary>
+    /// <summary>
+    /// Color bars with a white line that goes from the left to the right in 4 seconds. It starts at the left with the high beep of
+    /// <see cref="TestBeep"/>, so the two show how picture and sound come together.
+    /// </summary>
     sealed partial class TestSignal : IDisposable
     {
         const int W = 640, H = 360, Rate = 30, Line = 8;
@@ -79,7 +82,7 @@ sealed partial class InputFeed : IDisposable
         readonly byte[] _picture = new byte[W * H * 4];
         /// <summary>The player gives a sample back when it has shown it, so the pictures use the same memory again and again.</summary>
         readonly ConcurrentBag<byte[]> _free = [];
-        long _count;
+        long _count, _first = -1;
 
         public TestSignal()
         {
@@ -100,7 +103,8 @@ sealed partial class InputFeed : IDisposable
             if (!_free.TryTake(out var bytes)) bytes = new byte[_picture.Length];
             _picture.CopyTo(bytes, 0);
             var pixels = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(bytes.AsSpan());
-            int at = (int)(n % (4 * Rate) * (W - Line) / (4 * Rate - 1));
+            if (_first < 0) _first = (long)Math.Round(FrameClock.Now * Rate);
+            int at = (int)((_first + n) % (4 * Rate) * (W - Line) / (4 * Rate - 1));
             for (int y = 0; y < H; y++) pixels.Slice(y * W + at, Line).Fill(0xFFFFFFFF);
             var sample = MediaStreamSample.CreateFromBuffer(bytes.AsBuffer(), TimeSpan.FromSeconds((double)n / Rate));
             sample.Duration = TimeSpan.FromSeconds(1.0 / Rate);

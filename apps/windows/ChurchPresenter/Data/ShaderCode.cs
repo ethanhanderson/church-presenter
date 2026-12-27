@@ -75,7 +75,7 @@ public static partial class ShaderCode
         "A value that the user can set is one line: input float Speed = 0.3 (0 to 2); input color Low = #0F172A; input bool Mirror = false; input choice Direction = Left (Left, Right, Up, Down);\n" +
         "Everywhere: Time (seconds), Size (pixels), Aspect, Unit (uv of one pixel in a 1080-line picture), PI, Hash(float2), Noise(float2), Fbm(float2), Turn(float2, angle), Luma(rgb), Over(top, bottom), Ease(t), Way(direction), Lay(uv, direction), Unlay(uv, direction).\n" +
         "A background layer: Picture(uv) is what is below it. A filter: Picture(uv) is what it changes, PictureEdge(uv) goes on at the edge, and InBox(uv) is the place in the object. A transition: From(uv), To(uv), or FromEdge and ToEdge, and Progress from 0 to 1.\n" +
-        "A function float4 Soften(float2 uv) is optional. Soft(uv, radius) then blurs what Soften gives, and not the picture. Use it to let only bright parts glow.\n" +
+        "A function float4 Soften(float2 uv) is optional. Soft(uv, radius) then blurs what Soften gives, and not the picture. Use it to let only bright parts glow. In a transition it can mix From and To by Progress, so one Soft is enough for both pictures.\n" +
         "A shape: Shape(uv) gives how far the edge is, Picture(uv) is what is behind the shape, and Draw gives what goes over it, clear outside the shape.";
 
     const string Before = """
@@ -101,7 +101,8 @@ public static partial class ShaderCode
         float4 ToEdge(float2 uv) { return _second(uv); }
         float2 InBox(float2 uv) { return (uv - Box.xy) / (Box.zw - Box.xy); }
         float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
-        float Noise(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y); }
+        // The four corners are Hash of each. They share a part of the work, so this is faster than four calls.
+        float Noise(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3 - 2 * f); float4 q = frac(float4(i, i + 1) * float4(123.34, 456.21, 123.34, 456.21)), s = q * (q + 45.32), d = s.xzxz + s.yyww; d = frac((q.xzxz + d) * (q.yyww + d)); return lerp(lerp(d.x, d.y, f.x), lerp(d.z, d.w, f.x), f.y); }
         float2 Turn(float2 p, float angle) { float s, c; sincos(angle, s, c); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }
         float Fbm(float2 p) { float v = 0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * Noise(p); p = Turn(p, 0.6) * 2.03 + 11.7; a *= 0.5; } return v; }
         float Luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
@@ -264,7 +265,7 @@ public static partial class ShaderCode
         var made = Make(lines, "Draw", Enum.GetValues<Reads>());
         if (made.Code is null || !first || !(made.Has(Reads.Soft) || made.Has(Reads.SoftSecond))) return made;
         // What Soften gives cannot be blurred before it is there, and the frame before belongs to Draw.
-        var soften = Make(lines, "Soften", new[] { Reads.Picture });
+        var soften = Make(lines, "Soften", new[] { Reads.Picture, Reads.Second });
         return soften.Code is null ? soften : made with { First = soften, Moves = made.Moves || soften.Moves };
     }
 

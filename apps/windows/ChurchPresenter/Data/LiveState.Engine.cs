@@ -787,6 +787,14 @@ public sealed partial class LiveState : IScriptHost
                 Log($"{sc.Name} {(sc.IsEnabled ? "on" : "off")}");
                 return true;
             }
+            case "signal": return AudioInputs.Find(S(0)) is { } heard ? Math.Round(InputLevel?.Invoke(heard) ?? 0) : throw new ScriptError($"No audio input named {S(0)}");
+            case "input" or "mute":
+            {
+                if (AudioInputs.Find(S(0)) is not { } input) { Skip($"No audio input named {S(0)}"); return true; }
+                bool yes = a.Count < 2 || Script.Truthy(a[1]);
+                if (name == "input") TurnInput(input, yes); else MuteInput(input, yes);
+                return true;
+            }
             case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Start }); return true;
             case "stop": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Stop }); return true;
             case "reset": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Reset }); return true;

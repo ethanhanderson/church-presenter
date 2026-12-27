@@ -14,7 +14,7 @@
         <controls:ItemImage Item="{x:Bind Item.Slide, Mode=OneWay}" />
         <Viewbox Stretch="Uniform" Visibility="{x:Bind Item.MissingMediaVisibility, Mode=OneWay}">
             <Grid Width="320" Height="180">
-                <FontIcon Glyph="{x:Bind Item.Slide.Item.Glyph, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" />
+                <FontIcon Glyph="{x:Bind Item.Slide.Item.Icon, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" />
             </Grid>
         </Viewbox>
         <!-- The hot key of the slide first, as ProPresenter has it. Then the media badge, the badge for the slide's other actions (the first action's icon and a "+N" count), and the one for its own transition. -->

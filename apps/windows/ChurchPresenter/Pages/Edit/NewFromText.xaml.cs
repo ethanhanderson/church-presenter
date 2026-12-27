@@ -8,9 +8,6 @@ namespace ChurchPresenter.Pages.Edit;
 /// <summary>Makes a song or a presentation from pasted words or a text file, and shows its slides while the user types. Nothing is in the library until the user accepts.</summary>
 public sealed partial class NewFromText : UserControl
 {
-    /// <summary>The most slides in one new item, far more than a service uses. Reflow has a text box for each slide, and with 1000 of them the app did not answer for many seconds.</summary>
-    const int MostSlides = 300;
-
     readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromMilliseconds(200) };
     ServiceItem? _item;
     /// <summary>The name of the file that the words came from, without its extension. Words that name no title take it.</summary>
@@ -41,10 +38,10 @@ public sealed partial class NewFromText : UserControl
         var slides = _item?.Slides ?? [];
         Count.Text = slides.Count switch { 0 => "Preview", 1 => "1 slide", var n => $"{n} slides" };
         Order.Text = _item is null ? "The slides show here." : song ? $"Plays {string.Join(", ", SongEdit.PlayingArrangement(_item).Order)}" : "";
-        TooLong.IsOpen = slides.Count > MostSlides;
-        if (TooLong.IsOpen) (_item, TooLong.Message) = (null, $"One item can have at most {MostSlides} slides. Take out some of the text, and make another item from it.");
+        TooLong.IsOpen = slides.Count > SongEdit.MostSlides;
+        if (TooLong.IsOpen) (_item, TooLong.Message) = (null, $"One item can have at most {SongEdit.MostSlides} slides. Take out some of the text, and make another item from it.");
         Order.Visibility = Order.Text.Length > 0 && !TooLong.IsOpen ? Visibility.Visible : Visibility.Collapsed;
-        Preview.ItemsSource = slides.Take(MostSlides).Select(s => new SlideItem { Slide = s }).ToList();
+        Preview.ItemsSource = slides.Take(SongEdit.MostSlides).Select(s => new SlideItem { Slide = s }).ToList();
         Made?.Invoke(_item);
     }
 

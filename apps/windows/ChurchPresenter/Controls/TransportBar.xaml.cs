@@ -180,7 +180,7 @@ public sealed partial class TransportBar : UserControl
         var (mark, ending) = t is not null && _live.ServiceGoesOn(t) ? ("\uE893", "At the end: the next item of the service starts") : t?.AtEnd switch
         {
             EndAction.Loop => ("\uE8EE", "Loops"),
-            EndAction.Next => ("\uE893", "At the end: goes to the next one"),
+            EndAction.Next when !_live.IsFromService(t.LayerKey) => ("\uE893", "At the end: goes to the next one"),
             EndAction.Stop when kind != LayerKind.Audio => ("\uE71A", "At the end: stops and clears the layer"),
             _ => ("\uE8ED", kind == LayerKind.Audio ? "Plays once, then stops" : "Plays once, then holds the last picture"),
         };

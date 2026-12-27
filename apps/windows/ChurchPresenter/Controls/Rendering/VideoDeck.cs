@@ -42,6 +42,9 @@ static class VideoDeck
         public int Leaves;
         /// <summary>The device of a video input, while it is on.</summary>
         public InputFeed? Feed;
+        /// <summary>Seconds that the pictures of a video input wait.</summary>
+        public double Later { get => Volatile.Read(ref _later); set => Volatile.Write(ref _later, value); }
+        double _later;
         /// <summary>What the feed was made from.</summary>
         public (VideoSource, string, string) From = (item.Content as VideoInput)?.From ?? default;
         /// <summary>One thread at a time asks the player for a frame.</summary>
@@ -115,7 +118,7 @@ static class VideoDeck
             lock (Copy)
             {
                 double due = Due();
-                foreach (var o in Outputs) o.Take(Player, due);
+                foreach (var o in Outputs) o.Take(Player, due, Later);
                 if (!HasFrame && Item.Kind == MediaKind.Input) _queue?.TryEnqueue(() => InputCame(this));
                 HasFrame = true;
             }
@@ -159,6 +162,7 @@ static class VideoDeck
         _runs = true;
         _queue = DispatcherQueue.GetForCurrentThread();
         SoundDeck.Start();
+        InputSounds.Start();
         Live.OutputChanged += Sync;
         Live.PlayedTo = PlayedTo;
         AudioSetup.Current.SoundChanged += OnSound;
@@ -173,6 +177,7 @@ static class VideoDeck
         Live.PlayedTo = null;
         AudioSetup.Current.SoundChanged -= OnSound;
         SoundDeck.Stop();
+        InputSounds.Stop();
         foreach (var t in _heard) { t.PropertyChanged -= OnTransport; t.Sought -= OnSought; }
         _heard.Clear();
         foreach (var p in _layers.Values.Concat(_clips.Values).Concat(_parting.Values)) End(p);
@@ -198,20 +203,10 @@ static class VideoDeck
     /// <summary>A video input got its first picture, or lost it. The UI thread.</summary>
     public static event Action? InputChanged;
 
-    /// <summary>The videos in the objects of the live slides and of the shaders that are on, and the video inputs of these and of the layers.</summary>
+    /// <summary>The videos and the video inputs that must play now, also for a settings page or a test pattern.</summary>
     static HashSet<string> WantedClips()
     {
-        IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
-        var objects = Live.Layers.Where(l => l.IsOn).SelectMany(l => l.Kind switch
-        {
-            LayerKind.Slide when Live.LiveSlide is { } s => s.Objects.Concat(LayersOf(s.Shader)),
-            LayerKind.Announcements when Live.Announcement is { } s => s.Objects.Concat(LayersOf(s.Shader)),
-            LayerKind.Shader => LayersOf(l.Content),
-            LayerKind.Media or LayerKind.Video when Live.CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
-            _ => [],
-        });
-        var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false } or { Kind: MediaKind.Input }).ToHashSet();
-        foreach (var l in Live.Layers.Where(l => l.IsOn)) if (l.Kind is LayerKind.Media or LayerKind.Video && Live.CueOn(l.Key) is { Kind: MediaKind.Input } cue && MediaBin.Find(cue.Source) is not null) clips.Add(cue.Source);
+        var clips = Live.Clips();
         if (_watched.Length > 0 && MediaBin.Find(_watched) is not null) clips.Add(_watched);
         if (OutputWindows.Pattern?.Kind == PatternKind.Sync) clips.Add(TestPattern.SyncVideo);
         return clips;
@@ -238,6 +233,7 @@ static class VideoDeck
             if (_layers.TryGetValue(layer.Key, out var p)) Follow(p, layer);
         }
         SoundDeck.Sync();
+        InputSounds.Sync();
         var clips = WantedClips();
         // An input that got another device starts again with that one. One with another name goes on.
         // All go out before one comes in again, because two inputs can swap their names.
@@ -263,6 +259,8 @@ static class VideoDeck
             if (!p.HasFailed) p.Play();
             Tell(p);
         }
+        foreach (var p in _clips.Values)
+            if (p.Item.Content is VideoInput v && Math.Clamp(v.DelayMs, 0, VideoInput.MaxDelay) / 1000.0 is var later && p.Later != later) { p.Later = later; PictureCount.VideoBreaks(); }
         foreach (var name in _clips.Keys.Where(c => !clips.Contains(c)).ToList()) { _clips.Remove(name, out var old); if (old!.Item.Kind == MediaKind.Input) Part(name, old); else EndSoon(old); }
         // A layer that is gone, or that shows something else now.
         foreach (var (key, p) in _layers.ToList())
@@ -319,6 +317,8 @@ static class VideoDeck
             p.Player.Play();
         }
         catch (InputFeed.Problem e) { p.Lost(e.Message); }
+        // Windows can fail to list the cameras, or the player to take the picture. The next try can work.
+        catch (Exception) { p.Lost("the camera did not start"); }
     }
 
     static void InputCame(Playing p)
@@ -330,6 +330,8 @@ static class VideoDeck
     /// <summary>Says once that an input has no picture, and tries again until it has one or nothing shows it.</summary>
     static void InputLost(Playing p, string why)
     {
+        // A camera can answer after its player is closed.
+        if (!_numbers.ContainsKey(p.Number)) return;
         var name = p.Item.Name;
         // The device must be free for the next try and for other apps. The outputs keep the last picture.
         p.Player.Source = null;
@@ -351,9 +353,10 @@ static class VideoDeck
         Live.NotifyOutput();
     }
 
-    /// <summary>One more try for the cameras that Windows refused. The user can come back from the settings of Windows.</summary>
+    /// <summary>One more try for the cameras and microphones that Windows refused. The user can come back from the settings of Windows.</summary>
     public static void AskAgain()
     {
+        InputSounds.AskAgain();
         foreach (var (name, p) in _clips.Where(c => c.Value.HasFailed && _why.GetValueOrDefault(c.Key) == InputFeed.Refused).ToList()) Again(name, p);
     }
 
@@ -401,6 +404,7 @@ static class VideoDeck
     {
         foreach (var p in _layers.Values.Concat(_clips.Values)) Tell(p);
         SoundDeck.OnSound();
+        InputSounds.Sync();
     }
 
     static void OnTransport(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -486,7 +490,7 @@ static class VideoDeck
         lock (p.Copy)
         {
             // A video that stands still sends no more frames, so this one comes now.
-            frames.Take(p.Player, 0);
+            frames.Take(p.Player, 0, 0);
             p.Outputs = [.. p.Outputs.Where(o => !o.IsDone), frames];
         }
         return frames;
@@ -507,55 +511,72 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
     /// </summary>
     public const double Shows = 0.025;
 
-    readonly CanvasRenderTarget[] _ring = [.. Enumerable.Range(0, 4).Select(_ => new CanvasRenderTarget(device, width, height, 96, DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Ignore))];
-    readonly double[] _due = [double.MaxValue, double.MaxValue, double.MaxValue, double.MaxValue];
+    /// <summary>Enough for a video that does not wait.</summary>
+    const int Least = 4;
+    /// <summary>The most frames that a video input sends each second.</summary>
+    const int Rate = 60;
+
+    /// <summary>A frame and its time. A time of double.MaxValue means that it shows nothing.</summary>
+    sealed class Slot(CanvasRenderTarget image) { public readonly CanvasRenderTarget Image = image; public double Due = double.MaxValue; }
+
+    /// <summary>The last frame that came is the last one here. A delay makes the list longer, and it stays so until the video goes off.</summary>
+    readonly List<Slot> _ring = [.. Enumerable.Range(0, Least).Select(_ => new Slot(Picture(device, width, height)))];
     readonly Lock _lock = new();
-    int _newest = -1;
+
+    static CanvasRenderTarget Picture(CanvasDevice device, int width, int height) => new(device, width, height, 96, DirectXPixelFormat.B8G8R8A8UIntNormalized, CanvasAlphaMode.Ignore);
+    internal int Count { get { lock (_lock) return _ring.Count; } }
 
     public bool IsDone { get; private set; }
 
     /// <summary>Copies the frame that the player has now.</summary>
-    public void Take(MediaPlayer player, double due)
+    /// <param name="later">Seconds that it waits after its time.</param>
+    public void Take(MediaPlayer player, double due, double later)
     {
         if (IsDone) return;
-        int slot = (_newest + 1) % _ring.Length;
+        Slot? slot = null;
         try
         {
             // The player and the thread of the output use one device. Without this lock the graphics driver stops the app.
-            using (device.Lock()) { if (IsDone) return; player.CopyFrameToVideoSurface(_ring[slot]); }
+            using (device.Lock())
+            {
+                if (IsDone) return;
+                // Out of the list, so that no output shows it while it changes.
+                lock (_lock) if (IsFree(later)) { slot = _ring[0]; _ring.RemoveAt(0); slot.Due = double.MaxValue; }
+                slot ??= new(Picture(device, width, height));
+                try { player.CopyFrameToVideoSurface(slot.Image); }
+                catch (Exception) { lock (_lock) _ring.Insert(0, slot); throw; }
+                double at = due == 0 ? 0 : due + Delay + later;
+                lock (_lock)
+                {
+                    // After a jump in the video, or with a shorter delay, the old times mean nothing.
+                    if (_ring[^1].Due is < double.MaxValue and var last && at < last) foreach (var s in _ring) s.Due = double.MaxValue;
+                    slot.Due = at;
+                    _ring.Add(slot);
+                }
+            }
         }
         // The output lost its device, or the player closed at this moment. The output makes new frames when it draws again.
-        catch (Exception) { return; }
-        lock (_lock)
-        {
-            double at = due == 0 ? 0 : due + Delay;
-            // After a jump in the video the old times mean nothing.
-            if (_newest >= 0 && at < _due[_newest]) Array.Fill(_due, double.MaxValue);
-            (_due[slot], _newest) = (at, slot);
-        }
+        catch (Exception) { }
     }
+
+    /// <summary>True when the oldest frame has shown, or when there are enough frames for this delay.</summary>
+    bool IsFree(double later) => _ring[0].Due == double.MaxValue || _ring.Count >= Least + (int)Math.Ceiling(later * Rate) || _ring[2].Due <= FrameClock.Now;
 
     /// <summary>The frame to show at this time, or the oldest one when all are for later. Null when there is none.</summary>
     public CanvasBitmap? At(double time)
     {
         lock (_lock)
         {
-            if (_newest < 0) return null;
-            int best = -1, first = _newest;
-            for (int i = 0; i < _ring.Length; i++)
-            {
-                if (_due[i] <= time && (best < 0 || _due[i] > _due[best])) best = i;
-                if (_due[i] < _due[first]) first = i;
-            }
-            int slot = best >= 0 ? best : first;
-            PictureCount.Here?.Video(this, _due[slot]);
-            return _ring[slot];
+            var slot = _ring.FindLast(s => s.Due <= time) ?? _ring.Find(s => s.Due < double.MaxValue);
+            if (slot is null) return null;
+            PictureCount.Here?.Video(this, slot.Due);
+            return slot.Image;
         }
     }
 
     public void Dispose()
     {
         using (device.Lock()) IsDone = true;
-        foreach (var r in _ring) r.Dispose();
+        foreach (var s in _ring) s.Image.Dispose();
     }
 }

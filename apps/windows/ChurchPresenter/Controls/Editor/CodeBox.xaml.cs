@@ -27,25 +27,28 @@ public sealed partial class CodeBox : UserControl
     string _code = "";
     string? _before;
     int _line;
+    /// <summary>The text in the box compiles. Slow is what the box says about its speed now.</summary>
+    bool _works;
+    string? _slow;
 
     public CodeBox()
     {
         InitializeComponent();
         HelpText.Text = ShaderCode.Help;
         (_typed, _rest) = (Ui.Pause(300, Check), Ui.Pause(1500, EndStep));
-        Loaded += (_, _) => { ShaderSpeed.Changed -= OnSpeed; ShaderSpeed.Changed += OnSpeed; };
-        Unloaded += (_, _) => { ShaderSpeed.Changed -= OnSpeed; Leave(); };
+        Loaded += (_, _) => { ShaderSpeed.Changed -= OnSpeed; ShaderSpeed.Changed += OnSpeed; UndoStack.Edit.Settling -= EndStep; UndoStack.Edit.Settling += EndStep; };
+        Unloaded += (_, _) => { ShaderSpeed.Changed -= OnSpeed; UndoStack.Edit.Settling -= EndStep; Leave(); };
     }
 
     static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
     string Text => Lines(Box.Text);
 
     /// <summary>Shows the code of an owner: a layer or a shader. The text of the user stays when nobody else changed the code.</summary>
-    /// <param name="full">Whether the code draws in one picture with media, words or a shape; see <see cref="CodeUse"/>.</param>
+    /// <param name="full">Whether the code works on a picture with all lines of the output now; see <see cref="CodeUse"/>. The answer can change with the other layers, so call Show again after each change of them.</param>
     public void Show(object owner, string code, Action<string> set, Func<bool>? full = null)
     {
         code = Lines(code);
-        if (ReferenceEquals(owner, _owner) && code == _code) return;
+        if (ReferenceEquals(owner, _owner) && code == _code) { SaySpeed(); return; }
         if (!ReferenceEquals(owner, _owner)) Leave();
         (_owner, _code, _set, _full) = (owner, code, set, full);
         Box.Text = Drafts.TryGetValue(owner, out var draft) && draft.From == code ? draft.Text : code;
@@ -107,7 +110,11 @@ public sealed partial class CodeBox : UserControl
     /// <summary>The time of the code comes a moment after the code itself.</summary>
     void SaySpeed()
     {
-        if (_owner is null || _line > 0 || Text != _code || ShaderSpeed.Note(new CodeUse[] { new(_code, _full?.Invoke() == true) }) is not { } slow) return;
+        if (_owner is null || !_works || Text != _code) return;
+        var slow = ShaderSpeed.Note(new CodeUse[] { new(_code, _full?.Invoke() == true) });
+        if (slow == _slow) return;
+        Say(null, 0);
+        if ((_slow = slow) is null) return;
         StateIcon.Glyph = "\uE7BA";
         StateText.Text = slow;
         StateText.Style = (Style)Application.Current.Resources["CriticalCaptionTextStyle"];
@@ -117,7 +124,7 @@ public sealed partial class CodeBox : UserControl
 
     void Say(string? error, int line)
     {
-        _line = line;
+        (_line, _works, _slow) = (line, error is null, null);
         StateIcon.Glyph = error is null ? "\uE73E" : "\uE783";
         StateText.Text = error ?? "The code works";
         StateText.Style = (Style)Application.Current.Resources[error is null ? "SecondaryCaptionTextStyle" : "CriticalCaptionTextStyle"];

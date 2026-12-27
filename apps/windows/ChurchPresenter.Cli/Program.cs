@@ -224,6 +224,7 @@ static class Program
         Console.WriteLine("""
 
             cpres help <command> shows how to use one. --data <folder> uses another library.
+            --out <file> writes the answer of any command to a file.
             Exit codes: 0 done, 1 failed, 2 wrong use, 3 someone changed the item first, 4 not allowed, 5 no app.
             """);
         return 0;

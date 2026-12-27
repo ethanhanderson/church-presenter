@@ -57,6 +57,25 @@ public sealed class MediaTests
         Assert.AreEqual(first + length, rest.Start + rest.Seconds, 0.001);
     }
 
+    /// <summary>The samples have no WMV file, so Windows makes one. It says that the file is longer than its pictures.</summary>
+    [TestMethod]
+    public async Task AWmvFilePlaysFromItsFirstPictureToItsLast()
+    {
+        Directory.CreateDirectory(_root);
+        var folder = await Windows.Storage.StorageFolder.GetFolderFromPathAsync(_root);
+        var made = await folder.CreateFileAsync("Red.wmv", Windows.Storage.CreationCollisionOption.ReplaceExisting);
+        var film = new Windows.Media.Editing.MediaComposition();
+        film.Clips.Add(Windows.Media.Editing.MediaClip.CreateFromColor(Windows.UI.Color.FromArgb(255, 200, 0, 0), TimeSpan.FromSeconds(2)));
+        var profile = Windows.Media.MediaProperties.MediaEncodingProfile.CreateWmv(Windows.Media.MediaProperties.VideoEncodingQuality.Qvga);
+        Assert.AreEqual(Windows.Media.Transcoding.TranscodeFailureReason.None, await film.RenderToFileAsync(made, Windows.Media.Editing.MediaTrimmingPreference.Fast, profile));
+
+        var times = FilePictures.Read(made.Path)!;
+        Assert.AreEqual(2, times.Length, 0.02);
+        Assert.AreEqual(times, FilePictures.Read(made.Path));
+        using var file = File.OpenRead(made.Path);
+        Assert.AreEqual((times.First, times.Length), PlayerFiles.PartOf(file, new BinItem { Name = "Red", Kind = MediaKind.Video, File = made.Path, FileSeconds = 9 }));
+    }
+
     [TestMethod]
     public void ASongOrAnUnknownFilePlaysAsItIs()
     {
@@ -243,6 +262,28 @@ public sealed class MediaTests
         Live.Cue("media", Add("From the bin").ToCue());
         EndOf("media");
         Assert.AreEqual(at[2], Live.LiveSlideIndex);
+    }
+
+    [TestMethod]
+    public void NextStaysInTheServiceAndEndsWithIt()
+    {
+        var folder = Library.Folders.First(f => f.Kind == FolderKind.Media).Id;
+        var (first, second, last) = (Add("Card one", folder: folder, end: EndAction.Next), Add("Card two", folder: folder), Add("Card last", folder: folder, end: EndAction.Next));
+        Add("Not chosen", folder: folder);
+        var at = Service(first, second);
+        var card = LiveState.MediaItem(last.Name, new(MediaKind.Video, last.Name));
+        Library.Keep(card);
+        Live.Service[^1].Add(card);
+        Live.RebuildSlides();
+
+        Live.TakeSlide(at[0]);
+        EndOf("media");
+        Assert.AreEqual((at[1], "Card two"), (Live.LiveSlideIndex, Plays("media")));
+        int end = Live.Slides.Count - 1;
+        Live.TakeSlide(end);
+        Assert.AreEqual("Card last", Plays("media"));
+        EndOf("media");
+        Assert.AreEqual((end, "Card last", false), (Live.LiveSlideIndex, Plays("media"), On("media").IsPlaying), "the last picture stays");
     }
 
     [TestMethod]

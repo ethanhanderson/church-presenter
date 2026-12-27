@@ -112,6 +112,8 @@ sealed record EffectStep(Rect Area, Items<PlanItem>? Content, string Code, Shade
     public PictureBlend Blend { get; init; }
     /// <summary>For the code of a shape: its form.</summary>
     public StepShape? Shape { get; init; }
+    /// <summary>It has words or edges, or it works on a picture that can have them. Other code makes soft light, and 1080 lines are enough for it.</summary>
+    public bool IsFull => Content is not null || Shape is not null || Changes || ShaderCatalog.ReadsBelow(Code);
     /// <summary>The picture that the code reads is not only what the steps before it made, but also what is behind the item.</summary>
     public bool Sees { get; init; }
 }

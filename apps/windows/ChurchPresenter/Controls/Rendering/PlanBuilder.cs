@@ -25,7 +25,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     const double SlideWidth = 1920, SlideHeight = 1080;
     const string Display = "Segoe UI Variable Display";
     /// <summary>The seconds of a fade when nobody asked for a time. A sudden change looks like a mistake.</summary>
-    const double QuickFade = 0.12;
+    internal const double QuickFade = 0.12;
 
     /// <summary>The room around an object that a filter can use, for a blur or a glow.</summary>
     const double FilterRoom = 100;
@@ -41,10 +41,16 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     {
         var words = o.Layer("slide").On ? SlideOf(o) : null;
         _live = (words is { IsMedia: false } ? words.Text : "", words?.Item.Title ?? "");
+        var blank = Blank(s, shape);
+        return Keep(blank with { Layers = s.Group == ScreenGroup.Stage ? Stage(o, s, blank.Width, blank.Height) : Audience(o, s, blank.Width, blank.Height), Time = FrameClock.Now });
+    }
+
+    /// <summary>The frame of a screen with no layers, for a display of this shape.</summary>
+    public static FramePlan Blank(Screen s, double shape)
+    {
         var (fw, fh) = FrameOf(shape);
         var (w, h) = s.Arrangement.Fit == PictureFit.Fill ? (fw, fh) : (SlideWidth, SlideHeight);
-        return Keep(new(w, h, fw, fh, s.Arrangement.Fit, s.Group == ScreenGroup.Stage ? Colors.Black : Ui.ParseColor(s.Background),
-            s.Group == ScreenGroup.Stage ? Stage(o, s, w, h) : Audience(o, s, w, h), FrameClock.Now));
+        return new(w, h, fw, fh, s.Arrangement.Fit, s.Group == ScreenGroup.Stage ? Colors.Black : Ui.ParseColor(s.Background), [], 0);
     }
 
     /// <summary>A test pattern in place of the show.</summary>
@@ -180,8 +186,8 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         if (cue is { Kind: MediaKind.Shader }) return Background(cue.Source, area) is [EffectItem e] ? e with { Radius = radius } : new BoxItem(area, new(Colors.Black), radius);
         var (a, b) = Tints(cue);
         var scale = cue?.Scale switch { "Fit" => PictureScale.Fit, "Stretch" => PictureScale.Stretch, _ => PictureScale.Fill };
-        // On an output an input is live, or black until its first picture. A picture that stands still says what comes here.
-        if (cue is { Kind: MediaKind.Input }) return clip is null ? InputCard(cue.Title, area, radius) : clip(cue.Source) is > 0 and var live ? new VideoItem(area, live, "", new(Colors.Black), scale, radius) : new BoxItem(area, new(Colors.Black), radius);
+        // On an output an input is live, or clear while it has no picture: black would cover the camera of a video mixer. A picture that stands still says what comes here.
+        if (cue is { Kind: MediaKind.Input }) return clip is null ? InputCard(cue.Title, area, radius) : clip(cue.Source) is > 0 and var live ? new VideoItem(area, live, "", new(Colors.Transparent), scale, radius) : new BoxItem(area, new(Colors.Transparent), radius);
         var still = cue is { Picture.Length: > 0 } ? Pictures.PathOf(cue.Picture) : "";
         if (cue is { Kind: MediaKind.Video } && video(layer) is > 0 and var n) return new VideoItem(area, n, still, new(a, b), scale, radius);
         return still.Length > 0 ? new PictureItem(area, still, scale, radius) : new BoxItem(area, new(a, b), radius);
@@ -316,8 +322,8 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         int plays = o.Kind == CanvasKind.Media && clip is not null ? clip(o.MediaFile) : 0;
         var parts = new List<PlanItem>();
         if (o.Kind == CanvasKind.Shader) parts.AddRange(o.Code.Length > 0 ? [new EffectItem(area, area, [Code(o, area, room)])] : Background(o.Shader, area, o.Values, room.Depth));
-        else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(Colors.Black), PictureScale.Fill, o.CornerRadius));
-        else if (item is { Kind: MediaKind.Input }) parts.Add(clip is null ? InputCard(item.Name, area, o.CornerRadius) : new BoxItem(area, new(Colors.Black), o.CornerRadius));
+        else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(item is { Kind: MediaKind.Input } ? Colors.Transparent : Colors.Black), PictureScale.Fill, o.CornerRadius));
+        else if (item is { Kind: MediaKind.Input }) parts.Add(clip is null ? InputCard(item.Name, area, o.CornerRadius) : new BoxItem(area, new(Colors.Transparent), o.CornerRadius));
         else if (picture.Length > 0) parts.Add(new PictureItem(area, Pictures.PathOf(picture), PictureScale.Fill, o.CornerRadius));
         else if (o.Kind == CanvasKind.Shape && (o.Form != ShapeForm.Box || MaterialOf(o) is not null)) { var step = Shape(o, area); parts.Add(new EffectItem(step.Area, step.Area, [step])); }
         else if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius, o.StrokeWidth, o.StrokeColor));

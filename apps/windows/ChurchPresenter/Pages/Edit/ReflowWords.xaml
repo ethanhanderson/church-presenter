@@ -1,0 +1,37 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.ReflowWords"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!--
+        One slide on the left of Reflow, as a Show page Table row: the number cell in the full card color with the slide menu under the
+        number, then the label and the words on the deep shade. The first slide of a group has the heading of the group above it: a dot in
+        the card color, then the name, as the Show page's "Slides by group" view has it.
+    -->
+    <StackPanel x:Name="Root" Spacing="4">
+        <TextBlock x:Name="LeftOut" Text="Not in this arrangement" Style="{StaticResource ReflowLeftOutHeadingStyle}" Visibility="Collapsed" />
+        <StackPanel x:Name="Heading" Style="{StaticResource ReflowGroupHeadingStyle}" Visibility="Collapsed">
+            <Ellipse x:Name="Dot" Style="{StaticResource ReflowGroupDotStyle}" />
+            <TextBlock x:Name="GroupName" Style="{StaticResource ReflowGroupLabelStyle}" />
+            <TextBlock x:Name="Plays" Style="{StaticResource ReflowGroupPlaysStyle}" />
+        </StackPanel>
+        <Grid x:Name="Card" Style="{StaticResource ReflowSlideCardStyle}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="44" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="NumberCell" Style="{StaticResource ReflowSlideNumberCellStyle}">
+                <TextBlock x:Name="Number" Style="{StaticResource ReflowSlideNumberStyle}" />
+                <Button x:Name="More" Style="{StaticResource ReflowSlideMenuStyle}" ToolTipService.ToolTip="Slide options">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="Menu" x:FieldModifier="public" Placement="BottomEdgeAlignedRight" />
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+            <StackPanel Grid.Column="1" Style="{StaticResource ReflowSlideBodyStyle}">
+                <TextBlock x:Name="SlideLabel" Style="{StaticResource ReflowSlideLabelStyle}" />
+                <TextBox x:Name="Box" x:FieldModifier="public" Style="{StaticResource ReflowSlideBoxStyle}" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

@@ -40,15 +40,10 @@ sealed unsafe class SoundFile : ISamples
         // Opened in this way, the library can still rename or move the file while it plays.
         _file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         _stream = _file.AsRandomAccessStream();
-        nint bytes = 0, wanted = 0, type = 0;
+        nint wanted = 0, type = 0;
         try
         {
-            Check(MFStartup(0x20070, 0));
-            nint stream = WinRT.MarshalInspectable<object>.FromManaged(_stream);
-            try { Check(MFCreateMFByteStreamOnStreamEx(stream, out bytes)); }
-            finally { Free(stream); }
-            Say(bytes, PlayerFiles.TypeOf(path));
-            Check(MFCreateSourceReaderFromByteStream(bytes, 0, out _reader));
+            _reader = Reader(_stream, path);
             Check(((delegate* unmanaged<nint, int, int, int>)Method(_reader, 4))(_reader, AllStreams, 0));
             Check(((delegate* unmanaged<nint, int, int, int>)Method(_reader, 4))(_reader, FirstSound, 1));
             Check(((delegate* unmanaged<nint, int, int, nint*, int>)Method(_reader, 5))(_reader, FirstSound, 0, &type));
@@ -68,7 +63,7 @@ sealed unsafe class SoundFile : ISamples
             Channels = (int)Number(type, ChannelsKey);
         }
         catch { Dispose(); throw; }
-        finally { Free(type); Free(wanted); Free(bytes); }
+        finally { Free(type); Free(wanted); }
     }
 
     public int Take(long at, Span<float> to)
@@ -146,6 +141,22 @@ sealed unsafe class SoundFile : ISamples
 
     // ---- Media Foundation ----
 
+    /// <summary>A source reader for a file. The caller frees it.</summary>
+    internal static nint Reader(IRandomAccessStream file, string path)
+    {
+        nint stream = 0, bytes = 0;
+        try
+        {
+            Check(MFStartup(0x20070, 0));
+            stream = WinRT.MarshalInspectable<object>.FromManaged(file);
+            Check(MFCreateMFByteStreamOnStreamEx(stream, out bytes));
+            Say(bytes, PlayerFiles.TypeOf(path));
+            Check(MFCreateSourceReaderFromByteStream(bytes, 0, out nint reader));
+            return reader;
+        }
+        finally { Free(stream); Free(bytes); }
+    }
+
     /// <summary>A stream has no name, so it must say itself what it holds.</summary>
     static void Say(nint bytes, string type)
     {
@@ -159,9 +170,9 @@ sealed unsafe class SoundFile : ISamples
     static void Set(nint type, Guid key, uint value) => Check(((delegate* unmanaged<nint, Guid*, uint, int>)Method(type, 21))(type, &key, value));
     static void Set(nint type, Guid key, Guid value) => Check(((delegate* unmanaged<nint, Guid*, Guid*, int>)Method(type, 24))(type, &key, &value));
 
-    static nint Method(nint thing, int number) => (*(nint**)thing)[number];
-    static void Check(int result) => Marshal.ThrowExceptionForHR(result);
-    static void Free(nint thing) { if (thing != 0) Marshal.Release(thing); }
+    internal static nint Method(nint thing, int number) => (*(nint**)thing)[number];
+    internal static void Check(int result) => Marshal.ThrowExceptionForHR(result);
+    internal static void Free(nint thing) { if (thing != 0) Marshal.Release(thing); }
 
     static readonly Guid MajorKey = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f"), SubtypeKey = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5"),
         RateKey = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba"), ChannelsKey = new("37e48bf5-645e-4c5b-89de-ada9e29b696a"), BitsKey = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669"),

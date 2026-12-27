@@ -21,7 +21,7 @@ public enum ShaderUse
 }
 
 /// <summary>A code in a content item.</summary>
-/// <param name="IsFull">It draws in one picture with media, words or a shape, so it has the full size of the output and not 1080 lines.</param>
+/// <param name="IsFull">It works on a picture with all lines of the output. Code that only makes light has 1080 lines at most, also behind words.</param>
 public readonly record struct CodeUse(string Code, bool IsFull = false);
 
 /// <summary>How a layer mixes with what is below it.</summary>
@@ -161,24 +161,28 @@ public static class ShaderCatalog
     public static bool IsKept(string code) => code == PlainShape.Code || Codes.Value.Contains(code);
 
     /// <summary>The codes of the library that this shader draws with: its own, those of its layers, and those of its filters.</summary>
-    public static IEnumerable<CodeUse> CodesOf(Shader s) => (s.Code.Length > 0 ? [new(s.Code)] : Array.Empty<CodeUse>()).Concat(CodesOfLayers(s.Layers)).Concat(CodesOf(s.Filters)).Distinct();
-    public static IEnumerable<CodeUse> CodesOf(Effect e) => e.IsPreset ? CodesOf(e.Filters) : new CodeUse[] { new(e.Code) };
-    public static IEnumerable<CodeUse> CodesOf(IEnumerable<FilterUse> filters) => Expand(filters).Select(f => new CodeUse(f.Filter.Code));
+    public static IEnumerable<CodeUse> CodesOf(Shader s) => (s.Code.Length > 0 ? [new(s.Code, true)] : Array.Empty<CodeUse>()).Concat(CodesOfLayers(s)).Distinct();
+    public static IEnumerable<CodeUse> CodesOf(Effect e) => e.IsPreset ? CodesOf(e.Filters) : new CodeUse[] { new(e.Code, e.Use != ShaderUse.Background) };
+    public static IEnumerable<CodeUse> CodesOf(IEnumerable<FilterUse> filters, bool full = true) => Expand(filters).Select(f => new CodeUse(f.Filter.Code, full));
 
     /// <summary>The codes of the objects of a slide. They make one picture only when one of them works on what is below it.</summary>
     /// <param name="behind">The slide has a background shader below its objects.</param>
     public static IEnumerable<CodeUse> CodesOf(IReadOnlyCollection<CanvasObject> objects, bool behind = false) => CodesOf(objects, objects.Any(NeedsBelow) && (behind || objects.Any(HasEdges)), 0);
 
-    /// <summary>The codes of the layers of a background, which always make one picture.</summary>
-    static IEnumerable<CodeUse> CodesOfLayers(IReadOnlyCollection<CanvasObject> layers, int depth = 0) => CodesOf(layers, layers.Any(HasEdges), depth);
+    /// <summary>The codes of the layers and the filters of a background, which always make one picture. A preset has only filters.</summary>
+    static IEnumerable<CodeUse> CodesOfLayers(Shader s, int depth = 0)
+    {
+        bool full = s.Layers.Count == 0 || s.Layers.Any(HasEdges);
+        return CodesOf(s.Layers, full, depth).Concat(CodesOf(s.Filters, full));
+    }
 
     static IEnumerable<CodeUse> CodesOf(IEnumerable<CanvasObject> objects, bool full, int depth) => depth > 8 ? Array.Empty<CodeUse>() : objects.SelectMany(o => (o.Kind switch
     {
-        CanvasKind.Shader when o.Code.Length > 0 => new CodeUse[] { new(o.Code, full && IsCode(o)) },
-        CanvasKind.Shader when Find(o.Shader) is { } s => CodesOfLayers(s.Layers, depth + 1).Concat(CodesOf(s.Filters)),
-        CanvasKind.Shape when MaterialOf(o) is { } m => new CodeUse[] { new(m.Code) },
+        CanvasKind.Shader when o.Code.Length > 0 => new CodeUse[] { new(o.Code, full && IsCode(o) && ReadsBelow(o.Code)) },
+        CanvasKind.Shader when Find(o.Shader) is { } s => CodesOfLayers(s, depth + 1),
+        CanvasKind.Shape when MaterialOf(o) is { } m => new CodeUse[] { new(m.Code, true) },
         _ => Array.Empty<CodeUse>(),
-    }).Concat(CodesOf(o.Filters)));
+    }).Concat(CodesOf(o.Filters, full || o.Kind != CanvasKind.Filter)));
 
     // ---- How objects make one picture. The plan and the marks of the speed use the same rules. ----
 

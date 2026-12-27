@@ -126,7 +126,7 @@
 
         <!-- Grid and Easy view wrap cards; Table stacks rows of any height. Both keep the item header stuck at the top. -->
         <ItemsPanelTemplate x:Key="RunWrapPanel">
-            <ItemsWrapGrid Orientation="Horizontal" AreStickyGroupHeadersEnabled="True" GroupPadding="0,0,0,20" />
+            <ItemsWrapGrid Orientation="Horizontal" CacheLength="1" AreStickyGroupHeadersEnabled="True" GroupPadding="0,0,0,20" />
         </ItemsPanelTemplate>
         <ItemsPanelTemplate x:Key="RunStackPanel">
             <ItemsStackPanel AreStickyGroupHeadersEnabled="True" GroupPadding="0,0,0,20" />
@@ -328,7 +328,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <FontIcon Glyph="{x:Bind Icon}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Grid.Column="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title}" />
                             <!-- Only what is checked before going live: announcements, arrangement, length or Missing. Counts are in the run header. -->
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -959,6 +959,8 @@
 
                 <!-- 3. Transport: follows the last timed cue on any layer; fixed height, so nothing below it moves. -->
                 <controls:TransportBar />
+                <!-- 4. Audio inputs, only when the library has one. A live microphone must be easy to see and to mute from each panel. -->
+                <controls:AudioInputsBar />
             </StackPanel>
 
             <!-- Show controls: icon-only SelectorBar, operable panels. -->

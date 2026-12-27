@@ -3,10 +3,10 @@ using System.Buffers.Binary;
 namespace ChurchPresenter;
 
 /// <summary>
-/// The times in an MP4 or MOV file, in seconds. First is the first picture, Length is how long the pictures last, or 0 without pictures,
+/// The times in a video file, in seconds. First is the first picture, Length is how long the pictures last, or 0 without pictures,
 /// and Step is the time of one picture. SoundEnd is 0 without a sound. PictureStart and SoundStart are the times in the two tracks that
-/// belong together: the file says so in its edit lists, and Windows does not read them. SoundTracks holds the places in the file of the
-/// names of the sound tracks.
+/// belong together: an MP4 or MOV file says so in its edit lists, and Windows does not read them. SoundTracks holds the places in the file
+/// of the names of the sound tracks. Another kind of file has 0 and no places here.
 /// </summary>
 sealed record Mp4Times(double First, double Length, double Step, double PictureStart, double SoundStart, double SoundEnd, long[] SoundTracks);
 

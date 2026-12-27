@@ -93,7 +93,7 @@ static class ShaderRules
 
     static IEnumerable<(string Where, IEnumerable<CodeUse> Codes)> Places(object content)
     {
-        static CodeUse[] Move(Transition? t) => t is not null && ShaderCatalog.FindEffect(ShaderUse.Transition, t.Name) is { } e ? [new(e.Code)] : [];
+        static CodeUse[] Move(Transition? t) => t is not null && ShaderCatalog.FindEffect(ShaderUse.Transition, t.Name) is { } e ? [new(e.Code, true)] : [];
         switch (content)
         {
             case ServiceItem item:

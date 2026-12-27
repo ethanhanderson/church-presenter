@@ -22,6 +22,7 @@ public sealed partial class InputPage : Page
         InitializeComponent();
         ScaleBox.ItemsSource = BinMenu.Scales.Select(s => s.Text).ToArray();
         BehaviorBox.ItemsSource = BinMenu.Behaviors;
+        DelayBox.Maximum = VideoInput.MaxDelay;
         Loaded += (_, _) => { MediaBin.Changed += Fill; VideoDeck.InputChanged += ShowPicture; Fill(); };
         Unloaded += (_, _) => { MediaBin.Changed -= Fill; VideoDeck.InputChanged -= ShowPicture; VideoDeck.Watch(""); };
     }
@@ -50,6 +51,12 @@ public sealed partial class InputPage : Page
         DeviceBox.SelectedItem = _input.Source == VideoSource.TestPicture ? choices[^1] : here;
         ScaleBox.SelectedIndex = Math.Max(0, Array.FindIndex(BinMenu.Scales, s => s.Name == _input.Scale));
         BehaviorBox.SelectedIndex = _input.Foreground ? 1 : 0;
+        DelayBox.Value = _input.DelayMs;
+        // A sound that is deleted stays the choice, because Recently deleted can bring it back.
+        var sounds = AudioInputs.All.Select(a => a.Name).ToList();
+        if (_input.Sound.Length > 0 && AudioInputs.Find(_input.Sound) is null) sounds.Add($"{_input.Sound} (not in the library)");
+        SoundBox.ItemsSource = sounds.Prepend("No sound").ToArray();
+        SoundBox.SelectedIndex = _input.Sound.Length == 0 ? 0 : AudioInputs.Find(_input.Sound) is { } sound ? AudioInputs.All.IndexOf(sound) + 1 : sounds.Count;
         bool live = MediaBin.Items.FirstOrDefault(i => i.Content == _input)?.IsLive == true;
         DeleteButton.IsEnabled = MediaBin.CanChange && !live;
         DeleteCard.Description = live ? "It is on the screens now." : "Ctrl+Z brings it back.";
@@ -99,6 +106,21 @@ public sealed partial class InputPage : Page
         if (_filling || ScaleBox.SelectedIndex < 0) return;
         var (was, now) = (_input.Scale, BinMenu.Scales[ScaleBox.SelectedIndex].Name);
         if (now != was) ContentLists.Edit("Change size", _input, () => _input.Scale = now, () => _input.Scale = was);
+    }
+
+    void OnDelay(NumberBox sender, NumberBoxValueChangedEventArgs e)
+    {
+        if (_filling) return;
+        var (was, now) = (_input.DelayMs, double.IsNaN(sender.Value) ? 0 : (int)Math.Round(sender.Value));
+        if (now != was) ContentLists.Edit("Change delay", _input, () => _input.DelayMs = now, () => _input.DelayMs = was);
+        else if (sender.Value != now) sender.Value = now;
+    }
+
+    void OnSound(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || SoundBox.SelectedIndex < 0 || SoundBox.SelectedIndex > AudioInputs.All.Count) return;
+        var (was, now) = (_input.Sound, SoundBox.SelectedIndex == 0 ? "" : AudioInputs.All[SoundBox.SelectedIndex - 1].Name);
+        if (now != was) ContentLists.Edit("Change sound", _input, () => _input.Sound = now, () => _input.Sound = was);
     }
 
     void OnBehavior(object sender, SelectionChangedEventArgs e)

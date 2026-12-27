@@ -10,6 +10,8 @@
         Live is one fixed red outline on the card edge; selected (Ctrl or Shift click on the Show page, the slide being
         edited in the Editor) is an accent tint, two rings and a check, drawn above the live outline.
         Words mode replaces the thumbnail with the words large on a plain tile, for Easy view.
+        A page has many cards, and each element makes the next garbage collection longer, which stops the outputs. So the words tile
+        loads only in this mode.
     -->
     <Grid>
         <Grid BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource OverlayCornerRadius}" Padding="4,4,4,0" Background="{x:Bind Item.CardBrush, Mode=OneWay}">
@@ -18,12 +20,12 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <controls:SlideThumbnail x:Name="Thumb" Item="{x:Bind Item, Mode=OneWay}" />
-            <Grid x:Name="WordsTile" Visibility="Collapsed" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" CornerRadius="{StaticResource ThumbCornerRadius}">
+            <Grid x:Name="WordsTile" x:Load="{x:Bind ShowsWords(Words, Item), Mode=OneWay}" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" CornerRadius="{StaticResource ThumbCornerRadius}">
                 <!-- Keeps the tile 16:9 at any card width, like the thumbnail. -->
                 <Viewbox Stretch="Uniform"><Rectangle Width="320" Height="180" /></Viewbox>
                 <TextBlock Text="{x:Bind Item.Slide.Text, Mode=OneWay}" Visibility="{x:Bind Item.TextVisibility, Mode=OneWay}" FontSize="{x:Bind Item.Slide.Item.ThumbFontSize, Mode=OneWay}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,10" />
                 <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{x:Bind Item.MediaVisibility, Mode=OneWay}">
-                    <FontIcon Glyph="{x:Bind Item.Slide.Item.Glyph, Mode=OneWay}" FontSize="22" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <FontIcon Glyph="{x:Bind Item.Slide.Item.Icon, Mode=OneWay}" FontSize="22" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock Text="{x:Bind Item.TableText, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
@@ -81,7 +83,7 @@
             <!-- Two rings, as a WinUI focus visual has: the accent outside, a 1 px ring in the window color inside it. -->
             <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" CornerRadius="{StaticResource OverlayCornerRadius}" />
             <Border Margin="3" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1" CornerRadius="5" />
-            <Border x:Name="SelectionCheck" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
+            <Border Visibility="{x:Bind controls:Ui.Vis(ShowCheck), Mode=OneWay}" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
                 <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
             </Border>
         </Grid>

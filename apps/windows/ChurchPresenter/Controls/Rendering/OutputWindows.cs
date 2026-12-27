@@ -144,10 +144,15 @@ static class OutputWindows
             open.Picture.Rest();
             if (TakeAsk(Timed.Off) is { } off) Performance.Add(off.Kind, Performance.Now - off.From);
         }
+        Measure();
         Draw(TakeAsk());
         (_asked, _input) = (double.NaN, double.NaN);
         if (changed) Changed?.Invoke();
     }
+
+    /// <summary>The marks for slow shaders count the size of the screens. An output that is off has its size too, so the marks are right before it shows a picture.</summary>
+    static void Measure() => ShaderSpeed.Outputs(_open.Values.Select(o => (o.Screen, o.Output, Size: o.Window.ClientSize)).Where(o => o.Size is { Width: > 0, Height: > 0 }).Select(o =>
+        PlanPainter.SizeOf(PlanOf(o.Screen, o.Output, PlanBuilder.Blank(o.Screen, ShapeOf(o.Screen, o.Output, (double)o.Size.Width / o.Size.Height))), o.Size.Width, o.Size.Height)));
 
     /// <summary>Gives each output its plan.</summary>
     /// <param name="ask">The time to measure until the change is on the displays.</param>
@@ -213,7 +218,7 @@ static class OutputWindows
         var queue = App.Queue!;
         // The window comes when it has a picture, so the audience never sees an empty one.
         var open = new Open(s, app, new OutputRenderer(handle, s.Name, () => queue.TryEnqueue(() => { if (_open.TryGetValue(o.Id, out var it) && it.Window == app) Appear(it); }))) { Output = o };
-        app.Changed += (_, e) => { if (e.DidSizeChange && _open.GetValueOrDefault(o.Id) == open) { Fit(open); Draw(); } };
+        app.Changed += (_, e) => { if (e.DidSizeChange && _open.GetValueOrDefault(o.Id) == open) { Fit(open); Measure(); Draw(); } };
         Fit(open);
         return open;
     }

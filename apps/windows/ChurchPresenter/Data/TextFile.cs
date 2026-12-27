@@ -31,8 +31,6 @@ public sealed record TextFile(string Text, string OldEncoding)
     /// </summary>
     public static TextFile Decode(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.StartsWith("{\\rtf"u8)) throw new InvalidDataException("This is a Rich Text file. Open it in a word processor, and copy the words from there.");
-        if (bytes.StartsWith("%PDF-"u8)) throw new InvalidDataException("This is a PDF file. Open it, and copy the words from there.");
         var (encoding, mark) = Marked(bytes);
         bool isOld = false;
         string text;
@@ -44,11 +42,19 @@ public sealed record TextFile(string Text, string OldEncoding)
             text = encoding.GetString(bytes);
         }
         catch (DecoderFallbackException) { throw NoText(); }
+        return new(Clean(text), isOld ? encoding.EncodingName : "");
+    }
+
+    /// <summary>The words of a text, without the marks of other programs. A text that is no plain text gives an InvalidDataException with a message for the user.</summary>
+    public static string Clean(string text)
+    {
+        if (text.StartsWith("{\\rtf", StringComparison.Ordinal)) throw new InvalidDataException("This is a Rich Text file. Open it in a word processor, and copy the words from there.");
+        if (text.StartsWith("%PDF-", StringComparison.Ordinal)) throw new InvalidDataException("This is a PDF file. Open it, and copy the words from there.");
         // Programs for slides write a line break as a vertical tab. A page break starts a slide, and old programs end a file with Ctrl+Z.
         text = text.TrimEnd('\u001A').Replace('\v', '\n').Replace("\f", "\n\n");
         if (text.Any(c => char.IsControl(c) && c is not ('\t' or '\n' or '\r' or '\u0085'))) throw NoText();
         if (string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("The file has no words.");
-        return new(text, isOld ? encoding.EncodingName : "");
+        return text;
     }
 
     static InvalidDataException NoText() => new("This is not a plain text file, or it is in an encoding that this computer does not use. Save it as UTF-8 text.");

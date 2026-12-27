@@ -156,16 +156,32 @@ static class Editor
 
     // ---- Delete, restore and undo ----
 
-    public static JsonObject Delete(Kind kind, List<Listed> items, bool force)
+    /// <summary>
+    /// Deletes the items, or says what a delete would do. A dry run refuses what the real one refuses before it starts, but it cannot
+    /// see a rule that only the first deletes of the command break, such as "one theme must stay".
+    /// </summary>
+    public static JsonObject Delete(Kind kind, List<Listed> items, bool dryRun, bool force)
     {
+        string? live = null;
         if (!kind.CanDelete) throw CommandException.Invalid($"A {kind.Key} cannot be deleted.");
         SaveFirst();
         foreach (var i in items)
         {
-            if (kind.OnAir(i.Id) is { } why && !AgentAccess.CanGoLive) throw CommandException.Live($"{i.Name}: {why}");
+            if (kind.OnAir(i.Id) is { } why && !AgentAccess.CanGoLive)
+            {
+                if (!dryRun) throw CommandException.Live($"{i.Name}: {why}");
+                live ??= $"{i.Name}: {why}";
+            }
             if (kind.Kept(i.Id) is { Length: > 0 } kept) throw new CommandException("in-use", $"{i.Name} cannot be deleted: {kept}.");
             if (!force && Guid.TryParse(i.Id, out var id) && AppLibrary.UsedBy(id) is { Count: > 0 } users)
                 throw new CommandException("in-use", $"{i.Name} is used by {string.Join(", ", users.Take(8))}{(users.Count > 8 ? $" and {users.Count - 8} more" : "")}. Use --force to delete it anyway.");
+        }
+        if (dryRun)
+        {
+            var would = new JsonObject { ["dryRun"] = true };
+            if (live is not null) would["needsLivePermission"] = live;
+            would["wouldDelete"] = Lines(items.Select(i => i.Name));
+            return would;
         }
         foreach (var i in items)
         {
@@ -216,6 +232,7 @@ static class Editor
     public static JsonObject UndoLast()
     {
         SaveFirst();
+        UndoStack.Edit.Settle();
         if (_mine.Count == 0) throw CommandException.NotFound("There is no change of an agent to undo.");
         if (_mine[^1] is Removed gone)
         {

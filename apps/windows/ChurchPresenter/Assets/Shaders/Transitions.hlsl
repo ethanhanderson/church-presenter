@@ -68,9 +68,11 @@ float4 Draw(float2 uv)
     float2 bend = float2(Noise(p * 1.4 + 7.3), Noise(p * 1.4 + 31.9)) * 2 - 1;
     // Each finer size is turned, so that the squares of the noise do not show.
     float2 fine = Turn(p, 0.6) + bend * 0.2, finer = Turn(p, 1.3) + bend * 0.1;
+    float n = Waves(p + bend * 0.25) + 0.6 * (Noise(fine * 2.6) - 0.5), edge = Progress * (1 + Softness);
+    // The finest sizes change this by 0.195 at most. Where one picture shows alone with and without them, they cost time for nothing.
+    [branch] if (smoothstep(-0.75, 0.75, n - 0.195) < edge && smoothstep(-0.75, 0.75, n + 0.195) > edge - Softness) n += 0.26 * (Noise(finer * 5.7) - 0.5) + 0.13 * (Noise(fine * 12.7) - 0.5);
     // The noise has few very low and very high values. This spreads them, so that the change has the same speed all the time.
-    float n = smoothstep(-0.75, 0.75, Waves(p + bend * 0.25) + 0.6 * (Noise(fine * 2.6) - 0.5) + 0.26 * (Noise(finer * 5.7) - 0.5) + 0.13 * (Noise(fine * 12.7) - 0.5));
-    float edge = Progress * (1 + Softness);
+    n = smoothstep(-0.75, 0.75, n);
     return lerp(From(uv), To(uv), smoothstep(edge, edge - Softness, n));
 }
 
@@ -530,45 +532,56 @@ float4 Draw(float2 uv)
 //# Dispersion Blur | Blurs | A blur that parts the colors
 input float Radius = 60 (0 to 200);
 
-// Both pictures with this blur. Soft goes up to 130, so a larger blur is the mean of six.
-float4 Both(float2 uv, float radius, float t)
+// The two pictures mix first, so one blur is enough for both. The blur has no picture that is sharp, so a small one takes a part of the sharp ones.
+float4 Soften(float2 uv) { return lerp(FromEdge(uv), ToEdge(uv), Ease(Progress)); }
+// Soft goes up to 130, so a larger blur is the mean of six.
+float4 Both(float2 uv, float radius)
 {
-    float r = min(radius, 130), away = sqrt(max(radius * radius - r * r, 0) / 2);
+    float least = 2.1517 / (Unit.y * Size.y), r = clamp(radius, least, 130), away = sqrt(max(radius * radius - r * r, 0) / 2);
+    [branch] if (radius < least) return lerp(lerp(FromEdge(uv), ToEdge(uv), Ease(Progress)), Soft(uv, r), radius * radius / (least * least));
     int count = away < 1 ? 1 : 6;
     float4 sum = 0;
-    [loop] for (int i = 0; i < count; i++)
-    {
-        float2 p = uv + (count > 1 ? float2(cos(i * PI / 3), sin(i * PI / 3)) * away * Unit : 0);
-        sum += lerp(Soft(p, r), SoftTo(p, r), t);
-    }
+    [loop] for (int i = 0; i < count; i++) sum += Soft(uv + (count > 1 ? float2(cos(i * PI / 3), sin(i * PI / 3)) * away * Unit : 0), r);
     return sum / count;
 }
 
 float4 Draw(float2 uv)
 {
-    float k = sin(Progress * PI) * Radius, t = Ease(Progress);
-    float4 r = Both(uv, k * 1.5, t), g = Both(uv, k, t), b = Both(uv, k * 0.6, t);
+    float k = sin(Progress * PI) * Radius;
+    [branch] if (k * 1.5 <= 130 && k * 0.6 * Unit.y * Size.y >= 2.1517)
+    {
+        // The three blurs are near each other, so they share the sizes of the small pictures: three or four reads in place of six.
+        float3 one = _softAt(k * 1.5), two = _softAt(k), three = _softAt(k * 0.6), low = float3(one.x, two.x, three.x), part = float3(one.z, two.z, three.z), sum = 0, alpha = 0;
+        [loop] for (int n = (int)three.x; n <= (int)one.y; n++)
+        {
+            float3 w = low == n ? 1 - part : low + 1 == n ? part : 0;
+            float4 c = _soft(n, uv, 0);
+            sum += c.rgb * w;
+            alpha += c.a * w;
+        }
+        return float4(sum, max(alpha.r, max(alpha.g, alpha.b)));
+    }
+    float4 r = Both(uv, k * 1.5), g = Both(uv, k), b = Both(uv, k * 0.6);
     return float4(r.r, g.g, b.b, max(g.a, max(r.a, b.a)));
 }
 
 //# Blur | Blurs | Goes out of focus and comes back
 input float Radius = 50 (0 to 200);
 
-// Both pictures with this blur. Soft goes up to 130, so a larger blur is the mean of six.
-float4 Both(float2 uv, float radius, float t)
+// The two pictures mix first, so one blur is enough for both. The blur has no picture that is sharp, so a small one takes a part of the sharp ones.
+float4 Soften(float2 uv) { return lerp(FromEdge(uv), ToEdge(uv), Ease(Progress)); }
+// Soft goes up to 130, so a larger blur is the mean of six.
+float4 Both(float2 uv, float radius)
 {
-    float r = min(radius, 130), away = sqrt(max(radius * radius - r * r, 0) / 2);
+    float least = 2.1517 / (Unit.y * Size.y), r = clamp(radius, least, 130), away = sqrt(max(radius * radius - r * r, 0) / 2);
+    [branch] if (radius < least) return lerp(lerp(FromEdge(uv), ToEdge(uv), Ease(Progress)), Soft(uv, r), radius * radius / (least * least));
     int count = away < 1 ? 1 : 6;
     float4 sum = 0;
-    [loop] for (int i = 0; i < count; i++)
-    {
-        float2 p = uv + (count > 1 ? float2(cos(i * PI / 3), sin(i * PI / 3)) * away * Unit : 0);
-        sum += lerp(Soft(p, r), SoftTo(p, r), t);
-    }
+    [loop] for (int i = 0; i < count; i++) sum += Soft(uv + (count > 1 ? float2(cos(i * PI / 3), sin(i * PI / 3)) * away * Unit : 0), r);
     return sum / count;
 }
 
-float4 Draw(float2 uv) { return Both(uv, sin(Progress * PI) * Radius, Ease(Progress)); }
+float4 Draw(float2 uv) { return Both(uv, sin(Progress * PI) * Radius); }
 
 //# Noisy Zoom | Blurs | A fast zoom with grain
 input float Strength = 0.35 (0 to 1);
@@ -577,12 +590,11 @@ float4 Draw(float2 uv)
 {
     float k = sin(Progress * PI) * Strength, t = smoothstep(0.3, 0.7, Progress), n = Hash(uv * Size);
     float4 sum = 0;
-    for (int i = 0; i < 20; i++)
-    {
-        float2 p = lerp(uv, 0.5, k * (i + n) / 20);
-        sum += lerp(FromEdge(p), ToEdge(p), t);
-    }
-    return sum / 20;
+    [branch] if (t <= 0) { [unroll] for (int i = 0; i < 14; i++) sum += FromEdge(lerp(uv, 0.5, k * (i + n) / 14)); }
+    else [branch] if (t >= 1) { [unroll] for (int i = 0; i < 14; i++) sum += ToEdge(lerp(uv, 0.5, k * (i + n) / 14)); }
+    // While both show, each one gives half of the reads.
+    else { [unroll] for (int i = 0; i < 7; i++) sum += FromEdge(lerp(uv, 0.5, k * (i + n) / 7)) * (2 - 2 * t) + ToEdge(lerp(uv, 0.5, k * (i + 1 - n) / 7)) * (2 * t); }
+    return sum / 14;
 }
 
 //# Mosaic | Blurs | Large pixels and back
@@ -691,17 +703,12 @@ float4 Draw(float2 uv)
     // The time in which the shutter is open. What moves is smeared over it.
     float before = Progress - 0.13 * saturate(sin(Progress * PI)), noise = Hash(uv * Size);
     float2 old = 1 / float2(NearOld(Progress), NearOld(before)), new_ = 1 / float2(NearNew(Progress), NearNew(before));
+    float2 e = d * (1 - bulge) * (1 - 0.245 * rim), more = -0.21 * d * (1 - bulge) * rim * Colors;
     float3 sum = 0, alpha = 0, all = 0;
-    [unroll] for (int i = 0; i < 10; i++)
-    {
-        float k = (i + noise) / 10;
-        float3 w = lerp(1, saturate(1 - abs(k - float3(0.1, 0.5, 0.9)) * 2) + 0.05, Colors);
-        float2 e = d * (1 - bulge) * (1 - 0.35 * rim * (0.7 + 0.6 * k * Colors));
-        float4 c = 0;
-        [branch] if (t < 1) c += FromEdge(0.5 + e * lerp(old.x, old.y, k)) * (1 - t);
-        [branch] if (t > 0) c += ToEdge(0.5 + e * lerp(new_.x, new_.y, k)) * t;
-        sum += c.rgb * w; alpha += c.a * w; all += w;
-    }
+    // The noise moves the reads and not the weights of their colors, so the compiler knows most of the weights.
+    [branch] if (t < 1) { [unroll] for (int i = 0; i < 7; i++) { float k = (i + noise) / 7; float4 c = FromEdge(0.5 + (e + more * k) * lerp(old.x, old.y, k)) * (1 - t); float3 w = lerp(1, saturate(1 - abs((i + 0.5) / 7 - float3(0.1, 0.5, 0.9)) * 2) + 0.05, Colors); sum += c.rgb * w; alpha += c.a * w; } }
+    [branch] if (t > 0) { [unroll] for (int i = 0; i < 7; i++) { float k = (i + noise) / 7; float4 c = ToEdge(0.5 + (e + more * k) * lerp(new_.x, new_.y, k)) * t; float3 w = lerp(1, saturate(1 - abs((i + 0.5) / 7 - float3(0.1, 0.5, 0.9)) * 2) + 0.05, Colors); sum += c.rgb * w; alpha += c.a * w; } }
+    [unroll] for (int j = 0; j < 7; j++) all += lerp(1, saturate(1 - abs((j + 0.5) / 7 - float3(0.1, 0.5, 0.9)) * 2) + 0.05, Colors);
     float a = max(alpha.r / all.r, max(alpha.g / all.g, alpha.b / all.b));
     return float4(min(sum / all * (1 + 0.5 * rim), a), a);
 }
@@ -721,10 +728,11 @@ float4 Draw(float2 uv)
     float first = q.x + bow + Gone(Progress + open * 0.5), last = q.x + bow + Gone(Progress - open * 0.5);
     float2 at = Unlay(float2(0, q.y), Direction), way = Unlay(float2(1, q.y), Direction) - at;
     float3 sum = 0, alpha = 0, all = 0;
-    [unroll] for (int i = 0; i < 14; i++)
+    [unroll] for (int i = 0; i < 10; i++)
     {
-        float k = (i + noise) / 14, x = lerp(first, last, k);
-        float3 w = saturate(1 - abs(k - float3(0.2, 0.5, 0.8)) * 1.6) + 0.3;
+        float x = lerp(first, last, (i + noise) / 10);
+        // The noise moves the reads and not their weights, so the compiler knows the weights.
+        float3 w = saturate(1 - abs((i + 0.5) / 10 - float3(0.2, 0.5, 0.8)) * 1.6) + 0.3;
         float4 c;
         [branch] if (x < 1) c = FromEdge(at + way * x); else c = ToEdge(at + way * (x - 1));
         sum += c.rgb * w; alpha += c.a * w; all += w;

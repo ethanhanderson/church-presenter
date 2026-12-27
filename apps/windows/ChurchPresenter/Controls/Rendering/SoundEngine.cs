@@ -82,10 +82,12 @@ sealed unsafe class SoundVoice : IDisposable
 
     /// <param name="blocks">One more than ever waits at the same time, at least.</param>
     /// <param name="size">The numbers of one block.</param>
-    public SoundVoice(SoundEngine engine, int channels, int blocks, int size)
+    /// <param name="rate">The samples of the sound each second, or 0 for as many as the device plays. The engine converts them.</param>
+    public SoundVoice(SoundEngine engine, int channels, int blocks, int size, int rate = 0)
     {
         (_channels, _deviceChannels, _blocks, _size) = (channels, engine.Channels, blocks, size);
-        var format = new Format { Tag = 3, Channels = (ushort)channels, Rate = (uint)engine.Rate, BytesPerSecond = (uint)(engine.Rate * channels * sizeof(float)), Align = (ushort)(channels * sizeof(float)), Bits = 32 };
+        if (rate == 0) rate = engine.Rate;
+        var format = new Format { Tag = 3, Channels = (ushort)channels, Rate = (uint)rate, BytesPerSecond = (uint)(rate * channels * sizeof(float)), Align = (ushort)(channels * sizeof(float)), Bits = 32 };
         nint voice = 0;
         SoundDeviceException.Check(((delegate* unmanaged<nint, nint*, Format*, uint, float, nint, nint, nint, int>)SoundEngine.Method(engine.Handle, 5))(engine.Handle, &voice, &format, 0, 1.05f, 0, 0, 0));
         _voice = voice;

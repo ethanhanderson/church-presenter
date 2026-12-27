@@ -9,7 +9,7 @@ namespace ChurchPresenter.Pages;
 
 /// <summary>
 /// Settings › Audio › an output › Channel routing. A row per app channel, with mute, solo and test tone, and a column
-/// per device channel: a check sends that app channel to that device channel. The parameter is the <see cref="AudioOutput"/>.
+/// per device channel, with mute and test tone: a check sends that app channel to that device channel. The parameter is the <see cref="AudioOutput"/>.
 /// </summary>
 public sealed partial class AudioRoutingPage : Page
 {
@@ -39,7 +39,7 @@ public sealed partial class AudioRoutingPage : Page
     bool _quiet;
     void Quiet(Action change) { _quiet = true; try { change(); } finally { _quiet = false; } }
 
-    const int HeaderRows = 2, FirstCell = 4;
+    const int HeaderRows = 4, FirstCell = 4;
 
     /// <summary>Redraws the matrix from the output, so Auto, Clear and the per-channel toggles always show the stored state.</summary>
     void Build()
@@ -62,7 +62,14 @@ public sealed partial class AudioRoutingPage : Page
         // Header: the device name over its channel numbers, and the app channel column.
         Put(new TextBlock { Text = _o.Device.Name, Style = Res<Style>("MatrixHeaderStyle"), HorizontalAlignment = HorizontalAlignment.Left }, 0, FirstCell, span: Math.Max(1, devices));
         Put(new TextBlock { Text = "Channel", Style = Res<Style>("MatrixHeaderStyle"), HorizontalAlignment = HorizontalAlignment.Left }, 1, 0);
-        for (int d = 1; d <= devices; d++) Put(new TextBlock { Text = $"{d}", Style = Res<Style>("MatrixHeaderStyle") }, 1, FirstCell + d - 1);
+        for (int d = 1; d <= devices; d++)
+        {
+            int dev = d;
+            var name = $"{_o.Device.Name} channel {d}";
+            Put(new TextBlock { Text = $"{d}", Style = Res<Style>("MatrixHeaderStyle") }, 1, FirstCell + d - 1);
+            Put(Toggle("M", $"Mute {name}", _o.IsDeviceMuted(dev), on => _o.SetDeviceMuted(dev, on)), 2, FirstCell + d - 1);
+            Put(Toggle("T", $"Test tone on {name}", _o.IsDeviceTone(dev), on => _o.SetDeviceTone(dev, on)), 3, FirstCell + d - 1);
+        }
 
         for (int a = 1; a <= channels.Count; a++)
         {

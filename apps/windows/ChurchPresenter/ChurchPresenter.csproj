@@ -23,6 +23,9 @@
     <!-- A published app is compiled ahead, with .NET in one image. The app then starts in about half the time. -->
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishReadyToRunComposite>true</PublishReadyToRunComposite>
+    <!-- WinUI asks for a full garbage collection after each page change, and that stops the outputs. The server collector works on it
+         with 4 threads (System.GC.HeapCount below), so the stop takes about half the time. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <!-- Program.cs has the Main method, so a second start can hand over to the open window. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
@@ -41,6 +44,10 @@
     <!-- The library database. EF Core 11 needs net11.0. -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.HeapCount" Value="4" />
+    <RuntimeHostConfigurationOption Include="System.GC.NoAffinitize" Value="true" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ChurchPresenter.Tests" />

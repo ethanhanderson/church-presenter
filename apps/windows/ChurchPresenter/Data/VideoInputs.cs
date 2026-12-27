@@ -13,13 +13,14 @@ public enum VideoSource
 
 /// <summary>
 /// A live picture from outside the app. It is an item of the media bin, so a layer, a slide action and an object of a slide can show it.
-/// Windows opens the device only while something shows the input. It has no sound: the sound of a room comes from the sound desk.
+/// Windows opens the device only while something shows the input. The picture has no sound of its own; <see cref="Sound"/> names an audio input that is on with it.
 /// </summary>
 public sealed class VideoInput : Observable, IBinContent
 {
     public Guid Id { get; init; } = Guid.CreateVersion7();
     string _name = "", _device = "", _deviceName = "", _scale = "Fill";
     bool _foreground;
+    int _delay;
     VideoSource _source;
     IReadOnlyList<FilterUse> _filters = [];
     public string Name { get => _name; set => Set(ref _name, value); }
@@ -29,8 +30,14 @@ public sealed class VideoInput : Observable, IBinContent
     public string DeviceName { get => _deviceName; set => Set(ref _deviceName, value); }
     /// <summary>How the picture sits on the screen: Fill crops it, Fit leaves bars, Stretch changes its shape.</summary>
     public string Scale { get => _scale; set => Set(ref _scale, value); }
+    /// <summary>The longest delay in milliseconds. The app keeps each picture until it is due, so a longer one costs graphics memory.</summary>
+    public const int MaxDelay = 500;
+    /// <summary>Milliseconds that the picture waits, so that it comes with the sound or with a slower camera. A change needs no new player.</summary>
+    public int DelayMs { get => _delay; set => Set(ref _delay, value); }
     /// <summary>It takes the words off the screens as it comes on; else it plays under them.</summary>
     public bool Foreground { get => _foreground; set => Set(ref _foreground, value); }
+    /// <summary>The name of the audio input that is on while this one shows on a layer; empty for none. A preview does not turn it on.</summary>
+    [SkipEmpty] public string Sound { get; set => Set(ref field, value ?? ""); } = "";
     public Guid? FolderId { get; set => Set(ref field, value); }
     public Transition? Transition { get; set => Set(ref field, value); }
     [SkipEmpty] public IReadOnlyList<FilterUse> Filters { get => _filters; set { if (_filters.SequenceEqual(value ?? [])) return; _filters = value?.ToArray() ?? []; Raise(nameof(Filters)); } }

@@ -49,7 +49,9 @@ public sealed class InputTests
         var input = Add("Camera 1");
         Live.Cue("media", MediaBin.Find("Camera 1")!.ToCue());
         Assert.AreEqual(7, (Item(name => name == "Camera 1" ? 7 : 0) as VideoItem)?.Video);
-        Assert.IsInstanceOfType<BoxItem>(Item(_ => 0), "black until the first picture");
+        // Black here would be solid in the key, and cover the camera of a video mixer.
+        Assert.AreEqual((byte?)0, (Item(_ => 0) as BoxItem)?.Fill.A.A, "clear while there is no picture");
+        Assert.AreEqual((byte?)0, (Item(_ => 7) as VideoItem)?.Paint.A.A, "clear until the first picture");
         Assert.IsInstanceOfType<GroupItem>(Item(null));
 
         // A rename reaches what is live, and the layer goes on.
@@ -61,7 +63,8 @@ public sealed class InputTests
     [TestMethod]
     public void TheLibraryKeepsAnInputAndTheSlideThatUsesIt()
     {
-        Add("Camera 1").Filters = [new("Blur", ShaderValues.None)];
+        var added = Add("Camera 1");
+        (added.Filters, added.DelayMs) = ([new("Blur", ShaderValues.None)], 120);
         var item = Live.Items.First(i => i.Slides.Count > 0);
         var slide = item.Slides[0];
         slide.Media = new(MediaKind.Input, "Camera 1");
@@ -76,6 +79,7 @@ public sealed class InputTests
         Assert.AreEqual(id, back?.Id);
         Assert.AreEqual((VideoSource.Device, "id-1", "Pulpit camera"), ((VideoInput)back!.Content!).From);
         Assert.AreEqual("Blur", back.Filters.Single().Name);
+        Assert.AreEqual(120, ((VideoInput)back.Content!).DelayMs);
         Assert.AreEqual("Pulpit camera", back.Meta);
         Assert.IsFalse(back.IsMissing);
     }
@@ -111,6 +115,42 @@ public sealed class InputTests
         Assert.AreEqual("1920 1080 60", Best((640, 480, 30), (3840, 2160, 30), (1920, 1080, 5), (1920, 1080, 30), (1920, 1080, 60), (1280, 720, 90)));
         Assert.AreEqual("1280 720 30", Best((1920, 1080, 5), (1280, 720, 30)));
         Assert.IsNull(Best((160, 120, 5)));
+    }
+
+    /// <summary>Two outputs get the same frames, one of them with a delay. The line of the test picture says how far apart they are.</summary>
+    [TestMethod]
+    public async Task ADelayShowsAnEarlierPictureAndCostsOnlyWhatItNeeds()
+    {
+        const double later = 0.3;
+        using var device = new CanvasDevice();
+        using var player = new MediaPlayer { IsVideoFrameServerEnabled = true, RealTimePlayback = true, IsMuted = true };
+        using var feed = await InputFeed.OpenAsync(new() { Source = VideoSource.TestPicture }, false, _ => { });
+        using VideoFrames now = new(device, 640, 360), late = new(device, 640, 360);
+        double wait = later, apart = double.NaN;
+        int frames = 0;
+        TaskCompletionSource delayed = new(), ended = new();
+        // Only the line is white in the row of the bars, and it goes 632 points in 119 pictures.
+        static int Line(CanvasBitmap? picture) { var row = picture!.GetPixelBytes(0, 100, 640, 1); return Enumerable.Range(0, 640).First(x => row[x * 4] > 215 && row[x * 4 + 1] > 215 && row[x * 4 + 2] > 215); }
+        player.VideoFrameAvailable += (p, _) =>
+        {
+            double at = FrameClock.Now;
+            now.Take(p, at, 0);
+            late.Take(p, at, Volatile.Read(ref wait));
+            int n = Interlocked.Increment(ref frames);
+            if (n is not (45 or 55)) return;
+            using (device.Lock()) apart = (Line(now.At(at)) - Line(late.At(at))) * 119.0 / 632 / 30;
+            if (n == 45) delayed.TrySetResult(); else ended.TrySetResult();
+        };
+        player.Source = feed.Source;
+        player.Play();
+        await delayed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(later, apart, 0.07);
+        Assert.AreEqual(4, now.Count);
+        Assert.IsInRange(9, 16, late.Count, "30 pictures each second for 0.3 seconds, and a few more");
+        Volatile.Write(ref wait, 0);
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, apart, 0.07, "without a delay again, it shows the picture of now");
+        player.Source = null;
     }
 
     /// <summary>The player of an output shows it, the right way up and with the right colors, and it moves.</summary>

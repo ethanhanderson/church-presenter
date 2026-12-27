@@ -13,6 +13,8 @@ public sealed record AudioDevice(string Name, int Channels, bool IsConnected = t
     /// <summary>No sound at all.</summary>
     public static AudioDevice None { get; } = new("None", 0);
     public override string ToString() => IsConnected ? Name : $"{Name} (not connected)";
+    /// <summary>The channel count in the format that Windows keeps for a device. A WAVEFORMATEX has it in the bytes 2 and 3.</summary>
+    internal static int ChannelsIn(object? format) => format is byte[] { Length: >= 4 } wave && BitConverter.ToUInt16(wave, 2) is > 0 and var n ? n : 2;
 }
 
 /// <summary>
@@ -129,11 +131,18 @@ public sealed class AudioOutput : Observable
     /// <summary>Drops routes to channels that no longer exist after a device or channel count change.</summary>
     public void TrimRoutes()
     {
-        if (_routes.RemoveWhere(r => r.App > Setup.ChannelCount || r.Device > DeviceChannels) > 0) RoutesChanged?.Invoke();
+        // All three, so no short circuit.
+        if (_routes.RemoveWhere(r => r.App > Setup.ChannelCount || r.Device > DeviceChannels) + _deviceMute.RemoveWhere(d => d > DeviceChannels) + _deviceTone.RemoveWhere(d => d > DeviceChannels) > 0) RoutesChanged?.Invoke();
     }
 
     // Mute, solo and tone per app channel are troubleshooting aids, so they are session state like the output mute.
     readonly HashSet<int> _mute = [], _solo = [], _tone = [];
+    // The same for the channels of the device: a mute takes one speaker away for all sounds, and a tone finds the cable of a channel without a route.
+    readonly HashSet<int> _deviceMute = [], _deviceTone = [];
+    public bool IsDeviceMuted(int ch) => _deviceMute.Contains(ch);
+    public bool IsDeviceTone(int ch) => _deviceTone.Contains(ch);
+    public void SetDeviceMuted(int ch, bool on) => Flip(_deviceMute, ch, on);
+    public void SetDeviceTone(int ch, bool on) => Flip(_deviceTone, ch, on);
     public bool IsChannelMuted(int ch) => _mute.Contains(ch);
     public bool IsChannelSolo(int ch) => _solo.Contains(ch);
     public bool IsChannelTone(int ch) => _tone.Contains(ch);
@@ -142,10 +151,10 @@ public sealed class AudioOutput : Observable
     public void SetChannelTone(int ch, bool on) => Flip(_tone, ch, on);
     /// <summary>False for a channel with mute, and for one without solo while another one has it.</summary>
     public bool IsHeard(int ch) => !_mute.Contains(ch) && (_solo.Count == 0 || _solo.Contains(ch));
-    public bool AnyTone => _tone.Count > 0;
-    public bool AnyMuted => _mute.Count > 0;
+    public bool AnyTone => _tone.Count + _deviceTone.Count > 0;
+    public bool AnyMuted => _mute.Count + _deviceMute.Count > 0;
     public bool AnySolo => _solo.Count > 0;
-    public void UnmuteAll() { _mute.Clear(); RoutesChanged?.Invoke(); }
+    public void UnmuteAll() { _mute.Clear(); _deviceMute.Clear(); RoutesChanged?.Invoke(); }
     public void ClearSolo() { _solo.Clear(); RoutesChanged?.Invoke(); }
 
     void Flip(HashSet<int> set, int ch, bool on) { if (on ? set.Add(ch) : set.Remove(ch)) RoutesChanged?.Invoke(); }
@@ -204,7 +213,9 @@ public sealed class AudioSetup : Observable
     /// <summary>How loud a layer is on Main, from 0 to 1.</summary>
     public double LevelOf(string layer) => PairOf(layer) < 0 ? 0 : LevelOf(Output("main"));
     /// <summary>How loud an output is, from 0 to 1.</summary>
-    public static double LevelOf(AudioOutput o) => !o.IsOn || o.IsMuted || o.Device == AudioDevice.None || o.RouteCount == 0 ? 0 : o.Volume / 100;
+    public static double LevelOf(AudioOutput o) => o.RouteCount == 0 ? 0 : ToneLevelOf(o);
+    /// <summary>How loud the test tone is on an output. A tone on a channel of the device needs no route.</summary>
+    public static double ToneLevelOf(AudioOutput o) => !o.IsOn || o.IsMuted || o.Device == AudioDevice.None ? 0 : o.Volume / 100;
     /// <summary>The channel pair that a layer plays into, or -1 when it is off.</summary>
     public int PairOf(string layer) => Math.Clamp(_sources.TryGetValue(layer, out var s) ? s.Pair : _savedPairs.GetValueOrDefault(layer), -1, PairCount - 1);
 

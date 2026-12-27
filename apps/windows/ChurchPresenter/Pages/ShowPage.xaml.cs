@@ -100,8 +100,8 @@ public sealed class SlideItem : Observable
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
     public string ActionLength => Slide.Media?.Length ?? "";
-    /// <summary>Raises what depends on the media file, after the bin changed: its length and whether it is missing.</summary>
-    public void RefreshMedia() => Raise("");
+    /// <summary>Reads everything again: after the bin changed, the length and whether the file is missing; after an edit, the number, the color and the label.</summary>
+    public void Refresh() => Raise("");
     /// <summary>The media file name, at the right of the label row, as ProPresenter's footer shows it.</summary>
     public string MediaFileName => Slide.Media?.Name ?? "";
     /// <summary>A large icon in place of the picture, for a media item whose file is missing.</summary>

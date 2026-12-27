@@ -28,6 +28,7 @@ public static class SettingsNav
     public static readonly Crumb Macros = new("Macros", typeof(MacrosSettingsPage));
     public static Crumb Output(AudioOutput o) => new(o.Title, typeof(AudioOutputPage), o);
 
+    public static Crumb Input(AudioInput i) => new(i.Name, typeof(AudioInputPage), i);
     public static Crumb Input(VideoInput i) => new(i.Name, typeof(InputPage), i);
     public static Crumb Screen(Screen s) => new(s.Name, typeof(ScreenPage), s);
     public static Crumb Output(OutputPage.Of o) => new(o.Output?.ShortName ?? "Output", typeof(OutputPage), o);

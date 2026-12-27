@@ -32,6 +32,9 @@ public static class AgentCommands
         try
         {
             if (AgentProtocol.Commands.FirstOrDefault(c => c.Name == r.Command) is not { } info) throw CommandException.Usage($"There is no command \"{r.Command}\". The commands are {string.Join(", ", AgentProtocol.Commands.Select(c => c.Name))}.");
+            var known = info.Options;
+            if (r.Flags.Keys.FirstOrDefault(f => !known.Contains(f)) is { } other) throw CommandException.Usage($"{info.Name} has no option --{other}, so nothing was done. {(known.Length == 0 ? "It has no options." : $"It has {string.Join(", ", known.Select(k => $"--{k}"))}.")}");
+            if (r.Flags.FirstOrDefault(f => AgentProtocol.Switches.Contains(f.Key) && f.Value is not ("true" or "false")) is { Key: { } unclear }) throw CommandException.Usage($"--{unclear} is on or off: --{unclear}, or --{unclear}=false.");
             if (!Free.Contains(info.Name) && !AgentAccess.CanEdit) throw new CommandException("denied", $"Agents may not use this library. The user can allow that with the switch \"Read and edit content\" in {AgentAccess.Page}.");
             return info.Name switch
             {
@@ -88,6 +91,15 @@ public static class AgentCommands
         if (Live.LiveSlide is { } s) result["live"] = Slide(s);
         if (Live.Announcement is { } a) result["announcement"] = Slide(a);
         result["layers"] = List(on, l => new() { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.Content });
+        var sounds = Live.PictureSounds();
+        result["audioInputs"] = List(AudioInputs.All.Where(Live.IsHeard), a =>
+        {
+            var o = new JsonObject { ["name"] = a.Name, ["muted"] = a.IsMuted, ["signal"] = Math.Round(Live.InputLevel?.Invoke(a) ?? 0) };
+            if (sounds.TryGetValue(a, out var video)) o["onWith"] = video.Name;
+            if (Controls.Rendering.InputSounds.LatencyOf(a) is > 0 and var late) o["latencyMs"] = Math.Round(late * 1000);
+            if (Controls.Rendering.InputSounds.Trouble(a) is { Length: > 0 } why) o["problem"] = why;
+            return o;
+        });
         result["screens"] = List(Live.Screens, x => new() { ["key"] = x.Key, ["name"] = x.Name, ["on"] = x.IsEnabled && Live.IsGroupOn(x.Group), ["look"] = x.Look, ["shows"] = x.Device });
         return result;
     }
@@ -191,14 +203,16 @@ public static class AgentCommands
         var kind = KindArg(r);
         if (r.Args.Length < 2) throw Usage(r);
         Editor.SaveFirst();
-        return Editor.Delete(kind, r.Args[1..].Select(kind.Find).DistinctBy(i => i.Id).ToList(), r.Has("force"));
+        return Editor.Delete(kind, r.Args[1..].Select(kind.Find).DistinctBy(i => i.Id).ToList(), r.Has("dry-run"), r.Has("force"));
     }
 
     static JsonObject SetText(Request r)
     {
         if (r.Args.Length == 0) throw Usage(r);
-        if (r.Inputs is not [var (_, text)]) throw CommandException.Usage("set-text takes one text.");
+        if (r.Inputs is not [var (input, text)]) throw CommandException.Usage("set-text takes one text.");
         if (text.Trim().Length == 0) throw CommandException.Invalid("The text is empty.");
+        try { text = TextFile.Clean(text); }
+        catch (InvalidDataException e) { throw CommandException.Invalid($"{input}: {e.Message}"); }
         Editor.SaveFirst();
         var title = string.Join(' ', r.Args);
         var now = Kinds.Presentation.List().Any(i => i.Name.Equals(title, StringComparison.OrdinalIgnoreCase) || i.Id == title) ? Kinds.Presentation.Find(title) : null;
@@ -221,6 +235,7 @@ public static class AgentCommands
             copy.Title = title;
         }
         if (now is not null) SongEdit.ApplyReflow(copy, text);
+        PresentationKind.CheckLength(copy, now is null ? null : PresentationKind.Open(now.Id), input);
         if (r.Flag("theme") is { } theme) Style(copy, theme);
         return Editor.Commit([Change(copy, now, r.Flag("folder"), batch)], batch, r.Has("dry-run"));
     }

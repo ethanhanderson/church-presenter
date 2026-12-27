@@ -1,0 +1,65 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.AudioInputsBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls">
+    <!--
+        The audio inputs of the library: on or off, the level that comes in, and mute. The rows of all inputs are always there, also of those
+        that are off, so nothing on the Show page moves when an input comes on with its picture. A library without inputs shows nothing.
+    -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- The Show page has quiet toggles. A live microphone and a mute must read at a glance, so these have the accent fill. -->
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/AccentToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <!-- An input that is on with its picture has a disabled button, and it is as live as the others. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="AccentFillColorDefaultBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="AccentFillColorDefaultBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedDisabled" ResourceKey="SystemColorHighlightColorBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedDisabled" ResourceKey="SystemColorHighlightTextColorBrush" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border x:Name="Card" Style="{StaticResource CardBorderStyle}" Padding="6,4" Visibility="Collapsed" AutomationProperties.Name="Audio inputs" AutomationProperties.AutomationId="AudioInputsBar">
+        <ScrollViewer MaxHeight="140">
+            <ItemsRepeater x:Name="Rows">
+                <ItemsRepeater.Layout><StackLayout Spacing="4" /></ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="local:AudioInputRow">
+                        <Grid ColumnSpacing="8" Height="32">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ToggleButton Width="36" Height="32" Padding="0" Tag="{x:Bind}" IsChecked="{x:Bind IsHeard, Mode=OneWay}" IsEnabled="{x:Bind CanTurn, Mode=OneWay}" Click="OnTurn"
+                                          ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}" AutomationProperties.Name="{x:Bind OnName}" AutomationProperties.AutomationId="AudioInputOn">
+                                <FontIcon Glyph="&#xE720;" FontSize="16" />
+                            </ToggleButton>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Tip, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Trouble, Mode=OneWay}" Visibility="{x:Bind local:Ui.Has(Trouble), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                           Foreground="{ThemeResource SystemFillColorCautionBrush}" AutomationProperties.AutomationId="AudioInputTrouble" />
+                                <ProgressBar Margin="0,4,0,0" Value="{x:Bind Level, Mode=OneWay}" Visibility="{x:Bind local:Ui.Lacks(Trouble), Mode=OneWay}" AutomationProperties.Name="{x:Bind LevelName}" AutomationProperties.AutomationId="AudioInputLevel" />
+                            </StackPanel>
+                            <ToggleButton Grid.Column="2" Width="36" Height="32" Padding="0" Tag="{x:Bind}" IsChecked="{x:Bind IsMuted, Mode=OneWay}" Click="OnMute"
+                                          ToolTipService.ToolTip="{x:Bind MuteName}" AutomationProperties.Name="{x:Bind MuteName}" AutomationProperties.AutomationId="AudioInputMute">
+                                <FontIcon Glyph="&#xE74F;" FontSize="16" />
+                            </ToggleButton>
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+    </Border>
+</UserControl>

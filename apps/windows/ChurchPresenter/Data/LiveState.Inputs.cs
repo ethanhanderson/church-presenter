@@ -1,0 +1,61 @@
+namespace ChurchPresenter.Data;
+
+/// <summary>
+/// The video inputs that show, and the audio inputs that are on. An audio input is on because the operator turned it on, or because a
+/// video input that shows has it as its sound. Ensures: the snapshots of the undo and of the history hold no audio input, and none is saved
+/// as on, so only a click, a macro or a picture turns one on.
+/// </summary>
+public partial class LiveState
+{
+    /// <summary>The media in the objects of the live slides and of the shaders that are on, and the video inputs on the layers.</summary>
+    internal HashSet<string> Clips()
+    {
+        IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
+        var objects = Layers.Where(l => l.IsOn).SelectMany(l => l.Kind switch
+        {
+            LayerKind.Slide when LiveSlide is { } s => s.Objects.Concat(LayersOf(s.Shader)),
+            LayerKind.Announcements when Announcement is { } s => s.Objects.Concat(LayersOf(s.Shader)),
+            LayerKind.Shader => LayersOf(l.Content),
+            LayerKind.Media or LayerKind.Video when CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
+            _ => [],
+        });
+        var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false } or { Kind: MediaKind.Input }).ToHashSet();
+        foreach (var l in Layers.Where(l => l.IsOn)) if (l.Kind is LayerKind.Media or LayerKind.Video && CueOn(l.Key) is { Kind: MediaKind.Input } cue && MediaBin.Find(cue.Source) is not null) clips.Add(cue.Source);
+        return clips;
+    }
+
+    /// <summary>The video input that shows now and has each of these audio inputs as its sound.</summary>
+    public IReadOnlyDictionary<AudioInput, VideoInput> PictureSounds()
+    {
+        var found = new Dictionary<AudioInput, VideoInput>();
+        if (AudioInputs.All.Count > 0)
+            foreach (var clip in Clips())
+                if (MediaBin.Find(clip)?.Content is VideoInput { Sound.Length: > 0 } video && AudioInputs.Find(video.Sound) is { } sound) found.TryAdd(sound, video);
+        return found;
+    }
+
+    /// <summary>The room can hear this input now, but for its mute and its level.</summary>
+    public bool IsHeard(AudioInput input) => input.IsOn || PictureSounds().ContainsKey(input);
+
+    /// <summary>Turns an input on or off for the operator. One that is the sound of a picture stays on with the picture.</summary>
+    public void TurnInput(AudioInput input, bool on)
+    {
+        Log($"{input.Name} {(on ? "on" : "off")}");
+        if (_dry || !AudioInputs.All.Contains(input)) return;
+        // A mute from an earlier use would let the operator look for a fault that is not there.
+        if (on && !IsHeard(input)) input.IsMuted = false;
+        input.IsOn = on;
+        RaiseOutput();
+    }
+
+    /// <summary>The player of the inputs says how loud the sound is that an input gets, from 0 to 100.</summary>
+    internal Func<AudioInput, double>? InputLevel { get; set; }
+
+    public void MuteInput(AudioInput input, bool mute)
+    {
+        Log($"{input.Name} {(mute ? "muted" : "not muted")}");
+        if (_dry) return;
+        input.IsMuted = mute;
+        RaiseOutput();
+    }
+}

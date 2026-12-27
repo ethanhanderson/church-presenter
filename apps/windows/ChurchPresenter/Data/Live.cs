@@ -227,7 +227,13 @@ public sealed class ServiceItem : Observable, IContent
     public Guid Id { get; init; } = Guid.CreateVersion7();
     string IContent.Name { get => Title; set => Title = value; }
     public string Title { get; set; } = "";
+    /// <summary>The icon that older versions stored. Nothing shows it: <see cref="Icon"/> does. It stays as it was read, or an item would count as edited when it opens.</summary>
     public string Glyph { get; init; } = "";
+    /// <summary>The icon of its kind; for a media item, the one of its file.</summary>
+    public string Icon => IsUnreadable ? "\uE7BA" : Kind == ItemKind.Media && Slides.FirstOrDefault()?.Media is { } media ? media.Glyph : IconOf(Kind);
+    public static string IconOf(ItemKind kind) => kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" };
+    /// <summary>True for an item that stands in the place of one that the library cannot read. It is not public, so it is not stored.</summary>
+    internal bool IsUnreadable { get; init; }
     string _detail = "";
     public string Detail
     {
@@ -964,7 +970,7 @@ public sealed partial class LiveState : Observable
             Scripture.Slides(passage, verses, o), GroupPalette.Plum, C(0x3b1220), C(0x1a1030));
         var item = new ServiceItem
         {
-            Title = made.Title, Kind = made.Kind, Section = section, Glyph = made.Glyph, Detail = made.Detail, Slides = made.Slides,
+            Title = made.Title, Kind = made.Kind, Section = section, Detail = made.Detail, Slides = made.Slides,
             Scripture = new ScriptureSource(passage, translation, verses.Min(v => v.Number), verses.Max(v => v.Number), o),
         };
         foreach (var sl in item.Slides) sl.Item = item;
@@ -1106,7 +1112,7 @@ public sealed partial class LiveState : Observable
         _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
-        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear(); MaskCatalog.All.Clear(); VideoInputs.All.Clear();
+        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear(); MaskCatalog.All.Clear(); VideoInputs.All.Clear(); AudioInputs.All.Clear();
         ClearGroups.Clear();
         Timers.Clear();
         Messages.Clear();
@@ -1273,7 +1279,6 @@ public sealed partial class LiveState : Observable
         var item = new ServiceItem
         {
             Title = title, Kind = kind, Section = section, Detail = detail,
-            Glyph = kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" },
         };
         for (int i = 0; i < slides.Length; i++)
         {
@@ -1289,7 +1294,7 @@ public sealed partial class LiveState : Observable
     /// <summary>A service item that plays one bin item and has no words.</summary>
     internal static ServiceItem MediaItem(string title, SlideMedia media)
     {
-        var item = new ServiceItem { Title = title, Kind = ItemKind.Media, Section = Library.SectionName, Glyph = media.Glyph };
+        var item = new ServiceItem { Title = title, Kind = ItemKind.Media, Section = Library.SectionName };
         item.Slides.Add(new Slide { Item = item, Number = 1, Group = media.KindName, GroupColor = GroupPalette.Slate, BgA = C(0x1d2b53), BgB = C(0x0f172a), IsMedia = true, IsTransparent = true, Media = media });
         return item;
     }

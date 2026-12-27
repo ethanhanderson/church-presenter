@@ -1,0 +1,254 @@
+using ChurchPresenter.Controls.Rendering;
+using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
+
+namespace ChurchPresenter.Tests;
+
+/// <summary>Audio inputs: when they are on, how the library keeps them, and the buffer between two clocks. No test turns a microphone on or plays a sound.</summary>
+[TestClass, DoNotParallelize]
+public sealed class AudioInputTests
+{
+    static LiveState Live => LiveState.Current;
+    string _root = "";
+
+    [TestInitialize]
+    public void Start()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N"));
+        Displays.Set([]);
+        Open();
+    }
+
+    void Open() { AppLibrary.Open(new LibraryPaths(_root)); Assert.AreEqual("", AppLibrary.Problem); }
+
+    [TestCleanup]
+    public void Stop()
+    {
+        foreach (var l in Live.Layers) l.IsOn = false;
+        AppLibrary.Close();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_root, true); } catch (IOException) { }
+    }
+
+    static AudioInput Add(string name)
+    {
+        var input = new AudioInput { Name = name, DeviceName = "Desk", Device = "id-1", Channel = 3, Mono = true, Volume = 0.5, DelayMs = 80, Pair = 1 };
+        ContentLists.Add("Add audio input", input);
+        return input;
+    }
+
+    static VideoInput Camera(string sound)
+    {
+        var input = new VideoInput { Name = "Camera 1", Source = VideoSource.TestPicture, Sound = sound };
+        ContentLists.Add("Add video input", input);
+        return input;
+    }
+
+    [TestMethod]
+    public void AnInputIsOnOnlyByAClickOrByItsPicture()
+    {
+        var mic = Add("Pulpit");
+        Camera("Pulpit");
+        Assert.IsFalse(Live.IsHeard(mic), "new");
+        Live.TurnInput(mic, true);
+        Assert.IsTrue(Live.IsHeard(mic));
+        Assert.AreEqual("on now", ContentLists.Kept(mic));
+        Live.TurnInput(mic, false);
+        Assert.IsFalse(Live.IsHeard(mic));
+
+        Live.Cue("media", MediaBin.Find("Camera 1")!.ToCue());
+        Assert.AreEqual("Camera 1", Live.PictureSounds()[mic].Name);
+        // The switch of the operator is another one, so it does not take the sound of the picture away.
+        Live.TurnInput(mic, true);
+        Live.L("media").IsOn = false;
+        Assert.IsTrue(Live.IsHeard(mic), "the operator still has it on");
+        Live.TurnInput(mic, false);
+        Assert.IsFalse(Live.IsHeard(mic));
+    }
+
+    [TestMethod]
+    public void AMuteStaysUntilTheOperatorTurnsTheInputOnAgain()
+    {
+        var mic = Add("Pulpit");
+        Live.TurnInput(mic, true);
+        Live.MuteInput(mic, true);
+        Live.TurnInput(mic, true);
+        Assert.IsTrue(mic.IsMuted, "it was on");
+        Live.TurnInput(mic, false);
+        Live.TurnInput(mic, true);
+        Assert.IsFalse(mic.IsMuted);
+    }
+
+    [TestMethod]
+    public void TheLibraryKeepsAnInputAndNotThatItIsOn()
+    {
+        var mic = Add("Pulpit");
+        var camera = Camera("Pulpit");
+        var macro = new Macro { Name = "Sermon" };
+        macro.Steps.Add(new ScriptStep { Code = "input(\"Pulpit\", true)\nmute(\"Pulpit\", false)" });
+        Live.Macros.Add(macro);
+        Live.TurnInput(mic, true);
+        ContentLists.Rename(mic, "Lectern");
+        Assert.AreEqual("Lectern", camera.Sound);
+        Assert.AreEqual("input(\"Lectern\", true)\nmute(\"Lectern\", false)", ((ScriptStep)macro.Steps[0]).Code);
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        AppLibrary.Close();
+        Open();
+        var back = AudioInputs.Find("Lectern")!;
+        Assert.AreEqual(mic.Id, back.Id);
+        Assert.AreEqual((SoundSource.Device, "id-1", "Desk", 3, true), back.From);
+        Assert.AreEqual((0.5, 80, 1), (back.Volume, back.DelayMs, back.Pair));
+        Assert.AreEqual("Lectern", ((VideoInput)MediaBin.Find("Camera 1")!.Content!).Sound);
+        Assert.IsFalse(Live.IsHeard(back), "each start begins with every input off");
+    }
+
+    [TestMethod]
+    public void AnInputThatAnUndoBringsBackIsOff()
+    {
+        var mic = Add("Pulpit");
+        Live.TurnInput(mic, true);
+        UndoStack.Edit.Undo();
+        Assert.IsNull(AudioInputs.Find("Pulpit"));
+        UndoStack.Edit.Redo();
+        Assert.AreSame(mic, AudioInputs.Find("Pulpit"));
+        Assert.IsFalse(Live.IsHeard(mic));
+
+        ContentLists.Delete(mic);
+        Assert.IsNull(AudioInputs.Find("Pulpit"));
+        Trash.Undo();
+        Assert.AreSame(mic, AudioInputs.Find("Pulpit"));
+        ContentLists.Delete(mic);
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        AppLibrary.RestoreDeleted(AppLibrary.RecentlyDeleted().Single(d => d.Id == mic.Id));
+        Assert.AreEqual(3, AudioInputs.Find("Pulpit")?.Channel);
+    }
+
+    [TestMethod]
+    public void AScriptTurnsAnInputOnAndADryRunDoesNot()
+    {
+        var mic = Add("Pulpit");
+        var macro = new Macro { Name = "Sermon" };
+        macro.Steps.Add(new ScriptStep { Code = "input(\"pulpit\", true)\nmute(\"Pulpit\")\ninput(\"Choir\", true)" });
+        Live.DryRun(macro);
+        Assert.IsFalse(mic.IsOn || mic.IsMuted);
+        CollectionAssert.AreEqual(new[] { "No audio input named Choir" }, Live.DrySkips.ToArray());
+        Live.RunMacro(macro, "a test");
+        Assert.IsTrue(mic is { IsOn: true, IsMuted: true });
+    }
+
+    [TestMethod]
+    public void AnInputFindsItsDeviceByTheIdAndThenByTheName()
+    {
+        SoundInputDevice[] all = [new("a", "Desk", 2), new("b", "Desk", 8), new("c", "Capture card", 2)];
+        Assert.AreEqual("b", SoundInputDevices.Match(all, new() { Device = "B", DeviceName = "Desk" })?.Id);
+        Assert.AreEqual("a", SoundInputDevices.Match(all, new() { Device = "gone", DeviceName = "Desk" })?.Id);
+        Assert.AreEqual("c", SoundInputDevices.Match(all, new() { DeviceName = "capture" })?.Id);
+        Assert.IsNull(SoundInputDevices.Match(all, new()));
+        Assert.AreEqual("{0.0.1.00000000}.{5f23ab69-6181-4f4a-81a4-45414013aac8}", MicrophoneFeed.EndpointId(@"\\?\SWD#MMDEVAPI#{0.0.1.00000000}.{5f23ab69-6181-4f4a-81a4-45414013aac8}#{2eef81be-33fa-4800-9670-1cd474972c3f}"));
+    }
+
+    /// <summary>A mute of a device channel takes it from each sound, and a tone on one needs no route.</summary>
+    [TestMethod]
+    public void AChannelOfTheDeviceHasItsOwnMuteAndTone()
+    {
+        var audio = AudioSetup.Current;
+        var main = audio.Output("main");
+        try
+        {
+            audio.SetHardware([new("Desk", 4)]);
+            main.Device = main.Devices.First(d => d.Name == "Desk");
+            main.AutoRoute();
+            main.SetDeviceMuted(2, true);
+            CollectionAssert.AreEquivalent(new[] { (0, 1) }, SoundPath.Of(main, 0).Routes);
+            main.ClearRoutes();
+            main.SetDeviceTone(2, true);
+            main.SetDeviceTone(4, true);
+            CollectionAssert.AreEquivalent(new[] { (0, 4) }, SoundPath.OfTone(main).Routes);
+            Assert.AreEqual((0d, 1d), (AudioSetup.LevelOf(main), AudioSetup.ToneLevelOf(main)));
+            main.UnmuteAll();
+            Assert.AreEqual(2, SoundPath.OfTone(main).Routes.Length);
+            audio.SetHardware([new("Desk", 2)]);
+            main.TrimRoutes();
+            CollectionAssert.AreEquivalent(new[] { (0, 2) }, SoundPath.OfTone(main).Routes);
+        }
+        finally
+        {
+            for (int d = 1; d <= 4; d++) main.SetDeviceTone(d, false);
+            main.UnmuteAll();
+            audio.SetHardware([]);
+            main.Device = main.Devices.First(d => d.Name == AudioDevice.Default.Name);
+            main.AutoRoute();
+        }
+    }
+
+    // ---- The buffer between two clocks ----
+
+    /// <summary>
+    /// An hour with a source whose clock is wrong by this many parts in a million, in packets of 10 ms that come up to 4 ms late, and a player
+    /// that takes 10 ms at a time. The sound must never run empty, and must stay where it was.
+    /// </summary>
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(200)]
+    [DataRow(-200)]
+    [DataRow(1000)]
+    [DataRow(-1000)]
+    public void TheSoundStaysInTimeWhenTheClocksDrift(int parts)
+    {
+        const int rate = 48000, packet = 480, block = 240;
+        const double wait = 0.03;
+        var random = new Random(1);
+        var buffer = new LiveBuffer(rate, 1, 1);
+        var samples = new float[packet];
+        var to = new float[block];
+        double speed = 1, queued = 0, taken = 0, nextTake = 0.1004, late = 0, worst = 0, first = 0;
+        long packets = 0, added = 0, gaps = 0;
+        bool runs = false;
+        double Came(long sample) => sample / (rate * (1 + parts / 1e6));
+        for (double now = 0; now < 3600; now += 0.005)
+        {
+            while (Came((packets + 1) * packet) + late <= now)
+            {
+                buffer.Write(samples, Came(++packets * packet));
+                late = random.NextDouble() * 0.004;
+            }
+            if (now < 0.1) continue;
+            if (!runs) { buffer.Begin(now, wait); runs = true; }
+            // The player takes a little more or less than 10 ms of the sound, by its speed.
+            for (; nextTake <= now; nextTake += 0.01)
+            {
+                double takes = packet * speed;
+                if (queued < takes) gaps++;
+                takes = Math.Min(takes, queued);
+                (queued, taken) = (queued - takes, taken + takes);
+            }
+            speed = buffer.Follow(now, (long)taken, wait);
+            while (added - taken < block * 12 && buffer.Next(to)) { queued += block; added += block; }
+            // The speed finds the drift in the first two minutes.
+            if (now > 120) worst = Math.Max(worst, Math.Abs(buffer.Error)); else first = Math.Max(first, Math.Abs(buffer.Error));
+        }
+        Assert.IsLessThanOrEqualTo(1, gaps, "the first take comes before the first block");
+        Assert.IsLessThan(0.01, first, "seconds off while the speed finds the drift");
+        Assert.IsLessThan(0.002, worst, "seconds off after that");
+        Assert.AreEqual(1 + parts / 1e6, speed, 0.0002);
+        Console.WriteLine($"{parts} ppm: {first * 1000:0.0} ms off at first and then {worst * 1000:0.00} ms at most, speed {(speed - 1) * 1e6:0} ppm, {gaps} gaps");
+    }
+
+    [TestMethod]
+    public void TheBufferGivesTheSampleThatWaitedAsLongAsItMust()
+    {
+        var buffer = new LiveBuffer(1000, 2, 1);
+        for (int p = 0; p < 150; p++) buffer.Write(Enumerable.Range(p * 10, 10).SelectMany(i => new[] { i, -(float)i }).ToArray(), (p + 1) * 0.01);
+        var to = new float[4];
+        // The newest sample came at 1.5 s, and it is 1.52 s now.
+        buffer.Begin(1.52, 0.5);
+        Assert.IsTrue(buffer.Next(to));
+        CollectionAssert.AreEqual(new[] { 1020f, -1020, 1021, -1021 }, to);
+        buffer.Begin(1.5, 0.001);
+        Assert.IsFalse(buffer.Next(to), "the second sample is not there yet");
+        // Longer than the buffer holds, and before the first sample: silence.
+        buffer.Begin(1.5, 1.4);
+        Assert.IsTrue(buffer.Next(to));
+        CollectionAssert.AreEqual(new float[4], to);
+    }
+}

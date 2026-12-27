@@ -19,6 +19,7 @@ public static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        new Thread(OpenFiles) { IsBackground = true }.Start();
         WinRT.ComWrappersSupport.InitializeComWrappers();
         // The key names the library folder. Only a start with --data, for development, can thus open beside the user's window.
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
@@ -42,6 +43,24 @@ public static class Program
             _ = new App();
         });
         return 0;
+    }
+
+    /// <summary>
+    /// Opens the program files of the app together. A virus scanner checks a new file when a program opens it for the first time, about
+    /// 20 ms for each file. The start needs about 100 of them one after the other, so the first start after an install took 2 seconds
+    /// longer. The scanner can check many files at once. When it knows the files, this takes a few milliseconds.
+    /// </summary>
+    static void OpenFiles()
+    {
+        try
+        {
+            Parallel.ForEach(Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"), new ParallelOptions { MaxDegreeOfParallelism = 16 }, file =>
+            {
+                try { using var _ = File.OpenHandle(file); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // The start then opens it by itself.
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>

@@ -40,7 +40,7 @@ The setting `screens` has all of it for agents. A change to a screen that is on 
 
 **Decision: no output target now.** An internal key (the card puts the picture over a video signal), an SDI output with fill and key on one card, and a genlock need a card such as a Blackmagic DeckLink or an AJA, and the SDK of its maker. The app has no such SDK and the development computer has no such card. An output is a display or a window, so there is nothing to choose, and the app has no empty setting for it. When a church has a card, it is one more output of the compositor, with its own thread.
 
-**The delay costs graphics memory.** The output keeps each picture until it is due. 500 ms at 60 Hz is 30 pictures: about 250 MB in Full HD and 1 GB in 4K, and twice that with 10 bits. An output without a delay keeps none. The sound has its own delay, on the page of its device.
+**The delay costs graphics memory.** The output keeps each picture until it is due. 500 ms at 60 Hz is 30 pictures: about 250 MB in Full HD and 1 GB in 4K, and twice that with 10 bits. An output without a delay keeps none. The delay of a video input works in the same way: each output and the live preview keep its pictures, up to about 250 MB each at 500 ms with 60 Full HD pictures each second. That memory stays in use until the input goes off. The sound has its own delay, on the page of its device.
 
 Left for the compositor: HDR, NDI, and one display that shows several screens.
 
@@ -60,10 +60,11 @@ LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor 
 | Output | `OutputRenderer.cs`, `WaitableSwapChain.cs` | One thread, one graphics device and one swap chain for each output. After an error it makes them again from the last plan. |
 | Moving preview | `Controls/PlanPanel.cs` | The preview of a screen or an output, the canvas of the slide, theme, prop and shader editors, and the preview in the transition and filter pickers. It has its own renderer in a `SwapChainPanel`, with a low priority. |
 | Still picture | `Controls/PlanImage.cs`, `StillPictures.cs` | Slides, props, themes, stage layouts, the effect gallery, media cards with a shader or a filter, the history and the dry run. One worker thread with its own device draws them into bitmaps. |
-| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one for each video in the objects of a slide or a shader, in frame server mode. It plays only the pictures. Each output gets a copy of each frame. A video that loops has no stop at the end of a round: `Mp4Pictures.cs` finds the time of its first picture and hides the sound from the player, and a list with one item starts the next round. |
-| Video input | `InputFeed.cs`, `Data/VideoInputs.cs` | A camera, a capture card or the test picture is a clip of `VideoDeck`: one player for all places that show it. The device is on only while something shows it, and until that has faded. When it stops, the operator gets a message and the app tries again every 3 seconds. After a refusal by Windows it waits until its window is active again. |
+| Video | `VideoDeck.cs` | One `MediaPlayer` for each layer, and one for each video in the objects of a slide or a shader, in frame server mode. It plays only the pictures. Each output gets a copy of each frame. A video that loops has no stop at the end of a round: `Mp4Pictures.cs` finds the time of its first picture and hides the sound from the player, and a list with one item starts the next round. For a WMV, MKV or WebM file, `FilePictures.cs` asks Windows for the times of the first and the last picture. |
+| Video input | `InputFeed.cs`, `Data/VideoInputs.cs` | A camera, a capture card or the test picture is a clip of `VideoDeck`: one player for all places that show it. The device is on only while something shows it, and until that has faded. When it stops, the operator gets a message and the app tries again every 3 seconds. After a refusal by Windows it waits until its window is active again. An input without a picture is clear, also in the fill and the key, so it does not cover the camera of a video mixer. Each input has a delay (`DelayMs`, up to 500 ms) for all places that show it. |
 | Sound | `SoundDeck.cs`, `SoundDevices.cs` | Plays the audio bin, with a fade between two songs, and the test tones. Videos and songs play on the Main device, with its level, its delay and its routes. |
 | Mixer | `MixedSound.cs`, `SoundFile.cs`, `SoundEngine.cs` | Plays one sound. Media Foundation decodes the file, and XAudio2 sends each channel to the channels of the device. The sound of a video follows its pictures. |
+| Audio input | `InputSounds.cs`, `LiveSound.cs`, `MicrophoneFeed.cs`, `Data/AudioInputs.cs` | A microphone, a line in, the sound of a capture card, or the test sound. WASAPI gives the samples in shared mode to a thread of the app, a ring buffer holds them, and a voice of XAudio2 plays them. Each input has a level, a mute, a delay (`DelayMs`, up to 1500 ms) and a pair of app channels; the level, the delay and the routes of Main come on top. The device is on only while something uses it. When it stops, the operator gets a message and the app tries again every 3 seconds, but not after a refusal by Windows. |
 
 Decisions, with the reason from measurements on three displays (240, 60 and 60.26 Hz):
 
@@ -72,9 +73,12 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 - **The displays of one wide picture share the plan and the clock** (`FrameClock`), so a fade starts at the same time on all of them.
 - **A preview never uses the device of an output.** It draws the same plan again, at about 30 pictures a second (60 on a 240 Hz display). A second preview is a second swap chain, and Microsoft advises at most four `SwapChainPanel`s, so a list of cards uses still pictures. A preview that is hidden has no renderer: the editors of the Edit page stay in memory, and only the one that shows has a swap chain.
 - **A preview shows the still of a video.** The large preview of the Show page shows a video input live, because an input has no still. To show the video, the player must make one more copy of each frame while the outputs wait for theirs. The preview can then make an output late.
-- **A page that appears can stop the video for a moment.** A garbage collection stops the output thread and the player. Its length grows with the XAML objects in memory, so a page that stays after it closes makes each gap longer. Do not put a `DispatcherQueueTimer` in a control: use `Ui.Pause`. Take each handler of a static event off again when the control goes away. `cpres performance` counts the pages in memory. The gap no longer grows, but it can still be over the limit.
+- **A page that appears can stop the video for a moment.** A garbage collection stops the output thread and the player. Its length grows with the XAML objects in memory, so a page that stays after it closes makes each gap longer. Do not put a `DispatcherQueueTimer` in a control: use `Ui.Pause`. Take each handler of a static event off again when the control goes away. `cpres performance` counts the pages in memory; Settings does not show that number, because an operator can do nothing with it. Three things keep the stop short: the collector works with 4 threads (`ServerGarbageCollection`), the window cleans up 400 ms after each page change, so that old pages do not wait together, and the Show page makes few cards outside the view. Measured on 26 December 2026 with a video and a page change each 2 s: a stop takes 10 to 35 ms, and it was 45 to 84 ms before.
+- **An element with `x:Load` can get lost.** When the value is already true while the control loads, WinUI makes the element but does not put it into the control. `SlideCard` waits for its item for that reason. Look at the result in each list and in Reflow, which sets the item before the card loads.
 - **`CopyFrameToVideoSurface` must hold the lock of the device.** Without it the player and the output use the device at the same time, and the graphics driver fails. That can hang the whole computer. The same is true for each encoder that will read textures, for a recording or for NDI.
 - **The picture leads and the sound follows.** The sound starts at the place of the first picture, and its speed changes by at most 0.5 % to stay there. The place comes from the edit list of the MP4 file, which Windows ignores. On 25 December 2026, at an output with 60 pictures a second, the sound was within 13 ms of the picture in MP4 files, with and without B-frames, once and in a loop, and within 28 ms in an MKV file.
+- **No audio input comes on by surprise.** A live microphone on the speakers of the same room can whistle. So an input is on only after a click, a macro or a command, or while a video input shows that has it as its `Sound`. A start of the app begins with every input off, and to open a page or to add an input turns none on. A button on the page of an input shows its level, and nobody hears it. ProPresenter keeps a mode that is active at launch; the app does not copy that. The Show page has every input below the transport, with its level and a mute, so one click is enough to silence it.
+- **A live sound waits a little, and its speed follows the clock of its device.** Two devices never have the same clock. The app holds 25 ms of sound, and 10 ms more after each gap, up to 100 ms. The speed changes by at most 0.5 %. In a simulated hour with clocks up to 1000 ppm apart, the sound had no gap and was at most 8 ms from its place in the first two minutes and 0.4 ms after that. On 26 December 2026, with the test sound and the real mixer, the counters of the app gave 63 to 98 ms from the source to the device, and the sound stayed within 6 ms of its place. There were two gaps in six minutes, both while the computer built the app. A real microphone is not checked: the capture code is checked only up to the point where Windows gives the samples.
 - **`OutputSnapshot` stays on the UI thread.** `Follow` changes its dictionaries after a rename, and `Carried` is a slide that a person can edit. Give only the plan to another thread, and never put a GPU object into a plan.
 
 **Acceptance criteria.** A change to the outputs, the start or the page load is finished when it is inside these limits. Measured on the development computer at 4K and 60 Hz, from the action to the changed pixels on the display. ProPresenter 22.2 is the baseline, and it opened a larger library than the app, which had the samples. The previews on the compositor did not change these times: the build before them gave the same in turn.
@@ -86,7 +90,7 @@ Decisions, with the reason from measurements on three displays (240, 60 and 60.2
 | Audience screens on or off | 50 ms | 9 to 35 ms | 22 to 46 ms |
 | Longest gap in a video that plays | 50 ms | 50 ms at rest and at the end of a loop, 50 to 83 ms at a page change, **over the limit** | not measured |
 
-The row for the video was measured on 25 December 2026, on a small window and at 2560×720, not at 4K. The app timed itself there. The same run gave: start 1.0 s, but 3.0 s for the first start after a publish; a click 37 ms at most; screens on 50.4 ms at most; screens off 7 to 11 ms in the middle and 53 ms once.
+The row for the video was measured on 25 December 2026, on a small window and at 2560×720, not at 4K. The app timed itself there. The same run gave: start 1.0 s, but 3.0 s for the first start after a publish; a click 37 ms at most; screens on 50.4 ms at most; screens off 7 to 11 ms in the middle and 53 ms once. After that the cause of the gap at a page change got smaller (section 2), and the first start after a publish went from 3.2 to 1.9 s. The gap and the screens are not measured again on a display since then.
 
 These are also true, on a real display:
 
@@ -96,17 +100,17 @@ These are also true, on a real display:
 
 Do not make unit tests of the times, because other work on the computer changes them. The app must count late frames and measure these times itself, and `cpres` must report them (T6, performance numbers). `cpres performance` and Settings › Screens › Rendering show them. Each time ends when Windows gives the picture to the display, not when the light changes. An output that another window covers has no numbers. Do not add a separate program to measure. Unit tests of the outputs are only for faults that a person sees too late, such as an output that does not start again.
 
-What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposite`), another thread reads the library while the UI thread makes the window, and the page comes before the title bar. Do not read the library in the constructor of a page or the window.
+What keeps the start short: the app is compiled ahead (`PublishReadyToRunComposite`), another thread reads the library while the UI thread makes the window, and the page comes before the title bar. The first start after a publish is slower, because the virus scanner of Windows reads each new file, about 20 ms for each. `Program.OpenFiles` opens the files at the same time, so the scanner works on them together. About 0.4 s of that pass before the app gets control. Do not read the library in the constructor of a page or the window.
 
 Limits of the playback now:
 
 - **Media with more than two channels** is mixed down to two. A source plays into one pair of channels.
 - **Routes to more than two channels of a device** have only unit tests. The development computer has no such device.
-- **When the operator turns the loop on while the video plays**, one picture can stay for up to 60 ms at that moment. The turns after it have no gap.
-- **WMV and MKV files** can still stop for a moment at the end of a round: 67 ms in an MKV file.
+- **AVI files** still stop at the end of each round: 60 to 450 ms, by the kind of the pictures in the file. Windows starts these files again slowly. MP4, MOV, WMV, MKV and WebM files do not stop (34 to 46 ms between two pictures on 26 December 2026, at 24 and 30 pictures a second). Use one of these for a loop.
+- **A WMV or MKV file needs a moment at its first cue**, because the app reads its end to find the last picture: 3 to 5 ms for a small file, and about 85 ms for 4K with 80 Mbit/s and 10 seconds between whole pictures. The app stops after 100 ms, and the file then plays with a gap in its loop.
 
-- **No real camera has been on.** The test picture proves the way from a live source to the outputs. A camera uses `MediaSource.CreateFromMediaFrameSource` in the same player, and Microsoft does not say that this works in frame server mode. Try a camera before you rely on this part. If it does not work, `MediaFrameReader` gives the pictures, and `InputFeed` is the only file that changes.
-- **Windows asks for permission for each app** when it uses a camera for the first time (Insider builds from autumn 2026, and soon all builds). So show each camera once on its page in Settings before a service. On the development computer, build 26340, a virtual camera first got no answer and then a refusal, and nobody saw a question. After 6 seconds without a picture, or after a refusal, the operator gets a message. The app has no signature, so Windows lists it as an unsigned app.
+- **One real camera has been on**, a Logitech BRIO on December 26, 2026, in three rehearsal windows. `MediaSource.CreateFromMediaFrameSource` works in the player in frame server mode, although Microsoft does not say so. The picture came 1.7 seconds after the command, in Full HD with almost 60 pictures each second. No output was late, with a delay of 0, 300 and 500 ms. The time from the lens to the display is not measured, but the user moved a hand in front of the camera and the picture followed quickly enough. No capture card was tested.
+- **Windows asks for permission for each app** when it uses a camera for the first time (Insider builds from autumn 2026, and soon all builds). So show each camera once on its page in Settings before a service. On the development computer, build 26340, the first try got no answer, and then Windows turned the switch of the app off without a question that somebody saw. The switch is in Settings, Privacy & security, Camera, under "Let unsigned apps access your camera", and only the user can turn it on. Windows lists an unsigned app by its path, so a copy in another folder has a switch of its own. After 6 seconds without a picture, or after a refusal, the operator gets a message.
 - **A camera sends at most Full HD** to the outputs, with up to 60 pictures each second.
 
 ## 3. Flexible layers
@@ -150,10 +154,11 @@ Many effects follow two open projects, `shaders` and `vhs-productions`. They are
 How the effects stay fast:
 
 - **One pass is the rule.** A filter that needs a wide blur calls `Soft`. The renderer then makes one small chain of half-size pictures, and each read of the blur costs the same for every radius. The next effect uses the same textures again.
-- **`Soften` runs a part of the effect at a lower resolution first**, for a glow or a bloom.
+- **`Soften` runs a part of the effect at a lower resolution first**, for a glow or a bloom. In a transition it can mix both pictures before the blur, so one blur is enough.
 - **`Before` gives the picture of the last frame** to effects with a trail. A still has no last frame, so such an effect must also look right without it.
 - **A shape is a distance function.** The form, the edge, the light and the bend of glass come from arithmetic. A shape has no texture, and only its own area is drawn.
 - **Only an effect that asks gets more textures.** The renderer finds the calls in the code of the effect.
+- **Code that only makes light has at most 1080 lines**, also with words, media or a shape in the same background. Code that reads the picture below it has all lines of the output.
 
 Rules:
 
@@ -162,7 +167,7 @@ Rules:
 - **What does not change stays.** A background that stays the same does not take part in the transition of the words.
 - **A change in the middle of a transition goes on from the picture on the screen**, so a fast operator never sees a jump.
 - **Code that does not compile never stops the show.** `cpres apply` refuses it. The editor keeps the text and shows the error; a transition with an error becomes a dissolve.
-- **A shader that could stop the graphics card never reaches a screen.** The app measures new code first, on a device of its own (`ShaderSpeed.cs`). Over 250 ms for one picture, the screens leave it out: a filter shows the picture without it, and a transition becomes a dissolve. The operator sees a warning. Over one frame, it runs and has a mark. The mark counts the size that the code really draws: 1080 lines for a background of code only, and the size of the largest output for the rest.
+- **A shader that could stop the graphics card never reaches a screen.** The app measures new code first, on a device of its own (`ShaderSpeed.cs`). Over 250 ms for one picture, the screens leave it out: a filter shows the picture without it, and a transition becomes a dissolve. The operator sees a warning. Over 85 % of one frame, it runs and has a mark, because the rest of the picture needs time too. The mark counts the size that the code really draws: 1080 lines for code that only makes light, and for the rest the size of the largest output that is set up, also while that output is off. A shape counts a third of that.
 - **A loop in a shader ends after 20,000 steps.**
 - **A theme brings its layers.** Applying another theme replaces them, and the slide's own objects stay. In the theme editor a new shader goes below the words.
 - **A prop has filters**, with the same list as an object.
@@ -175,19 +180,30 @@ Rules:
 | 48 backgrounds | 0.3 ms | 25 MB | 13 ms (Mountain ridges) | 3.7 ms |
 | 91 filters | 1.2 ms | 34 to 73 MB | 13 ms (Compression) | 3.8 ms |
 | 26 materials, five shapes at the same time | 2.9 ms | 50 to 103 MB | 16 ms (Ice) | 6.9 ms |
-| 56 transitions | 2.5 ms (Blur) | 68 to 88 MB | 11 ms (Dispersion Blur) | 2.9 ms |
+| 56 transitions | 2.5 ms (Blur) | 68 to 88 MB | 8 ms (Dispersion Blur) | 2.9 ms |
 | Five filters and frosted glass over a picture | 1.5 ms | 86 MB | 21 ms | |
 
-At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. Backgrounds of shader code only, and transitions of media, have at most 1080 lines, so they cost the same on a 4K screen. Transitions between slides, filters, and backgrounds with words, media or a shape have the full size. A background with a picture, words and two shapes takes 2.7 ms at 4K on the RTX 5090 and 55 ms on the Radeon. On the Radeon at 1080 lines each effect alone stays under one frame, but a long list of filters does not. At 4K these are over one frame there: backgrounds with media, Cracked glass, and the slide transitions Dispersion Blur (35 ms) and Noise Dissolve (20 ms). Not every effect was measured at 4K on the Radeon.
+At 4K the RTX 5090 needs at most 2.9 ms and 300 MB. On the Radeon at 1080 lines each effect alone stays under one frame, but a long list of filters does not.
+
+**4K on the Radeon.** All effects were measured on 26 December 2026, not on a screen. A frame has 16.7 ms. The times of filters and materials are for their code alone; the rest of a simple picture takes about 2 ms more.
+
+| Set | Result |
+| --- | --- |
+| Backgrounds | All 48 are under one frame, because they have 1080 lines. Aurora or Mountain ridges with a picture, words and a plain shape takes 14 to 15 ms. With a glass shape too, it takes 17 to 18 ms. |
+| Transitions between slides | 53 of 56 are under one frame. Noisy Zoom takes 21.5 ms, Noise Dissolve 18.2 ms and Whip 16.8 ms. These three have the mark, and also four that are near the limit: Pull Through, Dispersion Blur, Film Burn and Color Burn. |
+| Filters over the whole picture | 57 of 91 are fast enough. The other 34 have the mark. The slowest are Compression (50 ms), Paper (46 ms), Outline (43 ms) and Cracked glass (41 ms). |
+| Materials | All 26 are under one frame on a shape of a third of the picture. Ice is near the limit there (14 ms) and has the mark. 23 are over one frame when the shape fills the picture. The slowest is Ice (43 ms). |
+
+A filter on a media item with fewer lines than the output takes less time than its mark says.
 
 ## 5. ProPresenter features, in order
 
 | Step | Features (numbers of the gap catalog) | What it adds to the model and commands |
 | --- | --- | --- |
-| A | T1 groups and labels, T2 key mappings, E7 new from text | Built, with S1, the slide actions. Kinds `group` and `label`; the setting `shortcuts`; `cpres set-text --headings`. `Data/Shortcuts.cs` has every command that can have a key. The hot key of a slide takes it live on the Show page; `Shortcuts.SlideFor` has the order of the keys. New from text also reads a text file. |
+| A | T1 groups and labels, T2 key mappings, E7 new from text | Built, with S1, the slide actions. Kinds `group` and `label`; the setting `shortcuts`; `cpres set-text --headings`. `Data/Shortcuts.cs` has every command that can have a key. The hot key of a slide takes it live on the Show page; `Shortcuts.SlideFor` has the order of the keys. New from text also reads a text file. Reflow makes only the text boxes and cards near the view, so 3,000 slides open in about one second or less; most of that second is the blocks on the right, when an item has hundreds of groups. |
 | B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1). |
-| C | Video and audio playback, S2 continuous playlist, T10 media | Built. Videos and the audio bin play (section 2). Each item has an end action: hold, stop, loop or go to the next one (`Data/LiveState.Ends.cs`). "Go on by itself" on the Show page starts the next item of the service. Settings › Media has the choices for new files, what the audio does when a video plays in the foreground, and the media that nothing uses (`Data/UnusedMedia.cs`, `cpres list media --unused`). |
-| D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | Built: the kind `input` for video, the kind `mask`, and the key and the delay of an output. Settings › Video inputs has a page for each input. Decided: no output target now (section 1). Left: **audio inputs**. The mixer plays files that it reads ahead (`ISamples`). A microphone needs a capture path with its own clock, a small buffer, and a correction when the clocks of two devices drift. That is a part of its own. An input has no delay of its own; the output has one. |
+| C | Video and audio playback, S2 continuous playlist, T10 media | Built. Videos and the audio bin play (section 2). Each item has an end action: hold, stop, loop or go to the next one (`Data/LiveState.Ends.cs`). "Go to the next one" takes the next slide of the service when a slide brought the video, and at the end of the service the last picture stays. For a video from the bin, it is the next one of the folder. "Go on by itself" on the Show page starts the next item of the service. Settings › Media has the choices for new files, what the audio does when a video plays in the foreground, and the media that nothing uses (`Data/UnusedMedia.cs`, `cpres list media --unused`). |
+| D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | Built: the kinds `input` for video, `audio-input` and `mask`, and the key and the delay of an output. Settings › Video inputs and Settings › Audio have a page for each input. A video input can have an audio input as its sound, and the two delays bring them together. Decided: no output target now (section 1). Left: a check with a real microphone and a real capture card. |
 | E | S5 and T9 record and stream, S6 timecode | One more output of the compositor. |
 | F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, C1 calendar, F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |
 | G | E3 builds, E5 chord charts, E6 guides, T11 MIDI, T12 language, F2 print | When the app needs them. |
@@ -215,7 +231,7 @@ Missing: a log of changes with a time and a device, a rule for two edits of one 
 3. The compositor, with video playback. Built, for the output windows and the previews.
 4. Shaders and transitions. Built.
 5. Steps B and C. Built.
-6. Layer properties and step D on the compositor. Built, without audio inputs.
+6. Layer properties and step D on the compositor. Built. A real microphone is not checked.
 7. MCP and cloud sync at any time.
 
 ## Sources

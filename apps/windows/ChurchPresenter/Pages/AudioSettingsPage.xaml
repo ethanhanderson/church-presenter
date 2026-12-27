@@ -7,7 +7,7 @@
     xmlns:local="using:ChurchPresenter.Pages"
     xmlns:controls="using:ChurchPresenter.Controls"
     Background="Transparent">
-    <!-- Settings › Audio: where the sound goes (outputs), how many channels the app mixes, and which channels each source uses. -->
+    <!-- Settings › Audio: where the sound goes (outputs), the live sound that comes in (inputs), how many channels the app mixes, and which channels each source uses. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
         <Grid>
@@ -45,6 +45,23 @@
                     </DataTemplate>
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
+
+            <Grid Margin="0,16,0,4" ColumnSpacing="16">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="1,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Inputs" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="A microphone, a line in or the sound of a capture card. An input starts off. Turn it on under the transport of the Show page, or give it to a video input." TextWrapping="Wrap"
+                               Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <DropDownButton Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Add audio input" AutomationProperties.AutomationId="AddAudioInput">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                        <TextBlock Text="Add input" />
+                    </StackPanel>
+                    <DropDownButton.Flyout><MenuFlyout x:Name="AddMenu" Placement="BottomEdgeAlignedRight" Opening="OnAddOpening" /></DropDownButton.Flyout>
+                </DropDownButton>
+            </Grid>
+            <StackPanel x:Name="InputsPanel" Spacing="4" />
 
             <TextBlock Text="Channels" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <tk:SettingsExpander Header="Channel count" Description="Sources play into pairs of these channels. Each output sends them to its device." AutomationProperties.AutomationId="ChannelCountSetting">

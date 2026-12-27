@@ -25,6 +25,7 @@ public static class Ui
     public static SolidColorBrush Brush(Color c) => new(c);
     public static Visibility Vis(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Hide(bool b) => b ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility Lacks(string? s) => string.IsNullOrEmpty(s) ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Has(string? s) => string.IsNullOrEmpty(s) ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>The color of a text such as "#1F2937". Black when it is something else.</summary>

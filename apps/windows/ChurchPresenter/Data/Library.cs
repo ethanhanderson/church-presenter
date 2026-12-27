@@ -62,7 +62,7 @@ public sealed class LibraryEntry : IContent
     public IReadOnlyList<string> UsedIn => Plans.Using(Id).Where(p => !p.IsTemplate && p.Date >= DateTime.Today).OrderBy(p => p.Date).Select(p => p.ShortName).ToList();
 
     public string KindName => Kind switch { ItemKind.Song => "Song", ItemKind.Scripture => "Scripture", ItemKind.Media => "Media", _ => "Presentation" };
-    public string Glyph => Summary.Destination == Destination.Announcements ? "\uE789" : Kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" };
+    public string Glyph => Summary.Destination == Destination.Announcements ? "\uE789" : ServiceItem.IconOf(Kind);
     public string SlidesText => Slides == 1 ? "1 slide" : $"{Slides} slides";
     public string Detail => Kind == ItemKind.Song ? $"{Groups} · {Arrangements} arrangement{(Arrangements == 1 ? "" : "s")}" : SlidesText;
     public string UsedInText => UsedIn switch

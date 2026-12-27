@@ -18,7 +18,7 @@ public sealed class ContentTests
     [
         typeof(ServiceItem), typeof(Theme), typeof(PropItem), typeof(StageLayout), typeof(Look), typeof(LookPreset),
         typeof(ClearGroup), typeof(ShowTimer), typeof(ShowMessage), typeof(AudioPlaylist), typeof(Macro), typeof(ServicePlan),
-        typeof(SlideGroup), typeof(SlideTag), typeof(Shader),
+        typeof(SlideGroup), typeof(SlideTag), typeof(Shader), typeof(AudioInput),
     ];
     static IEnumerable<object[]> AllKinds => Kinds.Select(t => new object[] { t });
 
@@ -141,6 +141,22 @@ public sealed class ContentTests
     {
         var add = list.GetType().GetMethods().First(m => m.Name == (list is IDictionary ? "TryAdd" : "Add"));
         for (int n = r.Next(4); n > 0; n--) add.Invoke(list, [.. add.GetParameters().Select(p => Make(p.ParameterType, r))]);
+    }
+
+    /// <summary>A slider records its step when it rests. An undo before that takes back the slider, not the step before it.</summary>
+    [TestMethod]
+    public void AnUndoTakesBackTheChangeThatStillWaits()
+    {
+        var steps = new UndoStack();
+        string now = "", waits = "";
+        steps.Do("first", () => now += "1", () => now = now[..^1]);
+        void Record() { if (waits.Length > 0) steps.Record(waits, () => now += "2", () => now = now[..^1]); waits = ""; }
+        steps.Settling += Record;
+        (now, waits) = ("12", "slider");
+        steps.Undo();
+        Assert.AreEqual(("1", "first", "slider"), (now, steps.UndoName, steps.RedoName));
+        steps.Redo();
+        Assert.AreEqual("12", now);
     }
 
     static void Same(object? a, object? b, string path)

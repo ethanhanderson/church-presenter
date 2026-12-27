@@ -132,13 +132,13 @@ public sealed class ShaderTests
     }
 
     /// <summary>
-    /// The mark of a code counts the size that the plan really gives it: 1080 lines for code alone, and all lines of the output in one
-    /// picture with media, words or a shape. So the marks and the plan must agree for each kind of layer.
+    /// The mark of a code counts the size that the plan really gives it: 1080 lines for code that only makes light, and all lines of the
+    /// output for code that works on a picture with media, words or a shape. So the marks and the plan must agree for each kind of layer.
     /// </summary>
     [TestMethod]
     public void TheMarkCountsTheRealSizeOfABackground()
     {
-        const string code = "float4 Draw(float2 uv) { return float4(0, 0.5, 0, 1); }";
+        const string light = "float4 Draw(float2 uv) { return float4(0, 0.5, 0, 1); }", code = "float4 Draw(float2 uv) { return Picture(uv) * 0.5; }";
         CanvasObject Code() => ShaderCatalog.CodeLayer("Code", code);
         CanvasObject Of(CanvasKind kind) => new() { Kind = kind, Name = "Other", Text = "Words", W = 400, H = 200, FontSize = 40, Fill = Red };
         var glass = Of(CanvasKind.Shape);
@@ -149,33 +149,69 @@ public sealed class ShaderTests
         [
             ("code", [Code()], false, false),
             ("code and a filter", [Code(), ShaderCatalog.FilterLayer("Invert")], false, false),
-            ("media", [Code(), Of(CanvasKind.Media)], true, false),
-            ("words", [Code(), Of(CanvasKind.Text)], true, false),
-            ("a shape", [Code(), Of(CanvasKind.Shape)], true, false),
+            ("media", [Code(), Of(CanvasKind.Media)], true, true),
+            ("words", [Code(), Of(CanvasKind.Text)], true, true),
+            ("a shape", [Code(), Of(CanvasKind.Shape)], true, true),
             ("glass", [Code(), glass], true, true),
             ("words and a filter", [Code(), Of(CanvasKind.Text), ShaderCatalog.FilterLayer("Invert")], true, true),
             ("turned code and words", [turned, Of(CanvasKind.Text)], false, false),
         ];
         // Whether the plan draws the code itself, and not something around it, with all lines.
-        static bool IsFull(FramePlan plan) => plan.Layers.SelectMany(l => l.Items).OfType<EffectItem>().Any(e => e.IsFull && e.Steps.Any(s => s.Code == code));
+        static bool IsFull(FramePlan plan, string code) => plan.Layers.SelectMany(l => l.Items).OfType<EffectItem>().Any(e => e.IsFull && e.Steps.Any(s => s.Code == code && s.IsFull));
         var plans = new PlanBuilder(_ => new(1.33, 1.08), _ => 0);
         foreach (var (name, layers, background, slide) in cases)
         {
             var shader = new Shader { Name = "Test", Use = ShaderUse.Background };
             var theme = new ThemeSlide { Name = "Test" };
             foreach (var o in layers) { shader.Layers.Add(o); theme.Objects.Add(o); }
-            Assert.AreEqual(background, IsFull(plans.Card(shader)!), $"plan of a background with {name}");
+            Assert.AreEqual(background, IsFull(plans.Card(shader)!, code), $"plan of a background with {name}");
             Assert.AreEqual(background, ShaderCatalog.CodesOf(shader).Contains(new(code, true)), $"mark of a background with {name}");
-            Assert.AreEqual(slide, IsFull(plans.OnScreen(theme)), $"plan of a slide with {name}");
+            Assert.AreEqual(slide, IsFull(plans.OnScreen(theme), code), $"plan of a slide with {name}");
             Assert.AreEqual(slide, ShaderCatalog.CodesOf(theme.Objects).Contains(new(code, true)), $"mark of a slide with {name}");
+            // Code that only makes light has 1080 lines with each of them.
+            foreach (var o in layers.Where(o => o.Code == code)) o.Code = light;
+            Assert.IsFalse(IsFull(plans.Card(shader)!, light), $"plan of light with {name}");
+            Assert.IsFalse(ShaderCatalog.CodesOf(shader).Contains(new(light, true)), $"mark of light with {name}");
         }
+    }
 
-        // At 4K the same code has four times as many pixels.
-        double alone = ShaderSpeed.Usual(new(code));
-        ShaderSpeed.Output(3840, 2160);
-        Assert.AreEqual(2.0736, alone, 1e-6);
-        Assert.AreEqual(2.0736, ShaderSpeed.Usual(new(code)), 1e-6);
-        Assert.AreEqual(8.2944, ShaderSpeed.Usual(new(code, true)), 1e-6);
+    /// <summary>The marks count the size of the screens that are set up, before one of them shows a picture, and follow when they change.</summary>
+    [TestMethod]
+    public void TheMarksKnowTheSizeOfTheScreens()
+    {
+        static (int, int) Size(OutputKind kind, int w, int h)
+        {
+            var screen = new Screen { Key = "test", Name = "Test", Outputs = [new ScreenOutput(Guid.NewGuid(), kind, "one", Shape: 16 / 9.0)] };
+            var output = screen.Outputs[0];
+            return PlanPainter.SizeOf(OutputWindows.PlanOf(screen, output, PlanBuilder.Blank(screen, OutputWindows.ShapeOf(screen, output, (double)w / h))), w, h);
+        }
+        Assert.AreEqual((3840, 2160), Size(OutputKind.Display, 3840, 2160));
+        Assert.AreEqual((960, 540), Size(OutputKind.Window, 960, 540));
+        try
+        {
+            ShaderSpeed.Outputs([(960, 540), (3840, 2160)]);
+            Assert.AreEqual(2.0736, ShaderSpeed.Usual(new("light")), 1e-6);
+            Assert.AreEqual(8.2944, ShaderSpeed.Usual(new("filter", true)), 1e-6);
+            Assert.AreEqual(8.2944 / 3, ShaderSpeed.Usual(new("Shape(uv)", true)), 1e-6);
+        }
+        finally { ShaderSpeed.Outputs([]); }
+        // A small window does not hide that the code is slow on a normal screen.
+        Assert.AreEqual(2.0736, ShaderSpeed.Usual(new("filter", true)), 1e-6);
+    }
+
+    /// <summary>A transition can mix both pictures before the blur. The blur is then new in each frame, and at both ends it is the picture itself.</summary>
+    [TestMethod]
+    public void ATransitionBlursTheMixOfBothPictures()
+    {
+        using var device = new CanvasDevice();
+        const string code = "float4 Soften(float2 uv) { return lerp(From(uv), To(uv), Progress); } float4 Draw(float2 uv) { return Soft(uv, 40); }";
+        Assert.IsNull(ShaderCode.Problem(code));
+        foreach (var (at, wanted) in new[] { (0.0, Red), (1.0, Blue), (0.5, Color.FromArgb(255, 100, 0, 100)) })
+        {
+            var mix = new MixItem(All, [new BoxItem(All, new(Red))], [new BoxItem(All, new(Blue))], new(code, ShaderValues.None, 1), at);
+            var pixel = Draw(device, mix)(90, 50);
+            Assert.IsLessThan(5, Off(pixel, wanted), $"at {at}: {pixel}");
+        }
     }
 
     /// <summary>A new background of a theme hides no words, and shows over the background that was there.</summary>

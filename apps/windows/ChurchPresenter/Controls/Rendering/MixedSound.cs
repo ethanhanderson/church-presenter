@@ -9,13 +9,14 @@ namespace ChurchPresenter.Controls.Rendering;
 /// </summary>
 sealed record SoundPath(string? Device, (int Side, int Channel)[] Routes)
 {
-    /// <summary>The path of a source that plays into a pair of app channels. An app channel with mute, or without the solo of another one, sends nothing.</summary>
+    /// <summary>The path of a source that plays into a pair of app channels. An app channel with mute, or without the solo of another one, sends nothing, and a device channel with mute gets nothing.</summary>
     public static SoundPath Of(AudioOutput output, int pair) =>
-        new(SoundDevices.IdOf(output), [.. output.Routes.Where(r => pair >= 0 && (r.App - 1) / 2 == pair && output.IsHeard(r.App)).Select(r => ((r.App - 1) % 2, r.Device))]);
+        new(SoundDevices.IdOf(output), [.. output.Routes.Where(r => pair >= 0 && (r.App - 1) / 2 == pair && output.IsHeard(r.App) && !output.IsDeviceMuted(r.Device)).Select(r => ((r.App - 1) % 2, r.Device))]);
 
-    /// <summary>The path of the test tone: from each app channel that has it on. Mute and solo are true for the tone too.</summary>
+    /// <summary>The path of the test tone: from each app channel that has it on, and to each device channel that has it on. Mute and solo are true for the tone too.</summary>
     public static SoundPath OfTone(AudioOutput output) =>
-        new(SoundDevices.IdOf(output), [.. output.Routes.Where(r => output.IsChannelTone(r.App) && output.IsHeard(r.App)).Select(r => (0, r.Device)).Distinct()]);
+        new(SoundDevices.IdOf(output), [.. output.Routes.Where(r => output.IsChannelTone(r.App) && output.IsHeard(r.App)).Select(r => r.Device)
+            .Union(Enumerable.Range(1, output.DeviceChannels).Where(output.IsDeviceTone)).Where(d => !output.IsDeviceMuted(d)).Select(d => (0, d))]);
 
     /// <summary>
     /// How loud each channel of a sound is on each channel of the device: first all channels of the sound for the first channel of the

@@ -82,14 +82,17 @@
                 <ColumnDefinition Width="*" MinWidth="420" />
             </Grid.ColumnDefinitions>
 
-            <!-- Words: one card per slide, under its group, in the arrangement's order. Built in code from the item's slides. -->
+            <!-- Words: one card per slide, under its group, in the arrangement's order. Only the cards near the view exist. -->
             <Grid Style="{StaticResource EditorNavigatorStyle}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <ScrollViewer x:Name="SlideScroll" VerticalScrollBarVisibility="Auto" Padding="16,16,20,8">
-                    <StackPanel x:Name="SlideBoxes" AutomationProperties.AutomationId="ReflowSlideBoxes" AutomationProperties.Name="Slide words" />
+                <ScrollViewer x:Name="SlideScroll" VerticalScrollBarVisibility="Auto" VerticalAnchorRatio="0" Padding="16,16,20,8">
+                    <ItemsRepeater x:Name="SlideBoxes" TabFocusNavigation="Local" Margin="0,0,0,20" AutomationProperties.AutomationId="ReflowSlideBoxes" AutomationProperties.Name="Slide words"
+                                   ElementPrepared="OnWordsPrepared" ElementClearing="OnWordsClearing">
+                        <ItemsRepeater.ItemTemplate><DataTemplate><local:ReflowWords /></DataTemplate></ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
                 </ScrollViewer>
                 <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}" Padding="16,0">
                     <Grid.ColumnDefinitions>
@@ -186,7 +189,7 @@
 
                 <!--
                     The slides the arrangement plays, in blocks of one group. Dragging any slide moves its block, and the line shows where it
-                    lands. Clicking a card puts the caret in its words. Built in code.
+                    lands. Clicking a card puts the caret in its words. Built in code; only the cards near the view exist.
                 -->
                 <Grid Grid.Row="2" Background="Transparent" AllowDrop="True" DragOver="OnBlockDragOver" DragLeave="OnBlockDragLeave" Drop="OnBlockDrop">
                     <ScrollViewer x:Name="OrderScroll" VerticalScrollBarVisibility="Auto" Padding="16">

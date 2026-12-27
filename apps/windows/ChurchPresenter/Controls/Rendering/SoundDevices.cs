@@ -41,11 +41,8 @@ static class SoundDevices
             for (int n = 2; _byName.ContainsKey(name); n++) name = $"{d.Name} ({n})";
             _byName[name] = d;
         }
-        AudioSetup.Current.SetHardware(_byName.Select(d => new AudioDevice(d.Key, Channels(d.Value))).ToArray());
+        AudioSetup.Current.SetHardware(_byName.Select(d => new AudioDevice(d.Key, AudioDevice.ChannelsIn(d.Value.Properties.GetValueOrDefault(Format)))).ToArray());
     }
-
-    /// <summary>A WAVEFORMATEX has its channel count in the bytes 2 and 3.</summary>
-    static int Channels(DeviceInformation d) => d.Properties.GetValueOrDefault(Format) is byte[] { Length: >= 4 } wave && BitConverter.ToUInt16(wave, 2) is > 0 and var n ? n : 2;
 
     /// <summary>
     /// The device of an output, by the name that Windows uses inside. Null for the Windows default, for a device that is not there, and for

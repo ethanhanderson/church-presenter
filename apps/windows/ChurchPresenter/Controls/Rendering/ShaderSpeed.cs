@@ -26,6 +26,11 @@ static class ShaderSpeed
 {
     /// <summary>Milliseconds that one picture of an output has.</summary>
     const double Frame = 1000 / 60.0;
+    /// <summary>
+    /// The part of them that shaders can take before they get a mark. The other layers need the rest. Also, the check uses small pictures, and
+    /// code that reads far apart takes longer in a large one: Noisy Zoom has 15 ms here and 21 ms on a 4K output.
+    /// </summary>
+    const double Share = 0.85;
     /// <summary>Milliseconds that one draw may take on a screen. Windows stops the card after 2000. The rest is for a card that saves power or has other work.</summary>
     const double Longest = 250;
     /// <summary>Milliseconds that one draw of the check may take, so an output that waits for it is not late.</summary>
@@ -33,19 +38,18 @@ static class ShaderSpeed
     /// <summary>The largest picture of a screen that the check looks at, in millions of pixels: 3840×2160.</summary>
     const double Largest = 8.2944;
     /// <summary>
-    /// The picture that the marks are about, in millions of pixels: for a shape 1000×700, for a background of code only 1920×1080. A
-    /// filter, a transition, and code in one picture with media, words or a shape have the size of the largest output.
+    /// The picture that the marks are about, in millions of pixels: 1920×1080 for code that only makes light, and the size of the
+    /// largest output for a filter, a transition, and code that works on what is below it. A shape has a third of that.
     /// </summary>
-    internal static double Usual(CodeUse use) => use.Code.Contains("Shape(", StringComparison.Ordinal) ? 0.7
-        : use.IsFull || Array.Exists(OfPictures, w => use.Code.Contains(w, StringComparison.Ordinal)) ? Volatile.Read(ref _output) : 2.0736;
-    static readonly string[] OfPictures = ["Picture(", "Edge(", "From(", "To(", "Soft("];
-    static double _output = 2.0736;
+    internal static double Usual(CodeUse use) => !use.IsFull ? Least : Volatile.Read(ref _output) * (use.Code.Contains("Shape(", StringComparison.Ordinal) ? 1 / 3.0 : 1);
+    const double Least = 2.0736;
+    static double _output = Least;
 
-    /// <summary>An output has pictures of this size. It comes on the thread of the output.</summary>
-    public static void Output(int w, int h)
+    /// <summary>The sizes of the pictures of all outputs that are set up, also of those that are off now. The marks count the largest one.</summary>
+    public static void Outputs(IEnumerable<(int W, int H)> sizes)
     {
-        double size = Math.Min(w * (double)h / 1e6, Largest);
-        if (size <= Volatile.Read(ref _output)) return;
+        double size = Math.Min(sizes.Select(s => s.W * (double)s.H / 1e6).Append(Least).Max(), Largest);
+        if (size == Volatile.Read(ref _output)) return;
         Volatile.Write(ref _output, size);
         Changed?.Invoke();
     }
@@ -106,7 +110,7 @@ static class ShaderSpeed
             }
             else Ask(new(code, null), mark: true);
         }
-        return ms <= Frame ? null : $"Slow on this graphics card: one picture takes {ms.ToString("0", CultureInfo.CurrentCulture)} ms, and a smooth one has {Frame.ToString("0", CultureInfo.CurrentCulture)}.";
+        return ms <= Frame * Share ? null : $"Slow on this graphics card: it takes {ms.ToString("0", CultureInfo.CurrentCulture)} ms, and a smooth picture has {Frame.ToString("0", CultureInfo.CurrentCulture)} ms for everything.";
     }
 
     /// <summary>The same as Note, after the times are there. A check that takes too long gives no note.</summary>
@@ -382,8 +386,8 @@ sealed partial class PlanPainter
 
         public void Run()
         {
-            var soft = _painter.SoftFor(_runner, ShaderCode.Reads.Soft, _picture, 10);
-            var softTo = _painter.SoftFor(_runner, ShaderCode.Reads.SoftSecond, _picture, 10);
+            var soft = _painter.SoftFor(_runner, ShaderCode.Reads.Soft, _picture, 10, _picture, 0.5);
+            var softTo = _painter.SoftFor(_runner, ShaderCode.Reads.SoftSecond, _picture, 10, _picture, 0.5);
             var made = _painter.Take((int)_picture.SizeInPixels.Width, (int)_picture.SizeInPixels.Height, _runner.Has(ShaderCode.Reads.Past));
             _runner.Run(made, new(_picture, _picture, soft, softTo, _runner.Has(ShaderCode.Reads.Past) ? _picture : null, 1 / 60.0), 10, 0.5);
             _painter.Give(soft);

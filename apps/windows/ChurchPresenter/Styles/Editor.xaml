@@ -121,10 +121,6 @@
         card color and the group name. Each slide is a Table row: the number cell in the full card color, the body in its deep
         shade with white text. The colors come from the slide data, so these rows look the same in both themes, as Table rows do.
     -->
-    <Style x:Key="ReflowGroupStyle" TargetType="StackPanel">
-        <Setter Property="Margin" Value="0,0,0,20" />
-        <Setter Property="Spacing" Value="4" />
-    </Style>
     <Style x:Key="ReflowGroupHeadingStyle" TargetType="StackPanel">
         <Setter Property="Orientation" Value="Horizontal" />
         <Setter Property="Spacing" Value="8" />
@@ -141,7 +137,7 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
-    <!-- Rows sit 4 px apart (the group's Spacing), as Table rows do. -->
+    <!-- Rows sit 4 px apart (the Spacing of the list), as Table rows do. -->
     <Style x:Key="ReflowSlideCardStyle" TargetType="Grid">
         <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
         <Setter Property="BorderThickness" Value="1" />
@@ -188,7 +184,7 @@
     </Style>
     <Style x:Key="ReflowLeftOutHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
-        <Setter Property="Margin" Value="2,4,0,12" />
+        <Setter Property="Margin" Value="2,4,0,8" />
     </Style>
 
     <!-- A group block: one place in the arrangement's order, with its heading and slides. The background makes the gaps drag too. -->

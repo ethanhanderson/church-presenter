@@ -222,7 +222,7 @@ public abstract class Kind
         return new()
         {
             Kind = this, Id = id, Name = name, Verb = now is null ? "created" : same ? "unchanged" : "updated",
-            Redo = same ? () => { } : redo, Undo = same ? () => { } : undo, Differences = differences, Notes = notes, OnAir = same || now is null ? null : onAir,
+            Redo = same ? () => { } : redo, Undo = same ? () => { } : undo, Differences = differences, Notes = notes, OnAir = same ? null : onAir,
         };
     }
 

@@ -63,6 +63,7 @@ public static partial class ContentLinks
             case VideoInput input:
                 input.Transition = Transition(input.Transition);
                 input.Filters = Filters(input.Filters);
+                input.Sound = V(ContentKind.AudioInput, input.Sound);
                 break;
             case Mask mask:
                 foreach (var o in mask.Objects) Object(o);
@@ -161,6 +162,7 @@ public static partial class ContentLinks
             ("layer", 2) => ContentKind.MediaCue,
             ("timer" or "running" or "start" or "stop" or "reset", 1) => ContentKind.Timer,
             ("run", 1) => ContentKind.Macro,
+            ("input" or "mute" or "signal", 1) => ContentKind.AudioInput,
             ("goto", 1) => ContentKind.Presentation,
             _ => null,
         };
@@ -173,7 +175,7 @@ public static partial class ContentLinks
     });
 
     [GeneratedRegex(@"\{timer:([^}]+)\}")] private static partial Regex TimerToken();
-    [GeneratedRegex("""\b(?<name>[A-Za-z]+)\s*\(\s*"(?<text>[^"]*)"(?:\s*,\s*(?:"(?<text>[^"]*)"|\d+))?\s*\)""")] private static partial Regex Call();
+    [GeneratedRegex("""\b(?<name>[A-Za-z]+)\s*\(\s*"(?<text>[^"]*)"(?:\s*,\s*(?:"(?<text>[^"]*)"|\d+|true|false))?\s*\)""")] private static partial Regex Call();
 
     // ---- The stored form ----
 
@@ -217,7 +219,7 @@ public static partial class ContentLinks
     /// </summary>
     public static void WarmUp()
     {
-        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new ServiceItem { Slides = { new Slide() } }];
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new AudioInput(), new ServiceItem { Slides = { new Slide() } }];
         // Without the names, which belong to the UI thread.
         foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
     }
@@ -342,6 +344,7 @@ public static class ContentNames
         foreach (var l in LabelCatalog.All) yield return (ContentKind.Label, l.Id, null, l.Name);
         foreach (var m in MaskCatalog.All) yield return (ContentKind.Mask, m.Id, null, m.Name);
         foreach (var v in VideoInputs.All) yield return (ContentKind.MediaCue, v.Id, null, v.Name);
+        foreach (var a in AudioInputs.All) yield return (ContentKind.AudioInput, a.Id, null, a.Name);
         foreach (var s in ShaderCatalog.All) yield return (s.Use == ShaderUse.Background ? ContentKind.MediaCue : ContentKind.Shader, s.Id, null, s.Name);
     }
 

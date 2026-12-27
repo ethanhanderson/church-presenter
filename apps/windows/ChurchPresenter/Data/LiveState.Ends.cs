@@ -59,7 +59,7 @@ public sealed partial class LiveState
 
     /// <summary>
     /// One end makes one step at most. In this order: the next song of a playlist, the next slide of the service, the next item of the
-    /// folder, and last the clear.
+    /// folder, and last the clear. What a slide brought never goes to the folder, so at the end of the service nothing new starts.
     /// </summary>
     void OnMediaEnded(string key, int cue)
     {
@@ -68,7 +68,7 @@ public sealed partial class LiveState
         if (Transport.FirstOrDefault(t => t.LayerKey == key) is { } t && t.CueOrder == cue && L(key).IsOn)
         {
             bool next = t.AtEnd == EndAction.Next;
-            if (!(PlaysOn(key, cue, next) ?? (GoesOn(key, next) || next && PlaysNextOfFolder(key))) && t.AtEnd == EndAction.Stop) Stop(key);
+            if (!(PlaysOn(key, cue, next) ?? (GoesOn(key, next) || next && !IsFromService(key) && PlaysNextOfFolder(key))) && t.AtEnd == EndAction.Stop) Stop(key);
         }
         FireTriggers(TriggerKind.MediaEnds, key, why);
     }
@@ -107,6 +107,9 @@ public sealed partial class LiveState
 
     /// <summary>True when the service goes on after this source, for the mark in the transport.</summary>
     public bool ServiceGoesOn(TransportSource t) => !t.IsLooping && Bringer(t.LayerKey) is { } spot && (Continuous && On(spot)!.IsMedia || t.AtEnd == EndAction.Next) && spot.Index + 1 < Slides.Count;
+
+    /// <summary>True when a live slide brought what the layer plays.</summary>
+    public bool IsFromService(string key) => Bringer(key) is not null;
 
     /// <summary>The live slide that brought what a layer plays, the one that was taken last first; null when it came from elsewhere.</summary>
     LiveSpot? Bringer(string key) => Spots.OrderByDescending(s => s == _place).FirstOrDefault(s => Brings(On(s), key));

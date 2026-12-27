@@ -85,21 +85,57 @@ static class Kinds
         {
             Key = "input", Order = 1, Stored = ContentKind.Input, NamedAs = _ => ContentKind.MediaCue, Items = () => VideoInputs.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = v => v.Line,
             Help = "A camera or a capture card, as an item of the media bin",
-            Live = v => Live.Layers.Any(l => l.IsOn && Live.CueOn(l.Key)?.Source == v.Name) ? "It is on the screens." : null,
+            // Also as an object of a slide: an edit of its sound can turn a microphone on.
+            Live = v => Live.Clips().Contains(v.Name) ? "It is on the screens." : null,
             Changed = (v, _) => ContentLists.Publish(v), Withdrawn = ContentLists.Publish,
             Facts = _ => { var info = Json.Object(); info["cameras"] = new System.Text.Json.Nodes.JsonArray([.. Task.Run(VideoDevices.ListAsync).Result.Select(d => (System.Text.Json.Nodes.JsonNode)d.Name)]); return info; },
             Rules =
             [
                 "Source is Device or TestPicture. A Device needs its DeviceName, or a part of it. The get of any input lists the names of the cameras of this computer in info.cameras. Device is the id that Windows gives; leave it out.",
                 "Use an input as a media item: with cue media, as the Media of a slide with the Kind Input, or as an object of the Kind Media with its name in MediaFile.",
-                "Scale is Fill, Fit or Stretch. Foreground true takes the words off the screens as the input comes on. It has no sound.",
+                "Scale is Fill, Fit or Stretch. Foreground true takes the words off the screens as the input comes on.",
+                "Sound is the name of an audio-input that is on while this input shows on the screens. Leave it out for no sound. A preview on a settings page does not turn it on.",
+                $"DelayMs shows the picture that much later, from 0 to {VideoInput.MaxDelay} milliseconds, so that it comes with the sound or with a slower camera.",
                 "The camera is on only while a screen shows the input. A render shows a card with its name.",
             ],
             Check = (v, wrong) =>
             {
                 if (v.Source == VideoSource.Device && v.Device.Length == 0 && v.DeviceName.Length == 0) wrong("a Device needs a name in content.DeviceName.");
                 if (v.Scale is not ("Fill" or "Fit" or "Stretch")) wrong("content.Scale is Fill, Fit or Stretch.");
+                if (v.DelayMs is < 0 or > VideoInput.MaxDelay) wrong($"content.DelayMs goes from 0 to {VideoInput.MaxDelay}.");
                 if (MediaBin.Items.Any(i => i.Id != v.Id && i.Name.Equals(v.Name, StringComparison.OrdinalIgnoreCase))) wrong($"another media item has the name \"{v.Name}\".");
+            },
+        },
+        new ListKind<AudioInput>
+        {
+            Key = "audio-input", Stored = ContentKind.AudioInput, Items = () => AudioInputs.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = a => a.Line,
+            Help = "A microphone, a line in or the sound of a capture card, that plays live on the sound output",
+            Live = a => Live.IsHeard(a) ? "The room hears it now." : null,
+            Arrives = a => Live.Clips().Any(c => MediaBin.Find(c)?.Content is VideoInput v && v.Sound.Equals(a.Name, StringComparison.OrdinalIgnoreCase)) ? "A video input on the screens has it as its sound." : null,
+            Changed = (a, _) => ContentLists.Publish(a), Withdrawn = ContentLists.Publish,
+            Facts = a =>
+            {
+                var info = Json.Object();
+                info["on"] = Live.IsHeard(a);
+                info["muted"] = a.IsMuted;
+                info["devices"] = new System.Text.Json.Nodes.JsonArray([.. Task.Run(SoundInputDevices.ListAsync).Result.Select(d => (System.Text.Json.Nodes.JsonNode)$"{d.Name} ({d.Channels} {(d.Channels == 1 ? "channel" : "channels")})")]);
+                return info;
+            },
+            Rules =
+            [
+                "Source is Device or TestSound, a beep each second for a check without a microphone. A Device needs its DeviceName, or a part of it. The get of any audio-input lists the devices of this computer in info.devices. Device is the id that Windows gives; leave it out.",
+                "Channel is the first channel of the device, from 1. Mono true takes only that one and plays it on both sides; without it the next channel is the right side.",
+                $"Volume goes from 0 to 1. DelayMs goes from 0 to {AudioInput.MaxDelay} milliseconds, so that the sound comes with a slower picture. Pair is the pair of app channels that it plays into: 0 for 1 and 2, 1 for 3 and 4, and -1 for none. See get setting audio for the routes from there.",
+                "A new input is off. With the command live, input(\"Name\", true) turns it on and mute(\"Name\", true) mutes it. A microphone that the speakers of the same room play can whistle, so ask the operator first.",
+                "It is also on while a video input shows that has it as its Sound. The device is off when nothing uses it, and each start of the app begins with every input off.",
+            ],
+            Check = (a, wrong) =>
+            {
+                if (a.Source == SoundSource.Device && a.Device.Length == 0 && a.DeviceName.Length == 0) wrong("a Device needs a name in content.DeviceName.");
+                if (a.Channel is < 1 or > 64) wrong("content.Channel goes from 1 to 64.");
+                if (a.Volume is not (>= 0 and <= 1)) wrong("content.Volume goes from 0 to 1.");
+                if (a.DelayMs is < 0 or > AudioInput.MaxDelay) wrong($"content.DelayMs goes from 0 to {AudioInput.MaxDelay}.");
+                if (a.Pair < -1 || a.Pair >= AudioSetup.Current.PairCount) wrong($"content.Pair goes from -1 to {AudioSetup.Current.PairCount - 1}.");
             },
         },
         new ListKind<StageLayout>
@@ -233,7 +269,7 @@ static class Kinds
 
     public static string WordFor(ContentKind kind) => kind switch
     {
-        ContentKind.StageLayout => "stage-layout", ContentKind.LayerSet => "layer-set", ContentKind.ClearGroup => "clear-group", ContentKind.AudioPlaylist => "audio-playlist", ContentKind.MediaCue => "media",
+        ContentKind.StageLayout => "stage-layout", ContentKind.LayerSet => "layer-set", ContentKind.ClearGroup => "clear-group", ContentKind.AudioPlaylist => "audio-playlist", ContentKind.MediaCue => "media", ContentKind.AudioInput => "audio-input",
         _ => kind.ToString().ToLowerInvariant(),
     };
 

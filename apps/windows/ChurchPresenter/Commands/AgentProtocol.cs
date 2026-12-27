@@ -1,11 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace ChurchPresenter.Commands;
 
-/// <summary>One command that an agent can give. Usage is what follows the name.</summary>
-public sealed record CommandInfo(string Name, string Usage, string Help);
+/// <summary>One command that an agent can give. Usage is what follows the name. It must name every option, because the app refuses the others.</summary>
+public sealed record CommandInfo(string Name, string Usage, string Help)
+{
+    /// <summary>The options in Usage, without the two lines.</summary>
+    public string[] Options { get; } = Regex.Matches(Usage, "--([a-z-]+)").Select(m => m.Groups[1].Value).ToArray();
+}
 
 /// <summary>
 /// What the app and cpres.exe agree on. Both compile this file. A request is one line of JSON:
@@ -31,18 +36,18 @@ public static class AgentProtocol
         new("kinds", "", "The kinds of content and settings, with how many there are"),
         new("describe", "<kind>", "The format of a kind: its rules and its JSON schema"),
         new("list", "<kind> [--folder F] [--find text] [--unused]", "The items of a kind: name, id, folder and a short line. list media --unused has only the files that nothing uses"),
-        new("get", "<kind> <name or id>... [--out file]", "Items as JSON. Edit that and give it to apply. All items of a kind: get <kind> --all"),
+        new("get", "<kind> <name or id>... [--all] [--out file]", "Items as JSON. Edit that and give it to apply. All items of a kind: get <kind> --all"),
         new("apply", "[file...] [--dry-run] [--force]", "Makes the app have these items: updates and new ones, as one undo step. Reads standard input when there is no file"),
-        new("set", "<kind> <name> <path=value>... [--dry-run]", "Changes single values: set theme Sunday Slides[0].Objects[0].FontSize=80. Items[+]=… adds to a list"),
-        new("delete", "<kind> <name or id>... [--force]", "Deletes items. They stay in Recently deleted for 30 days"),
+        new("set", "<kind> <name> <path=value>... [--dry-run] [--force]", "Changes single values: set theme Sunday Slides[0].Objects[0].FontSize=80. Items[+]=… adds to a list"),
+        new("delete", "<kind> <name or id>... [--dry-run] [--force]", "Deletes items. They stay in Recently deleted for 30 days. --force deletes also what something uses"),
         new("restore", "[name or id]", "Brings a deleted item back. With no name: lists the deleted items"),
         new("undo", "", "Undoes your last change, if nobody changed anything after it"),
         new("text", "<presentation> [--out file]", "The words of a presentation as plain text: [Verse 1] starts a group, an empty line starts a slide"),
-        new("set-text", "<presentation> [file] [--kind song|presentation] [--theme T/S] [--folder F] [--headings] [--revision R] [--dry-run]", "Writes the words from that text form. Makes the presentation when it is new. With --headings, a new song can have lines such as Verse 1 or Chorus: in place of [Verse 1]"),
+        new("set-text", "<presentation> [file] [--kind song|presentation] [--theme T/S] [--folder F] [--headings] [--revision R] [--dry-run] [--force]", "Writes the words from that text form. Makes the presentation when it is new. With --headings, a new song can have lines such as Verse 1 or Chorus: in place of [Verse 1]"),
         new("apply-theme", "<theme/slide> <presentation>... [--folder F] [--dry-run]", "Gives presentations the style of a theme slide, as one undo step"),
         new("import", "<file>... [--folder F]", "Copies media or audio files into the library"),
         new("render", "<kind> <name> --out file.png [--slide n] [--width n]", "A picture of a presentation, theme, prop, stage-layout, shader or effect, or of a screen now: render screen Lobby --out a.png. It is what the displays show; a video shows its still"),
-        new("live", "'<line>'... [--dry-run]", "Runs script lines on the live output: live 'goto(\"Doxology\")' 'look(\"Teaching\")'. describe live lists the functions"),
+        new("live", "'<line>'... [--dry-run] [--force]", "Runs script lines on the live output: live 'goto(\"Doxology\")' 'look(\"Teaching\")'. describe live lists the functions"),
         new("pattern", "[grid|bars|steps|focus|words|solid|sync|off] [--screen S] [--text T] [--logo image] [--color #RRGGBB]", "Covers the screens with a test pattern, or takes it away with off. With no name: which one is on"),
         new("performance", "[--reset]", "How fast the app is: the time until it shows the service, from a click to the display, and which pictures of each output came late. --reset counts from now on"),
         new("open", "<service>", "Opens a service on the Show page"),
@@ -52,7 +57,7 @@ public static class AgentProtocol
 
     /// <summary>The options that take a value. Every other option is a switch.</summary>
     public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data", "screen", "text", "logo", "color"];
-    public static readonly string[] Switches = ["dry-run", "force", "all", "output", "headings", "reset", "unused"];
+    public static readonly string[] Switches = ["dry-run", "force", "all", "headings", "reset", "unused"];
 
     public static string Request(string command, IEnumerable<string> args, IReadOnlyDictionary<string, string> flags, IEnumerable<(string Name, string Text)> inputs) => new JsonObject
     {

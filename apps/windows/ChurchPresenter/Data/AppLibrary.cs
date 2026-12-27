@@ -294,6 +294,7 @@ public static class AppLibrary
             ContentKind.Shader => Into<Shader>(ShaderCatalog.All),
             ContentKind.Mask => Into<Mask>(MaskCatalog.All),
             ContentKind.Input => Into<VideoInput>(VideoInputs.All),
+            ContentKind.AudioInput => Into<AudioInput>(AudioInputs.All),
             _ => null,
         };
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
@@ -325,7 +326,7 @@ public static class AppLibrary
         if (item is null)
         {
             if (row is null) _unreadable.Add(new(id, ContentKind.Presentation, title, "It is not in the library."));
-            item = new ServiceItem { Id = id, Title = title, Kind = ItemKind.Presentation, Glyph = "\uE7BA", Detail = "Cannot be read" };
+            item = new ServiceItem { Id = id, Title = title, Kind = ItemKind.Presentation, IsUnreadable = true, Detail = "Cannot be read" };
             item.Slides.Add(new Slide { Group = "Problem", Text = "" });
         }
         else
@@ -564,6 +565,7 @@ public static class AppLibrary
         foreach (var x in ShaderCatalog.All) yield return (ContentKind.Shader, x);
         foreach (var x in MaskCatalog.All) yield return (ContentKind.Mask, x);
         foreach (var x in VideoInputs.All) yield return (ContentKind.Input, x);
+        foreach (var x in AudioInputs.All) yield return (ContentKind.AudioInput, x);
     }
 
     /// <summary>Writes the running order on screen into the open plan.</summary>

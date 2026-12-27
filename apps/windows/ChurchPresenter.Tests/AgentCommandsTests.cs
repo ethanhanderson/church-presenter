@@ -83,6 +83,8 @@ public sealed class AgentCommandsTests
         foreach (var kind in Writable)
         {
             var read = await Run("get", kind, "--all");
+            // The sample library has no item of this kind.
+            if (read is JsonArray { Count: 0 }) continue;
             Assert.AreEqual("unchanged", Results(await RunWith("apply", [], read.ToJsonString())), kind);
         }
     }
@@ -95,7 +97,8 @@ public sealed class AgentCommandsTests
     [DataRow("stage-layout", """{}""")]
     [DataRow("layer-set", """{}""")]
     [DataRow("mask", """{"Objects":[{"Kind":"Shape","Name":"Box","X":100,"Y":100,"W":800,"H":800}]}""")]
-    [DataRow("input", """{"Source":"Device","DeviceName":"Pulpit camera"}""")]
+    [DataRow("input", """{"Source":"Device","DeviceName":"Pulpit camera","DelayMs":80}""")]
+    [DataRow("audio-input", """{"Source":"Device","DeviceName":"Pulpit mic","Channel":2,"Mono":true,"DelayMs":80}""")]
     [DataRow("look", """{}""")]
     [DataRow("clear-group", """{"Keys":["slide"]}""")]
     [DataRow("timer", """{"Kind":"Countdown","Duration":90}""")]
@@ -196,6 +199,86 @@ public sealed class AgentCommandsTests
         Same(made, await Everything(), "after a delete and undo");
     }
 
+    /// <summary>An agent that tries a delete first must find everything where it was, and undo must still take back the change before it.</summary>
+    [TestMethod]
+    public async Task ADryRunOfADeleteDeletesNothing()
+    {
+        await Run("set", "timer", "Sermon", "CueAt=700");
+        var before = await Everything();
+        var deleted = AppLibrary.RecentlyDeleted().Count;
+        Assert.AreEqual("""{"dryRun":true,"wouldDelete":["Sermon"]}""", (await Run("delete", "timer", "Sermon", "--dry-run", "--force")).ToJsonString());
+        await Refused("in-use", () => Run("delete", "presentation", "Doxology", "--dry-run"));
+        Same(before, await Everything(), "after a dry run");
+        Assert.HasCount(deleted, AppLibrary.RecentlyDeleted());
+
+        var live = LiveState.Current;
+        live.TakeSlide(live.Slides.ToList().FindIndex(s => s is { IsMedia: false, IsEnabled: true, Item.IsAnnouncements: false }));
+        Assert.IsNotNull((await Run("delete", "presentation", live.LiveSlide!.Item.Id.ToString(), "--dry-run", "--force"))["needsLivePermission"]);
+        Assert.AreEqual("updated Sermon", (await Run("undo"))["undone"]![0]!.ToString());
+    }
+
+    /// <summary>An option that a command does not read must stop it. Before, restore --dry-run brought the item back.</summary>
+    [TestMethod]
+    public async Task AnOptionThatTheCommandDoesNotKnowIsRefused()
+    {
+        var before = await Everything();
+        Assert.Contains("--force", await Refused("usage", () => Run("delete", "timer", "Sermon", "--headings")));
+        Assert.Contains("no options", await Refused("usage", () => Run("undo", "--dry-run")));
+        await Refused("usage", () => Run("restore", "Sermon", "--dry-run"));
+        await Refused("usage", () => Run("set", "timer", "Sermon", "CueAt=700", "--folder=Songs"));
+        await Refused("usage", () => Run("delete", "timer", "Sermon", "--force=no"));
+        await Refused("in-use", () => Run("delete", "presentation", "Doxology", "--force=false"));
+        Same(before, await Everything(), "after refused commands");
+
+        var all = AgentProtocol.ValueFlags.Concat(AgentProtocol.Switches).ToList();
+        foreach (var c in AgentProtocol.Commands) Assert.IsEmpty(c.Options.Except(all).ToList(), c.Name);
+        // --data is for cpres itself, for each command.
+        CollectionAssert.AreEquivalent(all.Except(["data"]).ToList(), AgentProtocol.Commands.SelectMany(c => c.Options).Distinct().ToList());
+    }
+
+    /// <summary>The icon comes from the kind, also for an item whose library has none or an old one. To open such an item is no edit.</summary>
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("X")]
+    public async Task AnItemOfAnAgentHasTheIconOfItsKind(string stored)
+    {
+        await RunWith("set-text", ["New hymn"], "[Verse 1]\nHoly, holy, holy");
+        await RunWith("apply", [], """{"kind":"presentation","name":"Card","content":{"Kind":"Presentation","Slides":[{"Group":"Slide","Text":"Welcome"}]}}""");
+        AppLibrary.Close();
+        using (var store = new LibraryStore(new LibraryPaths(_root)))
+            store.Write(db => { foreach (var d in db.Documents.Where(d => d.Name == "New hymn" || d.Name == "Card").ToList()) { Assert.Contains("\"Glyph\":\"\"", d.Json); d.Json = d.Json.Replace("\"Glyph\":\"\"", $"\"Glyph\":\"{stored}\""); } });
+        AppLibrary.Open(new LibraryPaths(_root));
+        foreach (var (name, icon) in new[] { ("New hymn", "\uEC4F"), ("Card", "\uE8A5") })
+        {
+            var entry = Library.All.Single(e => e.Title == name);
+            var edited = entry.ModifiedAt;
+            Assert.AreEqual(icon, Library.Look(entry).Icon);
+            var item = Library.Open(entry.Id, name);
+            Assert.AreEqual((icon, icon, stored), (item.Icon, SongEdit.CopyOf(item).Icon, item.Glyph));
+            Assert.IsTrue(AppLibrary.SaveNow());
+            Assert.AreEqual(edited, entry.ModifiedAt);
+        }
+        var file = new SlideMedia(MediaKind.Video, "Loop");
+        Assert.AreEqual(file.Glyph, LiveState.MediaItem("Loop", file).Icon);
+    }
+
+    [TestMethod]
+    public async Task ATextWithTooManySlidesOrOtherDataIsRefused()
+    {
+        static string Slides(int count) => string.Join("\n\n", Enumerable.Range(1, count).Select(i => $"Line {i}"));
+        await RunWith("set-text", ["Long"], Slides(SongEdit.MostSlides));
+        var before = await Everything();
+        foreach (var name in new[] { "Longer", "Long" }) Assert.Contains($"at most {SongEdit.MostSlides}", await Refused("invalid", () => RunWith("set-text", [name], Slides(SongEdit.MostSlides + 1))));
+        Assert.Contains("UTF-8", await Refused("invalid", () => RunWith("set-text", ["Doxology"], "P\0r\0a\0i\0s\0e\0")));
+        Assert.Contains("Rich Text", await Refused("invalid", () => RunWith("set-text", ["Doxology"], "{\\rtf1 Praise}")));
+        Same(before, await Everything(), "after refused texts");
+
+        // An item that is longer already must stay open for edits.
+        var item = PresentationKind.Open((await Run("get", "presentation", "Long"))["id"]!.ToString());
+        SongEdit.InsertAfter(item, item.Slides[^1]).Text = "One more";
+        Assert.AreEqual("updated", Results(await RunWith("set-text", ["Long"], (await Run("text", "Long"))["text"]!.ToString().Replace("Line 1\n", "Line one\n"))));
+    }
+
     [TestMethod]
     public async Task WithoutPermissionAnAgentOnlyLearnsWhy()
     {
@@ -219,6 +302,30 @@ public sealed class AgentCommandsTests
         // The permission is checked again for undo, because that changes the screens too.
         AgentAccess.CanGoLive = false;
         await Refused("denied", () => Run("undo"));
+    }
+
+    /// <summary>To give a sound to a video input that shows turns a microphone on, also when the input is an object of a slide.</summary>
+    [TestMethod]
+    public async Task ASoundForAPictureOnTheScreensNeedsThePermission()
+    {
+        await RunWith("apply", [], """{"kind":"audio-input","name":"Pulpit","content":{"Source":"TestSound"}}""");
+        await RunWith("apply", [], """{"kind":"input","name":"Camera","content":{"Source":"TestPicture"}}""");
+        var live = LiveState.Current;
+        live.TakeSlide(live.Slides.ToList().FindIndex(s => s is { IsMedia: false, IsEnabled: true, Item.IsAnnouncements: false }));
+        live.LiveSlide!.Objects.Add(new() { Kind = CanvasKind.Media, MediaFile = "Camera" });
+        await Refused("denied", () => Run("set", "input", "Camera", "Sound=Pulpit"));
+        await Refused("denied", () => Run("live", "input(\"Pulpit\", true)"));
+        AgentAccess.CanGoLive = true;
+        await Run("set", "input", "Camera", "Sound=Pulpit");
+        Assert.IsTrue(live.IsHeard(AudioInputs.Find("Pulpit")!));
+        Assert.AreEqual("Camera", (await Run("status"))["audioInputs"]![0]!["onWith"]!.ToString());
+        await Refused("in-use", () => Run("delete", "audio-input", "Pulpit"));
+        // The volume of what the room hears is a live change too.
+        AgentAccess.CanGoLive = false;
+        await Refused("denied", () => Run("set", "audio-input", "Pulpit", "Volume=0.5"));
+        // The picture has a sound that is not in the library yet, so a new input with that name comes on at once.
+        VideoInputs.All.Single(v => v.Name == "Camera").Sound = "Lectern";
+        await Refused("denied", () => RunWith("apply", [], """{"kind":"audio-input","name":"Lectern","content":{"Source":"TestSound"}}"""));
     }
 
     [TestMethod]
@@ -333,6 +440,7 @@ public sealed class AgentCommandsTests
         Assert.AreEqual("Hold", await Now());
         await Refused("invalid", () => Run("set", "media", Media, "Loop=true", "AtEnd=Stop"));
         await Refused("invalid", () => Run("set", "media", "Mountain dusk", "AtEnd=Loop"));
+        Assert.Contains("DelayMs", await Refused("invalid", () => RunWith("apply", [], """{"kind":"input","name":"Late","content":{"Source":"TestPicture","DelayMs":900}}""")));
         await Refused("invalid", () => Run("set", "setting", "media", "Videos.Scale=Zoom"));
         await Run("set", "setting", "media", "Videos.AtEnd=Stop", "ForegroundStopsAudio=true");
         Assert.AreEqual((EndAction.Stop, true), (MediaSettings.Current.Videos.AtEnd, MediaSettings.Current.ForegroundStopsAudio));

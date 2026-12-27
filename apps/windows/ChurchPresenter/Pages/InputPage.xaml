@@ -41,6 +41,14 @@
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE740;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="ScaleBox" MinWidth="260" SelectionChanged="OnScale" AutomationProperties.Name="Size on the screen" AutomationProperties.AutomationId="InputScale" />
             </tk:SettingsCard>
+            <tk:SettingsCard Header="Delay" Description="Shows the picture later, in milliseconds, so that it comes at the same time as the sound or as a slower camera.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></tk:SettingsCard.HeaderIcon>
+                <NumberBox x:Name="DelayBox" MinWidth="132" Minimum="0" SmallChange="10" LargeChange="50" SpinButtonPlacementMode="Inline" ValidationMode="InvalidInputOverwritten" ValueChanged="OnDelay" AutomationProperties.Name="Delay in milliseconds" AutomationProperties.AutomationId="InputDelay" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Sound" Description="This audio input is on while the picture shows on the screens. The preview above does not turn it on.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE720;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="SoundBox" MinWidth="260" SelectionChanged="OnSound" AutomationProperties.Name="Sound" AutomationProperties.AutomationId="InputSound" />
+            </tk:SettingsCard>
             <tk:SettingsCard Header="Behavior">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE81E;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="BehaviorBox" MinWidth="260" SelectionChanged="OnBehavior" AutomationProperties.Name="Behavior" AutomationProperties.AutomationId="InputBehavior" />

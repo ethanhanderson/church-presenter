@@ -65,6 +65,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         if (_hooked) return;
         _hooked = true;
         UndoStack.Edit.Changed += Refresh;
+        UndoStack.Edit.Settling += KeepFilters;
         Follow(_shader);
     }
 
@@ -73,6 +74,8 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         if (!_hooked) return;
         _hooked = false;
         UndoStack.Edit.Changed -= Refresh;
+        UndoStack.Edit.Settling -= KeepFilters;
+        KeepFilters();
         Follow(null);
     }
 
@@ -185,7 +188,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     void ShowCode()
     {
         bool on = true;
-        if (_shader is { Use: not ShaderUse.Background, IsPreset: false } s) Code.Show(s, s.Code, code => s.Code = code);
+        if (_shader is { Use: not ShaderUse.Background, IsPreset: false } s) Code.Show(s, s.Code, code => s.Code = code, () => true);
         else if (_selected is { Kind: CanvasKind.Shader, Code.Length: > 0 } layer) Code.Show(layer, layer.Code, code => layer.Code = code, () => _shader is { } b && ShaderCatalog.CodesOf(b).Contains(new(layer.Code, true)));
         else { on = false; Code.Leave(); }
         CodePane.Visibility = Ui.Vis(on);

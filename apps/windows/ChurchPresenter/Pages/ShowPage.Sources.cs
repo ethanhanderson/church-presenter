@@ -83,7 +83,7 @@ public sealed partial class ShowPage
         BuildBinFolders();
         ShowProps();
         RefreshSources();
-        foreach (var s in _slides.Where(s => s.Slide.Media is not null)) s.RefreshMedia();
+        foreach (var s in _slides.Where(s => s.Slide.Media is not null)) s.Refresh();
     }
 
     string _shownProps = "";

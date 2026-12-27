@@ -146,7 +146,7 @@ static class SoundDeck
     {
         foreach (var s in _leaving.Append(_song).OfType<Song>()) Tell(s);
         var main = Setup.Output("main");
-        if (main.AnyTone) (_tone ??= new(rate => new Tone(rate), 0, 0)).Wish = new(true, true, AudioSetup.LevelOf(main), 0, SoundPath.OfTone(main));
+        if (main.AnyTone) (_tone ??= new(rate => new Tone(rate), 0, 0)).Wish = new(true, true, AudioSetup.ToneLevelOf(main), 0, SoundPath.OfTone(main));
         else { _tone?.Dispose(); _tone = null; }
     }
 
@@ -208,8 +208,8 @@ static class PlayerFiles
         try
         {
             var file = Read(item);
-            var (part, times) = (PartOf(file, item), Mp4Pictures.Read(file));
-            file.Position = 0;
+            var times = Times(file, item);
+            var part = PartOf(item, times);
             // A sound that is longer than the pictures keeps its track, because the player must go on until its end.
             Stream shown = times is not null && !IsLonger(times) ? new SilentStream(file, times.SoundTracks) : file;
             var media = MediaSource.CreateFromStream(shown.AsRandomAccessStream(), TypeOf(item.File));
@@ -242,16 +242,26 @@ static class PlayerFiles
     static FileStream Read(BinItem item) => new(item.File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>The part of the file that plays, or null for all of it. A video starts at its first picture, so a loop has no gap.</summary>
-    internal static (double Start, double Seconds)? PartOf(Stream file, BinItem item)
+    internal static (double Start, double Seconds)? PartOf(Stream file, BinItem item) => PartOf(item, Times(file, item));
+
+    static (double Start, double Seconds)? PartOf(BinItem item, Mp4Times? times)
     {
         bool hasEnd = item.End > item.Start && item.End < item.FileSeconds;
         (double Start, double Seconds)? part = item.Start > 0 || hasEnd ? (item.Start, item.Seconds) : null;
-        if (item.IsAudio || Mp4Pictures.Read(file) is not { } pictures) { file.Position = 0; return part; }
-        file.Position = 0;
+        if (times is not { } pictures) return part;
         double start = Math.Max(item.Start, pictures.First), last = pictures.First + pictures.Length;
         // The sound is often a few hundredths of a second longer than the pictures. A longer sound plays to its end.
         double end = hasEnd ? item.Start + item.Seconds : IsLonger(pictures) ? pictures.SoundEnd : last;
         return end > start ? (start, end - start) : part;
+    }
+
+    /// <summary>When the pictures of a video come. Null for a sound, and when neither the file nor Windows tells it. It can take a moment, so ask once for each cue. The file is at its start again after it.</summary>
+    static Mp4Times? Times(Stream file, BinItem item)
+    {
+        if (item.IsAudio) return null;
+        var times = Mp4Pictures.Read(file) ?? FilePictures.Read(item.File);
+        file.Position = 0;
+        return times;
     }
 
     static bool IsLonger(Mp4Times times) => times.SoundEnd > times.First + times.Length + 0.1;

@@ -417,6 +417,12 @@ public static partial class SongEdit
         Finish(item);
     }
 
+    /// <summary>
+    /// The most slides that a text can give one item. A service uses far fewer. With this many, the pages that show the item took
+    /// at most about one second to open, and a file of 512 KB can have many times more.
+    /// </summary>
+    public const int MostSlides = 3000;
+
     /// <summary>The slides of an item, their order, words and groups, and the order of each arrangement, for undo.</summary>
     public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, string Group, Color GroupColor, string Label, bool Enabled)> State,
         IReadOnlyList<(SongArrangement Arrangement, IReadOnlyList<string> Order)> Orders);
@@ -596,7 +602,7 @@ public static partial class SongEdit
     {
         var item = new ServiceItem
         {
-            Title = source.Title, Glyph = source.Glyph, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
+            Title = source.Title, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
             Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Destination = source.Destination,
         };
         foreach (var slide in source.Slides)
@@ -686,8 +692,14 @@ public sealed class UndoStack : Observable
         Push(name, redo, undo);
     }
 
+    /// <summary>Asks the editors for the changes that still wait for a pause of the user. Each one becomes a step now.</summary>
+    public void Settle() { if (!_running) Settling?.Invoke(); }
+    /// <summary>Raised before Undo and Redo. An editor that records its step later, such as for a slider, records it here.</summary>
+    public event Action? Settling;
+
     public void Undo()
     {
+        Settle();
         if (_undo.Count == 0 || _running) return;
         var step = _undo[^1];
         _undo.RemoveAt(_undo.Count - 1);
@@ -699,6 +711,7 @@ public sealed class UndoStack : Observable
 
     public void Redo()
     {
+        Settle();
         if (_redo.Count == 0 || _running) return;
         var step = _redo[^1];
         _redo.RemoveAt(_redo.Count - 1);
