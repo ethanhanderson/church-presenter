@@ -489,12 +489,16 @@ static class VideoDeck
     /// <summary>True when the first frame is there, or never comes.</summary>
     public static bool HasFrame(int number) => !_numbers.TryGetValue(number, out var p) || p.HasFrame || p.HasFailed;
 
-    /// <summary>The frames of a video for one device, from now on. The caller disposes it. Null when the video is gone.</summary>
+    /// <summary>
+    /// The frames of a video for one device, from now on. The caller disposes it. Null when the video is gone. Two slides with the same
+    /// video get the same frames, so the video goes on without a jump, and a transition between them does not show it twice.
+    /// </summary>
     public static VideoFrames? Open(int number, CanvasDevice device)
     {
         if (!_numbers.TryGetValue(number, out var p) || !p.HasFrame) return null;
+        lock (p.Copy) if (p.Outputs.FirstOrDefault(o => o.Join(device)) is { } same) return same;
         var session = p.Player.PlaybackSession;
-        var frames = new VideoFrames(device, (int)session.NaturalVideoWidth, (int)session.NaturalVideoHeight);
+        var frames = new VideoFrames(device, (int)session.NaturalVideoWidth, (int)session.NaturalVideoHeight) { Fills = p.Item.Kind != MediaKind.Input };
         lock (p.Copy)
         {
             // A video that stands still sends no more frames, so this one comes now.
@@ -575,10 +579,22 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
 
     /// <summary>
     /// Seconds that a file waits beside Delay. An output can be two pictures ahead, 33 ms, and a garbage collection after a page change
-    /// stops the thread that takes the frames, mostly for 20 to 40 ms. The sound follows the pictures, so it waits too. The first picture of a
-    /// video shows at once, so it stands longer by this time.
+    /// stops the thread that takes the frames, mostly for 20 to 40 ms. The sound follows the pictures, so it waits too.
     /// </summary>
     public const double Reserve = 0.05;
+
+    /// <summary>
+    /// The first picture shows at once. If the second one waited for the whole reserve, the first would stand too long. So the reserve grows
+    /// from nothing in half a second, and each picture in that time stands a tenth longer. The sound does not change its speed for that: it
+    /// starts at the place where it is right at the end of this time.
+    /// </summary>
+    internal bool Fills { get; init; }
+    /// <summary>The time of the first frame that came by itself.</summary>
+    double _first = double.NaN;
+
+    /// <param name="since">Seconds since the first frame.</param>
+    /// <param name="reserve">The seconds that a frame waits in the end.</param>
+    internal static double Filled(double since, double reserve) => Math.Clamp(since * 0.1, 0, reserve);
 
     /// <summary>Enough for a video that does not wait.</summary>
     const int Least = 4;
@@ -597,6 +613,15 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
 
     public bool IsDone { get; private set; }
 
+    int _users = 1;
+    /// <summary>One more part of the same output shows these frames, and disposes them too. False when they are for another device or done. The thread of the output.</summary>
+    public bool Join(CanvasDevice other)
+    {
+        if (other != device || IsDone) return false;
+        _users++;
+        return true;
+    }
+
     /// <summary>Copies the frame that the player has now.</summary>
     /// <param name="later">Seconds that it waits after its time.</param>
     public void Take(MediaPlayer player, double due, double later)
@@ -614,7 +639,8 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
                 slot ??= new(Picture(device, width, height));
                 try { player.CopyFrameToVideoSurface(slot.Image); }
                 catch (Exception) { lock (_lock) _ring.Insert(0, slot); throw; }
-                double at = due == 0 ? 0 : due + Delay + later;
+                if (due != 0 && double.IsNaN(_first)) _first = due;
+                double at = due == 0 ? 0 : due + Delay + (Fills ? Filled(due - _first, later) : later);
                 lock (_lock)
                 {
                     // After a jump in the video, or with a shorter delay, the old times mean nothing.
@@ -645,6 +671,7 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
 
     public void Dispose()
     {
+        if (--_users > 0) return;
         using (device.Lock()) IsDone = true;
         foreach (var s in _ring) s.Image.Dispose();
     }

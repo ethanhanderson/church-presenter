@@ -549,6 +549,35 @@ public sealed class OutputTests
         CollectionAssert.AreEqual(new[] { 0.0, 40, 80, 120, 180, 220, 260 }, Times(0, 40, 80, 120, 180, 220, 260));
     }
 
+    /// <summary>The second picture of a video does not wait for the reserve, and no step at the start is much longer than the others.</summary>
+    [TestMethod]
+    [DataRow(24.0)]
+    [DataRow(30.0)]
+    [DataRow(60.0)]
+    public void TheReserveOfAVideoGrowsSlowly(double rate)
+    {
+        var shows = Enumerable.Range(0, (int)(rate * 2)).Select(n => n / rate + VideoFrames.Filled(n / rate, VideoFrames.Reserve)).ToArray();
+        Assert.AreEqual(0, shows[0]);
+        Assert.IsLessThan(1.11 / rate, Steps(shows, 0).Max());
+        Assert.IsGreaterThanOrEqualTo(0.999 / rate, Steps(shows, 0).Min());
+        for (int n = (int)Math.Ceiling(rate * 0.51); n < shows.Length; n++) Assert.AreEqual(n / rate + VideoFrames.Reserve, shows[n], 1e-9);
+    }
+
+    /// <summary>In a transition between two slides with the same video, both show the same frames until the last one leaves.</summary>
+    [TestMethod]
+    public void TwoSlidesOfAnOutputShareTheFramesOfAVideo()
+    {
+        using CanvasDevice device = new(), other = new();
+        var frames = new VideoFrames(device, 16, 9);
+        Assert.IsFalse(frames.Join(other));
+        Assert.IsTrue(frames.Join(device));
+        frames.Dispose();
+        Assert.IsFalse(frames.IsDone, "the new slide still shows them");
+        frames.Dispose();
+        Assert.IsTrue(frames.IsDone);
+        Assert.IsFalse(frames.Join(device));
+    }
+
     /// <summary>A DispatcherQueueTimer in a control holds its page forever, and each garbage collection then stops the outputs for longer.</summary>
     [TestMethod]
     public void NoControlHasATimerThatHoldsItsPage()

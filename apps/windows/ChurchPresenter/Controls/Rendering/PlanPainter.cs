@@ -612,7 +612,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             else if (l.Now is null && l.Skipped is { } skipped && l.Want.Opacity > 0) { l.Next = new Content(skipped.Items, skipped.Id, l.Space, time); l.Skipped = null; Moves = true; }
             else if (l.Now is { Late: true } late)
             {
-                if (Prepare(late.Items)) { late.Dispose(); Make(late, false); if (l.Turn is { } t) t.NewOf = null; changed = true; } else Moves = true;
+                if (Prepare(late.Items)) { var was = late.Parts; Make(late, false); foreach (var p in was) p.Dispose(); if (l.Turn is { } t) t.NewOf = null; changed = true; } else Moves = true;
             }
             else if (l.Enters && l.Now is not null) Begin(l, null, l.Plan!.Enter!, time);
             // While new content loads, the layer stays as it is, unless it must go away.
@@ -765,7 +765,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             {
                 Part part = item switch
                 {
-                    VideoItem v => new VideoPart(v),
+                    // Now, and not when it draws: the content before this one can hold the same video, and it goes away first.
+                    VideoItem v => new VideoPart(v) { Frames = VideoDeck.HasFrame(v.Video) ? VideoDeck.Open(v.Video, device) : null },
                     GroupItem g => new GroupPart(g, Parts(g.Items, space)),
                     MixItem m => MixOf(m, Inside(m.Area, m.Area, space, 1080)),
                     _ => EffectOf((EffectItem)item, space),
