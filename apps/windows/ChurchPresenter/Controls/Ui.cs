@@ -23,6 +23,8 @@ public static class Ui
     }
 
     public static SolidColorBrush Brush(Color c) => new(c);
+    /// <summary>With a capital letter at the start.</summary>
+    public static string Sentence(string text) => text.Length == 0 ? "" : $"{char.ToUpper(text[0], System.Globalization.CultureInfo.CurrentCulture)}{text[1..]}";
     public static Visibility Vis(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility Hide(bool b) => b ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility Lacks(string? s) => string.IsNullOrEmpty(s) ? Visibility.Visible : Visibility.Collapsed;

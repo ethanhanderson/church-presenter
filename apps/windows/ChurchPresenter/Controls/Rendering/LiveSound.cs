@@ -324,7 +324,7 @@ sealed class LiveSound : IDisposable
     }
 
     /// <summary>Wakes the thread at a steady rate. The usual timers of Windows are up to 16 ms late, and that is too much here.</summary>
-    sealed class Ticks : IDisposable
+    internal sealed class Ticks : IDisposable
     {
         const uint HighResolution = 2, All = 0x1F0003;
         readonly nint _timer;

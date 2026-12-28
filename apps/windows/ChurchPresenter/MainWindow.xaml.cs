@@ -114,7 +114,9 @@ public sealed partial class MainWindow : Window
         _live.OutputChanged += ShowScreensState;
         OutputWindows.Changed += ShowScreensState;
         ShaderSpeed.LeftOut += OnShaderLeftOut;
-        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; ShaderSpeed.LeftOut -= OnShaderLeftOut; };
+        _live.CapturesChanged += ShowCaptureState;
+        CaptureMenu.Edits += () => OpenSettings(typeof(CapturesSettingsPage));
+        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; ShaderSpeed.LeftOut -= OnShaderLeftOut; _live.CapturesChanged -= ShowCaptureState; };
         UpdateGroupTips();
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
         ShowLibraryState();
@@ -149,6 +151,7 @@ public sealed partial class MainWindow : Window
                 if (answer == ContentDialogResult.None) return;
                 if (answer == ContentDialogResult.Secondary) break;
             }
+            if (!await EndCaptures()) return;
             _closing = true;
             Close();
         }
@@ -156,6 +159,55 @@ public sealed partial class MainWindow : Window
         catch (System.Runtime.InteropServices.COMException) { }
         finally { _askingClose = false; }
     }
+
+    /// <summary>Asks before the app ends a recording or a stream, and waits until its file is complete. False when the operator wants to stay.</summary>
+    async Task<bool> EndCaptures()
+    {
+        var runs = _live.CaptureRuns.Where(r => r.IsRunning).ToList();
+        if (runs.Count == 0) return true;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot, Title = runs.Exists(r => r.Settings.IsStream) ? "A stream is live" : "A recording runs",
+            Content = new TextBlock { Text = $"{string.Join(" and ", runs.Select(r => r.Preset.Name))} {(runs.Count == 1 ? "stops" : "stop")} when you close ChurchPresenter.", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Stop and close", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+        foreach (var r in _live.CaptureRuns.Where(r => r.IsRunning).ToList()) _live.StopCapture(r.Preset);
+        for (int i = 0; i < 100 && _live.CaptureRuns.Any(r => r.IsRunning); i++) await Task.Delay(100);
+        return true;
+    }
+
+    // ---- Recordings and streams ----
+    CaptureRun? _badCapture;
+    string _troubleRead = "";
+
+    /// <summary>Says on every page that a recording or a stream stopped or has a problem, because nobody in the room can see that.</summary>
+    void ShowCaptureState()
+    {
+        var bad = _live.CaptureRuns.FirstOrDefault(r => r.State == CaptureState.Failed) ?? _live.CaptureRuns.FirstOrDefault(r => r.Trouble.Length > 0);
+        if (bad is null) _troubleRead = "";
+        bool show = bad is not null && (!bad.IsRunning || bad.Preset.Name + bad.Trouble != _troubleRead);
+        _badCapture = bad;
+        if (show)
+        {
+            (CaptureBar.Severity, CaptureBar.Title) = bad!.IsRunning ? (InfoBarSeverity.Warning, $"{bad.Preset.Name} has a problem") : (InfoBarSeverity.Error, $"{bad.Preset.Name} stopped");
+            CaptureBar.Message = $"{Ui.Sentence(bad.Trouble)}.{(bad.IsRunning ? bad.Settings.IsStream ? " The app keeps trying." : "" : bad.Settings.IsStream || bad.Place.Length == 0 ? "" : $" The file is in {bad.Settings.Place}.")}";
+            CaptureBarButton.Visibility = Ui.Vis(!bad.IsRunning && Captures.All.Contains(bad.Preset));
+        }
+        if (CaptureBar.IsOpen != show) CaptureBar.IsOpen = show;
+        CaptureBar.Visibility = Ui.Vis(show);
+    }
+
+    void OnCaptureBarClosed(InfoBar sender, object args)
+    {
+        if (_badCapture is not { } bad) return;
+        _troubleRead = bad.Preset.Name + bad.Trouble;
+        _live.ForgetCapture(bad);
+        ShowCaptureState();
+    }
+
+    void OnCaptureBarAction(object sender, RoutedEventArgs e) { if (_badCapture is { IsRunning: false } bad) _live.StartCapture(bad.Preset); }
 
     /// <summary>
     /// A name box stores its text when it loses the focus. Ensures: the box that had the focus did that. WinUI raises LostFocus
@@ -410,11 +462,13 @@ public sealed partial class MainWindow : Window
                 new("Clear all") { Detail = string.Join(" · ", new[] { "Command", Shortcuts.KeyOf("ClearAll") }.Where(t => t.Length > 0)), Run = _live.ClearAll },
                 new("Screen settings") { Detail = "Command", Run = () => OpenSettings(typeof(ScreensSettingsPage)) },
                 new("Groups and labels") { Detail = "Command", Run = () => OpenSettings(typeof(GroupsSettingsPage)) },
+                new("Recording and streaming") { Detail = "Command", Run = () => OpenSettings(typeof(CapturesSettingsPage)) },
                 new("Keyboard shortcuts") { Detail = "Command", Run = () => OpenSettings(typeof(ShortcutsSettingsPage)) },
                 new("Library settings") { Detail = "Command", Run = () => OpenSettings(typeof(LibrarySettingsPage)) },
                 new("Audience output") { Detail = "Command · turn every audience screen on or off", Run = () => OnGroupClick(AudienceButton, new()) },
                 new("Stage output") { Detail = "Command · turn every stage screen on or off", Run = () => OnGroupClick(StageButton, new()) },
-            });
+            })
+            .Concat(Captures.All.Select(c => _live.IsCapturing(c) ? new SearchHit($"Stop {c.Name}") { Detail = "Command", Run = () => _live.StopCapture(c) } : new SearchHit($"Start {c.Name}") { Detail = $"Command · {(c.IsStream ? "stream" : "record to a file")}", Run = () => _live.StartCapture(c) }));
         var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(30).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.
         if (Scripture.Match(q, out var verses) is { } passage) hits.Insert(0, SearchHit.ForPassage(passage, verses, _live.PassageAction));

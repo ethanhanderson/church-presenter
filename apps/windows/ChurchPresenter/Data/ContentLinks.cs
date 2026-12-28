@@ -61,6 +61,9 @@ public static partial class ContentLinks
                 input.Filters = Filters(input.Filters);
                 input.Sound = V(ContentKind.AudioInput, input.Sound);
                 break;
+            case CapturePreset capture:
+                capture.Input = V(ContentKind.AudioInput, capture.Input);
+                break;
             case Mask mask:
                 foreach (var o in mask.Objects) Object(o);
                 break;
@@ -130,6 +133,7 @@ public static partial class ContentLinks
             case TimerStep s: s.Timer = v(ContentKind.Timer, s.Timer); break;
             case ClearGroupStep s: s.Group = v(ContentKind.ClearGroup, s.Group); break;
             case AudioInputStep s: s.Input = v(ContentKind.AudioInput, s.Input); break;
+            case CaptureStep s: s.Capture = v(ContentKind.Capture, s.Capture); break;
             case PropStep s: s.Prop = v(ContentKind.Prop, s.Prop); break;
             case GoToStep s: s.Item = v(ContentKind.Presentation, s.Item); break;
             case RunMacroStep s: s.Macro = v(ContentKind.Macro, s.Macro); break;
@@ -164,6 +168,7 @@ public static partial class ContentLinks
             ("cleargroup", 1) => ContentKind.ClearGroup,
             ("run", 1) => ContentKind.Macro,
             ("input" or "mute" or "signal", 1) => ContentKind.AudioInput,
+            ("capture" or "capturing", 1) => ContentKind.Capture,
             ("goto", 1) => ContentKind.Presentation,
             _ => null,
         };
@@ -220,7 +225,7 @@ public static partial class ContentLinks
     /// </summary>
     public static void WarmUp()
     {
-        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new AudioInput(), new ServiceItem { Slides = { new Slide() } }];
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new AudioInput(), new CapturePreset(), new ServiceItem { Slides = { new Slide() } }];
         // Without the names, which belong to the UI thread.
         foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
     }
@@ -347,6 +352,7 @@ public static class ContentNames
         foreach (var m in MaskCatalog.All) yield return (ContentKind.Mask, m.Id, null, m.Name);
         foreach (var v in VideoInputs.All) yield return (ContentKind.MediaCue, v.Id, null, v.Name);
         foreach (var a in AudioInputs.All) yield return (ContentKind.AudioInput, a.Id, null, a.Name);
+        foreach (var c in Captures.All) yield return (ContentKind.Capture, c.Id, null, c.Name);
         foreach (var s in ShaderCatalog.All) yield return (s.Use == ShaderUse.Background ? ContentKind.MediaCue : ContentKind.Shader, s.Id, null, s.Name);
     }
 

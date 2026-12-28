@@ -71,6 +71,11 @@
                 <Setter Property="Fill" Value="{ThemeResource SystemFillColorCautionBrush}" />
                 <Setter Property="Stroke" Value="{ThemeResource SystemFillColorCautionBrush}" />
             </Style>
+            <!-- Red, as every camera shows that it records. -->
+            <Style x:Key="SignalRecordStyle" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                <Setter Property="Stroke" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+            </Style>
             <Style x:Key="SignalOffStyle" TargetType="Ellipse">
                 <Setter Property="Fill" Value="Transparent" />
                 <Setter Property="Stroke" Value="{ThemeResource SystemFillColorCriticalBrush}" />

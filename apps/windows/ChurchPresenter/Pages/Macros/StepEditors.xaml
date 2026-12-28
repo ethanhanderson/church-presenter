@@ -67,6 +67,14 @@
                 </StackPanel>
             </DataTemplate>
         </mac:StepEditorSelector.AudioInput>
+        <mac:StepEditorSelector.Capture>
+            <DataTemplate x:DataType="mac:CaptureStepRow">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox ItemsSource="{x:Bind Capture.Items}" SelectedItem="{x:Bind Capture.Selected, Mode=TwoWay}" MinWidth="200" PlaceholderText="Choose a recording or stream" AutomationProperties.Name="Recording or stream" VerticalAlignment="Center" />
+                    <ToggleSwitch IsOn="{x:Bind S.On, Mode=TwoWay}" OnContent="Start" OffContent="Stop" MinWidth="0" AutomationProperties.Name="Start it, or stop it" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Capture>
         <mac:StepEditorSelector.Prop>
             <DataTemplate x:DataType="mac:PropRow">
                 <StackPanel Orientation="Horizontal" Spacing="8">

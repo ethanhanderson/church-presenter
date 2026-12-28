@@ -70,6 +70,10 @@
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F8;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
 
+            <controls:NavCard Header="Recording and streaming" Description="Record a screen to a file, or stream it to a video service." Opened="OnCapturesClick" AutomationProperties.AutomationId="CapturesSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7C8;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+
             <TextBlock Text="Audio and network" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <controls:NavCard Header="Audio" Description="Outputs, devices, volume, delay and channel routing" Opened="OnAudioClick" AutomationProperties.AutomationId="AudioSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></controls:NavCard.HeaderIcon>

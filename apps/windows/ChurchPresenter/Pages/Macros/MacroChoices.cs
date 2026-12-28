@@ -40,6 +40,8 @@ public static class MacroChoices
 
     public static List<Choice> Inputs => AudioInputs.All.Select(i => new Choice(i.Name, i.Name)).ToList();
 
+    public static List<Choice> Captures => Data.Captures.All.Select(c => new Choice(c.Name, c.Name)).ToList();
+
     public static List<Choice> TimerOps =>
     [
         new(TimerOp.Start, "Start"), new(TimerOp.Stop, "Stop"), new(TimerOp.Reset, "Reset"), new(TimerOp.Restart, "Restart (reset, then start)"),

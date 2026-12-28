@@ -100,6 +100,7 @@ public static class AgentCommands
             if (Controls.Rendering.InputSounds.Trouble(a) is { Length: > 0 } why) o["problem"] = why;
             return o;
         });
+        result["captures"] = List(Live.CaptureRuns, c => new() { ["name"] = c.Preset.Name, ["state"] = c.Line });
         result["screens"] = List(Live.Screens, x => new() { ["key"] = x.Key, ["name"] = x.Name, ["on"] = x.IsEnabled && Live.IsGroupOn(x.Group), ["look"] = x.Look, ["shows"] = x.Device });
         return result;
     }

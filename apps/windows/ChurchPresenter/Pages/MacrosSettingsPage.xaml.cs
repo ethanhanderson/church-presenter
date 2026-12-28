@@ -577,6 +577,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         "clear" => new ClearStep { Layers = ["slide"] },
         "cleargroup" => new ClearGroupStep { Group = Live.ClearGroups.FirstOrDefault()?.Name ?? "" },
         "input" => new AudioInputStep { Input = AudioInputs.All.FirstOrDefault()?.Name ?? "" },
+        "capture" => new CaptureStep { Capture = Captures.All.FirstOrDefault()?.Name ?? "" },
         "prop" => new PropStep { Prop = PropCatalog.All.FirstOrDefault()?.Name ?? "", Mode = PropMode.Show },
         "message" => new MessageStep { Message = Live.Messages.FirstOrDefault()?.Name ?? "" },
         "stage" => new StageMessageStep(),

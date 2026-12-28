@@ -30,6 +30,7 @@ public abstract class StepRow : Observable
         ClearStep s => new ClearRow(s),
         ClearGroupStep s => new ClearGroupRow(s),
         AudioInputStep s => new AudioInputRow(s),
+        CaptureStep s => new CaptureStepRow(s),
         MessageStep s => new MessageRow(s),
         TimerStep s => new TimerRow(s),
         PropStep s => new PropRow(s),
@@ -144,6 +145,12 @@ public sealed class AudioInputRow(AudioInputStep s) : StepRow(s)
 {
     public AudioInputStep S { get; } = s;
     public ChoiceSlot Input { get; } = new(MacroChoices.Inputs, () => s.Input, v => s.Input = (string)v);
+}
+
+public sealed class CaptureStepRow(CaptureStep s) : StepRow(s)
+{
+    public CaptureStep S { get; } = s;
+    public ChoiceSlot Capture { get; } = new(MacroChoices.Captures, () => s.Capture, v => s.Capture = (string)v);
 }
 
 public sealed class PropRow(PropStep s) : StepRow(s)

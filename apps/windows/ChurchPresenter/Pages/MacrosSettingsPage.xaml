@@ -312,6 +312,7 @@
                                         <MenuFlyoutItem Text="Lock or unlock a layer" Tag="lock" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                         <MenuFlyoutItem Text="Control a timer" Tag="timer" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE916;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                         <MenuFlyoutItem Text="Turn an audio input on or off" Tag="input" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE720;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                        <MenuFlyoutItem Text="Start or stop a recording or stream" Tag="capture" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                         <MenuFlyoutItem Text="Go to an item" Tag="goto" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AB;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem Text="Wait" Tag="wait" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE823;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

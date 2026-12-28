@@ -85,6 +85,7 @@
                             <MenuFlyout x:Name="LookMenu" Placement="BottomEdgeAlignedLeft" Opening="OnLookMenuOpening" />
                         </DropDownButton.Flyout>
                     </DropDownButton>
+                    <controls:CaptureMenu x:Name="CaptureMenu" />
                     <Rectangle Width="1" Height="16" Margin="4,0" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" VerticalAlignment="Center" />
                     <!-- Output groups: one click turns every screen in the group on or off. Single screens change in Settings › Screens. -->
                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -159,6 +160,11 @@
         <InfoBar x:Name="ScreensBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnScreensBarClosed" AutomationProperties.AutomationId="ScreensBar">
             <InfoBar.ActionButton>
                 <Button x:Name="ScreensBarButton" Click="OnScreensBarAction" AutomationProperties.AutomationId="ScreensBarAction" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+        <InfoBar x:Name="CaptureBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnCaptureBarClosed" AutomationProperties.AutomationId="CaptureBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="CaptureBarButton" Content="Start again" Click="OnCaptureBarAction" AutomationProperties.AutomationId="CaptureBarAction" />
             </InfoBar.ActionButton>
         </InfoBar>
         <InfoBar x:Name="ShaderBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" Severity="Warning" CloseButtonClick="OnShaderBarClosed" AutomationProperties.AutomationId="ShaderBar">

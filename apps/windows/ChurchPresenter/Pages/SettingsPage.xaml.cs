@@ -51,6 +51,7 @@ public sealed partial class SettingsPage : Page
     void OnAudioClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(AudioSettingsPage));
     void OnScreensClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ScreensSettingsPage));
     void OnLayerSetsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(LayerSetsSettingsPage));
+    void OnCapturesClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(CapturesSettingsPage));
     void OnStageLayoutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(StageLayoutsSettingsPage));
     void OnGroupsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(GroupsSettingsPage));
     void OnShortcutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ShortcutsSettingsPage));

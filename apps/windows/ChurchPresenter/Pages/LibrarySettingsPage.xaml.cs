@@ -41,7 +41,7 @@ public sealed partial class LibrarySettingsPage : Page
     static string Kind(ContentKind k) => k switch
     {
         ContentKind.StageLayout => "Stage layout", ContentKind.LayerSet => "Layer set", ContentKind.ClearGroup => "Clear group",
-        ContentKind.AudioPlaylist => "Audio playlist", ContentKind.Playlist => "Service", ContentKind.MediaCue => "Media", ContentKind.Input => "Video input", ContentKind.AudioInput => "Audio input", _ => k.ToString(),
+        ContentKind.AudioPlaylist => "Audio playlist", ContentKind.Playlist => "Service", ContentKind.MediaCue => "Media", ContentKind.Input => "Video input", ContentKind.AudioInput => "Audio input", ContentKind.Capture => "Recording or stream", _ => k.ToString(),
     };
 
     internal static string Size(long bytes) => bytes <= 0 ? "0 KB" : bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(1, bytes >> 10)} KB";

@@ -144,6 +144,9 @@ public static class SlideActions
         foreach (var input in AudioInputs.All.ToList())
             foreach (var on in new[] { true, false })
                 Add(SlideActionGroup.Media, ["Audio input", input.Name], on ? "On" : "Off", on ? "\uE720" : "\uF781", () => new AudioInputStep { Input = input.Name, On = on });
+        foreach (var capture in Captures.All.ToList())
+            foreach (var on in new[] { true, false })
+                Add(SlideActionGroup.Show, ["Record or stream", capture.Name], on ? "Start" : "Stop", on ? capture.Glyph : "\uE71A", () => new CaptureStep { Capture = capture.Name, On = on });
 
         // Show: timers, props, looks, stage layouts, messages, the stage message and macros.
         foreach (var t in live.Timers.ToList())

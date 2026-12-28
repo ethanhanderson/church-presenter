@@ -849,6 +849,8 @@ public sealed partial class LiveState : IScriptHost
                 if (name == "input") TurnInput(input, yes); else MuteInput(input, yes);
                 return true;
             }
+            case "capturing": return Captures.Find(S(0)) is { } asked ? IsCapturing(asked) : throw new ScriptError($"No recording or stream named {S(0)}");
+            case "capture": Execute(new CaptureStep { Capture = S(0), On = a.Count < 2 || Script.Truthy(a[1]) }); return true;
             case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = a.Count > 1 ? TimerOp.Restart : TimerOp.Start, Length = a.Count > 1 ? Math.Max(1, ToNumber(a[1])) : 0 }); return true;
             case "stop": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Stop }); return true;
             case "reset": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Reset }); return true;
@@ -959,6 +961,10 @@ public sealed partial class LiveState : IScriptHost
                 break;
             case AudioInputStep i:
                 if (AudioInputs.Find(i.Input) is { } input) TurnInput(input, i.On); else Skip($"No audio input named {i.Input}");
+                break;
+            case CaptureStep c:
+                if (Captures.Find(c.Capture) is not { } capture) Skip(c.Capture.Length == 0 ? "Record or stream step has no choice: skipped" : $"No recording or stream named {c.Capture}");
+                else if (c.On) StartCapture(capture); else StopCapture(capture);
                 break;
             case PropStep p:
                 if (p.Prop.Length == 0 || p.Mode == PropMode.Clear) ClearProp(p.Prop); else ShowProp(p.Prop, alone: p.Mode == PropMode.Only);

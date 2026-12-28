@@ -139,6 +139,39 @@ static class Kinds
                 if (a.Pair < -1 || a.Pair >= AudioSetup.Current.PairCount) wrong($"content.Pair goes from -1 to {AudioSetup.Current.PairCount - 1}.");
             },
         },
+        new ListKind<CapturePreset>
+        {
+            Key = "capture", Stored = ContentKind.Capture, Items = () => Captures.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = c => c.Summary,
+            Help = "A recording to a file, or a stream to a video service", Changed = (c, _) => ContentLists.Publish(c), Withdrawn = ContentLists.Publish,
+            Facts = c =>
+            {
+                var info = Json.Object();
+                info["state"] = Live.RunOf(c)?.Line ?? "off";
+                if (c.IsStream) info["hasKey"] = StreamKeys.Has(c); else info["folder"] = c.Place;
+                return info;
+            },
+            Rules =
+            [
+                "To is File or Stream. A Stream needs the Server address without the key, such as rtmps://host/app. Only the operator can enter the key, on the page of the item in Settings, Recording and streaming. info.hasKey says if there is one.",
+                "Screen is the key of a screen; get status lists them. Leave it out for the first audience screen. The screen needs no display and can be off.",
+                $"Height is {string.Join(", ", CapturePreset.Heights)}. Rate is {string.Join(", ", CapturePreset.Rates)} pictures a second. VideoMbit goes from {CapturePreset.LeastMbit} to {CapturePreset.MostMbit}. SoundKbit is {string.Join(", ", CapturePreset.SoundRates)}.",
+                "SaveIn is the full path of the folder for a File. Leave it out for ChurchPresenter in Videos.",
+                "Codec is H264 or Hevc. Hevc is only for files, and such a file is good only after a normal stop.",
+                "AppSound records what the app plays. Input is the name of an audio-input that it records directly, also when the room does not hear it.",
+                "With the command live, capture(\"Name\") starts it and capture(\"Name\", false) stops it. A stream can be public at once, so ask the operator first. A change counts from the next start.",
+            ],
+            Check = (c, wrong) =>
+            {
+                if (c.Screen.Length > 0 && Live.Screens.All(s => s.Key != c.Screen)) wrong($"content.Screen: no screen has the key \"{c.Screen}\". It is one of {string.Join(", ", Live.Screens.Select(s => s.Key))}.");
+                if (!CapturePreset.Heights.Contains(c.Height)) wrong($"content.Height is {string.Join(", ", CapturePreset.Heights)}.");
+                if (!CapturePreset.Rates.Contains(c.Rate)) wrong($"content.Rate is {string.Join(", ", CapturePreset.Rates)}.");
+                if (!CapturePreset.SoundRates.Contains(c.SoundKbit)) wrong($"content.SoundKbit is {string.Join(", ", CapturePreset.SoundRates)}.");
+                if (c.VideoMbit is not (>= CapturePreset.LeastMbit and <= CapturePreset.MostMbit)) wrong($"content.VideoMbit goes from {CapturePreset.LeastMbit} to {CapturePreset.MostMbit}.");
+                if (c.IsStream && c.Codec == CaptureCodec.Hevc) wrong("a Stream takes only the Codec H264.");
+                if (c.Server.Length > 0 && Controls.Rendering.StreamTarget.Check(c.Server) is null) wrong("content.Server starts with rtmp:// or rtmps://, and has a path after the host.");
+                if (c.SaveIn.Length > 0 && !Path.IsPathFullyQualified(c.SaveIn)) wrong("content.SaveIn is a full path.");
+            },
+        },
         new ListKind<StageLayout>
         {
             Key = "stage-layout", Stored = ContentKind.StageLayout, Items = () => StageLayout.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => l.Detail,

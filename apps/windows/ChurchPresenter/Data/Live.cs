@@ -1167,7 +1167,7 @@ public sealed partial class LiveState : Observable
         _customCount = 0; _cueOrder = 0; _props.Clear(); _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
-        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear(); MaskCatalog.All.Clear(); VideoInputs.All.Clear(); AudioInputs.All.Clear();
+        ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear(); MaskCatalog.All.Clear(); VideoInputs.All.Clear(); AudioInputs.All.Clear(); Captures.All.Clear();
         ClearGroups.Clear();
         Timers.Clear();
         Messages.Clear();

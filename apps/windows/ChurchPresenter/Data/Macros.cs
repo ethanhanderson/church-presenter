@@ -14,7 +14,7 @@ namespace ChurchPresenter.Data;
 [JsonDerivedType(typeof(GoToStep), "goto"), JsonDerivedType(typeof(WaitStep), "wait"), JsonDerivedType(typeof(WaitMediaStep), "waitMedia"), JsonDerivedType(typeof(LayerStep), "layer")]
 [JsonDerivedType(typeof(OutputStep), "output"), JsonDerivedType(typeof(IfStep), "if"), JsonDerivedType(typeof(ElseStep), "else"), JsonDerivedType(typeof(EndStep), "end")]
 [JsonDerivedType(typeof(RepeatStep), "repeat"), JsonDerivedType(typeof(SetVariableStep), "set"), JsonDerivedType(typeof(ScriptStep), "script"), JsonDerivedType(typeof(RunMacroStep), "macro")]
-[JsonDerivedType(typeof(ClearGroupStep), "clearGroup"), JsonDerivedType(typeof(AudioInputStep), "input")]
+[JsonDerivedType(typeof(ClearGroupStep), "clearGroup"), JsonDerivedType(typeof(AudioInputStep), "input"), JsonDerivedType(typeof(CaptureStep), "capture")]
 public abstract class MacroStep : Observable
 {
     public abstract string Kind { get; }
@@ -91,6 +91,18 @@ public sealed class AudioInputStep : MacroStep, ISlideAction
     public override string Kind => "Audio input";
     public override string Glyph => On ? "\uE720" : "\uF781";
     public override string Summary => Input.Length == 0 ? "Audio input: choose one" : $"Audio input {Input} {(On ? "on" : "off")}";
+}
+
+/// <summary>Starts or stops a recording or a stream.</summary>
+public sealed class CaptureStep : MacroStep, ISlideAction
+{
+    string _capture = "";
+    bool _on = true;
+    public string Capture { get => _capture; set => Edit(ref _capture, value); }
+    public bool On { get => _on; set => Edit(ref _on, value); }
+    public override string Kind => "Record or stream";
+    public override string Glyph => On ? "\uE7C8" : "\uE71A";
+    public override string Summary => Capture.Length == 0 ? "Record or stream: choose one" : $"{(On ? "Start" : "Stop")} {Capture}";
 }
 
 public sealed class MessageStep : MacroStep, ISlideAction

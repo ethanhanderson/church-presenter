@@ -295,6 +295,7 @@ public static class AppLibrary
             ContentKind.Mask => Into<Mask>(MaskCatalog.All),
             ContentKind.Input => Into<VideoInput>(VideoInputs.All),
             ContentKind.AudioInput => Into<AudioInput>(AudioInputs.All),
+            ContentKind.Capture => Into<CapturePreset>(Captures.All),
             _ => null,
         };
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
@@ -566,6 +567,7 @@ public static class AppLibrary
         foreach (var x in MaskCatalog.All) yield return (ContentKind.Mask, x);
         foreach (var x in VideoInputs.All) yield return (ContentKind.Input, x);
         foreach (var x in AudioInputs.All) yield return (ContentKind.AudioInput, x);
+        foreach (var x in Captures.All) yield return (ContentKind.Capture, x);
     }
 
     /// <summary>Writes the running order on screen into the open plan.</summary>
