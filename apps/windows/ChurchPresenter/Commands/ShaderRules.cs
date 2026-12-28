@@ -31,7 +31,7 @@ static class ShaderRules
                 break;
             case PropItem prop:
                 Check(prop.Move, batch, "content.Transition", wrong);
-                Check(prop.Filters, batch, "content", wrong);
+                Check(prop.Objects, batch, "content.Objects", wrong);
                 break;
             case VideoInput input:
                 Check(input.Transition, batch, "content.Transition", wrong);
@@ -109,7 +109,7 @@ static class ShaderRules
                 for (int i = 0; i < theme.Slides.Count; i++) yield return ($"content.Slides[{i}]", ShaderCatalog.CodesOf(theme.Slides[i].Objects));
                 break;
             case PropItem prop:
-                yield return ("content.Filters", ShaderCatalog.CodesOf(prop.Filters));
+                yield return ("content.Objects", ShaderCatalog.CodesOf(prop.Objects));
                 yield return ("content.Transition", Move(prop.Move));
                 break;
             case Shader shader:

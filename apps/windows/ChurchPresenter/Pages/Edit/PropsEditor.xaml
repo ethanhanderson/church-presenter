@@ -31,7 +31,40 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <TextBox x:Name="PropName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="PropName" AutomationProperties.Name="Prop name" ToolTipService.ToolTip="Prop name" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button x:Name="PropInsertText" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /></StackPanel>
+                </Button>
+                <Button x:Name="PropInsertMedia" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertMedia" AutomationProperties.Name="Insert media" ToolTipService.ToolTip="Insert a picture, a video or a video input">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEB9F;" FontSize="16" /><TextBlock Text="Media" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout><MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
+                </Button>
+                <Button x:Name="PropInsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert a shape, with a color or of a material such as glass">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Name="PropInsertShader" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE706;" FontSize="16" /><TextBlock Text="Shader" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Name="PropInsertFilter" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontSize="16" /><TextBlock Text="Filter" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+                    <Button.Flyout>
+                        <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                            <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" />
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 <Button x:Name="PropDuplicate" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropDuplicate" AutomationProperties.Name="Duplicate prop" ToolTipService.ToolTip="Duplicate prop">
                     <FontIcon Glyph="&#xE8C8;" FontSize="16" />
                 </Button>
@@ -56,12 +89,20 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="0" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
             </Grid.ColumnDefinitions>
 
-            <!-- Canvas: a prop is one box, so its tab has no navigator. -->
+            <Grid Style="{StaticResource EditorNavigatorStyle}" Width="264">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Objects" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <editor:ObjectList x:Name="ObjectRows" Grid.Row="1" />
+            </Grid>
+
             <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -83,23 +124,12 @@
                 </Grid>
             </Grid>
 
-            <!-- Inspector -->
+            <!-- Inspector: the prop, or the selected object. -->
             <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <SelectorBar x:Name="PropTabs" Margin="8,8,8,0" AutomationProperties.Name="Inspector">
-                    <SelectorBarItem Text="Prop" IsSelected="True" AutomationProperties.AutomationId="PropTab" />
-                    <SelectorBarItem Text="Shape" AutomationProperties.AutomationId="PropShapeTab" />
-                    <SelectorBarItem Text="Text" AutomationProperties.AutomationId="PropTextTab" />
-                    <SelectorBarItem Text="Effects" AutomationProperties.AutomationId="PropEffectsTab" />
-                </SelectorBar>
-                <ScrollViewer Grid.Row="1">
+                <ScrollViewer>
                     <Grid Padding="16,8,16,16">
                         <StackPanel x:Name="PropPanel" Spacing="14">
-                            <TextBox x:Name="PropName" Header="Name" AutomationProperties.AutomationId="PropName" />
-                            <TextBox x:Name="PropMark" Header="Words" AutomationProperties.AutomationId="PropMark" />
+                            <TextBlock Text="Prop" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Anchor" />
                                 <Grid RowSpacing="4" ColumnSpacing="4" HorizontalAlignment="Left">
@@ -115,17 +145,32 @@
                                     <ToggleButton x:Name="PropAnchor_B" Grid.Row="2" Grid.Column="1" Style="{StaticResource AnchorToggleStyle}" Content="&#x2193;" AutomationProperties.AutomationId="PropAnchor_B" AutomationProperties.Name="Bottom" />
                                     <ToggleButton x:Name="PropAnchor_BR" Grid.Row="2" Grid.Column="2" Style="{StaticResource AnchorToggleStyle}" Content="&#x2198;" AutomationProperties.AutomationId="PropAnchor_BR" AutomationProperties.Name="Bottom right" />
                                 </Grid>
-                                <TextBlock Text="A corner prop stays in its corner on any screen size." Style="{StaticResource EditorHintTextStyle}" />
+                                <TextBlock Text="The side that the prop keeps its distance to on a screen that is wider or taller than 16:9." Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
                             <controls:TransitionField x:Name="PropTransition" AutomationProperties.AutomationId="PropTransition" />
-                            <ComboBox x:Name="PropClearAfter" Header="Clear after" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropClearAfter" />
+                            <StackPanel Spacing="8">
+                                <ComboBox x:Name="PropClears" Header="Clears" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropClears" />
+                                <NumberBox x:Name="PropClearAfter" Header="Seconds on the screens" Minimum="1" Maximum="7200" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Inline" AutomationProperties.AutomationId="PropClearAfter" />
+                                <TextBlock x:Name="PropClearNote" TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
+                            </StackPanel>
+                            <ComboBox x:Name="PropCollection" Header="Collection" PlaceholderText="None" IsEditable="True" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropCollection" ToolTipService.ToolTip="Choose a collection, or type the name of a new one. The Show page can list one collection at a time." />
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Editor background" />
                                 <editor:ColorWell x:Name="PropEditorBg" IsAlphaEnabled="False" AutomationProperties.AutomationId="PropEditorBg" AutomationProperties.Name="Editor background" />
                                 <TextBlock Text="Only in this editor. The screens never show it." Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
                         </StackPanel>
-                        <editor:ObjectInspector x:Name="Ins" ShowTabs="False" ShowBlend="False" Visibility="Collapsed" />
+                        <StackPanel x:Name="ObjectPanel" Spacing="12" Visibility="Collapsed">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ObjectName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
+                                <Button x:Name="ObjectDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
+                            </Grid>
+                            <editor:ObjectInspector x:Name="Ins" />
+                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
             </Grid>

@@ -41,10 +41,12 @@ public sealed partial class LayersPanel : UserControl
 
     void OnNewLayer(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuFlyoutItem { Tag: string tag } item || !Enum.TryParse<LayerKind>(tag, out var kind)) return;
-        int n = Live.Layers.Count(l => l.Kind == kind) + 1;
-        var name = kind switch { LayerKind.Color => "Wash", LayerKind.Video => "Interpreter", LayerKind.Shader => "Shader", _ => "Caption" };
-        Live.AddLayer(n == 1 ? name : $"{name} {n}", kind);
+        if (sender is not MenuFlyoutItem { Tag: string tag }) return;
+        bool fills = tag == "Fills";
+        if (!Enum.TryParse<LayerKind>(fills ? nameof(LayerKind.Video) : tag, out var kind)) return;
+        int n = Live.Layers.Count(l => l.Kind == kind && l.Fills == fills) + 1;
+        var name = kind switch { LayerKind.Color => "Wash", LayerKind.Video => fills ? "Live video" : "Interpreter", LayerKind.Shader => "Shader", _ => "Caption" };
+        Live.AddLayer(n == 1 ? name : $"{name} {n}", kind, fills);
     }
 
     void OnRemove(object sender, RoutedEventArgs e)

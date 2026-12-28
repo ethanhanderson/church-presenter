@@ -282,7 +282,7 @@ static class VideoDeck
         var player = p.Player;
         // The media keys of the keyboard and the lock screen must not stop a video on the screens.
         player.CommandManager.IsEnabled = false;
-        p.List.AutoRepeatEnabled = source?.IsLooping ?? true;
+        p.List.AutoRepeatEnabled = source?.IsLooping ?? !Live.PlaysOnce(item.Name);
         player.MediaOpened += p.OnOpened;
         player.MediaFailed += p.OnFailed;
         player.MediaEnded += p.OnEnded;

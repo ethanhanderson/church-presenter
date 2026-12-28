@@ -310,7 +310,7 @@ public static class ScriptFunctions
         ("show", "show(\"Welcome guests\")", "Shows a message", true),
         ("hide", "hide()", "Hides the message", true),
         ("stage", "stage(\"Wrap up\")", "Sets the stage message", true),
-        ("prop", "prop(\"LIVE bug\")", "Shows a prop; prop(\"\") clears it", true),
+        ("prop", "prop(\"LIVE bug\", true)", "Adds a prop, or with false clears it; without the second value it takes the place of the others; prop(\"\") clears all", true),
         ("look", "look(\"Teaching\") or look(\"Lobby\", \"Full\")", "Switches the look, or sets one screen's layers", true),
         ("lock", "lock(\"media\")", "Locks a layer", true),
         ("unlock", "unlock(\"media\")", "Unlocks a layer", true),

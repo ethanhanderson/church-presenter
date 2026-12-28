@@ -74,9 +74,11 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         (_plan, _place, _space) = (plan, place, place.Whole(plan.Frame));
         var next = new List<Shown>(plan.Frame.Layers.Count);
         double now = FrameClock.Now;
+        // A layer that comes into a picture that stays, such as a prop, enters. All the layers of another kind of picture show at once.
+        bool stays = plan.Frame.Layers.Any(l => _layers.Exists(x => x.Key == l.Key));
         foreach (var l in plan.Frame.Layers)
         {
-            var s = _layers.Find(x => x.Key == l.Key) ?? new Shown(l.Key);
+            var s = _layers.Find(x => x.Key == l.Key) ?? new Shown(l.Key, comes: stays);
             _layers.Remove(s);
             next.Add(s);
             (s.X, s.Y, s.Space) = RoomOf(l);
@@ -274,7 +276,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     // ---- What each layer shows ----
 
-    sealed partial class Shown(string key) : IDisposable
+    /// <param name="comes">The picture was there before this layer, so the layer comes on and does not start with it.</param>
+    sealed partial class Shown(string key, bool comes = false) : IDisposable
     {
         public readonly string Key = key;
         /// <summary>What shows, and what comes after it as soon as it has loaded.</summary>
@@ -295,7 +298,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public double Opacity;
         /// <summary>Content that came while the layer did not show. It loads when the layer is needed.</summary>
         public (Items<PlanItem> Items, string Id)? Skipped;
-        double _from, _to = -1, _start, _length;
+        double _from, _to = comes ? 0 : -1, _start, _length;
 
         /// <summary>The first plan of an output shows as it is.</summary>
         public bool IsNew => _to < 0;

@@ -126,6 +126,7 @@ public sealed class LibraryStore : IDisposable
         // EF Core locks migrations with a row in this table and leaves it there if the app is killed. The lock file already
         // proves that no other process is here, so an old row is only an obstacle.
         db.Database.ExecuteSqlRaw("DROP TABLE IF EXISTS \"__EFMigrationsLock\"");
+        _connection.CreateFunction(PropUpgrade.Function, (string json) => PropUpgrade.Convert(json), isDeterministic: true);
         db.Database.Migrate();
         return applied.Count > 0;
     }

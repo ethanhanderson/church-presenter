@@ -152,7 +152,7 @@ static class ItemPicture
         return Live(layers, slide);
     }
 
-    public static OutputPlan OfProp(PropItem prop) => Live(new() { ["props"] = new(true, prop.Name, null) });
+    public static OutputPlan OfProp(PropItem prop) => Live(new() { ["props"] = new(true, prop.Name, null) { Props = new LiveProp[] { new(prop.Name) } } });
 
     static OutputPlan Live(Dictionary<string, LayerState> layers, Slide? slide = null)
     {

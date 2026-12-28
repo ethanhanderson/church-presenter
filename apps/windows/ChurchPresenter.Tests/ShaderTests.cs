@@ -245,13 +245,13 @@ public sealed class ShaderTests
     {
         using var device = new CanvasDevice();
         ShaderCode.Compile(ShaderCatalog.FindEffect(ShaderUse.Filter, "Invert")!.Code).Wait();
-        var prop = new PropItem { Name = "Box", FillColor = Red, W = 80, H = 45, HAlign = Microsoft.UI.Xaml.HorizontalAlignment.Center, VAlign = Microsoft.UI.Xaml.VerticalAlignment.Center };
+        var prop = PropCatalog.Box("Box", "", Red, 480, 270, 960, 540, Microsoft.UI.Xaml.HorizontalAlignment.Center, Microsoft.UI.Xaml.VerticalAlignment.Center);
         Color Middle() => Draw(device, new PlanBuilder(_ => new(1.33, 1.08), _ => 0).Card(prop)!)(96, 54);
         Assert.IsLessThan(4, Off(Middle(), Red));
         Assert.DoesNotContain("Filters", ContentJson.Write(prop));
-        prop.Filters = [new("Invert")];
+        prop.Objects[0].Filters = [new("Invert")];
         Assert.IsLessThan(4, Off(Middle(), Color.FromArgb(255, 55, 255, 255)), $"{Middle()}");
-        Assert.HasCount(1, ContentJson.Read<PropItem>(ContentJson.Write(prop)).Filters);
+        Assert.HasCount(1, ContentJson.Read<PropItem>(ContentJson.Write(prop)).Objects[0].Filters);
     }
 
     /// <summary>The layers of a theme are below and above the words as in the theme, and the slide's own objects stay. Another theme takes the place of the first one.</summary>

@@ -94,13 +94,19 @@ public sealed class TimerStep : MacroStep, ISlideAction
     public override string Summary => $"{Op} timer {Timer}";
 }
 
+/// <summary>Only shows the prop in place of the others. Show adds it to them. Clear takes it off.</summary>
+public enum PropMode { Only, Show, Clear }
+
 public sealed class PropStep : MacroStep, ISlideAction
 {
     string _prop = "";
+    PropMode _mode;
+    /// <summary>The name of the prop. Empty takes all props off.</summary>
     public string Prop { get => _prop; set => Edit(ref _prop, value); }
-    public override string Kind => "Show a prop";
+    [SkipUsual(PropMode.Only)] public PropMode Mode { get => _mode; set => Edit(ref _mode, value); }
+    public override string Kind => "Show or clear a prop";
     public override string Glyph => "\uECA5";
-    public override string Summary => Prop.Length == 0 ? "Clear the prop" : $"Show prop {Prop}";
+    public override string Summary => Prop.Length == 0 ? "Clear the props" : Mode switch { PropMode.Only => $"Show only prop {Prop}", PropMode.Show => $"Show prop {Prop}", _ => $"Clear prop {Prop}" };
 }
 
 public sealed class StageMessageStep : MacroStep, ISlideAction

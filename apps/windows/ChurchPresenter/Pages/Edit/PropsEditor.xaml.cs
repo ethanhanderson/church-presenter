@@ -1,36 +1,36 @@
-using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Windows.System;
 using Windows.UI;
 
 namespace ChurchPresenter.Pages.Edit;
 
 /// <summary>
-/// The Props editor. A prop is one box; the shared canvas edits it through a proxy CanvasObject (one per prop, kept, so undo
-/// steps that the canvas and the inspector record stay valid). The proxy is in output pixels, the prop in 1/12 pixel units.
+/// The editor for a prop: objects on the shared canvas, as on a slide, and how the prop comes and goes. A change shows on the screens
+/// at once while the prop is live.
 /// </summary>
 public sealed partial class PropsEditor : UserControl, IEditorView
 {
-    const double K = 12, FrameW = 1920, FrameH = 1080;
-    static readonly (string Text, double Seconds)[] ClearChoices = [("Never", 0), ("10 s", 10), ("30 s", 30), ("1 min", 60), ("5 min", 300)];
     static readonly string[] Behind = ["Live slide", "Checkerboard", "Editor background"];
+    static readonly string[] Clears = ["By hand", "After a time", "When its video ends"];
 
-    readonly Dictionary<PropItem, CanvasObject> _proxies = [];
     readonly Dictionary<string, (HorizontalAlignment H, VerticalAlignment V)> _anchors = [];
+    readonly ObjectWatch _objects;
     PropItem? _prop;
-    int _lastIndex;
-    bool _syncing, _hooked;
+    CanvasObject? _selected;
+    bool _hooked, _filling;
+
+    static LiveState Live => LiveState.Current;
 
     public PropsEditor()
     {
         InitializeComponent();
-        PropClearAfter.ItemsSource = ClearChoices.Select(c => c.Text).ToList();
+        _objects = new(Live.NotifyOutput);
+        PropClears.ItemsSource = Clears;
         PropPreviewBehind.ItemsSource = Behind;
         PropPreviewBehind.SelectedIndex = 0;
         MapAnchors();
@@ -52,27 +52,44 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 
     void WireEvents()
     {
-        PropDuplicate.Click += (_, _) => Duplicate();
-        PropDelete.Click += (_, _) => { if (_prop is { } p && PropCatalog.All.Count > 1) Ask.Delete(PropDelete, p, DeleteProp); };
-        PropShow.Click += (_, _) => ToggleShow();
+        PropDuplicate.Click += (_, _) => { if (_prop is { } p) EditSession.Open(ContentLists.Duplicate(p)); };
+        PropDelete.Click += (_, _) => { if (_prop is { } p) Ask.Delete(PropDelete, p, () => ContentLists.Delete(p)); };
+        PropShow.Click += (_, _) => { if (_prop is { } p) Live.ToggleProp(p.Name); };
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
         Canvas.Behind = BehindProp;
         PropPreviewBehind.SelectionChanged += (_, _) => Canvas.DrawPicture();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
-        PropTabs.SelectionChanged += (_, _) => ShowTab();
-        Canvas.SelectionChanged += (_, _) => Canvas.SelectedObject = _prop is null ? null : ProxyOf(_prop);
+        Canvas.SelectionChanged += (_, o) => Select(o);
+        ObjectRows.SelectionChanged += (_, o) => Select(o);
+        ObjectDone.Click += (_, _) => Select(null);
         PropName.LostFocus += (_, _) => CommitName();
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
-        PropMark.LostFocus += (_, _) => CommitMark();
-        PropMark.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitMark(); };
-        PropClearAfter.SelectionChanged += (_, _) => CommitClearAfter();
-        PropEditorBg.ColorChanged += (_, c) => CommitEditorBg(c);
-        foreach (var key in _anchors.Keys)
+        ObjectName.LostFocus += (_, _) => CommitObjectName();
+        ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
+        PropInsertText.Click += (_, _) => Add(new() { Kind = CanvasKind.Text, Name = "Text", Text = "New text", X = 560, Y = 440, W = 800, H = 200, FontSize = 72 });
+        MediaMenu.Opening += (_, _) => InsertMenus.Media(MediaMenu.Items, i => Add(InsertMenus.Picture(i)));
+        ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
+        ShapeGallery.Picked += tile => { ShapeFlyout.Hide(); Add(ShaderCatalog.ShapeOf(tile.Effect)); };
+        ShaderFlyout.Opening += (_, _) => ShaderGallery.Fill();
+        ShaderGallery.Picked += tile => { ShaderFlyout.Hide(); Add(InsertMenus.Layer(tile)); };
+        ShaderGallery.OwnClicked += () => { ShaderFlyout.Hide(); Add(InsertMenus.NewCode()); };
+        FilterFlyout.Opening += (_, _) => FilterGallery.Fill();
+        FilterGallery.Picked += tile => { FilterFlyout.Hide(); Add(ShaderCatalog.FilterLayer(tile.Name)); };
+        PropClears.SelectionChanged += (_, _) => { if (!_filling && _prop is { } p) SetClears(PropClears.SelectedIndex == 1 ? p.AutoClear > 0 ? p.AutoClear : 30 : 0, PropClears.SelectedIndex == 2); };
+        PropClearAfter.ValueChanged += (_, e) =>
         {
-            var k = key;
-            AnchorButton(k).Click += (_, _) => SetAnchor(_anchors[k].H, _anchors[k].V);
-        }
+            if (_filling) return;
+            // An empty box gives no number, so the last time comes back.
+            if (double.IsNaN(e.NewValue)) Fill(); else SetClears(Math.Round(e.NewValue), false);
+        };
+        // The list tells of a chosen name, and the box of a typed one.
+        PropCollection.SelectionChanged += (_, _) => { if (PropCollection.SelectedItem is string name) SetCollection(name); };
+        PropCollection.TextSubmitted += (_, e) => { e.Handled = true; SetCollection(e.Text); };
+        PropCollection.LostFocus += (_, _) => SetCollection(PropCollection.Text);
+        PropEditorBg.ColorChanged += (_, c) => { if (_prop is { } p) Edit("Change prop editor background", p.EditorBackground, c, (x, v) => x.EditorBackground = v); };
+        foreach (var (key, a) in _anchors) AnchorButton(key).Click += (_, _) => SetAnchor(a);
+        Canvas.Loaded += (_, _) => Ins.Canvas = Canvas;
     }
 
     // ---- Lifetime ----
@@ -81,34 +98,33 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         if (_hooked) return;
         _hooked = true;
-        UndoStack.Edit.Changed += OnEdited;
-        LiveState.Current.OutputChanged += OnOutput;
+        UndoStack.Edit.Changed += Refresh;
+        Live.OutputChanged += OnOutput;
+        _objects.Objects = _prop?.Objects;
     }
 
     void Unhook()
     {
         if (!_hooked) return;
         _hooked = false;
-        UndoStack.Edit.Changed -= OnEdited;
-        LiveState.Current.OutputChanged -= OnOutput;
+        UndoStack.Edit.Changed -= Refresh;
+        Live.OutputChanged -= OnOutput;
+        _objects.Objects = null;
     }
 
     /// <summary>Shows a prop; the Edit page calls Activated next. Returns this editor, for the page to show.</summary>
     public PropsEditor Open(PropItem prop)
     {
-        _prop = prop;
+        if (ReferenceEquals(prop, _prop)) return this;
+        (_prop, _selected) = (prop, null);
+        PropName.Text = prop.Name;
+        if (_hooked) _objects.Objects = prop.Objects;
         return this;
     }
 
-    public void Activated()
-    {
-        Hook();
-        Refresh();
-    }
+    public void Activated() { Hook(); Refresh(); }
 
-    void OnEdited() => Refresh();
-
-    // The output changes every second while a prop counts down, so only the live parts are redrawn.
+    // The output changes every second while a prop counts down, so only the live parts are drawn again.
     void OnOutput()
     {
         if (!_hooked || _prop is null) return;
@@ -116,145 +132,63 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         Canvas.DrawPicture();
     }
 
-    // ---- Proxy: the prop as one canvas object ----
-
-    CanvasObject ProxyOf(PropItem p)
-    {
-        if (_proxies.TryGetValue(p, out var o)) return o;
-        o = new CanvasObject { CornerRadius = 24, Shadow = false, ScaleToFit = false, Bold = true, Align = TextAlign.Center };
-        var proxy = o;
-        proxy.PropertyChanged += (_, _) => { if (!_syncing) WriteBack(p, proxy); };
-        _proxies[p] = o;
-        return o;
-    }
-
-    /// <summary>Where the prop's top left corner is on the frame, in output pixels.</summary>
-    static (double X, double Y) Position(PropItem p)
-    {
-        var m = p.Place;
-        return (AxisPos((int)Axis(p.HAlign), m.Left, m.Right, p.W * K, FrameW), AxisPos((int)Axis(p.VAlign), m.Top, m.Bottom, p.H * K, FrameH));
-    }
-
-    // 0 near edge, 1 far edge, 2 centered (stretch counts as centered).
-    static int Axis(HorizontalAlignment a) => a switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 2 };
-    static int Axis(VerticalAlignment a) => a switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 2 };
-
-    static double AxisPos(int axis, double near, double far, double size, double total) => axis switch
-    {
-        0 => near * K,
-        1 => total - size - far * K,
-        _ => (total - size + (near - far) * K) / 2,
-    };
-
-    // The margins that put a box of this size at this position, for an anchor. Only the anchor side gets a margin.
-    static (double Near, double Far) AxisMargins(int axis, double pos, double size, double total)
-    {
-        if (axis == 0) return (pos / K, 0);
-        if (axis == 1) return (0, (total - pos - size) / K);
-        var d = (2 * pos - (total - size)) / K;
-        return (Math.Max(d, 0), Math.Max(-d, 0));
-    }
-
-    static Thickness PlaceFor(HorizontalAlignment ha, VerticalAlignment va, double x, double y, double w, double h)
-    {
-        var (l, r) = AxisMargins(Axis(ha), x, w, FrameW);
-        var (t, b) = AxisMargins(Axis(va), y, h, FrameH);
-        return new Thickness(l, t, r, b);
-    }
-
-    void PullProxy(PropItem p)
-    {
-        var o = ProxyOf(p);
-        var (x, y) = Position(p);
-        _syncing = true;
-        try
-        {
-            o.Name = p.Name;
-            o.Kind = p.Mark.Length == 0 ? CanvasKind.Shape : CanvasKind.Text;
-            (o.X, o.Y, o.W, o.H) = (x, y, p.W * K, p.H * K);
-            o.Fill = p.FillColor;
-            o.Text = p.Mark;
-            o.TextColor = p.MarkColor;
-            o.Filters = p.Filters;
-            o.FontSize = Math.Min(p.H * K * 0.5, 72);
-        }
-        finally { _syncing = false; }
-    }
-
-    void WriteBack(PropItem p, CanvasObject o)
-    {
-        if (o.Fill != p.FillColor) p.FillColor = o.Fill;
-        p.Mark = o.Text;
-        p.MarkColor = o.TextColor;
-        p.Filters = o.Filters;
-        p.W = o.W / K;
-        p.H = o.H / K;
-        p.Place = PlaceFor(p.HAlign, p.VAlign, o.X, o.Y, o.W, o.H);
-        var kind = p.Mark.Length == 0 ? CanvasKind.Shape : CanvasKind.Text;
-        if (o.Kind == kind) return;
-        _syncing = true;
-        o.Kind = kind;
-        _syncing = false;
-    }
-
     // ---- Refresh ----
 
     void Refresh()
     {
-        var catalog = PropCatalog.All;
-        if (catalog.Count == 0) return;
-        if (_prop is null || !catalog.Contains(_prop)) _prop = catalog[Math.Clamp(_lastIndex, 0, catalog.Count - 1)];
-        _lastIndex = catalog.IndexOf(_prop);
-        _syncing = true;
-        try
-        {
-            PullProxy(_prop);
-            PullFields(_prop);
-            PropDelete.IsEnabled = catalog.Count > 1;
-        }
-        finally { _syncing = false; }
-        BindCanvas();
+        if (_prop is not { } p) return;
+        if (_selected is not null && !p.Objects.Contains(_selected)) _selected = null;
+        if (PropName.FocusState == FocusState.Unfocused) PropName.Text = p.Name;
+        Fill();
+        PropDelete.IsEnabled = PropCatalog.All.Count > 1;
+        if (!ReferenceEquals(ObjectRows.Objects, p.Objects)) ObjectRows.Objects = p.Objects;
+        if (!ReferenceEquals(Canvas.Objects, p.Objects)) Canvas.Objects = p.Objects;
+        ShowSelection();
         UpdateLive();
-        UpdateUndo();
         Canvas.DrawPicture();
-    }
-
-    void BindCanvas()
-    {
-        var proxy = ProxyOf(_prop!);
-        if (Canvas.Objects is not { Count: 1 } objs || !ReferenceEquals(objs[0], proxy)) Canvas.Objects = new List<CanvasObject> { proxy };
-        Canvas.SelectedObject = proxy;
-        Ins.Target = proxy;
-    }
-
-    void PullFields(PropItem p)
-    {
-        if (PropName.Text != p.Name) PropName.Text = p.Name;
-        if (PropMark.Text != p.Mark) PropMark.Text = p.Mark;
-        foreach (var (key, a) in _anchors) AnchorButton(key).IsChecked = a.H == p.HAlign && a.V == p.VAlign;
-        PropTransition.Place = TransitionPlace.Of(p);
-        PropClearAfter.SelectedIndex = Array.FindIndex(ClearChoices, c => c.Seconds == LiveState.Current.PropAutoClear(p.Name));
-        PropEditorBg.Color = p.EditorBackground;
-    }
-
-    void UpdateUndo()
-    {
         var u = UndoStack.Edit;
-        EdUndo.IsEnabled = u.CanUndo;
-        EdRedo.IsEnabled = u.CanRedo;
+        (EdUndo.IsEnabled, EdRedo.IsEnabled) = (u.CanUndo, u.CanRedo);
         ToolTipService.SetToolTip(EdUndo, u.CanUndo ? $"Undo {u.UndoName} (Ctrl+Z)" : "Undo (Ctrl+Z)");
         ToolTipService.SetToolTip(EdRedo, u.CanRedo ? $"Redo {u.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
     }
 
-    static bool IsOn(PropItem p) => LiveState.Current.L("props") is { IsOn: true } l && l.Content == p.Name;
+    /// <summary>Loads the fields of the prop. The guard stops their events from writing the values back.</summary>
+    void Fill()
+    {
+        if (_prop is not { } p) return;
+        _filling = true;
+        foreach (var (key, a) in _anchors) AnchorButton(key).IsChecked = a.H == p.HAlign && a.V == p.VAlign;
+        PropTransition.Place = TransitionPlace.Of(p);
+        PropClears.SelectedIndex = p.ClearsAtEnd ? 2 : p.AutoClear > 0 ? 1 : 0;
+        PropClearAfter.Visibility = Ui.Vis(p is { ClearsAtEnd: false, AutoClear: > 0 });
+        if (p.AutoClear > 0) PropClearAfter.Value = p.AutoClear;
+        PropClearNote.Text = !p.ClearsAtEnd ? "" : p.VideoSeconds > 0 ? $"Its video plays once, for {PropItem.Span(Math.Ceiling(p.VideoSeconds))}." : "This prop has no video, so it stays until you clear it.";
+        PropClearNote.Visibility = Ui.Vis(p.ClearsAtEnd);
+        PropCollection.ItemsSource = PropCatalog.Collections.ToList();
+        if (PropCollection.FocusState == FocusState.Unfocused) { PropCollection.SelectedItem = p.Collection.Length > 0 ? p.Collection : null; PropCollection.Text = p.Collection; }
+        PropEditorBg.Color = p.EditorBackground;
+        _filling = false;
+    }
 
     void UpdateLive()
     {
-        foreach (var p in PropCatalog.All) p.IsLive = IsOn(p);
-        var live = _prop is not null && IsOn(_prop);
+        foreach (var p in PropCatalog.All) p.IsLive = Live.IsPropOn(p.Name);
+        bool live = _prop is { IsLive: true };
         PropShowText.Text = live ? "Clear prop" : "Show prop";
         PropShowIcon.Glyph = live ? "\uE894" : "\uE768";
     }
+
+    void ShowSelection()
+    {
+        Canvas.SelectedObject = _selected;
+        ObjectRows.SelectedObject = _selected;
+        Ins.Target = _selected;
+        PropPanel.Visibility = Ui.Vis(_selected is null);
+        ObjectPanel.Visibility = Ui.Vis(_selected is not null);
+        if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";
+    }
+
+    void Select(CanvasObject? o) { _selected = o; ShowSelection(); }
 
     // ---- What is behind the prop ----
 
@@ -262,133 +196,57 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         1 => PlanBuilder.Empty(),
         2 => PlanBuilder.Behind(_prop?.EditorBackground ?? default),
-        _ => b.Behind(LiveWords()),
+        _ => b.Behind(Live.L("slide").IsOn && Live.LiveSlide is { } s ? s.Text : null),
     };
 
-    static string? LiveWords()
-    {
-        var live = LiveState.Current;
-        return live.L("slide").IsOn && live.LiveSlide is { } s ? s.Text : null;
-    }
+    // ---- Edits: each one is an undo step ----
 
-    // ---- Commands ----
-
-    void ShowTab()
-    {
-        var tab = PropTabs.Items.IndexOf(PropTabs.SelectedItem);
-        PropPanel.Visibility = tab == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Ins.Visibility = tab == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (tab == 0 || _prop is null) return;
-        // SelectedTab has no change notice, so the target is set again to make the inspector read it.
-        Ins.SelectedTab = tab - 1;
-        Ins.Target = null;
-        Ins.Target = ProxyOf(_prop);
-    }
-
-    void ToggleShow()
-    {
-        if (_prop is null) return;
-        LiveState.Current.SetProp(IsOn(_prop) ? "" : _prop.Name);
-        UpdateLive();
-    }
-
-    static string UniqueName(string baseName) => Library.FreeName(baseName, PropCatalog.All.Select(p => p.Name));
-
-    /// <summary>A new prop in the bottom-right corner, named so it does not clash with a prop that exists. It is not in the catalog yet.</summary>
-    public static PropItem Blank() => new()
-    {
-        Name = UniqueName("New prop"), Mark = "TEXT", FillColor = Color.FromArgb(255, 0x25, 0x63, 0xEB),
-        W = 40, H = 12, Place = new Thickness(0, 0, 12, 12), HAlign = HorizontalAlignment.Right, VAlign = VerticalAlignment.Bottom,
-    };
-
-    PropItem MakeProp(bool copy)
-    {
-        if (!copy || _prop is not { } o) return Blank();
-        return new PropItem
-        {
-            Name = UniqueName(o.Name + " copy"), Mark = o.Mark, FillColor = o.FillColor, MarkColor = o.MarkColor, AutoClear = o.AutoClear,
-            W = o.W, H = o.H, Place = o.Place, HAlign = o.HAlign, VAlign = o.VAlign, Move = o.Move, Filters = o.Filters, EditorBackground = o.EditorBackground,
-        };
-    }
-
-    /// <summary>Copies the prop after itself as one undo step, and opens the copy in its own tab.</summary>
-    void Duplicate()
-    {
-        if (_prop is not { } before) return;
-        var np = MakeProp(true);
-        var list = PropCatalog.All;
-        UndoStack.Edit.Do("Duplicate prop",
-            () => list.Insert(list.IndexOf(before) + 1, np),
-            () => list.Remove(np));
-        EditSession.Open(np);
-    }
-
-    void DeleteProp()
-    {
-        var list = PropCatalog.All;
-        if (_prop is null || list.Count < 2) return;
-        var p = _prop;
-        var index = list.IndexOf(p);
-        var wasOn = IsOn(p);
-        UndoStack.Edit.Do("Delete prop",
-            () => { list.Remove(p); if (wasOn) LiveState.Current.SetProp(""); },
-            () => { list.Insert(Math.Min(index, list.Count), p); EditSession.Open(p); });
-    }
-
-    // ---- Prop panel edits: each one is an undo step ----
+    /// <summary>A new prop with one box in the bottom right corner, named so it does not clash with a prop that exists. It is not in the catalog yet.</summary>
+    public static PropItem Blank() => PropCatalog.Box(Library.FreeName("New prop", PropCatalog.All.Select(p => p.Name)), "TEXT", Color.FromArgb(255, 0x25, 0x63, 0xEB), 1296, 792, 480, 144, HorizontalAlignment.Right, VerticalAlignment.Bottom);
 
     void Edit<T>(string name, T from, T to, Action<PropItem, T> set)
     {
-        if (_prop is not { } p || EqualityComparer<T>.Default.Equals(from, to)) return;
-        UndoStack.Edit.Do(name, () => set(p, to), () => set(p, from));
+        if (_filling || _prop is not { } p || EqualityComparer<T>.Default.Equals(from, to)) return;
+        ContentLists.Edit(name, p, () => set(p, to), () => set(p, from));
     }
 
-    void SetAnchor(HorizontalAlignment ha, VerticalAlignment va)
+    void Add(CanvasObject o)
     {
         if (_prop is not { } p) return;
-        var (oh, ov, op) = (p.HAlign, p.VAlign, p.Place);
-        var (x, y) = Position(p);
-        var np = PlaceFor(ha, va, x, y, p.W * K, p.H * K);
-        UndoStack.Edit.Do("Anchor prop", () => (p.HAlign, p.VAlign, p.Place) = (ha, va, np), () => (p.HAlign, p.VAlign, p.Place) = (oh, ov, op));
-        // A click on a checked cell would uncheck it; the refresh above checks it again.
-        PullFields(p);
+        ContentLists.Edit($"Add {o.Name}", p, () => { p.Objects.Add(o); _selected = o; }, () => { p.Objects.Remove(o); if (_selected == o) _selected = null; });
+    }
+
+    void SetAnchor((HorizontalAlignment H, VerticalAlignment V) to)
+    {
+        if (_prop is not { } p) return;
+        Edit("Anchor prop", (p.HAlign, p.VAlign), to, (x, v) => (x.HAlign, x.VAlign) = v);
+        Fill(); // A click on a checked cell unchecks it.
+    }
+
+    void SetClears(double seconds, bool atEnd)
+    {
+        if (_prop is { } p) Edit("Change when the prop clears", (p.AutoClear, p.ClearsAtEnd), (seconds, atEnd), (x, v) => Live.SetPropAutoClear(x.Name, v.Item1, v.Item2));
+    }
+
+    void SetCollection(string name)
+    {
+        if (_prop is { } p) Edit("Change prop collection", p.Collection, name.Trim(), (x, v) => x.Collection = v);
     }
 
     void CommitName()
     {
-        if (_syncing || _prop is not { } p) return;
-        var to = PropName.Text.Trim();
-        var taken = PropCatalog.All.Any(o => !ReferenceEquals(o, p) && o.Name == to);
-        if (to.Length == 0 || taken) { PropName.Text = p.Name; return; }
-        var from = p.Name;
-        if (from == to) return;
-        UndoStack.Edit.Do("Rename prop", () => Rename(p, to), () => Rename(p, from));
-    }
-
-    // The screens and macros name the prop, so they follow the new name.
-    static void Rename(PropItem p, string to)
-    {
-        p.Name = to;
-        ContentNames.Sync();
-    }
-
-    void CommitMark()
-    {
-        if (_syncing || _prop is not { } p) return;
-        Edit("Change prop words", p.Mark, PropMark.Text, (x, v) => x.Mark = v);
-    }
-
-    void CommitClearAfter()
-    {
-        var i = PropClearAfter.SelectedIndex;
-        if (_syncing || _prop is not { } p || i < 0) return;
-        var live = LiveState.Current;
-        Edit("Change prop clear time", live.PropAutoClear(p.Name), ClearChoices[i].Seconds, (x, v) => live.SetPropAutoClear(x.Name, v));
-    }
-
-    void CommitEditorBg(Color c)
-    {
         if (_prop is not { } p) return;
-        Edit("Change prop editor background", p.EditorBackground, c, (x, v) => x.EditorBackground = v);
+        var (to, from) = (PropName.Text.Trim(), p.Name);
+        if (to.Length == 0 || to == from) { PropName.Text = from; return; }
+        if (PropCatalog.All.Any(x => x != p && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { PropName.Text = from; Live.Announce($"The name {to} is in use"); return; }
+        ContentLists.Edit("Rename prop", p, () => p.Name = to, () => p.Name = from);
+    }
+
+    void CommitObjectName()
+    {
+        if (_prop is not { } p || _selected is not { } o) return;
+        var (to, from) = (ObjectName.Text.Trim(), o.Name);
+        if (to.Length == 0 || to == from) { ObjectName.Text = from; return; }
+        ContentLists.Edit("Rename object", p, () => o.Name = to, () => o.Name = from);
     }
 }

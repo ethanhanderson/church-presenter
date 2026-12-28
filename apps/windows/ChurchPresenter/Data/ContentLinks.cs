@@ -54,11 +54,7 @@ public static partial class ContentLinks
             case Shader shader:
                 shader.Transition = Transition(shader.Transition);
                 shader.Filters = Filters(shader.Filters);
-                foreach (var o in shader.Layers)
-                {
-                    Object(o);
-                    if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
-                }
+                foreach (var o in shader.Layers) Object(o);
                 break;
             case VideoInput input:
                 input.Transition = Transition(input.Transition);
@@ -70,13 +66,14 @@ public static partial class ContentLinks
                 break;
             case PropItem prop:
                 prop.Transition = V(ContentKind.Shader, prop.Transition);
-                prop.Filters = Filters(prop.Filters);
+                foreach (var o in prop.Objects) Object(o);
                 break;
             case LookPreset look:
                 foreach (var (screen, set) in look.Layers.ToList())
                     if (V(ContentKind.LayerSet, set) is var now && now != set) look.Layers[screen] = now;
                 break;
             case Look set:
+                set.Theme = V(ContentKind.Theme, set.Theme);
                 foreach (var (layer, mask) in set.Masks.ToList())
                     if (V(ContentKind.Mask, mask) is var cuts && cuts != mask) set.Masks[layer] = cuts;
                 break;
@@ -119,6 +116,7 @@ public static partial class ContentLinks
             o.Shader = V(ContentKind.MediaCue, o.Shader);
             o.Material = V(ContentKind.Shader, o.Material);
             o.Filters = Filters(o.Filters);
+            if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
         }
         IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name) ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray() : all;
     }

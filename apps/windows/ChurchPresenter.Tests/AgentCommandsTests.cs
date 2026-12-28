@@ -93,7 +93,7 @@ public sealed class AgentCommandsTests
     [TestMethod]
     [DataRow("folder", """{"Holds":"Presentations"}""")]
     [DataRow("theme", """{"Slides":[{"Name":"Words","Objects":[{"Kind":"Text","Name":"Words","X":100,"Y":100,"W":1700,"H":800}]}]}""")]
-    [DataRow("prop", """{"Mark":"LIVE","W":20,"H":8}""")]
+    [DataRow("prop", """{"Objects":[{"Kind":"Text","Text":"LIVE","W":240,"H":96}]}""")]
     [DataRow("stage-layout", """{}""")]
     [DataRow("layer-set", """{}""")]
     [DataRow("mask", """{"Objects":[{"Kind":"Shape","Name":"Box","X":100,"Y":100,"W":800,"H":800}]}""")]
@@ -142,7 +142,7 @@ public sealed class AgentCommandsTests
             """{"kind":"timer","name":"good","content":{"Kind":"Countdown","Duration":5}}""",
             """{"kind":"theme","name":"Bad","content":{"Slides":[{"Name":"A","Colour":"red"}]}}""",
             """{"kind":"presentation","name":"Bad","content":{"Slides":[]}}""",
-            """{"kind":"prop","name":"Bad","content":{"Mark":"No size"}}""",
+            """{"kind":"prop","name":"Bad","content":{"AutoClear":5}}""",
             """{"kind":"playlist","name":"Bad","content":{"Sections":[{"Name":"A","Items":[{"Title":"No such song"}]}]}}""",
             """{"kind":"macro","name":"Bad","content":{"Steps":[{"$type":"script","Code":"goto("}]}}""",
             """{"kind":"setting","id":"layers","content":{"Layers":[]}}""",

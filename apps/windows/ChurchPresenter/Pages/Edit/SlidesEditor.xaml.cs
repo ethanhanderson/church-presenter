@@ -353,14 +353,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void OnFilterGalleryOpening(object sender, object e) => FilterGallery.Fill();
     void OnFilterPicked(EffectTile tile) { FilterFlyout.Hide(); AddObject(ShaderCatalog.FilterLayer(tile.Name)); }
 
-    void InsertMedia(BinItem i)
-    {
-        // Half the slide at most, in the shape of the picture.
-        double fit = i.Width > 0 && i.Height > 0 ? Math.Min(960.0 / i.Width, 540.0 / i.Height) : 0;
-        var o = fit > 0 ? NewObject(CanvasKind.Media, i.Name, i.Width * fit, i.Height * fit) : NewObject(CanvasKind.Media, i.Name, 960, 540);
-        o.MediaFile = i.Name;
-        AddObject(o);
-    }
+    void InsertMedia(BinItem i) => AddObject(InsertMenus.Picture(i));
 
     void OnApplyStyle(object sender, RoutedEventArgs e)
     {

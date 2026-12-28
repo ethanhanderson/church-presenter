@@ -63,7 +63,7 @@ public sealed class Layer : Observable
     public bool IsVideo => Kind == LayerKind.Video;
     public string KindName => Kind switch
     {
-        LayerKind.Text => "Text", LayerKind.Shader => "GPU shader", LayerKind.Color => "Color wash", LayerKind.Video => "Video box",
+        LayerKind.Text => "Text", LayerKind.Shader => "GPU shader", LayerKind.Color => "Color wash", LayerKind.Video => Fills ? "Live video" : "Video box",
         LayerKind.Audio => "Built in · audio", _ => "Built in",
     };
     double _opacity = 1;
@@ -78,6 +78,9 @@ public sealed class Layer : Observable
     /// <summary>The kind, and what is not usual about its place and blend.</summary>
     public string Line => string.Join(" · ", new[] { KindName, Area is { } a ? $"{a.Width * 100:0} × {a.Height * 100:0} %" : "", Blend == PictureBlend.Normal ? "" : BlendName(Blend) }.Where(t => t.Length > 0));
     public static string BlendName(PictureBlend b) => b == PictureBlend.SoftLight ? "Soft light" : b.ToString();
+    bool _fills;
+    /// <summary>For a video layer: the picture fills the place of the layer, as a camera behind the words does. Else it is a small box with a border.</summary>
+    public bool Fills { get => _fills; set { if (Set(ref _fills, value)) { Raise(nameof(KindName)); Raise(nameof(Line)); } } }
     double _fade;
     /// <summary>Seconds the next opacity change takes on screen. A macro sets it to fade a layer in or out.</summary>
     public double FadeSeconds { get => _fade; set => Set(ref _fade, value); }
@@ -1077,7 +1080,7 @@ public sealed partial class LiveState : Observable
         Messages[0].Render(TimerText);
         Fill("msg", scenario == "Long names" ? "Welcome! Grab a coffee in the lobby and say hello to someone new today" : Messages[0].Preview);
         Messages[0].IsShowing = L("msg").Content == Messages[0].Preview;
-        Fill("props", "Lower-third logo");
+        ShowProp("Lower-third logo");
         Fill("slide", $"{LiveSlide!.Item.Title} · {LiveSlide.Group}");
         void Play(string name, double position)
         {
@@ -1109,7 +1112,7 @@ public sealed partial class LiveState : Observable
         _track = null; _selected = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
         foreach (var spot in Spots) spot.Set(-1);
         _place = _words;
-        _customCount = 0; _cueOrder = 0; _propLeft = 0; _propLeftFor = ""; _stageMessage = ""; _lastClock = "";
+        _customCount = 0; _cueOrder = 0; _props.Clear(); _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
         ThemeCatalog.All.Clear(); PropCatalog.All.Clear(); StageLayout.All.Clear(); LookCatalog.All.Clear(); LookPresets.All.Clear(); GroupCatalog.All.Clear(); LabelCatalog.All.Clear(); ShaderCatalog.All.Clear(); MaskCatalog.All.Clear(); VideoInputs.All.Clear(); AudioInputs.All.Clear();
@@ -1247,9 +1250,12 @@ public sealed partial class LiveState : Observable
             // A layer that did not play since the start has the name of its file, and no cue yet.
             if (l.IsVideo && !_cues.ContainsKey(l.Key) || l.Kind == LayerKind.Shader) l.Content = Cue(l.Content);
         }
-        var props = L("props");
-        if (props.Content.Length > 0) props.Content = map(ContentKind.Prop, props.Content);
-        if (_propLeftFor.Length > 0) _propLeftFor = map(ContentKind.Prop, _propLeftFor);
+        List<LiveProp> Named(IReadOnlyList<LiveProp> all) => [.. all.Select(p => p with { Name = map(ContentKind.Prop, p.Name) })];
+        static string TextOf(IEnumerable<LiveProp> all) => string.Join(", ", all.Where(p => p.IsOn).Select(p => p.Name));
+        var props = Named(_props);
+        _props.Clear();
+        _props.AddRange(props);
+        L("props").Content = PropText;
         if (_track is { } track) _track = track with { Name = Cue(track.Name) };
         if (_lastLook is { } look) _lastLook = map(ContentKind.Look, look);
         foreach (var s in Screens) s.Look = map(s.Group == ScreenGroup.Stage ? ContentKind.StageLayout : ContentKind.LayerSet, s.Look);
@@ -1257,8 +1263,8 @@ public sealed partial class LiveState : Observable
         LayerState Layer(string key, LayerState s)
         {
             var cue = s.Cue is { } c ? Follow(c) : null;
-            var content = key == "props" && s.Content.Length > 0 ? map(ContentKind.Prop, s.Content)
-                : cue is not null && !ReferenceEquals(cue, s.Cue) ? s.Content == s.Cue!.Source ? cue.Source : cue.Title : s.Content;
+            if (key == "props") return Named(s.Props) is var now ? s with { Props = now, Content = TextOf(now) } : s;
+            var content = cue is not null && !ReferenceEquals(cue, s.Cue) ? s.Content == s.Cue!.Source ? cue.Source : cue.Title : s.Content;
             return s with { Cue = cue, Content = content };
         }
         foreach (var o in History.SelectMany(h => new[] { h.After, h.BeforeMacro }).OfType<OutputSnapshot>())

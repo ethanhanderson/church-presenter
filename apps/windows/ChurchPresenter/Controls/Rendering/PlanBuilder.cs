@@ -90,16 +90,39 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             var (id, enter) = Change(o, layer, st);
             // A media card has no words, but it is a slide: the words before it leave with its transition, and not with a quick fade.
             bool empty = !st.On && (layer.Kind == LayerKind.Slide && SlideOf(o) is { IsMedia: true } || layer.Kind == LayerKind.Announcements && AnnouncementOf(o) is { IsMedia: true });
+            if (layer.Kind == LayerKind.Props) { layers.AddRange(Props(o, layer, st, look, w, h)); continue; }
             Rect? place = st.Area is { } a ? new(a.X * w, a.Y * h, a.Width * w, a.Height * h) : null;
             var (lw, lh) = place is { } p ? FrameOf(p.Width / p.Height) : (w, h);
-            var made = new PlanLayer(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, look.LowerThird, lw, lh))
+            var made = new PlanLayer(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, look, lw, lh))
             {
                 Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.Kind is LayerKind.Slide or LayerKind.Announcements ? 0 : WordsFade,
                 Place = place, Width = place is null ? 0 : lw, Height = place is null ? 0 : lh, Blend = st.Blend,
             };
-            layers.Add(look.Masks.TryGetValue(layer.Key, out var cut) && MaskCatalog.Find(cut) is { Objects.Count: > 0 } mask ? made with { Mask = Mask(mask.Objects), IsInverted = mask.Inverted } : made);
+            layers.Add(Masked(made, look, layer.Key));
         }
         return [.. layers];
+    }
+
+    PlanLayer Masked(PlanLayer made, Look look, string key) =>
+        look.Masks.TryGetValue(key, out var cut) && MaskCatalog.Find(cut) is { Objects.Count: > 0 } mask ? made with { Mask = Mask(mask.Objects), IsInverted = mask.Inverted } : made;
+
+    /// <summary>Each prop is a layer of its own, so one comes and goes with its own transition while the others stand still.</summary>
+    IEnumerable<PlanLayer> Props(OutputSnapshot o, Layer layer, LayerState st, Look look, double w, double h)
+    {
+        Rect? place = st.Area is { } a ? new(a.X * w, a.Y * h, a.Width * w, a.Height * h) : null;
+        var (lw, lh) = place is { } p ? FrameOf(p.Width / p.Height) : (w, h);
+        double opacity = look.ShowsLayer(layer.Key) ? Opacity(o, layer.Key) : 0;
+        foreach (var on in st.Props)
+        {
+            if (PropCatalog.Find(on.Name) is not { } prop) continue;
+            var key = $"{layer.Key} {prop.Id}";
+            // A prop that leaves keeps the picture that it had, also when its video is over.
+            var items = on.IsOn && st.On || _last?.Layers.FirstOrDefault(l => l.Key == key) is not { } old ? Prop(prop, look.LowerThird, lw, lh) : old.Items;
+            yield return Masked(new(key, on.IsOn ? opacity : 0, st.Fade > 0 ? st.Fade : QuickFade, items)
+            {
+                Id = prop.Id.ToString(), Enter = Move(prop.Move), Refresh = WordsFade, Place = place, Width = place is null ? 0 : lw, Height = place is null ? 0 : lh, Blend = st.Blend,
+            }, look, layer.Key);
+        }
     }
 
     /// <summary>The objects of a mask. A mask with none of them cuts nothing.</summary>
@@ -116,7 +139,6 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         LayerKind.Announcements => Change(AnnouncementOf(o)),
         LayerKind.Media or LayerKind.Video => (st.Cue is { } c ? c.Source.Length > 0 ? c.Source : c.Title : "", TransitionSettings.For(st.Cue)),
         LayerKind.Shader => (st.Content, ShaderCatalog.Find(st.Content)?.Transition ?? TransitionSettings.For((LayerCue?)null)),
-        LayerKind.Props => (st.Content, PropCatalog.Find(st.Content)?.Move ?? Transition.Cut),
         _ => (st.Content, null),
     };
 
@@ -132,7 +154,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
 
     double Opacity(OutputSnapshot o, string key) => o.Layer(key) is { On: true } l ? l.Opacity * (dim?.Invoke(key) == true ? 0.45 : 1) : 0;
 
-    Items<PlanItem> Layer(OutputSnapshot o, Layer layer, LayerState st, bool lowerThird, double w, double h)
+    Items<PlanItem> Layer(OutputSnapshot o, Layer layer, LayerState st, Look look, double w, double h)
     {
         var all = new Rect(0, 0, w, h);
         switch (layer.Kind)
@@ -140,7 +162,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             case LayerKind.Media:
                 return [Media(layer.Key, st.Cue, all, 0)];
             case LayerKind.Slide:
-                return Slide(SlideOf(o), lowerThird, w, h);
+                return Slide(SlideOf(o), look.LowerThird, w, h, ThemeCatalog.Find(look.Theme));
             case LayerKind.Announcements:
                 // A shader of an announcement shows the words of that announcement. Its layer has no short form for a lower third.
                 var live = _live;
@@ -149,8 +171,6 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
                 var items = Slide(announcement, false, w, h);
                 _live = live;
                 return items;
-            case LayerKind.Props:
-                return Prop(st.Content, lowerThird, w, h);
             case LayerKind.Messages:
                 return [Words(st.Content, 42, 600, Colors.White, all) with { Align = TextAlign.Left, VAlign = TextVAlign.Top, Margin = new(56, 22, 56, 22), Plate = Color.FromArgb(0xB3, 0, 0, 0) }];
             case LayerKind.Text:
@@ -162,6 +182,8 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
                 return Background(st.Content, all);
             case LayerKind.Color:
                 return [new BoxItem(all, new(Ui.ParseColor(st.Content)))];
+            case LayerKind.Video when layer.Fills:
+                return [Media(layer.Key, st.Cue, all, 0)];
             case LayerKind.Video:
                 var box = new Rect(w - 64 - 560, h - 64 - 315, 560, 315);
                 return [Media(layer.Key, st.Cue, new(box.X + 3, box.Y + 3, box.Width - 6, box.Height - 6), 14.5), new BoxItem(box, new(Colors.Transparent), 16, 3, Color.FromArgb(0x66, 255, 255, 255))];
@@ -229,8 +251,11 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         if (!text.Contains('{')) return text;
         var (words, title) = _live ?? ("Live words", "Title");
         text = text.Replace("{words}", words, StringComparison.OrdinalIgnoreCase).Replace("{title}", title, StringComparison.OrdinalIgnoreCase);
-        return System.Text.RegularExpressions.Regex.Replace(text, @"\{timer:([^}]+)\}", m => LiveState.Current.TimerText(m.Groups[1].Value) ?? "--:--");
+        return Timers(text);
     }
+
+    static string Timers(string text) => !text.Contains("{timer:", StringComparison.OrdinalIgnoreCase) ? text
+        : System.Text.RegularExpressions.Regex.Replace(text, @"\{timer:([^}]+)\}", m => LiveState.Current.TimerText(m.Groups[1].Value) ?? "--:--", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>How the objects of a slide or a shader stand on the picture.</summary>
     /// <param name="All">What an object that covers the whole picture covers; null when it keeps its own size.</param>
@@ -293,9 +318,10 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     static IEnumerable<EffectStep> Filters(IEnumerable<FilterUse> filters, Rect area, Rect box) =>
         ShaderCatalog.Expand(filters).Select(f => new EffectStep(area, null, f.Filter.Code, f.Values) { Changes = true, Box = box });
 
-    Items<PlanItem> Slide(Slide? slide, bool lowerThird, double w, double h)
+    /// <param name="theme">The theme slide that this screen puts on every slide, or null for the look of the slide itself.</param>
+    Items<PlanItem> Slide(Slide? slide, bool lowerThird, double w, double h, ThemeSlide? theme = null)
     {
-        if (lowerThird)
+        if (lowerThird && theme is null)
             return [Words(slide is { IsMedia: true } ? "" : slide?.Text.Replace('\n', ' ') ?? "", 56 * (slide?.Item.TextScale ?? 1), 600, Colors.White, new(120, 0, Math.Max(1, w - 240), Math.Max(0, h - 90))) with
             {
                 Align = TextAlign.Left, VAlign = TextVAlign.Bottom, Margin = new(48, 28, 48, 28), Plate = Color.FromArgb(0xCC, 0, 0, 0), PlateRadius = 12,
@@ -304,10 +330,26 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         // A slide keeps its size and its place in the middle, also when the frame is larger. Its shader covers the frame.
         double dx = (w - SlideWidth) / 2, dy = (h - SlideHeight) / 2;
         var all = new Rect(0, 0, w, h);
-        return Objects(slide.Objects, o => WordsOf(slide, o), new(dx, dy, all), all, Background(slide.Shader, all));
+        return Objects(theme is null ? slide.Objects : InTheme(slide, theme), o => WordsOf(slide, o), new(dx, dy, all), all, theme is null ? Background(slide.Shader, all) : null);
     }
 
-    static string WordsOf(Slide s, CanvasObject o) => s.IsMedia && o.IsSlideText ? "" : o.ShownText;
+    /// <summary>
+    /// The objects of a slide as they are after <see cref="ThemeCatalog.Apply"/>, without a change of the slide: the words get the style and
+    /// the place of the theme slide, and its other objects take the place of those of the slide's own theme.
+    /// </summary>
+    static List<CanvasObject> InTheme(Slide slide, ThemeSlide theme)
+    {
+        var style = theme.TextBox;
+        int at = theme.Objects.IndexOf(style);
+        var words = style.Clone();
+        words.Text = slide.Text;
+        (words.IsSlideText, words.Owner) = (true, slide); // After the text, because then a change of the text is an edit of the slide.
+        var own = slide.Objects.Where(o => !o.FromTheme).Select(o => o.IsSlideText ? words : o).ToList();
+        own.InsertRange(own.IndexOf(words) + 1, theme.Objects.Skip(at + 1));
+        return [.. theme.Objects.Take(at), .. own];
+    }
+
+    static string WordsOf(Slide s, CanvasObject o) => s.IsMedia && o.IsSlideText ? "" : Timers(o.ShownText);
 
     /// <summary>The picture a media object shows: the image itself, or the still of a video. Empty when the file is missing or the item is deleted.</summary>
     static string PictureOf(CanvasObject o) => SourceCatalog.Find(o.MediaFile) is { Missing: false } e ? e.Cue.Picture : "";
@@ -356,20 +398,16 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         return parts.Count == 1 && o.Opacity == 1 && o.Rotation == 0 ? parts[0] : new GroupItem(area, o.Rotation, o.Opacity, [.. parts]);
     }
 
-    Items<PlanItem> Prop(string name, bool lowerThird, double w, double h) => PropCatalog.Find(name) is { } p ? Prop(p, lowerThird, w, h) : [];
-
+    /// <summary>
+    /// A prop on a picture of this size. Its objects keep their distance to the side that the prop is for, and one that covers the whole
+    /// frame covers the picture. A prop at the bottom goes above the words of a lower third.
+    /// </summary>
     Items<PlanItem> Prop(PropItem p, bool lowerThird, double w, double h)
     {
-        // A prop's place is written for a picture of 160×90.
-        const double k = SlideWidth / 160;
-        double left = p.Place.Left * k, top = p.Place.Top * k, right = p.Place.Right * k, bottom = p.Place.Bottom * k + (lowerThird && p.VAlign == VerticalAlignment.Bottom ? 200 : 0);
-        double pw = p.W * k, ph = p.H * k, freeX = w - left - right - pw, freeY = h - top - bottom - ph;
-        double x = left + p.HAlign switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => freeX, _ => freeX / 2 };
-        double y = top + p.VAlign switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => freeY, _ => freeY / 2 };
-        var area = new Rect(x, y, pw, ph);
-        Items<PlanItem> plain = [new BoxItem(area, new(p.FillColor), 24), Words(p.Mark, Math.Min(ph * 0.5, 72), 700, p.MarkColor, area) with { Cut = true }];
-        var wide = new Rect(x - FilterRoom, y - FilterRoom, pw + 2 * FilterRoom, ph + 2 * FilterRoom);
-        return Filters(p.Filters, wide, area).ToArray() is { Length: > 0 } filters ? [new EffectItem(wide, wide, [new EffectStep(wide, plain, "", ShaderValues.None), .. filters])] : plain;
+        double dx = (w - SlideWidth) * p.HAlign switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
+        double dy = (h - SlideHeight) * p.VAlign switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 } - (lowerThird && p.VAlign == VerticalAlignment.Bottom ? 200 : 0);
+        var all = new Rect(0, 0, w, h);
+        return Objects(p.Objects, o => Tokens(o.ShownText), new(dx, dy, all), all);
     }
 
     // ---- Stage ----

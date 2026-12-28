@@ -6,6 +6,8 @@ public sealed record LayerState(bool On, string Content, LayerCue? Cue, double O
     /// <summary>The place of the layer on the screen; null for all of it.</summary>
     public LayerArea? Area { get; init; }
     public PictureBlend Blend { get; init; }
+    /// <summary>For the props layer: what is on it, the top one last.</summary>
+    public IReadOnlyList<LiveProp> Props { get; init; } = [];
 }
 
 /// <summary>

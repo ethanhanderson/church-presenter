@@ -15,6 +15,7 @@ public partial class LiveState
         {
             LayerKind.Slide when LiveSlide is { } s => s.Objects.Concat(LayersOf(s.Shader)),
             LayerKind.Announcements when Announcement is { } s => s.Objects.Concat(LayersOf(s.Shader)),
+            LayerKind.Props => PropsOn.Select(PropCatalog.Find).OfType<PropItem>().SelectMany(p => p.Objects),
             LayerKind.Shader => LayersOf(l.Content),
             LayerKind.Media or LayerKind.Video when CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
             _ => [],
@@ -22,6 +23,13 @@ public partial class LiveState
         var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false } or { Kind: MediaKind.Input }).ToHashSet();
         foreach (var l in Layers.Where(l => l.IsOn)) if (l.Kind is LayerKind.Media or LayerKind.Video && CueOn(l.Key) is { Kind: MediaKind.Input } cue && MediaBin.Find(cue.Source) is not null) clips.Add(cue.Source);
         return clips;
+    }
+
+    /// <summary>A video that a prop plays once, because the prop clears when it is over. What else shows it plays it again and again.</summary>
+    internal bool PlaysOnce(string clip)
+    {
+        var props = PropsOn.Select(PropCatalog.Find).OfType<PropItem>().Where(p => ShaderCatalog.MediaIn(p.Objects).Contains(clip)).ToList();
+        return props.Count > 0 && props.TrueForAll(p => p.ClearsAtEnd);
     }
 
     /// <summary>The video input that shows now and has each of these audio inputs as its sound.</summary>

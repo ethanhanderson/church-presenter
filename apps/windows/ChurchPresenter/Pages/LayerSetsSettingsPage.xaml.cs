@@ -8,6 +8,14 @@ using Microsoft.UI.Xaml.Navigation;
 
 namespace ChurchPresenter.Pages;
 
+/// <summary>One box of the matrix: a layer in a layer set.</summary>
+public sealed class LookCell(Look look, Layer layer)
+{
+    public string Name => $"{layer.Name} in {look.Name}";
+    public string Id => $"{look.Name}_{layer.Key}";
+    public bool Shows { get => look.ShowsLayer(layer.Key); set { look.Set(layer.Key, value); LiveState.Current.NotifyOutput(); } }
+}
+
 /// <summary>
 /// One row of the look matrix. Each box turns a layer on or off for the look; screens using it change at once,
 /// so the operator can, for example, take media off the lobby mid-service without touching the main screens.
@@ -17,8 +25,11 @@ public sealed class LookRow
     public Look Look { get; init; } = null!;
     public string Name => Look.Name;
     /// <summary>The note, and what is not usual about the set.</summary>
-    public string Line => string.Join(" · ", new[] { Look.LowerThird ? "Lower third" : "", Look.Masks.Values.Count(m => MaskCatalog.Find(m) is not null) switch { 0 => "", 1 => "1 mask", var n => $"{n} masks" }, Look.Note }.Where(t => t.Length > 0));
-    public string MasksName => $"Masks and lower third of {Look.Name}";
+    public string Line => string.Join(" · ", new[] { UsedBy, WordsLine(Look), Look.Masks.Values.Count(m => MaskCatalog.Find(m) is not null) switch { 0 => "", 1 => "1 mask", var n => $"{n} masks" }, Look.Note }.Where(t => t.Length > 0));
+    /// <summary>How the words of the slides look in a set, when it is not as on the slide.</summary>
+    static string WordsLine(Look look) => look.Theme.Length > 0 ? ThemeCatalog.Find(look.Theme) is null ? $"Words: {look.Theme} (deleted)" : $"Words: {look.Theme.Replace("/", " › ")}" : look.LowerThird ? "Lower third" : "";
+    public List<LookCell> Cells => LiveState.Current.Layers.Where(l => l.IsVisual).Select(l => new LookCell(Look, l)).ToList();
+    public string MasksName => $"Words and masks of {Look.Name}";
     public string MoreName => $"More options for {Look.Name}";
     public string UsedBy
     {
@@ -28,13 +39,6 @@ public sealed class LookRow
             return names.Count == 0 ? "Not used" : string.Join(", ", names);
         }
     }
-    bool Get(string key) => Look.ShowsLayer(key);
-    void Put(string key, bool value) { Look.Set(key, value); LiveState.Current.NotifyOutput(); }
-    public bool Msg { get => Get("msg"); set => Put("msg", value); }
-    public bool Props { get => Get("props"); set => Put("props", value); }
-    public bool Ann { get => Get("ann"); set => Put("ann", value); }
-    public bool Slide { get => Get("slide"); set => Put("slide", value); }
-    public bool Media { get => Get("media"); set => Put("media", value); }
 }
 
 /// <summary>A look, with the layer set that it gives each audience screen.</summary>
@@ -96,6 +100,7 @@ public sealed partial class LayerSetsSettingsPage : Page
     void Fill()
     {
         PresetList.ItemsSource = LookPresets.All.Select(l => new PresetRow(l, _open)).ToList();
+        LayerNames.ItemsSource = LiveState.Current.Layers.Where(l => l.IsVisual).Select(l => l.Name).ToList();
         LookList.ItemsSource = LookCatalog.All.Select(l => new LookRow { Look = l }).ToList();
     }
 
@@ -131,15 +136,31 @@ public sealed partial class LayerSetsSettingsPage : Page
         menu.ShowAt(b);
     }
 
+    const string AsOnSlide = "As on each slide", OnPlate = "Lower third plate";
+
+    /// <summary>Every theme slide as "Theme/Slide", in the order of the library.</summary>
+    static IEnumerable<string> ThemeSlides => ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => ThemeCatalog.PathOf(t, s)));
+
     /// <summary>A form in a flyout: how the words of a slide look in this set, and the mask of each layer. The screens follow at once.</summary>
     void OnMasks(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LookRow { Look: var look } } b) return;
         var form = new StackPanel { Width = 288, Spacing = 12, Margin = new(0, 0, 16, 0) };
-        var third = new ToggleSwitch { Header = "Slides as a lower third", IsOn = look.LowerThird };
-        AutomationProperties.SetAutomationId(third, "LowerThird");
-        third.Toggled += (_, _) => { look.LowerThird = third.IsOn; LiveState.Current.NotifyOutput(); };
-        form.Children.Add(third);
+        var themes = ThemeSlides.ToList();
+        var words = new ComboBox
+        {
+            Header = "Words of the slides", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = themes.Select(t => t.Replace("/", " › ")).Prepend(OnPlate).Prepend(AsOnSlide).ToArray(),
+            PlaceholderText = look.Theme.Length > 0 ? $"{look.Theme} (deleted)" : "", SelectedIndex = look.Theme.Length > 0 ? themes.IndexOf(look.Theme) is >= 0 and var t ? t + 2 : -1 : look.LowerThird ? 1 : 0,
+        };
+        AutomationProperties.SetAutomationId(words, "WordsOfSlides");
+        words.SelectionChanged += (_, _) =>
+        {
+            if (words.SelectedIndex < 0) return;
+            look.Theme = words.SelectedIndex > 1 ? themes[words.SelectedIndex - 2] : "";
+            look.LowerThird = words.SelectedIndex == 1;
+            LiveState.Current.NotifyOutput();
+        };
+        form.Children.Add(words);
         const string none = "No mask";
         foreach (var layer in LiveState.Current.Layers.Where(l => l.IsVisual))
         {

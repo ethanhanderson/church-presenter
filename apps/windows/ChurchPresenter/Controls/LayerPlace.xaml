@@ -20,6 +20,7 @@
             <NumberBox x:Name="PlaceW" Grid.Row="1" Header="Width, %" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" AutomationProperties.AutomationId="LayerW" />
             <NumberBox x:Name="PlaceH" Grid.Row="1" Grid.Column="1" Header="Height, %" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Compact" ValidationMode="InvalidInputOverwritten" AutomationProperties.AutomationId="LayerH" />
         </Grid>
+        <ToggleSwitch x:Name="Fills" Header="Picture" OnContent="Fills the place" OffContent="Small box with a border" AutomationProperties.AutomationId="LayerFills" />
         <ComboBox x:Name="Blends" Header="Blend" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="LayerBlend" />
         <TextBlock Text="On every screen that shows the layer. A mask is in the layer set of a screen." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
     </StackPanel>

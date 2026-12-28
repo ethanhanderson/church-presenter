@@ -97,6 +97,7 @@ public sealed class TimerRow(TimerStep s) : StepRow(s)
 
 public sealed class PropRow(PropStep s) : StepRow(s)
 {
+    public ChoiceSlot Mode { get; } = new(MacroChoices.PropModes, () => s.Mode, v => s.Mode = (PropMode)v);
     public ChoiceSlot Prop { get; } = new(MacroChoices.Props, () => s.Prop, v => s.Prop = (string)v);
 }
 

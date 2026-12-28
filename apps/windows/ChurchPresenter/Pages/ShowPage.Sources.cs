@@ -91,11 +91,26 @@ public sealed partial class ShowPage
     /// <summary>Lists the props again when one was added, deleted, moved or renamed. Other changes keep the scroll position.</summary>
     void ShowProps()
     {
-        var now = string.Join("\n", PropCatalog.All.Select(p => $"{p.Id} {p.Name}"));
-        if (now == _shownProps && (PanelProps.ItemsSource as List<PropItem>)?.SequenceEqual(PropCatalog.All) == true) return;
+        var groups = PropCatalog.Collections.ToList();
+        if (PropCollections.ItemsSource is not List<string> had || !had.Skip(1).SequenceEqual(groups))
+        {
+            var keep = PropCollections.SelectedItem as string;
+            _fillingProps = true;
+            PropCollections.ItemsSource = new List<string> { AllProps }.Concat(groups).ToList();
+            PropCollections.SelectedItem = keep is not null && groups.Contains(keep) ? keep : AllProps;
+            PropCollections.Visibility = Vis(groups.Count > 0);
+            _fillingProps = false;
+        }
+        var all = PropCollections.SelectedItem is string name && name != AllProps ? PropCatalog.All.Where(p => p.Collection.Equals(name, StringComparison.CurrentCultureIgnoreCase)).ToList() : PropCatalog.All.ToList();
+        var now = string.Join("\n", all.Select(p => $"{p.Id} {p.Name}"));
+        if (now == _shownProps && (PanelProps.ItemsSource as List<PropItem>)?.SequenceEqual(all) == true) return;
         _shownProps = now;
-        PanelProps.ItemsSource = PropCatalog.All.ToList();
+        PanelProps.ItemsSource = all;
     }
+
+    const string AllProps = "All props";
+    bool _fillingProps;
+    void OnPropCollection(object sender, SelectionChangedEventArgs e) { if (!_fillingProps) ShowProps(); }
 
     /// <summary>Marks the media and prop cards that are on air.</summary>
     void RefreshSources()
@@ -103,11 +118,10 @@ public sealed partial class ShowPage
         var media = _live.L("media");
         var audio = _live.L("audio");
         foreach (var i in MediaBin.Items) i.IsLive = i.IsAudio ? audio.IsOn && audio.Content == i.ToCue().Title : media.IsOn && media.Content == i.Name;
-        var props = _live.L("props");
         foreach (var p in PropCatalog.All)
         {
-            p.IsLive = props.IsOn && props.Content == p.Name;
-            p.ClearsIn = p.IsLive ? _live.PropClearLeft : 0;
+            p.IsLive = _live.IsPropOn(p.Name);
+            p.ClearsIn = _live.PropClearLeft(p.Name);
         }
     }
 
@@ -239,7 +253,7 @@ public sealed partial class ShowPage
     void OnPropInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
         if (args.InvokedItem is not PropItem p || CtrlSelect(_propSel, p)) return;
-        _live.SetProp(p.IsLive ? "" : p.Name);
+        _live.ToggleProp(p.Name);
     }
 
     PropItem? _menuProp;
@@ -252,22 +266,42 @@ public sealed partial class ShowPage
         // An ItemContainer has no DataContext, so the card carries its prop in Tag.
         _menuProp = menu.Target is FrameworkElement { Tag: PropItem p } ? p : null;
         if (_menuProp is null) return;
-        // The page's resource dictionary cannot name elements, so the items are found by position: Show, then Clear after.
+        // The page's resource dictionary cannot name elements, so the items are found by position: Show, Show only, Clear after, Collection.
         var PropMenuShow = (MenuFlyoutItem)menu.Items[0];
-        var PropMenuAuto = (MenuFlyoutSubItem)menu.Items[1];
+        var PropMenuOnly = (MenuFlyoutItem)menu.Items[1];
+        var PropMenuAuto = (MenuFlyoutSubItem)menu.Items[2];
+        var PropMenuGroup = (MenuFlyoutSubItem)menu.Items[3];
+        // It says something else than Show only while other props are up.
+        PropMenuOnly.Visibility = Vis(_live.PropsOn.Any(n => n != _menuProp.Name));
         PropMenuShow.Text = _menuProp.IsLive ? "Clear" : "Show";
         PropMenuShow.Icon = new FontIcon { Glyph = _menuProp.IsLive ? "\uE894" : "\uE768" };
         PropMenuAuto.Items.Clear();
-        foreach (var (text, seconds) in AutoClearChoices)
+        void Stay(string text, double seconds, bool atEnd = false)
         {
-            var item = new RadioMenuFlyoutItem { Text = text, GroupName = "PropAuto", IsChecked = _menuProp.AutoClear == seconds };
-            item.Click += (_, _) => { if (_menuProp is { } prop) { _live.SetPropAutoClear(prop.Name, seconds); RefreshSources(); } };
+            var item = new RadioMenuFlyoutItem { Text = text, GroupName = "PropAuto", IsChecked = _menuProp.ClearsAtEnd == atEnd && (atEnd || _menuProp.AutoClear == seconds) };
+            item.Click += (_, _) => { if (_menuProp is { } prop) { _live.SetPropAutoClear(prop.Name, seconds, atEnd); RefreshSources(); } };
             PropMenuAuto.Items.Add(item);
+        }
+        foreach (var (text, seconds) in AutoClearChoices) Stay(text, seconds);
+        // A time that was typed in the editor.
+        if (_menuProp.AutoClear > 0 && AutoClearChoices.All(c => c.Seconds != _menuProp.AutoClear)) Stay(PropItem.Span(_menuProp.AutoClear), _menuProp.AutoClear);
+        if (_menuProp.ClearsAtEnd || _menuProp.VideoSeconds > 0) Stay("When its video ends", 0, atEnd: true);
+        PropMenuGroup.Items.Clear();
+        var groups = PropCatalog.Collections.ToList();
+        PropMenuGroup.Visibility = Vis(groups.Count > 0);
+        foreach (var name in groups.Prepend(""))
+        {
+            var item = new RadioMenuFlyoutItem { Text = name.Length > 0 ? name : "None", GroupName = "PropGroup", IsChecked = _menuProp.Collection.Equals(name, StringComparison.CurrentCultureIgnoreCase) };
+            item.Click += (_, _) => { if (_menuProp is { } prop && prop.Collection is var was) ContentLists.Edit("Change prop collection", prop, () => prop.Collection = name, () => prop.Collection = was); };
+            PropMenuGroup.Items.Add(item);
         }
     }
 
+    void OnPropMenuOnly(object sender, RoutedEventArgs e) { if (_menuProp is { } p) _live.ShowProp(p.Name, alone: true); }
+    void OnPropMenuEdit(object sender, RoutedEventArgs e) { if (_menuProp is { } p) EditPage.Open(p); }
+
     void OnPropMenuShow(object sender, RoutedEventArgs e)
     {
-        if (_menuProp is { } p) _live.SetProp(p.IsLive ? "" : p.Name);
+        if (_menuProp is { } p) _live.ToggleProp(p.Name);
     }
 }

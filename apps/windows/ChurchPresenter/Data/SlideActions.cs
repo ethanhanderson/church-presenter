@@ -139,8 +139,10 @@ public static class SlideActions
             foreach (var op in Enum.GetValues<TimerOp>())
                 Add(SlideActionGroup.Show, ["Timer", t.Name], op.ToString(), "\uE916", () => new TimerStep { Timer = t.Name, Op = op });
         foreach (var p in props.ToList())
-            Add(SlideActionGroup.Show, ["Prop"], p, "\uECA5", () => new PropStep { Prop = p });
-        Add(SlideActionGroup.Show, ["Prop"], "Clear the prop", "\uE894", () => new PropStep { Prop = "" });
+            Add(SlideActionGroup.Show, ["Prop"], p, "\uECA5", () => new PropStep { Prop = p, Mode = PropMode.Show });
+        foreach (var p in props.ToList())
+            Add(SlideActionGroup.Show, ["Clear a prop"], p, "\uE894", () => new PropStep { Prop = p, Mode = PropMode.Clear });
+        Add(SlideActionGroup.Show, ["Clear a prop"], "All props", "\uE894", () => new PropStep { Prop = "" });
         foreach (var look in LookPresets.All.ToList())
             Add(SlideActionGroup.Show, ["Look"], look.Name, "\uE890", () => new LookStep { Look = look.Name });
         foreach (var screen in live.ScreensIn(ScreenGroup.Stage).ToList())

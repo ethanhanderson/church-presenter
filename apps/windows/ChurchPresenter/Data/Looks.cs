@@ -21,10 +21,21 @@ public sealed class Look : IContent
     [SkipUsual(false)] public bool LowerThird { get; set; }
     /// <summary>Layer key → the name of the mask that cuts the layer on this screen. A layer that is not here has none.</summary>
     [Stored, SkipEmpty] public Dictionary<string, string> Masks { get; } = [];
+    /// <summary>The layers of the user that do not show, by key. A layer that is added later shows, because nobody hid it.</summary>
+    [Stored, SkipEmpty] public SortedSet<string> Hides { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The theme slide that the words of every slide take on this screen, as "Theme/Slide"; empty for the look that each slide has. So a
+    /// stream can have small words at the bottom while the room has large ones. It goes before <see cref="LowerThird"/>.
+    /// </summary>
+    [SkipEmpty] public string Theme { get; set; } = "";
     static readonly string[] BuiltIn = ["msg", "props", "ann", "slide", "media"];
-    /// <summary>Audio always plays; a layer the operator added shows in every look.</summary>
-    public bool ShowsLayer(string key) => key == "audio" || !BuiltIn.Contains(key) || Shows.Contains(key);
-    public void Set(string key, bool show) { if (show) Shows.Add(key); else Shows.Remove(key); }
+    /// <summary>Audio always plays.</summary>
+    public bool ShowsLayer(string key) => key == "audio" || (BuiltIn.Contains(key) ? Shows.Contains(key) : !Hides.Contains(key));
+    public void Set(string key, bool show)
+    {
+        if (BuiltIn.Contains(key)) { if (show) Shows.Add(key); else Shows.Remove(key); }
+        else if (show) Hides.Remove(key); else Hides.Add(key);
+    }
 }
 
 public static class LookCatalog

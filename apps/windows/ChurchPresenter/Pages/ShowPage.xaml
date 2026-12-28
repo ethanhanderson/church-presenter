@@ -178,9 +178,15 @@
         <!-- Prop card menu: show or clear, and how long the prop stays up. Opening fills it for the card it opened on. -->
         <MenuFlyout x:Key="PropMenu" Opening="OnPropMenuOpening">
             <MenuFlyoutItem Text="Show" Click="OnPropMenuShow" />
+            <MenuFlyoutItem Text="Show only this one" Click="OnPropMenuOnly" ToolTipService.ToolTip="The other props clear"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
             <MenuFlyoutSubItem Text="Clear after">
                 <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE916;" /></MenuFlyoutSubItem.Icon>
             </MenuFlyoutSubItem>
+            <MenuFlyoutSubItem Text="Collection">
+                <MenuFlyoutSubItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutSubItem.Icon>
+            </MenuFlyoutSubItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem Text="Edit" Click="OnPropMenuEdit"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE70F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
         </MenuFlyout>
       </ResourceDictionary>
     </Page.Resources>
@@ -1011,7 +1017,13 @@
                 </ScrollViewer>
 
                 <!-- Props: a card per prop with a placement preview. Click puts it on the props layer; the live one has the red outline. -->
-                <ItemsView x:Name="PanelProps" Grid.Row="1" Visibility="Collapsed" Padding="12,4,12,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnPropInvoked" AutomationProperties.Name="Props">
+                <Grid x:Name="PropsPane" Grid.Row="1" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <ComboBox x:Name="PropCollections" Margin="12,4,12,8" Visibility="Collapsed" HorizontalAlignment="Stretch" SelectionChanged="OnPropCollection" AutomationProperties.AutomationId="PropCollections" AutomationProperties.Name="Prop collection" />
+                <ItemsView x:Name="PanelProps" Grid.Row="1" Padding="12,4,12,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnPropInvoked" AutomationProperties.Name="Props">
                     <ItemsView.Layout>
                         <UniformGridLayout MaximumRowsOrColumns="2" MinItemWidth="136" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
                     </ItemsView.Layout>
@@ -1043,6 +1055,7 @@
                         </DataTemplate>
                     </ItemsView.ItemTemplate>
                 </ItemsView>
+                </Grid>
 
                 <!-- Macros: a live card per engine macro. Click runs it; the context menu stops, undoes or edits it. -->
                 <controls:MacrosPanel x:Name="PanelMacros" Grid.Row="1" Visibility="Collapsed" />

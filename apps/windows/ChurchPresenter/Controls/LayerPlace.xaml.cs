@@ -23,6 +23,7 @@ public sealed partial class LayerPlace : UserControl
         Places.SelectionChanged += (_, _) => { if (!_filling && Places.SelectedIndex is >= 0 and var i && i < Known.Length) Put(Known[i].Area); };
         Blends.SelectionChanged += (_, _) => { if (!_filling && Blends.SelectedIndex >= 0) Put(Layer?.Area); };
         foreach (var box in new[] { PlaceX, PlaceY, PlaceW, PlaceH }) box.ValueChanged += (_, _) => { if (!_filling) Put(LayerArea.Of(Part(PlaceX), Part(PlaceY), Part(PlaceW), Part(PlaceH))); };
+        Fills.Toggled += (_, _) => { if (!_filling && Layer is { } l) { l.Fills = Fills.IsOn; LiveState.Current.NotifyOutput(); } };
         Loaded += (_, _) => Fill();
     }
 
@@ -47,6 +48,7 @@ public sealed partial class LayerPlace : UserControl
         var a = l.Area ?? new();
         (PlaceX.Value, PlaceY.Value, PlaceW.Value, PlaceH.Value) = (Math.Round(a.X * 100, 2), Math.Round(a.Y * 100, 2), Math.Round(a.Width * 100, 2), Math.Round(a.Height * 100, 2));
         Blends.SelectedIndex = Array.IndexOf(Modes, l.Blend);
+        (Fills.Visibility, Fills.IsOn) = (Ui.Vis(l.IsVideo), l.Fills);
         _filling = false;
     }
 }

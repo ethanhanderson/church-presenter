@@ -25,6 +25,14 @@ static class InsertMenus
         MenuFlyoutItem Choice(BinItem i) => BinMenu.Command(i.Name, i.KindGlyph, !i.IsMissing, () => pick(i));
     }
 
+    /// <summary>The object that shows a picture or a video: half the frame at most, and in its own shape.</summary>
+    public static CanvasObject Picture(BinItem i)
+    {
+        double fit = i.Width > 0 && i.Height > 0 ? Math.Min(960.0 / i.Width, 540.0 / i.Height) : 0;
+        var (w, h) = fit > 0 ? (i.Width * fit, i.Height * fit) : (960, 540);
+        return new() { Kind = CanvasKind.Media, Name = i.Name, MediaFile = i.Name, W = w, H = h, X = (1920 - w) / 2, Y = (1080 - h) / 2 };
+    }
+
     /// <summary>The object that shows what the user picked in a gallery of backgrounds: one of the library by its name, one of the app with its code.</summary>
     public static CanvasObject Layer(EffectTile tile)
     {

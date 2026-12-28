@@ -41,8 +41,10 @@ public static class MacroChoices
         new(TimerOp.Start, "Start"), new(TimerOp.Stop, "Stop"), new(TimerOp.Reset, "Reset"), new(TimerOp.Restart, "Restart (reset, then start)"),
     ];
 
+    public static List<Choice> PropModes => [new(PropMode.Show, "Show"), new(PropMode.Only, "Show only"), new(PropMode.Clear, "Clear")];
+
     /// <summary>An empty prop name clears the props layer, so it has its own choice.</summary>
-    public static List<Choice> Props => [new("", "(none, clears)"), .. PropCatalog.All.Select(p => new Choice(p.Name, p.Name))];
+    public static List<Choice> Props => [new("", "(all props, clears)"), .. PropCatalog.All.Select(p => new Choice(p.Name, p.Name))];
 
     /// <summary>Looks apply to audience screens only; stage screens use stage layouts.</summary>
     public static List<Choice> AudienceScreens => Live.Screens.Where(s => s.Group == ScreenGroup.Audience).Select(s => new Choice(s.Key, s.Name)).ToList();

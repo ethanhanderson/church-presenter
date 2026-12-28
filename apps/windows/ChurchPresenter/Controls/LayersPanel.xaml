@@ -29,6 +29,9 @@
                         <MenuFlyoutItem Text="Color wash" Tag="Color" Click="OnNewLayer" AutomationProperties.AutomationId="NewLayerColor">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE706;" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Live video" Tag="Fills" Click="OnNewLayer" AutomationProperties.AutomationId="NewLayerLiveVideo">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE722;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutItem Text="Video box" Tag="Video" Click="OnNewLayer" AutomationProperties.AutomationId="NewLayerVideo">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE714;" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>

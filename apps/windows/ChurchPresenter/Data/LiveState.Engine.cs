@@ -38,7 +38,7 @@ public sealed partial class LiveState : IScriptHost
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
     public OutputSnapshot Snapshot() => new(
-        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend }),
+        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>() }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
             Announced = _announced.Index, CarriedAnnouncement = _announced.Carried, InAnnouncements = _place == _announced };
 
@@ -63,6 +63,7 @@ public sealed partial class LiveState : IScriptHost
             l.Opacity = st.Opacity;
             l.FadeSeconds = st.Fade;
             (l.Area, l.Blend) = (st.Area, st.Blend);
+            if (l.Kind == LayerKind.Props) { _props.Clear(); _props.AddRange(st.Props); }
             if (st.Cue is { } c)
             {
                 bool changed = !_cues.TryGetValue(l.Key, out var old) || old.Title != c.Title;
@@ -107,18 +108,22 @@ public sealed partial class LiveState : IScriptHost
 
     /// <summary>
     /// Adds a layer of the operator's own. A color wash goes on top, so it can fade the whole picture; text goes just
-    /// above the slide; other layers just above the media. A new layer thus starts where it is most often wanted.
+    /// above the slide; video that fills the screen goes below the media, so a loop covers the camera; other layers just above the media. A new
+    /// layer thus starts where it is most often wanted.
     /// </summary>
-    public Layer AddLayer(string name, LayerKind kind)
+    /// <param name="fills">See <see cref="Layer.Fills"/>.</param>
+    public Layer AddLayer(string name, LayerKind kind, bool fills = false)
     {
         var key = $"c{++_customCount}";
         var layer = new Layer
         {
             Key = key, Name = name.Trim().Length > 0 ? name.Trim() : $"Layer {_customCount}", Kind = kind, Glyph = Layer.KindGlyph(kind),
             Content = kind switch { LayerKind.Shader => ShaderCatalog.Backgrounds.FirstOrDefault()?.Name ?? "", LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" },
-            Opacity = kind == LayerKind.Color ? 0.5 : 1,
+            Opacity = kind == LayerKind.Color ? 0.5 : 1, Fills = fills,
         };
-        int at = kind == LayerKind.Color ? 0 : Layers.IndexOf(L(kind == LayerKind.Text ? "slide" : "media"));
+        // A key comes again after a restart. What a layer set said about the layer that had it before is not about this one.
+        foreach (var set in LookCatalog.All) { set.Hides.Remove(key); set.Masks.Remove(key); }
+        int at = kind == LayerKind.Color ? 0 : Layers.IndexOf(L(kind == LayerKind.Text ? "slide" : "media")) + (fills ? 1 : 0);
         Layers.Insert(Math.Max(0, at), layer);
         foreach (var g in ClearGroups.Where(g => g.TakesNewLayers && (layer.IsVisual))) g.Keys.Add(key);
         NotifyClearGroups();
@@ -147,6 +152,7 @@ public sealed partial class LiveState : IScriptHost
             if (layer is null)
             {
                 Layers.Insert(at, layer = new Layer { Key = w.Key, Name = w.Name, Kind = w.Kind, Glyph = Layer.KindGlyph(w.Kind), Content = w.Content });
+                foreach (var set in LookCatalog.All) { set.Hides.Remove(w.Key); set.Masks.Remove(w.Key); }
                 foreach (var g in ClearGroups.Where(g => g.TakesNewLayers && !g.Keys.Contains(w.Key))) g.Keys.Add(w.Key);
                 if (int.TryParse(w.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
             }
@@ -156,7 +162,7 @@ public sealed partial class LiveState : IScriptHost
                 layer.Name = w.Name;
                 if (layer.Content != w.Content) { if (layer.IsVideo) { _cues.Remove(w.Key); layer.IsOn = false; } layer.Content = w.Content; }
             }
-            (layer.FadeSeconds, layer.Opacity, layer.Area, layer.Blend) = (0, w.Opacity, w.Area, w.Blend);
+            (layer.FadeSeconds, layer.Opacity, layer.Area, layer.Blend, layer.Fills) = (0, w.Opacity, w.Area, w.Blend, w.Fills);
             at++;
         }
         NotifyClearGroups();
@@ -184,7 +190,7 @@ public sealed partial class LiveState : IScriptHost
             if (builtIn.Remove(s.Key, out var l)) l.Opacity = s.Opacity > 0 ? s.Opacity : 1;
             else if (s.Kind >= LayerKind.Text) l = new Layer { Key = s.Key, Name = s.Name, Kind = s.Kind, Glyph = Layer.KindGlyph(s.Kind), Content = s.Content, Opacity = s.Opacity };
             else continue;
-            (l.Area, l.Blend) = (s.Area is { IsValid: true } ? s.Area : null, s.Blend);
+            (l.Area, l.Blend, l.Fills) = (s.Area is { IsValid: true } ? s.Area : null, s.Blend, s.Fills);
             order.Add(l);
             if (s.Key.StartsWith('c') && int.TryParse(s.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
         }
@@ -351,33 +357,77 @@ public sealed partial class LiveState : IScriptHost
     public void DropHeld(string key) { L(key).Held = null; RaiseOutput(); }
 
     // ---- Props and stage message ----
-    // ---- Prop auto-clear ----
-    double _propLeft;
-    string _propLeftFor = "";
-    /// <summary>Seconds a prop stays up before it clears by itself; 0 for until cleared.</summary>
-    public double PropAutoClear(string name) => PropCatalog.Find(name)?.AutoClear ?? 0;
-    /// <summary>Seconds before the prop on air clears by itself; 0 when it stays.</summary>
-    public double PropClearLeft => _propLeft;
+    /// <summary>The props on the layer, the last one on top. The ones that left stay for their fade, until the layer has new ones.</summary>
+    readonly List<LiveProp> _props = [];
+    /// <summary>The most props that wait for their fade.</summary>
+    const int MostLeaving = 4;
+
+    /// <summary>The names of the props that show, the top one last.</summary>
+    public IReadOnlyList<string> PropsOn => L("props").IsOn ? _props.Where(p => p.IsOn).Select(p => p.Name).ToList() : [];
+    public bool IsPropOn(string name) => L("props").IsOn && _props.Exists(p => p.IsOn && p.Name == name);
+    /// <summary>Seconds before a prop clears by itself; 0 when it stays or does not show.</summary>
+    public double PropClearLeft(string name) => IsPropOn(name) ? _props.Find(p => p.IsOn && p.Name == name)!.Left : 0;
+
+    /// <summary>The countdown of a prop that comes on now. A video gets one second more, because the first tick comes sooner than after a second.</summary>
+    static double StayOf(string name) => PropCatalog.Find(name) is not { } prop ? 0 : prop.ClearsAtEnd && prop.VideoSeconds is > 0 and var video ? Math.Ceiling(video) + 1 : prop.AutoClear;
 
     /// <summary>Sets a prop's auto-clear. Ensures: a prop already on air starts the new countdown now (or stops it, for 0).</summary>
-    public void SetPropAutoClear(string name, double seconds)
+    public void SetPropAutoClear(string name, double seconds, bool atEnd = false)
     {
         if (PropCatalog.Find(name) is not { } prop) return;
-        prop.AutoClear = seconds = Math.Max(0, seconds);
-        var p = L("props");
-        if (p.IsOn && p.Content == name) { _propLeft = seconds; _propLeftFor = name; RaiseOutput(); }
-    }
-
-    public void SetProp(string name)
-    {
-        var p = L("props");
-        if (p.IsLocked && _inMacro > 0) { Skip("Props is locked: prop not changed"); return; }
-        if (name.Length == 0) { if (!p.IsOn) return; p.IsOn = false; Log("Cleared the prop"); }
-        else { p.Content = name; p.IsOn = true; Log($"Showed prop {name}"); }
-        (_propLeft, _propLeftFor) = name.Length == 0 ? (0, "") : (PropAutoClear(name), name);
-        Commit(name.Length == 0 ? "Cleared Props" : $"Prop: {name}", "\uECA5");
+        prop.AutoClear = Math.Max(0, seconds);
+        prop.ClearsAtEnd = atEnd;
+        if (!IsPropOn(name)) return;
+        int at = _props.FindIndex(p => p.IsOn && p.Name == name);
+        _props[at] = _props[at] with { Left = StayOf(name) };
         RaiseOutput();
     }
+
+    /// <summary>Puts a prop on top of the ones that show. One that shows already stays where it is, and its countdown starts again.</summary>
+    /// <param name="alone">The other props leave.</param>
+    public void ShowProp(string name, bool alone = false)
+    {
+        var layer = L("props");
+        if (layer.IsLocked && _inMacro > 0) { Skip("Props is locked: prop not changed"); return; }
+        if (PropCatalog.Find(name) is null) { Skip($"No prop named {name}"); return; }
+        if (!layer.IsOn || alone) for (int i = 0; i < _props.Count; i++) if (_props[i].Name != name || !layer.IsOn) _props[i] = _props[i] with { IsOn = false, Left = 0 };
+        var now = new LiveProp(name, true, StayOf(name));
+        int at = _props.FindIndex(p => p.Name == name);
+        if (at >= 0 && _props[at].IsOn) _props[at] = now;
+        else { if (at >= 0) _props.RemoveAt(at); _props.Add(now); }
+        while (_props.Count(p => !p.IsOn) > MostLeaving) _props.Remove(_props.Find(p => !p.IsOn)!);
+        layer.IsOn = true;
+        layer.Content = PropText;
+        _lastClear?.Remove("props");
+        Raise(nameof(CanUndo));
+        Log($"Showed prop {name}");
+        Commit($"Prop: {name}", "\uECA5");
+        RaiseOutput();
+    }
+
+    /// <summary>Takes one prop off, or all of them with an empty name. The others stay.</summary>
+    public void ClearProp(string name = "")
+    {
+        var layer = L("props");
+        if (layer.IsLocked && _inMacro > 0) { Skip("Props is locked: prop not changed"); return; }
+        if (name.Length > 0 && !IsPropOn(name) || !layer.IsOn) return;
+        if (name.Length == 0 || PropsOn.Count == 1) layer.IsOn = false;
+        else
+        {
+            int at = _props.FindIndex(p => p.IsOn && p.Name == name);
+            _props[at] = _props[at] with { IsOn = false, Left = 0 };
+            layer.Content = PropText;
+        }
+        layer.FadeSeconds = 0;
+        Log(name.Length == 0 ? "Cleared the props" : $"Cleared prop {name}");
+        Commit(name.Length == 0 ? "Cleared Props" : $"Cleared prop {name}", "\uECA5");
+        RaiseOutput();
+    }
+
+    /// <summary>What a click on a prop does: it comes on over the others, or it goes off.</summary>
+    public void ToggleProp(string name) { if (IsPropOn(name)) ClearProp(name); else ShowProp(name); }
+
+    string PropText => string.Join(", ", _props.Where(p => p.IsOn).Select(p => p.Name));
 
     string _stageMessage = "";
     public string StageMessage => _stageMessage;
@@ -763,7 +813,8 @@ public sealed partial class LiveState : IScriptHost
             case "show": Execute(new MessageStep { Message = S(0), Show = true }); return true;
             case "hide": Execute(new MessageStep { Show = false }); return true;
             case "stage": SetStageMessage(a.Count == 0 ? "" : S(0)); return true;
-            case "prop": SetProp(a.Count == 0 ? "" : S(0)); return true;
+            // prop("Logo") shows it in place of the others; prop("Logo", true) adds it, and false takes it off.
+            case "prop": Execute(new PropStep { Prop = a.Count == 0 ? "" : S(0), Mode = a.Count < 2 ? PropMode.Only : Script.Truthy(a[1]) ? PropMode.Show : PropMode.Clear }); return true;
             // look("Teaching") switches a whole look; look("Lobby", "Full") sets one screen's layers.
             case "look": Execute(a.Count == 1 ? new LookStep { Look = S(0) } : new LookStep { Screen = S(0), Look = S(1) }); return true;
             case "lock": Execute(new LockStep { Layer = Lay(0).Key, Lock = true }); return true;
@@ -898,7 +949,7 @@ public sealed partial class LiveState : IScriptHost
                 Log($"{t.Op} timer {t.Timer}");
                 break;
             case PropStep p:
-                SetProp(p.Prop);
+                if (p.Prop.Length == 0 || p.Mode == PropMode.Clear) ClearProp(p.Prop); else ShowProp(p.Prop, alone: p.Mode == PropMode.Only);
                 break;
             case StageMessageStep s:
                 SetStageMessage(s.Text);
@@ -1032,14 +1083,13 @@ public sealed partial class LiveState : IScriptHost
         var timersEnded = Timers.Where(t => t.Tick(now)).Select(t => t.Name).ToList();
 
         bool changed = false;
-        // The countdown belongs to the prop that started it: an undo or another cue that changed the prop stops it.
-        if (_propLeft > 0)
-        {
-            var props = L("props");
-            if (!props.IsOn || props.Content != _propLeftFor) _propLeft = 0;
-            else if (--_propLeft <= 0) SetProp("");
-            changed = true;
-        }
+        // A clear stops the countdowns, and an undo brings a prop back with the seconds that it had.
+        if (L("props").IsOn)
+            foreach (var p in _props.Where(p => p is { IsOn: true, Left: > 0 }).ToList())
+            {
+                if (p.Left <= 1) ClearProp(p.Name); else _props[_props.IndexOf(p)] = p with { Left = p.Left - 1 };
+                changed = true;
+            }
         foreach (var m in Messages.Where(m => m.IsShowing).ToList())
         {
             if (m.TimerName is not null)
@@ -1049,6 +1099,8 @@ public sealed partial class LiveState : IScriptHost
             }
             if (m.HideLeft > 0 && --m.HideLeft <= 0) HideMessage();
         }
+        changed |= L("props").IsOn && _props.Exists(p => p.IsOn && PropCatalog.Find(p.Name) is { } prop && ShaderCatalog.ShowsTimer(prop.Objects));
+        changed |= L("slide").IsOn && LiveSlide is { } words && ShaderCatalog.ShowsTimer(words.Objects) || L("ann").IsOn && Announcement is { } news && ShaderCatalog.ShowsTimer(news.Objects);
         // The words of a shader can have a timer.
         changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { LayerKind.Slide => LiveSlide?.Shader ?? "", LayerKind.Announcements => Announcement?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
 

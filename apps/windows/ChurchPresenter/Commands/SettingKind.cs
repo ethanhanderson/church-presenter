@@ -19,7 +19,7 @@ sealed class SettingKind : Kind
     sealed record OutputPart(OutputKind Kind = OutputKind.Display, string? Display = null, string? Name = null, Guid? Id = null, CornerPin? Corners = null, OutputColor? Color = null, int Bits = 8, OutputKey Key = OutputKey.None, int DelayMs = 0);
     sealed record ScreenPart(string? Key = null, string? Name = null, ScreenGroup? Group = null, string? Look = null, bool Enabled = false, OutputPart[]? Outputs = null, Arrangement? Arrangement = null, string? Background = null);
     sealed record ScreensPart(ScreenPart[] Screens, bool OnAtStart = true);
-    sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1, LayerArea? Area = null, PictureBlend Blend = PictureBlend.Normal);
+    sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1, LayerArea? Area = null, PictureBlend Blend = PictureBlend.Normal, bool Fills = false);
     sealed record LayersPart(LayerPart[] Layers);
     sealed record MacrosPart(string[] Collections);
     sealed record TransitionPart(TransitionKind Kind = TransitionKind.Dissolve, string Advanced = "Push", double Seconds = 0.2, ShaderValues? Values = null);
@@ -39,8 +39,8 @@ sealed class SettingKind : Kind
                     [.. s.Outputs!.Select(o => new ScreenOutput(o.Id!.Value, o.Kind, o.Display ?? "", o.Name ?? "", o.Corners, o.Color, Bits: o.Bits, Key: o.Key, DelayMs: o.DelayMs))], s.Arrangement, s.Background!))]);
             }),
         new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content. Leave out a layer of your own to remove it. Area puts a layer on a part of the screen: X, Y, Width and Height from 0 to 1. Leave it out for the whole screen. Blend is Normal, Add, Screen, Multiply, Overlay or SoftLight. A layer set has the mask of a layer", typeof(LayersPart),
-            () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity, l.Area, l.Blend))]), CheckLayers,
-            next => Live.ArrangeLayers(((LayersPart)next).Layers.Select(l => new LayerSetting(l.Key!, l.Name!, l.Kind!.Value, l.Content ?? "", l.Opacity, l.Area, l.Blend)).ToList())),
+            () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity, l.Area, l.Blend, l.Fills))]), CheckLayers,
+            next => Live.ArrangeLayers(((LayersPart)next).Layers.Select(l => new LayerSetting(l.Key!, l.Name!, l.Kind!.Value, l.Content ?? "", l.Opacity, l.Area, l.Blend, l.Fills)).ToList())),
         new("transitions", "How slides and media change when they have no Transition of their own. Slides is also for the media that a slide or a media card of a service brings; Media is for media that plays from the bin or a macro. Kind is Cut, Dissolve or Advanced. Advanced is the name of a transition, and Values sets its inputs: see the kind effect", typeof(TransitionsPart),
             () => new TransitionsPart(Transition("Slides"), Transition("Media")), CheckTransitions, next =>
             {
@@ -208,11 +208,12 @@ sealed class SettingKind : Kind
             var type = now?.Kind ?? l.Kind ?? LayerKind.Messages;
             if (type < LayerKind.Text) wrong("content.Layers: a new layer needs a Kind: Text, Shader, Color or Video");
             var content = l.Content ?? now?.Content ?? type switch { LayerKind.Shader => ShaderCatalog.Backgrounds.FirstOrDefault()?.Name ?? "", LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" };
+            if (l.Fills && type != LayerKind.Video) wrong("content.Layers: only a Video layer has Fills");
             if (type == LayerKind.Shader && ShaderCatalog.Find(content) is null) wrong($"content.Layers: no shader has the name \"{content}\"");
             if (type == LayerKind.Color && !(content.Length == 7 && content[0] == '#' && content[1..].All(char.IsAsciiHexDigit))) wrong($"content.Layers: \"{content}\" is not a color. Write #RRGGBB");
             var name = (l.Name ?? now?.Name ?? $"{type} layer").Trim();
             if (name.Length == 0) wrong("content.Layers: a layer needs a Name");
-            done.Add(new(l.Key ?? Live.FreeLayerKey(done.Select(d => d.Key!)), name, type, content, l.Opacity, l.Area == new LayerArea() ? null : l.Area, l.Blend));
+            done.Add(new(l.Key ?? Live.FreeLayerKey(done.Select(d => d.Key!)), name, type, content, l.Opacity, l.Area == new LayerArea() ? null : l.Area, l.Blend, l.Fills));
         }
         if (Live.Layers.FirstOrDefault(x => !x.IsCustom && done.All(d => d.Key != x.Key)) is { } gone) wrong($"content.Layers: the built-in layer {gone.Key} is missing. Only a layer of your own can go");
         // Audio draws nothing, so it is always last.

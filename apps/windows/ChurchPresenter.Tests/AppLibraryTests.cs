@@ -574,7 +574,7 @@ public sealed class AppLibraryTests
                     case 29:
                         var macro = new Macro { Name = Name() };
                         macro.Steps.Add(new CueStep { Source = Pick(MediaBin.Items).Name });
-                        macro.Steps.Add(new PropStep { Prop = Pick(PropCatalog.All).Name });
+                        macro.Steps.Add(new PropStep { Prop = Pick(PropCatalog.All).Name, Mode = PropMode.Show });
                         macro.Steps.Add(new GoToStep { Item = Pick(Library.All).Title });
                         Live.Macros.Add(macro);
                         break;

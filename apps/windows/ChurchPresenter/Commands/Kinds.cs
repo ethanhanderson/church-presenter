@@ -65,9 +65,9 @@ static class Kinds
         new ListKind<PropItem>
         {
             Key = "prop", Stored = ContentKind.Prop, Items = () => PropCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = p => p.Meta,
-            Help = "A logo, a bug or a title bar on top of the slides", Live = p => p.IsLive ? "It is on the screens." : null,
-            Rules = ["Sizes and Place are in units of 1/160 of the screen's width: the frame is 160×90.", "HAlign and VAlign choose the corner, and Place is the margin from it: left,top,right,bottom.", "AutoClear is in seconds; 0 keeps the prop until it is cleared.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect.", "Filters change how the prop looks: a list of {\"Name\": \"Glow\", \"Values\": {}}. A name is that of an effect or of a shader with the Use Filter."],
-            Check = (p, wrong) => { if (p.W <= 0 || p.H <= 0) wrong("a prop needs its size in content.W and content.H."); if (p.AutoClear < 0) wrong("content.AutoClear is 0 or more."); },
+            Help = "A logo, a bug or a title bar on top of the slides", Live = p => p.IsLive ? "It is on the screens." : null, Changed = (p, _) => ContentLists.Publish(p), Withdrawn = ContentLists.Publish,
+            Rules = ["Objects are as on a slide, on a frame of 1920×1080, the top one last. They can be words, shapes, pictures, videos, video inputs and shaders. Words can have {timer:Name}.", "HAlign and VAlign say which side of the screen the objects keep their distance to on a screen that is not 16:9: Left and Bottom for a logo in the bottom left corner.", "AutoClear is in seconds; 0 keeps the prop until it is cleared. ClearsAtEnd true clears it when its longest video is over, and the video plays once.", "Collection puts it in a group of props on the Show page.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect.",],
+            Check = (p, wrong) => { if (p.Objects.Count == 0) wrong("a prop needs at least one object in content.Objects."); if (p.AutoClear < 0) wrong("content.AutoClear is 0 or more."); },
         },
         new ListKind<Mask>
         {
@@ -149,8 +149,8 @@ static class Kinds
         {
             Key = "layer-set", Stored = ContentKind.LayerSet, Items = () => LookCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => string.Join(", ", l.Shows),
             Help = "Which layers one audience screen shows", Live = l => ShownOn(ScreenGroup.Audience, l.Name),
-            Rules = ["Shows has the keys of the built-in layers: msg, props, ann, slide, media. A layer of the user's own shows in every set.", "LowerThird true puts the words of a slide on one plate at the bottom, and props at the bottom go above it.", "Masks has the name of a mask for the key of a layer. See the kind mask, and get setting layers for the keys."],
-            Check = (l, wrong) => { if (l.Shows.Except(VisualLayers).FirstOrDefault() is { } key) wrong($"content.Shows: \"{key}\" is not one of {string.Join(", ", VisualLayers)}."); if (l.Masks.Keys.FirstOrDefault(k => Live.Layers.FirstOrDefault(x => x.Key == k) is not { IsVisual: true }) is { } layer) wrong($"content.Masks: no layer that shows has the key \"{layer}\"."); },
+            Rules = ["Shows has the keys of the built-in layers: msg, props, ann, slide, media. Hides has the keys of the layers of the user that do not show; one that is in neither shows.", "Theme is \"Theme/Slide\": on this screen the words of every slide take its style and place, and its other objects come along. Leave it empty for the look of each slide. It goes before LowerThird.", "LowerThird true puts the words of a slide on one plate at the bottom, and props at the bottom go above it.", "Masks has the name of a mask for the key of a layer. See the kind mask, and get setting layers for the keys."],
+            Check = (l, wrong) => { if (l.Theme.Length > 0 && ThemeCatalog.Find(l.Theme) is null) wrong($"content.Theme: no theme slide has the name \"{l.Theme}\"."); if (l.Hides.FirstOrDefault(h => Live.Layers.All(x => x.Key != h || !x.IsCustom)) is { } hidden) wrong($"content.Hides: \"{hidden}\" is not a layer of the user. See get setting layers."); if (l.Shows.Except(VisualLayers).FirstOrDefault() is { } key) wrong($"content.Shows: \"{key}\" is not one of {string.Join(", ", VisualLayers)}."); if (l.Masks.Keys.FirstOrDefault(k => Live.Layers.FirstOrDefault(x => x.Key == k) is not { IsVisual: true }) is { } layer) wrong($"content.Masks: no layer that shows has the key \"{layer}\"."); },
         },
         new ListKind<LookPreset>
         {

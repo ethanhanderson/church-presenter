@@ -575,7 +575,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     {
         "cue" => new CueStep { Source = SourceCatalog.All.FirstOrDefault(s => !s.Missing)?.Name ?? "" },
         "clear" => new ClearStep { Layers = ["slide"] },
-        "prop" => new PropStep { Prop = PropCatalog.All.FirstOrDefault()?.Name ?? "" },
+        "prop" => new PropStep { Prop = PropCatalog.All.FirstOrDefault()?.Name ?? "", Mode = PropMode.Show },
         "message" => new MessageStep { Message = Live.Messages.FirstOrDefault()?.Name ?? "" },
         "stage" => new StageMessageStep(),
         "wholelook" => new LookStep { Look = LookPresets.All[0].Name },

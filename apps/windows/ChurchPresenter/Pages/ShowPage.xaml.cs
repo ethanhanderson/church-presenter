@@ -1258,7 +1258,7 @@ public sealed partial class ShowPage : Page
         PanelAudio.Visibility = Vis(tag == "audio");
         PanelMessages.Visibility = Vis(tag == "messages");
         PanelTimers.Visibility = Vis(tag == "timers");
-        PanelProps.Visibility = Vis(tag == "props");
+        PropsPane.Visibility = Vis(tag == "props");
         PanelStage.Visibility = Vis(tag == "stage");
         PanelMacros.Visibility = Vis(tag == "macros");
         ScScroll.Visibility = Vis(tag is not ("props" or "macros"));

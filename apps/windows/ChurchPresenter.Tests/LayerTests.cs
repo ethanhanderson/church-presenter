@@ -97,6 +97,59 @@ public sealed class LayerTests
         Assert.IsNull(Built("media").Mask, "a mask with nothing in it hides nothing");
     }
 
+    [TestMethod]
+    public void ALiveVideoFillsTheScreenAndALayerSetCanHideIt()
+    {
+        VideoInputs.All.Add(new() { Name = "Camera A", Source = VideoSource.TestPicture });
+        ContentLists.Publish(VideoInputs.All[^1]);
+        var camera = Live.AddLayer("Cameras", LayerKind.Video, fills: true);
+        Assert.AreEqual(Live.Layers.IndexOf(Live.L("media")) + 1, Live.Layers.IndexOf(camera), "a loop covers the camera");
+        Live.SetLayer(camera.Key, "Camera A");
+        var built = Built(camera.Key);
+        Assert.AreEqual(1, built.Opacity);
+        Assert.AreEqual(new Rect(0, 0, 1920, 1080), ((GroupItem)built.Items[0]).Area);
+
+        var look = LookCatalog.Find(Main.Look);
+        look.Set(camera.Key, false);
+        Assert.AreEqual(0, Built(camera.Key).Opacity);
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        AppLibrary.Close();
+        Open();
+        Assert.IsTrue(Live.L(camera.Key).Fills);
+        Assert.IsFalse(LookCatalog.Find(Main.Look).ShowsLayer(camera.Key));
+
+        // The next layer can get the key of one that is gone. Nobody hid that one.
+        Live.RemoveLayer(camera.Key);
+        AppLibrary.SaveNow();
+        AppLibrary.Close();
+        Open();
+        var next = Live.AddLayer("Cameras 2", LayerKind.Video, fills: true);
+        Assert.AreEqual(camera.Key, next.Key);
+        Assert.IsTrue(LookCatalog.Find(Main.Look).ShowsLayer(next.Key));
+    }
+
+    [TestMethod]
+    public void ALayerSetPutsAThemeOnTheWordsOfOneScreen()
+    {
+        var song = Live.Items.First(i => i.IsSong);
+        Live.TakeItem(song);
+        var before = ContentJson.Write(song);
+        var theme = ThemeCatalog.All[0];
+        var slide = theme.Slides.First(s => s.Objects.Count > 1);
+        var look = LookCatalog.Find(Main.Look);
+        look.Theme = ThemeCatalog.PathOf(theme, slide);
+        TextItem Words() => Built("slide").Items.OfType<TextItem>().First();
+        Assert.AreEqual(slide.TextBox.FontSize, Words().Size);
+        Assert.AreEqual(slide.TextBox.ShowCase(Live.LiveSlide!.Text), Words().Words);
+        Assert.HasCount(slide.Objects.Count, Built("slide").Items);
+        Assert.AreEqual(before, ContentJson.Write(song), "the screen changes no presentation");
+
+        ContentLists.Rename(theme, "Sundays");
+        Assert.AreEqual(ThemeCatalog.PathOf(theme, slide), look.Theme);
+        look.Theme = "Gone/Slide";
+        Assert.AreNotEqual(0, Built("slide").Items.Count, "a theme that is gone leaves the words as they are");
+    }
+
     /// <summary>The set with this name had the plate as a rule in the code. Its slides look the same after the update, also under another name.</summary>
     [TestMethod]
     public void AnOldLibraryKeepsItsLowerThird()

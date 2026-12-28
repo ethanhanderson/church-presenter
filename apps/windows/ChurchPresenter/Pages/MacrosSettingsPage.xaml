@@ -53,7 +53,10 @@
             </mac:StepEditorSelector.Timer>
             <mac:StepEditorSelector.Prop>
                 <DataTemplate x:DataType="mac:PropRow">
-                    <ComboBox ItemsSource="{x:Bind Prop.Items}" SelectedItem="{x:Bind Prop.Selected, Mode=TwoWay}" MinWidth="240" AutomationProperties.Name="Prop to show" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Bind Mode.Items}" SelectedItem="{x:Bind Mode.Selected, Mode=TwoWay}" MinWidth="120" AutomationProperties.Name="Show or clear" />
+                        <ComboBox ItemsSource="{x:Bind Prop.Items}" SelectedItem="{x:Bind Prop.Selected, Mode=TwoWay}" MinWidth="240" AutomationProperties.Name="Prop" />
+                    </StackPanel>
                 </DataTemplate>
             </mac:StepEditorSelector.Prop>
             <mac:StepEditorSelector.Stage>
