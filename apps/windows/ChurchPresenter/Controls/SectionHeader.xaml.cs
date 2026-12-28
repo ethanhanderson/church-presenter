@@ -26,7 +26,9 @@ public sealed partial class SectionHeader : UserControl
         set
         {
             field = value;
-            Fill.Background = new SolidColorBrush(value);
+            // A bright color covers more than a dark one, so it gets less. All headers then have the same weight in the list.
+            double light = (0.2126 * value.R + 0.7152 * value.G + 0.0722 * value.B) / 255;
+            Fill.Background = new SolidColorBrush(value) { Opacity = 0.42 - 0.24 * light };
             Card.Visibility = Ui.Vis(value.A > 0);
         }
     }

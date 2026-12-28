@@ -8,10 +8,10 @@
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <!-- A card with a tint of the color. The text keeps the color of the theme, so it is easy to read on each tint. -->
+        <!-- A card with a tint of the color, as an InfoBar has. The text keeps the color of the theme, so it is easy to read on each tint. -->
         <Grid x:Name="Card" Grid.ColumnSpan="2" Margin="-12,0,-2,0" Visibility="Collapsed">
             <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource ControlCornerRadius}" />
-            <Border x:Name="Fill" Opacity="0.36" CornerRadius="{StaticResource ControlCornerRadius}" />
+            <Border x:Name="Fill" CornerRadius="{StaticResource ControlCornerRadius}" />
             <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" />
         </Grid>
         <TextBlock x:Name="Label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}" />
