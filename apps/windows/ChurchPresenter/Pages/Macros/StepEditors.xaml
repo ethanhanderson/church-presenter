@@ -1,0 +1,214 @@
+<ResourceDictionary
+    x:Class="ChurchPresenter.Pages.Macros.StepEditors"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:mac="using:ChurchPresenter.Pages.Macros">
+    <!-- Expressions and scripts read better in a fixed-width font, where quotes and brackets line up. -->
+    <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
+
+    <!-- Inline step editors. Each edits its step in place; the page watches the steps and reruns the dry run. -->
+    <mac:StepEditorSelector x:Key="StepEditors">
+        <mac:StepEditorSelector.Cue>
+            <DataTemplate x:DataType="mac:CueRow">
+                <ComboBox ItemsSource="{x:Bind Source.Items}" SelectedItem="{x:Bind Source.Selected, Mode=TwoWay}" MinWidth="280" PlaceholderText="Choose a file" AutomationProperties.Name="File to play" />
+            </DataTemplate>
+        </mac:StepEditorSelector.Cue>
+        <mac:StepEditorSelector.Clear>
+            <DataTemplate x:DataType="mac:ClearRow">
+                <ItemsRepeater ItemsSource="{x:Bind Toggles}" AutomationProperties.Name="Layers to clear">
+                    <ItemsRepeater.Layout>
+                        <UniformGridLayout MinItemWidth="112" MinColumnSpacing="4" MinRowSpacing="4" ItemsStretch="Fill" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="mac:LayerToggle">
+                            <ToggleButton Content="{x:Bind Name}" IsChecked="{x:Bind IsChecked, Mode=TwoWay}" HorizontalAlignment="Stretch" Padding="8,3" FontSize="12"
+                                          AutomationProperties.Name="{x:Bind AccessName}" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </DataTemplate>
+        </mac:StepEditorSelector.Clear>
+        <mac:StepEditorSelector.Message>
+            <DataTemplate x:DataType="mac:MessageRow">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ToggleSwitch IsOn="{x:Bind S.Show, Mode=TwoWay}" OnContent="Show" OffContent="Hide" MinWidth="0" AutomationProperties.Name="Show the message, or hide it" />
+                    <ComboBox ItemsSource="{x:Bind Message.Items}" SelectedItem="{x:Bind Message.Selected, Mode=TwoWay}" IsEnabled="{x:Bind S.Show, Mode=OneWay}"
+                              MinWidth="220" PlaceholderText="Choose a message" AutomationProperties.Name="Message to show" VerticalAlignment="Center" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Message>
+        <mac:StepEditorSelector.Timer>
+            <DataTemplate x:DataType="mac:TimerRow">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Bind Op.Items}" SelectedItem="{x:Bind Op.Selected, Mode=TwoWay}" MinWidth="200" AutomationProperties.Name="Timer action" />
+                        <ComboBox ItemsSource="{x:Bind Timer.Items}" SelectedItem="{x:Bind Timer.Selected, Mode=TwoWay}" MinWidth="180" PlaceholderText="Choose a timer" AutomationProperties.Name="Timer" />
+                    </StackPanel>
+                    <!-- What the timer counts, when the step sets that too. The same timer then serves every cue. -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Bind Span.Items}" SelectedItem="{x:Bind Span.Selected, Mode=TwoWay}" MinWidth="200" AutomationProperties.Name="What the timer counts" />
+                        <TextBox Text="{x:Bind Length, Mode=TwoWay}" Visibility="{x:Bind LengthVisibility, Mode=OneWay}" MinWidth="100" PlaceholderText="5:00" ToolTipService.ToolTip="Minutes and seconds, such as 5:00"
+                                 AutomationProperties.Name="Length, in minutes and seconds" />
+                        <TimePicker SelectedTime="{x:Bind Until, Mode=TwoWay}" Visibility="{x:Bind UntilVisibility, Mode=OneWay}" MinWidth="0" AutomationProperties.Name="Time of day that the timer counts down to" />
+                    </StackPanel>
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Timer>
+        <mac:StepEditorSelector.ClearGroup>
+            <DataTemplate x:DataType="mac:ClearGroupRow">
+                <ComboBox ItemsSource="{x:Bind Group.Items}" SelectedItem="{x:Bind Group.Selected, Mode=TwoWay}" MinWidth="200" PlaceholderText="Choose a clear group" AutomationProperties.Name="Clear group" />
+            </DataTemplate>
+        </mac:StepEditorSelector.ClearGroup>
+        <mac:StepEditorSelector.AudioInput>
+            <DataTemplate x:DataType="mac:AudioInputRow">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox ItemsSource="{x:Bind Input.Items}" SelectedItem="{x:Bind Input.Selected, Mode=TwoWay}" MinWidth="200" PlaceholderText="Choose an audio input" AutomationProperties.Name="Audio input" VerticalAlignment="Center" />
+                    <ToggleSwitch IsOn="{x:Bind S.On, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="0" AutomationProperties.Name="Turn the input on, or off" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.AudioInput>
+        <mac:StepEditorSelector.Prop>
+            <DataTemplate x:DataType="mac:PropRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ComboBox ItemsSource="{x:Bind Mode.Items}" SelectedItem="{x:Bind Mode.Selected, Mode=TwoWay}" MinWidth="120" AutomationProperties.Name="Show or clear" />
+                    <ComboBox ItemsSource="{x:Bind Prop.Items}" SelectedItem="{x:Bind Prop.Selected, Mode=TwoWay}" MinWidth="240" AutomationProperties.Name="Prop" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Prop>
+        <mac:StepEditorSelector.Stage>
+            <DataTemplate x:DataType="mac:StageRow">
+                <TextBox Text="{x:Bind S.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Leave empty to clear the stage message" MinWidth="280" AutomationProperties.Name="Stage message text" />
+            </DataTemplate>
+        </mac:StepEditorSelector.Stage>
+        <mac:StepEditorSelector.Look>
+            <DataTemplate x:DataType="mac:LookRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ComboBox ItemsSource="{x:Bind Look.Items}" SelectedItem="{x:Bind Look.Selected, Mode=TwoWay}" MinWidth="160" AutomationProperties.Name="Look" />
+                    <TextBlock Text="on" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ComboBox ItemsSource="{x:Bind Screen.Items}" SelectedItem="{x:Bind Screen.Selected, Mode=TwoWay}" MinWidth="180" PlaceholderText="Choose a screen" AutomationProperties.Name="Screen" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Look>
+        <mac:StepEditorSelector.WholeLook>
+            <DataTemplate x:DataType="mac:WholeLookRow">
+                <ComboBox ItemsSource="{x:Bind Look.Items}" SelectedItem="{x:Bind Look.Selected, Mode=TwoWay}" MinWidth="200" PlaceholderText="Choose a look" AutomationProperties.Name="Look" />
+            </DataTemplate>
+        </mac:StepEditorSelector.WholeLook>
+        <mac:StepEditorSelector.Lock>
+            <DataTemplate x:DataType="mac:LockRow">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ToggleSwitch IsOn="{x:Bind S.Lock, Mode=TwoWay}" OnContent="Lock" OffContent="Unlock" MinWidth="0" AutomationProperties.Name="Lock the layer, or unlock it" />
+                    <ComboBox ItemsSource="{x:Bind Layer.Items, Mode=OneTime}" SelectedItem="{x:Bind Layer.Selected, Mode=TwoWay}" MinWidth="180" AutomationProperties.Name="Layer to lock or unlock" VerticalAlignment="Center" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Lock>
+        <mac:StepEditorSelector.GoTo>
+            <DataTemplate x:DataType="mac:GoToRow">
+                <ComboBox ItemsSource="{x:Bind Item.Items}" SelectedItem="{x:Bind Item.Selected, Mode=TwoWay}" MinWidth="280" PlaceholderText="Choose a service item" AutomationProperties.Name="Service item to go to" />
+            </DataTemplate>
+        </mac:StepEditorSelector.GoTo>
+        <mac:StepEditorSelector.Wait>
+            <DataTemplate x:DataType="mac:WaitRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <NumberBox Value="{x:Bind Seconds, Mode=TwoWay}" Minimum="0.5" Maximum="3600" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Inline"
+                               MinWidth="140" AutomationProperties.Name="Wait time in seconds" />
+                    <TextBlock Text="seconds" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Wait>
+        <mac:StepEditorSelector.WaitMedia>
+            <DataTemplate x:DataType="mac:WaitMediaRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Until what plays on" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ComboBox ItemsSource="{x:Bind Layer.Items, Mode=OneTime}" SelectedItem="{x:Bind Layer.Selected, Mode=TwoWay}" MinWidth="140" AutomationProperties.Name="Layer to wait for" />
+                    <TextBlock Text="ends" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.WaitMedia>
+        <mac:StepEditorSelector.Output>
+            <DataTemplate x:DataType="mac:OutputRow">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox ItemsSource="{x:Bind Group.Items}" SelectedItem="{x:Bind Group.Selected, Mode=TwoWay}" MinWidth="140" AutomationProperties.Name="Output group" VerticalAlignment="Center" />
+                    <ToggleSwitch IsOn="{x:Bind S.On, Mode=TwoWay}" OnContent="On" OffContent="Off" MinWidth="0" AutomationProperties.Name="Turn the output on, or off" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Output>
+        <mac:StepEditorSelector.Layer>
+            <DataTemplate x:DataType="mac:LayerRow">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Bind Layer.Items, Mode=OneTime}" SelectedItem="{x:Bind Layer.Selected, Mode=TwoWay}" MinWidth="160" PlaceholderText="Choose a layer"
+                                  AutomationProperties.Name="Layer to set" VerticalAlignment="Center" />
+                        <!-- One content editor per custom layer kind. Built-in layers take no content, so all four stay hidden for them. -->
+                        <TextBox Text="{x:Bind Content, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind TextVisibility, Mode=OneTime}" MinWidth="200"
+                                 PlaceholderText="Text to show" AutomationProperties.Name="Text the layer shows" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{x:Bind Shader.Items, Mode=OneTime}" SelectedItem="{x:Bind Shader.Selected, Mode=TwoWay}" Visibility="{x:Bind ShaderVisibility, Mode=OneTime}" MinWidth="160"
+                                  PlaceholderText="Choose a shader" AutomationProperties.Name="Shader the layer shows" VerticalAlignment="Center" />
+                        <TextBox Text="{x:Bind Content, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind ColorVisibility, Mode=OneTime}" Width="110"
+                                 FontFamily="{StaticResource CodeFont}" PlaceholderText="Keep color" AutomationProperties.Name="Color of the layer, as #RRGGBB" VerticalAlignment="Center" />
+                        <ComboBox ItemsSource="{x:Bind Video.Items, Mode=OneTime}" SelectedItem="{x:Bind Video.Selected, Mode=TwoWay}" Visibility="{x:Bind VideoVisibility, Mode=OneTime}" MinWidth="200"
+                                  PlaceholderText="Choose a video" AutomationProperties.Name="Video the layer plays" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <!-- Opacity is a second line, so the row stays narrow enough for the side-by-side layout. -->
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <CheckBox Content="Set opacity" IsChecked="{x:Bind UseOpacity, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="Set opacity" />
+                        <NumberBox Value="{x:Bind Opacity, Mode=TwoWay}" IsEnabled="{x:Bind S.SetOpacity, Mode=OneWay}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="25"
+                                   SpinButtonPlacementMode="Compact" MinWidth="96" AutomationProperties.Name="Opacity in percent" />
+                        <TextBlock Text="% over" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <NumberBox Value="{x:Bind Fade, Mode=TwoWay}" IsEnabled="{x:Bind S.SetOpacity, Mode=OneWay}" Minimum="0" Maximum="30" SmallChange="0.5" LargeChange="5"
+                                   SpinButtonPlacementMode="Compact" MinWidth="96" AutomationProperties.Name="Fade time in seconds" />
+                        <TextBlock Text="seconds" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Layer>
+        <mac:StepEditorSelector.If>
+            <DataTemplate x:DataType="mac:IfRow">
+                <TextBox Text="{x:Bind Condition, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="280"
+                         PlaceholderText="Condition, for example on(&quot;media&quot;)" AutomationProperties.Name="Condition" />
+            </DataTemplate>
+        </mac:StepEditorSelector.If>
+        <mac:StepEditorSelector.Else>
+            <DataTemplate x:DataType="mac:ElseRow">
+                <TextBlock Text="The steps below run when the If above is false." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </DataTemplate>
+        </mac:StepEditorSelector.Else>
+        <mac:StepEditorSelector.End>
+            <DataTemplate x:DataType="mac:EndRow">
+                <TextBlock Text="Closes the nearest If or Repeat above." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </DataTemplate>
+        </mac:StepEditorSelector.End>
+        <mac:StepEditorSelector.Repeat>
+            <DataTemplate x:DataType="mac:RepeatRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBox Text="{x:Bind Times, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="120"
+                             PlaceholderText="3" AutomationProperties.Name="How many times to repeat, as an expression" />
+                    <TextBlock Text="times" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Repeat>
+        <mac:StepEditorSelector.SetVariable>
+            <DataTemplate x:DataType="mac:SetVariableRow">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBox Text="{x:Bind Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="120"
+                             PlaceholderText="name" AutomationProperties.Name="Variable name" />
+                    <TextBlock Text="=" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBox Text="{x:Bind Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="200"
+                             PlaceholderText="count + 1" AutomationProperties.Name="Variable value, as an expression" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.SetVariable>
+        <mac:StepEditorSelector.Script>
+            <DataTemplate x:DataType="mac:ScriptRow">
+                <TextBox Text="{x:Bind Code, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="80" MinWidth="280" IsSpellCheckEnabled="False" AutomationProperties.Name="Script lines" />
+            </DataTemplate>
+        </mac:StepEditorSelector.Script>
+        <mac:StepEditorSelector.RunMacro>
+            <DataTemplate x:DataType="mac:RunMacroRow">
+                <ComboBox ItemsSource="{x:Bind Macro.Items, Mode=OneTime}" SelectedItem="{x:Bind Macro.Selected, Mode=TwoWay}" MinWidth="240" PlaceholderText="Choose a macro"
+                          AutomationProperties.Name="Macro to run" />
+            </DataTemplate>
+        </mac:StepEditorSelector.RunMacro>
+    </mac:StepEditorSelector>
+</ResourceDictionary>

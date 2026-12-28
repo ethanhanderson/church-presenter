@@ -4,6 +4,9 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace ChurchPresenter.Controls;
 
+/// <summary>One action of a cue, as its card shows it.</summary>
+public sealed record CueLine(string Glyph, string Text);
+
 /// <summary>The shared slide thumbnail. Set Item; set Compact for a small thumbnail such as a Table row.</summary>
 public sealed partial class SlideThumbnail : UserControl
 {
@@ -14,6 +17,7 @@ public sealed partial class SlideThumbnail : UserControl
     /// <summary>Small thumbnail: a smaller action icon and no length badge, which would cover the words.</summary>
     public bool Compact { get => (bool)GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
 
+    public bool IsCue(SlideItem? item) => item?.Slide.Item.Kind == Data.ItemKind.Cue;
     public static string KeyTip(string? key) => string.IsNullOrEmpty(key) ? "" : $"Hot key {key}";
 
     public SlideThumbnail() => InitializeComponent();

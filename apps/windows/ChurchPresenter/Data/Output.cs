@@ -35,6 +35,9 @@ public sealed record OutputSnapshot(
     public Slide? CarriedAnnouncement { get; init; }
     /// <summary>True when the operator took an announcement last.</summary>
     public bool InAnnouncements { get; init; }
+    /// <summary>The place of the last cue in the show, or -1, and whether the operator took it last.</summary>
+    public int Cued { get; init; } = -1;
+    public bool InCue { get; init; }
     public string LookOf(Screen s) => Looks.TryGetValue(s.Key, out var l) ? l : s.Look;
 
     /// <summary>Follows renamed items, so that going back to this moment still finds them.</summary>

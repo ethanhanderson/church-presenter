@@ -28,6 +28,8 @@ public abstract class StepRow : Observable
     {
         CueStep s => new CueRow(s),
         ClearStep s => new ClearRow(s),
+        ClearGroupStep s => new ClearGroupRow(s),
+        AudioInputStep s => new AudioInputRow(s),
         MessageStep s => new MessageRow(s),
         TimerStep s => new TimerRow(s),
         PropStep s => new PropRow(s),
@@ -89,10 +91,59 @@ public sealed class MessageRow(MessageStep s) : StepRow(s)
     public ChoiceSlot Message { get; } = new(MacroChoices.Messages, () => s.Message, v => s.Message = (string)v);
 }
 
-public sealed class TimerRow(TimerStep s) : StepRow(s)
+public sealed class TimerRow : StepRow
 {
-    public ChoiceSlot Timer { get; } = new(MacroChoices.Timers, () => s.Timer, v => s.Timer = (string)v);
-    public ChoiceSlot Op { get; } = new(MacroChoices.TimerOps, () => s.Op, v => s.Op = (TimerOp)v);
+    enum Spans { Own, Length, Until }
+
+    readonly TimerStep _s;
+    public TimerRow(TimerStep s) : base(s)
+    {
+        _s = s;
+        Timer = new(MacroChoices.Timers, () => s.Timer, v => s.Timer = (string)v);
+        Op = new(MacroChoices.TimerOps, () => s.Op, v => s.Op = (TimerOp)v);
+        Span = new([new(Spans.Own, "Time as the timer has it"), new(Spans.Length, "Count down from"), new(Spans.Until, "Count down to")], () => Now, v =>
+        {
+            (s.Length, s.Until) = (Spans)v switch
+            {
+                Spans.Length => (LiveState.Current.Timers.FirstOrDefault(t => t.Name == s.Timer) is { Kind: TimerKind.Countdown, Duration: > 0 } t ? t.Duration : 300, null),
+                Spans.Until => (0, new TimeSpan(10, 0, 0)),
+                _ => (0.0, (TimeSpan?)null),
+            };
+            Raise(nameof(Length)); Raise(nameof(Until)); Raise(nameof(LengthVisibility)); Raise(nameof(UntilVisibility));
+        });
+    }
+
+    public ChoiceSlot Timer { get; }
+    public ChoiceSlot Op { get; }
+    public ChoiceSlot Span { get; }
+    Spans Now => _s.Length > 0 ? Spans.Length : _s.Until is not null ? Spans.Until : Spans.Own;
+
+    public Microsoft.UI.Xaml.Visibility LengthVisibility => Controls.Ui.Vis(Now == Spans.Length);
+    public Microsoft.UI.Xaml.Visibility UntilVisibility => Controls.Ui.Vis(Now == Spans.Until);
+
+    /// <summary>Minutes and seconds. Text that is no time goes back to the last good one.</summary>
+    public string Length
+    {
+        get => _s.Length > 0 ? ShowTimer.Format(_s.Length) : "";
+        set { if (Now == Spans.Length && Controls.BinMenu.Seconds(value) is > 0 and <= 86400 and var seconds) _s.Length = seconds; Raise(nameof(Length)); }
+    }
+
+    public TimeSpan? Until
+    {
+        get => _s.Until;
+        set { if (Now == Spans.Until && value is not null) _s.Until = value; }
+    }
+}
+
+public sealed class ClearGroupRow(ClearGroupStep s) : StepRow(s)
+{
+    public ChoiceSlot Group { get; } = new(MacroChoices.ClearGroups, () => s.Group, v => s.Group = (string)v);
+}
+
+public sealed class AudioInputRow(AudioInputStep s) : StepRow(s)
+{
+    public AudioInputStep S { get; } = s;
+    public ChoiceSlot Input { get; } = new(MacroChoices.Inputs, () => s.Input, v => s.Input = (string)v);
 }
 
 public sealed class PropRow(PropStep s) : StepRow(s)

@@ -57,6 +57,8 @@ public sealed partial class StepEditorSelector : DataTemplateSelector
 {
     public DataTemplate? Cue { get; set; }
     public DataTemplate? Clear { get; set; }
+    public DataTemplate? ClearGroup { get; set; }
+    public DataTemplate? AudioInput { get; set; }
     public DataTemplate? Message { get; set; }
     public DataTemplate? Timer { get; set; }
     public DataTemplate? Prop { get; set; }
@@ -80,7 +82,7 @@ public sealed partial class StepEditorSelector : DataTemplateSelector
 
     protected override DataTemplate SelectTemplateCore(object item) => (item switch
     {
-        CueRow => Cue, ClearRow => Clear, MessageRow => Message, TimerRow => Timer, PropRow => Prop, StageRow => Stage,
+        CueRow => Cue, ClearRow => Clear, ClearGroupRow => ClearGroup, AudioInputRow => AudioInput, MessageRow => Message, TimerRow => Timer, PropRow => Prop, StageRow => Stage,
         WholeLookRow => WholeLook, LookRow => Look, LockRow => Lock, GoToRow => GoTo, WaitRow => Wait, WaitMediaRow => WaitMedia, OutputRow => Output,
         IfRow => If, ElseRow => Else, EndRow => End, RepeatRow => Repeat, SetVariableRow => SetVariable, ScriptRow => Script,
         RunMacroRow => RunMacro, LayerRow => Layer,

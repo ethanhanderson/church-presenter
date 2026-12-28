@@ -128,6 +128,8 @@ public static partial class ContentLinks
             case CueStep s: s.Source = v(ContentKind.MediaCue, s.Source); break;
             case MessageStep s: s.Message = v(ContentKind.Message, s.Message); break;
             case TimerStep s: s.Timer = v(ContentKind.Timer, s.Timer); break;
+            case ClearGroupStep s: s.Group = v(ContentKind.ClearGroup, s.Group); break;
+            case AudioInputStep s: s.Input = v(ContentKind.AudioInput, s.Input); break;
             case PropStep s: s.Prop = v(ContentKind.Prop, s.Prop); break;
             case GoToStep s: s.Item = v(ContentKind.Presentation, s.Item); break;
             case RunMacroStep s: s.Macro = v(ContentKind.Macro, s.Macro); break;
@@ -159,6 +161,7 @@ public static partial class ContentLinks
             ("look", 2) => ScreenLook(texts[0].Value),
             ("layer", 2) => ContentKind.MediaCue,
             ("timer" or "running" or "start" or "stop" or "reset", 1) => ContentKind.Timer,
+            ("cleargroup", 1) => ContentKind.ClearGroup,
             ("run", 1) => ContentKind.Macro,
             ("input" or "mute" or "signal", 1) => ContentKind.AudioInput,
             ("goto", 1) => ContentKind.Presentation,
@@ -336,6 +339,7 @@ public static class ContentNames
         foreach (var l in LookPresets.All) yield return (ContentKind.Look, l.Id, null, l.Name);
         foreach (var t in live.Timers) yield return (ContentKind.Timer, t.Id, null, t.Name);
         foreach (var m in live.Messages) yield return (ContentKind.Message, m.Id, null, m.Name);
+        foreach (var g in live.ClearGroups) yield return (ContentKind.ClearGroup, g.Id, null, g.Name);
         foreach (var m in live.Macros) yield return (ContentKind.Macro, m.Id, null, m.Name);
         foreach (var c in MediaBin.Items.Where(i => i.Content is null)) yield return (ContentKind.MediaCue, c.Id, null, c.Name);
         foreach (var g in GroupCatalog.All) yield return (ContentKind.Group, g.Id, null, g.Name);

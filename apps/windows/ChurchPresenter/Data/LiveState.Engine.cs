@@ -40,7 +40,7 @@ public sealed partial class LiveState : IScriptHost
     public OutputSnapshot Snapshot() => new(
         Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>() }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
-            Announced = _announced.Index, CarriedAnnouncement = _announced.Carried, InAnnouncements = _place == _announced };
+            Announced = _announced.Index, CarriedAnnouncement = _announced.Carried, InAnnouncements = _layered == _announced, Cued = _cued.Index, InCue = _place == _cued };
 
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
@@ -74,7 +74,9 @@ public sealed partial class LiveState : IScriptHost
         }
         _words.Set(o.LiveSlide, o.Carried);
         _announced.Set(o.Announced, o.CarriedAnnouncement);
-        _place = o.InAnnouncements ? _announced : _words;
+        _cued.Set(o.Cued);
+        _layered = o.InAnnouncements ? _announced : _words;
+        _place = o.InCue ? _cued : _layered;
         _stageMessage = o.StageMessage;
         foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
         foreach (var sc in Screens) if (o.Enabled.TryGetValue(sc.Key, out var on)) sc.IsEnabled = on;
@@ -810,6 +812,7 @@ public sealed partial class LiveState : IScriptHost
             case "play": CueSource(S(0)); return true;
             case "ready": CueSource(S(0), ready: true); return true;
             case "clear": Execute(new ClearStep { Layers = a.Count == 0 ? Layers.Select(l => l.Key).ToArray() : a.Select((_, i) => Lay(i).Key).ToArray() }); return true;
+            case "cleargroup": Execute(new ClearGroupStep { Group = S(0) }); return true;
             case "show": Execute(new MessageStep { Message = S(0), Show = true }); return true;
             case "hide": Execute(new MessageStep { Show = false }); return true;
             case "stage": SetStageMessage(a.Count == 0 ? "" : S(0)); return true;
@@ -846,7 +849,7 @@ public sealed partial class LiveState : IScriptHost
                 if (name == "input") TurnInput(input, yes); else MuteInput(input, yes);
                 return true;
             }
-            case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Start }); return true;
+            case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = a.Count > 1 ? TimerOp.Restart : TimerOp.Start, Length = a.Count > 1 ? Math.Max(1, ToNumber(a[1])) : 0 }); return true;
             case "stop": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Stop }); return true;
             case "reset": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Reset }); return true;
             case "run": RunNested(_active.Count > 0 ? _active.Peek() : null, S(0), _dry); return true;
@@ -938,7 +941,9 @@ public sealed partial class LiveState : IScriptHost
                 break;
             case TimerStep t:
                 if (Timer(t.Timer) is not { } timer) { Skip($"No timer named {t.Timer}"); break; }
-                if (_dry) { Log($"{t.Op} timer {t.Timer}"); break; }
+                if (_dry) { Log(t.Summary); break; }
+                if (t.Length > 0) { (timer.Kind, timer.Duration) = (TimerKind.Countdown, t.Length); timer.Edited(); }
+                else if (t.Until is { } until) { (timer.Kind, timer.Target) = (TimerKind.CountdownTo, until); timer.Edited(); }
                 switch (t.Op)
                 {
                     case TimerOp.Start: timer.Start(); break;
@@ -946,7 +951,14 @@ public sealed partial class LiveState : IScriptHost
                     case TimerOp.Reset: timer.Reset(); break;
                     default: timer.Reset(); timer.Start(); break;
                 }
-                Log($"{t.Op} timer {t.Timer}");
+                Log(t.Summary);
+                break;
+            case ClearGroupStep c:
+                if (ClearGroups.FirstOrDefault(g => g.Name == c.Group) is not { } group) { Skip(c.Group.Length == 0 ? "Clear group step has no group: skipped" : $"No clear group named {c.Group}"); break; }
+                Execute(new ClearStep { Layers = [.. Layers.Select(l => l.Key).Where(group.Keys.Contains)] });
+                break;
+            case AudioInputStep i:
+                if (AudioInputs.Find(i.Input) is { } input) TurnInput(input, i.On); else Skip($"No audio input named {i.Input}");
                 break;
             case PropStep p:
                 if (p.Prop.Length == 0 || p.Mode == PropMode.Clear) ClearProp(p.Prop); else ShowProp(p.Prop, alone: p.Mode == PropMode.Only);
@@ -1054,7 +1066,7 @@ public sealed partial class LiveState : IScriptHost
     {
         if (_batch > 0 || _dry || !_attended) return;
         foreach (var m in Macros.ToList())
-            if (m.Triggers.Any(t => t.IsEnabled && t.Kind == kind && Matches(kind, t.Value, value)))
+            if (m.Triggers.Any(t => t.IsEnabled && t.Kind == kind && Matches(kind, t.Value, value) && t.IsOnDay(DateTime.Now.DayOfWeek)))
                 RunMacro(m, why);
     }
 

@@ -24,7 +24,7 @@ public sealed class SlideItem : Observable
     bool? _start;
     /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
     public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
-    public string Name => Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}: {Slide.Text.Replace('\n', ' ')}";
+    public string Name => IsCue ? $"{Slide.Item.Title}, cue: {ActionsTip}" : Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}: {Slide.Text.Replace('\n', ' ')}";
     /// <summary>The slide's label, with the color that the library gives it. A label of this slide only has a neutral color.</summary>
     public string LabelText => Slide.SlideLabel;
     public Visibility LabelVisibility => LabelText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -53,7 +53,7 @@ public sealed class SlideItem : Observable
     public Color CardColor => Readable(Slide.GroupColor);
     /// <summary>A deeper shade of the card color, for the larger part of a Table row, so long text sits on a calm surface.</summary>
     public Brush CardBrush => new SolidColorBrush(CardColor);
-    public Visibility MissingVisibility => Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility MissingVisibility => Slide.Item.HasMissingFile ? Visibility.Visible : Visibility.Collapsed;
     public Color CardShadeColor => Shade(CardColor);
 
     /// <summary>The deep shade of a card color that Table rows use under white text.</summary>
@@ -82,12 +82,24 @@ public sealed class SlideItem : Observable
     /// A second badge, next to the media badge, for the slide's other actions: the first action's glyph, and a count
     /// when there are more. Its tooltip lists them all. Collapsed when the slide has none.
     /// </summary>
-    public Visibility ActionsVisibility => Slide.Actions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ActionsVisibility => Slide.Actions.Count > 0 && !IsCue ? Visibility.Visible : Visibility.Collapsed;
     public string ActionsGlyph => Slide.Actions.Count > 0 ? Slide.Actions.Steps[0].Glyph : "";
     /// <summary>"+2" when the slide has three actions; empty for one.</summary>
     public string ActionsMore => Slide.Actions.Count > 1 ? $"+{Slide.Actions.Count - 1}" : "";
     public Visibility ActionsMoreVisibility => Slide.Actions.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     public string ActionsTip => SlideActions.Describe(Slide.Actions);
+    /// <summary>The actions of a cue for its card: five lines at most, and the last one counts what is left out.</summary>
+    public IReadOnlyList<CueLine> CueLines
+    {
+        get
+        {
+            var steps = Slide.Actions.Steps;
+            var lines = steps.Take(steps.Count > 5 ? 4 : 5).Select(s => new CueLine(s.Glyph, s.Summary)).ToList();
+            if (steps.Count > 5) lines.Add(new("\uE712", $"{steps.Count - 4} more"));
+            return lines;
+        }
+    }
+    bool IsCue => Slide.Item.Kind == ItemKind.Cue;
     /// <summary>A badge for a transition of the slide's own, so the operator knows that this slide comes in another way.</summary>
     public Visibility TransitionVisibility => Slide.Transition is null ? Visibility.Collapsed : Visibility.Visible;
     public string TransitionTip => Slide.Transition is { } own ? $"Transition: {own.Text}" : "";
@@ -110,7 +122,7 @@ public sealed class SlideItem : Observable
     public Visibility ActionLineVisibility => Slide.Media is not null && !Slide.IsMedia ? Visibility.Visible : Visibility.Collapsed;
     public string ActionLine => Slide.Media is { } m ? string.Join(" · ", new[] { m.KindName, m.Name, m.Length }.Where(x => x.Length > 0)) : "";
     /// <summary>Table text: the words, or for media its length (the header already names it).</summary>
-    public string TableText => Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Media?.Length ?? "") : Slide.Text;
+    public string TableText => IsCue ? ActionsTip : Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Media?.Length ?? "") : Slide.Text;
     bool _live;
     public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
@@ -148,14 +160,17 @@ public sealed record Swatch(string Name, Color Color);
 /// </summary>
 public sealed class RunGroup : List<SlideItem>
 {
-    public RunGroup(ServiceItem item, bool firstInSection, IEnumerable<SlideItem> slides, bool firstOfItem = true, bool groupHeading = false) : base(slides)
+    public RunGroup(ServiceItem item, ServiceSection? opens, IEnumerable<SlideItem> slides, bool firstOfItem = true, bool groupHeading = false) : base(slides)
     {
+        Section = opens;
         Item = item;
         IsFirstOfItem = firstOfItem;
-        SectionVisibility = firstInSection && firstOfItem ? Visibility.Visible : Visibility.Collapsed;
+        SectionVisibility = opens is not null && firstOfItem ? Visibility.Visible : Visibility.Collapsed;
         GroupHeadingVisibility = groupHeading ? Visibility.Visible : Visibility.Collapsed;
     }
     public ServiceItem Item { get; }
+    /// <summary>The header that this item is the first one of, or null.</summary>
+    public ServiceSection? Section { get; }
     public bool IsFirstOfItem { get; }
     public Visibility SectionVisibility { get; }
     public Visibility ItemHeaderVisibility => IsFirstOfItem ? Visibility.Visible : Visibility.Collapsed;
@@ -172,8 +187,15 @@ public sealed class RunGroup : List<SlideItem>
         ItemKind.Song => $"Song · {SongEdit.Playing(Item).Count} slides",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
+        ItemKind.Cue => $"Cue · {(this[0].Slide.Actions.Count == 1 ? "1 action" : $"{this[0].Slide.Actions.Count} actions")}{(Item.HasMissingFile ? " · a file is missing" : "")}",
         _ => $"{(destination == Destination.Announcements ? "Announcements" : "Presentation")} · {Item.Slides.Count} slides",
     };
+}
+
+/// <summary>One line of the "Add to this service" list: a presentation of the library, or an item of the media bin.</summary>
+public sealed record AddChoice(string Glyph, string Title, string KindName, string Detail, object Target)
+{
+    public override string ToString() => $"{Title}, {KindName}";
 }
 
 /// <summary>One row of the preview's screen dropdown: the screen and, when it shows nothing, why.</summary>
@@ -322,7 +344,7 @@ public sealed partial class ShowPage : Page
         _groups = [];
         _selection.Clear(); // A rebuild makes new slide items; the old selection no longer applies.
         _anchor = null;
-        string? section = null;
+        ServiceSection? section = null;
         foreach (var item in _live.Items)
         {
             // The cards follow the live list, so a card's index is the index of the slide it takes.
@@ -330,7 +352,8 @@ public sealed partial class ShowPage : Page
             for (int i = _slides.Count; i < _live.Slides.Count && _live.Slides[i].Item == item; i++)
                 cards.Add(new SlideItem { Slide = _live.Slides[i], Number = cards.Count + 1, IsGroupStart = _live.StartsGroup(i) });
             _slides.AddRange(cards);
-            bool newSection = item.Section != section;
+            var its = _live.SectionOf(item);
+            var opens = its != section ? its : null;
             // Slides by Group splits songs only: other items label each slide on its own (a verse, a point),
             // so a split would give every slide its own row.
             if (ThumbView.ByGroup && item.IsSong)
@@ -339,12 +362,12 @@ public sealed partial class ShowPage : Page
                 for (int i = 1; i <= cards.Count; i++)
                 {
                     if (i < cards.Count && !cards[i].IsGroupStart) continue;
-                    _groups.Add(new RunGroup(item, newSection, cards.GetRange(start, i - start), firstOfItem: start == 0, groupHeading: true));
+                    _groups.Add(new RunGroup(item, opens, cards.GetRange(start, i - start), firstOfItem: start == 0, groupHeading: true));
                     start = i;
                 }
             }
-            else _groups.Add(new RunGroup(item, newSection, cards));
-            section = item.Section;
+            else _groups.Add(new RunGroup(item, opens, cards));
+            section = its;
         }
         ServiceSource.Source = null;
         ServiceSource.Source = _live.Service;
@@ -467,9 +490,10 @@ public sealed partial class ShowPage : Page
         else menu.ShowAt(anchor);
     }
 
-    /// <summary>Opens the slide's presentation on the Edit page with the slide picked and the Slide inspector showing.</summary>
-    static void OpenSlideInEditor(Slide slide)
+    /// <summary>Opens the slide's presentation on the Edit page with the slide picked and the Slide inspector showing. A cue has its own dialog.</summary>
+    void OpenSlideInEditor(Slide slide)
     {
+        if (slide.Item.Kind == ItemKind.Cue) { _ = CueDialog.EditAsync(XamlRoot, slide.Item); return; }
         Edit.SlidesEditor.PendingSlide = slide;
         EditPage.Open(slide.Item, Edit.PresentationView.Slides);
     }
@@ -945,26 +969,58 @@ public sealed partial class ShowPage : Page
     void OnAddFlyoutOpening(object? sender, object e)
     {
         AddSearch.Text = "";
-        AddResults.ItemsSource = Library.All;
+        ShowAddResults("");
+        var under = _addUnder ?? (_live.SelectedItem is { } item ? _live.SectionOf(item) : null);
+        _addUnder = null;
+        AddUnder.ItemsSource = _live.Service.Select(s => s.Name).ToList();
+        AddUnder.SelectedIndex = under is null ? _live.Service.Count - 1 : _live.Service.IndexOf(under);
+        AddUnder.Visibility = Ui.Vis(_live.Service.Count > 1);
+    }
+
+    /// <summary>The header that the menu of a header opened "Add" for.</summary>
+    ServiceSection? _addUnder;
+    ServiceSection? Under => AddUnder.SelectedIndex is >= 0 and var at && at < _live.Service.Count ? _live.Service[at] : null;
+
+    /// <summary>The library and the media bin in one list: a video or an image can be an item of the service too.</summary>
+    void ShowAddResults(string q)
+    {
+        bool Fits(string title, string kind) => q.Length == 0 || title.Contains(q, StringComparison.OrdinalIgnoreCase) || kind.Contains(q, StringComparison.OrdinalIgnoreCase);
+        AddResults.ItemsSource = Library.All.Where(e => Fits(e.Title, e.KindName)).Select(e => new AddChoice(e.Glyph, e.Title, e.KindName, e.SlidesText, e))
+            .Concat(MediaBin.Items.Where(i => !i.IsAudio && Fits(i.Name, "Media")).Select(i => new AddChoice(i.KindGlyph, i.Name, "Media", i.Line, i))).ToList();
     }
 
     void OnAddSearch(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        var q = sender.Text.Trim();
-        AddResults.ItemsSource = q.Length == 0 ? Library.All : Library.All.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || x.KindName.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        ShowAddResults(sender.Text.Trim());
     }
 
     async void OnAddScripture(object sender, RoutedEventArgs e)
     {
+        var under = Under;
         AddFlyout.Hide();
-        if (await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName) is { } item) DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
+        if (await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName, under) is { } item) DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
+    }
+
+    async void OnAddCue(object sender, RoutedEventArgs e)
+    {
+        var under = Under;
+        AddFlyout.Hide();
+        if (await CueDialog.AddAsync(XamlRoot, under) is { } item) DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
+    }
+
+    async void OnAddHeader(object sender, RoutedEventArgs e)
+    {
+        var under = Under;
+        AddFlyout.Hide();
+        await HeaderDialog.AddAsync(XamlRoot, under);
     }
 
     void OnAddResult(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not LibraryEntry entry) return;
+        if (e.ClickedItem is not AddChoice choice) return;
+        var under = Under;
         AddFlyout.Hide();
-        var item = _live.AddToService(entry);
+        var item = choice.Target is BinItem media ? _live.AddMedia(media, under) : _live.AddToService((LibraryEntry)choice.Target, under);
         DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
     }
 

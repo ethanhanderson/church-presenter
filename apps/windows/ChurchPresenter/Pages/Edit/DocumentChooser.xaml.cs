@@ -103,7 +103,7 @@ public sealed partial class DocumentChooser : UserControl
         var items = EditSession.TextItems.DistinctBy(i => i.Id).ToList(); // A song that comes twice is one presentation.
         foreach (var i in items)
             yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i };
-        foreach (var e in Library.All.Where(e => e.Kind != ItemKind.Media && !items.Any(i => i.Id == e.Id)))
+        foreach (var e in Library.All.Where(e => e.Kind is not (ItemKind.Media or ItemKind.Cue) && !items.Any(i => i.Id == e.Id)))
             yield return new() { Title = e.Title, Detail = $"{e.KindName} · in the library", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
         foreach (var t in ThemeCatalog.All)
             yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Look = t.Slides.FirstOrDefault(), Open = () => t };

@@ -1,9 +1,11 @@
+using Windows.UI;
+
 namespace ChurchPresenter.Data;
 
 /// <summary>Edits to the running order from the item menus. Each one rebuilds the slide list; the live slide keeps its place.</summary>
 public sealed partial class LiveState
 {
-    ServiceSection? SectionOf(ServiceItem item) => Service.FirstOrDefault(s => s.Contains(item));
+    internal ServiceSection? SectionOf(ServiceItem item) => Service.FirstOrDefault(s => s.Contains(item));
 
     /// <summary>True while the item's words or media card are on screen. A cleared layer does not count.</summary>
     public bool IsOnAir(ServiceItem item) => Spots.Any(spot => On(spot) is { } s && s.Item == item && Shows(spot, s));
@@ -41,6 +43,95 @@ public sealed partial class LiveState
         RebuildSlides();
     }
 
+    // ---- Headers ----
+
+    /// <summary>Adds a header with no items after another one, or at the end of the service, as one undo step. Returns it.</summary>
+    public ServiceSection AddSection(string name, Color? color = null, ServiceSection? after = null)
+    {
+        var section = new ServiceSection(name, []) { Color = color };
+        UndoStack.Edit.Do($"Add header {name}", () => { if (!Service.Contains(section)) Service.Insert(after is not null && Service.IndexOf(after) is >= 0 and var at ? at + 1 : Service.Count, section); RebuildSlides(); },
+            () => { if (section.Count == 0 && Service.Count > 1) Service.Remove(section); RebuildSlides(); });
+        return section;
+    }
+
+    /// <summary>Gives a header a name and a color, as one undo step.</summary>
+    public void EditSection(ServiceSection section, string name, Color? color)
+    {
+        var before = (section.Name, section.Color);
+        if (before == (name, color)) return;
+        void Set((string Name, Color? Color) to)
+        {
+            (section.Name, section.Color) = to;
+            foreach (var i in section) i.Section = to.Name;
+            RebuildSlides();
+        }
+        UndoStack.Edit.Do("Change header", () => Set((name, color)), () => Set(before));
+    }
+
+    /// <summary>Moves a header with its items one place up (-1) or down (1).</summary>
+    public void MoveSection(ServiceSection section, int by)
+    {
+        int at = Service.IndexOf(section), to = at + by;
+        if (at < 0 || to < 0 || to >= Service.Count) return;
+        void Put(int place) { if (Service.Remove(section)) { Service.Insert(Trash.At(place, Service.Count), section); RebuildSlides(); } }
+        UndoStack.Edit.Do($"Move {section.Name}", () => Put(to), () => Put(at));
+    }
+
+    /// <summary>Takes a header away. Its items go under the header above it, or below it for the first one. The last header stays.</summary>
+    public void RemoveSection(ServiceSection section)
+    {
+        int at = Service.IndexOf(section);
+        if (at < 0 || Service.Count < 2) return;
+        var other = Service[at == 0 ? 1 : at - 1];
+        var items = section.ToList();
+        UndoStack.Edit.Do($"Remove header {section.Name}", () =>
+        {
+            if (!Service.Remove(section)) return;
+            var moved = section.ToList();
+            section.Clear();
+            other.InsertRange(at == 0 ? 0 : other.Count, moved);
+            foreach (var i in moved) i.Section = other.Name;
+            RebuildSlides();
+        }, () =>
+        {
+            if (Service.Contains(section)) return;
+            foreach (var i in items.Where(i => other.Remove(i))) { section.Add(i); i.Section = section.Name; }
+            Service.Insert(Trash.At(at, Service.Count), section);
+            RebuildSlides();
+        });
+    }
+
+    // ---- New items ----
+
+    /// <summary>Gives a cue a new name and new actions, as one undo step. Requires: each action is one that a slide can carry.</summary>
+    public void EditCue(ServiceItem cue, string title, IReadOnlyList<MacroStep> actions)
+    {
+        if (cue.Slides is not [var card, ..]) return;
+        var before = (cue.Title, Actions: card.Actions.Steps.ToArray());
+        void Set((string Title, MacroStep[] Actions) to)
+        {
+            foreach (var step in card.Actions.Steps.ToList()) card.Actions.Remove(step);
+            foreach (var step in to.Actions) card.Actions.InsertExisting(card.Actions.Count, step);
+            if (cue.Title != to.Title) Library.Rename(cue, to.Title); // Rebuilds the slides.
+            else RebuildSlides();
+        }
+        UndoStack.Edit.Do($"Edit {before.Title}", () => Set((title, [.. actions])), () => Set(before));
+    }
+
+    /// <summary>Puts a new item in the service, as the last one under a header, as one undo step. No header gives the last one.</summary>
+    public void AddItem(ServiceItem item, ServiceSection? under = null)
+    {
+        Library.Keep(item);
+        var section = under is not null && Service.Contains(under) ? under : LastSection;
+        UndoStack.Edit.Do($"Add {item.Title}", () =>
+        {
+            if (!Service.Contains(section) || section.Contains(item)) return;
+            section.Add(item);
+            item.Section = section.Name;
+            RebuildSlides();
+        }, () => { if (section.Remove(item)) { Library.LeaveService(item); RebuildSlides(); } });
+    }
+
     /// <summary>Puts an independent copy of the item right after it, as one undo step. Returns the copy.</summary>
     public ServiceItem? DuplicateItem(ServiceItem item)
     {
@@ -72,7 +163,7 @@ public sealed partial class LiveState
     /// editors always need one.
     /// </summary>
     public bool CanRemoveItem(ServiceItem item) =>
-        !IsOnAir(item) && (item.Kind == ItemKind.Media || Items.Any(i => i != item && i.Kind != ItemKind.Media));
+        !IsOnAir(item) && (!item.HasWords || Items.Any(i => i != item && i.HasWords));
 
     /// <summary>Takes the item out of the service. Ctrl+Z on the Show page puts it back in its place.</summary>
     public void RemoveItem(ServiceItem item)

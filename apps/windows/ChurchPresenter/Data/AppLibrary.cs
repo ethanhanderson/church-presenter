@@ -573,7 +573,7 @@ public static class AppLibrary
     {
         if (Plans.All.FirstOrDefault(p => p.IsCurrent) is not { } plan) return;
         plan.Sections = [.. LiveState.Current.Service.Select(s => new PlanSection(s.Name,
-            [.. s.Select(i => new PlanEntry(i.Id, i.Title, i.Arrangements.FirstOrDefault(a => a.Name == i.Arrangement)?.Id))]))];
+            [.. s.Select(i => new PlanEntry(i.Id, i.Title, i.Arrangements.FirstOrDefault(a => a.Name == i.Arrangement)?.Id))], s.Color))];
     }
 
     /// <summary>Everything that differs from what the database has.</summary>

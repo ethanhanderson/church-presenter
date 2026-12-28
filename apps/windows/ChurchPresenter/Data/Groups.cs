@@ -72,7 +72,7 @@ public static partial class GroupCatalog
             {
                 if (s.SlideLabel.Length > 0) labels.Add(s.SlideLabel);
                 // A passage is no group that other presentations share: its name is its reference.
-                if (item.Kind is ItemKind.Scripture or ItemKind.Media || s.Group.Length == 0 || Reference().IsMatch(s.Group)) continue;
+                if (item.Kind is ItemKind.Scripture || !item.HasWords || s.Group.Length == 0 || Reference().IsMatch(s.Group)) continue;
                 if (!colors.TryGetValue(s.Group, out var used)) colors[s.Group] = used = [];
                 used[s.GroupColor] = used.GetValueOrDefault(s.GroupColor) + 1;
             }

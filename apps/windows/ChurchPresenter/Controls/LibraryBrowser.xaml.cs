@@ -34,7 +34,7 @@ public sealed class LibraryRow
     {
         LibraryKind.Song => Glyphs.Song,
         LibraryKind.Scripture => Glyphs.Scripture,
-        LibraryKind.Presentation => Glyphs.Presentation,
+        LibraryKind.Presentation => Target is LibraryEntry { Kind: ItemKind.Cue } ? ServiceItem.IconOf(ItemKind.Cue) : Glyphs.Presentation,
         LibraryKind.Media => "\uE714",
         LibraryKind.Audio => "\uE8D6",
         LibraryKind.Theme => Glyphs.Theme,
@@ -65,7 +65,7 @@ public sealed class LibraryRow
                 Title = e.Title, Folder = e.Folder, Target = e,
                 Kind = e.Kind switch { ItemKind.Song => LibraryKind.Song, ItemKind.Scripture => LibraryKind.Scripture, _ => LibraryKind.Presentation },
                 // A song's arrangements stay in view: the operator checks them before the service.
-                Detail = e.Kind == ItemKind.Song ? e.Folder.Length > 0 ? $"{e.Folder} · {e.Detail}" : e.Detail : $"{e.KindName} · {e.SlidesText}",
+                Detail = e.Kind == ItemKind.Song ? e.Folder.Length > 0 ? $"{e.Folder} · {e.Detail}" : e.Detail : e.Kind == ItemKind.Cue ? e.KindName : $"{e.KindName} · {e.SlidesText}",
             });
         foreach (var s in SourceCatalog.All)
             rows.Add(new()
@@ -106,6 +106,8 @@ public sealed partial class LibraryBrowser : UserControl
     readonly HashSet<string> _open = ["folders"];
     /// <summary>The key of the row to select after the next refresh, for a copy that a command made.</summary>
     object? _select;
+    /// <summary>The cue to edit when the library is closed. Two dialogs cannot be open at once.</summary>
+    internal ServiceItem? _editNext;
     Deleted? _lastDelete;
     bool _queued, _refreshing;
 
@@ -266,7 +268,7 @@ public sealed partial class LibraryBrowser : UserControl
     static (string Content, string Theme, string Used) Describe(LibraryRow r) => r.Target switch
     {
         LibraryEntry e => (
-            e.Kind == ItemKind.Song ? $"{e.SlidesText} · groups {e.Groups} · {e.Arrangements} arrangement{(e.Arrangements == 1 ? "" : "s")}" : e.SlidesText,
+            e.Kind == ItemKind.Song ? $"{e.SlidesText} · groups {e.Groups} · {e.Arrangements} arrangement{(e.Arrangements == 1 ? "" : "s")}" : e.Kind == ItemKind.Cue ? string.Join(", ", Library.Look(e).CueSteps.Select(s => s.Summary)) : e.SlidesText,
             e.ThemeText,
             (UsedIn(r) is { Count: > 0 } u ? string.Join(", ", u) : "Not in a service") + (e.Modified.Length > 0 ? $"\nChanged {e.Modified}" : "")),
         SourceCatalog.Entry s => (string.Join(" · ", new[] { s.Detail, s.Length }.Where(x => x.Length > 0)), "", ""),
@@ -320,6 +322,7 @@ public sealed partial class LibraryBrowser : UserControl
     {
         object target = r.Target is LibraryEntry e ? EditSession.TextItems.FirstOrDefault(i => i.Id == e.Id) ?? (object)Library.Open(e) : r.Bin?.Shader ?? r.Target;
         Opened?.Invoke();
+        if (target is ServiceItem { Kind: ItemKind.Cue } cue) { _editNext = cue; return; }
         EditPage.Open(target, start: StartArrangement.Default);
     }
 
@@ -528,5 +531,6 @@ public static class LibraryDialog
         _open = true;
         try { await dialog.ShowAsync(); }
         finally { _open = false; }
+        if (browser._editNext is { } cue) await CueDialog.EditAsync(root, cue);
     }
 }

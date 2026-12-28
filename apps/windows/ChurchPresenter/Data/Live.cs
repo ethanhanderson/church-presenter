@@ -117,7 +117,10 @@ public sealed class Layer : Observable
         : $"{Name}: empty") + (IsLocked ? "\nLocked" : "") + (Held is { } h ? $"\nHeld: {h.Title}" : "");
 }
 
-public enum ItemKind { Song, Presentation, Scripture, Media }
+/// <summary>
+/// A cue is one card with no words. Its actions run in order when it goes live, and it leaves each layer that they do not name as it is.
+/// </summary>
+public enum ItemKind { Song, Presentation, Scripture, Media, Cue }
 
 /// <summary>The layer that shows the slides of a presentation. Their media actions always play on the media or the audio layer.</summary>
 public enum Destination { Slide, Announcements }
@@ -234,7 +237,7 @@ public sealed class ServiceItem : Observable, IContent
     public string Glyph { get; init; } = "";
     /// <summary>The icon of its kind; for a media item, the one of its file.</summary>
     public string Icon => IsUnreadable ? "\uE7BA" : Kind == ItemKind.Media && Slides.FirstOrDefault()?.Media is { } media ? media.Glyph : IconOf(Kind);
-    public static string IconOf(ItemKind kind) => kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", _ => "\uE8A5" };
+    public static string IconOf(ItemKind kind) => kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", ItemKind.Cue => "\uE945", _ => "\uE8A5" };
     /// <summary>True for an item that stands in the place of one that the library cannot read. It is not public, so it is not stored.</summary>
     internal bool IsUnreadable { get; init; }
     string _detail = "";
@@ -267,6 +270,13 @@ public sealed class ServiceItem : Observable, IContent
     public bool IsMissing => Kind == ItemKind.Media && Slides.FirstOrDefault()?.Media is not { IsMissing: false };
     public List<Slide> Slides { get; init; } = [];
     public bool IsSong => Kind == ItemKind.Song;
+    /// <summary>True when the item plays a file that is not there. A cue still runs its other actions.</summary>
+    public bool HasMissingFile => IsMissing || Kind == ItemKind.Cue && CueSteps.Any(s => SourceCatalog.Find(s.Source) is not { Missing: false });
+    internal IEnumerable<CueStep> CueSteps => Slides.SelectMany(s => s.Actions.Steps).OfType<CueStep>();
+    /// <summary>What a cue plays that has a picture, for its card: the first such file.</summary>
+    internal LayerCue? CuePicture => Kind != ItemKind.Cue ? null : CueSteps.Select(s => SourceCatalog.Find(s.Source)).FirstOrDefault(e => e is { Missing: false, Layer: not "audio" })?.Cue;
+    /// <summary>False for a media item and a cue: the editors of words do not open them.</summary>
+    public bool HasWords => Kind is not (ItemKind.Media or ItemKind.Cue);
     /// <summary>The passage behind a scripture item; null for other items.</summary>
     public ScriptureSource? Scripture { get; set; }
     Destination _destination;
@@ -275,7 +285,7 @@ public sealed class ServiceItem : Observable, IContent
     /// on while the songs change. A media item has no words, so this changes nothing there.
     /// </summary>
     public Destination Destination { get => _destination; set { if (Set(ref _destination, value)) { Raise(nameof(IsAnnouncements)); } } }
-    [JsonIgnore] public bool IsAnnouncements => Destination == Destination.Announcements && Kind != ItemKind.Media;
+    [JsonIgnore] public bool IsAnnouncements => Destination == Destination.Announcements && HasWords;
     double _textScale = 1;
     /// <summary>
     /// The item's text size against its theme, from the item menu. ProPresenter's Text button formats selected slides;
@@ -368,7 +378,12 @@ public sealed class ServiceItem : Observable, IContent
 public sealed class ServiceSection : List<ServiceItem>
 {
     public ServiceSection(string name, List<ServiceItem> items) : base(items) => Name = name;
-    public string Name { get; }
+    public string Name { get; set; }
+    /// <summary>The color of the header, or null for a plain one.</summary>
+    public Color? Color { get; set; }
+    public bool HasColor => Color is not null;
+    /// <summary>The color of the dot beside the name.</summary>
+    public Color Dot => Color ?? default;
 }
 
 /// <summary>
@@ -593,10 +608,14 @@ public sealed partial class LiveState : Observable
         public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted) = (index, carried, null);
     }
     readonly LiveSpot _words = new("slide"), _announced = new("ann");
-    LiveSpot[] Spots => [_words, _announced];
+    /// <summary>The last cue. It has no layer of its own, so the words of the slide before it stay up.</summary>
+    readonly LiveSpot _cued = new("");
+    LiveSpot[] Spots => [_words, _announced, _cued];
+    /// <summary>The layer of the last slide with a layer. A step out of the announcements ends them, also when a cue came between.</summary>
+    LiveSpot _layered;
     /// <summary>The one that the operator took last. Next and Previous go on from there.</summary>
     LiveSpot _place;
-    LiveSpot SpotOf(ServiceItem item) => item.IsAnnouncements ? _announced : _words;
+    LiveSpot SpotOf(ServiceItem item) => item.Kind == ItemKind.Cue ? _cued : item.IsAnnouncements ? _announced : _words;
     Slide? On(LiveSpot spot) => spot.Carried ?? SlideAt(spot.Index);
 
     /// <summary>The place of the slide that the operator took last, on either layer.</summary>
@@ -614,7 +633,7 @@ public sealed partial class LiveState : Observable
     public bool IsLiveAt(int index) => Spots.Any(spot => spot.Index == index && SlideAt(index) is { } slide && Shows(spot, slide));
 
     /// <summary>The words of a slide show while its layer is on. A media card has no words: it is live while it is the last thing taken, or still plays.</summary>
-    bool Shows(LiveSpot spot, Slide slide) => L(spot.Layer).IsOn || slide.IsMedia && (spot == _place || new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k)));
+    bool Shows(LiveSpot spot, Slide slide) => spot != _cued && L(spot.Layer).IsOn || slide.IsMedia && (spot == _place || new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k)));
 
     /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides, or -1 for the slide that was taken last.</summary>
     public int NumberOf(int index) => index < 0 ? _place.Carried?.Number ?? 0 : index - FirstOf(Slides[index].Item) + 1;
@@ -756,7 +775,7 @@ public sealed partial class LiveState : Observable
     }
     public void NotifyOutput() => RaiseOutput();
 
-    LiveState() => _place = _words;
+    LiveState() => _place = _layered = _words;
 
     /// <summary>Clears the named layers, locked or not: the operator asked for exactly these.</summary>
     public void Clear(params string[] keys) => ClearCore(keys, skipLocked: false);
@@ -828,12 +847,13 @@ public sealed partial class LiveState : Observable
         if (index < 0 || index >= Slides.Count) return;
         var s = Slides[index];
         var spot = SpotOf(s.Item);
+        if (spot == _cued) { TakeCue(index, s); return; }
         var layer = L(spot.Layer);
         var before = On(spot);
         var previousItem = before?.Item;
         bool missing = s.IsMedia && s.Item.IsMissing;
-        if (step && _place == _announced && spot != _announced && !missing && !L("ann").IsLocked) L("ann").IsOn = false;
-        _place = spot;
+        if (step && _layered == _announced && spot != _announced && !missing && !L("ann").IsLocked) L("ann").IsOn = false;
+        _place = _layered = spot;
         spot.Set(index, missing || layer.IsLocked ? before : null);
         if (missing) Note($"{s.Item.Title}: file missing, output did not change");
         else if (s.IsMedia) { if (!layer.IsLocked) layer.IsOn = false; }
@@ -869,6 +889,27 @@ public sealed partial class LiveState : Observable
         if (startsGroup) FireTriggers(TriggerKind.GroupLive, s.Group, $"{s.Group} of {s.Item.Title} went live");
     }
 
+    /// <summary>
+    /// Runs the actions of a cue. It has no words, so the layers stay as they are but for what the actions change. A macro starts after
+    /// all the other actions, as on a slide.
+    /// </summary>
+    void TakeCue(int index, Slide s)
+    {
+        _place = _cued;
+        _cued.Set(index);
+        _bringer = s;
+        List<Macro> macros;
+        try { macros = RunSlideActions(s); }
+        finally { _bringer = null; }
+        Raise(nameof(CanUndo));
+        MarkLiveItem();
+        Raise(nameof(LiveSlideIndex));
+        Commit($"Cue: {s.Item.Title}", ServiceItem.IconOf(ItemKind.Cue));
+        RaiseOutput();
+        foreach (var macro in macros) RunMacro(macro, $"the cue {s.Item.Title}");
+        FireTriggers(TriggerKind.ItemLive, s.Item.Title, $"{s.Item.Title} went live");
+    }
+
     void MarkLiveItem()
     {
         foreach (var i in Items) i.IsLive = IsOnAir(i);
@@ -878,13 +919,22 @@ public sealed partial class LiveState : Observable
     /// Adds a library presentation to the end of the service. It is the library's own item, so an edit in either place is an
     /// edit of the same presentation. A second use in one service gets its own object, with its own arrangement.
     /// </summary>
-    public ServiceItem AddToService(LibraryEntry e)
+    /// <param name="under">The header that gets it as its last item; null for the last header.</param>
+    public ServiceItem AddToService(LibraryEntry e, ServiceSection? under = null)
     {
         var item = Library.ForService(e.Id, e.Title);
-        var section = LastSection;
+        var section = under is not null && Service.Contains(under) ? under : LastSection;
         item.Section = section.Name;
         section.Add(item);
         RebuildSlides();
+        return item;
+    }
+
+    /// <summary>Puts a video, an image, a shader or a live input in the service as an item of its own.</summary>
+    public ServiceItem AddMedia(BinItem media, ServiceSection? under = null)
+    {
+        var item = MediaItem(media.Name, new SlideMedia(media.Kind, media.Name));
+        AddItem(item, under);
         return item;
     }
 
@@ -899,11 +949,12 @@ public sealed partial class LiveState : Observable
     }
 
     /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
-    public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null)
+    public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null, ServiceSection? under = null)
     {
-        var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, LastSection.Name);
+        var section = under is not null && Service.Contains(under) ? under : LastSection;
+        var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, section.Name);
         Library.Keep(placed);
-        LastSection.Add(placed);
+        section.Add(placed);
         Scripture.Remember(placed.Scripture!.Reference);
         RebuildSlides();
         return placed;
@@ -1039,6 +1090,7 @@ public sealed partial class LiveState : Observable
             from.Set(-1);
             L(from.Layer).IsOn = false;
             if (_place == from) _place = to;
+            if (_layered == from) _layered = to;
             // A cleared slide must not take the place of one that the other layer shows.
             if (!on && L(to.Layer).IsOn) break;
             to.Set(index, carried);
@@ -1111,7 +1163,7 @@ public sealed partial class LiveState : Observable
         _runs.Clear();
         _track = null; _selected = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
         foreach (var spot in Spots) spot.Set(-1);
-        _place = _words;
+        _place = _layered = _words;
         _customCount = 0; _cueOrder = 0; _props.Clear(); _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
         Service.Clear(); Slides.Clear(); Variables.Clear();
@@ -1216,7 +1268,7 @@ public sealed partial class LiveState : Observable
         Service.Clear();
         foreach (var s in plan.Sections)
         {
-            var section = new ServiceSection(s.Name, []);
+            var section = new ServiceSection(s.Name, []) { Color = s.Color };
             Service.Add(section);
             foreach (var entry in s.Items)
             {
@@ -1304,6 +1356,17 @@ public sealed partial class LiveState : Observable
         item.Slides.Add(new Slide { Item = item, Number = 1, Group = media.KindName, GroupColor = GroupPalette.Slate, BgA = C(0x1d2b53), BgB = C(0x0f172a), IsMedia = true, IsTransparent = true, Media = media });
         return item;
     }
+
+    /// <summary>A cue with these actions. Each one must be a step that a slide can carry.</summary>
+    internal static ServiceItem CueItem(string title, params MacroStep[] actions)
+    {
+        var item = new ServiceItem { Title = title, Kind = ItemKind.Cue, Section = Library.SectionName };
+        var card = new Slide { Item = item, Number = 1, Group = CueGroup, GroupColor = GroupPalette.Slate, BgA = C(0x1f2937), BgB = C(0x111827), IsMedia = true };
+        foreach (var step in actions) card.Actions.InsertExisting(card.Actions.Count, step);
+        item.Slides.Add(card);
+        return item;
+    }
+    internal const string CueGroup = "Cue";
 
     static (Color, Color) Bg(Color c) => (Color.FromArgb(255, (byte)(c.R * 0.3), (byte)(c.G * 0.3), (byte)(c.B * 0.35)), Color.FromArgb(255, 0x1b, 0x16, 0x2b));
 

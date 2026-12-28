@@ -17,6 +17,21 @@
                 <FontIcon Glyph="{x:Bind Item.Slide.Item.Icon, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" />
             </Grid>
         </Viewbox>
+        <!-- What a cue does, in order, over the picture that it plays. It loads only for a cue: a page has many cards. -->
+        <Viewbox x:Name="CueLines" x:Load="{x:Bind IsCue(Item), Mode=OneWay}" Stretch="Uniform">
+            <Grid Width="320" Height="180" Background="#99000000" Padding="16,34,12,12">
+                <ItemsControl ItemsSource="{x:Bind Item.CueLines, Mode=OneWay}" IsTabStop="False" VerticalAlignment="Center">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="controls:CueLine">
+                            <StackPanel Orientation="Horizontal" Spacing="10" Height="26">
+                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" Foreground="White" />
+                                <TextBlock Text="{x:Bind Text}" FontSize="16" Foreground="White" VerticalAlignment="Center" Width="260" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </Viewbox>
         <!-- The hot key of the slide first, as ProPresenter has it. Then the media badge, the badge for the slide's other actions (the first action's icon and a "+N" count), and the one for its own transition. -->
         <StackPanel x:Name="Badges" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
             <Border x:Name="KeyBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" BorderBrush="#99FFFFFF" BorderThickness="1" Visibility="{x:Bind controls:Ui.Has(Item.Slide.KeyText), Mode=OneWay}"

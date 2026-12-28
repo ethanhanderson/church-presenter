@@ -26,7 +26,8 @@ static class Kinds
         Rules =
         [
             "For words only, the commands text and set-text are shorter.",
-            "Kind is Song, Presentation, Scripture or Media. It cannot change later.",
+            "Kind is Song, Presentation, Scripture, Media or Cue. It cannot change later.",
+            "A Cue is one card with no words: {\"Kind\": \"Cue\", \"Slides\": [{\"Actions\": […]}]}. Its actions run in order when it goes live, and each layer that they do not name stays as it is. Use it for a loop with a look and a timer.",
             "A slide needs Group and Text. The app gives a new slide the color of its group. See the kinds group and label for the names that the library has. Keep the Id of a slide that stays, and leave out the Id of a new one.",
             "A song plays its groups in the Order of an arrangement. Put a new group in the arrangements too, or the show does not play it.",
             "Objects are the boxes on the slide, on a frame of 1920×1080, the top one last. Leave out Objects for the default words box. One text object has IsSlideText true: it shows the slide's Text.",
@@ -192,9 +193,10 @@ static class Kinds
             Help = "Steps that run as one: play, clear, looks, timers, logic and script", Live = m => m.IsRunning ? "It runs now." : null, Changed = MacroChanged,
             Rules =
             [
-                "Each step has a $type: cue, clear, message, timer, prop, stage, look, lock, goto, wait, waitMedia, layer, output, if, else, end, repeat, set, script or macro.",
+                "Each step has a $type: cue, clear, clearGroup, message, timer, input, prop, stage, look, lock, goto, wait, waitMedia, layer, output, if, else, end, repeat, set, script or macro.",
                 "An if or a repeat needs an end after its steps. See describe live for the functions that script, if and repeat can use.",
-                "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive or ShowOpens. IsEnabled false turns one off.",
+                "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive or ShowOpens. IsEnabled false turns one off. A ClockTime can have Days, such as [\"Sunday\"]; without them it is every day.",
+                "A timer step can set what the timer counts: Length is seconds, and Until is a time of day such as 10:30:00. An input step turns an audio input on or off.",
                 "Shortcut is the key that runs the macro, such as Ctrl+Alt+1 or F9, or empty. The setting shortcuts has the keys of commands. Collections names the groups of macros on the Show page.",
             ],
             Check = CheckMacro,

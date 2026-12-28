@@ -169,6 +169,7 @@ sealed class PresentationKind : Kind
         foreach (var s in slides.Where(s => s["Id"] is not { } id || !known.Contains(id.ToString())))
         {
             var group = s["Group"]?.ToString() ?? "";
+            if (kind == ItemKind.Cue) (s["Group"], s["IsMedia"]) = (s["Group"]?.DeepClone() ?? LiveState.CueGroup, true);
             s["GroupColor"] ??= slides.Find(x => x != s && x["Group"]?.ToString() == group && x["GroupColor"] is not null)?["GroupColor"]?.DeepClone()
                 ?? ContentJson.ColorOf(kind == ItemKind.Scripture ? GroupPalette.Plum : GroupCatalog.ColorOf(group));
             s["BgA"] ??= look?["BgA"]?.DeepClone() ?? "#1F2937";
@@ -182,6 +183,7 @@ sealed class PresentationKind : Kind
         void Wrong(string problem) => throw CommandException.Invalid($"{where}: {problem}");
         if (now is not null && now.Kind != item.Kind) Wrong($"it is a {now.Kind}, and that cannot change. Make a new item.");
         if (item.Slides.Count == 0) Wrong("it needs at least one slide.");
+        if (item.Kind == ItemKind.Cue && (item.Slides.Count > 1 || item.Slides[0] is { Media: not null } or { Text.Length: > 0 })) Wrong("a cue has one slide with Actions, and no Text and no Media. An action {\"$type\": \"cue\", \"Source\": …} plays a file.");
         CheckLength(item, now, where);
         if (item.Slides.Select(s => s.Id).Distinct().Count() < item.Slides.Count) Wrong("two slides have the same Id. Leave out the Id of a new slide.");
         for (int i = 0; i < item.Slides.Count; i++)
@@ -219,6 +221,7 @@ sealed class PresentationKind : Kind
         next.Detail = next.Kind switch
         {
             ItemKind.Presentation => next.Slides.Count == 1 ? "1 slide" : $"{next.Slides.Count} slides",
+            ItemKind.Cue => next.Slides[0].Actions.Count == 1 ? "1 action" : $"{next.Slides[0].Actions.Count} actions",
             ItemKind.Scripture when next.Scripture is { } s => s.LastVerse == s.FirstVerse ? "1 verse" : $"{s.LastVerse - s.FirstVerse + 1} verses",
             _ => "",
         };
@@ -290,7 +293,7 @@ sealed class PlaylistKind : Kind
 {
     // The stored form has only ids. This form has the names that a person reads, and takes either.
     sealed record Entry(string? Title = null, Guid? Presentation = null, string? Arrangement = null);
-    sealed record Section(string? Name = null, Entry[]? Items = null);
+    sealed record Section(string? Name = null, Entry[]? Items = null, Windows.UI.Color? Color = null);
     sealed record Playlist(DateTime? Date = null, bool IsTemplate = false, Section[]? Sections = null);
 
     public override Type ContentType => typeof(Playlist);
@@ -306,7 +309,7 @@ sealed class PlaylistKind : Kind
 
     public override JsonObject Content(string id) => View(Plan(id));
     static JsonObject View(ServicePlan plan) => Json.Of(new Playlist(plan.IsTemplate ? null : plan.Date, plan.IsTemplate, [.. plan.Sections.Select(s => new Section(s.Name,
-        [.. s.Items.Select(i => new Entry(TitleOf(i), i.Presentation, i.Arrangement is { } a ? Arrangement(i, a) : null))]))]));
+        [.. s.Items.Select(i => new Entry(TitleOf(i), i.Presentation, i.Arrangement is { } a ? Arrangement(i, a) : null))], s.Color))]));
     static string TitleOf(PlanEntry e) => Library.Find(e.Presentation)?.Title ?? LiveState.Current.Items.FirstOrDefault(i => i.Id == e.Presentation)?.Title ?? e.Title;
     static string? Arrangement(PlanEntry e, Guid id) => Arrangements(e.Presentation, e.Title).FirstOrDefault(a => a.Id == id)?.Name;
     /// <summary>None for a presentation that this command still has to make: it is not in the library yet, so nothing can open it.</summary>
@@ -334,7 +337,7 @@ sealed class PlaylistKind : Kind
         if (!batch.Taken.Add($"playlist {name} {date:s} {given.IsTemplate}")) throw CommandException.Invalid($"{doc.Where}: two documents are the same service.");
 
         var notes = new List<string>();
-        var sections = (given.Sections ?? []).Select((s, i) => new PlanSection(s.Name ?? "Service", [.. (s.Items ?? []).Select((e, j) => Resolve(e, $"{doc.Where}: content.Sections[{i}].Items[{j}]", batch, notes))])).ToArray();
+        var sections = (given.Sections ?? []).Select((s, i) => new PlanSection(s.Name ?? "Service", [.. (s.Items ?? []).Select((e, j) => Resolve(e, $"{doc.Where}: content.Sections[{i}].Items[{j}]", batch, notes))], s.Color)).ToArray();
         if (sections.Length == 0) sections = [new("Service", [])];
         var next = new ServicePlan { Id = plan?.Id ?? Guid.CreateVersion7(), Name = name, Date = date, IsTemplate = given.IsTemplate, Sections = sections };
         if (plan is { IsCurrent: true } && PresentationKind.OnAirNow.FirstOrDefault(live => sections.All(s => s.Items.All(i => i.Presentation != live.Id))) is { } live)

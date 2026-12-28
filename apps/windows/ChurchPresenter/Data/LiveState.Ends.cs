@@ -15,9 +15,11 @@ public sealed partial class LiveState
     /// <summary>A media card, or an item with Foreground, takes the room: the words go, and the audio bin too when the setting says so.</summary>
     void MakeRoom(string key, LayerCue cue)
     {
-        if (key == "audio" || !(_bringer is null ? cue.Foreground : _bringer.IsMedia)) return;
+        // A cue plays its media as a bin does: the item says whether it goes behind the words or takes them off.
+        bool plain = _bringer is null or { Item.Kind: ItemKind.Cue };
+        if (key == "audio" || !(plain ? cue.Foreground : _bringer!.IsMedia)) return;
         // A slide with words keeps them, and TakeSlide already took the words off for a media card.
-        if (_bringer is null && L("slide") is { IsOn: true, IsLocked: false } slide) { slide.IsOn = false; if (!_dry) MarkLiveItem(); }
+        if (plain && L("slide") is { IsOn: true, IsLocked: false } slide) { slide.IsOn = false; if (!_dry) MarkLiveItem(); }
         if (MediaSettings.Current.ForegroundStopsAudio && cue.Kind == MediaKind.Video && L("audio") is { IsOn: true, IsLocked: false } audio) { audio.FadeSeconds = 0; audio.IsOn = false; }
     }
 

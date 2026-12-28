@@ -575,6 +575,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     {
         "cue" => new CueStep { Source = SourceCatalog.All.FirstOrDefault(s => !s.Missing)?.Name ?? "" },
         "clear" => new ClearStep { Layers = ["slide"] },
+        "cleargroup" => new ClearGroupStep { Group = Live.ClearGroups.FirstOrDefault()?.Name ?? "" },
+        "input" => new AudioInputStep { Input = AudioInputs.All.FirstOrDefault()?.Name ?? "" },
         "prop" => new PropStep { Prop = PropCatalog.All.FirstOrDefault()?.Name ?? "", Mode = PropMode.Show },
         "message" => new MessageStep { Message = Live.Messages.FirstOrDefault()?.Name ?? "" },
         "stage" => new StageMessageStep(),
@@ -595,6 +597,24 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         "runmacro" => new RunMacroStep { Macro = Live.Macros.FirstOrDefault(x => x != Current)?.Name ?? "" },
         _ => new WaitMediaStep { Layer = "media" },
     };
+
+    /// <summary>One tick for each day. No tick and all ticks are the same: every day.</summary>
+    void OnDaysOpening(object? sender, object e)
+    {
+        if (sender is not MenuFlyout { Target: DropDownButton { DataContext: TriggerRow row } } menu) return;
+        menu.Items.Clear();
+        var trigger = row.Trigger;
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+        {
+            var item = new ToggleMenuFlyoutItem { Text = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(day), IsChecked = trigger.Days.Contains(day) };
+            item.Click += (_, _) =>
+            {
+                var days = trigger.Days.Where(d => d != day).Concat(item.IsChecked ? new[] { day } : []).Order().ToArray();
+                trigger.Days = days.Length == 7 ? [] : days;
+            };
+            menu.Items.Add(item);
+        }
+    }
 
     void OnDeleteStep(object sender, RoutedEventArgs e)
     {

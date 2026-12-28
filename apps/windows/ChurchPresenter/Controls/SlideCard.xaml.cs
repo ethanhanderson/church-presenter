@@ -29,5 +29,5 @@ public sealed partial class SlideCard : UserControl
         ((SlideCard)d).Thumb.Visibility = (bool)e.NewValue ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>The words tile waits for the item: a tile that loads while the template of the list still makes the card does not get into the card.</summary>
-    public bool ShowsWords(bool words, SlideItem? item) => words && item is not null;
+    public bool ShowsWords(bool words, SlideItem? item) => words && item is { Slide.Item.Kind: not Data.ItemKind.Cue };
 }

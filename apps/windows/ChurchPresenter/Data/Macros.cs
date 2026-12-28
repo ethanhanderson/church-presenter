@@ -14,6 +14,7 @@ namespace ChurchPresenter.Data;
 [JsonDerivedType(typeof(GoToStep), "goto"), JsonDerivedType(typeof(WaitStep), "wait"), JsonDerivedType(typeof(WaitMediaStep), "waitMedia"), JsonDerivedType(typeof(LayerStep), "layer")]
 [JsonDerivedType(typeof(OutputStep), "output"), JsonDerivedType(typeof(IfStep), "if"), JsonDerivedType(typeof(ElseStep), "else"), JsonDerivedType(typeof(EndStep), "end")]
 [JsonDerivedType(typeof(RepeatStep), "repeat"), JsonDerivedType(typeof(SetVariableStep), "set"), JsonDerivedType(typeof(ScriptStep), "script"), JsonDerivedType(typeof(RunMacroStep), "macro")]
+[JsonDerivedType(typeof(ClearGroupStep), "clearGroup"), JsonDerivedType(typeof(AudioInputStep), "input")]
 public abstract class MacroStep : Observable
 {
     public abstract string Kind { get; }
@@ -70,6 +71,28 @@ public sealed class ClearStep : MacroStep, ISlideAction
     public override string Summary => Layers.Length == 0 ? "Clear: choose layers" : Layers.Length >= 6 ? "Clear all layers" : "Clear " + string.Join(", ", Layers.Select(LayerName));
 }
 
+/// <summary>Clears the layers of a clear group, as its button does. The group can change later, and the step follows it.</summary>
+public sealed class ClearGroupStep : MacroStep, ISlideAction
+{
+    string _group = "";
+    public string Group { get => _group; set => Edit(ref _group, value); }
+    public override string Kind => "Clear a group";
+    public override string Glyph => "\uE894";
+    public override string Summary => Group.Length == 0 ? "Clear: choose a group" : $"Clear group {Group}";
+}
+
+/// <summary>Turns an audio input on or off.</summary>
+public sealed class AudioInputStep : MacroStep, ISlideAction
+{
+    string _input = "";
+    bool _on = true;
+    public string Input { get => _input; set => Edit(ref _input, value); }
+    public bool On { get => _on; set => Edit(ref _on, value); }
+    public override string Kind => "Audio input";
+    public override string Glyph => On ? "\uE720" : "\uF781";
+    public override string Summary => Input.Length == 0 ? "Audio input: choose one" : $"Audio input {Input} {(On ? "on" : "off")}";
+}
+
 public sealed class MessageStep : MacroStep, ISlideAction
 {
     string _message = "";
@@ -89,9 +112,15 @@ public sealed class TimerStep : MacroStep, ISlideAction
     TimerOp _op = TimerOp.Restart;
     public string Timer { get => _timer; set => Edit(ref _timer, value); }
     public TimerOp Op { get => _op; set => Edit(ref _op, value); }
+    double _length;
+    TimeSpan? _until;
+    /// <summary>Seconds. The timer becomes a countdown of this length before the step starts it; 0 keeps what the timer has.</summary>
+    [SkipUsual(0.0)] public double Length { get => _length; set => Edit(ref _length, value); }
+    /// <summary>The timer becomes a countdown to this time of day; null keeps what the timer has.</summary>
+    public TimeSpan? Until { get => _until; set => Edit(ref _until, value); }
     public override string Kind => "Control a timer";
     public override string Glyph => "\uE916";
-    public override string Summary => $"{Op} timer {Timer}";
+    public override string Summary => $"{Op} timer {Timer}{(Length > 0 ? $" at {ShowTimer.Format(Length)}" : Until is { } t ? $" to {DateTime.Today.Add(t):h:mm tt}" : "")}";
 }
 
 /// <summary>Only shows the prop in place of the others. Show adds it to them. Clear takes it off.</summary>
@@ -173,7 +202,7 @@ public sealed class WaitMediaStep : MacroStep
 }
 
 /// <summary>Sets what a custom layer shows, and or its opacity with a fade. Opacity is in percent.</summary>
-public sealed class LayerStep : MacroStep
+public sealed class LayerStep : MacroStep, ISlideAction
 {
     string _layer = "";
     string _content = "";
@@ -301,12 +330,19 @@ public sealed class MacroTrigger : Observable
     public TriggerKind Kind { get => _kind; set { if (Set(ref _kind, value)) Raise(nameof(Summary)); } }
     public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(Summary)); } }
     public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
+    IReadOnlyList<DayOfWeek> _days = [];
+    /// <summary>The days on which a clock time counts; none for every day. A weekly event of a calendar is a time with one day.</summary>
+    [SkipEmpty] public IReadOnlyList<DayOfWeek> Days { get => _days; set { if (Set(ref _days, value)) Raise(nameof(Summary)); } }
+    public bool IsOnDay(DayOfWeek day) => Kind != TriggerKind.ClockTime || Days.Count == 0 || Days.Contains(day);
+    /// <summary>The days in words, in the order of a week.</summary>
+    public string DaysText => Days.Distinct().Count() is 0 or 7 ? "every day"
+        : string.Join(", ", Days.Distinct().Order().Select(d => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(d)));
     /// <summary>When a service opens takes no value, so its row shows no value editor.</summary>
     public bool HasValue => Kind != TriggerKind.ShowOpens;
     public string Glyph => Kind switch { TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", _ => "\uE8FD" };
     public string Summary => Kind switch
     {
-        TriggerKind.ClockTime => $"At {Value}",
+        TriggerKind.ClockTime => Days.Count == 0 ? $"At {Value}" : $"At {Value}, {DaysText}",
         TriggerKind.TimerEnds => $"When timer {Value} ends",
         TriggerKind.MediaEnds => $"When {MacroStep.LayerName(Value)} ends",
         TriggerKind.ItemLive => $"When {Value} goes live",
@@ -390,7 +426,7 @@ public sealed class Macro : Observable, ISelectable, IContent
     {
         var copy = new Macro { Name = name, Glyph = Glyph, Color = Color };
         foreach (var s in Steps) copy.Steps.Add(s.Copy());
-        foreach (var t in Triggers) copy.Triggers.Add(new MacroTrigger { Kind = t.Kind, Value = t.Value, IsEnabled = t.IsEnabled });
+        foreach (var t in Triggers) copy.Triggers.Add(new MacroTrigger { Kind = t.Kind, Value = t.Value, IsEnabled = t.IsEnabled, Days = t.Days });
         foreach (var c in Collections) copy.Collections.Add(c);
         copy.Reindent();
         return copy;

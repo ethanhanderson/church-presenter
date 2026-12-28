@@ -16,6 +16,16 @@ public static class BinMenu
         return item;
     }
 
+    /// <summary>Puts the file in the open service as its own item, as the last one under a header.</summary>
+    static MenuFlyoutItemBase ToService(BinItem i)
+    {
+        var live = LiveState.Current;
+        if (live.Service.Count < 2) return Command("Add to this service", "\uE710", true, () => live.AddMedia(i));
+        var under = new MenuFlyoutSubItem { Text = "Add to this service", Icon = new FontIcon { Glyph = "\uE710" } };
+        foreach (var s in live.Service) under.Items.Add(Command(s.Name, "\uE8FD", true, () => live.AddMedia(i, s)));
+        return under;
+    }
+
     /// <param name="at">The card or row that the questions open beside.</param>
     /// <param name="play">Plays the item; null where the page plays nothing.</param>
     /// <param name="ready">Puts the item on, and it waits for Play.</param>
@@ -31,6 +41,7 @@ public static class BinMenu
                 wait.KeyboardAcceleratorTextOverride = "Alt+click";
                 items.Add(wait);
             }
+            items.Add(ToService(i));
             items.Add(new MenuFlyoutSeparator());
         }
         items.Add(Command("Rename…", "\uE8AC", can, () => Ask.Name(at, "Name", i.Name, "Rename", name => Ask.Try("Rename", () => MediaBin.Rename(i, name)))));

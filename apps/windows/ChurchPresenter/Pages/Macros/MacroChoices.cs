@@ -36,6 +36,10 @@ public static class MacroChoices
 
     public static List<Choice> Timers => Live.Timers.Select(t => new Choice(t.Name, t.Name)).ToList();
 
+    public static List<Choice> ClearGroups => Live.ClearGroups.Select(g => new Choice(g.Name, g.Name)).ToList();
+
+    public static List<Choice> Inputs => AudioInputs.All.Select(i => new Choice(i.Name, i.Name)).ToList();
+
     public static List<Choice> TimerOps =>
     [
         new(TimerOp.Start, "Start"), new(TimerOp.Stop, "Stop"), new(TimerOp.Reset, "Reset"), new(TimerOp.Restart, "Restart (reset, then start)"),

@@ -1,0 +1,188 @@
+using System.Text.Json.Nodes;
+using ChurchPresenter.Commands;
+using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
+
+namespace ChurchPresenter.Tests;
+
+/// <summary>Cues, the headers of a service, and the steps that a cue uses.</summary>
+[TestClass, DoNotParallelize]
+public sealed class CueTests
+{
+    static LiveState Live => LiveState.Current;
+    string _root = "";
+
+    [TestInitialize]
+    public void Start()
+    {
+        _root = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N"));
+        Displays.Set([]);
+        Open();
+        (AgentAccess.CanEdit, AgentAccess.CanGoLive) = (true, false);
+    }
+
+    void Open() { AppLibrary.Open(new LibraryPaths(_root)); Assert.AreEqual("", AppLibrary.Problem); }
+    void Restart() { AppLibrary.SaveNow(); AppLibrary.Close(); Open(); }
+
+    [TestCleanup]
+    public void Stop()
+    {
+        (AgentAccess.CanEdit, AgentAccess.CanGoLive) = (true, false);
+        AppLibrary.Close();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_root, true); } catch (IOException) { }
+    }
+
+    static ServiceItem Song => Live.Items.First(i => i.IsSong);
+    static int At(ServiceItem item) => Live.Slides.FindIndex(s => s.Item == item);
+
+    /// <summary>A cue right after the first song.</summary>
+    static ServiceItem CueAfterSong(params MacroStep[] steps)
+    {
+        var cue = LiveState.CueItem("Test cue", steps);
+        var under = Live.Service.First(s => s.Contains(Song));
+        Live.AddItem(cue, under);
+        Live.MoveItem(cue, under, under.IndexOf(Song) + 1);
+        return cue;
+    }
+
+    [TestMethod]
+    public void ACueLeavesTheLayersThatItDoesNotName()
+    {
+        var timer = Live.Timers[0];
+        var cue = CueAfterSong(new TimerStep { Timer = timer.Name, Op = TimerOp.Restart, Length = 90 }, new StageMessageStep { Text = "Go" });
+        int last = At(cue) - 1;
+        Live.TakeSlide(last);
+        var words = Live.L("slide").Content;
+        Live.TakeSlide(Live.TakenIndex + 1, step: true);
+        Assert.IsTrue(Live.L("slide").IsOn, "the words stay");
+        Assert.AreEqual(words, Live.L("slide").Content);
+        Assert.AreEqual((TimerKind.Countdown, 90.0, true), (timer.Kind, timer.Duration, timer.IsRunning));
+        Assert.AreEqual("Go", Live.StageMessage);
+        Assert.AreEqual(cue, Live.TakenItem, "the cue is the place in the service");
+        Assert.AreEqual(last, Live.Snapshot().LiveSlide, "the outputs show the slide before it");
+        Live.TakeSlide(Live.TakenIndex + 1, step: true);
+        Assert.AreEqual(At(cue) + 1, Live.TakenIndex);
+        Live.TakeSlide(Live.TakenIndex - 1, step: true);
+        Assert.AreEqual(cue, Live.TakenItem);
+        Live.TakeSlide(Live.TakenIndex - 1, step: true);
+        Assert.AreEqual(last, Live.TakenIndex);
+    }
+
+    [TestMethod]
+    public void UndoTakesACueBackAndClearTakesTheWordsOff()
+    {
+        var cue = CueAfterSong(new ClearStep { Layers = ["slide"] });
+        Live.TakeSlide(At(cue) - 1);
+        var before = Live.History[0];
+        Live.TakeItem(cue);
+        Assert.IsFalse(Live.L("slide").IsOn);
+        Live.Undo();
+        Assert.IsTrue(Live.L("slide").IsOn, "it was a clear, so Ctrl+Z brings the words back");
+        Assert.AreEqual(cue, Live.TakenItem);
+        Live.Restore(before);
+        Assert.AreEqual(Song, Live.TakenItem);
+        Assert.AreEqual(-1, Live.Snapshot().Cued);
+    }
+
+    [TestMethod]
+    public void AnEditOfTheServiceKeepsThePlaceOfTheCue()
+    {
+        var cue = CueAfterSong(new StageMessageStep { Text = "One" });
+        Live.TakeSlide(At(cue) - 1);
+        Live.TakeItem(cue);
+        Live.MoveItem(Live.Items.Last(), Live.Service[0], 0);
+        Assert.AreEqual(cue, Live.TakenItem);
+        Assert.AreEqual(At(cue), Live.TakenIndex);
+        Assert.IsTrue(Live.L("slide").IsOn);
+    }
+
+    [TestMethod]
+    public void ACuePlaysMediaAndStaysAfterARestart()
+    {
+        var name = MediaBin.Items.First(i => i is { Kind: MediaKind.Image, IsMissing: false }).Name;
+        var cue = CueAfterSong(new CueStep { Source = name }, new ClearGroupStep { Group = Live.ClearGroups[0].Name }, new CueStep { Source = "Not here" });
+        Assert.IsTrue(cue.HasMissingFile);
+        Assert.IsNotNull(cue.CuePicture);
+        Live.EditCue(cue, "Renamed", [new CueStep { Source = name }]);
+        Assert.AreEqual("Renamed", cue.Title);
+        Assert.IsFalse(cue.HasMissingFile);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("Test cue", 3), (cue.Title, cue.Slides[0].Actions.Count));
+        UndoStack.Edit.Redo();
+        Restart();
+        var again = Live.Items.Single(i => i.Kind == ItemKind.Cue && i.Title == "Renamed");
+        Assert.IsInstanceOfType<CueStep>(again.Slides.Single().Actions.Steps.Single());
+        Live.TakeItem(again);
+        Assert.AreEqual(name, Live.CueOn("media")?.Source);
+    }
+
+    [TestMethod]
+    public void HeadersKeepTheirColorAndGiveTheirItemsAway()
+    {
+        var red = Windows.UI.Color.FromArgb(255, 200, 30, 30);
+        var made = Live.AddSection("Sermon prep", red, Live.Service[0]);
+        Assert.AreEqual(1, Live.Service.IndexOf(made));
+        Live.AddItem(LiveState.CueItem("In it", new StageMessageStep()), made);
+        Live.MoveSection(made, -1);
+        Assert.AreEqual(0, Live.Service.IndexOf(made));
+        Restart();
+        var back = Live.Service[0];
+        Assert.AreEqual(("Sermon prep", (Windows.UI.Color?)red, 1), (back.Name, back.Color, back.Count));
+        var item = back[0];
+        int count = Live.Items.Count();
+        Live.RemoveSection(back);
+        Assert.AreEqual(count, Live.Items.Count());
+        Assert.AreEqual(Live.Service[0].Name, item.Section);
+        Assert.AreEqual(item, Live.Service[0][0], "it stays the first item");
+        UndoStack.Edit.Undo();
+        Assert.AreSame(back, Live.Service[0]);
+        Assert.AreEqual(item, back.Single());
+        while (Live.Service.Count > 1) Live.RemoveSection(Live.Service[^1]);
+        Live.RemoveSection(Live.Service[0]);
+        Assert.HasCount(1, Live.Service);
+        Assert.AreEqual(count, Live.Items.Count());
+    }
+
+    [TestMethod]
+    public void NamesInTheNewStepsFollowARename()
+    {
+        var group = Live.ClearGroups[0];
+        var macro = new Macro { Name = "Names" };
+        macro.Steps.Add(new ClearGroupStep { Group = group.Name });
+        macro.Steps.Add(new ScriptStep { Code = $"cleargroup(\"{group.Name}\")" });
+        Live.Macros.Add(macro);
+        AppLibrary.SaveNow();
+        group.Name = "Everything low";
+        ContentNames.Sync();
+        Assert.AreEqual("Everything low", ((ClearGroupStep)macro.Steps[0]).Group);
+        Assert.AreEqual("cleargroup(\"Everything low\")", ((ScriptStep)macro.Steps[1]).Code);
+    }
+
+    [TestMethod]
+    public void AClockTriggerKeepsToItsDays()
+    {
+        var t = new MacroTrigger { Kind = TriggerKind.ClockTime, Value = "9:00 AM", Days = new[] { DayOfWeek.Sunday } };
+        Assert.IsTrue(t.IsOnDay(DayOfWeek.Sunday));
+        Assert.IsFalse(t.IsOnDay(DayOfWeek.Monday));
+        Assert.IsTrue(new MacroTrigger { Kind = TriggerKind.ClockTime }.IsOnDay(DayOfWeek.Monday));
+        var macro = new Macro { Name = "Weekly" };
+        macro.Triggers.Add(t);
+        var read = ContentJson.Read<Macro>(ContentJson.Write(macro));
+        CollectionAssert.AreEqual(new[] { DayOfWeek.Sunday }, read.Triggers[0].Days.ToArray());
+    }
+
+    static async Task<JsonNode> Run(string command, string[] args, params string[] inputs) =>
+        await AgentCommands.Run(new(command, args, [], inputs.Select((t, i) => ($"input[{i}]", t)).ToArray()));
+
+    [TestMethod]
+    public async Task AgentsMakeACueAndPutItUnderAColoredHeader()
+    {
+        await Run("apply", [], """{"kind":"presentation","name":"Loop and timer","content":{"Kind":"Cue","Slides":[{"Actions":[{"$type":"stage","Text":"Pray"},{"$type":"timer","Timer":"X","Op":"Restart","Length":300}]}]}}""");
+        await Run("apply", [], """{"kind":"playlist","name":"Midweek","content":{"Date":"2027-01-06T19:00:00","Sections":[{"Name":"Start","Color":"#FF4477AA","Items":[{"Title":"Loop and timer"}]}]}}""");
+        var plan = await Run("get", ["playlist", "Midweek"]);
+        Assert.AreEqual("#FF4477AA", plan["content"]!["Sections"]![0]!["Color"]!.ToString());
+        var e = await Assert.ThrowsExactlyAsync<CommandException>(() => Run("apply", [], """{"kind":"presentation","name":"Bad","content":{"Kind":"Cue","Slides":[{"Text":"words"}]}}"""));
+        StringAssert.Contains(e.Message, "a cue has one slide");
+    }
+}

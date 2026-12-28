@@ -50,7 +50,7 @@ public sealed partial class EditPage : Page
     /// </summary>
     public static void OpenShowSelection()
     {
-        if (!_opening && LiveState.Current.SelectedItem is { Kind: not ItemKind.Media } item) EditSession.Open(item);
+        if (!_opening && LiveState.Current.SelectedItem is { HasWords: true } item) EditSession.Open(item);
     }
 
     public EditPage()

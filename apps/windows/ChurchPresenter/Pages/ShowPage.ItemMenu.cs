@@ -18,13 +18,36 @@ public sealed partial class ShowPage
     void OnServiceContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         var d = e.OriginalSource as DependencyObject;
-        while (d is not null and not ListViewItem) d = VisualTreeHelper.GetParent(d);
+        while (d is not null and not ListViewItem and not ListViewHeaderItem) d = VisualTreeHelper.GetParent(d);
+        if (d is ListViewHeaderItem { Content: { } group } header && (group as Microsoft.UI.Xaml.Data.ICollectionViewGroup)?.Group is var held && (held ?? group) is ServiceSection opened)
+        {
+            e.Handled = true;
+            var commands = new MenuFlyout();
+            FillHeaderMenu(commands.Items, opened);
+            if (e.TryGetPosition(header, out var point)) commands.ShowAt(header, new FlyoutShowOptions { Position = point });
+            else commands.ShowAt(header);
+            return;
+        }
         if (d is not ListViewItem row || ServiceList.ItemFromContainer(row) is not ServiceItem item) return;
         e.Handled = true;
         var menu = new MenuFlyout();
         FillItemMenu(menu, item, row);
         if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, new FlyoutShowOptions { Position = at });
         else menu.ShowAt(row);
+    }
+
+    /// <summary>The commands of a header. A header is no tab stop, so the menu of each item under it has them too.</summary>
+    void FillHeaderMenu(IList<MenuFlyoutItemBase> items, ServiceSection section)
+    {
+        int at = _live.Service.IndexOf(section);
+        items.Add(MenuCommand("Add here…", "\uE710", true, () => { _addUnder = section; AddFlyout.ShowAt(AddButton); }));
+        items.Add(MenuCommand("Name and color…", "\uE790", true, () => _ = HeaderDialog.EditAsync(XamlRoot, section)));
+        items.Add(new MenuFlyoutSeparator());
+        items.Add(MenuCommand("Move up", "\uE74A", at > 0, () => _live.MoveSection(section, -1)));
+        items.Add(MenuCommand("Move down", "\uE74B", at < _live.Service.Count - 1, () => _live.MoveSection(section, 1)));
+        items.Add(new MenuFlyoutSeparator());
+        // The items stay in the service, and the text says so before the click.
+        items.Add(MenuCommand(section.Count > 0 ? "Remove header (keep its items)" : "Remove header", "\uE74D", _live.Service.Count > 1, () => _live.RemoveSection(section)));
     }
 
     void OnItemMenuOpening(object? sender, object e)
@@ -44,8 +67,9 @@ public sealed partial class ShowPage
     {
         var items = menu.Items;
         items.Clear();
-        bool words = item.Kind != ItemKind.Media;
+        bool words = item.HasWords, cue = item.Kind == ItemKind.Cue;
         items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeItem(item)));
+        if (cue) items.Add(MenuCommand("Edit cue…", "\uE70F", true, () => _ = CueDialog.EditAsync(XamlRoot, item)));
         if (words)
         {
             items.Add(MenuCommand("Edit", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Slides)));
@@ -57,13 +81,14 @@ public sealed partial class ShowPage
             AddDestinations(AddSub(items, "Layer", "\uE81E"), item);
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
         }
-        items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
+        if (!cue) items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
         items.Add(new MenuFlyoutSeparator());
         items.Add(MoveCommand("Move up", "\uE74A", item, -1));
         items.Add(MoveCommand("Move down", "\uE74B", item, 1));
         var sections = AddSub(items, "Move to", "\uE8DE");
         foreach (var section in _live.Service)
             sections.Add(MenuCommand(section.Name, null, !section.Contains(item), () => _live.MoveItem(item, section, section.Count)));
+        if (_live.SectionOf(item) is { } its) FillHeaderMenu(AddSub(items, $"Header: {its.Name}", "\uE8FD"), its);
         items.Add(MenuCommand("Duplicate", "\uE8C8", true, () => _live.DuplicateItem(item)));
         items.Add(MenuCommand("Rename…", "\uE8AC", true, () => RenameItem(item)));
         items.Add(new MenuFlyoutSeparator());

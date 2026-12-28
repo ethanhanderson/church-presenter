@@ -600,6 +600,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     public Items<PlanItem> Behind(Slide s)
     {
         if (Background(s.Shader, Whole) is { Count: > 0 } shader) return shader;
+        if (s.Item?.CuePicture is { } plays) return [new BoxItem(Whole, new(Colors.Black)), Media("", plays, Whole, 0)];
         if (s.Media is { Picture.Length: > 0 } or { Kind: MediaKind.Shader or MediaKind.Input, IsMissing: false } && s.Media is { } m) return [new BoxItem(Whole, new(Colors.Black)), Media("", LayerCue.From(m).Cue, Whole, 0)];
         return s.IsTransparent ? Empty(s.Media is null) : [new BoxItem(Whole, new(s.BgA, s.BgB))];
     }

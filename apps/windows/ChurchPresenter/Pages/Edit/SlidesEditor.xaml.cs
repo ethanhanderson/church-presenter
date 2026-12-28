@@ -403,7 +403,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _scaleStart = item.TextScale;
         _scaleDirty = false;
         PresTransition.Place = TransitionPlace.Of(item);
-        PresDestination.Visibility = Vis(item.Kind != ItemKind.Media);
+        PresDestination.Visibility = Vis(item.HasWords);
         PresDestination.SelectedIndex = (int)item.Destination;
     }
 

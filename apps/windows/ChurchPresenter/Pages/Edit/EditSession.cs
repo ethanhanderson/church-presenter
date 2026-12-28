@@ -118,7 +118,7 @@ public static class EditSession
     public static event Action? SelectedChanged;
 
     /// <summary>The items with words in the current service, in service order.</summary>
-    public static IReadOnlyList<ServiceItem> TextItems => LiveState.Current.Items.Where(i => i.Kind != ItemKind.Media).ToList();
+    public static IReadOnlyList<ServiceItem> TextItems => LiveState.Current.Items.Where(i => i.HasWords).ToList();
 
     /// <summary>The presentation that the Slides and Reflow editors show: the target of the last presentation tab selected.</summary>
     public static ServiceItem CurrentItem

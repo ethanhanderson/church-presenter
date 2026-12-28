@@ -127,12 +127,23 @@ public static class SlideActions
         foreach (var l in live.Layers.ToList())
             Add(SlideActionGroup.Clear, [], l.Name, l.Glyph, () => new ClearStep { Layers = [l.Key] });
 
+        foreach (var group in live.ClearGroups.ToList())
+            Add(SlideActionGroup.Clear, ["Clear group"], group.Name, "\uE894", () => new ClearGroupStep { Group = group.Name });
+
         // Media: files from the bins that can play. A missing file is left out, as the video layer choices leave it out.
         foreach (var e in SourceCatalog.All.Where(e => !e.Missing).ToList())
         {
             bool audio = e.Layer == "audio";
             Add(SlideActionGroup.Media, [audio ? "Audio" : "Video and images"], e.Name, audio ? "\uE8D6" : "\uE714", () => new CueStep { Source = e.Name });
         }
+
+        // An input or a file on a video layer of its own, so that it stays up while the media layer changes.
+        foreach (var layer in live.Layers.Where(l => l.IsCustom && l.IsVideo).ToList())
+            foreach (var e in SourceCatalog.All.Where(e => e is { Missing: false, Layer: "media", Cue.Kind: MediaKind.Input or MediaKind.Video }).ToList())
+                Add(SlideActionGroup.Media, [layer.Name], e.Name, e.Cue.Kind == MediaKind.Input ? "\uE722" : "\uE714", () => new LayerStep { Layer = layer.Name, Content = e.Name });
+        foreach (var input in AudioInputs.All.ToList())
+            foreach (var on in new[] { true, false })
+                Add(SlideActionGroup.Media, ["Audio input", input.Name], on ? "On" : "Off", on ? "\uE720" : "\uF781", () => new AudioInputStep { Input = input.Name, On = on });
 
         // Show: timers, props, looks, stage layouts, messages, the stage message and macros.
         foreach (var t in live.Timers.ToList())

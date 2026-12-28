@@ -6,7 +6,8 @@ namespace ChurchPresenter.Data;
 /// <summary>One item of a plan: which presentation, and the arrangement this service plays. Title is a copy, for when the presentation is gone.</summary>
 public sealed record PlanEntry(Guid Presentation, string Title, Guid? Arrangement = null);
 
-public sealed record PlanSection(string Name, PlanEntry[] Items);
+/// <summary>A header of a service with its items. A header with no color is a plain one.</summary>
+public sealed record PlanSection(string Name, PlanEntry[] Items, Windows.UI.Color? Color = null);
 
 /// <summary>One service plan: a dated running order, or a template that new services start from.</summary>
 public sealed class ServicePlan : IContent

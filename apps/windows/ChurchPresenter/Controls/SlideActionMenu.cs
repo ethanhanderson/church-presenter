@@ -157,6 +157,8 @@ public static class SlideActionMenu
             var edit = new MenuFlyoutItem { Text = "Edit actions…", Icon = new FontIcon { Glyph = "\uE70F" } };
             edit.Click += (_, _) => openInEditor();
             menu.Items.Add(edit);
+            // A cue has no slide of its own that could come with a transition; the files that it plays have theirs.
+            if (slide.Item.Kind == ItemKind.Cue) return;
             menu.Items.Add(new MenuFlyoutSeparator());
             var place = TransitionPlace.Of(selected);
             menu.Items.Add(BinMenu.Command(slide.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, true, () => TransitionPicker.Open(anchor, place, changed)));
