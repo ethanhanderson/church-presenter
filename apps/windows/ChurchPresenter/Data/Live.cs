@@ -381,9 +381,8 @@ public sealed class ServiceSection : List<ServiceItem>
     public string Name { get; set; }
     /// <summary>The color of the header, or null for a plain one.</summary>
     public Color? Color { get; set; }
-    public bool HasColor => Color is not null;
-    /// <summary>The color of the dot beside the name.</summary>
-    public Color Dot => Color ?? default;
+    /// <summary>The same for a binding: transparent for a plain header.</summary>
+    public Color Tint => Color ?? default;
 }
 
 /// <summary>

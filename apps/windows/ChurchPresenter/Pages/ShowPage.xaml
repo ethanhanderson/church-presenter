@@ -44,10 +44,16 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListViewHeaderItem">
-                        <ContentPresenter Padding="{TemplateBinding Padding}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        <ContentPresenter Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- The headers of the service go from edge to edge, because they can have a color. -->
+        <Style x:Key="ServiceHeaderStyle" TargetType="ListViewHeaderItem" BasedOn="{StaticResource QuietListHeaderStyle}">
+            <Setter Property="Padding" Value="0,8,0,4" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
 
         <CollectionViewSource x:Name="ServiceSource" IsSourceGrouped="True" />
@@ -318,13 +324,10 @@
                 Padding="0,0,0,8"
                 AutomationProperties.Name="Service order">
                 <ListView.GroupStyle>
-                    <GroupStyle HidesIfEmpty="False" HeaderContainerStyle="{StaticResource QuietListHeaderStyle}">
+                    <GroupStyle HidesIfEmpty="False" HeaderContainerStyle="{StaticResource ServiceHeaderStyle}">
                         <GroupStyle.HeaderTemplate>
                             <DataTemplate x:DataType="data:ServiceSection">
-                                <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent">
-                                    <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" Visibility="{x:Bind HasColor}"><Border.Background><SolidColorBrush Color="{x:Bind Dot}" /></Border.Background></Border>
-                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource PaneHeaderTextStyle}" />
-                                </StackPanel>
+                                <controls:SectionHeader Title="{x:Bind Name}" Tint="{x:Bind Tint}" Inset="20,4,12,4" AutomationProperties.Name="{x:Bind Name}" />
                             </DataTemplate>
                         </GroupStyle.HeaderTemplate>
                     </GroupStyle>
@@ -362,7 +365,7 @@
 
             <GridView
                 x:Name="RunList"
-                Padding="16,4,4,16"
+                Padding="16,0,4,16"
                 ItemsSource="{x:Bind RunSource.View, Mode=OneWay}"
                 SelectionMode="None"
                 IsItemClickEnabled="True"
@@ -423,10 +426,8 @@
                                 <!-- A StackPanel, not Grid rows: collapsed parts add no spacing. -->
                                 <StackPanel Padding="{x:Bind HeaderPadding}" Spacing="10">
                                     <!-- The section name over its first item, so the outline's sections read in the run list too. -->
-                                    <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SectionVisibility}" Margin="0,4,0,0">
-                                        <Border Width="8" Height="8" CornerRadius="4" VerticalAlignment="Center" Visibility="{x:Bind Section.HasColor}"><Border.Background><SolidColorBrush Color="{x:Bind Section.Dot}" /></Border.Background></Border>
-                                        <TextBlock Text="{x:Bind Item.Section}" Style="{StaticResource PaneHeaderTextStyle}" />
-                                    </StackPanel>
+                                    <!-- The negative margins take back the padding of the header, so the color goes from edge to edge. -->
+                                    <controls:SectionHeader Title="{x:Bind Section.Name}" Tint="{x:Bind Section.Tint}" Inset="18,4,12,4" Margin="-18,-12,-16,0" Visibility="{x:Bind SectionVisibility}" />
                                 <Grid ColumnSpacing="8" Visibility="{x:Bind ItemHeaderVisibility}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />

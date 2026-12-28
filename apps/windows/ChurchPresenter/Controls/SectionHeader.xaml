@@ -1,0 +1,9 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.SectionHeader"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Transparent and not empty without a color, so a right-click lands on the whole row. -->
+    <Grid x:Name="Band" MinHeight="28" Background="Transparent">
+        <TextBlock x:Name="Label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource PaneHeaderTextStyle}" />
+    </Grid>
+</UserControl>
