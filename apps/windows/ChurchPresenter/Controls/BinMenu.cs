@@ -123,8 +123,20 @@ public static class BinMenu
             panel.Children.Add(new Grid { ColumnSpacing = 8, ColumnDefinitions = { new(), new() }, Children = { start, end } });
             panel.Children.Add(problem);
         }
+        bool video = timed && i.Kind == MediaKind.Video;
+        var speed = video ? Add(new NumberBox { Header = "Speed (%)", Minimum = BinItem.Slowest * 100, Maximum = BinItem.Fastest * 100, SmallChange = 5, LargeChange = 25, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline, Value = Math.Round(i.Speed * 100) }, "PlaybackSpeed") : null;
+        if (speed is not null) ToolTipService.SetToolTip(speed, "100 is the speed of the file. The sound of a slow video is lower too. A video on the screens gets the new speed when it starts again.");
         var volume = i.Kind != MediaKind.Image ? Add(new Slider { Header = "Volume", Minimum = 0, Maximum = 100, Value = Math.Round(i.Volume * 100) }, "PlaybackVolume") : null;
         var fit = i.IsAudio ? null : Add(new ComboBox { Header = "Size on the screen", ItemsSource = Scales.Select(s => s.Text).ToArray(), SelectedIndex = Math.Max(0, Array.FindIndex(Scales, s => s.Name == i.Scale)), HorizontalAlignment = HorizontalAlignment.Stretch }, "PlaybackFit");
+        CheckBox? across = null, down = null;
+        if (!i.IsAudio)
+        {
+            across = new() { Content = "Flip left to right", IsChecked = (i.Flip & Flip.Horizontal) != 0, MinWidth = 0 };
+            down = new() { Content = "Flip top to bottom", IsChecked = (i.Flip & Flip.Vertical) != 0, MinWidth = 0 };
+            AutomationProperties.SetAutomationId(across, "PlaybackFlipX");
+            AutomationProperties.SetAutomationId(down, "PlaybackFlipY");
+            panel.Children.Add(new StackPanel { Children = { across, down } });
+        }
 
         (double From, double To)? Part()
         {
@@ -146,6 +158,9 @@ public static class BinMenu
                 if (behaviors is not null) c.Foreground = behaviors.SelectedIndex == 1;
                 if (volume is not null) c.Volume = volume.Value / 100;
                 if (fit is not null) c.Scale = Scales[fit.SelectedIndex].Name;
+                // An empty box is no number.
+                if (speed is { Value: > 0 }) c.Speed = speed.Value / 100;
+                if (across is not null && down is not null) c.Flip = (across.IsChecked == true ? Flip.Horizontal : Flip.None) | (down.IsChecked == true ? Flip.Vertical : Flip.None);
             }));
         }, open =>
         {

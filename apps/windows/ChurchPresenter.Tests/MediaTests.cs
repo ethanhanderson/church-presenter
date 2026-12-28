@@ -103,6 +103,40 @@ public sealed class MediaTests
     static string Plays(string layer) => Live.L(layer).IsOn ? Live.CueOn(layer)?.Source ?? "" : "";
     static void EndOf(string layer) { var t = On(layer); Live.PlayedOut(t, t.CueOrder); }
 
+    // ---- Speed and flip ----
+
+    [TestMethod]
+    public void ASlowVideoTakesLongerAndKeepsItsPart()
+    {
+        var a = Add("Clouds");
+        MediaBin.Change(a, c => (c.Speed, c.StartSeconds, c.EndSeconds, c.Flip) = (0.5, 10, 30, Flip.Horizontal));
+        Assert.AreEqual((20.0, 40.0, "0:40", 0.5, Flip.Horizontal), (a.PartSeconds, a.Seconds, a.Length, a.Speed, a.Flip));
+        using var text = new MemoryStream(new byte[300]);
+        Assert.AreEqual((10, 20), PlayerFiles.PartOf(text, a), "the player gets the time in the file");
+        Live.Cue("media", a.ToCue());
+        Assert.AreEqual(40, On("media").Duration);
+        // The library keeps it, and a flip of the object on a flipped item is none.
+        MediaBin.Reload();
+        Assert.AreEqual((0.5, Flip.Horizontal), (a.Speed, a.Flip));
+        Assert.AreEqual(Flip.Vertical, a.Flip ^ Flip.Both);
+    }
+
+    /// <summary>The sound of a slow video asks for more samples of each second, at a rate that no device has.</summary>
+    [TestMethod, DataRow(0.25), DataRow(0.7), DataRow(4.0)]
+    public void TheSoundOfAVideoHasItsSpeed(double speed)
+    {
+        long Count(double at)
+        {
+            int rate = (int)Math.Round(48000 / at);
+            using var sound = new SoundFile(Sample("Soft chime.m4a"), rate);
+            var block = new float[rate / 10 * sound.Channels];
+            long all = 0;
+            for (int got; (got = sound.Take(all, block)) > 0;) all += got;
+            return all;
+        }
+        Assert.AreEqual(1 / speed, Count(speed) / (double)Count(1), 0.02 / speed);
+    }
+
     // ---- End actions ----
 
     [TestMethod]

@@ -12,6 +12,10 @@ namespace ChurchPresenter.Data;
 public enum CanvasKind { Text, Shape, Media, Shader, Filter, Live }
 /// <summary>When an object is on the screens. HasWords counts only the live parts of its words, so a label goes with what it is for.</summary>
 public enum ShowRule { Always, HasWords, TimerRuns, Captures }
+
+/// <summary>How a picture is a mirror image: left to right, top to bottom, or both, which is a half turn.</summary>
+[Flags]
+public enum Flip { None = 0, Horizontal = 1, Vertical = 2, Both = Horizontal | Vertical }
 /// <summary>The form of a shape. Functions.hlsl draws each one from its number, so the numbers never change. A box has the corners of the object.</summary>
 public enum ShapeForm { Box, Ellipse, Polygon, Star, Flower, Heart, Drop, Crescent, Ring, Arc, Cross, Trapezoid, Parallelogram, Lens }
 public enum TextAlign { Left, Center, Right }
@@ -35,6 +39,7 @@ public sealed class CanvasObject : Observable
     TextAlign _align = TextAlign.Center;
     TextVAlign _valign = TextVAlign.Middle;
     TextCase _case;
+    Flip _flip;
     Color _textColor = Color.FromArgb(255, 255, 255, 255), _fill = Color.FromArgb(0, 0, 0, 0);
     Color _strokeColor = Color.FromArgb(255, 0, 0, 0), _shadowColor = Color.FromArgb(0x99, 0, 0, 0);
 
@@ -45,6 +50,8 @@ public sealed class CanvasObject : Observable
     public double W { get => _w; set => Set(ref _w, Math.Max(8, value)); }
     public double H { get => _h; set => Set(ref _h, Math.Max(8, value)); }
     public double Rotation { get => _rotation; set => Set(ref _rotation, value); }
+    /// <summary>For a media object: its picture is a mirror image. It comes on top of the flip that the media item has.</summary>
+    [SkipUsual(Flip.None)] public Flip Flip { get => _flip; set => Set(ref _flip, value); }
     public double Opacity { get => _opacity; set => Set(ref _opacity, Math.Clamp(value, 0, 1)); }
     /// <summary>Locked objects cannot be selected on the canvas or changed in the inspector, as in ProPresenter.</summary>
     public bool IsLocked { get => _locked; set => Set(ref _locked, value); }
@@ -144,7 +151,7 @@ public sealed class CanvasObject : Observable
     {
         Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
         Form = Form, Points = Points, Depth = Depth, Material = Material, Source = Source, Show = Show, ShowFor = ShowFor,
-        X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme,
+        X = X, Y = Y, W = W, H = H, Rotation = Rotation, Flip = Flip, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
@@ -181,7 +188,7 @@ public sealed class CanvasObject : Observable
     /// <summary>Every value the screen draws, in one string. When it changes, the object must draw again.</summary>
     public string DrawKey =>
         $"{Kind},{X},{Y},{W},{H},{Rotation},{Opacity},{FontFamily},{ShownSize},{Bold},{Italic},{Align},{VAlign},{TextColor},{ShownText},{ScaleToFit}," +
-        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Form},{Points},{Depth},{Material},{Blend},{ShadowBlur},{LetterSpacing},{LineSpacing},{Source},{Show},{ShowFor},{string.Join(";", Filters)}";
+        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Form},{Points},{Depth},{Material},{Blend},{ShadowBlur},{LetterSpacing},{LineSpacing},{Source},{Show},{ShowFor},{Flip},{string.Join(";", Filters)}";
 
     /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
     public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;

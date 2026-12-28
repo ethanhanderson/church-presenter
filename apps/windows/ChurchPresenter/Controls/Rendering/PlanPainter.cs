@@ -892,7 +892,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 ds.DrawEllipse((float)(r.Area.X + r.Area.Width / 2), (float)(r.Area.Y + r.Area.Height / 2), (float)((r.Area.Width - r.Thick) / 2), (float)((r.Area.Height - r.Thick) / 2), r.Color, (float)r.Thick);
                 break;
             case TextItem t: Words(ds, t, m); break;
-            case PictureItem p: if (Find(p.File, p.Area, p.Scale) is { IsCompletedSuccessfully: true, Result: { } image }) Image(ds, image, p.Area, p.Scale, p.Radius, 1); break;
+            case PictureItem p: if (Find(p.File, p.Area, p.Scale) is { IsCompletedSuccessfully: true, Result: { } image }) Image(ds, image, p.Area, p.Scale, p.Radius, 1, p.Flip); break;
             case GroupItem g:
                 var middle = new Vector2((float)(g.Area.X + g.Area.Width / 2), (float)(g.Area.Y + g.Area.Height / 2));
                 var turned = Matrix3x2.CreateRotation((float)(g.Angle * Math.PI / 180), middle) * m;
@@ -923,8 +923,16 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     static Rect Inset(Rect r, double by) => new(r.X + by, r.Y + by, Math.Max(0, r.Width - 2 * by), Math.Max(0, r.Height - 2 * by));
 
     /// <summary>Puts an image in an area, in the way that the scale says.</summary>
-    static void Image(CanvasDrawingSession ds, CanvasBitmap image, Rect area, PictureScale scale, double radius, float opacity)
+    static void Image(CanvasDrawingSession ds, CanvasBitmap image, Rect area, PictureScale scale, double radius, float opacity, Flip flip)
     {
+        if (flip != Flip.None)
+        {
+            var was = ds.Transform;
+            ds.Transform = Matrix3x2.CreateScale((flip & Flip.Horizontal) != 0 ? -1 : 1, (flip & Flip.Vertical) != 0 ? -1 : 1, new((float)(area.X + area.Width / 2), (float)(area.Y + area.Height / 2))) * was;
+            Image(ds, image, area, scale, radius, opacity, Flip.None);
+            ds.Transform = was;
+            return;
+        }
         double iw = image.SizeInPixels.Width, ih = image.SizeInPixels.Height;
         Rect from = new(0, 0, iw, ih), to = area;
         if (scale == PictureScale.Fill)
@@ -1073,8 +1081,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 var area = space.Of(v.Area);
                 double radius = v.Radius * space.M.M11;
                 if (p.Frames is null && VideoDeck.HasFrame(v.Video)) p.Frames = VideoDeck.Open(v.Video, device);
-                if (p.Frames?.At(time) is { } frame) Image(ds, frame, area, v.Scale, radius, opacity);
-                else if (v.Still.Length > 0 && Find(v.Still, v.Area, v.Scale) is { IsCompletedSuccessfully: true, Result: { } still }) Image(ds, still, area, v.Scale, radius, opacity);
+                if (p.Frames?.At(time) is { } frame) Image(ds, frame, area, v.Scale, radius, opacity, v.Flip);
+                else if (v.Still.Length > 0 && Find(v.Still, v.Area, v.Scale) is { IsCompletedSuccessfully: true, Result: { } still }) Image(ds, still, area, v.Scale, radius, opacity, v.Flip);
                 else
                     using (ds.CreateLayer(opacity)) Box(ds, new(area, v.Paint, radius));
                 break;

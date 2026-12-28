@@ -202,7 +202,9 @@ static class PlayerFiles
     /// Opens the picture of a video in a player with a list, and makes its sound when it must be heard. Problem is empty, or says why the
     /// file did not open. The player then has no source.
     /// </summary>
-    /// <param name="picture">The time in the video that shows now, or null for a video that nobody must hear.</param>
+    /// <param name="position">Seconds that the video has played. With another speed than 1, that is not the time in the file. The sound counts so too: it asks
+    /// for more samples of each second of a slow video, and plays them at the rate of the device.</param>
+    /// <param name="picture">The seconds of the video until the picture that shows now, or null for a video that nobody must hear.</param>
     public static (Stream? File, MediaSource? Media, MixedSound? Sound, string Problem) Open(MediaPlayer player, MediaPlaybackList list, BinItem item, double position, Func<double>? picture)
     {
         try
@@ -216,9 +218,10 @@ static class PlayerFiles
             list.Items.Add(part is { } p ? new MediaPlaybackItem(media, TimeSpan.FromSeconds(p.Start), TimeSpan.FromSeconds(p.Seconds)) : new MediaPlaybackItem(media));
             player.IsMuted = true;
             player.Source = list;
-            if (position > 0) player.PlaybackSession.Position = TimeSpan.FromSeconds(position);
+            double speed = item.Speed;
+            if (position > 0) player.PlaybackSession.Position = TimeSpan.FromSeconds(position * speed);
             var sound = picture is null || times is { SoundEnd: 0 } ? null
-                : new MixedSound(rate => new SoundFile(item.File, rate), (part?.Start ?? 0) + (times is null ? 0 : times.SoundStart - times.PictureStart), part?.Seconds ?? 0, picture);
+                : new MixedSound(rate => new SoundFile(item.File, (int)Math.Round(rate / speed)), ((part?.Start ?? 0) + (times is null ? 0 : times.SoundStart - times.PictureStart)) / speed, (part?.Seconds ?? 0) / speed, picture);
             return (shown, media, sound, "");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, null, null, $"{item.Name} cannot play: {Why(item, e)}"); }
@@ -235,7 +238,7 @@ static class PlayerFiles
         }
         // The sound opens the file again and says what is wrong.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return new(rate => new SoundFile(item.File, rate), Math.Max(0, start), item.End > item.Start && item.End < item.FileSeconds ? item.Seconds : 0);
+        return new(rate => new SoundFile(item.File, rate), Math.Max(0, start), item.End > item.Start && item.End < item.FileSeconds ? item.PartSeconds : 0);
     }
 
     /// <summary>Opened in this way, the library can still rename or move the file while it plays.</summary>
@@ -247,11 +250,11 @@ static class PlayerFiles
     static (double Start, double Seconds)? PartOf(BinItem item, Mp4Times? times)
     {
         bool hasEnd = item.End > item.Start && item.End < item.FileSeconds;
-        (double Start, double Seconds)? part = item.Start > 0 || hasEnd ? (item.Start, item.Seconds) : null;
+        (double Start, double Seconds)? part = item.Start > 0 || hasEnd ? (item.Start, item.PartSeconds) : null;
         if (times is not { } pictures) return part;
         double start = Math.Max(item.Start, pictures.First), last = pictures.First + pictures.Length;
         // The sound is often a few hundredths of a second longer than the pictures. A longer sound plays to its end.
-        double end = hasEnd ? item.Start + item.Seconds : IsLonger(pictures) ? pictures.SoundEnd : last;
+        double end = hasEnd ? item.Start + item.PartSeconds : IsLonger(pictures) ? pictures.SoundEnd : last;
         return end > start ? (start, end - start) : part;
     }
 

@@ -85,7 +85,7 @@ public sealed partial class ObjectInspector : UserControl
         _settle = Ui.Pause(500, Flush);
         InsFont.ItemsSource = s_fonts.Value;
         InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
-        _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, MaterialBox, EditMaterial, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
+        _fields = [InsX, InsY, InsW, InsH, InsRotation, InsFlipX, InsFlipY, InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, MaterialBox, EditMaterial, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
             InsWords, InsFont, InsSize, InsBold, InsItalic, InsCase, InsFit, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor,
             InsStroke, InsStrokeColor, InsColor, InsSource, InsShow, InsShowFor, InsLive, InsSpacing, InsLineSpacing, InsShadowBlur];
         foreach (var s in new[] { InsRotation, InsOpacity, InsRadius, InsDepth, InsShadowBlur })
@@ -167,6 +167,8 @@ public sealed partial class ObjectInspector : UserControl
         Put(InsX, t.X); Put(InsY, t.Y); Put(InsW, t.W); Put(InsH, t.H);
         Put(InsRotation, t.Rotation); Put(InsOpacity, t.Opacity * 100); Put(InsRadius, t.CornerRadius);
         InsFill.Color = t.Fill;
+        FlipPanel.Visibility = Ui.Vis(t.Kind == CanvasKind.Media);
+        (InsFlipX.IsChecked, InsFlipY.IsChecked) = ((t.Flip & Flip.Horizontal) != 0, (t.Flip & Flip.Vertical) != 0);
         bool shape = t.Kind == CanvasKind.Shape;
         var material = shape && t.Material.Length > 0 ? ShaderCatalog.FindEffect(ShaderUse.Shape, t.Material) : null;
         FormPanel.Visibility = MaterialPanel.Visibility = Ui.Vis(shape);
@@ -377,6 +379,7 @@ public sealed partial class ObjectInspector : UserControl
     void OnShadowAngle(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("sangle", "Change shadow angle", o => o.ShadowAngle, (o, v) => o.ShadowAngle = v, s.Value, true); }
 
     void OnRotation(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("rot", "Change rotation", o => o.Rotation, (o, v) => o.Rotation = v, e.NewValue, false);
+    void OnFlip(object s, RoutedEventArgs e) => Change("flip", "Flip", o => o.Flip, (o, v) => o.Flip = v, (InsFlipX.IsChecked == true ? Flip.Horizontal : Flip.None) | (InsFlipY.IsChecked == true ? Flip.Vertical : Flip.None), false);
     void OnOpacity(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("opacity", "Change opacity", o => o.Opacity, (o, v) => o.Opacity = v, e.NewValue / 100, false);
     void OnRadius(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("radius", "Change corner radius", o => o.CornerRadius, (o, v) => o.CornerRadius = v, e.NewValue, false);
 

@@ -337,6 +337,41 @@ public sealed class OutputTests
     }
 
     [TestMethod]
+    public async Task AFlippedPictureIsAMirrorImage()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"flip-{Guid.NewGuid():N}.png");
+        using var device = new CanvasDevice();
+        using (var made = new CanvasRenderTarget(device, 192, 108, 96))
+        {
+            using (var ds = made.CreateDrawingSession()) { ds.Clear(Colors.Black); ds.FillRectangle(0, 0, 40, 30, Colors.White); }
+            await made.SaveAsync(file);
+        }
+        try
+        {
+            using var painter = new PlanPainter(device);
+            using var target = new CanvasRenderTarget(device, 192, 108, 96);
+            async Task<string> Corner(Flip flip, double turn = 0)
+            {
+                painter.Set(Plan(Frame(Layer(1, new GroupItem(new(0, 0, 1920, 1080), turn, 1, [new PictureItem(new(0, 0, 1920, 1080), file, PictureScale.Fill, 0, flip)])))), 192, 108);
+                for (int i = 0; i < 100; i++)
+                {
+                    using (var ds = target.CreateDrawingSession()) painter.Paint(ds, FrameClock.Now);
+                    if (painter.IsReady) break;
+                    await Task.Delay(20);
+                }
+                var p = target.GetPixelColors();
+                return string.Concat(new[] { (10, 10), (180, 10), (10, 100), (180, 100) }.Select(c => p[c.Item2 * 192 + c.Item1].R > 128 ? "X" : "-"));
+            }
+            Assert.AreEqual("X---", await Corner(Flip.None));
+            Assert.AreEqual("-X--", await Corner(Flip.Horizontal));
+            Assert.AreEqual("--X-", await Corner(Flip.Vertical));
+            Assert.AreEqual("---X", await Corner(Flip.Both));
+            Assert.AreEqual("X---", await Corner(Flip.Both, 180));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [TestMethod]
     public void OneBadItemDoesNotTakeTheOthers()
     {
         var at = Draw(Plan(Frame(Layer(1, new BoxItem(new(0, 0, 960, 1080), new(Colors.White)), new TextItem("Amen", new("Arial", 400), -5, 10, 8, Colors.White, new(0, 0, 100, 100)), new BoxItem(new(960, 0, 960, 1080), new(Gray))))));

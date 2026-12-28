@@ -216,8 +216,9 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         // On an output an input is live, or clear while it has no picture: black would cover the camera of a video mixer. A picture that stands still says what comes here.
         if (cue is { Kind: MediaKind.Input }) return clip is null ? InputCard(cue.Title, area, radius) : clip(cue.Source) is > 0 and var live ? new VideoItem(area, live, "", new(Colors.Transparent), scale, radius) : new BoxItem(area, new(Colors.Transparent), radius);
         var still = cue is { Picture.Length: > 0 } ? Pictures.PathOf(cue.Picture) : "";
-        if (cue is { Kind: MediaKind.Video } && video(layer) is > 0 and var n) return new VideoItem(area, n, still, new(a, b), scale, radius);
-        return still.Length > 0 ? new PictureItem(area, still, scale, radius) : new BoxItem(area, new(a, b), radius);
+        var flip = cue is { Source.Length: > 0 } ? MediaBin.Find(cue.Source)?.Flip ?? Flip.None : Flip.None;
+        if (cue is { Kind: MediaKind.Video } && video(layer) is > 0 and var n) return new VideoItem(area, n, still, new(a, b), scale, radius, flip);
+        return still.Length > 0 ? new PictureItem(area, still, scale, radius, flip) : new BoxItem(area, new(a, b), radius);
     }
 
     /// <summary>A video input where no camera is on: in a card, in an editor and in a picture for an agent.</summary>
@@ -373,9 +374,11 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         var picture = o.Kind == CanvasKind.Media ? PictureOf(o) : "";
         var item = o.Kind == CanvasKind.Media ? MediaBin.Find(o.MediaFile) : null;
         int plays = o.Kind == CanvasKind.Media && clip is not null ? clip(o.MediaFile) : 0;
+        // Two flips the same way are none.
+        var flip = o.Flip ^ (item?.Flip ?? Flip.None);
         var parts = new List<PlanItem>();
         if (o.Kind == CanvasKind.Shader) parts.AddRange(o.Code.Length > 0 ? [new EffectItem(area, area, [Code(o, area, room)])] : Background(o.Shader, area, o.Values, room.Depth));
-        else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(item is { Kind: MediaKind.Input } ? Colors.Transparent : Colors.Black), PictureScale.Fill, o.CornerRadius));
+        else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(item is { Kind: MediaKind.Input } ? Colors.Transparent : Colors.Black), PictureScale.Fill, o.CornerRadius, flip));
         else if (item is { Kind: MediaKind.Input }) parts.Add(clip is null ? InputCard(item.Name, area, o.CornerRadius) : new BoxItem(area, new(Colors.Transparent), o.CornerRadius));
         else if (o.Kind == CanvasKind.Live)
         {
@@ -383,7 +386,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             if (Picture(o, area) is { } live) parts.Add(live);
             if (o.StrokeWidth > 0 && parts.Count > 0) parts.Add(new BoxItem(parts[^1] is FrameItem f ? f.Area : area, new(Colors.Transparent), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
         }
-        else if (picture.Length > 0) parts.Add(new PictureItem(area, Pictures.PathOf(picture), PictureScale.Fill, o.CornerRadius));
+        else if (picture.Length > 0) parts.Add(new PictureItem(area, Pictures.PathOf(picture), PictureScale.Fill, o.CornerRadius, flip));
         else if (o.Kind == CanvasKind.Shape && (o.Form != ShapeForm.Box || MaterialOf(o) is not null)) { var step = Shape(o, area); parts.Add(new EffectItem(step.Area, step.Area, [step])); }
         else if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
         else if (o.Fill.A > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));

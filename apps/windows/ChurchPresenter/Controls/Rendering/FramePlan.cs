@@ -79,7 +79,7 @@ sealed record RingItem(Rect Area, double Thick, Color Color) : PlanItem;
 enum PictureScale { Fill, Fit, Stretch }
 
 /// <summary>A picture from a file. File is a full path.</summary>
-sealed record PictureItem(Rect Area, string File, PictureScale Scale, double Radius = 0) : PlanItem;
+sealed record PictureItem(Rect Area, string File, PictureScale Scale, double Radius = 0, Flip Flip = Flip.None) : PlanItem;
 
 /// <summary>
 /// A picture that shader code makes or changes. The steps work on one picture, the first one first, and then the picture goes on Area.
@@ -125,7 +125,7 @@ sealed record StepShape(ShapeForm Form, int Points, double Depth, double Corner,
 sealed record MixItem(Rect Area, Items<PlanItem> From, Items<PlanItem> To, PlanMove Move, double? Progress) : PlanItem;
 
 /// <summary>A video that plays. Video is its number in <see cref="VideoDeck"/>. Until its first frame is there, Still shows, or else the paint.</summary>
-sealed record VideoItem(Rect Area, int Video, string Still, Paint Paint, PictureScale Scale, double Radius = 0) : PlanItem;
+sealed record VideoItem(Rect Area, int Video, string Still, Paint Paint, PictureScale Scale, double Radius = 0, Flip Flip = Flip.None) : PlanItem;
 
 /// <summary>
 /// A whole picture of something else on an area: another screen, or a slide. It has the shape of the area. Its layers change and fade as they do

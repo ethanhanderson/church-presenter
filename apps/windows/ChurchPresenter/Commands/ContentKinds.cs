@@ -437,8 +437,8 @@ sealed class FolderKindOfAgents : Kind
 sealed class MediaKindOfAgents : Kind
 {
     /// <summary>Loop is how a document from before AtEnd says it. Now never writes it.</summary>
-    sealed record Media(string Detail = "", EndAction AtEnd = EndAction.Hold, bool Foreground = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", Transition? Transition = null, IReadOnlyList<FilterUse>? Filters = null, bool? Loop = null);
-    static Media Now(BinItem i) => new(i.Detail, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
+    sealed record Media(string Detail = "", EndAction AtEnd = EndAction.Hold, bool Foreground = false, double Start = 0, double End = 0, double Volume = 1, string Scale = "Fill", double Speed = 1, Flip Flip = Flip.None, Transition? Transition = null, IReadOnlyList<FilterUse>? Filters = null, bool? Loop = null);
+    static Media Now(BinItem i) => new(i.Detail, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Speed, i.Flip, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
 
     public override Type ContentType => typeof(Media);
     static BinItem Item(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
@@ -476,6 +476,9 @@ sealed class MediaKindOfAgents : Kind
         if (item.Kind == MediaKind.Image && next.AtEnd != EndAction.Hold) throw CommandException.Invalid($"{doc.Where}: an image has no end, so content.AtEnd stays Hold.");
         if (item.IsAudio && next.Foreground) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Foreground.");
         if (next.Scale is not ("Fill" or "Fit" or "Stretch")) throw CommandException.Invalid($"{doc.Where}: content.Scale is Fill, Fit or Stretch.");
+        if (next.Speed is not (>= BinItem.Slowest and <= BinItem.Fastest)) throw CommandException.Invalid($"{doc.Where}: content.Speed goes from {BinItem.Slowest} to {BinItem.Fastest}. 1 is the speed of the file.");
+        if (next.Speed != 1 && item.Kind != MediaKind.Video) throw CommandException.Invalid($"{doc.Where}: only a video has another content.Speed.");
+        if (item.IsAudio && next.Flip != Flip.None) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Flip.");
         if (next.Volume is < 0 or > 1) throw CommandException.Invalid($"{doc.Where}: content.Volume goes from 0 to 1.");
         if (next.Start < 0 || next.End < 0 || next.End > 0 && next.End <= next.Start) throw CommandException.Invalid($"{doc.Where}: content.End is after content.Start, or 0 for the end of the file. Both are seconds.");
         if (next.Transition?.Problem is { } bad) throw CommandException.Invalid($"{doc.Where}: content.Transition: {bad}. See list effect.");
@@ -492,6 +495,7 @@ sealed class MediaKindOfAgents : Kind
             {
                 (c.Name, c.FolderId, c.Detail) = (to.Name, to.Folder, to.Media.Detail);
                 (c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (to.Media.AtEnd, to.Media.Foreground, to.Media.Start, to.Media.End, to.Media.Volume, to.Media.Scale);
+                (c.Speed, c.Flip) = (to.Media.Speed, to.Media.Flip);
                 c.Transition = to.Media.Transition is { } t ? ContentJson.Write(t) : "";
                 c.Filters = MediaBin.Write(to.Media.Filters ?? []);
             });

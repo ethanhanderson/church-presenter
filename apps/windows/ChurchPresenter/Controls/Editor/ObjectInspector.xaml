@@ -53,6 +53,10 @@
                 </Grid>
                 <CheckBox x:Name="InsKeepRatio" Content="Keep proportions" Margin="0,-6,0,0" AutomationProperties.AutomationId="InsKeepRatio" ToolTipService.ToolTip="A new width also sets the height, and a new height the width" />
                 <Slider x:Name="InsRotation" Header="Rotation" Minimum="-180" Maximum="180" ValueChanged="OnRotation" AutomationProperties.AutomationId="InsRotation" />
+                <StackPanel x:Name="FlipPanel" Margin="0,-6,0,0">
+                    <CheckBox x:Name="InsFlipX" Content="Flip left to right" Checked="OnFlip" Unchecked="OnFlip" AutomationProperties.AutomationId="InsFlipX" />
+                    <CheckBox x:Name="InsFlipY" Content="Flip top to bottom" Checked="OnFlip" Unchecked="OnFlip" AutomationProperties.AutomationId="InsFlipY" />
+                </StackPanel>
                 <Slider x:Name="InsOpacity" Header="Opacity" Minimum="0" Maximum="100" ValueChanged="OnOpacity" AutomationProperties.AutomationId="InsOpacity" />
                 <!-- The form of a shape, and what it is made of. -->
                 <StackPanel x:Name="FormPanel" Spacing="14">

@@ -27,6 +27,9 @@ static class VideoDeck
         public readonly TransportSource? Source = source;
         public readonly int Order = source?.CueOrder ?? 0;
         public readonly BinItem Item = item;
+        /// <summary>The speed that the item had at the start. The time of the player is the time in the file, and all other times here are seconds on the clock.</summary>
+        public readonly double Speed = item.Speed;
+        public double Position => Player.PlaybackSession.Position.TotalSeconds / Speed;
         public readonly MediaPlayer Player = new() { IsVideoFrameServerEnabled = true };
         /// <summary>A list has the next round ready before this one ends, so the picture of a loop never waits.</summary>
         public readonly MediaPlaybackList List = new();
@@ -70,7 +73,7 @@ static class VideoDeck
             Forget();
             // Without this the picture stops after a jump, because the list has the next round ready.
             List.MoveTo(0);
-            Player.PlaybackSession.Position = TimeSpan.FromSeconds(seconds);
+            Player.PlaybackSession.Position = TimeSpan.FromSeconds(seconds * Speed);
             Sound?.Seek(seconds);
         }
 
@@ -83,7 +86,9 @@ static class VideoDeck
         public void OnOpened(MediaPlayer sender, object e)
         {
             // The file did not tell its length to the app.
-            if (Sound is { Length: 0 } sound) sound.Length = sender.PlaybackSession.NaturalDuration.TotalSeconds;
+            if (Sound is { Length: 0 } sound) sound.Length = sender.PlaybackSession.NaturalDuration.TotalSeconds / Speed;
+            // The player takes a speed only when the file is open.
+            sender.PlaybackSession.PlaybackRate = Speed;
             IsOpen = true;
         }
         /// <summary>The picture plays without its sound. When the picture fails too, a moment later, only that message counts.</summary>
@@ -134,7 +139,7 @@ static class VideoDeck
         /// </summary>
         public double Due()
         {
-            double position = Player.PlaybackSession.Position.TotalSeconds, at = FrameClock.Now - position, before = Volatile.Read(ref _offset);
+            double position = Position, at = FrameClock.Now - position, before = Volatile.Read(ref _offset);
             double offset = double.IsNaN(before) || Math.Abs(at - before) > 0.1 ? at : before + (at - before) * 0.05;
             Volatile.Write(ref _offset, offset);
             if (Item.Kind == MediaKind.Input) return position + offset;
@@ -441,7 +446,7 @@ static class VideoDeck
     static Playing? Find(TransportSource t) => _layers.TryGetValue(t.LayerKey, out var p) && p.Source == t && p.Order == t.CueOrder ? p : null;
 
     /// <summary>Where the video of a transport is, or null when no video plays for it.</summary>
-    static double? PlayedTo(TransportSource t) => Find(t) is { IsOpen: true, HasFailed: false } p ? p.HasEnded ? t.Duration : Math.Min(p.Player.PlaybackSession.Position.TotalSeconds, t.Duration) : SoundDeck.PlayedTo(t);
+    static double? PlayedTo(TransportSource t) => Find(t) is { IsOpen: true, HasFailed: false } p ? p.HasEnded ? t.Duration : Math.Min(p.Position, t.Duration) : SoundDeck.PlayedTo(t);
 
     /// <summary>The outputs show the old video until the new one is there and its transition is over, so it must not stop at once.</summary>
     static void EndSoon(Playing p)

@@ -48,6 +48,9 @@ namespace ChurchPresenter.Storage.Migrations
                     b.Property<Guid?>("FolderId")
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Flip")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("Foreground")
                         .HasColumnType("INTEGER");
 
@@ -71,6 +74,9 @@ namespace ChurchPresenter.Storage.Migrations
                     b.Property<string>("Scale")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<double>("Speed")
+                        .HasColumnType("REAL");
 
                     b.Property<double>("StartSeconds")
                         .HasColumnType("REAL");

@@ -1,3 +1,4 @@
+using ChurchPresenter.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -92,6 +93,9 @@ public sealed class StoredCue
     public double Volume { get; set; } = 1;
     /// <summary>How the picture fills the screen: Fill, Fit or Stretch.</summary>
     public string Scale { get; set; } = "Fill";
+    /// <summary>How fast a video plays: 0.5 is half as fast as the file.</summary>
+    public double Speed { get; set; } = 1;
+    public Flip Flip { get; set; }
     /// <summary>The transition that brings it, as JSON; empty for the one of all media.</summary>
     public string Transition { get; set; } = "";
     /// <summary>The filters on its picture, as JSON; empty for none.</summary>

@@ -37,6 +37,11 @@ public sealed class BinItem : Observable, ISelectable
     public double End { get; set; }
     public double Volume { get; set; } = 1;
     public string Scale { get; set; } = "Fill";
+    /// <summary>How fast a video plays: 0.5 is half as fast as the file, and its sound is then lower too.</summary>
+    public double Speed { get; set; } = 1;
+    public const double Slowest = 0.25, Fastest = 4;
+    /// <summary>The picture is a mirror image, everywhere it shows.</summary>
+    public Flip Flip { get; set; }
     /// <summary>The length of the file; 0 for an image or a live input.</summary>
     public double FileSeconds { get; set; }
     public int Width { get; set; }
@@ -59,7 +64,7 @@ public sealed class BinItem : Observable, ISelectable
     public IBinContent? Content { get; init; }
     public Shader? Shader => Content as Shader;
     /// <summary>What the card draws as a picture: a shader, or a file with its filters. Null for the still of the file alone.</summary>
-    public object? Look => (object?)Shader ?? (Input.Length > 0 || Filters.Count > 0 && !IsAudio ? this : null);
+    public object? Look => (object?)Shader ?? (Input.Length > 0 || (Filters.Count > 0 || Flip != Flip.None) && !IsAudio ? this : null);
 
     bool _selected, _live;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
@@ -68,7 +73,9 @@ public sealed class BinItem : Observable, ISelectable
 
     public string Folder => Library.FolderName(FolderId);
     public string Layer => IsAudio ? "audio" : "media";
-    public double Seconds => Kind == MediaKind.Image || FileSeconds <= 0 ? 0 : Math.Max(1, (End > Start ? Math.Min(End, FileSeconds) : FileSeconds) - Start);
+    /// <summary>The seconds of the file that play, and the time that they take on the screens at the speed of the item.</summary>
+    public double PartSeconds => Kind == MediaKind.Image || FileSeconds <= 0 ? 0 : Math.Max(1, (End > Start ? Math.Min(End, FileSeconds) : FileSeconds) - Start);
+    public double Seconds => PartSeconds / Speed;
     public string Length => Seconds <= 0 ? "" : Time(Seconds);
     public bool HasLength => Length.Length > 0;
     public static string Time(double s) => $"{(int)Math.Round(s) / 60}:{(int)Math.Round(s) % 60:00}";
@@ -127,6 +134,7 @@ public static class MediaBin
             var file = c.FileId is { } id ? files.GetValueOrDefault(id) : null;
             var i = known.GetValueOrDefault(c.Id) ?? new BinItem { Id = c.Id, IsAudio = c.IsAudio };
             (i.Name, i.Detail, i.FolderId, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
+            (i.Speed, i.Flip) = (Math.Clamp(c.Speed, BinItem.Slowest, BinItem.Fastest), c.Flip);
             i.Transition = Read<Transition>(c.Transition);
             i.Filters = Read<FilterUse[]>(c.Filters) ?? [];
             i.Kind = c.IsAudio ? MediaKind.Audio : file?.Type == MediaType.Image ? MediaKind.Image : MediaKind.Video;

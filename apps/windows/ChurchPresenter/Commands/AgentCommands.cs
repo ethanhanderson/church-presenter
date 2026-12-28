@@ -299,6 +299,7 @@ public static class AgentCommands
                     throw CommandException.NotFound($"There is no folder \"{name}\" for {(MediaStore.Types[Path.GetExtension(f)] == MediaType.Audio ? "audio" : "media")}. Make it with apply and a document of the kind folder.");
         }
         var (added, failed) = await MediaBin.ImportAsync(r.Args, media, audio);
+        _ = AppLibrary.RefreshStillsAsync();
         if (added.Count == 0) throw CommandException.Invalid($"Nothing was imported. {string.Join(" ", failed)}");
         Live.Announce(added.Count == 1 ? $"An agent imported {added[0].Name}" : $"An agent imported {added.Count} files");
         var result = new JsonObject { ["imported"] = List(added, i => new() { ["kind"] = "media", ["name"] = i.Name, ["id"] = i.Id.ToString(), ["folder"] = i.Folder }) };
