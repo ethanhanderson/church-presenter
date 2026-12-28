@@ -27,11 +27,13 @@ sealed record LiveText(string Words, string Next, string Notes, string Title, st
         var slide = (announces ? o.CarriedAnnouncement : o.Carried) ?? live.SlideAt(at);
         if (announces) slideOpacity = announcementOpacity;
         bool shown = slideOpacity > 0;
-        var next = live.SlideAt(at + 1);
+        // A cue leaves the words as they are, but the show has gone on. So what comes next is what comes after the cue, also before the first slide.
+        bool cued = o.InCue && live.SlideAt(o.Cued) is not null;
+        var next = live.SlideAt((cued ? o.Cued : at) + 1);
         var (number, count) = shown ? Place(slide, at) : ("", "");
         // The first timer that runs. The other ones have their names in the words.
-        return new(!shown || slide is null or { IsMedia: true } ? "" : slide.Text, shown ? NextText(slide, next) : "", shown ? slide?.Notes ?? "" : "",
-            shown ? slide?.Item.Title ?? "" : "", shown ? slide?.Group ?? "" : "", number, count, o.StageMessage, DateTime.Now, live.Timers.FirstOrDefault(t => t.IsRunning), slideOpacity) { Now = shown ? slide : null, Then = shown ? next : null };
+        return new(!shown || slide is null or { IsMedia: true } ? "" : slide.Text, shown || cued ? NextText(cued ? live.SlideAt(o.Cued) : slide, next) : "", shown ? slide?.Notes ?? "" : "",
+            shown ? slide?.Item.Title ?? "" : "", shown ? slide?.Group ?? "" : "", number, count, o.StageMessage, DateTime.Now, live.Timers.FirstOrDefault(t => t.IsRunning), slideOpacity) { Now = shown ? slide : null, Then = shown || cued ? next : null };
     }
 
     /// <summary>The place of a slide in its presentation as the show plays it, so a chorus that comes again counts again.</summary>

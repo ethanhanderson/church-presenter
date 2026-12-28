@@ -55,6 +55,27 @@ public sealed class StageTests
     }
 
     [TestMethod]
+    public void AfterACueTheStageShowsWhatComesAfterTheCue()
+    {
+        ServiceItem Item(string title, ItemKind kind, params string[] texts)
+        {
+            var item = new ServiceItem { Title = title, Kind = kind };
+            foreach (var text in texts) item.Slides.Add(new() { Item = item, Number = item.Slides.Count + 1, Text = text, Group = "Slide", IsMedia = kind == ItemKind.Cue });
+            return item;
+        }
+        Live.Service.Add(new("Test", [Item("Loop", ItemKind.Cue, ""), Item("Doxology", ItemKind.Presentation, "Praise God"), Item("Lights", ItemKind.Cue, ""), Item("Sermon", ItemKind.Presentation, "In the beginning")]));
+        Live.RebuildSlides();
+        Layout(Words("{next}"));
+        int at = Live.Slides.Count - 4;
+        string Next(int slide) { Live.TakeSlide(at + slide); return string.Join("|", Texts(Stage)); }
+
+        Assert.AreEqual("Next item: Doxology\nPraise God", Next(0), "no words show yet");
+        Assert.AreEqual("Next item: Lights", Next(1));
+        Assert.AreEqual("Next item: Sermon\nIn the beginning", Next(2), "the words of the slide before are still there");
+        Assert.AreEqual("End of service", Next(3));
+    }
+
+    [TestMethod]
     public void TheWordsOfAnObjectFollowTheShow()
     {
         var (first, second) = Song();

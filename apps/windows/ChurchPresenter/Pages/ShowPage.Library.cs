@@ -243,8 +243,7 @@ public sealed partial class ShowPage
     async void NewPlan(ServicePlan? from)
     {
         if (await PlanDialog.NewAsync(XamlRoot, from) is not { } plan) return;
-        _live.OpenPlan(plan);
-        UpdatePlanButton();
+        OpenPlan(plan);
     }
 
     void OnPlanMore(object sender, RoutedEventArgs e) { if (sender is Button { Tag: ServicePlan p } b) PlanMenu(p).ShowAt(b); }
@@ -265,7 +264,7 @@ public sealed partial class ShowPage
         if (p.IsTemplate) Add("New service from this template…", "\uE710", true, () => { PlanFlyout.Hide(); NewPlan(p); });
         else
         {
-            Add("Open", "\uE8E5", !p.IsCurrent, () => { PlanFlyout.Hide(); _live.OpenPlan(p); UpdatePlanButton(); });
+            Add("Open", "\uE8E5", !p.IsCurrent, () => { PlanFlyout.Hide(); OpenPlan(p); });
             Add("Duplicate…", "\uE8C8", true, () => { PlanFlyout.Hide(); NewPlan(p); });
             Add("Save as template", "\uE8A1", true, () => { Plans.SaveAsTemplate(p); PlanTabs.SelectedItem = PlanTabs.Items[2]; FillPlans(); });
         }

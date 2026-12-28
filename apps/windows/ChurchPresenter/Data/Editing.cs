@@ -14,7 +14,6 @@ public enum CanvasKind { Text, Shape, Media, Shader, Filter, Live }
 public enum ShowRule { Always, HasWords, TimerRuns, Captures }
 
 /// <summary>How a picture is a mirror image: left to right, top to bottom, or both, which is a half turn.</summary>
-[Flags]
 public enum Flip { None = 0, Horizontal = 1, Vertical = 2, Both = Horizontal | Vertical }
 /// <summary>The form of a shape. Functions.hlsl draws each one from its number, so the numbers never change. A box has the corners of the object.</summary>
 public enum ShapeForm { Box, Ellipse, Polygon, Star, Flower, Heart, Drop, Crescent, Ring, Arc, Cross, Trapezoid, Parallelogram, Lens }

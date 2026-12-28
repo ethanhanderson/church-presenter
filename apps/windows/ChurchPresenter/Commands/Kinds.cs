@@ -232,7 +232,7 @@ static class Kinds
             Help = "Steps that run as one: play, clear, looks, timers, logic and script", Live = m => m.IsRunning ? "It runs now." : null, Changed = MacroChanged,
             Rules =
             [
-                "Each step has a $type: cue, clear, clearGroup, message, timer, input, prop, stage, look, lock, goto, wait, waitMedia, layer, output, if, else, end, repeat, set, script or macro.",
+                "Each step has a $type: cue, clear, clearGroup, message, timer, input, prop, stage, look, lock, goto, wait, waitMedia, layer, output, capture, if, else, end, repeat, set, script or macro.",
                 "An if or a repeat needs an end after its steps. See describe live for the functions that script, if and repeat can use.",
                 "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive or ShowOpens. IsEnabled false turns one off. A ClockTime can have Days, such as [\"Sunday\"]; without them it is every day.",
                 "A timer step can set what the timer counts: Length is seconds, and Until is a time of day such as 10:30:00. An input step turns an audio input on or off.",

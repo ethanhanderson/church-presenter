@@ -274,6 +274,8 @@ public sealed partial class ShowPage : Page
             AppLibrary.StatusChanged += OnLibraryStatus;
             Shortcuts.Changed += ShowKeyTips;
             keys.Attach();
+            _window = XamlRoot.Content;
+            _window.KeyDown += OnWindowKeyDown;
             ShowKeyTips();
             ShowImport();
             OnBinsChanged(); // The bins can change while another page is open.
@@ -297,6 +299,8 @@ public sealed partial class ShowPage : Page
             AppLibrary.StatusChanged -= OnLibraryStatus;
             Shortcuts.Changed -= ShowKeyTips;
             keys.Detach();
+            if (_window is not null) _window.KeyDown -= OnWindowKeyDown;
+            _window = null;
         };
     }
 
@@ -549,7 +553,7 @@ public sealed partial class ShowPage : Page
     // ---- Slide keys ----
     // Arrows, Space and Enter trigger slides from the run list, the service outline, the show bar, or when nothing has
     // focus. The cue lists (media, audio, props, playlist, macros) keep their arrows to move their own selection, so an
-    // arrow there never fires a video. PageUp and PageDown, which presentation remotes send, and the group keys work
+    // arrow there never fires a video. Left and Right also work from a button. PageUp and PageDown, which presentation remotes send, and the group keys work
     // from anywhere on the page except a text or value editor.
 
     static bool HasModifier() => IsKeyDown(VirtualKey.Control) || IsKeyDown(VirtualKey.Menu) || IsKeyDown(VirtualKey.Shift);
@@ -607,17 +611,24 @@ public sealed partial class ShowPage : Page
         if (KeyChar(e.Key) is { } c && JumpTo(c, take: !e.KeyStatus.WasKeyDown)) e.Handled = true;
     }
 
-    /// <summary>Arrows and Space when the run list, the outline or the show bar has focus, or nothing does.</summary>
+    /// <summary>
+    /// Arrows and Space when the run list, the outline or the show bar has focus, or nothing does. Left and Right also when a button has it,
+    /// here or in the title bar: a button has no use for them, and a click on "Audience" must not take the arrows from the operator.
+    /// </summary>
     void OnPageKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (InEditor()) return;
         if (e.Key == VirtualKey.Escape && _selection.Count > 0) { ClearSelection(); e.Handled = true; return; }
-        if (HasModifier() || Direction(e.Key) is not { } by || !SlideKeysApply(e.OriginalSource as DependencyObject)) return;
+        if (HasModifier() || Direction(e.Key) is not { } by || !SlideKeysApply(e.OriginalSource as DependencyObject) && !(e.OriginalSource is ButtonBase and not RadioButton or NavigationViewItem && e.Key is VirtualKey.Left or VirtualKey.Right)) return;
         // Up and Down belong to the outline: they pick the item to look at, as in any list.
         if (Within(e.OriginalSource as DependencyObject, ServiceList) && e.Key is VirtualKey.Up or VirtualKey.Down) return;
         Step(by);
         e.Handled = true;
     }
+
+    /// <summary>The content of the window while the page shows. The title bar is there, outside this page.</summary>
+    UIElement? _window;
+    void OnWindowKeyDown(object sender, KeyRoutedEventArgs e) { if (!e.Handled && !Within(e.OriginalSource as DependencyObject, this)) OnPageKeyDown(sender, e); }
 
     bool SlideKeysApply(DependencyObject? source) =>
         source is null || ReferenceEquals(source, this) || Within(source, RunList) || Within(source, ServiceList) || Within(source, ShowBar);
@@ -852,8 +863,18 @@ public sealed partial class ShowPage : Page
         PlanFlyout.Hide();
         // A template is not a service: a click on it starts one.
         if (p.IsTemplate) { NewPlan(p); return; }
+        OpenPlan(p);
+    }
+
+    /// <summary>
+    /// Opens a service. The focus goes to its slides, so the next key of the operator takes one. The picker gives the focus back to its
+    /// button when it is closed, and there Space would open the picker again.
+    /// </summary>
+    void OpenPlan(ServicePlan p)
+    {
         _live.OpenPlan(p);
         UpdatePlanButton();
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RunList.Focus(FocusState.Programmatic));
     }
 
     void OnGoToLive(object sender, RoutedEventArgs e) => ScrollToLive(force: true);
