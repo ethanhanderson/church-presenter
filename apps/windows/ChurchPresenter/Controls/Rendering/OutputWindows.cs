@@ -71,6 +71,20 @@ static class OutputWindows
         Performance.WindowOpened();
     }
 
+    /// <summary>A page changes now, and the garbage collections after it stop all threads for a moment. What moves on the outputs goes on.</summary>
+    public static void PageChanges() => GetAhead(1);
+    /// <summary>All collections come within 0.9 seconds, or soon after the clean-up. Not longer, because a click shows one picture later in this time.</summary>
+    static void GetAhead(double seconds) { foreach (var open in _open.Values.Where(o => o.IsOn)) open.Picture.GetAhead(seconds); }
+
+    /// <summary>
+    /// Cleans up the memory. That stops all threads, so an output with a movement says when. With several of them it is right for one only.
+    /// </summary>
+    public static void CleanUp()
+    {
+        GetAhead(0.5);
+        if (_open.Values.Where(o => o.IsOn).MaxBy(o => o.Picture.Moves) is { } open) open.Picture.AfterPicture(GC.Collect); else GC.Collect();
+    }
+
     /// <summary>Closes every output with the operator's window.</summary>
     public static void Stop()
     {

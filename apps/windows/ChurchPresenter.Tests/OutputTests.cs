@@ -380,6 +380,10 @@ public sealed class OutputTests
             output.Show(plan);
             Until(() => shows == 2, "the picture after the rest");
             Assert.IsTrue(output.HasPicture);
+            // The clean-up after a page change must also come when nothing moves.
+            using var cleaned = new ManualResetEventSlim();
+            output.AfterPicture(cleaned.Set);
+            Assert.IsTrue(cleaned.Wait(3000));
         }
         finally { End(output, window); }
     }
@@ -404,6 +408,30 @@ public sealed class OutputTests
                 Assert.IsTrue(output.HasPicture);
             }
             Assert.AreEqual(1, shows);
+        }
+        finally { End(output, window); }
+    }
+
+    /// <summary>One more picture that waits must not stay for ever, or each click would show one picture later from then on.</summary>
+    [TestMethod]
+    public void AnOutputThatGotAheadGoesBack()
+    {
+        var output = Start(out var window, () => { });
+        try
+        {
+            // A video that is not there any more: it draws its color, and it moves.
+            output.Show(Plan(Frame(Layer(1, new VideoItem(new(0, 0, 960, 1080), 987_654, "", new(Colors.White), PictureScale.Fit)))));
+            output.Resize(320, 180);
+            Until(() => output.Frames > 5, "the first pictures");
+            Assert.IsFalse(output.IsAhead);
+            output.GetAhead(0.6);
+            Until(() => output.IsAhead, "one more picture");
+            output.Resize(640, 360);
+            int before = output.Frames;
+            Until(() => output.Frames > before + 5, "pictures after another size");
+            Until(() => !output.IsAhead, "the end");
+            before = output.Frames;
+            Until(() => output.Frames > before + 5, "pictures after the end");
         }
         finally { End(output, window); }
     }
@@ -451,6 +479,76 @@ public sealed class OutputTests
     }
 
     /// <summary>The window is never shown. A size that no graphics card can do has the same effect as a lost device: the picture fails.</summary>
+    // ---- The times of the pictures of a video ----
+
+    /// <summary>The times that the frames get, in milliseconds. Each one has the moment at which it came, and for how long the app stood still before it.</summary>
+    static double[] Times(params IEnumerable<(double Came, double Stopped)> frames)
+    {
+        var times = new FrameTimes();
+        return [.. frames.Select(f => Math.Round((times.Next(100 + f.Came / 1000, f.Stopped / 1000) - 100) * 1000, 3))];
+    }
+    static double[] Times(params double[] came) => Times(came.Select(c => (c, 0.0)));
+
+    static IEnumerable<double> Steps(double[] times, int skip) => times.Skip(skip).Zip(times.Skip(skip + 1), (a, b) => b - a);
+
+    [TestMethod]
+    [DataRow(1000 / 24.0)]
+    [DataRow(1000 / 29.97)]
+    [DataRow(1000 / 60.0)]
+    public void AFrameThatComesLateGetsItsNormalTime(double every)
+    {
+        // The app stood still for 25 ms at frame 6. With 60 frames each second one is lost, and the player gives the one after it.
+        double[] on = [.. Enumerable.Range(0, 12).Select(n => n * every)];
+        double end = on[6] + 25;
+        var frames = on.Where((t, n) => n < 6 || t >= end).Select(t => (t, 0.0)).Append((end, 25)).Order().ToArray();
+        var times = Times(frames);
+        for (int n = 0; n < frames.Length; n++)
+            Assert.AreEqual(Math.Round(times[n] / every), times[n] / every, 0.002, $"frame {n} came at {frames[n].Item1:0.0} and has the time {times[n]:0.0}");
+        Assert.AreEqual(Math.Floor(end / every) * every, times[6], 0.01);
+    }
+
+    /// <summary>What the player did after a stop of 40 ms on a display with 240 refreshes: two frames for one step, and then the normal ones.</summary>
+    [TestMethod]
+    public void TheFramesAfterAStopBelongToTheirSteps()
+    {
+        const double every = 1000 / 60.0;
+        var times = Times([.. Enumerable.Range(0, 30).Select(n => (n * every, 0.0)), (29 * every + 57.3, 40), (29 * every + 62.6, 0), (29 * every + 66.7, 0), (29 * every + 70.9, 0), (29 * every + 83.3, 0)]);
+        var steps = times[30..].Select(t => Math.Round(t / every - 29, 1)).ToArray();
+        CollectionAssert.AreEqual(new double[] { 3, 4, 4, 4, 5 }, steps.Select(s => Math.Round(s)).ToArray(), string.Join(", ", steps));
+        Assert.IsTrue(steps.All(s => Math.Abs(s - Math.Round(s)) <= 0.1), string.Join(", ", steps));
+    }
+
+    /// <summary>The player sends each frame at the next refresh of the display. On the output, each frame must still have the same time.</summary>
+    [TestMethod]
+    [DataRow(30, 240)]
+    [DataRow(23.976, 240)]
+    [DataRow(24, 60)]
+    [DataRow(25, 60)]
+    public void SmallDifferencesGoAway(double rate, double refreshes)
+    {
+        var random = new Random(1);
+        double every = 1000 / rate, refresh = 1000 / refreshes;
+        var times = Times([.. Enumerable.Range(0, 600).Select(n => Math.Ceiling((n * every + random.NextDouble() * 0.5) / refresh) * refresh)]);
+        double most = Steps(times, 40).Max(s => Math.Abs(s - every));
+        Assert.IsLessThan(refresh * 0.3, most);
+        for (int n = 40; n < 600; n++) Assert.IsInRange(-1, refresh + 1, times[n] - n * every);
+    }
+
+    [TestMethod]
+    public void AVideoThatChangesItsRateKeepsItsOwnTimes()
+    {
+        // From one rate to another and back, as a file can do it: no gap may get longer than the steps of the file by more than a part of a refresh.
+        double at = 0;
+        var came = new List<double>();
+        foreach (var (rate, frames) in new[] { (24, 72), (60, 180), (30, 90), (24, 72), (30, 90), (60, 180), (24, 72) }) for (int n = 0; n < frames; n++) came.Add(at += 1000.0 / rate);
+        var times = Times([.. came]);
+        Assert.IsLessThan(1000 / 24.0 + 8, Steps(times, 0).Max());
+        Assert.IsLessThan(8, times.Zip(came, (t, c) => Math.Abs(t - c)).Max());
+        Assert.IsLessThan(7, times.Zip(came, (t, c) => Math.Abs(t - c)).Count(d => d > 1), "it learns the new rate at once");
+        // A long step, for example at the end of a round. The app did not stand still, so the video is not late.
+        CollectionAssert.AreEqual(new[] { 0.0, 40, 80, 120, 180, 220, 260 }, Times(0, 40, 80, 120, 180, 220, 260));
+    }
+
     /// <summary>A DispatcherQueueTimer in a control holds its page forever, and each garbage collection then stops the outputs for longer.</summary>
     [TestMethod]
     public void NoControlHasATimerThatHoldsItsPage()

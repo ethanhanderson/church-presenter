@@ -55,14 +55,30 @@ sealed partial class WaitableSwapChain : IDisposable
             factory.MakeWindowAssociation(window, noWindowChanges | noAltEnter);
         }
         _native = (IDxgiSwapChain2)made;
-        _native.SetMaximumFrameLatency(1);
+        // Windows has room for two pictures that wait. The chain keeps one place for itself, so normally only one waits and a click shows soon.
+        _native.SetMaximumFrameLatency(2);
         _ready = new ReadyHandle(_native.GetFrameLatencyWaitableObject());
+        _ready.WaitOne(1000);
         _chain = Wrap();
         foreach (var o in new object[] { factory, adapter, dxgi, access }) Marshal.ReleaseComObject(o);
     }
 
+    /// <summary>Two pictures wait for the display and not one, so this one shows one picture later.</summary>
+    public bool IsAhead { get; private set; }
+
     /// <summary>Waits until the display needs a picture. Returns false when it did not in this time, for example while it sleeps.</summary>
-    public bool Wait(int milliseconds) => _ready.WaitOne(milliseconds);
+    /// <param name="ahead">Have one more picture ready from now on. The thread can then stop for longer, and the display goes on.</param>
+    public bool Wait(int milliseconds, bool ahead = false)
+    {
+        if (ahead && !IsAhead) return IsAhead = true;
+        if (!ahead && IsAhead)
+        {
+            // The display takes one of the two, and nothing replaces it.
+            if (!_ready.WaitOne(milliseconds)) return false;
+            IsAhead = false;
+        }
+        return _ready.WaitOne(milliseconds);
+    }
 
     public CanvasDrawingSession Draw() => _chain?.CreateDrawingSession(Microsoft.UI.Colors.Black) ?? _ten!.Draw();
 

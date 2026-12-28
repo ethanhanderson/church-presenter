@@ -42,15 +42,19 @@ static class VideoDeck
         public int Leaves;
         /// <summary>The device of a video input, while it is on.</summary>
         public InputFeed? Feed;
-        /// <summary>Seconds that the pictures of a video input wait.</summary>
+        /// <summary>Seconds that the pictures wait beside <see cref="VideoFrames.Delay"/>: the reserve of a file, or the delay of a video input.</summary>
         public double Later { get => Volatile.Read(ref _later); set => Volatile.Write(ref _later, value); }
-        double _later;
+        /// <summary>A file can send its pictures early, so it has a longer reserve. A video input must not come later for that.</summary>
+        double _later = item.Kind == MediaKind.Input ? 0 : VideoFrames.Reserve;
         /// <summary>What the feed was made from.</summary>
         public (VideoSource, string, string) From = (item.Content as VideoInput)?.From ?? default;
         /// <summary>One thread at a time asks the player for a frame.</summary>
         public readonly Lock Copy = new();
         public volatile VideoFrames[] Outputs = [];
         double _offset = double.NaN;
+        FrameTimes _times;
+        /// <summary>Seconds that all garbage collections took until the last frame.</summary>
+        double _stops;
 
         public void Play()
         {
@@ -71,7 +75,7 @@ static class VideoDeck
         }
 
         /// <summary>The time in the video that the outputs show now, or NaN until a frame tells it and after the end. Each thread.</summary>
-        public double Shown() => HasEnded ? double.NaN : FrameClock.Now - Volatile.Read(ref _offset) - VideoFrames.Delay - VideoFrames.Shows;
+        public double Shown() => HasEnded ? double.NaN : FrameClock.Now - Volatile.Read(ref _offset) - VideoFrames.Delay - Later - VideoFrames.Shows;
         /// <summary>After a pause or a jump, only the next frame tells which time shows.</summary>
         void Forget() => Volatile.Write(ref _offset, double.NaN);
 
@@ -125,15 +129,19 @@ static class VideoDeck
         }
 
         /// <summary>
-        /// The time when the current frame must show. The frames come with small differences in time. The position in the video has
-        /// none, so it sets the steps, and the times only move it slowly.
+        /// The time when the current frame must show. The position is a clock that runs, and not the time of the frame: a frame that this
+        /// thread takes late has a late position too. So <see cref="FrameTimes"/> puts the frames of a file back in their steps.
         /// </summary>
         public double Due()
         {
             double position = Player.PlaybackSession.Position.TotalSeconds, at = FrameClock.Now - position, before = Volatile.Read(ref _offset);
             double offset = double.IsNaN(before) || Math.Abs(at - before) > 0.1 ? at : before + (at - before) * 0.05;
             Volatile.Write(ref _offset, offset);
-            return position + offset;
+            if (Item.Kind == MediaKind.Input) return position + offset;
+            double stops = GC.GetTotalPauseDuration().TotalSeconds, stopped = stops - _stops;
+            _stops = stops;
+            if (double.IsNaN(before)) _times = default;
+            return _times.Next(position + offset, stopped);
         }
     }
 
@@ -497,6 +505,60 @@ static class VideoDeck
     }
 }
 
+/// <summary>
+/// The times of the frames of a video, from the moments at which they came. It learns the steps of the video and keeps to them, because
+/// the player sends a frame at a refresh of the display, so each moment is a little off. A garbage collection stops the thread that takes
+/// the frames. The next frame then comes much too late, and it gets the time at which it had to come.
+/// </summary>
+struct FrameTimes
+{
+    /// <summary>After more steps than this, the video stood still and the steps start again.</summary>
+    const int Most = 4;
+    /// <summary>How many frames the steps come from. With more, a small change of the speed would take longer.</summary>
+    const int Memory = 30;
+    /// <summary>Seconds after a stop in which the player sends more frames for a step that already has one.</summary>
+    const double CatchesUp = 0.05;
+
+    /// <summary>In seconds: the moment of the last frame and the step to it, the time that it got, the step of the video, and the last late frame.</summary>
+    double _came, _step, _due, _every, _late;
+    /// <summary>The frames that agree with the step.</summary>
+    int _known;
+
+    /// <param name="came">Seconds. Later than the one before.</param>
+    /// <param name="stopped">Seconds for which all threads stood still since the frame before. Without this, a video with longer steps would look late.</param>
+    /// <returns>Seconds. Never before the one before.</returns>
+    public double Next(double came, double stopped)
+    {
+        double step = came - _came, before = _step;
+        (_came, _step) = (came, step);
+        // Half a refresh of a display with 60 and a little more is normal, but less when the steps are short.
+        double near = Math.Min(0.0125, _every * 0.3), steps = Math.Floor((came - _due + near) / _every), off = came - _due - steps * _every;
+        // A frame that waited for the end of a stop is late, so it is not the next one that comes early.
+        if (stopped > 0 && steps >= 2 && off < -0.003) (steps, off) = (steps - 1, off + _every);
+        if (_known > 2 && steps == 0 && came - _late < CatchesUp) return _due;
+        if (_known >= 2 && steps >= 1 && steps <= (_known == 2 ? 1 : Most))
+        {
+            if (off <= near)
+            {
+                // The line through the last frames: each new one moves it less, until there are enough.
+                double n = _known = Math.Min(_known + 1, Memory);
+                _due += steps * _every + off * 2 * (2 * n - 1) / (n * (n + 1));
+                _every += off / steps * 6 / (n * (n + 1));
+                return _due;
+            }
+            if (_known > 2 && off <= stopped + near)
+            {
+                _late = came;
+                return _due += steps * _every;
+            }
+        }
+        // The first frames, or the video has other steps now. Two refreshes and then three are one step between them.
+        _every = Math.Abs(step - before) < 0.017 ? (step + before) / 2 : step;
+        _known = _known == 0 ? 1 : 2;
+        return _due = Math.Max(came, _due);
+    }
+}
+
 /// <summary>The last frames of a video on one graphics device.</summary>
 sealed partial class VideoFrames(CanvasDevice device, int width, int height) : IDisposable
 {
@@ -510,6 +572,13 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
     /// Measured at an output with 60 pictures each second against the sound at the device. Another rate changes it by less than one picture.
     /// </summary>
     public const double Shows = 0.025;
+
+    /// <summary>
+    /// Seconds that a file waits beside Delay. An output can be two pictures ahead, 33 ms, and a garbage collection after a page change
+    /// stops the thread that takes the frames, mostly for 20 to 40 ms. The sound follows the pictures, so it waits too. The first picture of a
+    /// video shows at once, so it stands longer by this time.
+    /// </summary>
+    public const double Reserve = 0.05;
 
     /// <summary>Enough for a video that does not wait.</summary>
     const int Least = 4;

@@ -71,6 +71,23 @@ sealed class OutputRenderer
     public double Delay { get => Volatile.Read(ref _delay); set { if (Delay == value) return; Volatile.Write(ref _delay, value); _wake.Set(); } }
     double _delay;
 
+    /// <summary>
+    /// For these seconds a movement has one more picture ready, because something can stop all threads of the app. What the operator
+    /// shows in this time comes one picture later. Outside of it, nothing waits.
+    /// </summary>
+    public void GetAhead(double seconds) => Volatile.Write(ref _aheadTo, FrameClock.Now + seconds);
+    double _aheadTo;
+    /// <summary>It draws one picture after the other now.</summary>
+    public bool Moves => _moves;
+    volatile bool _moves;
+    /// <summary>One more picture is ready now.</summary>
+    internal bool IsAhead => _isAhead;
+    volatile bool _isAhead;
+
+    /// <summary>Does this work on the thread of the output, right after a picture. That is the moment with the most time before the next one.</summary>
+    public void AfterPicture(Action work) { _after = work; _wake.Set(); }
+    volatile Action? _after;
+
     /// <summary>What came late. A preview does not count.</summary>
     public PictureCount Count { get; } = new();
 
@@ -135,8 +152,9 @@ sealed class OutputRenderer
                     bool woke = count is { Waits: true } && _wake.WaitOne(50);
                     if (!woke) { if (count is { Waits: true }) count.Came(chain.LastShown(length)); _wake.WaitOne(1000); }
                 }
-                bool follows = !rest && chain.Wait(1000);
+                bool follows = !rest && chain.Wait(1000, FrameClock.Now < Volatile.Read(ref _aheadTo));
                 if (rest) chain.Wait(1000);
+                _isAhead = chain.IsAhead;
                 if (_stop) return;
                 count?.Came(chain.LastShown(length));
                 if (_moved)
@@ -160,7 +178,7 @@ sealed class OutputRenderer
                 var plan = _plan;
                 if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device, leaves: _panel is null ? ShaderSpeed.Leave : null); late.Clear(); (turn, drawn) = (now, null); }
                 painter.IsDeep = chain.Bits > 8;
-                double time = beat.Next(FrameClock.Now);
+                double time = beat.Next(FrameClock.Now + (chain.IsAhead ? length : 0));
                 if (plan is not null && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
                 // While the new content still loads, this is not the picture that somebody waits for.
                 bool hasAsk = ask is not null && plan is not null;
@@ -199,7 +217,9 @@ sealed class OutputRenderer
                 if (old is not null) old.Ask = null;
                 else if (ask is not null) Interlocked.CompareExchange(ref _ask, null, ask);
                 count?.Gave(chain.Presented, follows, ask);
+                if (_after is { } work) { _after = null; work(); }
                 rest = plan is null || !painter.Moves && !late.Waits;
+                _moves = !rest;
                 if (plan is not null && (old is not null || delay <= 0) && _shown != turn) { _shown = turn; _shows(); }
             }
         }

@@ -63,8 +63,9 @@ public sealed partial class MainWindow : Window
         ContentFrame.Navigate(typeof(ShowPage));
         // WinUI asks for a garbage collection when it wants to, and that stops the outputs. With several old pages to clean up, a video
         // then has a gap that a person sees. So each old page goes away by itself, soon after the new one shows.
-        var clean = Ui.Pause(400, GC.Collect);
+        var clean = Ui.Pause(400, Controls.Rendering.OutputWindows.CleanUp);
         ContentFrame.Navigated += (_, _) => { clean.Stop(); clean.Start(); };
+        ContentFrame.Navigating += (_, _) => Controls.Rendering.OutputWindows.PageChanges();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
