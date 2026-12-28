@@ -7,8 +7,22 @@ namespace ChurchPresenter.Data;
 /// </summary>
 public partial class LiveState
 {
-    /// <summary>The media in the objects of the live slides and of the shaders that are on, and the video inputs on the layers.</summary>
+    static bool IsClip(string media) => MediaBin.Find(media) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false } or { Kind: MediaKind.Input };
+
+    /// <summary>The media that must play in objects: what the room sees, and what the stage screens have in their layouts.</summary>
     internal HashSet<string> Clips()
+    {
+        var clips = RoomClips();
+        var layouts = ScreensIn(ScreenGroup.Stage).Where(s => s.IsEnabled || CaptureRuns.Any(r => r.IsRunning && r.Settings.Screen == s.Key)).Select(s => StageLayout.Find(s.Look)).OfType<StageLayout>();
+        clips.UnionWith(ShaderCatalog.MediaIn(layouts.SelectMany(l => l.Objects)).Where(IsClip));
+        return clips;
+    }
+
+    /// <summary>
+    /// The media in the objects of the live slides and of the shaders that are on, and the video inputs on the layers. The sound of an input
+    /// follows only these, so a camera on a stage screen does not turn a microphone on in the room.
+    /// </summary>
+    internal HashSet<string> RoomClips()
     {
         IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
         var objects = Layers.Where(l => l.IsOn).SelectMany(l => l.Kind switch
@@ -20,7 +34,7 @@ public partial class LiveState
             LayerKind.Media or LayerKind.Video when CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),
             _ => [],
         });
-        var clips = ShaderCatalog.MediaIn(objects).Where(m => MediaBin.Find(m) is { Kind: MediaKind.Video, File.Length: > 0, IsMissing: false } or { Kind: MediaKind.Input }).ToHashSet();
+        var clips = ShaderCatalog.MediaIn(objects).Where(IsClip).ToHashSet();
         foreach (var l in Layers.Where(l => l.IsOn)) if (l.Kind is LayerKind.Media or LayerKind.Video && CueOn(l.Key) is { Kind: MediaKind.Input } cue && MediaBin.Find(cue.Source) is not null) clips.Add(cue.Source);
         return clips;
     }
@@ -37,7 +51,7 @@ public partial class LiveState
     {
         var found = new Dictionary<AudioInput, VideoInput>();
         if (AudioInputs.All.Count > 0)
-            foreach (var clip in Clips())
+            foreach (var clip in RoomClips())
                 if (MediaBin.Find(clip)?.Content is VideoInput { Sound.Length: > 0 } video && AudioInputs.Find(video.Sound) is { } sound) found.TryAdd(sound, video);
         return found;
     }

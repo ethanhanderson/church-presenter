@@ -33,37 +33,7 @@
             </Grid.ColumnDefinitions>
             <TextBox x:Name="PropName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="PropName" AutomationProperties.Name="Prop name" ToolTipService.ToolTip="Prop name" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button x:Name="PropInsertText" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /></StackPanel>
-                </Button>
-                <Button x:Name="PropInsertMedia" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertMedia" AutomationProperties.Name="Insert media" ToolTipService.ToolTip="Insert a picture, a video or a video input">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEB9F;" FontSize="16" /><TextBlock Text="Media" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
-                    <Button.Flyout><MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" /></Button.Flyout>
-                </Button>
-                <Button x:Name="PropInsertShape" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert a shape, with a color or of a material such as glass">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
-                    <Button.Flyout>
-                        <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button x:Name="PropInsertShader" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE706;" FontSize="16" /><TextBlock Text="Shader" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
-                    <Button.Flyout>
-                        <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button x:Name="PropInsertFilter" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropInsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
-                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontSize="16" /><TextBlock Text="Filter" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
-                    <Button.Flyout>
-                        <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
+                <editor:InsertBar x:Name="Insert" />
                 <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 <Button x:Name="PropDuplicate" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropDuplicate" AutomationProperties.Name="Duplicate prop" ToolTipService.ToolTip="Duplicate prop">
                     <FontIcon Glyph="&#xE8C8;" FontSize="16" />
@@ -169,7 +139,7 @@
                                 <TextBox x:Name="ObjectName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
                                 <Button x:Name="ObjectDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
                             </Grid>
-                            <editor:ObjectInspector x:Name="Ins" />
+                            <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>

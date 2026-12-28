@@ -29,61 +29,7 @@
             </Grid.ColumnDefinitions>
             <editor:EditorSwitch x:Name="Switch" />
             <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button Style="{StaticResource BarButtonStyle}" Click="OnInsertText" AutomationProperties.AutomationId="InsertText" AutomationProperties.Name="Insert text"
-                        ToolTipService.ToolTip="Add a text box to this slide">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE8D2;" FontSize="16" />
-                        <TextBlock Text="Text" />
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertShape" AutomationProperties.Name="Insert shape"
-                        ToolTipService.ToolTip="Add a shape to this slide, with a color or of a material such as glass">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE739;" FontSize="16" />
-                        <TextBlock Text="Shape" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Button.Flyout>
-                        <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnShapeGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" Picked="OnShapePicked" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertMedia" AutomationProperties.Name="Insert media"
-                        ToolTipService.ToolTip="Add a picture or video to this slide">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xEB9F;" FontSize="16" />
-                        <TextBlock Text="Media" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Button.Flyout>
-                        <MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" Opening="OnMediaMenuOpening" />
-                    </Button.Flyout>
-                </Button>
-                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE706;" FontSize="16" />
-                        <TextBlock Text="Shader" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Button.Flyout>
-                        <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnShaderGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" Picked="OnShaderPicked" OwnClicked="OnShaderOwn" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE71C;" FontSize="16" />
-                        <TextBlock Text="Filter" />
-                        <FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <Button.Flyout>
-                        <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" Opening="OnFilterGalleryOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                            <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" Picked="OnFilterPicked" />
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
+                <editor:InsertBar x:Name="Insert" IsForSlide="True" />
                 <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" Click="OnUndo" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
                     <FontIcon Glyph="&#xE7A7;" FontSize="16" />

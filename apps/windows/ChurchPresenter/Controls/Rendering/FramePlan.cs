@@ -127,6 +127,12 @@ sealed record MixItem(Rect Area, Items<PlanItem> From, Items<PlanItem> To, PlanM
 /// <summary>A video that plays. Video is its number in <see cref="VideoDeck"/>. Until its first frame is there, Still shows, or else the paint.</summary>
 sealed record VideoItem(Rect Area, int Video, string Still, Paint Paint, PictureScale Scale, double Radius = 0) : PlanItem;
 
+/// <summary>
+/// A whole picture of something else on an area: another screen, or a slide. It has the shape of the area. Its layers change and fade as they do
+/// there. Key tells the painter that a new item is the same picture with a change.
+/// </summary>
+sealed record FrameItem(Rect Area, string Key, FramePlan Frame, double Radius = 0) : PlanItem;
+
 /// <summary>Items that turn around the middle of Area and share one opacity.</summary>
 sealed record GroupItem(Rect Area, double Angle, double Opacity, Items<PlanItem> Items) : PlanItem;
 
@@ -159,6 +165,10 @@ sealed record TextItem(string Words, FontFace Face, double Size, double Pitch, d
     public double ShadowX { get; init; }
     public double ShadowY { get; init; }
     public Color Shadow { get; init; }
+    /// <summary>How soft the edge of the shadow is. 0 is a hard edge.</summary>
+    public double ShadowBlur { get; init; }
+    /// <summary>More room between the letters, or less.</summary>
+    public double Spacing { get; init; }
     public double Outline { get; init; }
     public Color OutlineColor { get; init; }
 }

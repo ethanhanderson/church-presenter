@@ -65,7 +65,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     /// <summary>True while something moves or loads, so the next frame differs from this one.</summary>
     public bool Moves { get; private set; } = true;
     /// <summary>True when the last frame had every picture of the plan.</summary>
-    public bool IsReady => _layers.TrueForAll(l => l is { Next: null, Now: null or { Late: false }, Mask: null or { Late: false } });
+    public bool IsReady => _layers.TrueForAll(l => l is { Next: null, Now: null or { Late: false }, Mask: null or { Late: false } }) && _inner.Values.All(i => i.Painter.IsReady);
 
     /// <summary>Takes a plan for an output of this size in pixels.</summary>
     public void Set(OutputPlan plan, int w, int h)
@@ -373,6 +373,38 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public float X => x;
         public float Y => y;
         public override void Dispose() => picture.Dispose();
+    }
+
+    /// <summary>A picture in the picture, with a painter of its own. All parts with the same key and size share it, so a change goes on where the last one was.</summary>
+    sealed partial class Inner(PlanPainter painter, CanvasRenderTarget picture) : IDisposable
+    {
+        public PlanPainter Painter => painter;
+        public CanvasRenderTarget Picture => picture;
+        /// <summary>The time of the frame that Picture is for.</summary>
+        public double At = double.NaN;
+        public int Users;
+        public void Dispose() { painter.Dispose(); picture.Dispose(); }
+    }
+    readonly Dictionary<(string Key, int W, int H), Inner> _inner = [];
+
+    sealed partial class FramePart(FrameItem frame, Inner inner, Action ends) : Part
+    {
+        public FrameItem Frame => frame;
+        public Inner Inner => inner;
+        public override bool Moves => inner.Painter.Moves;
+        public override void Dispose() => ends();
+    }
+
+    FramePart FrameOf(FrameItem f, Space space)
+    {
+        var to = Whole(space.Of(f.Area));
+        var key = (f.Key, Size(to.Width), Size(to.Height));
+        if (!_inner.TryGetValue(key, out var inner)) _inner[key] = inner = new(new PlanPainter(device, shared, leaves) { IsDeep = IsDeep }, Target(key.Item2, key.Item3));
+        inner.Users++;
+        inner.Painter.Set(new(f.Frame, new(f.Area.Width / f.Area.Height), true, 1, null, null), key.Item2, key.Item3);
+        inner.At = double.NaN;
+        // The new content of a layer is made before the old one goes, so the painter stays while the picture does.
+        return new(f, inner, () => { if (--inner.Users == 0) { _inner.Remove(key); inner.Dispose(); } });
     }
 
     sealed partial class VideoPart(VideoItem video) : Part
@@ -719,7 +751,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     }
 
     /// <summary>Something that a layer waits for also when it shows nothing yet, because without it there is only an empty box.</summary>
-    static bool Waits(Items<PlanItem> items) { foreach (var i in items.Span) if (i is VideoItem or EffectItem || i is GroupItem g && Waits(g.Items)) return true; return false; }
+    static bool Waits(Items<PlanItem> items) { foreach (var i in items.Span) if (i is VideoItem or EffectItem or FrameItem || i is GroupItem g && Waits(g.Items)) return true; return false; }
 
     /// <summary>Starts to load what these items need. Returns true when all of it is there.</summary>
     bool Prepare(Items<PlanItem> items)
@@ -745,7 +777,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         }
     }
 
-    static bool IsStill(PlanItem i) => i is not (EffectItem or VideoItem or MixItem) && !(i is GroupItem g && g.Items.Any(x => !IsStill(x)));
+    static bool IsStill(PlanItem i) => i is not (EffectItem or VideoItem or MixItem or FrameItem) && !(i is GroupItem g && g.Items.Any(x => !IsStill(x)));
 
     void Make(Content c, bool late)
     {
@@ -772,6 +804,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                     VideoItem v => new VideoPart(v) { Frames = VideoDeck.HasFrame(v.Video) ? VideoDeck.Open(v.Video, device) : null },
                     GroupItem g => new GroupPart(g, Parts(g.Items, space)),
                     MixItem m => MixOf(m, Inside(m.Area, m.Area, space, 1080)),
+                    FrameItem f => FrameOf(f, space),
                     _ => EffectOf((EffectItem)item, space),
                 };
                 part.Item = item;
@@ -922,6 +955,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         if (t.OneLine) (format.TrimmingGranularity, format.TrimmingSign) = (CanvasTextTrimmingGranularity.Character, CanvasTrimmingSign.Ellipsis);
         double mw = t.Margin.Left + t.Margin.Right, mh = t.Margin.Top + t.Margin.Bottom;
         using var layout = new CanvasTextLayout(device, t.Words, format, (float)Math.Max(1, t.Area.Width - mw), 0);
+        if (t.Spacing != 0 && t.Words.Length > 0) layout.SetCharacterSpacing(0, t.Words.Length, 0, (float)t.Spacing, 0);
         // The block is the words and the margin around them. It gets smaller as one piece.
         double wide = t.Area.Width, high = Math.Max(1, layout.LineCount) * t.Pitch + mh, fit = t.Shrink ? Math.Min(1, t.Area.Height / high) : 1;
         bool over = !t.Shrink && high > t.Area.Height;
@@ -938,7 +972,15 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         float x = (float)t.Margin.Left, y = (float)t.Margin.Top;
         using (over && t.Cut ? ds.CreateLayer(1, new Rect(0, 0, wide, t.Area.Height)) : null)
         {
-            if (t.Shadow.A > 0) ds.DrawTextLayout(layout, x + (float)t.ShadowX, y + (float)t.ShadowY, t.Shadow);
+            if (t is { Shadow.A: > 0, ShadowBlur: > 0 })
+            {
+                using var dark = new CanvasCommandList(device);
+                using (var into = dark.CreateDrawingSession()) { into.TextAntialiasing = CanvasTextAntialiasing.Grayscale; into.DrawTextLayout(layout, x + (float)t.ShadowX, y + (float)t.ShadowY, t.Shadow); }
+                // A designer means the whole soft edge, and the effect wants a part of it.
+                using var soft = new GaussianBlurEffect { Source = dark, BlurAmount = (float)(t.ShadowBlur / 3) };
+                ds.DrawImage(soft);
+            }
+            else if (t.Shadow.A > 0) ds.DrawTextLayout(layout, x + (float)t.ShadowX, y + (float)t.ShadowY, t.Shadow);
             if (t.Outline > 0) foreach (var (dx, dy) in Around) ds.DrawTextLayout(layout, x + (float)(dx * t.Outline), y + (float)(dy * t.Outline), t.OutlineColor);
             ds.DrawTextLayout(layout, x, y, t.Color);
         }
@@ -1017,6 +1059,15 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 break;
             case EffectPart e: Draw(ds, e, opacity * (float)e.Effect.Opacity, space, time); break;
             case MixPart m: Draw(ds, m, opacity, space, time); break;
+            case FramePart f:
+                if (f.Inner.At != time)
+                {
+                    using var into = f.Inner.Picture.CreateDrawingSession();
+                    f.Inner.Painter.Paint(into, time);
+                    f.Inner.At = f.Inner.Painter.Moves || !f.Inner.Painter.IsReady ? time : double.PositiveInfinity;
+                }
+                Put(ds, f.Inner.Picture, space.Of(f.Frame.Area), f.Frame.Radius * space.M.M11, opacity);
+                break;
             case VideoPart p:
                 var v = p.Video;
                 var area = space.Of(v.Area);
@@ -1207,6 +1258,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             else if (i is GroupItem g) foreach (var x in g.Items) Use(x);
             else if (i is EffectItem e) foreach (var x in e.Steps.SelectMany(s => s.Content ?? [])) Use(x);
             else if (i is MixItem m) foreach (var x in m.From.Concat(m.To)) Use(x);
+            else if (i is FrameItem f) foreach (var x in f.Frame.Layers.SelectMany(l => l.Items.Concat(l.Mask ?? Enumerable.Empty<PlanItem>()))) Use(x);
         }
         foreach (var l in _layers) if (l.Plan?.Mask is { } mask) foreach (var i in mask) Use(i);
         foreach (var c in _layers.SelectMany(l => new[] { l.Now, l.Next, l.Turn?.From })) if (c is not null) foreach (var i in c.Items) Use(i);

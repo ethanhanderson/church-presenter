@@ -135,7 +135,7 @@
                                 <TextBox x:Name="LayerName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Layer name" ToolTipService.ToolTip="Layer name" />
                                 <Button x:Name="LayerDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
                             </Grid>
-                            <editor:ObjectInspector x:Name="Ins" />
+                            <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>

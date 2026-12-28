@@ -248,9 +248,9 @@ public static class ShaderCatalog
         _ => Array.Empty<string>(),
     });
 
-    /// <summary>Whether these layers show a timer, so they change each second.</summary>
+    /// <summary>Whether these layers show the time, a timer or a recording, so they change each second. A screen in an object can have one.</summary>
     public static bool ShowsTimer(IEnumerable<CanvasObject> objects, int depth = 0) => depth <= 8 && objects.Any(o =>
-        o.Kind == CanvasKind.Text && o.Text.Contains("{timer:", StringComparison.OrdinalIgnoreCase) || o.Kind == CanvasKind.Shader && o.Code.Length == 0 && Find(o.Shader) is { } s && ShowsTimer(s.Layers, depth + 1));
+        o.Show is ShowRule.TimerRuns or ShowRule.Captures || o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is not null || o.Kind == CanvasKind.Text && LiveParts.Ticks(o.Text) || o.Kind == CanvasKind.Shader && o.Code.Length == 0 && Find(o.Shader) is { } s && ShowsTimer(s.Layers, depth + 1));
 
     // ---- The files of the app ----
 

@@ -25,6 +25,39 @@ static class InsertMenus
         MenuFlyoutItem Choice(BinItem i) => BinMenu.Command(i.Name, i.KindGlyph, !i.IsMissing, () => pick(i));
     }
 
+    /// <summary>Lists what changes with the show. A slide has no slides in it.</summary>
+    public static void Live(IList<MenuFlyoutItemBase> items, bool onSlide, Action<CanvasObject> add)
+    {
+        items.Clear();
+        MenuFlyoutItem One(string text, string glyph, Func<CanvasObject> make) => BinMenu.Command(text, glyph, true, () => add(make()));
+        MenuFlyoutSubItem Sub(string text, string glyph) { var sub = new MenuFlyoutSubItem { Text = text, Icon = new FontIcon { Glyph = glyph } }; items.Add(sub); return sub; }
+        if (!onSlide)
+        {
+            foreach (var (name, glyph, source, words) in new (string, string, string, Func<CanvasObject>)[]
+            {
+                ("Current slide", "\uE8A9", LiveParts.CurrentSlide, () => LiveParts.Slide(96, 200, 1728, 560)), ("Next slide", "\uE893", LiveParts.NextSlide, () => LiveParts.Next(96, 740, 1728, 280)),
+            })
+            {
+                var slide = Sub(name, glyph);
+                slide.Items.Add(One("Words", "\uE8D2", words));
+                slide.Items.Add(One("Picture", "\uEB9F", () => LiveParts.Picture(source, 16 / 9.0)));
+            }
+            items.Add(One("Slide notes", "\uE70B", () => LiveParts.Notes(360, 240, 1200, 600)));
+            items.Add(One("Name of the presentation", "\uE8A5", () => LiveParts.Label("Presentation", "{title}", 480, 480, 960, 100)));
+            items.Add(One("Slide number", "\uE8EF", () => LiveParts.Label("Slide number", "{slide} / {slides}", 760, 480, 400, 100)));
+            items.Add(One("Stage message", "\uE7F8", () => LiveParts.Message(0, 990, 1920, 90)));
+            items.Add(new MenuFlyoutSeparator());
+        }
+        items.Add(One("Clock", "\uE823", () => LiveParts.Clock(660, 440, 600, 200)));
+        var timers = Sub("Timer", "\uE916");
+        timers.Items.Add(One("The one that runs", "\uE768", () => LiveParts.Timer("", 660, 440, 600, 200)));
+        if (LiveState.Current.Timers.Count > 0) timers.Items.Add(new MenuFlyoutSeparator());
+        foreach (var t in LiveState.Current.Timers) timers.Items.Add(One(t.Name, "\uE916", () => LiveParts.Timer(t.Name, 660, 440, 600, 200)));
+        items.Add(One("Recording status", "\uE7C8", () => LiveParts.Capture(1200, 48, 672, 88)));
+        var screens = Sub("Screen", "\uE7F4");
+        foreach (var s in LiveState.Current.Screens) screens.Items.Add(One(s.Name, s.Group == ScreenGroup.Stage ? "\uE7B5" : "\uE7F4", () => LiveParts.Picture(LiveParts.ScreenPrefix + s.Key, s.Shape)));
+    }
+
     /// <summary>The object that shows a picture or a video: half the frame at most, and in its own shape.</summary>
     public static CanvasObject Picture(BinItem i)
     {

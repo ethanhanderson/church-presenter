@@ -276,7 +276,7 @@ public sealed partial class LibraryBrowser : UserControl
             Library.All.Where(e => e.Theme.StartsWith(t.Name + "/", StringComparison.Ordinal)).Select(e => e.Title).ToList() is { Count: > 0 } users
                 ? string.Join(", ", users) : "No library item uses it"),
         PropItem p => (p.Meta, "", ""),
-        StageLayout l => (string.Join(", ", l.Regions.Select(x => x.Label)), "",
+        StageLayout l => (string.Join(", ", l.Objects.Select(x => x.Name)), "",
             string.Join(", ", LiveState.Current.ScreensIn(ScreenGroup.Stage).Where(sc => sc.Look == l.Name).Select(sc => sc.Name)) is { Length: > 0 } screens ? screens : "No stage screen uses it"),
         _ => ("", "", ""),
     };

@@ -67,15 +67,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         ObjectName.LostFocus += (_, _) => CommitObjectName();
         ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
-        PropInsertText.Click += (_, _) => Add(new() { Kind = CanvasKind.Text, Name = "Text", Text = "New text", X = 560, Y = 440, W = 800, H = 200, FontSize = 72 });
-        MediaMenu.Opening += (_, _) => InsertMenus.Media(MediaMenu.Items, i => Add(InsertMenus.Picture(i)));
-        ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
-        ShapeGallery.Picked += tile => { ShapeFlyout.Hide(); Add(ShaderCatalog.ShapeOf(tile.Effect)); };
-        ShaderFlyout.Opening += (_, _) => ShaderGallery.Fill();
-        ShaderGallery.Picked += tile => { ShaderFlyout.Hide(); Add(InsertMenus.Layer(tile)); };
-        ShaderGallery.OwnClicked += () => { ShaderFlyout.Hide(); Add(InsertMenus.NewCode()); };
-        FilterFlyout.Opening += (_, _) => FilterGallery.Fill();
-        FilterGallery.Picked += tile => { FilterFlyout.Hide(); Add(ShaderCatalog.FilterLayer(tile.Name)); };
+        Insert.Inserted += Add;
         PropClears.SelectionChanged += (_, _) => { if (!_filling && _prop is { } p) SetClears(PropClears.SelectedIndex == 1 ? p.AutoClear > 0 ? p.AutoClear : 30 : 0, PropClears.SelectedIndex == 2); };
         PropClearAfter.ValueChanged += (_, e) =>
         {

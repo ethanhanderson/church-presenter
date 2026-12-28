@@ -21,6 +21,7 @@ static class ShaderRules
                     if (s.Shader.Length > 0 && !IsBackground(s.Shader, batch)) wrong($"content.Slides[{i}].Shader: no shader has the name \"{s.Shader}\".");
                     Check(s.Transition, batch, $"content.Slides[{i}].Transition", wrong);
                     Check(s.StoredObjects ?? [], batch, $"content.Slides[{i}].Objects", wrong);
+                    if ((s.StoredObjects ?? []).Any(o => o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is null)) wrong($"content.Slides[{i}].Objects: a slide cannot show slides. The Source of a Live object is screen: and the key of a screen here.");
                 }
                 break;
             case Theme theme:
@@ -28,6 +29,9 @@ static class ShaderRules
                 break;
             case Mask mask:
                 Check(mask.Objects, batch, "content.Objects", wrong);
+                break;
+            case StageLayout layout:
+                Check(layout.Objects, batch, "content.Objects", wrong);
                 break;
             case PropItem prop:
                 Check(prop.Move, batch, "content.Transition", wrong);
@@ -112,6 +116,9 @@ static class ShaderRules
                 yield return ("content.Objects", ShaderCatalog.CodesOf(prop.Objects));
                 yield return ("content.Transition", Move(prop.Move));
                 break;
+            case StageLayout layout:
+                yield return ("content.Objects", ShaderCatalog.CodesOf(layout.Objects));
+                break;
             case Shader shader:
                 yield return ("content", ShaderCatalog.CodesOf(shader));
                 yield return ("content.Transition", Move(shader.Transition));
@@ -150,6 +157,12 @@ static class ShaderRules
                 if (ShaderCatalog.FindEffect(ShaderUse.Shape, o.Material) is not { } material) wrong($"{here}.Material: no shape material has the name \"{o.Material}\". See list effect.");
                 else if (ShaderCode.Problem(material.Inputs, o.Values) is { } value) wrong($"{here}.Values: {value}.");
             }
+            if (o.Kind == CanvasKind.Live)
+            {
+                if (LiveParts.ScreenOf(o.Source) is { } key ? LiveState.Current.FindScreen(key) is null : o.Source is not (LiveParts.CurrentSlide or LiveParts.NextSlide)) wrong($"{here}.Source: use slide, next, or screen: and the key of a screen ({string.Join(", ", LiveState.Current.Screens.Select(s => s.Key))}).");
+            }
+            else if (o.Source.Length > 0) wrong($"{here}: only an object of the Kind Live has a Source.");
+            if (o.ShowFor.Length > 0 && o.Show is not (ShowRule.TimerRuns or ShowRule.Captures)) wrong($"{here}: ShowFor is for the Show TimerRuns or Captures.");
             if (o.Kind == CanvasKind.Filter && o.Filters.Count == 0) wrong($"{here}: an object of the Kind Filter needs at least one of Filters.");
             Check(o.Filters, batch, here, wrong);
         }

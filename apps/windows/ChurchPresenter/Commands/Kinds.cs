@@ -112,7 +112,7 @@ static class Kinds
             Key = "audio-input", Stored = ContentKind.AudioInput, Items = () => AudioInputs.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = a => a.Line,
             Help = "A microphone, a line in or the sound of a capture card, that plays live on the sound output",
             Live = a => Live.IsHeard(a) ? "The room hears it now." : null,
-            Arrives = a => Live.Clips().Any(c => MediaBin.Find(c)?.Content is VideoInput v && v.Sound.Equals(a.Name, StringComparison.OrdinalIgnoreCase)) ? "A video input on the screens has it as its sound." : null,
+            Arrives = a => Live.RoomClips().Any(c => MediaBin.Find(c)?.Content is VideoInput v && v.Sound.Equals(a.Name, StringComparison.OrdinalIgnoreCase)) ? "A video input on the screens has it as its sound." : null,
             Changed = (a, _) => ContentLists.Publish(a), Withdrawn = ContentLists.Publish,
             Facts = a =>
             {
@@ -176,8 +176,14 @@ static class Kinds
         {
             Key = "stage-layout", Stored = ContentKind.StageLayout, Items = () => StageLayout.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = l => l.Detail,
             Help = "What a stage screen shows: slides, clock, timer, notes", Live = l => ShownOn(ScreenGroup.Stage, l.Name),
-            Rules = ["Regions are on a frame of 1920×1080. Kind is Current, Next, Clock, Timer, Message or Notes."],
-            Check = (l, wrong) => { if (l.Regions.Any(r => r.W < 1 || r.H < 1)) wrong("each region needs a W and an H above 0."); },
+            Rules =
+            [
+                "Objects are on a frame of 1920×1080, the bottom one first, as on a slide. The frame stretches to the shape of the screen.",
+                $"The words of a Text object can have these live parts: {string.Join(", ", LiveParts.All.Select(p => $"{p.Text} ({p.Name})"))}, {{timer:Name}} for one timer, {{clock:HH:mm:ss}} for a clock with its own format, and {{recording:Name}} for one capture.",
+                "An object of the Kind Live shows a picture. Source is slide, next, or screen: and the key of a screen (get setting screens). An object of a prop can be Live too, and one of a slide with a screen.",
+                "Show says when an object is on the screens: Always, HasWords (its live parts have something to say), TimerRuns or Captures. ShowFor is the name of one timer or capture.",
+            ],
+            Check = (l, wrong) => { if (l.Objects.Any(o => o.W < 1 || o.H < 1)) wrong("each object needs a W and an H above 0."); },
         },
         new ListKind<Look>
         {

@@ -1,0 +1,48 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.InsertBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- What an editor can put on its canvas. -->
+    <StackPanel Orientation="Horizontal" Spacing="4">
+        <Button x:Name="InsertTextButton" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertText" AutomationProperties.Name="Insert text" ToolTipService.ToolTip="Insert text">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8D2;" FontSize="16" /><TextBlock Text="Text" /></StackPanel>
+        </Button>
+        <Button x:Name="InsertLiveButton" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertLive" AutomationProperties.Name="Insert live element" ToolTipService.ToolTip="Insert something that changes with the show: slides, clock, timers, screens">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE93E;" FontSize="16" /><TextBlock Text="Live" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+            <Button.Flyout>
+                <MenuFlyout x:Name="LiveMenu" Placement="BottomEdgeAlignedLeft" />
+            </Button.Flyout>
+        </Button>
+        <Button x:Name="InsertMediaButton" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertMedia" AutomationProperties.Name="Insert media" ToolTipService.ToolTip="Insert a picture, a video or a video input">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xEB9F;" FontSize="16" /><TextBlock Text="Media" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+            <Button.Flyout>
+                <MenuFlyout x:Name="MediaMenu" Placement="BottomEdgeAlignedLeft" />
+            </Button.Flyout>
+        </Button>
+        <Button x:Name="InsertShapeButton" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertShape" AutomationProperties.Name="Insert shape" ToolTipService.ToolTip="Insert a shape, with a color or of a material such as glass">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE739;" FontSize="16" /><TextBlock Text="Shape" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+            <Button.Flyout>
+                <Flyout x:Name="ShapeFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                    <controls:EffectGallery x:Name="ShapeGallery" Width="580" Height="460" Use="Shape" />
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <Button x:Name="InsertShaderButton" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertShader" AutomationProperties.Name="Insert shader" ToolTipService.ToolTip="Insert a layer that shader code draws">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE706;" FontSize="16" /><TextBlock Text="Shader" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+            <Button.Flyout>
+                <Flyout x:Name="ShaderFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                    <controls:EffectGallery x:Name="ShaderGallery" Width="580" Height="460" Use="Background" ShowsLibrary="True" OwnText="New code" />
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <Button x:Name="InsertFilterButton" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="InsertFilter" AutomationProperties.Name="Insert filter" ToolTipService.ToolTip="Insert a layer that changes all that is below it">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE71C;" FontSize="16" /><TextBlock Text="Filter" /><FontIcon Glyph="&#xE70D;" FontSize="10" VerticalAlignment="Center" /></StackPanel>
+            <Button.Flyout>
+                <Flyout x:Name="FilterFlyout" Placement="BottomEdgeAlignedLeft" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                    <controls:EffectGallery x:Name="FilterGallery" Width="580" Height="460" Use="Filter" />
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </StackPanel>
+</UserControl>

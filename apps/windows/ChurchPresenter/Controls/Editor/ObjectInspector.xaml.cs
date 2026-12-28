@@ -14,7 +14,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// A locked object shows its values read-only. AutomationIds: InsShapeTab, InsTextTab, InsX, InsY, InsW, InsH, InsRotation,
 /// InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, InsEditMaterial, InsFill, InsBorder, InsBorderColor, InsFrameLeft/Center/Right/Top/Middle/Bottom, InsKeepRatio,
 /// InsCopyStyle, InsPasteStyle, InsWords, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsCase, InsAlign, InsVAlign,
-/// InsColor, InsFit, InsStroke, InsStrokeColor, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor.
+/// InsSource, InsShow, InsShowFor, InsLive, InsSpacing, InsLineSpacing, InsShadowBlur, InsColor, InsFit, InsStroke, InsStrokeColor, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor.
 /// </summary>
 public sealed partial class ObjectInspector : UserControl
 {
@@ -23,6 +23,9 @@ public sealed partial class ObjectInspector : UserControl
 
     /// <summary>The background whose layers this inspector edits; null on a slide.</summary>
     public Shader? Within { get; set; }
+
+    /// <summary>The object is on a slide. A slide has no words or pictures of slides in it.</summary>
+    public bool IsForSlide { get; set; } = true;
 
     /// <summary>The canvas that can show the code of a shader layer; null when the editor has its own place for code.</summary>
     public EditorCanvas? Canvas { get; set; }
@@ -38,7 +41,7 @@ public sealed partial class ObjectInspector : UserControl
     public bool ShowWords
     {
         get => _showWords;
-        set { _showWords = value; InsWords.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
+        set { _showWords = value; InsWords.Visibility = InsLive.Visibility = Ui.Vis(value); }
     }
 
     /// <summary>An edit not yet on the undo stack. Slider and color drags join into one step.</summary>
@@ -84,8 +87,8 @@ public sealed partial class ObjectInspector : UserControl
         InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
         _fields = [InsX, InsY, InsW, InsH, InsRotation, InsOpacity, InsForm, InsPoints, InsDepth, InsRadius, InsMaterial, MaterialBox, EditMaterial, InsFill, InsBorder, InsBorderColor, InsKeepRatio, InsPasteStyle,
             InsWords, InsFont, InsSize, InsBold, InsItalic, InsCase, InsFit, InsShadow, InsShadowDistance, InsShadowAngle, InsShadowColor,
-            InsStroke, InsStrokeColor, InsColor];
-        foreach (var s in new[] { InsRotation, InsOpacity, InsRadius, InsDepth })
+            InsStroke, InsStrokeColor, InsColor, InsSource, InsShow, InsShowFor, InsLive, InsSpacing, InsLineSpacing, InsShadowBlur];
+        foreach (var s in new[] { InsRotation, InsOpacity, InsRadius, InsDepth, InsShadowBlur })
             s.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => Flush()), true);
         Bar.SelectedItem = Bar.Items[0];
         Loaded += (_, _) => { UndoStack.Edit.Settling -= Flush; UndoStack.Edit.Settling += Flush; Follow(); Refresh(); };
@@ -181,9 +184,69 @@ public sealed partial class ObjectInspector : UserControl
         EditMaterial.Content = material?.Category == ShaderCatalog.Mine ? "Edit this material" : "Make my own copy";
         EditMaterial.Visibility = Ui.Vis(material is not null);
         FillPanel.Visibility = Ui.Vis(t.Kind is not (CanvasKind.Shader or CanvasKind.Filter) && material is null);
-        BorderPanel.Visibility = Ui.Vis(shape && material is null);
+        BorderPanel.Visibility = Ui.Vis((shape || t.Kind == CanvasKind.Live) && material is null);
         Put(InsBorder, t.StrokeWidth);
         InsBorderColor.Color = t.StrokeColor;
+        LoadLive(t);
+    }
+
+    // ---- What changes with the show ----
+
+    /// <summary>The values of the choices in InsSource and InsShowFor, in their order.</summary>
+    List<string> _sources = [], _showsFor = [];
+
+    void LoadLive(CanvasObject t)
+    {
+        InsSource.Visibility = Ui.Vis(t.Kind == CanvasKind.Live);
+        if (t.Kind == CanvasKind.Live)
+        {
+            _sources = [.. IsForSlide ? [] : new[] { LiveParts.CurrentSlide, LiveParts.NextSlide }, .. LiveState.Current.Screens.Select(s => LiveParts.ScreenPrefix + s.Key)];
+            if (!_sources.Contains(t.Source)) _sources.Add(t.Source);
+            Choose(InsSource, _sources.Select(LiveParts.NameOf), _sources.IndexOf(t.Source));
+        }
+        InsShow.SelectedIndex = (int)t.Show;
+        InsShowFor.Visibility = Ui.Vis(t.Show is ShowRule.TimerRuns or ShowRule.Captures);
+        if (t.Show is not (ShowRule.TimerRuns or ShowRule.Captures)) return;
+        bool timers = t.Show == ShowRule.TimerRuns;
+        _showsFor = ["", .. timers ? LiveState.Current.Timers.Select(x => x.Name) : Captures.All.Select(x => x.Name)];
+        if (!_showsFor.Contains(t.ShowFor)) _showsFor.Add(t.ShowFor);
+        Choose(InsShowFor, _showsFor.Select(n => n.Length > 0 ? n : timers ? "Any timer" : "Any recording or stream"), _showsFor.IndexOf(t.ShowFor));
+    }
+
+    /// <summary>New items close an open list, so they come only when they are other ones.</summary>
+    static void Choose(ComboBox box, IEnumerable<string> names, int at)
+    {
+        var all = names.ToList();
+        if ((box.ItemsSource as List<string>)?.SequenceEqual(all) != true) box.ItemsSource = all;
+        box.SelectedIndex = at;
+    }
+
+    /// <summary>The name follows what the object shows, until the user gives it a name of its own.</summary>
+    static void SetSource(CanvasObject o, string source)
+    {
+        if (o.Name == LiveParts.NameOf(o.Source)) o.Name = LiveParts.NameOf(source);
+        o.Source = source;
+    }
+    void OnSource(object s, SelectionChangedEventArgs e) { if (InsSource.SelectedIndex >= 0) Change("source", "Change what it shows", o => o.Source, SetSource, _sources[InsSource.SelectedIndex], true); }
+    void OnShow(object s, SelectionChangedEventArgs e) => Change("show", "Change when it shows", o => (o.Show, o.ShowFor), (o, v) => (o.Show, o.ShowFor) = v, ((ShowRule)Math.Max(0, InsShow.SelectedIndex), ""), true);
+    void OnShowFor(object s, SelectionChangedEventArgs e) { if (InsShowFor.SelectedIndex >= 0) Change("show for", "Change when it shows", o => o.ShowFor, (o, v) => o.ShowFor = v, _showsFor[InsShowFor.SelectedIndex], true); }
+
+    void OnLiveTextOpening(object? sender, object e)
+    {
+        LiveTextMenu.Items.Clear();
+        foreach (var p in LiveParts.All.Where(p => p.OnSlides || !IsForSlide)) LiveTextMenu.Items.Add(BinMenu.Command(p.Name, p.Glyph, true, () => PutInWords(p.Text)));
+        if (LiveState.Current.Timers.Count > 0) LiveTextMenu.Items.Add(new MenuFlyoutSeparator());
+        foreach (var t in LiveState.Current.Timers) LiveTextMenu.Items.Add(BinMenu.Command(t.Name, "\uE916", true, () => PutInWords($"{{timer:{t.Name}}}")));
+    }
+
+    /// <summary>Puts a live part where the cursor was, in place of the words that were selected.</summary>
+    void PutInWords(string part)
+    {
+        if (Target is not { IsLocked: false } t) return;
+        int at = Math.Min(InsWords.SelectionStart, t.Text.Length), end = Math.Min(at + InsWords.SelectionLength, t.Text.Length);
+        Change("live text", "Insert live text", o => o.Text, (o, v) => o.Text = v, t.Text[..at] + part + t.Text[end..], true);
+        InsWords.Focus(FocusState.Programmatic);
+        InsWords.Select(at + part.Length, 0);
     }
 
     void LoadText(CanvasObject t)
@@ -196,6 +259,8 @@ public sealed partial class ObjectInspector : UserControl
         FontMissing.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
         FontMissingText.Text = $"{t.FontFamily} is not on this computer, so the screens use a stand-in font.";
         Put(InsSize, t.FontSize);
+        Put(InsSpacing, t.LetterSpacing);
+        Put(InsLineSpacing, t.LineSpacing);
         InsBold.IsChecked = t.Bold;
         InsItalic.IsChecked = t.Italic;
         InsCase.SelectedIndex = (int)t.Case;
@@ -207,6 +272,7 @@ public sealed partial class ObjectInspector : UserControl
         ShadowPanel.Visibility = t.Shadow ? Visibility.Visible : Visibility.Collapsed;
         Put(InsShadowDistance, t.ShadowDistance);
         Put(InsShadowAngle, t.ShadowAngle);
+        Put(InsShadowBlur, t.ShadowBlur);
         InsShadowColor.Color = t.ShadowColor;
         Put(InsStroke, t.StrokeWidth);
         InsStrokeColor.Color = t.StrokeColor;
@@ -303,6 +369,9 @@ public sealed partial class ObjectInspector : UserControl
         UndoStack.Edit.Record("Paste style", () => t.CopyStyleFrom(after, false), () => t.CopyStyleFrom(before, false));
     }
     void OnSize(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("size", "Change font size", o => o.FontSize, (o, v) => o.FontSize = v, s.Value, true); }
+    void OnSpacing(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("spacing", "Change letter spacing", o => o.LetterSpacing, (o, v) => o.LetterSpacing = v, s.Value, true); }
+    void OnLineSpacing(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("lines", "Change line spacing", o => o.LineSpacing, (o, v) => o.LineSpacing = v, Math.Round(s.Value, 2), true); }
+    void OnShadowBlur(object s, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Change("sblur", "Change shadow softness", o => o.ShadowBlur, (o, v) => o.ShadowBlur = v, e.NewValue, false);
     void OnStroke(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("stroke", "Change outline width", o => o.StrokeWidth, (o, v) => o.StrokeWidth = v, s.Value, true); }
     void OnShadowDistance(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("sdist", "Change shadow distance", o => o.ShadowDistance, (o, v) => o.ShadowDistance = v, s.Value, true); }
     void OnShadowAngle(NumberBox s, NumberBoxValueChangedEventArgs e) { if (Valid(s)) Change("sangle", "Change shadow angle", o => o.ShadowAngle, (o, v) => o.ShadowAngle = v, s.Value, true); }

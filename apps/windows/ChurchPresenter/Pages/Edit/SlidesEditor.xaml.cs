@@ -35,6 +35,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
         ObjInspector.Canvas = SlideCanvas;
+        Insert.Inserted += AddObject;
         ObjList.SelectionChanged += (_, o) => SetObject(o);
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
         PresTextScale.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => CommitScale()), true);
@@ -325,9 +326,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnDeselect(object sender, RoutedEventArgs e) => SetObject(null);
 
-    static CanvasObject NewObject(CanvasKind kind, string name, double w, double h) =>
-        new() { Kind = kind, Name = name, W = w, H = h, X = (1920 - w) / 2, Y = (1080 - h) / 2 };
-
     void AddObject(CanvasObject obj)
     {
         if (_slide is not { } slide) return;
@@ -335,25 +333,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         UndoStack.Edit.Do($"Add {obj.Name}", () => list.Add(obj), () => list.Remove(obj));
         SetObject(obj);
     }
-
-    void OnInsertText(object sender, RoutedEventArgs e)
-    {
-        var o = NewObject(CanvasKind.Text, "Text", 800, 200);
-        o.Text = "New text";
-        o.FontSize = 72;
-        AddObject(o);
-    }
-
-    void OnMediaMenuOpening(object sender, object e) => InsertMenus.Media(MediaMenu.Items, InsertMedia);
-    void OnShapeGalleryOpening(object sender, object e) => ShapeGallery.Fill();
-    void OnShapePicked(EffectTile tile) { ShapeFlyout.Hide(); AddObject(ShaderCatalog.ShapeOf(tile.Effect)); }
-    void OnShaderGalleryOpening(object sender, object e) => ShaderGallery.Fill();
-    void OnShaderPicked(EffectTile tile) { ShaderFlyout.Hide(); AddObject(InsertMenus.Layer(tile)); }
-    void OnShaderOwn() { ShaderFlyout.Hide(); AddObject(InsertMenus.NewCode()); }
-    void OnFilterGalleryOpening(object sender, object e) => FilterGallery.Fill();
-    void OnFilterPicked(EffectTile tile) { FilterFlyout.Hide(); AddObject(ShaderCatalog.FilterLayer(tile.Name)); }
-
-    void InsertMedia(BinItem i) => AddObject(InsertMenus.Picture(i));
 
     void OnApplyStyle(object sender, RoutedEventArgs e)
     {

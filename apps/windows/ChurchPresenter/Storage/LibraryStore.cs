@@ -127,6 +127,7 @@ public sealed class LibraryStore : IDisposable
         // proves that no other process is here, so an old row is only an obstacle.
         db.Database.ExecuteSqlRaw("DROP TABLE IF EXISTS \"__EFMigrationsLock\"");
         _connection.CreateFunction(PropUpgrade.Function, (string json) => PropUpgrade.Convert(json), isDeterministic: true);
+        _connection.CreateFunction(StageUpgrade.Function, (string json) => StageUpgrade.Convert(json), isDeterministic: true);
         db.Database.Migrate();
         return applied.Count > 0;
     }

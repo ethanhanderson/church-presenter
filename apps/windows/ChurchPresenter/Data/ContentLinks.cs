@@ -67,6 +67,9 @@ public static partial class ContentLinks
             case Mask mask:
                 foreach (var o in mask.Objects) Object(o);
                 break;
+            case StageLayout layout:
+                foreach (var o in layout.Objects) Object(o);
+                break;
             case PropItem prop:
                 prop.Transition = V(ContentKind.Shader, prop.Transition);
                 foreach (var o in prop.Objects) Object(o);
@@ -120,6 +123,8 @@ public static partial class ContentLinks
             o.Material = V(ContentKind.Shader, o.Material);
             o.Filters = Filters(o.Filters);
             if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
+            if (o.Text.Contains("{recording:")) o.Text = CaptureToken().Replace(o.Text, t => $"{{recording:{V(ContentKind.Capture, t.Groups[1].Value)}}}");
+            if (o.Show is ShowRule.TimerRuns or ShowRule.Captures) o.ShowFor = V(o.Show == ShowRule.TimerRuns ? ContentKind.Timer : ContentKind.Capture, o.ShowFor);
         }
         IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name) ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray() : all;
     }
@@ -181,6 +186,7 @@ public static partial class ContentLinks
     });
 
     [GeneratedRegex(@"\{timer:([^}]+)\}")] private static partial Regex TimerToken();
+    [GeneratedRegex(@"\{recording:([^}]+)\}")] private static partial Regex CaptureToken();
     [GeneratedRegex("""\b(?<name>[A-Za-z]+)\s*\(\s*"(?<text>[^"]*)"(?:\s*,\s*(?:"(?<text>[^"]*)"|\d+|true|false))?\s*\)""")] private static partial Regex Call();
 
     // ---- The stored form ----

@@ -188,7 +188,7 @@ public sealed class OutputTests
             Live.ClearAll();
             string Shown(string key) => Builder().Build(Live.Snapshot(), Main, 16 / 9.0).Layers.First(l => l.Key == key) is { Opacity: > 0 } l ? string.Join(" ", l.Items.OfType<TextItem>().Select(t => t.Words)) : "";
             void Take(Slide s) => Live.TakeSlide(Live.Slides.IndexOf(s));
-            string Stage() => StageContent.Of(Live.Snapshot(), Live.L("slide").IsOn ? 1 : 0, Live.L("ann").IsOn ? 1 : 0).Current;
+            string Stage() => LiveText.Of(Live.Snapshot(), Live.L("slide").IsOn ? 1 : 0, Live.L("ann").IsOn ? 1 : 0).Words;
 
             Take(song.Slides[0]);
             Take(news.Slides[0]);

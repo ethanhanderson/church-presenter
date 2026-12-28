@@ -116,7 +116,7 @@ static class InputSounds
             { FadeSeconds: > 0 and var own } => own,
             not null => PlanBuilder.QuickFade,
             // Another picture took its place, or it is an object of a slide.
-            null => Seconds(MediaBin.Find(video.Name) is not null && Live.Clips().Contains(video.Name) ? TransitionSettings.For(Live.LiveSlide) : TransitionSettings.For(Live.CueOn("media"))),
+            null => Seconds(MediaBin.Find(video.Name) is not null && Live.RoomClips().Contains(video.Name) ? TransitionSettings.For(Live.LiveSlide) : TransitionSettings.For(Live.CueOn("media"))),
         };
         return Math.Max(seconds, 0.03);
         static double Seconds(Transition t) => t.IsCut ? 0 : t.Seconds;

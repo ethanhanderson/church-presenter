@@ -2,48 +2,35 @@
     x:Class="ChurchPresenter.Pages.Edit.StageEditor"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:data="using:ChurchPresenter.Data"
-    xmlns:controls="using:ChurchPresenter.Controls"
-    xmlns:editor="using:ChurchPresenter.Controls.Editor"
-    xmlns:local="using:ChurchPresenter.Pages.Edit">
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
         <Grid Style="{StaticResource EditorHeaderStyle}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBox x:Name="StageName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="StageName" AutomationProperties.Name="Layout name" ToolTipService.ToolTip="Layout name" />
-                <TextBlock x:Name="StageUsedBy" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource SecondaryCaptionTextStyle}" />
-            </StackPanel>
+            <TextBox x:Name="LayoutName" Width="220" VerticalAlignment="Center" AutomationProperties.AutomationId="StageName" AutomationProperties.Name="Layout name" ToolTipService.ToolTip="Layout name" />
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <DropDownButton Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="StageAdd" AutomationProperties.Name="Add element">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE710;" FontSize="16" />
-                        <TextBlock Text="Add element" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <DropDownButton.Flyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Text="Current slide" />
-                            <MenuFlyoutItem Text="Next slide" />
-                            <MenuFlyoutItem Text="Clock" />
-                            <MenuFlyoutItem Text="Timer" />
-                            <MenuFlyoutItem Text="Stage message" />
-                            <MenuFlyoutItem Text="Slide notes" />
-                        </MenuFlyout>
-                    </DropDownButton.Flyout>
-                </DropDownButton>
+                <editor:InsertBar x:Name="Insert" />
                 <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
-                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" Click="OnUndo" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
+                <Button x:Name="StageDuplicate" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="StageDuplicate" AutomationProperties.Name="Duplicate layout" ToolTipService.ToolTip="Duplicate layout">
+                    <FontIcon Glyph="&#xE8C8;" FontSize="16" />
+                </Button>
+                <Button x:Name="StageDelete" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="StageDelete" AutomationProperties.Name="Delete layout" ToolTipService.ToolTip="Delete layout">
+                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                </Button>
+                <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
                     <FontIcon Glyph="&#xE7A7;" FontSize="16" />
                 </Button>
-                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" Click="OnRedo" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
+                <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
                     <FontIcon Glyph="&#xE7A6;" FontSize="16" />
                 </Button>
@@ -52,67 +39,65 @@
 
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{StaticResource EditorNavigatorWidth}" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="{StaticResource EditorInspectorWidth}" />
             </Grid.ColumnDefinitions>
 
-            <!-- Navigator: the layout's elements, as a slide editor lists its slides. -->
-            <Grid Style="{StaticResource EditorNavigatorStyle}">
+            <Grid Style="{StaticResource EditorNavigatorStyle}" Width="264">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Elements" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
-                <ListView x:Name="StageElements" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnStageElementChanged" AutomationProperties.AutomationId="StageElements" AutomationProperties.Name="Elements">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="local:RegionItem">
-                            <Grid ColumnSpacing="10" Height="36">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Rectangle Width="12" Height="12" RadiusX="3" RadiusY="3" Fill="{x:Bind Fill}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind Label}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="{x:Bind SizeText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                <TextBlock Text="Objects" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
+                <editor:ObjectList x:Name="ObjectRows" Grid.Row="1" />
             </Grid>
 
             <Grid Grid.Column="1" Style="{StaticResource EditorCanvasAreaStyle}">
-                <Border Margin="32" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="{StaticResource ThumbCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                    <editor:StageCanvas x:Name="Canvas" controls:RoundClip.Radius="3" AutomationProperties.AutomationId="StageCanvas" />
-                </Border>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <editor:EditorCanvas x:Name="Canvas" Margin="32" AutomationProperties.AutomationId="StageCanvas" />
+                <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="The words and the times here are samples." VerticalAlignment="Center" Style="{StaticResource EditorHintTextStyle}" />
+                    <ToggleButton x:Name="SafeAreaToggle" Grid.Column="3" Style="{StaticResource BarToggleStyle}" AutomationProperties.AutomationId="SafeAreaToggle" AutomationProperties.Name="Safe area" ToolTipService.ToolTip="Show the safe area">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9A6;" FontSize="16" /><TextBlock Text="Safe area" /></StackPanel>
+                    </ToggleButton>
+                </Grid>
             </Grid>
 
+            <!-- Inspector: the layout, or the selected object. -->
             <Grid Grid.Column="2" Style="{StaticResource EditorInspectorStyle}">
-                <ScrollViewer Padding="16,8,16,16">
-                    <StackPanel Spacing="14">
-                        <TextBlock x:Name="StageElementName" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,4,0,0" />
-                        <Grid ColumnSpacing="8" RowSpacing="10">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <NumberBox x:Name="RegX" Header="X" SpinButtonPlacementMode="Compact" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageX" />
-                            <NumberBox x:Name="RegY" Grid.Column="1" Header="Y" SpinButtonPlacementMode="Compact" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageY" />
-                            <NumberBox x:Name="RegW" Grid.Row="1" Header="Width" SpinButtonPlacementMode="Compact" Minimum="16" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageW" />
-                            <NumberBox x:Name="RegH" Grid.Row="1" Grid.Column="1" Header="Height" SpinButtonPlacementMode="Compact" Minimum="16" ValueChanged="OnRegionValue" AutomationProperties.AutomationId="StageH" />
-                        </Grid>
-                        <ComboBox Header="Text size" SelectedIndex="0" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="StageTextSize">
-                            <x:String>Fit to box</x:String>
-                            <x:String>Large</x:String>
-                            <x:String>Medium</x:String>
-                        </ComboBox>
-                        <ToggleSwitch Header="Show while the slide layer is clear" IsOn="True" AutomationProperties.AutomationId="StageShowClear" />
-                    </StackPanel>
+                <ScrollViewer>
+                    <Grid Padding="16,8,16,16">
+                        <StackPanel x:Name="LayoutPanel" Spacing="14">
+                            <TextBlock Text="Stage layout" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Screens with this layout" />
+                                <StackPanel x:Name="ScreenChecks" AutomationProperties.AutomationId="StageScreens" />
+                                <TextBlock x:Name="NoScreens" Text="There is no stage screen yet. Add one in Settings, on the Screens page." Style="{StaticResource EditorHintTextStyle}" />
+                            </StackPanel>
+                            <TextBlock Text="On a screen of another shape the boxes stretch with the screen, and the letters keep their shape." Style="{StaticResource EditorHintTextStyle}" />
+                        </StackPanel>
+                        <StackPanel x:Name="ObjectPanel" Spacing="12" Visibility="Collapsed">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="ObjectName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
+                                <Button x:Name="ObjectDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
+                            </Grid>
+                            <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
+                        </StackPanel>
+                    </Grid>
                 </ScrollViewer>
             </Grid>
         </Grid>

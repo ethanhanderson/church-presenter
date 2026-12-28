@@ -5,8 +5,13 @@ using Windows.UI;
 
 namespace ChurchPresenter.Data;
 
-/// <summary>A Filter object draws nothing of its own: its filters change all that is below it, inside its box.</summary>
-public enum CanvasKind { Text, Shape, Media, Shader, Filter }
+/// <summary>
+/// A Filter object draws nothing of its own: its filters change all that is below it, inside its box. A Live object shows the picture of
+/// something else: a slide or a screen.
+/// </summary>
+public enum CanvasKind { Text, Shape, Media, Shader, Filter, Live }
+/// <summary>When an object is on the screens. HasWords counts only the live parts of its words, so a label goes with what it is for.</summary>
+public enum ShowRule { Always, HasWords, TimerRuns, Captures }
 /// <summary>The form of a shape. Functions.hlsl draws each one from its number, so the numbers never change. A box has the corners of the object.</summary>
 public enum ShapeForm { Box, Ellipse, Polygon, Star, Flower, Heart, Drop, Crescent, Ring, Arc, Cross, Trapezoid, Parallelogram, Lens }
 public enum TextAlign { Left, Center, Right }
@@ -70,6 +75,13 @@ public sealed class CanvasObject : Observable
     /// <summary>Shadow direction in degrees: 0 is right, 90 is down.</summary>
     public double ShadowAngle { get => _shadowAngle; set => Set(ref _shadowAngle, value); }
     public Color ShadowColor { get => _shadowColor; set => Set(ref _shadowColor, value); }
+    double _shadowBlur, _spacing, _lines = 1;
+    /// <summary>How soft the edge of the shadow is, in output pixels for 96 px text. 0 is a hard edge.</summary>
+    [SkipUsual(0.0)] public double ShadowBlur { get => _shadowBlur; set => Set(ref _shadowBlur, Math.Clamp(value, 0, 96)); }
+    /// <summary>More room between the letters, in output pixels; less when it is below 0.</summary>
+    [SkipUsual(0.0)] public double LetterSpacing { get => _spacing; set => Set(ref _spacing, Math.Clamp(value, -20, 100)); }
+    /// <summary>The height of a line, as a part of its usual height.</summary>
+    [SkipUsual(1.0)] public double LineSpacing { get => _lines; set => Set(ref _lines, Math.Clamp(value, 0.5, 3)); }
     /// <summary>The outline around the words of a text object, or the border of a shape. 0 is none.</summary>
     public double StrokeWidth { get => _stroke; set => Set(ref _stroke, Math.Clamp(value, 0, 24)); }
     public Color StrokeColor { get => _strokeColor; set => Set(ref _strokeColor, value); }
@@ -104,6 +116,15 @@ public sealed class CanvasObject : Observable
     /// <summary>What a shape is made of, such as Glass: the name of a shader with the use Shape. Empty for a plain color. Its values are in Values.</summary>
     [SkipEmpty] public string Material { get => _material; set => Set(ref _material, value); }
 
+    string _source = "", _showFor = "";
+    ShowRule _show;
+    /// <summary>What a Live object shows: "slide", "next", or "screen:" and the key of a screen.</summary>
+    [SkipEmpty] public string Source { get => _source; set => Set(ref _source, value); }
+    /// <summary>When the object is on the screens. An editor always shows it.</summary>
+    [SkipUsual(ShowRule.Always)] public ShowRule Show { get => _show; set => Set(ref _show, value); }
+    /// <summary>The timer or the capture that Show is about, by name; empty for any of them. ContentLinks keeps it right after a rename.</summary>
+    [SkipEmpty] public string ShowFor { get => _showFor; set => Set(ref _showFor, value); }
+
     PictureBlend _blend;
     /// <summary>How the object mixes with what is below it.</summary>
     [SkipEmpty] public PictureBlend Blend { get => _blend; set => Set(ref _blend, value); }
@@ -116,24 +137,25 @@ public sealed class CanvasObject : Observable
     /// <summary>The object came into a slide with a theme. The next theme takes it out again.</summary>
     [SkipUsual(false)] public bool FromTheme { get; set; }
 
-    public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", CanvasKind.Shader => "\uE790", CanvasKind.Filter => "\uE71C", _ => "\uEB9F" };
+    public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", CanvasKind.Shader => "\uE790", CanvasKind.Filter => "\uE71C", CanvasKind.Live => "\uE7F4", _ => "\uEB9F" };
 
     /// <summary>A copy with no owner and no listeners.</summary>
     public CanvasObject Clone() => new CanvasObject
     {
         Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
-        Form = Form, Points = Points, Depth = Depth, Material = Material,
+        Form = Form, Points = Points, Depth = Depth, Material = Material, Source = Source, Show = Show, ShowFor = ShowFor,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
 
-    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, fit, shadow, outline, fill, radius, filters, blend) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
+    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, spacing, fit, shadow, outline, fill, radius, filters, blend) and, if <paramref name="geometry"/>, X, Y, W and H. Never copies Text or Name.</summary>
     public void CopyStyleFrom(CanvasObject other, bool geometry)
     {
         FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic;
         Align = other.Align; VAlign = other.VAlign; TextColor = other.TextColor; Case = other.Case; ScaleToFit = other.ScaleToFit;
         Shadow = other.Shadow; ShadowDistance = other.ShadowDistance; ShadowAngle = other.ShadowAngle; ShadowColor = other.ShadowColor;
+        ShadowBlur = other.ShadowBlur; LetterSpacing = other.LetterSpacing; LineSpacing = other.LineSpacing;
         StrokeWidth = other.StrokeWidth; StrokeColor = other.StrokeColor; Fill = other.Fill; CornerRadius = other.CornerRadius;
         Filters = other.Filters; Blend = other.Blend;
         // A material belongs to a shape, so words that take the style of a shape do not get it, and a shader layer keeps its own values.
@@ -159,7 +181,7 @@ public sealed class CanvasObject : Observable
     /// <summary>Every value the screen draws, in one string. When it changes, the object must draw again.</summary>
     public string DrawKey =>
         $"{Kind},{X},{Y},{W},{H},{Rotation},{Opacity},{FontFamily},{ShownSize},{Bold},{Italic},{Align},{VAlign},{TextColor},{ShownText},{ScaleToFit}," +
-        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Form},{Points},{Depth},{Material},{Blend},{string.Join(";", Filters)}";
+        $"{Shadow},{ShadowDistance},{ShadowAngle},{ShadowColor},{StrokeWidth},{StrokeColor},{Fill},{CornerRadius},{MediaFile},{Shader},{Code},{Values},{Form},{Points},{Depth},{Material},{Blend},{ShadowBlur},{LetterSpacing},{LineSpacing},{Source},{Show},{ShowFor},{string.Join(";", Filters)}";
 
     /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
     public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;
