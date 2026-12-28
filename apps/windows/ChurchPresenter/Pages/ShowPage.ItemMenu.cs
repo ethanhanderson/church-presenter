@@ -36,6 +36,14 @@ public sealed partial class ShowPage
         else menu.ShowAt(row);
     }
 
+    void OnHeaderMenu(SectionHeader header, FrameworkElement at)
+    {
+        if (header.Tag is not ServiceSection section) return;
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        FillHeaderMenu(menu.Items, section);
+        menu.ShowAt(at);
+    }
+
     /// <summary>The commands of a header. A header is no tab stop, so the menu of each item under it has them too.</summary>
     void FillHeaderMenu(IList<MenuFlyoutItemBase> items, ServiceSection section)
     {

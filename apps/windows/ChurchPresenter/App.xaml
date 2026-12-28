@@ -86,10 +86,6 @@
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
             </Style>
-            <!-- The same label on a row that is filled with a color. The fill is always dark enough for white. -->
-            <Style x:Key="ColoredHeaderTextStyle" TargetType="TextBlock" BasedOn="{StaticResource PaneHeaderTextStyle}">
-                <Setter Property="Foreground" Value="White" />
-            </Style>
 
             <!-- Card: the standard WinUI card surface. -->
             <Style x:Key="CardBorderStyle" TargetType="Border">

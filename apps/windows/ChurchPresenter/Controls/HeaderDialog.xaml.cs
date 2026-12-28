@@ -1,5 +1,4 @@
 using ChurchPresenter.Data;
-using ChurchPresenter.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -10,8 +9,7 @@ namespace ChurchPresenter.Controls;
 /// <summary>A color of the header palette, or none.</summary>
 public sealed record HeaderColor(string Name, Color? Color)
 {
-    /// <summary>As the header row shows it.</summary>
-    public Brush? Brush => Color is { } c ? new SolidColorBrush(SlideItem.Readable(c)) : null;
+    public Brush? Brush => Color is { } c ? new SolidColorBrush(c) : null;
     public Visibility NoneVisibility => Ui.Vis(Color is null);
     public override string ToString() => Name;
 }
