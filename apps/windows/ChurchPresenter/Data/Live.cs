@@ -579,11 +579,12 @@ public sealed partial class LiveState : Observable
         return true;
     }
 
-    /// <summary>Changes the layer set a look gives one screen; null leaves that screen as it is. The live look changes the screens at once.</summary>
-    public void SetLookLayers(LookPreset look, string screen, string? set)
+    /// <summary>Changes the layer sets that a look gives these screens, by key; null leaves a screen as it is. The live look changes the screens at once.</summary>
+    public void SetLookLayers(LookPreset look, IReadOnlyDictionary<string, string?> sets)
     {
         bool live = LiveLook == look;
-        if (set is null) look.Layers.Remove(screen); else look.Layers[screen] = set;
+        foreach (var (screen, set) in sets)
+            if (set is null) look.Layers.Remove(screen); else look.Layers[screen] = set;
         if (live) ApplyLook(look.Name); else RaiseOutput();
     }
 

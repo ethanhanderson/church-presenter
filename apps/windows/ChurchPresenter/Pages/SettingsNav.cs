@@ -21,7 +21,7 @@ public static class SettingsNav
     public static readonly Crumb Inputs = new("Video inputs", typeof(InputsSettingsPage));
     public static readonly Crumb Audio = new("Audio", typeof(AudioSettingsPage));
     public static readonly Crumb Screens = new("Screens", typeof(ScreensSettingsPage));
-    public static readonly Crumb LayerSets = new("Looks and layer sets", typeof(LayerSetsSettingsPage));
+    public static readonly Crumb Looks = new("Looks", typeof(LooksSettingsPage));
     public static readonly Crumb StageLayouts = new("Stage layouts", typeof(StageLayoutsSettingsPage));
     public static readonly Crumb Groups = new("Groups and labels", typeof(GroupsSettingsPage));
     public static readonly Crumb Shortcuts = new("Keyboard shortcuts", typeof(ShortcutsSettingsPage));

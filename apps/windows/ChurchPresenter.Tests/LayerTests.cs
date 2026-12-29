@@ -129,6 +129,45 @@ public sealed class LayerTests
     }
 
     [TestMethod]
+    public void AnEditOfALookIsOneStepAndACopyLeavesTheOtherScreensAlone()
+    {
+        LookPreset look = LookPresets.Find("Teaching")!, media = LookPresets.Find("Media only")!;
+        var lobby = Live.Screens.First(s => s.Key == "lobby");
+        Live.ApplyLook(look.Name);
+        bool Shows(Screen s) => LookCatalog.Find(look.Layers[s.Key]).ShowsLayer("props");
+
+        // "Full" is on both screens, so a change of one reaches the other.
+        LookEdits.Change("Hide Props", look, new[] { lobby }, s => s.Set("props", false));
+        Assert.IsFalse(Shows(Main) || Shows(lobby));
+        UndoStack.Edit.Undo();
+        Assert.IsTrue(Shows(Main) && Shows(lobby));
+
+        LookEdits.Separate(look, new[] { lobby });
+        Assert.AreEqual("Lobby in Teaching", lobby.Look, "the look is live, so the screen follows");
+        LookEdits.Change("Hide Props", look, new[] { lobby }, s => s.Set("props", false));
+        Assert.IsTrue(Shows(Main) && !Shows(lobby));
+        Assert.AreSame(look, Live.LiveLook);
+        UndoStack.Edit.Undo();
+        UndoStack.Edit.Undo();
+        Assert.AreEqual("Full", lobby.Look);
+        Assert.IsNull(LookCatalog.All.FirstOrDefault(l => l.Name == "Lobby in Teaching"));
+
+        // A look that is not live leaves the screens alone, and null takes a screen out of it.
+        LookEdits.Give(media, new[] { Main, lobby }, "Lyrics only");
+        Assert.AreEqual("Full", lobby.Look);
+        LookEdits.Give(media, new[] { lobby }, null);
+        Assert.IsFalse(media.Layers.ContainsKey("lobby"));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual("Lyrics only", media.Layers["lobby"]);
+
+        // The picture of a look has something on each layer that the look shows, also when nothing is live.
+        Live.ClearAll();
+        var plan = Builder().Build(LookEdits.Preview(look, Main), Main, 16 / 9.0);
+        foreach (var key in new[] { "msg", "slide", "media" }) Assert.IsTrue(plan.Layers.Single(l => l.Key == key) is { Opacity: 1, Items.Count: > 0 }, key);
+        Assert.IsFalse(Live.L("slide").IsOn);
+    }
+
+    [TestMethod]
     public void ALayerSetPutsAThemeOnTheWordsOfOneScreen()
     {
         var song = Live.Items.First(i => i.IsSong);

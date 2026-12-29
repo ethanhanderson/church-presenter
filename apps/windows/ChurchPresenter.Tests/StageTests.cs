@@ -39,13 +39,15 @@ public sealed class StageTests
     {
         var set = new Look("Quiet", "");
         ContentLists.Add("Add", set);
-        var row = new Pages.LookRow { Look = set };
-        Assert.AreEqual("Not used", row.UsedBy);
-        ContentLists.Add("Add", new LookPreset("Prayer", "", new() { [Main.Key] = "Quiet" }));
-        Assert.AreEqual("Used by Prayer", row.UsedBy);
+        CollectionAssert.Contains(LookEdits.Unused, set);
+        var look = new LookPreset("Prayer", "", new() { [Main.Key] = "Quiet" });
+        ContentLists.Add("Add", look);
+        CollectionAssert.DoesNotContain(LookEdits.Unused, set);
+        LookEdits.Give(look, new[] { Main }, null);
+        CollectionAssert.Contains(LookEdits.Unused, set);
         var before = Main.Look;
         Main.Look = "Quiet";
-        Assert.AreEqual(Main.Name, row.UsedBy);
+        CollectionAssert.DoesNotContain(LookEdits.Unused, set);
         Main.Look = before;
     }
 

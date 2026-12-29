@@ -55,7 +55,7 @@
             <controls:NavCard x:Name="ScreensCard" Header="Screens" Opened="OnScreensClick" AutomationProperties.AutomationId="ScreensSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <controls:NavCard Header="Looks and layer sets" Description="Which layers each audience screen shows, and the looks that switch them all from the title bar." Opened="OnLayerSetsClick" AutomationProperties.AutomationId="LayerSetsSettingsCard">
+            <controls:NavCard Header="Looks" Description="What each audience screen shows. The title bar switches all of them at once." Opened="OnLooksClick" AutomationProperties.AutomationId="LooksSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE890;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
             <controls:NavCard Header="Stage layouts" Description="What stage screens and confidence monitors show. Layouts open in the Edit page." Opened="OnStageLayoutsClick" AutomationProperties.AutomationId="StageLayoutsSettingsCard">

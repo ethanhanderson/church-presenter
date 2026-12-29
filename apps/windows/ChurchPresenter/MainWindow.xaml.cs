@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window
     (Type Page, object? Parameter)? _pendingSettings;
 
     /// <summary>
-    /// Opens a Settings sub-page (Screens, Looks and layer sets, Stage layouts, Macros) from any page. Ensures: Settings is the selected
+    /// Opens a Settings sub-page (Screens, Looks, Stage layouts, Macros) from any page. Ensures: Settings is the selected
     /// navigation item and the frame shows <paramref name="page"/>, also when Settings was already selected and no
     /// selection change comes.
     /// </summary>
@@ -400,7 +400,7 @@ public sealed partial class MainWindow : Window
         save.Click += (_, _) => Ask.Name(LookButton, "Name of the look", "", "Save", name => _live.SaveLook(Library.FreeName(name, LookPresets.All.Select(l => l.Name))));
         LookMenu.Items.Add(save);
         var edit = new MenuFlyoutItem { Text = "Edit looks…" };
-        edit.Click += (_, _) => OpenSettings(typeof(LayerSetsSettingsPage));
+        edit.Click += (_, _) => OpenSettings(typeof(LooksSettingsPage));
         LookMenu.Items.Add(edit);
     }
 
