@@ -53,6 +53,14 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeSlideNew.Click += (_, _) => AddSlide(false);
         ThemeSlideDuplicate.Click += (_, _) => AddSlide(true);
         ThemeSlideDelete.Click += (_, _) => DeleteSlide();
+        ThemeSlideList.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Delete) return;
+            e.Handled = true;
+            if (!ThemeSlideDelete.IsEnabled || e.KeyStatus.WasKeyDown) return;
+            DeleteSlide();
+            DispatcherQueue.TryEnqueue(() => (ThemeSlideList.ContainerFromItem(ThemeSlideList.SelectedItem) as Control)?.Focus(FocusState.Programmatic));
+        };
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
         ThemeApplyItem.Click += (_, _) => ApplyToItem();
@@ -60,6 +68,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemePreviewWords.SelectionChanged += (_, _) => { if (!_syncing) Refresh(); };
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
+        Canvas.DeleteSelected = ObjList.DeleteSelected;
+        Canvas.EditWords = Ins.EditWords;
         ObjList.SelectionChanged += (_, o) => Select(o);
         InsDeselect.Click += (_, _) => Select(null);
         ThemeSlideName.LostFocus += (_, _) => CommitName();
@@ -165,7 +175,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     {
         if (_theme is null || _slide is null) return "Not used yet";
         var users = ThemeCatalog.UsedBy(_theme, _slide);
-        return users.Count == 0 ? "Not used yet" : string.Join("\n", users.Select(i => i.Title));
+        return users.Count == 0 ? "Not used yet" : string.Join("\n", users.Select(i => i.Title).Distinct());
     }
 
     void ShowSelection()
@@ -292,6 +302,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     {
         if (_slide is not { } slide) return;
         int at = place ?? slide.Objects.Count;
+        o.Among(slide.Objects);
         UndoStack.Edit.Do(step,
             () => { slide.Objects.Insert(at, o); _selected = o; },
             () => { slide.Objects.Remove(o); if (ReferenceEquals(_selected, o)) _selected = null; });

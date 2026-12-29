@@ -91,7 +91,7 @@ public sealed partial class NewFromText : UserControl
         _open = true;
         try
         {
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+            if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
             content.Make(); // The last letters can be newer than the preview.
             return content._item;
         }

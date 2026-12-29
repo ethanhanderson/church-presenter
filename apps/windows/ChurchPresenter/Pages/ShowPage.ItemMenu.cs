@@ -101,7 +101,9 @@ public sealed partial class ShowPage
         items.Add(MenuCommand("Rename…", "\uE8AC", true, () => RenameItem(item)));
         items.Add(new MenuFlyoutSeparator());
         // The text gives the reason, because a disabled menu item shows no tooltip.
-        items.Add(MenuCommand(_live.IsOnAir(item) ? "Remove from service (on screen now)" : "Remove from service", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item)));
+        var remove = MenuCommand(_live.IsOnAir(item) ? "Remove from service (on screen now)" : "Remove from service", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item));
+        remove.KeyboardAcceleratorTextOverride = "Delete";
+        items.Add(remove);
     }
 
     static IList<MenuFlyoutItemBase> AddSub(IList<MenuFlyoutItemBase> items, string text, string glyph)
@@ -209,6 +211,6 @@ public sealed partial class ShowPage
         };
         name.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length > 0;
         name.Loaded += (_, _) => name.SelectAll();
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) _live.RenameItem(item, name.Text.Trim());
+        if (await dialog.AskAsync() == ContentDialogResult.Primary) _live.RenameItem(item, name.Text.Trim());
     }
 }

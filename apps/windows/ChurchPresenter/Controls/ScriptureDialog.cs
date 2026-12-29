@@ -26,7 +26,7 @@ public static class ScriptureDialog
             RequestedTheme = (root.Content as FrameworkElement)?.ActualTheme ?? ElementTheme.Default,
         };
         lookup.SelectionChanged += () => dialog.IsPrimaryButtonEnabled = lookup.HasSelection;
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
         return LiveState.Current.AddScripture(lookup.Reference, lookup.TranslationName, lookup.SelectedVerses, lookup.Options, under);
     }
 }

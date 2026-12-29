@@ -263,6 +263,17 @@ public sealed class CaptureTests
     }
 
     [TestMethod]
+    public void ADoubleClickOnStartDoesNotStopTheRecording()
+    {
+        var preset = Add(new() { Name = "Recording" });
+        for (int i = 0; i < 4; i++) Live.PressCapture(preset);
+        Assert.AreEqual(CaptureState.Starting, Live.CaptureRuns.Single().State);
+        Thread.Sleep(700);
+        Live.PressCapture(preset);
+        Assert.AreEqual(CaptureState.Stopping, Live.CaptureRuns.Single().State, "a later click stops it");
+    }
+
+    [TestMethod]
     public void AStreamWithoutAnAddressOrAKeyDoesNotStart()
     {
         var preset = Add(new() { Name = "Stream", To = CaptureTo.Stream });

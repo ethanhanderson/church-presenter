@@ -31,6 +31,12 @@ public sealed partial class ObjectList : UserControl
     {
         InitializeComponent();
         ObjList.ItemsSource = _rows;
+        ObjList.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Delete) return;
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown && SelectedObject is { IsLocked: false }) DeleteSelected();
+        };
         Unloaded += (_, _) => Unwatch();
         UpdateButtons();
     }
@@ -104,7 +110,10 @@ public sealed partial class ObjectList : UserControl
         UndoStack.Edit.Do($"{name} {o.Name}", () => list.Move(from, to), () => list.Move(to, from));
     }
 
-    void OnDelete(object sender, RoutedEventArgs e)
+    void OnDelete(object sender, RoutedEventArgs e) => DeleteSelected();
+
+    /// <summary>Deletes the selected object in one undo step. The words object stays.</summary>
+    internal void DeleteSelected()
     {
         if (SelectedObject is not { IsSlideText: false } o || Objects is not { } list) return;
         int at = list.IndexOf(o);

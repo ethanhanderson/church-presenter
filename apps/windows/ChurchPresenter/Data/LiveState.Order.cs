@@ -118,18 +118,33 @@ public sealed partial class LiveState
         UndoStack.Edit.Do($"Edit {before.Title}", () => Set((title, [.. actions])), () => Set(before));
     }
 
-    /// <summary>Puts a new item in the service, as the last one under a header, as one undo step. No header gives the last one.</summary>
-    public void AddItem(ServiceItem item, ServiceSection? under = null)
+    /// <summary>
+    /// Puts an item in the service under a header, as one undo step. No header gives the last one, and no index the end. The undo keeps a
+    /// slide of the item on the screens until the next one is taken.
+    /// </summary>
+    public void AddItem(ServiceItem item, ServiceSection? under = null, int? index = null, string verb = "Add")
     {
         Library.Keep(item);
         var section = under is not null && Service.Contains(under) ? under : LastSection;
-        UndoStack.Edit.Do($"Add {item.Title}", () =>
+        int at = index ?? section.Count;
+        string? arrangement = null;
+        UndoStack.Edit.Do($"{verb} {item.Title}", () =>
         {
-            if (!Service.Contains(section) || section.Contains(item)) return;
-            section.Add(item);
+            if (!Service.Contains(section) || SectionOf(item) is not null) return;
+            if (arrangement is not null) Library.Join(item, arrangement);
+            section.Insert(Trash.At(at, section.Count), item);
             item.Section = section.Name;
             RebuildSlides();
-        }, () => { if (section.Remove(item)) { Library.LeaveService(item); RebuildSlides(); } });
+        }, () =>
+        {
+            if (SectionOf(item) is not { } now) return;
+            var held = Spots.Where(spot => On(spot) is { } s && s.Item == item && Shows(spot, s)).Select(spot => (Spot: spot, Slide: On(spot))).ToList();
+            arrangement = item.Arrangement;
+            now.Remove(item);
+            Library.LeaveService(item);
+            foreach (var (spot, slide) in held) spot.Set(-1, slide);
+            RebuildSlides();
+        });
     }
 
     /// <summary>Puts an independent copy of the item right after it, as one undo step. Returns the copy.</summary>
@@ -137,16 +152,7 @@ public sealed partial class LiveState
     {
         if (SectionOf(item) is not { } section) return null;
         var copy = SongEdit.CopyOf(item);
-        Library.Keep(copy);
-        UndoStack.Edit.Do($"Duplicate {item.Title}",
-            () =>
-            {
-                if (!Service.Contains(section)) return;
-                section.Insert(section.IndexOf(item) is var at && at >= 0 ? at + 1 : section.Count, copy);
-                copy.Section = section.Name;
-                RebuildSlides();
-            },
-            () => { if (SectionOf(copy) is { } s) { s.Remove(copy); RebuildSlides(); } });
+        AddItem(copy, section, section.IndexOf(item) + 1, "Duplicate");
         return copy;
     }
 

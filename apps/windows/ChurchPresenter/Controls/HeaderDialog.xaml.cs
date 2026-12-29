@@ -38,12 +38,12 @@ public sealed partial class HeaderDialog : ContentDialog
     public static async Task<ServiceSection?> AddAsync(XamlRoot root, ServiceSection? after)
     {
         var dialog = new HeaderDialog(root, "New header", "Add header", "", null);
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? LiveState.Current.AddSection(dialog.NameBox.Text.Trim(), dialog.Chosen, after) : null;
+        return await dialog.AskAsync() == ContentDialogResult.Primary ? LiveState.Current.AddSection(dialog.NameBox.Text.Trim(), dialog.Chosen, after) : null;
     }
 
     public static async Task EditAsync(XamlRoot root, ServiceSection section)
     {
         var dialog = new HeaderDialog(root, "Name and color", "Save", section.Name, section.Color);
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) LiveState.Current.EditSection(section, dialog.NameBox.Text.Trim(), dialog.Chosen);
+        if (await dialog.AskAsync() == ContentDialogResult.Primary) LiveState.Current.EditSection(section, dialog.NameBox.Text.Trim(), dialog.Chosen);
     }
 }

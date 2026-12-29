@@ -39,10 +39,25 @@ public static class Program
         };
         Application.Start(p =>
         {
-            SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
+            SynchronizationContext.SetSynchronizationContext(new UiContext(DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });
         return 0;
+    }
+
+    /// <summary>
+    /// Runs the code after an await on the UI thread. An error there does not reach Application.UnhandledException: Windows ends the app
+    /// at once, with the screens. This one gives it to the same place as every other error.
+    /// </summary>
+    sealed class UiContext(DispatcherQueue queue) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => queue.TryEnqueue(() =>
+        {
+            try { d(state); }
+            catch (Exception e) when (App.Outlives(e)) { }
+        });
+        public override void Send(SendOrPostCallback d, object? state) => throw new NotSupportedException();
+        public override SynchronizationContext CreateCopy() => new UiContext(queue);
     }
 
     /// <summary>

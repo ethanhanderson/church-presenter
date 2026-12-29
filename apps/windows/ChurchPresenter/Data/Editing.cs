@@ -42,6 +42,21 @@ public sealed class CanvasObject : Observable
     Color _textColor = Color.FromArgb(255, 255, 255, 255), _fill = Color.FromArgb(0, 0, 0, 0);
     Color _strokeColor = Color.FromArgb(255, 0, 0, 0), _shadowColor = Color.FromArgb(0x99, 0, 0, 0);
 
+    /// <summary>The place over the shaders and pictures at the back, and under all the rest.</summary>
+    internal static int BackgroundPlace(IEnumerable<CanvasObject> objects) => objects.TakeWhile(o => o.Kind is CanvasKind.Shader or CanvasKind.Media).Count();
+
+    /// <summary>
+    /// Makes a new object ready to join the others: its name is its own, and it does not lie exactly on another one, where nobody would
+    /// see that there are two. One that fills the frame stays in its place.
+    /// </summary>
+    internal CanvasObject Among(IReadOnlyCollection<CanvasObject> others)
+    {
+        Name = Library.FreeName(Name, others.Select(o => o.Name));
+        if (W >= 1920 && H >= 1080) return this;
+        while (others.Any(o => o.X == X && o.Y == Y && o.W == W && o.H == H) && X + 80 < 1920 && Y + 80 < 1080) (X, Y) = (X + 40, Y + 40);
+        return this;
+    }
+
     public CanvasKind Kind { get => _kind; set => Set(ref _kind, value); }
     public string Name { get => _name; set => Set(ref _name, value); }
     public double X { get => _x; set => Set(ref _x, value); }
@@ -681,7 +696,7 @@ public static partial class SongEdit
 }
 
 /// <summary>
-/// Undo and redo for the Edit page. Each step is a pair of actions; Do runs the redo action once.
+/// Undo and redo for every edit of the app. Each step is a pair of actions; Do runs the redo action once.
 /// Ensures: a new step clears the redo list; CanUndo and CanRedo raise change notifications.
 /// </summary>
 public sealed class UndoStack : Observable
@@ -704,6 +719,8 @@ public sealed class UndoStack : Observable
     public object? UndoAbout => _undo.Count > 0 ? _undo[^1].About : null;
     public object? RedoAbout => _redo.Count > 0 ? _redo[^1].About : null;
     public DateTime UndoTime => _undo.Count > 0 ? _undo[^1].Time : default;
+    /// <summary>When the last new step came, also when it was taken back since.</summary>
+    public DateTime LastTime { get; private set; }
 
     /// <summary>Does a step. One that throws is not recorded.</summary>
     public void Do(string name, Action redo, Action undo, object? by = null, object? about = null)
@@ -754,6 +771,7 @@ public sealed class UndoStack : Observable
     {
         _undo.Clear();
         _redo.Clear();
+        LastTime = DateTime.Now;
         Notify();
     }
 
@@ -763,7 +781,7 @@ public sealed class UndoStack : Observable
 
     void Push(string name, Action redo, Action undo, object? by = null, object? about = null)
     {
-        _undo.Add((name, redo, undo, by, about, DateTime.Now));
+        _undo.Add((name, redo, undo, by, about, LastTime = DateTime.Now));
         if (_undo.Count > Limit) _undo.RemoveAt(0);
         _redo.Clear();
         Notify();

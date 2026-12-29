@@ -179,9 +179,11 @@ public sealed class InputTests
         Assert.IsGreaterThan(0.8, clock.Elapsed.TotalSeconds, "a live picture runs with the clock");
         player.Source = null;
         (byte B, byte G, byte R) At(byte[] p, int x, int y) => (p[(y * 640 + x) * 4], p[(y * 640 + x) * 4 + 1], p[(y * 640 + x) * 4 + 2]);
-        var (b, g, r) = At(pictures[1], 600, 20);
+        // The white line is 8 pixels wide and starts where the clock says, so it can cover one of the two places, but not both.
+        (byte B, byte G, byte R) Darker(int x, int y) { var (one, two) = (At(pictures[1], x, y), At(pictures[1], x + 20, y)); return one.R < two.R ? one : two; }
+        var (b, g, r) = Darker(590, 20);
         Assert.IsTrue(b > 150 && g < 50 && r < 50, $"the last bar is blue, at the top: {r} {g} {b}");
-        Assert.IsLessThan(60, At(pictures[1], 20, 350).R, "the dark end of the ramp is at the bottom");
+        Assert.IsLessThan(60, Darker(10, 350).R, "the dark end of the ramp is at the bottom");
         Assert.IsFalse(pictures[0].AsSpan().SequenceEqual(pictures[1]), "the line moves");
     }
 }

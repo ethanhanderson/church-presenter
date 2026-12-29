@@ -75,7 +75,7 @@ public sealed partial class CaptureMenu : UserControl
     void OnAct(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: CaptureRow r }) return;
-        if (Live.IsCapturing(r.Preset)) Live.StopCapture(r.Preset); else Live.StartCapture(r.Preset);
+        Live.PressCapture(r.Preset);
     }
 
     void OnEdit(object sender, RoutedEventArgs e) { Menu.Hide(); Edits?.Invoke(); }

@@ -20,7 +20,9 @@ namespace ChurchPresenter.Controls.Editor;
 /// Hidden objects are not drawn; locked objects are drawn but cannot be picked.
 /// A drag on the selection moves it and snaps its edges and center to the frame, the safe area and the other objects
 /// (hold Alt to place it freely). A drag on a handle resizes it; hold Shift on a corner to keep its shape.
-/// Each drag is one undo step.
+/// Each drag is one undo step. A drag always leaves a part of the object on the frame, so it can be dragged back.
+/// With the focus here, the arrows move the selection by one pixel (ten with Shift), Delete deletes it, and Escape takes back
+/// the drag, or clears the selection. A held arrow is one undo step.
 /// </summary>
 public sealed partial class EditorCanvas : UserControl
 {
@@ -31,6 +33,12 @@ public sealed partial class EditorCanvas : UserControl
     public IList<CanvasObject>? Objects { get => (IList<CanvasObject>?)GetValue(ObjectsProperty); set => SetValue(ObjectsProperty, value); }
     public CanvasObject? SelectedObject { get => (CanvasObject?)GetValue(SelectedObjectProperty); set => SetValue(SelectedObjectProperty, value); }
     public bool ShowSafeArea { get => (bool)GetValue(ShowSafeAreaProperty); set => SetValue(ShowSafeAreaProperty, value); }
+
+    /// <summary>Deletes the selected object: the list beside the canvas does it, so its button and the key are the same.</summary>
+    internal Action? DeleteSelected { get; set; }
+
+    /// <summary>A double click on words opens them for typing, in the inspector.</summary>
+    internal Action? EditWords { get; set; }
 
     /// <summary>Raised when a click on the canvas changes the selection (not when SelectedObject is set in code).</summary>
     public event EventHandler<CanvasObject?>? SelectionChanged;
@@ -75,6 +83,12 @@ public sealed partial class EditorCanvas : UserControl
         Frame.PointerMoved += OnMoved;
         Frame.PointerReleased += OnReleased;
         Frame.PointerCaptureLost += OnCaptureLost;
+        Frame.DoubleTapped += (_, e) => { if (SelectedObject is { Kind: CanvasKind.Text, IsLocked: false } o && Contains(o, e.GetPosition(Frame))) EditWords?.Invoke(); };
+        KeyDown += OnKeyDown;
+        KeyUp += (_, _) => EndNudge();
+        LostFocus += (_, _) => EndNudge();
+        // The outline of an object that is partly off the frame must not cover what is around the canvas.
+        SizeChanged += (_, e) => Clip = new RectangleGeometry { Rect = new(-Margin.Left, -Margin.Top, e.NewSize.Width + Margin.Left + Margin.Right, e.NewSize.Height + Margin.Top + Margin.Bottom) };
         Loaded += (_, _) => Follow();
         Unloaded += (_, _) => Follow();
     }
@@ -173,6 +187,8 @@ public sealed partial class EditorCanvas : UserControl
     void OnPressed(object sender, PointerRoutedEventArgs e)
     {
         var p = e.GetCurrentPoint(Frame).Position;
+        EndNudge();
+        Focus(FocusState.Pointer);
         // A handle of the selection wins over the objects under it.
         if (SelectedObject is { IsLocked: false, IsHidden: false } sel && HandleAt(sel, p) is { } handle)
         {
@@ -208,9 +224,68 @@ public sealed partial class EditorCanvas : UserControl
             x = Snap(x, d.W, XLines(d.Target), true);
             y = Snap(y, d.H, YLines(d.Target), false);
         }
-        d.Target.X = Math.Round(x);
-        d.Target.Y = Math.Round(y);
+        MoveTo(d.Target, x, y);
         DrawGuides();
+    }
+
+    /// <summary>How much of an object stays on the frame, so a user can always see it and get hold of it.</summary>
+    const double StaysOn = 48;
+
+    static void MoveTo(CanvasObject o, double x, double y)
+    {
+        double w = Math.Min(StaysOn, o.W), h = Math.Min(StaysOn, o.H);
+        o.X = Math.Round(Math.Clamp(x, w - o.W, 1920 - w));
+        o.Y = Math.Round(Math.Clamp(y, h - o.H, 1080 - h));
+    }
+
+    // ---- Keys ----
+
+    /// <summary>The selection as it was before the arrow that is down now.</summary>
+    Drag? _nudge;
+
+    void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        // The code box is in this control too, and its keys are for text.
+        if (!ReferenceEquals(e.OriginalSource, this) || SelectedObject is not { } o || IsDown(VirtualKey.Control) || IsDown(VirtualKey.Menu)) return;
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            if (_drag is { } d)
+            {
+                _drag = null;
+                Frame.ReleasePointerCaptures();
+                (o.X, o.Y, o.W, o.H) = (d.X, d.Y, d.W, d.H);
+                _guides.Clear();
+                Redraw();
+                return;
+            }
+            SelectedObject = null;
+            RaiseSelection(null);
+            return;
+        }
+        if (o.IsLocked || o.IsHidden || _drag is not null) return;
+        if (e.Key == VirtualKey.Delete)
+        {
+            e.Handled = true;
+            if (!e.KeyStatus.WasKeyDown) DeleteSelected?.Invoke();
+            return;
+        }
+        double step = IsDown(VirtualKey.Shift) ? 10 : 1;
+        (double X, double Y)? by = e.Key switch
+        {
+            VirtualKey.Left => (-step, 0), VirtualKey.Right => (step, 0), VirtualKey.Up => (0, -step), VirtualKey.Down => (0, step), _ => null,
+        };
+        if (by is not { } move) return;
+        e.Handled = true;
+        _nudge ??= new Drag(o, default, o.X, o.Y, o.W, o.H, null) { Moved = true };
+        MoveTo(o, o.X + move.X, o.Y + move.Y);
+    }
+
+    void EndNudge()
+    {
+        if (_nudge is not { } n) return;
+        _nudge = null;
+        Record(n);
     }
 
     // ---- Resizing ----
@@ -309,7 +384,11 @@ public sealed partial class EditorCanvas : UserControl
         if (_drag is not { } d) return;
         _drag = null;
         if (_guides.Count > 0) { _guides.Clear(); Redraw(); }
-        if (!d.Moved) return;
+        if (d.Moved) Record(d);
+    }
+
+    static void Record(Drag d)
+    {
         var o = d.Target;
         var (ox, oy, ow, oh) = (d.X, d.Y, d.W, d.H);
         var (nx, ny, nw, nh) = (o.X, o.Y, o.W, o.H);

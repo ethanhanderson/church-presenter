@@ -91,8 +91,26 @@ public static class Ask
         });
     }
 
+    static bool _picking;
+
+    /// <summary>
+    /// Opens one Windows picker. A second click while it opens, or is open, answers with none: Windows would keep each picker in a line
+    /// and show the next one after the user cancels the first.
+    /// </summary>
+    static async Task<T> PickAsync<T>(T none, Func<Task<T>> pick)
+    {
+        if (_picking) return none;
+        _picking = true;
+        try { return await pick(); }
+        finally { _picking = false; }
+    }
+
+    /// <summary>The Windows folder picker. Returns the path; null when the user cancels.</summary>
+    public static Task<string?> FolderAsync(FrameworkElement from, PickerLocationId start) => PickAsync<string?>(null, async () =>
+        (await new FolderPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = start, CommitButtonText = "Use this folder" }.PickSingleFolderAsync())?.Path);
+
     /// <summary>The Windows file picker for media files. Returns their paths; none when the user cancels.</summary>
-    public static async Task<IReadOnlyList<string>> MediaFilesAsync(FrameworkElement from, bool many, bool? audio = null)
+    public static Task<IReadOnlyList<string>> MediaFilesAsync(FrameworkElement from, bool many, bool? audio = null) => PickAsync<IReadOnlyList<string>>([], async () =>
     {
         var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId)
         {
@@ -103,16 +121,16 @@ public static class Ask
             if (audio is null || audio == (type == MediaType.Audio)) picker.FileTypeFilter.Add(extension);
         if (many) return (await picker.PickMultipleFilesAsync()).Select(f => f.Path).ToList();
         return await picker.PickSingleFileAsync() is { } one ? new[] { one.Path } : Array.Empty<string>();
-    }
+    });
 
     /// <summary>The Windows file picker for one text file. Returns its path; null when the user cancels.</summary>
-    public static async Task<string?> TextFileAsync(FrameworkElement from)
+    public static Task<string?> TextFileAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
     {
         var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = "Use this file" };
         picker.FileTypeChoices.Add("Text files", new List<string> { ".txt", ".text", ".md" });
         picker.FileTypeChoices.Add("All files", new List<string> { "*" });
         return (await picker.PickSingleFileAsync())?.Path;
-    }
+    });
 
     /// <summary>Runs a library change and says why when the disk refuses it. The lists keep what is stored.</summary>
     public static void Try(string what, Action change)

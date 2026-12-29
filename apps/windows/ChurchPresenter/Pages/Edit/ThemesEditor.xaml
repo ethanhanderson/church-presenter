@@ -98,9 +98,9 @@
             <Grid Style="{StaticResource EditorNavigatorStyle}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="2*" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="120" MaxHeight="240" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="Theme slides" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
                 <ListView x:Name="ThemeSlideList" Grid.Row="1" SelectionMode="Single" ItemContainerStyle="{StaticResource ThumbListItemStyle}" AutomationProperties.AutomationId="ThemeSlideList" AutomationProperties.Name="Theme slides">
@@ -120,7 +120,7 @@
                     </ListView.ItemTemplate>
                 </ListView>
                 <TextBlock Grid.Row="2" Text="Objects" Style="{StaticResource PaneHeaderTextStyle}" Margin="16,12,16,4" />
-                <editor:ObjectList x:Name="ObjList" Grid.Row="3" MaxHeight="240" />
+                <editor:ObjectList x:Name="ObjList" Grid.Row="3" />
             </Grid>
 
             <!-- Canvas -->

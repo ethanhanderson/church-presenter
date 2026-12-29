@@ -37,6 +37,20 @@ public partial class LiveState
         CapturesChanged?.Invoke();
     }
 
+    (Guid Preset, long At) _pressed;
+
+    /// <summary>
+    /// The one button that starts and stops a capture. The second click of a double click does nothing: it would stop the recording that
+    /// the first one started, and the operator would believe that it runs.
+    /// </summary>
+    public void PressCapture(CapturePreset preset)
+    {
+        var last = _pressed;
+        _pressed = (preset.Id, Environment.TickCount64);
+        if (last.Preset == preset.Id && _pressed.At - last.At < 600) return;
+        if (IsCapturing(preset)) StopCapture(preset); else StartCapture(preset);
+    }
+
     /// <summary>The operator read why it failed.</summary>
     public void ForgetCapture(CaptureRun run) { if (!run.IsRunning && _captures.Remove(run)) CapturesChanged?.Invoke(); }
 

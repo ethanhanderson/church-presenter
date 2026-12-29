@@ -122,7 +122,7 @@ public sealed partial class MediaSettingsPage : Page
         list.SelectAll();
         Sum();
         CommandKeys.IsPaused = true;
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary ? Chosen() : null; }
+        try { return await dialog.AskAsync() == ContentDialogResult.Primary ? Chosen() : null; }
         finally { CommandKeys.IsPaused = false; }
     }
 

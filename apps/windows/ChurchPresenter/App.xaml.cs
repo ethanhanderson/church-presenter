@@ -15,9 +15,25 @@ public partial class App : Application
     {
         InitializeComponent();
         // Writes every unhandled exception to crash.log next to the exe, so a crash leaves its stack behind.
-        UnhandledException += (_, e) => LogCrash("UI", e.Exception);
+        UnhandledException += (_, e) => e.Handled = Outlives(e.Exception);
         System.AppDomain.CurrentDomain.UnhandledException += (_, e) => LogCrash("Domain", e.ExceptionObject as System.Exception);
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => LogCrash("Task", e.Exception);
+    }
+
+    static readonly Queue<DateTime> _errors = new();
+
+    /// <summary>
+    /// Writes an error of the UI thread to crash.log. True when the app goes on: one command that did not work must not turn the screens
+    /// off in a service. False when errors come one after the other, because the app is then broken and a new start is better.
+    /// </summary>
+    internal static bool Outlives(System.Exception error)
+    {
+        LogCrash("UI", error);
+        while (_errors.TryPeek(out var old) && System.DateTime.Now - old > System.TimeSpan.FromSeconds(10)) _errors.Dequeue();
+        _errors.Enqueue(System.DateTime.Now);
+        if (_errors.Count > 10) return false;
+        LiveState.Current.Announce("That did not work. The details are in crash.log.");
+        return true;
     }
 
     internal static void LogCrash(string source, System.Exception? ex)

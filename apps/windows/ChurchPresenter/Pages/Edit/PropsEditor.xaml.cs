@@ -61,6 +61,8 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropPreviewBehind.SelectionChanged += (_, _) => Canvas.DrawPicture();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
+        Canvas.DeleteSelected = ObjectRows.DeleteSelected;
+        Canvas.EditWords = Ins.EditWords;
         ObjectRows.SelectionChanged += (_, o) => Select(o);
         ObjectDone.Click += (_, _) => Select(null);
         PropName.LostFocus += (_, _) => CommitName();
@@ -207,6 +209,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     void Add(CanvasObject o)
     {
         if (_prop is not { } p) return;
+        o.Among(p.Objects);
         ContentLists.Edit($"Add {o.Name}", p, () => { p.Objects.Add(o); _selected = o; }, () => { p.Objects.Remove(o); if (_selected == o) _selected = null; });
     }
 

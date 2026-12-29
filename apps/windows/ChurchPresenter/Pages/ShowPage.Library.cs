@@ -17,6 +17,8 @@ public sealed partial class ShowPage
 
     async void OnImport(object sender, RoutedEventArgs e)
     {
+        // The pane opens under the pointer, with this button where the Media button was. The second click of a double click is not for it.
+        if (Environment.TickCount64 - _paneOpened < 500) return;
         try { await Import(await Ask.MediaFilesAsync(this, many: true, (BinFolders.SelectedItem as BinFolder)?.IsAudio is true ? true : null)); }
         catch (Exception x) when (AppLibrary.IsDiskError(x)) { _live.Announce($"Import did not work: {x.Message}"); }
     }

@@ -19,6 +19,7 @@
         <Grid.KeyboardAccelerators>
             <!-- The fixed keys. The others come from Shortcuts, because the user can change them. -->
             <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
+            <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnPageKey" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnPageKey" />
         </Grid.KeyboardAccelerators>
@@ -37,13 +38,15 @@
                      action it needs live, adding it to the selected item. Planned passages are added from the outline. -->
                 <AutoSuggestBox
                     x:Name="Search"
-                    MinWidth="240"
+                    Margin="0,0,8,0"
+                    MinWidth="312"
                     MaxWidth="620"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
-                    PlaceholderText="Search songs, scripture, media, commands"
+                    PlaceholderText="Search songs, verses, media, commands"
                     QueryIcon="Find"
                     UpdateTextOnSelect="False"
+                    PreviewKeyDown="OnSearchKey" GettingFocus="OnSearchGettingFocus"
                     TextChanged="OnSearchTextChanged"
                     QuerySubmitted="OnSearchSubmitted">
                     <AutoSuggestBox.ItemTemplate>

@@ -631,8 +631,11 @@ public sealed partial class LiveState : Observable
     /// <summary>True for a place in the show that the operator sees as live.</summary>
     public bool IsLiveAt(int index) => Spots.Any(spot => spot.Index == index && SlideAt(index) is { } slide && Shows(spot, slide));
 
-    /// <summary>The words of a slide show while its layer is on. A media card has no words: it is live while it is the last thing taken, or still plays.</summary>
-    bool Shows(LiveSpot spot, Slide slide) => spot != _cued && L(spot.Layer).IsOn || slide.IsMedia && (spot == _place || new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k)));
+    /// <summary>True for the place that Next and Previous go on from, while it is not live: after a clear, on a cue, or on a media card with no file.</summary>
+    public bool IsPlaceAt(int index) => _place.Index == index && !IsLiveAt(index);
+
+    /// <summary>The words of a slide show while its layer is on. A media card has no words: it is live while its media plays or shows.</summary>
+    bool Shows(LiveSpot spot, Slide slide) => spot != _cued && !slide.IsMedia && L(spot.Layer).IsOn || slide.IsMedia && new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k));
 
     /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides, or -1 for the slide that was taken last.</summary>
     public int NumberOf(int index) => index < 0 ? _place.Carried?.Number ?? 0 : index - FirstOf(Slides[index].Item) + 1;
@@ -779,8 +782,15 @@ public sealed partial class LiveState : Observable
     /// <summary>Clears the named layers, locked or not: the operator asked for exactly these.</summary>
     public void Clear(params string[] keys) => ClearCore(keys, skipLocked: false);
 
-    /// <summary>Clear all, and every macro clear, skip locked layers. That is what a lock is for.</summary>
-    public void ClearAll() => ClearCore(Layers.Select(l => l.Key).ToArray(), skipLocked: true);
+    /// <summary>
+    /// Clear all, and every macro clear, skip locked layers. That is what a lock is for. Clear all by hand also stops the macros that run,
+    /// because their next step would put something on the empty screens.
+    /// </summary>
+    public void ClearAll()
+    {
+        if (_inMacro == 0) foreach (var r in _runs.ToList()) StopMacro(r.M);
+        ClearCore(Layers.Select(l => l.Key).ToArray(), skipLocked: true);
+    }
 
     /// <summary>A clear group from the Clear all menu: the layers of the given kinds, skipping locked ones as Clear all does.</summary>
     public void ClearKinds(Func<Layer, bool> which) => ClearCore(Layers.Where(which).Select(l => l.Key).ToArray(), skipLocked: true);
@@ -806,18 +816,36 @@ public sealed partial class LiveState : Observable
     /// <summary>When the last clear happened, so Ctrl+Z can tell whether a clear or a delete came last.</summary>
     public DateTime LastClearTime { get; private set; }
 
-    /// <summary>When the step happened that Ctrl+Z takes back now; the default when there is none.</summary>
-    public DateTime UndoTime => Trash.Latest is { } d && (!CanUndo || d.Time > LastClearTime) ? d.Time : CanUndo ? LastClearTime : default;
-
     /// <summary>
-    /// Ctrl+Z: undoes the newest of the last clear and the last delete. A delete made before the clear never
-    /// comes back in place of the cleared layers.
+    /// Ctrl+Z on every page: takes back the newest of the edits, the deletes and the last clear. A clear comes back only while it is the
+    /// last thing that was done: someone who takes back edits one after the other must not put old content on the screens.
+    /// "Undo clear" in the menu of the clear buttons has no such limit.
     /// </summary>
     public void UndoLast()
     {
+        var steps = UndoStack.Edit;
+        steps.Settle();
         var deleted = Trash.Latest;
-        if (deleted is not null && (!CanUndo || deleted.Time > LastClearTime)) Trash.Undo();
-        else Undo();
+        if (CanUndo && LastClearTime > steps.LastTime && LastClearTime > Trash.LastTime) Undo();
+        else if (steps.CanUndo && steps.UndoTime > (deleted?.Time ?? default))
+        {
+            var name = steps.UndoName;
+            steps.Undo();
+            Announce($"Undid: {name}");
+        }
+        else if (deleted is not null) Trash.Undo();
+        else Announce("Nothing to undo");
+    }
+
+    /// <summary>Ctrl+Y on every page: does the last edit again that Ctrl+Z took back.</summary>
+    public void RedoLast()
+    {
+        var steps = UndoStack.Edit;
+        steps.Settle();
+        if (!steps.CanRedo) return;
+        var name = steps.RedoName;
+        steps.Redo();
+        Announce($"Did again: {name}");
     }
 
     public void Undo()
@@ -922,18 +950,15 @@ public sealed partial class LiveState : Observable
     public ServiceItem AddToService(LibraryEntry e, ServiceSection? under = null)
     {
         var item = Library.ForService(e.Id, e.Title);
-        var section = under is not null && Service.Contains(under) ? under : LastSection;
-        item.Section = section.Name;
-        section.Add(item);
-        RebuildSlides();
+        AddItem(item, under);
         return item;
     }
 
     /// <summary>Puts a video, an image, a shader or a live input in the service as an item of its own.</summary>
-    public ServiceItem AddMedia(BinItem media, ServiceSection? under = null)
+    public ServiceItem AddMedia(BinItem media, ServiceSection? under = null, int? index = null)
     {
         var item = MediaItem(media.Name, new SlideMedia(media.Kind, media.Name));
-        AddItem(item, under);
+        AddItem(item, under, index);
         return item;
     }
 
@@ -952,10 +977,8 @@ public sealed partial class LiveState : Observable
     {
         var section = under is not null && Service.Contains(under) ? under : LastSection;
         var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, section.Name);
-        Library.Keep(placed);
-        section.Add(placed);
+        AddItem(placed, section);
         Scripture.Remember(placed.Scripture!.Reference);
-        RebuildSlides();
         return placed;
     }
 
@@ -999,20 +1022,23 @@ public sealed partial class LiveState : Observable
                 BgA = look?.BgA ?? C(0x1f2937), BgB = look?.BgB ?? C(0x111827), Shader = look?.Shader ?? "",
             }).ToList();
             first = added[0];
-            target.Slides.InsertRange(at, added);
-            for (int i = 0; i < target.Slides.Count; i++) target.Slides[i].Number = i + 1;
-            target.Detail = $"{target.Slides.Count} slides";
+            void Put(bool there)
+            {
+                if (there) target.Slides.InsertRange(Math.Min(at, target.Slides.Count), added); else target.Slides.RemoveAll(added.Contains);
+                for (int i = 0; i < target.Slides.Count; i++) target.Slides[i].Number = i + 1;
+                target.Detail = $"{target.Slides.Count} slides";
+                RebuildSlides();
+            }
+            UndoStack.Edit.Do($"Add {Scripture.Reference(passage, verses)}", () => Put(true), () => Put(false));
         }
         else
         {
             var section = target is null ? LastSection : Service.First(s => s.Contains(target));
             var item = ScriptureItem(passage, translation, verses, o, section.Name);
-            Library.Keep(item);
-            section.Insert(target is null ? section.Count : section.IndexOf(target) + 1, item);
+            AddItem(item, section, target is null ? null : section.IndexOf(target) + 1);
             first = item.Slides[0];
         }
         Scripture.Remember(Scripture.Reference(passage, verses));
-        RebuildSlides();
         if (showNow) TakeSlide(Slides.IndexOf(first));
     }
 

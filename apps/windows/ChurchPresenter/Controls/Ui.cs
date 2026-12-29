@@ -1,4 +1,6 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 
@@ -10,6 +12,18 @@ namespace ChurchPresenter.Controls;
 /// </summary>
 public static class Ui
 {
+    /// <summary>The first element of this type inside another one.</summary>
+    internal static T? FindChild<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var c = VisualTreeHelper.GetChild(root, i);
+            if (c is T t) return t;
+            if (FindChild<T>(c) is { } found) return found;
+        }
+        return null;
+    }
+
     /// <summary>
     /// A timer that calls this once, some time after its last start. For a control or a page: XAML knows this timer, so it goes away with
     /// them. A DispatcherQueueTimer holds its handler from outside, so a page that has one stays in memory forever, and then each garbage
@@ -36,6 +50,51 @@ public static class Ui
         hex = hex.TrimStart('#');
         return hex.Length == 6 && uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var v)
             ? Color.FromArgb(255, (byte)(v >> 16), (byte)(v >> 8), (byte)v) : Microsoft.UI.Colors.Black;
+    }
+
+    static (ContentDialog Dialog, Task Closed)? _dialog;
+
+    /// <summary>
+    /// Shows a dialog. WinUI allows one at a time and throws for a second one, which a double click asks for. So a second one does not
+    /// open and answers None. A question that cannot wait, such as before the app closes, closes the open dialog and takes its place.
+    /// </summary>
+    public static async Task<ContentDialogResult> AskAsync(this ContentDialog dialog, bool now = false)
+    {
+        while (_dialog is { } open)
+        {
+            if (!now) return ContentDialogResult.None;
+            open.Dialog.Hide();
+            await open.Closed;
+        }
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _dialog = (dialog, closed.Task);
+        dialog.Opened += (_, _) => dialog.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => KeepFocus(dialog));
+        try
+        {
+            // The menu that asks for a dialog fades out first. When it ends, it gives the focus to its button, and then no key reaches the dialog.
+            for (int i = 0; i < 25 && VisualTreeHelper.GetOpenPopupsForXamlRoot(dialog.XamlRoot).Count > 0; i++) await Task.Delay(20);
+            return await dialog.ShowAsync();
+        }
+        finally { _dialog = null; closed.SetResult(); }
+    }
+
+    /// <summary>
+    /// Puts the focus in a dialog that does not have it, or Escape and Enter do nothing. A name that the dialog proposes is selected, so
+    /// typing replaces it; the caret at the start says that the user did not type yet.
+    /// </summary>
+    static void KeepFocus(ContentDialog dialog)
+    {
+        if (_dialog?.Dialog != dialog || dialog.XamlRoot is null) return;
+        var focused = FocusManager.GetFocusedElement(dialog.XamlRoot) as DependencyObject;
+        for (var at = focused; at is not null; at = VisualTreeHelper.GetParent(at))
+            if (at == dialog)
+            {
+                if (focused is TextBox { SelectionStart: 0, SelectionLength: 0 } box) box.SelectAll();
+                return;
+            }
+        var first = FocusManager.FindFirstFocusableElement(dialog.Content as DependencyObject ?? dialog) as Control;
+        first?.Focus(FocusState.Programmatic);
+        (first as TextBox)?.SelectAll();
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

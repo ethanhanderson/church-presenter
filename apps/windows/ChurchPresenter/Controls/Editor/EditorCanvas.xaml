@@ -3,7 +3,9 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ChurchPresenter.Controls"
-    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    IsTabStop="True"
+    UseSystemFocusVisuals="True">
     <!--
         The editing canvas every editor uses: the picture as the screens draw it, and over it a 1920×1080 frame scaled to fit,
         with an empty box for each object, the selection outline and handles, and the safe area guide. The boxes give each object

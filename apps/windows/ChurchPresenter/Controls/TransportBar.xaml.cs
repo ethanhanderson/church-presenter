@@ -86,7 +86,7 @@ public sealed partial class TransportBar : UserControl
             var item = new SelectorBarItem
             {
                 Tag = a, Icon = new FontIcon { Glyph = a.Glyph, FontSize = 16 }, Text = number, IsSelected = a == _shown,
-                Padding = new Thickness(10, 6, 10, 4), // A 32 DIP row like the transport row: icon 16, pill under it.
+                Padding = new Thickness(7, 6, 7, 4), // As wide as the playback buttons and 32 DIP high: icon 16, pill under it.
             };
             ToolTipService.SetToolTip(item, $"{a.Name}: {a.Title}");
             AutomationProperties.SetName(item, $"{a.Name}: {a.Title}");
@@ -95,6 +95,7 @@ public sealed partial class TransportBar : UserControl
         }
         _painting = false;
         Sources.Visibility = ordered.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        RoleMark.Visibility = ordered.Count > 1 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     void OnSourceChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)

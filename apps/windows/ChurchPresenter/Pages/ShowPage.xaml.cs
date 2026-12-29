@@ -126,6 +126,10 @@ public sealed class SlideItem : Observable
     bool _live;
     public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
+    bool _place;
+    /// <summary>Taken last but not live now. A quiet frame shows where the arrow keys go on.</summary>
+    public bool IsPlace { get => _place; set { if (Set(ref _place, value)) Raise(nameof(PlaceVisibility)); } }
+    public Visibility PlaceVisibility => IsPlace ? Visibility.Visible : Visibility.Collapsed;
     bool _selected;
     /// <summary>Picked with Ctrl or Shift click, to move or act on. Separate from live: selecting never sends a slide.</summary>
     public bool IsSelected { get => _selected; set { if (Set(ref _selected, value)) Raise(nameof(SelectionVisibility)); } }
@@ -238,6 +242,9 @@ public sealed partial class ShowPage : Page
         PreviewKeyDown += OnPagePreviewKeyDown;
         RunList.PreviewKeyDown += OnRunListPreviewKeyDown;
         RunList.GettingFocus += OnRunListGettingFocus;
+        ServiceList.KeyDown += OnServiceListKeyDown;
+        // A button that turns itself off, such as Clear all, would give the focus to the next control. That can be a list or a slider, and it would take the arrows.
+        LosingFocus += (_, e) => { if (e.OldFocusedElement is ButtonBase { IsEnabled: false } && FocusTarget() is { } card) e.TrySetNewFocusedElement(card); };
         RunList.AddHandler(PointerPressedEvent, new PointerEventHandler(OnRunListPointerPressed), true);
         // Page shortcuts would otherwise show as a "Ctrl+B" tooltip over anything on the page; each control's tooltip names its own key.
         KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
@@ -254,7 +261,7 @@ public sealed partial class ShowPage : Page
         ]);
         RunList.Loaded += (_, _) =>
         {
-            _runScroll = FindChild<ScrollViewer>(RunList);
+            _runScroll = Ui.FindChild<ScrollViewer>(RunList);
             if (_runScroll is not null) _runScroll.ViewChanged += (_, _) => UpdateStickyFade();
             SizeCards();
         };
@@ -327,17 +334,6 @@ public sealed partial class ShowPage : Page
     void OnLivePropertyChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(LiveState.Scenario)) Rebuild();
-    }
-
-    static T? FindChild<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var c = VisualTreeHelper.GetChild(root, i);
-            if (c is T t) return t;
-            if (FindChild<T>(c) is { } found) return found;
-        }
-        return null;
     }
 
     /// <summary>Rebuilds the outline and the run list after a scenario load or a change to the running order.</summary>
@@ -448,7 +444,7 @@ public sealed partial class ShowPage : Page
 
     void Refresh()
     {
-        for (int i = 0; i < _slides.Count; i++) _slides[i].IsLive = _live.IsLiveAt(i);
+        for (int i = 0; i < _slides.Count; i++) (_slides[i].IsLive, _slides[i].IsPlace) = (_live.IsLiveAt(i), _live.IsPlaceAt(i));
         Preview.Screen = _live.PreviewScreen;
         UpdateClearBar();
         UpdateScreens();
@@ -456,7 +452,11 @@ public sealed partial class ShowPage : Page
         RefreshSources();
         if (_shownLive != _live.TakenIndex)
         {
+            // A macro, a timer or the remote can also take a slide. The list goes along when the operator had the old place in view, and
+            // stays when the operator looks at something else.
+            bool follows = InView(_shownLive);
             _shownLive = _live.TakenIndex;
+            if (follows) KeepLiveInView();
             // The selected row is the active item: it moves with the live slide, and a click picks another item to look at.
             if (!_keepOutline)
             {
@@ -589,6 +589,21 @@ public sealed partial class ShowPage : Page
         if (Step(by)) FocusLiveCard();
     }
 
+    /// <summary>Delete takes the item with the focus out of the service, as in every other list. Ctrl+Z puts it back.</summary>
+    void OnServiceListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Delete || HasModifier() || e.OriginalSource is not ListViewItem row || ServiceList.ItemFromContainer(row) is not ServiceItem item) return;
+        e.Handled = true;
+        if (e.KeyStatus.WasKeyDown) return; // A held key must not empty the service.
+        if (!_live.CanRemoveItem(item)) { _live.Announce(_live.IsOnAir(item) ? $"{item.Title} is on screen now" : $"{item.Title} is the only item with words"); return; }
+        var all = _live.Items.ToList();
+        int at = all.IndexOf(item);
+        _live.RemoveItem(item);
+        var next = all.ElementAtOrDefault(at + 1) ?? all.ElementAtOrDefault(at - 1);
+        ServiceList.SelectedItem = next;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (ServiceList.ContainerFromItem(next) as Control)?.Focus(FocusState.Keyboard));
+    }
+
     /// <summary>Tab into the run list lands on the live card, so the keys start from what is on screen.</summary>
     void OnRunListGettingFocus(UIElement sender, GettingFocusEventArgs e)
     {
@@ -597,6 +612,11 @@ public sealed partial class ShowPage : Page
         if (i >= 0 && i < _slides.Count && RunList.ContainerFromItem(_slides[i]) is Control live && !ReferenceEquals(live, e.NewFocusedElement))
             e.TrySetNewFocusedElement(live);
     }
+
+    DependencyObject? FocusTarget() => _slides.Count == 0 ? null : RunList.ContainerFromIndex(Math.Max(0, _live.TakenIndex)) ?? RunList;
+
+    bool InView(int index) => index >= 0 && index < _slides.Count && _runScroll is not null && RunList.ContainerFromItem(_slides[index]) is GridViewItem c
+        && TopOf(c) + c.ActualHeight > RunList.Padding.Top && TopOf(c) < _runScroll.ViewportHeight;
 
     void FocusLiveCard()
     {
@@ -768,7 +788,8 @@ public sealed partial class ShowPage : Page
     void OnShowBarSizeChanged(object sender, SizeChangedEventArgs e) => FitBars(e.NewSize.Width);
 
     /// <summary>
-    /// A bar that is not wide enough drops the labels of the transitions first, then the names of their effects, then the size slider.
+    /// A bar that is not wide enough drops the labels of the transitions first, then the names of their effects, then the size slider,
+    /// and in the smallest window the word on the media button, the view options and the media transition (the open media pane has it too).
     /// The media bar is as wide as the show bar, so it follows the same rule and the two bars space alike.
     /// </summary>
     void FitBars(double width)
@@ -776,6 +797,10 @@ public sealed partial class ShowPage : Page
         bool two = BinRow.Height.Value == 0, noLabel = width < 1240, noName = width < (two ? 1000 : 800);
         foreach (var t in new[] { SlideTransition, ShowMediaTransition, BinMediaTransition }) (t.Compact, t.HidesName) = (noLabel, noName);
         _sizeFits = width >= (two ? 860 : 700);
+        MediaToggleText.Visibility = Ui.Vis(width >= (two ? 760 : 560));
+        ThumbOptions.Visibility = Ui.Vis(width >= (two ? 700 : 500));
+        ShowMediaTransition.Visibility = ShowMediaSeparator.Visibility = Ui.Vis(two && width >= 640);
+        BinFilter.Width = width < 560 ? 120 : 220;
         ShowSizes();
     }
 
@@ -791,6 +816,9 @@ public sealed partial class ShowPage : Page
     // ---- Media pane ----
     GridLength _binHeight = new(300);
 
+    /// <summary>When the pane opened, in milliseconds of the system clock.</summary>
+    long _paneOpened;
+
     void OnMediaToggle(object sender, RoutedEventArgs e) => SetMediaPane(MediaToggle.IsChecked == true);
 
     /// <summary>
@@ -801,10 +829,10 @@ public sealed partial class ShowPage : Page
     {
         if (!open && BinRow.Height.Value > 0) _binHeight = BinRow.Height;
         MediaToggle.IsChecked = open;
+        if (open) _paneOpened = Environment.TickCount64;
         BinRow.Height = open ? _binHeight : new GridLength(0);
-        FitBars(ShowBar.ActualWidth);
         MediaPane.Visibility = BinSplitter.Visibility = SplitLine.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        ShowMediaTransition.Visibility = ShowMediaSeparator.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        FitBars(ShowBar.ActualWidth);
     }
 
     bool _splitHover, _splitDrag;
@@ -1294,7 +1322,7 @@ public sealed partial class ShowPage : Page
             ToolTipService.SetToolTip(t.Button, tip);
             AutomationProperties.SetName(t.Button, tip.Replace('\n', ' '));
         }
-        ClearAllButton.IsEnabled = _live.Layers.Any(l => l.IsOn && !l.IsLocked);
+        ClearAllButton.IsEnabled = _live.Layers.Any(l => l.IsOn && !l.IsLocked) || _live.Macros.Any(m => m.IsRunning);
         // A group button works only when it would clear something; its tooltip names what it clears.
         foreach (var b in GroupFlow.Children.OfType<Button>())
         {

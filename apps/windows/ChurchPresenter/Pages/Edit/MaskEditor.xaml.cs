@@ -29,6 +29,8 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
         ObjectDone.Click += (_, _) => Select(null);
         Canvas.SelectionChanged += (_, o) => Select(o);
+        Canvas.DeleteSelected = ObjectRows.DeleteSelected;
+        Canvas.EditWords = Ins.EditWords;
         ObjectRows.SelectionChanged += (_, o) => Select(o);
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         foreach (var form in Enum.GetValues<ShapeForm>())
@@ -109,6 +111,7 @@ public sealed partial class MaskEditor : UserControl, IEditorView
     void Add(CanvasObject o)
     {
         if (_mask is not { } m) return;
+        o.Among(m.Objects);
         ContentLists.Edit($"Add {o.Name}", m, () => { m.Objects.Add(o); _selected = o; }, () => { m.Objects.Remove(o); if (_selected == o) _selected = null; });
     }
 

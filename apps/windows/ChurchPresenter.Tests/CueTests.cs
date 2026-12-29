@@ -117,6 +117,85 @@ public sealed class CueTests
         Assert.AreEqual(name, Live.CueOn("media")?.Source);
     }
 
+    /// <summary>Ctrl+Z after songs were added takes the songs away again. It must not put cleared content back on the screens.</summary>
+    [TestMethod]
+    public void UndoTakesTheNewestThingFirstAndNeverAnOldClear()
+    {
+        Live.TakeItem(Song);
+        Live.ClearAll();
+        var before = Live.Items.ToList();
+        var first = Live.AddToService(Library.All[0]);
+        var second = Live.AddToService(Library.All[0]);
+        var psalm = Live.AddScripture("Psalm 23:1", "KJV", [new() { Number = 1, Text = "The LORD is my shepherd; I shall not want." }]);
+        CollectionAssert.AreEqual(new[] { first, second, psalm }, Live.Items.Except(before).ToArray());
+        Live.UndoLast();
+        Assert.IsFalse(Live.Items.Contains(psalm));
+        Live.UndoLast();
+        Live.UndoLast();
+        CollectionAssert.AreEqual(before, Live.Items.ToList());
+        for (int i = 0; i < 5; i++) Live.UndoLast();
+        Assert.IsFalse(Live.L("slide").IsOn, "edits came after the clear");
+        Assert.IsTrue(Live.CanUndo, "the menu can still take the clear back");
+        for (int i = 0; i < 3; i++) Live.RedoLast();
+        Assert.HasCount(before.Count + 3, Live.Items.ToList());
+
+        Live.TakeItem(Song);
+        Live.ClearAll();
+        Live.UndoLast();
+        Assert.IsTrue(Live.L("slide").IsOn, "a clear that is the last thing comes back");
+    }
+
+    [TestMethod]
+    public void UndoOfAnItemThatIsLiveKeepsTheScreen()
+    {
+        var psalm = Live.AddScripture("Psalm 23:1", "KJV", [new() { Number = 1, Text = "The LORD is my shepherd; I shall not want." }]);
+        Live.TakeItem(psalm);
+        var shown = Live.Snapshot().LiveSlide;
+        string words = Live.LiveSlide!.Text;
+        Live.UndoLast();
+        Assert.IsFalse(Live.Items.Contains(psalm));
+        Assert.IsTrue(Live.L("slide").IsOn);
+        Assert.AreEqual(words, Live.LiveSlide?.Text);
+        Live.RedoLast();
+        Assert.IsTrue(Live.Items.Contains(psalm));
+        Live.TakeItem(psalm);
+        Assert.AreEqual(shown, Live.Snapshot().LiveSlide);
+    }
+
+    [TestMethod]
+    public void ClearAllByHandStopsTheMacrosThatRun()
+    {
+        var macro = new Macro { Name = "Slow" };
+        macro.Steps.Add(new WaitStep { Seconds = 60 });
+        macro.Steps.Add(new StageMessageStep { Text = "Late" });
+        Live.Macros.Add(macro);
+        Live.TakeItem(Song);
+        Live.RunMacro(macro);
+        Assert.IsTrue(macro.IsRunning);
+        Live.ClearAll();
+        Assert.AreEqual((false, false), (macro.IsRunning, Live.L("slide").IsOn));
+
+        var clears = new Macro { Name = "Clears" };
+        clears.Steps.Add(new ClearStep { Layers = ["slide"] });
+        clears.Steps.Add(new WaitStep { Seconds = 60 });
+        Live.Macros.Add(clears);
+        Live.RunMacro(clears);
+        Assert.IsTrue(clears.IsRunning, "a clear in a macro stops nothing");
+        Live.StopMacro(clears);
+    }
+
+    [TestMethod]
+    public void AMediaCardIsLiveOnlyWhileItsMediaShows()
+    {
+        var card = Live.AddMedia(MediaBin.Items.First(i => i is { Kind: MediaKind.Image, IsMissing: false }));
+        Live.TakeItem(card);
+        int at = Live.TakenIndex;
+        Assert.AreEqual((true, false), (Live.IsLiveAt(at), Live.IsPlaceAt(at)));
+        Live.ClearAll();
+        Assert.AreEqual((false, true), (Live.IsLiveAt(at), Live.IsPlaceAt(at)), "it is still the place in the service");
+        Assert.IsTrue(Live.CanRemoveItem(card));
+    }
+
     [TestMethod]
     public void HeadersKeepTheirColorAndGiveTheirItemsAway()
     {

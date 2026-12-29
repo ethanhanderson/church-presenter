@@ -92,7 +92,7 @@ public sealed partial class CapturePage : Page
         DeleteCard.Description = kept.Length > 0 ? "It runs now." : _c.IsStream ? "Ctrl+Z brings it back. Its key stays with Windows until you remove it above." : "Ctrl+Z brings it back. The files stay.";
     }
 
-    void OnRun(object sender, RoutedEventArgs e) { if (Live.IsCapturing(_c)) Live.StopCapture(_c); else Live.StartCapture(_c); }
+    void OnRun(object sender, RoutedEventArgs e) => Live.PressCapture(_c);
 
     void Change<T>(string name, T was, T now, Action<T> put)
     {
@@ -111,8 +111,7 @@ public sealed partial class CapturePage : Page
 
     async void OnFolder(object sender, RoutedEventArgs e)
     {
-        var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.VideosLibrary, CommitButtonText = "Use this folder" };
-        if (await picker.PickSingleFolderAsync() is { } folder) Change("Change folder", _c.SaveIn, folder.Path, v => _c.SaveIn = v);
+        if (await Ask.FolderAsync(this, PickerLocationId.VideosLibrary) is { } folder) Change("Change folder", _c.SaveIn, folder, v => _c.SaveIn = v);
     }
 
     void OnOpenFolder(object sender, RoutedEventArgs e) => Ask.Try("Open the folder", () => { Directory.CreateDirectory(_c.Place); Ask.ShowInExplorer(_c.Place); });

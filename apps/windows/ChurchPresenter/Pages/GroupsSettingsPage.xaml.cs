@@ -131,29 +131,4 @@ public sealed partial class GroupsSettingsPage : Page
         await KeyDialog.ShowAsync(XamlRoot, g);
         b.Focus(FocusState.Programmatic);
     }
-
-    // ---- Undo ----
-
-    /// <summary>Takes back the newest step of this page. Anything newer that Ctrl+Z covers everywhere, such as a delete, goes first.</summary>
-    void OnUndoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        var steps = UndoStack.Edit;
-        if (InTextBox || steps.UndoAbout is not SlideMark || LiveState.Current.UndoTime > steps.UndoTime) return;
-        args.Handled = true;
-        var name = steps.UndoName;
-        steps.Undo();
-        LiveState.Current.Announce($"Undid: {name}");
-    }
-
-    void OnRedoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        var steps = UndoStack.Edit;
-        if (InTextBox || steps.RedoAbout is not SlideMark) return;
-        args.Handled = true;
-        var name = steps.RedoName;
-        steps.Redo();
-        LiveState.Current.Announce($"Did again: {name}");
-    }
-
-    bool InTextBox => FocusManager.GetFocusedElement(XamlRoot) is TextBox;
 }

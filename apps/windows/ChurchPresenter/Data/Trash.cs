@@ -32,6 +32,9 @@ public static class Trash
 
     public static event Action? Changed;
 
+    /// <summary>When the last delete came, also when it came back since.</summary>
+    public static DateTime LastTime { get; private set; }
+
     public static Deleted? Latest => _items.Count > 0 ? _items[^1] : null;
 
     public static Deleted? LatestIn(string scope) => _items.LastOrDefault(d => d.Scope == scope);
@@ -39,6 +42,7 @@ public static class Trash
     public static void Push(string scope, string name, Action restore, Guid item = default)
     {
         _items.Add(new Deleted { Scope = scope, Name = name, Restore = restore, Item = item });
+        LastTime = _items[^1].Time;
         if (_items.Count > Limit) _items.RemoveAt(0);
         Changed?.Invoke();
         LiveState.Current.Announce($"Deleted {name}. Press Ctrl+Z to undo.");

@@ -30,7 +30,7 @@ public sealed partial class CueDialog : ContentDialog
     public static async Task<ServiceItem?> AddAsync(XamlRoot root, ServiceSection? under)
     {
         var dialog = new CueDialog(root, "New cue", "Add cue", Library.FreeName("Cue", LiveState.Current.Items.Select(i => i.Title)), []);
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
         var item = LiveState.CueItem(dialog.NameBox.Text.Trim(), dialog.Rows.Select(r => r.Step).ToArray());
         LiveState.Current.AddItem(item, under);
         return item;
@@ -40,7 +40,7 @@ public sealed partial class CueDialog : ContentDialog
     {
         if (cue.Slides.Count == 0) return;
         var dialog = new CueDialog(root, "Edit cue", "Save", cue.Title, ContentLinks.Unpack<ServiceItem>(ContentLinks.Pack(cue).Json).Slides[0].Actions.Steps);
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) LiveState.Current.EditCue(cue, dialog.NameBox.Text.Trim(), dialog.Rows.Select(r => r.Step).ToArray());
+        if (await dialog.AskAsync() == ContentDialogResult.Primary) LiveState.Current.EditCue(cue, dialog.NameBox.Text.Trim(), dialog.Rows.Select(r => r.Step).ToArray());
     }
 
     StepRow RowOf(MacroStep step) => StepRow.For(step, stale: row => DispatcherQueue.TryEnqueue(() => { if (Rows.IndexOf(row) is >= 0 and var at) Rows[at] = RowOf(step); }));

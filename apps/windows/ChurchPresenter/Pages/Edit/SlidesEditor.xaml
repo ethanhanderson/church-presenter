@@ -68,10 +68,11 @@
             <!-- Navigator: the slides, the slide commands, then the objects on the selected slide. -->
             <Grid Style="{StaticResource EditorNavigatorStyle}">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
+                    <!-- The objects have a fixed share: with a height of their own, the slide commands would move away under the pointer at each slide. -->
+                    <RowDefinition Height="2*" />
                     <RowDefinition Height="40" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="120" MaxHeight="240" />
                 </Grid.RowDefinitions>
                 <ListView x:Name="SlideList" SelectionMode="Single" Padding="0,6" ItemContainerStyle="{StaticResource ThumbListItemStyle}"
                           AutomationProperties.AutomationId="SlideList" AutomationProperties.Name="Slides" SelectionChanged="OnSlideSelected">
@@ -144,7 +145,7 @@
                     </Button>
                 </Grid>
                 <TextBlock Grid.Row="2" Text="Objects" Style="{StaticResource EditorSectionHeaderStyle}" Margin="12,8,12,4" />
-                <editor:ObjectList x:Name="ObjList" Grid.Row="3" MaxHeight="240" />
+                <editor:ObjectList x:Name="ObjList" Grid.Row="3" />
             </Grid>
 
             <!-- Canvas: the slide, the notes for the operator, then the checks before going live. -->

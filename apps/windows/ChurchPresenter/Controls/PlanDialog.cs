@@ -69,7 +69,7 @@ public static class PlanDialog
         box.TextChanged += (_, _) => Check();
         if (day is not null) day.DateChanged += (_, _) => Check();
         box.Loaded += (_, _) => box.SelectAll();
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return null;
+        if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
         return (box.Text.Trim(), day?.Date is { } d ? d.Date + (time?.SelectedTime ?? TimeSpan.FromHours(9)) : default);
     }
 }

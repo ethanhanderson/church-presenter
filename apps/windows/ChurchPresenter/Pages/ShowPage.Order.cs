@@ -1,0 +1,131 @@
+using ChurchPresenter.Controls;
+using ChurchPresenter.Data;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace ChurchPresenter.Pages;
+
+/// <summary>
+/// Dragging in the outline: an item or a header goes to another place, and media from the bin becomes an item. A ListView with groups
+/// cannot reorder by itself, so the page finds the place and draws the line.
+/// </summary>
+public sealed partial class ShowPage
+{
+    /// <summary>What the pointer drags in the outline: an item or a header; null for none.</summary>
+    object? _dragged;
+
+    /// <summary>A row of the outline that is on screen. Index is -1 for a header.</summary>
+    readonly record struct OutlineRow(double Top, double Height, ServiceSection Section, int Index);
+
+    /// <summary>Where a drop goes, and the height of its line. For a header, Index has no meaning: the drop goes before Section, or after it.</summary>
+    readonly record struct OutlinePlace(ServiceSection Section, int Index, bool After, double Line);
+
+    void OnServiceDragStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        if (e.Items is not [ServiceItem item]) { e.Cancel = true; return; }
+        _dragged = item;
+        e.Data.RequestedOperation = DataPackageOperation.Move;
+        e.Data.SetText(item.Title); // The system starts no drag without data.
+    }
+
+    void OnHeaderDragStarting(UIElement sender, DragStartingEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: ServiceSection section }) { e.Cancel = true; return; }
+        _dragged = section;
+        e.AllowedOperations = DataPackageOperation.Move;
+        e.Data.SetText(section.Name);
+    }
+
+    void OnServiceDragDone(ListViewBase sender, DragItemsCompletedEventArgs e) => EndOutlineDrag();
+    void OnHeaderDragDone(UIElement sender, DropCompletedEventArgs e) => EndOutlineDrag();
+    void OnServiceDragLeave(object sender, DragEventArgs e) => OutlineLine.Visibility = Visibility.Collapsed;
+    void EndOutlineDrag() { _dragged = null; OutlineLine.Visibility = Visibility.Collapsed; }
+
+    /// <summary>The rows of the outline from top to bottom. The header that stays at the top hides the rows below it, and it comes first.</summary>
+    List<OutlineRow> OutlineRows()
+    {
+        var rows = new List<OutlineRow>();
+        void Look(DependencyObject at)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+            {
+                var child = VisualTreeHelper.GetChild(at, i);
+                if (child is not (ListViewItem or ListViewHeaderItem)) { Look(child); continue; }
+                var row = (FrameworkElement)child;
+                double top = row.TransformToVisual(ServiceList).TransformPoint(default).Y;
+                if (row.ActualHeight == 0 || top + row.ActualHeight < 0 || top > ServiceList.ActualHeight) continue;
+                if (child is ListViewHeaderItem header) { if (Ui.FindChild<SectionHeader>(header)?.Tag is ServiceSection s && _live.Service.Contains(s)) rows.Add(new(top, row.ActualHeight, s, -1)); }
+                else if (ServiceList.ItemFromContainer(row) is ServiceItem item && _live.SectionOf(item) is { } its) rows.Add(new(top, row.ActualHeight, its, its.IndexOf(item)));
+            }
+        }
+        Look(ServiceList);
+        return [.. rows.OrderBy(r => r.Top).ThenBy(r => r.Index)];
+    }
+
+    OutlinePlace? PlaceAt(double y)
+    {
+        var rows = OutlineRows();
+        if (rows.Count == 0) return null;
+        var under = rows.Where(r => y >= r.Top && y < r.Top + r.Height).Select(r => (OutlineRow?)r).FirstOrDefault() ?? rows.LastOrDefault(r => r.Top <= y, rows[0]);
+        bool low = y > under.Top + under.Height / 2;
+        if (_dragged is ServiceSection)
+        {
+            var own = rows.Where(r => r.Section == under.Section).ToList();
+            double top = own.Min(r => r.Top), bottom = own.Max(r => r.Top + r.Height);
+            bool after = y > (top + bottom) / 2;
+            return new(under.Section, 0, after, after ? bottom : top);
+        }
+        // Over a header, the item becomes the first one under it. Above the first header there is no place.
+        if (under.Index < 0) return new(under.Section, 0, false, under.Top + under.Height);
+        return new(under.Section, under.Index + (low ? 1 : 0), false, low ? under.Top + under.Height : under.Top);
+    }
+
+    void OnServiceDragOver(object sender, DragEventArgs e)
+    {
+        if (_dragged is null && _binDrag.Count == 0) return;
+        e.Handled = true;
+        double y = e.GetPosition(ServiceList).Y;
+        // Near an edge the list scrolls, so an item can go past what is in view.
+        if (Ui.FindChild<ScrollViewer>(ServiceList) is { } scroll)
+            if (y < 32) scroll.ChangeView(null, scroll.VerticalOffset - 24, null, disableAnimation: true);
+            else if (y > ServiceList.ActualHeight - 32) scroll.ChangeView(null, scroll.VerticalOffset + 24, null, disableAnimation: true);
+        var place = PlaceAt(y);
+        e.AcceptedOperation = place is null ? DataPackageOperation.None : DataPackageOperation.Move;
+        e.DragUIOverride.IsGlyphVisible = false;
+        if (_dragged is null && place is { } p) e.DragUIOverride.Caption = $"Add to {p.Section.Name}";
+        else e.DragUIOverride.IsCaptionVisible = false;
+        // A drop beside its own place changes nothing, so no line shows there.
+        bool stays = place is { } to && (_dragged is ServiceItem item && _live.SectionOf(item) == to.Section && to.Index - to.Section.IndexOf(item) is 0 or 1 || _dragged is ServiceSection s && StepsTo(s, to) == 0);
+        OutlineLine.Visibility = Ui.Vis(place is not null && !stays);
+        if (place is { } at) OutlineLine.Margin = new(12, Math.Clamp(at.Line - 1, 0, Math.Max(0, ServiceList.ActualHeight - 2)), 8, 0);
+    }
+
+    int StepsTo(ServiceSection section, OutlinePlace place)
+    {
+        int from = _live.Service.IndexOf(section), to = _live.Service.IndexOf(place.Section) + (place.After ? 1 : 0);
+        return (to > from ? to - 1 : to) - from;
+    }
+
+    void OnServiceDrop(object sender, DragEventArgs e)
+    {
+        var (dragged, media) = (_dragged, _binDrag);
+        if (dragged is null && media.Count == 0) return;
+        e.Handled = true;
+        var place = PlaceAt(e.GetPosition(ServiceList).Y);
+        EndOutlineDrag();
+        if (place is not { } to) return;
+        // The change makes the rows anew, so it waits until the list has ended its drag.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (dragged is ServiceItem item)
+            {
+                int at = _live.SectionOf(item) == to.Section ? to.Section.IndexOf(item) : -1;
+                _live.MoveItem(item, to.Section, at >= 0 && at < to.Index ? to.Index - 1 : to.Index);
+            }
+            else if (dragged is ServiceSection section) _live.MoveSection(section, StepsTo(section, to));
+            else for (int i = 0; i < media.Count; i++) _live.AddMedia(media[i], to.Section, to.Index + i);
+        });
+    }
+}

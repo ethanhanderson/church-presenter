@@ -44,7 +44,7 @@ static class KeyDialog
             (next, box.Text) = (key, key);
             var chord = KeyChord.Parse(key);
             var others = Shortcuts.Users(key, source).ToList();
-            var refusal = isGroup ? (key.Length == 1 ? null : "A group key is one letter or digit.") : chord?.Refusal;
+            var refusal = isGroup ? (Shortcuts.SlideKey(key) is not null ? null : "A group key is one letter or digit.") : chord?.Refusal;
             bool bad = refusal is not null || others.Any(o => o.IsFixed);
             dialog.IsPrimaryButtonEnabled = !bad && key != now;
             dialog.PrimaryButtonText = !bad && others.Count > 0 ? "Replace" : "Save";
@@ -73,7 +73,7 @@ static class KeyDialog
         CommandKeys.IsPaused = true;
         try
         {
-            var answer = await dialog.ShowAsync();
+            var answer = await dialog.AskAsync();
             if (answer == ContentDialogResult.Primary) Shortcuts.Assign(source, next);
             else if (answer == ContentDialogResult.Secondary) Shortcuts.Assign(source, "");
         }

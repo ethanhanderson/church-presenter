@@ -17,6 +17,8 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
+On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. On a canvas, the arrow keys move the selected object by 1 pixel (10 with Shift), Delete removes it, and a double click on text edits its words. Clear all also stops the macros that run.
+
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output. The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
 
 ## The library
@@ -83,7 +85,7 @@ A screen is what an audience or the stage sees. Its outputs are the displays and
 
 A preset in Settings > Recording and streaming sends one screen to a file or to an RTMP server. The screen needs no display. Several presets can run at the same time.
 
-- "Record" in the title bar starts and stops them. A macro, a slide or a cue can do the same with the step "Record or stream".
+- "Record" in the title bar starts and stops them. The second click of a double click does nothing, so it does not stop a recording that just started. A macro, a slide or a cue can do the same with the step "Record or stream".
 - Use H.264 when the file must stay good after a power cut. An HEVC file is good only after a normal stop.
 - Windows keeps the stream key. It is not in the library, in its backups, or in what an agent can read.
 - A stream starts at once, without a question, and people can see it. The title bar shows "Live" and the time.

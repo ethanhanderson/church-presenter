@@ -33,6 +33,8 @@ public sealed partial class StageEditor : UserControl, IEditorView
         Canvas.Behind = _ => PlanBuilder.Behind(Colors.Black);
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
+        Canvas.DeleteSelected = ObjectRows.DeleteSelected;
+        Canvas.EditWords = Ins.EditWords;
         ObjectRows.SelectionChanged += (_, o) => Select(o);
         ObjectDone.Click += (_, _) => Select(null);
         LayoutName.LostFocus += (_, _) => CommitName();
@@ -138,6 +140,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
     void Add(CanvasObject o)
     {
         if (_layout is not { } l) return;
+        o.Among(l.Objects);
         ContentLists.Edit($"Add {o.Name}", l, () => { l.Objects.Add(o); _selected = o; }, () => { l.Objects.Remove(o); if (_selected == o) _selected = null; });
     }
 

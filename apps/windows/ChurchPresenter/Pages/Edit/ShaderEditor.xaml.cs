@@ -40,6 +40,8 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         LayerName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitLayerName(); };
         LayerDone.Click += (_, _) => Select(null);
         Canvas.SelectionChanged += (_, o) => Select(o);
+        Canvas.DeleteSelected = LayerList.DeleteSelected;
+        Canvas.EditWords = Ins.EditWords;
         LayerList.SelectionChanged += (_, o) => Select(o);
         ShaderFlyout.Opening += (_, _) => { ShaderGallery.Within = _shader; ShaderGallery.Fill(); };
         ShaderGallery.Picked += t => { ShaderFlyout.Hide(); Add(InsertMenus.Layer(t)); };

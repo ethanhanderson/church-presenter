@@ -1192,7 +1192,7 @@ public sealed partial class LiveState : IScriptHost
         yield return M("Response", "\uE706", 0xdc2626, "Ctrl+Alt+5",
         [
             new CueStep { Source = "Walk-in pad (C major)" },
-            new PropStep { Prop = "Lyrics backdrop" },
+            new PropStep { Prop = "Giving QR" },
             new StageMessageStep { Text = "Keep the pad going until the pastor closes" },
         ], new MacroTrigger { Kind = TriggerKind.GroupLive, Value = "Ending" });
         yield return M("Dismiss", "\uE894", 0x64748b, "Ctrl+Alt+6",

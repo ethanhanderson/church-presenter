@@ -529,7 +529,7 @@ public static class LibraryDialog
         browser.Opened += dialog.Hide;
         if (services) browser.Loaded += (_, _) => browser.ShowServices();
         _open = true;
-        try { await dialog.ShowAsync(); }
+        try { await dialog.AskAsync(); }
         finally { _open = false; }
         if (browser._editNext is { } cue) await CueDialog.EditAsync(root, cue);
     }

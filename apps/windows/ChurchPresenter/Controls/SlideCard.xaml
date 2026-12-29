@@ -8,7 +8,7 @@
         slide footers, with the thumbnail inset (8 px card corners, 4 px padding, 4 px thumbnail corners).
         The label row names the slide number, the group where it starts, and a media action's file name.
         Live is one fixed red outline on the card edge; selected (Ctrl or Shift click on the Show page, the slide being
-        edited in the Editor) is an accent tint, two rings and a check, drawn above the live outline.
+        edited in the Editor) is an accent tint, two rings and a check, with the live outline above it: what is on the screens always shows.
         Words mode replaces the thumbnail with the words large on a plain tile, for Easy view.
         A page has many cards, and each element makes the next garbage collection longer, which stops the outputs. So the words tile
         loads only in this mode.
@@ -77,7 +77,7 @@
                 </Grid>
             </Grid>
         </Grid>
-        <Border BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind Item.LiveVisibility, Mode=OneWay}" />
+        <Border BorderThickness="2" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind Item.PlaceVisibility, Mode=OneWay}" />
         <Grid IsHitTestVisible="False" Visibility="{x:Bind Item.SelectionVisibility, Mode=OneWay}">
             <Border Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.2" CornerRadius="{StaticResource OverlayCornerRadius}" />
             <!-- Two rings, as a WinUI focus visual has: the accent outside, a 1 px ring in the window color inside it. -->
@@ -87,5 +87,6 @@
                 <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
             </Border>
         </Grid>
+        <Border BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind Item.LiveVisibility, Mode=OneWay}" />
     </Grid>
 </UserControl>

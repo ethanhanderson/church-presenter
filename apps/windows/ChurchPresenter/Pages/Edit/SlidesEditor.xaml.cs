@@ -34,7 +34,17 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         InitializeComponent();
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
+        SlideCanvas.DeleteSelected = ObjList.DeleteSelected;
         ObjInspector.Canvas = SlideCanvas;
+        SlideList.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Delete) return;
+            e.Handled = true;
+            if (!SlideDelete.IsEnabled || e.KeyStatus.WasKeyDown) return;
+            OnSlideDelete(this, new());
+            DispatcherQueue.TryEnqueue(() => (SlideList.ContainerFromItem(SlideList.SelectedItem) as Control)?.Focus(FocusState.Programmatic));
+        };
+        SlideCanvas.EditWords = ObjInspector.EditWords;
         Insert.Inserted += AddObject;
         ObjList.SelectionChanged += (_, o) => SetObject(o);
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
@@ -330,7 +340,10 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (_slide is not { } slide) return;
         var list = slide.Objects;
-        UndoStack.Edit.Do($"Add {obj.Name}", () => list.Add(obj), () => list.Remove(obj));
+        obj.Among(list);
+        // A shader fills the frame, so it goes behind the words, as on a theme slide. On top it would hide them.
+        int at = obj.Kind == CanvasKind.Shader ? CanvasObject.BackgroundPlace(list) : list.Count;
+        UndoStack.Edit.Do($"Add {obj.Name}", () => list.Insert(Math.Min(at, list.Count), obj), () => list.Remove(obj));
         SetObject(obj);
     }
 

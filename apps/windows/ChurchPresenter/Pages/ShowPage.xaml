@@ -113,6 +113,7 @@
                         </StackPanel>
                     </StackPanel>
                 </Grid>
+                <Border BorderThickness="2" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind PlaceVisibility, Mode=OneWay}" />
                 <Border BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind LiveVisibility, Mode=OneWay}" />
                 <!--
                     Selected (Ctrl or Shift click, to move or act on slides): an accent tint and outline over the card, with a check.
@@ -240,7 +241,7 @@
                         </StackPanel>
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="PlanName" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="PlanName" Style="{StaticResource BodyStrongTextBlockStyle}" MaxLines="2" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="PlanDetail" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <FontIcon Grid.Column="2" Glyph="&#xE70D;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
@@ -321,13 +322,20 @@
                 IsItemClickEnabled="True"
                 ItemClick="OnServiceItemClick"
                 ContextRequested="OnServiceContextRequested"
+                CanDragItems="True"
+                AllowDrop="True"
+                DragItemsStarting="OnServiceDragStarting"
+                DragItemsCompleted="OnServiceDragDone"
+                DragOver="OnServiceDragOver"
+                DragLeave="OnServiceDragLeave"
+                Drop="OnServiceDrop"
                 Padding="0,0,0,8"
                 AutomationProperties.Name="Service order">
                 <ListView.GroupStyle>
                     <GroupStyle HidesIfEmpty="False" HeaderContainerStyle="{StaticResource ServiceHeaderStyle}">
                         <GroupStyle.HeaderTemplate>
                             <DataTemplate x:DataType="data:ServiceSection">
-                                <controls:SectionHeader Title="{x:Bind Name}" Tint="{x:Bind Tint}" Tag="{x:Bind}" MenuRequested="OnHeaderMenu" AutomationProperties.Name="{x:Bind Name}" />
+                                <controls:SectionHeader Title="{x:Bind Name}" Tint="{x:Bind Tint}" Tag="{x:Bind}" CanDrag="True" DragStarting="OnHeaderDragStarting" DropCompleted="OnHeaderDragDone" MenuRequested="OnHeaderMenu" AutomationProperties.Name="{x:Bind Name}" />
                             </DataTemplate>
                         </GroupStyle.HeaderTemplate>
                     </GroupStyle>
@@ -352,6 +360,8 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
+            <!-- Where a drop puts what is dragged. -->
+            <Border x:Name="OutlineLine" Grid.Row="1" Height="2" CornerRadius="1" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
             </Grid>
 
         </Grid>
@@ -482,7 +492,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <!-- The media pane opens here: ProPresenter puts it in the top toolbar, but our title bar is shared by every page. -->
                     <ToggleButton x:Name="MediaToggle" Style="{StaticResource BarToggleStyle}" Click="OnMediaToggle" AutomationProperties.Name="Media pane" AutomationProperties.AutomationId="MediaToggle">
-                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B9;" FontSize="16" /><TextBlock Text="Media" /></StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B9;" FontSize="16" /><TextBlock x:Name="MediaToggleText" Text="Media" /></StackPanel>
                     </ToggleButton>
                     <Button x:Name="AddButton" Style="{StaticResource BarButtonStyle}" ToolTipService.ToolTip="Add to this service" AutomationProperties.Name="Add to this service" AutomationProperties.AutomationId="AddButton">
                         <FontIcon Glyph="&#xE710;" FontSize="16" />

@@ -147,7 +147,7 @@ public sealed partial class MainWindow : Window
                     PrimaryButtonText = "Try again", SecondaryButtonText = "Close without saving", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
                     Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
                 };
-                var answer = await dialog.ShowAsync();
+                var answer = await dialog.AskAsync(now: true);
                 if (answer == ContentDialogResult.None) return;
                 if (answer == ContentDialogResult.Secondary) break;
             }
@@ -155,8 +155,6 @@ public sealed partial class MainWindow : Window
             _closing = true;
             Close();
         }
-        // Another dialog is open, and WinUI shows one at a time. The red bar says that the changes are not saved.
-        catch (System.Runtime.InteropServices.COMException) { }
         finally { _askingClose = false; }
     }
 
@@ -172,7 +170,7 @@ public sealed partial class MainWindow : Window
             PrimaryButtonText = "Stop and close", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+        if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return false;
         foreach (var r in _live.CaptureRuns.Where(r => r.IsRunning).ToList()) _live.StopCapture(r.Preset);
         for (int i = 0; i < 100 && _live.CaptureRuns.Any(r => r.IsRunning); i++) await Task.Delay(100);
         return true;
@@ -432,13 +430,17 @@ public sealed partial class MainWindow : Window
 
 
 
-    void OnUndo(object sender, RoutedEventArgs e) => _live.Undo();
-
     void OnUndoKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) 
     {
         if (InTextBox()) return;
         a.Handled = true;
-        if (ContentFrame.Content is not EditPage page || !page.UndoStep()) _live.UndoLast();
+        _live.UndoLast();
+    }
+    void OnRedoKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a)
+    {
+        if (InTextBox()) return;
+        a.Handled = true;
+        _live.RedoLast();
     }
     void OnPageKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { Nav.SelectedItem = Nav.MenuItems[s.Key - VirtualKey.Number1]; a.Handled = true; }
     void ShowNextSample()
@@ -454,7 +456,7 @@ public sealed partial class MainWindow : Window
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
         var q = sender.Text.Trim();
         if (q.Length == 0) { sender.ItemsSource = null; return; }
-        var all = Library.All.Select(e => new SearchHit(e.Title) { Detail = $"{e.KindName} · add to {_live.ServiceName}", Run = () => _live.AddToService(e) })
+        var all = Library.All.Select(e => new SearchHit(e.Title) { Detail = $"{e.KindName} · add to {_live.ServiceName}", Run = () => { _live.AddToService(e); _live.Announce($"Added {e.Title} to the end of the service"); } })
             .Concat(MediaBin.Items.Select(i => i.IsMissing ? new SearchHit(i.Name) { Detail = "File missing" }
                 : new SearchHit(i.Name) { Detail = $"{(i.IsAudio ? "Audio" : "Media")} · play", Run = () => _live.Cue(i.Layer, i.ToCue()) }))
             .Concat(new SearchHit[]
@@ -469,19 +471,28 @@ public sealed partial class MainWindow : Window
                 new("Stage output") { Detail = "Command · turn every stage screen on or off", Run = () => OnGroupClick(StageButton, new()) },
             })
             .Concat(Captures.All.Select(c => _live.IsCapturing(c) ? new SearchHit($"Stop {c.Name}") { Detail = "Command", Run = () => _live.StopCapture(c) } : new SearchHit($"Start {c.Name}") { Detail = $"Command · {(c.IsStream ? "stream" : "record to a file")}", Run = () => _live.StartCapture(c) }));
-        var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Take(30).ToList();
+        // Enter takes the first result, so a title that starts with the words comes before one that only has them.
+        var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).OrderBy(x => !x.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase)).Take(30).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.
         if (Scripture.Match(q, out var verses) is { } passage) hits.Insert(0, SearchHit.ForPassage(passage, verses, _live.PassageAction));
-        sender.ItemsSource = hits.Count > 0 ? hits : [new SearchHit("No results")];
+        sender.ItemsSource = hits.Count > 0 ? hits : new List<SearchHit> { new("No results") };
     }
 
     /// <summary>Enter adds the passage: the highlighted one, or the one the query names. Live, that is type and Enter.</summary>
     void OnSearchSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
         var hit = args.ChosenSuggestion as SearchHit
-            ?? (Scripture.Match(args.QueryText, out var verses) is { } p ? SearchHit.ForPassage(p, verses, _live.PassageAction) : null);
+            ?? (Scripture.Match(args.QueryText, out var verses) is { } p ? SearchHit.ForPassage(p, verses, _live.PassageAction) : (sender.ItemsSource as List<SearchHit>)?.FirstOrDefault());
         if (hit?.Passage is not null) AddPassage(hit);
         else if (hit?.Run is { } run) { CloseSearch(); run(); }
+    }
+
+    /// <summary>Escape gives up the search, so old words do not stay in the box.</summary>
+    void OnSearchKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Escape || Search.Text.Length == 0) return;
+        e.Handled = true;
+        CloseSearch();
     }
 
     void OnPassageAdd(object sender, RoutedEventArgs e)
@@ -500,8 +511,18 @@ public sealed partial class MainWindow : Window
         CloseSearch();
     }
 
+    /// <summary>What had the focus before the search box. It gets it back, so Ctrl+Z after a search is an undo in the service and the arrows change slides.</summary>
+    WeakReference<Control>? _beforeSearch;
+    void OnSearchGettingFocus(UIElement sender, GettingFocusEventArgs e)
+    {
+        for (var d = e.OldFocusedElement; d is not null; d = VisualTreeHelper.GetParent(d)) if (ReferenceEquals(d, Search)) return;
+        _beforeSearch = e.OldFocusedElement is Control c ? new(c) : null;
+    }
+
     void CloseSearch()
     {
+        if (_beforeSearch?.TryGetTarget(out var before) == true && before.IsLoaded) before.Focus(FocusState.Programmatic);
+        else (ContentFrame.Content as Control)?.Focus(FocusState.Programmatic);
         Search.Text = "";
         Search.ItemsSource = null;
         Search.IsSuggestionListOpen = false;

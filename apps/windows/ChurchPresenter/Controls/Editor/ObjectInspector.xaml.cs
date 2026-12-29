@@ -37,6 +37,16 @@ public sealed partial class ObjectInspector : UserControl
         set { _tab = value; Bar.SelectedItem = Bar.Items[Math.Clamp(value, 0, 2)]; ShowTab(); }
     }
 
+    /// <summary>Shows the words of the object with all of them selected, so the next key replaces them.</summary>
+    internal void EditWords()
+    {
+        SelectedTab = 1;
+        if (!_showWords) return;
+        TextTab.UpdateLayout();
+        InsWords.Focus(FocusState.Programmatic);
+        InsWords.SelectAll();
+    }
+
     /// <summary>When false, the Words box is hidden (theme slides, whose words are sample text).</summary>
     public bool ShowWords
     {

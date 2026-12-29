@@ -24,7 +24,7 @@ public sealed class ThemeSlide : Observable
     public CanvasObject TextBox => Objects.First(o => o.Kind == CanvasKind.Text);
 
     /// <summary>The place for a new background: over the backgrounds that are there, and below all other objects, so it hides no words.</summary>
-    public int BackgroundPlace => Objects.TakeWhile(o => o.Kind is CanvasKind.Shader or CanvasKind.Media).Count();
+    public int BackgroundPlace => CanvasObject.BackgroundPlace(Objects);
 }
 
 public sealed class Theme : Observable, IContent

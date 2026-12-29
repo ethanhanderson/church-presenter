@@ -6,10 +6,6 @@
     xmlns:data="using:ChurchPresenter.Data"
     xmlns:editor="using:ChurchPresenter.Controls.Editor"
     Background="Transparent">
-    <Page.KeyboardAccelerators>
-        <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
-        <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
-    </Page.KeyboardAccelerators>
     <Page.Resources>
         <!-- One row for groups and labels. The name and the color change in place, because every slide that uses the item follows. -->
         <DataTemplate x:Key="MarkRow" x:DataType="data:SlideMark">
