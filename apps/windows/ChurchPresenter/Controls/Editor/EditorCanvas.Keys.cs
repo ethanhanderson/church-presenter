@@ -78,7 +78,7 @@ public sealed partial class EditorCanvas
 
     bool Nudge(double dx, double dy)
     {
-        var free = Selection.Free.Where(o => !o.IsHidden).ToList();
+        var free = Selection.Free.Where(o => o.IsOnCanvas).ToList();
         if (free.Count == 0) return false;
         _nudge ??= Selection.Places();
         var box = TurnedBox.Around(free.Select(TurnedBox.Of));
@@ -155,11 +155,11 @@ public sealed partial class EditorCanvas
         menu.PrimaryCommands.Add(Main("Copy", "\uE8C8", "Ctrl+C", Selection.All.Count > 0, Copy));
         menu.PrimaryCommands.Add(Main("Paste", "\uE77F", "Ctrl+V", CanPaste, Paste));
         menu.PrimaryCommands.Add(Main("Duplicate", "\uF413", "Ctrl+D", has, Selection.Duplicate));
-        menu.PrimaryCommands.Add(Main("Delete", "\uE74D", "Delete", free.Exists(o => !o.IsSlideText), Selection.Delete));
+        menu.PrimaryCommands.Add(Main("Delete", "\uE74D", "Delete", Selection.CanDelete, Selection.Delete));
         var more = menu.SecondaryCommands;
         if (Selection.All.Count == 0)
         {
-            more.Add(Item("Select all", "\uE8B3", "Ctrl+A", Objects?.Any(o => o is { IsLocked: false, IsHidden: false }) == true, Selection.SelectAll));
+            more.Add(Item("Select all", "\uE8B3", "Ctrl+A", Objects?.Any(o => o is { IsLocked: false, IsOnCanvas: true }) == true, Selection.SelectAll));
             more.Add(Item("Fit the screen", "\uE9A6", "Shift+1", true, Fit));
             return menu;
         }

@@ -95,7 +95,7 @@ public sealed partial class EditorCanvas
     /// <summary>Shows the selected objects as large as they can be.</summary>
     internal void FitSelection()
     {
-        var boxes = Selection.All.Where(o => !o.IsHidden).Select(TurnedBox.Of).ToList();
+        var boxes = Selection.All.Where(o => o.IsOnCanvas).Select(TurnedBox.Of).ToList();
         if (boxes.Count == 0) { Fit(); return; }
         var box = TurnedBox.Around(boxes);
         _fits = false;

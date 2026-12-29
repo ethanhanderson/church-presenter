@@ -15,10 +15,16 @@ public abstract class Observable : INotifyPropertyChanged
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        Raise(name);
         return true;
     }
-    protected void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    protected void Raise(string? name)
+    {
+        OnChanged(name);
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+    /// <summary>Runs after a change and before the listeners hear of it.</summary>
+    protected virtual void OnChanged(string? name) { }
     /// <summary>A memberwise copy shares the original's listeners; a copy calls this so it starts with none.</summary>
     protected void DetachHandlers() => PropertyChanged = null;
 }

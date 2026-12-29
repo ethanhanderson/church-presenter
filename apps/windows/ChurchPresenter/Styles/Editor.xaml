@@ -47,7 +47,12 @@
                 <ControlTemplate TargetType="editor:PanelSection">
                     <StackPanel BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1" Padding="16,8,16,8">
                         <Grid x:Name="Head" MinHeight="32">
-                            <TextBlock x:Name="TitleText" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                <TextBlock x:Name="TitleText" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level3" />
+                                <Button x:Name="Mark" Style="{StaticResource EditorPanelButtonStyle}" Visibility="Collapsed">
+                                    <Border Style="{StaticResource EditorVersionDotStyle}" />
+                                </Button>
+                            </StackPanel>
                             <Button x:Name="Switch" Style="{StaticResource EditorPanelButtonStyle}" HorizontalAlignment="Right" Margin="0,0,-8,0">
                                 <FontIcon x:Name="SwitchIcon" FontSize="14" />
                             </Button>
@@ -57,6 +62,14 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- The mark of something that is not the same on all screens. -->
+    <Style x:Key="EditorVersionDotStyle" TargetType="Border">
+        <Setter Property="Width" Value="8" />
+        <Setter Property="Height" Value="8" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
     </Style>
     <!-- An icon button of the property panel: quiet until hovered. -->
     <Style x:Key="EditorPanelButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">

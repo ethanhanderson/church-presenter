@@ -15,6 +15,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid Padding="16,8,8,8" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
@@ -34,6 +38,14 @@
                 </Button.Flyout>
             </Button>
             <Button Grid.Column="3" Content="Done" Click="OnDone" AutomationProperties.AutomationId="InsDeselect" ToolTipService.ToolTip="Select nothing (Esc on the canvas)" />
+            <Grid x:Name="VersionPanel" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,4,0,0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="VersionText" Style="{StaticResource SecondaryCaptionTextStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.AutomationId="InsVersion" />
+                <HyperlinkButton x:Name="VersionReset" Grid.Column="1" Content="Same as all screens" Padding="8,4" FontSize="12" Click="OnVersionReset" AutomationProperties.AutomationId="InsVersionReset" />
+            </Grid>
         </Grid>
 
         <ScrollViewer x:Name="Scroller" Grid.Row="1">
@@ -151,7 +163,11 @@
                                     <x:String>lower case</x:String>
                                 </ComboBox>
                             </Grid>
-                            <CheckBox x:Name="InsFit" Content="Shrink text to fit" AutomationProperties.AutomationId="InsFit" />
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <CheckBox x:Name="InsFit" Content="Shrink to fit" AutomationProperties.AutomationId="InsFit" ToolTipService.ToolTip="Make the words smaller when they do not fit in the box" />
+                                <editor:NumberField x:Name="InsInset" Grid.Column="1" Sign="&#xE799;" Label="Space between the box and the words" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsInset" />
+                            </Grid>
                             </StackPanel>
                         </editor:PanelSection>
 
@@ -203,11 +219,12 @@
                                     <x:String>Soft light</x:String>
                                 </ComboBox>
                             </Grid>
-                            <ComboBox x:Name="InsShow" Header="On the screens" HorizontalAlignment="Stretch" SelectionChanged="OnShow" AutomationProperties.AutomationId="InsShow" ToolTipService.ToolTip="The editor always shows the object">
+                            <ComboBox x:Name="InsShow" Header="On the screens" HorizontalAlignment="Stretch" SelectionChanged="OnShow" AutomationProperties.AutomationId="InsShow" ToolTipService.ToolTip="When the screens show the object">
                                 <x:String>Always</x:String>
                                 <x:String>While its live part has something to show</x:String>
                                 <x:String>While a timer runs</x:String>
                                 <x:String>While it records or streams</x:String>
+                                <x:String>Never</x:String>
                             </ComboBox>
                             <ComboBox x:Name="InsShowFor" HorizontalAlignment="Stretch" SelectionChanged="OnShowFor" AutomationProperties.AutomationId="InsShowFor" AutomationProperties.Name="Which one" />
                             </StackPanel>

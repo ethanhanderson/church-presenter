@@ -27,7 +27,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     {
         InitializeComponent();
         Canvas.Behind = _ => PlanBuilder.Behind(_slide?.Background ?? default);
-        Canvas.Connect(ObjList, Ins, Zoom);
+        Canvas.Connect(ObjList, Ins, Zoom, Versions);
+        Versions.Picked += Refresh;
         WireEvents();
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
@@ -123,7 +124,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         {
             if (_theme is null || !all.Contains(_theme)) _theme = all.FirstOrDefault();
             if (_slide is null || _theme is null || !_theme.Slides.Contains(_slide)) _slide = _theme?.Slides.FirstOrDefault();
-            if (_selected is not null && _slide?.Objects.Contains(_selected) != true) _selected = null;
+            Versions.Show(_slide, _slide?.Objects);
+            _selected = Versions.Here(_selected);
             SyncNavigator();
             SyncPreviewChoices();
         }
@@ -142,12 +144,12 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         foreach (var s in _theme?.Slides ?? []) s.RaiseUse();
         if (!ReferenceEquals(ThemeSlideList.ItemsSource, _theme?.Slides)) ThemeSlideList.ItemsSource = _theme?.Slides;
         if (!ReferenceEquals(ThemeSlideList.SelectedItem, _slide)) ThemeSlideList.SelectedItem = _slide;
-        if (!ReferenceEquals(ObjList.Objects, _slide?.Objects)) ObjList.Objects = _slide?.Objects;
+        if (!ReferenceEquals(ObjList.Objects, Versions.Objects)) ObjList.Objects = Versions.Objects;
     }
 
     void SyncCanvas()
     {
-        if (!ReferenceEquals(Canvas.Objects, _slide?.Objects)) Canvas.Objects = _slide?.Objects;
+        if (!ReferenceEquals(Canvas.Objects, Versions.Objects)) Canvas.Objects = Versions.Objects;
         Canvas.DrawPicture();
     }
 
@@ -275,7 +277,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     void UpdateFit()
     {
-        var problem = TextBoxOf(_slide) is { } tb ? FitProblem(tb) : null;
+        var problem = Versions.Here(TextBoxOf(_slide)) is { } tb ? FitProblem(tb) : null;
         FitPanel.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
         ThemeFitWarning.Text = problem ?? "";
     }
@@ -294,12 +296,12 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     /// <param name="place">How many objects stay below it; null puts it on top.</param>
     void Insert(string step, CanvasObject o, int? place = null)
     {
-        if (_slide is not { } slide) return;
-        int at = place ?? slide.Objects.Count;
-        o.Among(slide.Objects);
+        if (Versions.Objects is not { } list) return;
+        int at = place ?? list.Count;
+        o.Among(list);
         UndoStack.Edit.Do(step,
-            () => { slide.Objects.Insert(at, o); _selected = o; },
-            () => { slide.Objects.Remove(o); if (ReferenceEquals(_selected, o)) _selected = null; });
+            () => { list.Insert(at, o); _selected = o; },
+            () => { list.Remove(o); if (ReferenceEquals(_selected, o)) _selected = null; });
     }
 
     ThemeSlide MakeSlide(bool copy)

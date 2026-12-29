@@ -77,9 +77,11 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <editor:EditorCanvas x:Name="Canvas" AutomationProperties.AutomationId="PropCanvas" />
-                <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}">
+                <editor:VersionBar x:Name="Versions" Grid.Row="1" Layer="props" />
+                <Grid Grid.Row="2" Style="{StaticResource EditorBottomBarStyle}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />

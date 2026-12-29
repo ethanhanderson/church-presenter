@@ -14,10 +14,14 @@
     -->
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="3*" />
             <RowDefinition x:Name="CodeRow" Height="0" />
         </Grid.RowDefinitions>
-        <Grid x:Name="View" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
+        <InfoBar x:Name="Note" IsOpen="False" IsClosable="False" CornerRadius="0" BorderThickness="0,0,0,1" AutomationProperties.AutomationId="VersionNote">
+            <InfoBar.ActionButton><Button x:Name="NoteButton" Content="Start with the plate" Click="OnPlate" AutomationProperties.AutomationId="StartWithPlate" /></InfoBar.ActionButton>
+        </InfoBar>
+        <Grid x:Name="View" Grid.Row="1" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
             <local:PlanPanel x:Name="Picture" IsHitTestVisible="False" />
             <Canvas x:Name="Layer" IsHitTestVisible="False">
                 <Canvas.RenderTransform><CompositeTransform x:Name="LayerPlace" /></Canvas.RenderTransform>
@@ -27,6 +31,6 @@
             </Canvas>
             <Canvas x:Name="Marks" IsHitTestVisible="False" />
         </Grid>
-        <editor:CodeBox x:Name="Code" Grid.Row="1" Margin="32,0,32,24" Visibility="Collapsed" />
+        <editor:CodeBox x:Name="Code" Grid.Row="2" Margin="32,0,32,24" Visibility="Collapsed" />
     </Grid>
 </UserControl>

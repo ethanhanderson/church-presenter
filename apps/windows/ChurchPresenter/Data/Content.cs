@@ -61,7 +61,7 @@ public static class ContentJson
         for (int i = type.Properties.Count - 1; i >= 0; i--)
         {
             var p = type.Properties[i];
-            if (p.AttributeProvider?.IsDefined(typeof(SkipEmptyAttribute), true) == true) p.ShouldSerialize = (_, v) => v is not (null or "" or PictureBlend.Normal or ShapeForm.Box or ShaderValues { Count: 0 } or System.Collections.ICollection { Count: 0 });
+            if (p.AttributeProvider?.IsDefined(typeof(SkipEmptyAttribute), true) == true) p.ShouldSerialize = (_, v) => v is not (null or "" or PictureBlend.Normal or ShapeForm.Box or ShaderValues { Count: 0 } or ObjectVersions { Count: 0 } or System.Collections.ICollection { Count: 0 });
             if (p.AttributeProvider?.GetCustomAttributes(typeof(SkipUsualAttribute), true) is [SkipUsualAttribute usual, ..]) p.ShouldSerialize = (_, v) => !usual.Value.Equals(v);
             if (p.AttributeProvider?.IsDefined(typeof(StoredAttribute), true) == true) p.ObjectCreationHandling = JsonObjectCreationHandling.Populate;
             // A record's constructor sets its properties, so those have an init setter and stay.
@@ -84,6 +84,7 @@ public static class ContentJson
         TransformSchemaNode = (at, schema) =>
             at.TypeInfo.Type == typeof(Color) || at.TypeInfo.Type == typeof(Color?) ? Text("A color: #RRGGBB, or #AARRGGBB with an alpha")
             : at.TypeInfo.Type == typeof(Thickness) ? Text("Margins: left,top,right,bottom")
+            : at.TypeInfo.Type == typeof(ObjectVersions) ? new JsonObject { ["type"] = "object", ["description"] = $"How the object looks on the screens of a layer set, by the name of the set: only the values that differ, such as {{\"Lower third\": {{\"FontSize\": 56}}}}. A version can have {string.Join(", ", ObjectVersions.Parts.Keys)}" }
             : at.TypeInfo.Type == typeof(Passage) ? Text("A chapter, such as John 3")
             : schema,
     });

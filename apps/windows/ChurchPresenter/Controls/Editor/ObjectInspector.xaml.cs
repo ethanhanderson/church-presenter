@@ -15,7 +15,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// AutomationIds: LayerName, InsCount, InsMore, InsCopyStyle, InsPasteStyle, InsDeselect, InsShader, InsEditCode, InsSource,
 /// InsFrameLeft/Center/Right/Top/Middle/Bottom, InsAcross, InsDown, InsX, InsY, InsW, InsH, InsKeepRatio, InsRotation, InsRadius, InsFlipX, InsFlipY,
 /// InsForm, InsPoints, InsDepth, InsMaterial, InsEditMaterial, InsWords, InsLive, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsSpacing,
-/// InsLineSpacing, InsAlign, InsVAlign, InsColor, InsCase, InsFit, InsFill, InsFillSwitch, InsBorder, InsBorderColor, InsBorderSwitch, InsShadowSwitch,
+/// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsColor, InsCase, InsFit, InsFill, InsFillSwitch, InsBorder, InsBorderColor, InsBorderSwitch, InsShadowSwitch,
 /// InsShadowColor, InsShadowBlur, InsShadowDistance, InsShadowAngle, InsAddFilter, InsOpacity, InsBlend, InsShow, InsShowFor.
 /// </summary>
 public sealed partial class ObjectInspector : UserControl
@@ -159,6 +159,7 @@ public sealed partial class ObjectInspector : UserControl
         ShapeSection.Visibility = Ui.Vis(Any(IsShape));
         LiveSection.Visibility = Ui.Vis(one && t.Kind == CanvasKind.Live);
         ShowFilters(t);
+        ShowVersions(t);
     }
 
     static bool Same<T>(List<CanvasObject> on, Func<CanvasObject, T> get) => on.TrueForAll(o => EqualityComparer<T>.Default.Equals(get(o), get(on[0])));
@@ -201,6 +202,7 @@ public sealed partial class ObjectInspector : UserControl
         Number(InsLineSpacing, "lines", "Change line spacing", IsText, o => o.LineSpacing, (o, v) => o.LineSpacing = v);
         Switch(InsBold, "bold", "Change bold", IsText, o => o.Bold, (o, v) => o.Bold = v);
         Switch(InsItalic, "italic", "Change italic", IsText, o => o.Italic, (o, v) => o.Italic = v);
+        Number(InsInset, "inset", "Change space in the box", IsText, o => o.Inset, (o, v) => o.Inset = v);
         Switch(InsFit, "fit", "Change shrink to fit", IsText, o => o.ScaleToFit, (o, v) => o.ScaleToFit = v);
         Pick(InsCase, "case", "Change capitalization", IsText, o => (int)o.Case, (o, v) => o.Case = (TextCase)v);
         Group(InsAlign, "align", "Change alignment", IsText, o => (int)o.Align, (o, v) => o.Align = (TextAlign)v);

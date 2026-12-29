@@ -122,7 +122,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             if (PropCatalog.Find(on.Name) is not { } prop) continue;
             var key = $"{layer.Key} {prop.Id}";
             // A prop that leaves keeps the picture that it had, also when its video is over.
-            var items = on.IsOn && st.On || _last?.Layers.FirstOrDefault(l => l.Key == key) is not { } old ? Prop(prop, look.LowerThird, lw, lh) : old.Items;
+            var items = on.IsOn && st.On || _last?.Layers.FirstOrDefault(l => l.Key == key) is not { } old ? Prop(prop, look, lw, lh) : old.Items;
             yield return Masked(new(key, on.IsOn ? opacity : 0, st.Fade > 0 ? st.Fade : QuickFade, items)
             {
                 Id = prop.Id.ToString(), Enter = Move(prop.Move), Refresh = WordsFade, Place = place, Width = place is null ? 0 : lw, Height = place is null ? 0 : lh, Blend = st.Blend,
@@ -168,13 +168,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
                 return [Media(layer.Key, st.Cue, all, 0)];
             case LayerKind.Slide:
                 var shown = SlideOf(o);
-                return Slide(shown, look.LowerThird && !ThemeCatalog.Exists(look.Theme), w, h, shown is null ? null : ThemeCatalog.For(look.Theme, shown));
+                return Slide(shown, look, w, h);
             case LayerKind.Announcements:
                 // A shader of an announcement shows the words of that announcement. Its layer has no short form for a lower third.
                 var live = _live;
                 var announcement = AnnouncementOf(o);
                 if (live is not null) _live = live with { Words = announcement?.Text ?? "", Title = announcement?.Item.Title ?? "" };
-                var items = Slide(announcement, false, w, h);
+                var items = OwnSlide(announcement, look, w, h);
                 _live = live;
                 return items;
             case LayerKind.Messages:
@@ -259,13 +259,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     string Said(CanvasObject o) => o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text));
 
     /// <summary>The rule of the object lets it show now. A picture that is not of the live show has every object.</summary>
-    bool Shows(CanvasObject o) => _live is not { } live || o.Show switch
+    bool Shows(CanvasObject o) => o.Show != ShowRule.Never && (_live is not { } live || o.Show switch
     {
         ShowRule.HasWords => o.Kind == CanvasKind.Live ? LiveParts.ScreenOf(o.Source) is not null || (o.Source == LiveParts.NextSlide ? live.Then : live.Now) is not null : live.Says(o.Text),
         ShowRule.TimerRuns => LiveState.Current.Timers.Any(t => t.IsRunning && (o.ShowFor.Length == 0 || t.Name == o.ShowFor)),
         ShowRule.Captures => LiveState.Current.CaptureRuns.Any(r => r.IsRunning && (o.ShowFor.Length == 0 || r.Preset.Name == o.ShowFor)),
         _ => true,
-    };
+    });
 
     /// <summary>How the objects of a slide or a shader stand on the picture.</summary>
     /// <param name="All">What an object that covers the whole picture covers; null when it keeps its own size.</param>
@@ -331,36 +331,50 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     static IEnumerable<EffectStep> Filters(IEnumerable<FilterUse> filters, Rect area, Rect box) =>
         ShaderCatalog.Expand(filters).Select(f => new EffectStep(area, null, f.Filter.Code, f.Values) { Changes = true, Box = box });
 
-    /// <param name="theme">The theme slide that this screen puts on every slide, or null for the look of the slide itself.</param>
-    Items<PlanItem> Slide(Slide? slide, bool lowerThird, double w, double h, ThemeSlide? theme = null)
+    /// <summary>
+    /// A slide on the screens of a layer set. What the slide has for these screens goes first, then the theme that the set puts on every
+    /// slide, then its lower third, and then the look that the slide has on all screens.
+    /// </summary>
+    Items<PlanItem> Slide(Slide? slide, Look? look, double w, double h)
     {
-        if (lowerThird)
+        if (look is null || slide is not null && ScreenVersions.Has(slide.Objects, look)) return OwnSlide(slide, look, w, h);
+        if (slide is not null && ThemeCatalog.For(look.Theme, slide) is { } theme) return OwnSlide(slide, look, w, h, theme);
+        if (look.LowerThird && !ThemeCatalog.Exists(look.Theme))
             return [Words(slide is { IsMedia: true } ? "" : slide?.Text.Replace('\n', ' ') ?? "", 56 * (slide?.Item.TextScale ?? 1), 600, Colors.White, new(120, 0, Math.Max(1, w - 240), Math.Max(0, h - 90))) with
             {
                 Align = TextAlign.Left, VAlign = TextVAlign.Bottom, Margin = new(48, 28, 48, 28), Plate = Color.FromArgb(0xCC, 0, 0, 0), PlateRadius = 12,
             }];
+        return OwnSlide(slide, look, w, h);
+    }
+
+    /// <param name="theme">The theme slide that this screen puts on every slide, or null for the look of the slide itself.</param>
+    Items<PlanItem> OwnSlide(Slide? slide, Look? look, double w, double h, ThemeSlide? theme = null)
+    {
         if (slide is null) return [];
         // A slide keeps its size and its place in the middle, also when the frame is larger. Its shader covers the frame.
         double dx = (w - SlideWidth) / 2, dy = (h - SlideHeight) / 2;
         var all = new Rect(0, 0, w, h);
-        return Objects(theme is null ? slide.Objects : InTheme(slide, theme), o => WordsOf(slide, o), new(dx, dy, all), all, theme is null ? Background(slide.Shader, all) : null);
+        return Objects(theme is null ? For(look, slide.Objects) : InTheme(slide, theme, look), o => WordsOf(slide, o), new(dx, dy, all), all, theme is null ? Background(slide.Shader, all) : null);
     }
 
     /// <summary>
     /// The objects of a slide as they are after <see cref="ThemeCatalog.Apply"/>, without a change of the slide: the words get the style and
     /// the place of the theme slide, and its other objects take the place of those of the slide's own theme.
     /// </summary>
-    static List<CanvasObject> InTheme(Slide slide, ThemeSlide theme)
+    static List<CanvasObject> InTheme(Slide slide, ThemeSlide theme, Look? look)
     {
-        var style = theme.TextBox;
+        var style = theme.TextBox.In(look);
         var words = style.Clone();
         words.Text = slide.Text;
         (words.IsSlideText, words.Owner) = (true, slide); // After the text, because then a change of the text is an edit of the slide.
         var own = slide.Objects.Where(o => !o.FromTheme).Select(o => o.IsSlideText ? words : o).ToList();
         var (below, above) = theme.Layers();
-        own.InsertRange(own.IndexOf(words) + 1, above);
-        return [.. below, .. own];
+        own.InsertRange(own.IndexOf(words) + 1, above.Select(o => o.In(look)));
+        return [.. below.Select(o => o.In(look)), .. own];
     }
+
+    /// <summary>The objects as the screens of a layer set show them.</summary>
+    static IReadOnlyCollection<CanvasObject> For(Look? look, IReadOnlyCollection<CanvasObject> all) => look is not null && ScreenVersions.Has(all, look) ? all.Select(o => o.In(look)).ToList() : all;
 
     string WordsOf(Slide s, CanvasObject o) => s.IsMedia && o.IsSlideText ? "" : o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text, onSlide: true));
 
@@ -402,7 +416,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             parts.Add(made with
             {
                 Pitch = made.Pitch * o.LineSpacing, Baseline = made.Baseline + made.Pitch * (o.LineSpacing - 1) / 2, Spacing = o.LetterSpacing * o.ShownSize / o.FontSize, ShadowBlur = soft,
-                Align = o.Align, VAlign = o.VAlign, Shrink = o.ScaleToFit, Cut = !o.ScaleToFit,
+                Align = o.Align, VAlign = o.VAlign, Shrink = o.ScaleToFit, Cut = !o.ScaleToFit, Margin = new(o.Inset, o.Inset / 2, o.Inset, o.Inset / 2),
                 ShadowX = d * Math.Cos(a), ShadowY = d * Math.Sin(a), Shadow = d > 0 || soft > 0 ? o.ShadowColor : default,
                 Outline = o.StrokeWidth * k, OutlineColor = o.StrokeWidth > 0 ? o.StrokeColor : default,
             });
@@ -427,12 +441,12 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// A prop on a picture of this size. Its objects keep their distance to the side that the prop is for, and one that covers the whole
     /// frame covers the picture. A prop at the bottom goes above the words of a lower third.
     /// </summary>
-    Items<PlanItem> Prop(PropItem p, bool lowerThird, double w, double h)
+    Items<PlanItem> Prop(PropItem p, Look? look, double w, double h)
     {
         double dx = (w - SlideWidth) * p.HAlign switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
-        double dy = (h - SlideHeight) * p.VAlign switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 } - (lowerThird && p.VAlign == VerticalAlignment.Bottom ? 200 : 0);
+        double dy = (h - SlideHeight) * p.VAlign switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 } - (look?.LowerThird == true && p.VAlign == VerticalAlignment.Bottom ? 200 : 0);
         var all = new Rect(0, 0, w, h);
-        return Objects(p.Objects, Said, new(dx, dy, all), all);
+        return Objects(For(look, p.Objects), Said, new(dx, dy, all), all);
     }
 
     // ---- Stage ----
@@ -498,11 +512,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// A card of this item: a slide, a theme slide, a prop, a stage layout with sample words, a shader, a filter, a transition or a test pattern. Null for
     /// something else. Ensures: the same content gives an equal plan, at any time.
     /// </summary>
-    public FramePlan? Card(object? item) => item switch
+    /// <param name="look">The layer set of the screens that the card is about; null for all screens.</param>
+    public FramePlan? Card(object? item, Look? look = null) => item switch
     {
+        Slide s when look is not null => Still(new("behind", 1, 0, Behind(s, look)), new("slide", 1, 0, s.Item?.Destination == Destination.Announcements ? OwnSlide(s, look, SlideWidth, SlideHeight) : Slide(s, look, SlideWidth, SlideHeight))),
         Slide s => Still(new("behind", 1, 0, Behind(s)), new("slide", 1, 0, Objects(s.Objects, o => WordsOf(s, o), default, Whole))),
-        ThemeSlide t => Still(new("behind", 1, 0, Behind(t.Background)), new("slide", 1, 0, Objects(t))),
-        PropItem p => Still(new("behind", 1, 0, [Program, new BoxItem(new(96, 96, SlideWidth - 192, SlideHeight - 192), new(Color.FromArgb(0x14, 255, 255, 255)), 24)]), new("prop", 1, 0, Prop(p, false, SlideWidth, SlideHeight))),
+        ThemeSlide t => Still(new("behind", 1, 0, Behind(t.Background)), new("slide", 1, 0, Objects(t, look))),
+        PropItem p => Still(new("behind", 1, 0, [Program, new BoxItem(new(96, 96, SlideWidth - 192, SlideHeight - 192), new(Color.FromArgb(0x14, 255, 255, 255)), 24)]), new("prop", 1, 0, Prop(p, look, SlideWidth, SlideHeight))),
         Mask m => Sample(m, m.Objects),
         StageLayout l => Still([.. Stage(l.Objects, SlideWidth, SlideHeight)]),
         BinItem { Shader: { } s } => Card(s),
@@ -524,10 +540,10 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// <summary>A theme slide on its own color, or on black, as a screen shows it.</summary>
     public FramePlan OnScreen(ThemeSlide t) => Still(new PlanLayer("slide", 1, 0, [new BoxItem(Whole, new(t.Background)), .. Objects(t)]));
 
-    Items<PlanItem> Objects(ThemeSlide t)
+    Items<PlanItem> Objects(ThemeSlide t, Look? look = null)
     {
         var box = t.Objects.FirstOrDefault(o => o.Kind == CanvasKind.Text);
-        return Objects(t.Objects, o => o == box && o.PreviewText is null && t.Sample.Length > 0 ? o.ShowCase(t.Sample) : o.ShownText, default, Whole);
+        return Objects(For(look, t.Objects), o => o.Whole == box && o.PreviewText is null && t.Sample.Length > 0 ? o.ShowCase(t.Sample) : o.ShownText, default, Whole);
     }
 
     static FramePlan Still(params PlanLayer[] layers) => new(SlideWidth, SlideHeight, SlideWidth, SlideHeight, PictureFit.Fill, Colors.Black, [.. layers], 0);
@@ -540,13 +556,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     public FramePlan Canvas(Items<PlanItem> behind, IEnumerable<CanvasObject> objects, IReadOnlyList<FilterUse> filters)
     {
         var all = objects.ToList();
-        var shown = all.Where(o => !o.IsHidden).ToList();
+        var shown = all.Where(o => o.IsOnCanvas).ToList();
         if (Filters(filters, Whole, Whole).Select(f => f with { HoldsEdge = true }).ToArray() is { Length: > 0 } over)
             return Keep(Still(new("behind", 1, 0, behind), new("objects", 1, 0, [new EffectItem(Whole, Whole, [.. Steps(shown, Said, default, NoPicture), .. over])])));
         // Objects that work on what is below them make one picture.
         return Keep(Still(shown.Exists(o => o.Code.Length > 0 || NeedsBelow(o))
             ? [new("behind", 1, 0, behind), new("objects", 1, 0, Objects(shown, Said, default, Whole, null, NoPicture))]
-            : [new("behind", 1, 0, behind), .. all.Select((o, i) => new PlanLayer($"object {i}", o.IsHidden ? 0 : 1, 0, [Object(o, Said(o), default, NoPicture(o))]))]));
+            : [new("behind", 1, 0, behind), .. all.Select((o, i) => new PlanLayer($"object {i}", o.IsOnCanvas ? 1 : 0, 0, [Object(o, Said(o), default, NoPicture(o))]))]));
     }
 
     // ---- Samples for filters and transitions ----
@@ -627,10 +643,12 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// What a slide brings with it: its shader, or the still of its media action, or its own color. The checkerboard stays under a
     /// media action with no picture, such as an audio file, so the card does not look as if it had a color.
     /// </summary>
-    public Items<PlanItem> Behind(Slide s)
+    /// <param name="look">The layer set of the screens that the picture is about; null for all screens.</param>
+    public Items<PlanItem> Behind(Slide s, Look? look = null)
     {
         if (Background(s.Shader, Whole) is { Count: > 0 } shader) return shader;
         if (s.Item?.CuePicture is { } plays) return [new BoxItem(Whole, new(Colors.Black)), Media("", plays, Whole, 0)];
+        if (look?.ShowsLayer("media") == false && s.Media is not null) return Empty();
         if (s.Media is { Picture.Length: > 0 } or { Kind: MediaKind.Shader or MediaKind.Input, IsMissing: false } && s.Media is { } m) return [new BoxItem(Whole, new(Colors.Black)), Media("", LayerCue.From(m).Cue, Whole, 0)];
         return s.IsTransparent ? Empty(s.Media is null) : [new BoxItem(Whole, new(s.BgA, s.BgB))];
     }

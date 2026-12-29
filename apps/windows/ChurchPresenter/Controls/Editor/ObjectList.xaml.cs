@@ -59,6 +59,8 @@ public sealed partial class ObjectList : UserControl
     }
 
     // Row bindings (x:Bind functions).
+    /// <summary>An object that is not on the screens of this list is weak, but it can still be picked.</summary>
+    public static double Strength(ShowRule show) => show == ShowRule.Never ? 0.5 : 1;
     public static string EyeGlyph(bool hidden) => hidden ? "\uED1A" : "\uE7B3";
     public static string LockGlyph(bool locked) => locked ? "\uE72E" : "\uE785";
     public static string HideName(string name) => $"Hide {name}";
@@ -68,13 +70,18 @@ public sealed partial class ObjectList : UserControl
     {
         Unwatch();
         _watched = Objects;
-        if (_watched is not null) _watched.CollectionChanged += OnCollectionChanged;
+        if (_watched is not null)
+        {
+            _watched.CollectionChanged += OnCollectionChanged;
+            // An edit can say where an object shows, and so what a delete can do.
+            UndoStack.Edit.Changed += UpdateButtons;
+        }
         Rebuild();
     }
 
     void Unwatch()
     {
-        if (_watched is not null) _watched.CollectionChanged -= OnCollectionChanged;
+        if (_watched is not null) { _watched.CollectionChanged -= OnCollectionChanged; UndoStack.Edit.Changed -= UpdateButtons; }
         _watched = null;
     }
 
@@ -119,7 +126,7 @@ public sealed partial class ObjectList : UserControl
     {
         var free = Selection?.Free ?? [];
         ObjForward.IsEnabled = ObjBackward.IsEnabled = free.Count > 0;
-        ObjDelete.IsEnabled = free.Exists(o => !o.IsSlideText);
+        ObjDelete.IsEnabled = Selection?.CanDelete == true;
     }
 
     void OnForward(object sender, RoutedEventArgs e) => Selection?.Order(true, false);

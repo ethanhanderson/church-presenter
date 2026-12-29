@@ -79,14 +79,33 @@ public sealed partial class EditorCanvas : UserControl
     }
 
     /// <summary>Joins the parts of an editor, so that all of them work with one selection.</summary>
-    internal void Connect(ObjectList rows, ObjectInspector inspector, ZoomButton zoom)
+    internal void Connect(ObjectList rows, ObjectInspector inspector, ZoomButton zoom, VersionBar? versions = null)
     {
+        _versions = versions;
         rows.Selection = Selection;
         inspector.Canvas = this;
         inspector.Selection = Selection;
         zoom.Canvas = this;
         _editWords = inspector.EditWords;
         Selection.Takes = o => !inspector.IsForSlide || o.Kind != CanvasKind.Live || LiveParts.ScreenOf(o.Source) is not null;
+    }
+
+    VersionBar? _versions;
+
+    /// <summary>Says when the screens that the canvas is about show something else, because their layer set changes the slide.</summary>
+    void SyncNote()
+    {
+        var text = _versions?.Note ?? "";
+        if (Note.Message != text) Note.Message = text;
+        NoteButton.Visibility = Ui.Vis(_versions?.HasPlate == true);
+        Note.IsOpen = text.Length > 0;
+    }
+
+    void OnPlate(object sender, RoutedEventArgs e)
+    {
+        // The button goes with its note, and the keys are for the canvas then.
+        Focus(FocusState.Programmatic);
+        _versions?.StartWithPlate();
     }
 
     bool _following, _giving, _waiting;
@@ -134,6 +153,7 @@ public sealed partial class EditorCanvas : UserControl
     {
         Selection.Keep();
         SyncCode();
+        SyncNote();
         DrawPicture();
         DrawBoxes();
         DrawMarks();
@@ -154,7 +174,7 @@ public sealed partial class EditorCanvas : UserControl
     /// <summary>One box for each object that shows, in the units of the frame. A box stays while its object does.</summary>
     void DrawBoxes()
     {
-        var shown = _following ? Objects?.Where(o => !o.IsHidden).ToHashSet() ?? [] : [];
+        var shown = _following ? Objects?.Where(o => o.IsOnCanvas).ToHashSet() ?? [] : [];
         foreach (var gone in _boxes.Keys.Where(o => !shown.Contains(o)).ToList()) { Layer.Children.Remove(_boxes[gone]); _boxes.Remove(gone); }
         foreach (var o in shown)
         {
@@ -194,8 +214,8 @@ public sealed partial class EditorCanvas : UserControl
         foreach (var key in _marks.Keys.ToList()) _marks[key] = (_marks[key].Made, 0);
         if (_following && Objects is { } all)
         {
-            var picked = Selection.All.Where(o => !o.IsHidden && all.Contains(o)).ToList();
-            if (_hover is { IsHidden: false } hover && !picked.Contains(hover) && all.Contains(hover)) Outline("EditorHoverStyle", TurnedBox.Of(hover));
+            var picked = Selection.All.Where(o => o.IsOnCanvas && all.Contains(o)).ToList();
+            if (_hover is { IsOnCanvas: true } hover && !picked.Contains(hover) && all.Contains(hover)) Outline("EditorHoverStyle", TurnedBox.Of(hover));
             foreach (var o in picked) Outline(picked.Count > 1 ? "EditorHoverStyle" : "EditorSelectionStyle", TurnedBox.Of(o));
             if (Handles is { } box)
             {
@@ -247,5 +267,5 @@ public sealed partial class EditorCanvas : UserControl
     static readonly (double X, double Y)[] HandleSpots = [(0, 0), (0.5, 0), (1, 0), (0, 0.5), (1, 0.5), (0, 1), (0.5, 1), (1, 1)];
 
     /// <summary>The box that has the handles: the selected object, or the straight box around several; null when none of them can change.</summary>
-    TurnedBox? Handles => Selection.Free.Where(o => !o.IsHidden).Select(TurnedBox.Of).ToList() switch { [] => null, [var one] => one, var several => TurnedBox.Around(several) };
+    TurnedBox? Handles => Selection.Free.Where(o => o.IsOnCanvas).Select(TurnedBox.Of).ToList() switch { [] => null, [var one] => one, var several => TurnedBox.Around(several) };
 }

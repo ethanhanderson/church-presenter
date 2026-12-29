@@ -154,14 +154,16 @@
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <editor:EditorCanvas x:Name="SlideCanvas" />
-                <Grid Grid.Row="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <editor:VersionBar x:Name="Versions" Grid.Row="1" />
+                <Grid Grid.Row="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource LayerFillColorDefaultBrush}">
                     <TextBox x:Name="SlideNotes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120" BorderThickness="0" Background="Transparent" Padding="16,10"
                              PlaceholderText="Notes for the operator and the stage screen" AutomationProperties.AutomationId="SlideNotes" AutomationProperties.Name="Slide notes"
                              TextChanged="OnNotesChanged" />
                 </Grid>
-                <Grid Grid.Row="2" Style="{StaticResource EditorBottomBarStyle}">
+                <Grid Grid.Row="3" Style="{StaticResource EditorBottomBarStyle}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />

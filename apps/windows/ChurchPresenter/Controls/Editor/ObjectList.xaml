@@ -25,16 +25,18 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="16" Margin="0,0,8,0" Style="{StaticResource SecondaryIconStyle}" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <ToggleButton Grid.Column="2" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                        <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="16" Margin="0,0,8,0" Opacity="{x:Bind local:ObjectList.Strength(Show), Mode=OneWay}" Style="{StaticResource SecondaryIconStyle}" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Opacity="{x:Bind local:ObjectList.Strength(Show), Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Style="{StaticResource EditorVersionDotStyle}" Margin="0,0,4,0" Visibility="{x:Bind Differs, Mode=OneWay}" ToolTipService.ToolTip="Not the same on all screens" />
+                        <ToggleButton Grid.Column="3" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
                                       IsChecked="{x:Bind IsHidden, Mode=TwoWay}"
                                       AutomationProperties.Name="{x:Bind local:ObjectList.HideName(Name), Mode=OneWay}"
                                       ToolTipService.ToolTip="Hide in the editor">
                             <FontIcon Glyph="{x:Bind local:ObjectList.EyeGlyph(IsHidden), Mode=OneWay}" FontSize="14" />
                         </ToggleButton>
-                        <ToggleButton Grid.Column="3" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                        <ToggleButton Grid.Column="4" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
                                       IsChecked="{x:Bind IsLocked, Mode=TwoWay}"
                                       AutomationProperties.Name="{x:Bind local:ObjectList.LockName(Name), Mode=OneWay}"
                                       ToolTipService.ToolTip="Lock">

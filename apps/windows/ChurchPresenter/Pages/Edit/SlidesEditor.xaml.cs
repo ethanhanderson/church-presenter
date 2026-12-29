@@ -32,7 +32,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         InitializeComponent();
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
-        SlideCanvas.Connect(ObjList, ObjInspector, Zoom);
+        SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Versions);
+        Versions.Picked += ShowObjects;
         SlideList.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Delete) return;
@@ -144,7 +145,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         RefreshPlacement();
         if (_item is null || _slide is null) return;
-        if (_obj is not null && !_slide.Objects.Contains(_obj)) SetObject(null);
+        ShowObjects();
         RefreshUndoButtons();
         RefreshSlideButtons();
         UpdateFit();
@@ -205,12 +206,22 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         BindSlide(slide, same);
     }
 
+    /// <summary>Shows the objects as the chosen screens have them. The same object stays selected.</summary>
+    void ShowObjects()
+    {
+        if (_slide is not { } slide) return;
+        Versions.Layer = _item?.Destination == Destination.Announcements ? "ann" : "slide";
+        Versions.Show(slide, slide.Objects);
+        if (!ReferenceEquals(SlideCanvas.Objects, Versions.Objects)) SlideCanvas.Objects = Versions.Objects;
+        if (!ReferenceEquals(ObjList.Objects, Versions.Objects)) ObjList.Objects = Versions.Objects;
+        if (Versions.Here(_obj) is var here && here != _obj) SetObject(here);
+    }
+
     void BindSlide(Slide slide, bool same)
     {
-        SlideCanvas.Objects = slide.Objects;
-        ObjList.Objects = slide.Objects;
-        SlideCanvas.Behind = b => b.Behind(slide);
-        if (!same || (_obj is not null && !slide.Objects.Contains(_obj))) SetObject(null);
+        SlideCanvas.Behind = b => b.Behind(slide, Versions.Set);
+        ShowObjects();
+        if (!same) SetObject(null);
         _syncing = true;
         if (SlideNotes.Text != slide.Notes) SlideNotes.Text = slide.Notes;
         _syncing = false;
@@ -325,8 +336,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void AddObject(CanvasObject obj)
     {
-        if (_slide is not { } slide) return;
-        var list = slide.Objects;
+        if (_slide is null || Versions.Objects is not { } list) return;
         obj.Among(list);
         // A shader fills the frame, so it goes behind the words, as on a theme slide. On top it would hide them.
         int at = obj.Kind == CanvasKind.Shader ? CanvasObject.BackgroundPlace(list) : list.Count;
@@ -338,7 +348,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (_item is not { } item || _slide is not { } slide || _obj is not { IsSlideText: true } source) return;
         var scope = ApplyScope.SelectedIndex == 0 ? item.Slides.Where(s => s.Group == slide.Group) : item.Slides;
-        var saved = scope.Select(WordsOf).OfType<CanvasObject>().Where(w => !ReferenceEquals(w, source)).Select(w => (Words: w, Style: w.Clone())).ToList();
+        // The style that some screens have goes to the other slides for the same screens.
+        var saved = scope.Select(WordsOf).OfType<CanvasObject>().Select(w => source.VersionOf is { } set ? w.VersionFor(set) : w).Where(w => !ReferenceEquals(w, source)).Select(w => (Words: w, Style: w.Clone())).ToList();
         var style = source.Clone();
         UndoStack.Edit.Do("Apply style",
             () => saved.ForEach(p => p.Words.CopyStyleFrom(style, true)),

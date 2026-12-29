@@ -100,6 +100,8 @@ A look says what each audience screen shows, and the title bar switches all of t
 
 Each screen of a look has a layer set. Two looks, or two screens, can have the same one, and the page then says where else a change shows. "Change only what is selected" gives the selected screens a copy.
 
+A slide, a theme slide and a prop can look different for each layer set. In the editor, choose the layer set under the canvas. An edit is then only for the screens that have it, and a dot marks what is not the same as on all screens. The words stay the same everywhere. A slide with its own layout for a layer set does not take the theme and the lower third of that set. "Compare" shows all screens side by side.
+
 ## Recording and streaming
 
 A preset in Settings > Recording and streaming sends one screen to a file or to an RTMP server. The screen needs no display. Several presets can run at the same time.

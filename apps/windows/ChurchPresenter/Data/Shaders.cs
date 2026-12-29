@@ -167,7 +167,12 @@ public static class ShaderCatalog
 
     /// <summary>The codes of the objects of a slide. They make one picture only when one of them works on what is below it.</summary>
     /// <param name="behind">The slide has a background shader below its objects.</param>
-    public static IEnumerable<CodeUse> CodesOf(IReadOnlyCollection<CanvasObject> objects, bool behind = false) => CodesOf(objects, objects.Any(NeedsBelow) && (behind || objects.Any(HasEdges)), 0);
+    public static IEnumerable<CodeUse> CodesOf(IReadOnlyCollection<CanvasObject> objects, bool behind = false)
+    {
+        // Some screens can have another version of an object.
+        if (objects.Any(o => o.Versions.Count > 0)) objects = objects.SelectMany(o => o.Everywhere()).ToList();
+        return CodesOf(objects, objects.Any(NeedsBelow) && (behind || objects.Any(HasEdges)), 0);
+    }
 
     /// <summary>The codes of the layers and the filters of a background, which always make one picture. A preset has only filters.</summary>
     static IEnumerable<CodeUse> CodesOfLayers(Shader s, int depth = 0)
@@ -241,7 +246,7 @@ public static class ShaderCatalog
         depth > 8 || layers.Any(l => l.Kind == CanvasKind.Shader && l.Code.Length == 0 && l.Shader.Length > 0 && (l.Shader == name || Find(l.Shader) is { } s && IsLoop(name, s.Layers, depth + 1)));
 
     /// <summary>The videos and pictures that these objects show, also inside the backgrounds that they name.</summary>
-    public static IEnumerable<string> MediaIn(IEnumerable<CanvasObject> objects, int depth = 0) => depth > 8 ? [] : objects.SelectMany(o => o.Kind switch
+    public static IEnumerable<string> MediaIn(IEnumerable<CanvasObject> objects, int depth = 0) => depth > 8 ? [] : objects.SelectMany(o => o.Everywhere()).SelectMany(o => o.Kind switch
     {
         CanvasKind.Media => new[] { o.MediaFile },
         CanvasKind.Shader when o.Code.Length == 0 && Find(o.Shader) is { } s => MediaIn(s.Layers, depth + 1),
@@ -249,7 +254,7 @@ public static class ShaderCatalog
     });
 
     /// <summary>Whether these layers show the time, a timer or a recording, so they change each second. A screen in an object can have one.</summary>
-    public static bool ShowsTimer(IEnumerable<CanvasObject> objects, int depth = 0) => depth <= 8 && objects.Any(o =>
+    public static bool ShowsTimer(IEnumerable<CanvasObject> objects, int depth = 0) => depth <= 8 && objects.SelectMany(o => o.Everywhere()).Any(o =>
         o.Show is ShowRule.TimerRuns or ShowRule.Captures || o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is not null || o.Kind == CanvasKind.Text && LiveParts.Ticks(o.Text) || o.Kind == CanvasKind.Shader && o.Code.Length == 0 && Find(o.Shader) is { } s && ShowsTimer(s.Layers, depth + 1));
 
     // ---- The files of the app ----

@@ -52,7 +52,8 @@ public sealed partial class EditorCanvas
     {
         View.PointerPressed += OnPressed;
         View.PointerMoved += OnMoved;
-        View.PointerReleased += (_, e) => { _touches.Remove(e.Pointer.PointerId); View.ReleasePointerCapture(e.Pointer); EndDrag(); };
+        // Without Handled, the scroll view of the page can take the focus at the end of a drag, and the keys go nowhere.
+        View.PointerReleased += (_, e) => { e.Handled = true; _touches.Remove(e.Pointer.PointerId); View.ReleasePointerCapture(e.Pointer); EndDrag(); };
         View.PointerCaptureLost += (_, e) => { _touches.Remove(e.Pointer.PointerId); EndDrag(); };
         View.PointerExited += (_, _) => { if (_drag is null) Point(null, null); };
         View.PointerWheelChanged += OnWheel;
@@ -60,7 +61,7 @@ public sealed partial class EditorCanvas
     }
 
     /// <summary>The top object under a point that is drawn and not locked.</summary>
-    CanvasObject? HitTest(Point p) => Objects?.LastOrDefault(o => !o.IsHidden && !o.IsLocked && Contains(o, p));
+    CanvasObject? HitTest(Point p) => Objects?.LastOrDefault(o => o.IsOnCanvas && !o.IsLocked && Contains(o, p));
     static bool Contains(CanvasObject o, Point p) => TurnedBox.Of(o).Contains(p.X, p.Y);
     static bool FillsFrame(CanvasObject o) => o is { Rotation: 0, X: <= 0, Y: <= 0 } && o.X + o.W >= 1920 && o.Y + o.H >= 1080;
 
@@ -102,7 +103,7 @@ public sealed partial class EditorCanvas
         if (hover is null && turn is null && Alt && Handles is { } box && at != default)
         {
             var p = ToFrame(at);
-            var other = Objects?.LastOrDefault(o => !o.IsHidden && !Selection.Contains(o) && !FillsFrame(o) && Contains(o, p));
+            var other = Objects?.LastOrDefault(o => o.IsOnCanvas && !Selection.Contains(o) && !FillsFrame(o) && Contains(o, p));
             _guides.AddRange(Snapping.Distances(box.Outer, other is null ? TurnedBox.Frame : TurnedBox.Of(other).Outer));
             isNew = true;
         }
@@ -184,7 +185,7 @@ public sealed partial class EditorCanvas
             (_hover, _turnAt) = (null, null);
             if (d.Kind == DragKind.Move && Alt) { d.Copies = Selection.Copies(); d.Places.Clear(); d.Places.AddRange(Selection.Places()); }
             var moving = d.Places.Select(x => x.Object).ToHashSet();
-            d.Snaps = new((Objects ?? []).Where(o => !o.IsHidden && !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom);
+            d.Snaps = new((Objects ?? []).Where(o => o.IsOnCanvas && !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom);
         }
         Go(d, at);
     }
@@ -203,7 +204,7 @@ public sealed partial class EditorCanvas
             case DragKind.Marquee:
                 var area = new TurnedBox(Math.Min(p.X, d.FromFrame.X), Math.Min(p.Y, d.FromFrame.Y), Math.Abs(dx), Math.Abs(dy));
                 _marquee = area;
-                Selection.Set(d.Kept.Concat((Objects ?? []).Where(o => !o.IsHidden && !o.IsLocked && !FillsFrame(o) && TurnedBox.Of(o).Outer.Meets(area))));
+                Selection.Set(d.Kept.Concat((Objects ?? []).Where(o => o.IsOnCanvas && !o.IsLocked && !FillsFrame(o) && TurnedBox.Of(o).Outer.Meets(area))));
                 break;
             case DragKind.Move: Move(d, dx, dy); break;
             case DragKind.Size: Size(d, dx, dy); break;

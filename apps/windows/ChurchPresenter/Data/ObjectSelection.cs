@@ -14,7 +14,10 @@ public sealed class ObjectSelection
     readonly List<CanvasObject> _all = [];
 
     /// <summary>All objects of the editor, the lowest first.</summary>
-    public ObservableCollection<CanvasObject>? Objects { get; set { field = value; Keep(); } }
+    public ObservableCollection<CanvasObject>? Objects { get; set { field = value; Set(_all.Select(Here)); Keep(); } }
+
+    /// <summary>The same object as this editor shows it now: another version when the editor shows the slide for other screens.</summary>
+    CanvasObject Here(CanvasObject o) => Objects is null || Objects.Contains(o) ? o : Objects.FirstOrDefault(x => x.Whole == o.Whole) ?? o;
 
     /// <summary>What a paste can put in this editor; null for everything.</summary>
     public Func<CanvasObject, bool>? Takes { get; set; }
@@ -32,7 +35,7 @@ public sealed class ObjectSelection
     public void Set(params CanvasObject[] objects) => Set(objects.AsEnumerable());
     public void Set(IEnumerable<CanvasObject> objects)
     {
-        var next = objects.Distinct().ToList();
+        var next = objects.Select(Here).Distinct().ToList();
         if (next.SequenceEqual(_all)) return;
         _all.Clear();
         _all.AddRange(next);
@@ -43,7 +46,7 @@ public sealed class ObjectSelection
     public void Only(CanvasObject? o) { if (o is null) Clear(); else Set(o); }
     public void Clear() => Set(Array.Empty<CanvasObject>());
     public void Toggle(CanvasObject o) => Set(Contains(o) ? _all.Where(x => x != o) : _all.Append(o));
-    public void SelectAll() => Set((Objects ?? []).Where(o => o is { IsLocked: false, IsHidden: false }));
+    public void SelectAll() => Set((Objects ?? []).Where(o => o is { IsLocked: false, IsOnCanvas: true }));
     /// <summary>Drops what is not in the editor any more.</summary>
     public void Keep() => Set(_all.Where(o => Objects?.Contains(o) == true));
 
@@ -54,13 +57,25 @@ public sealed class ObjectSelection
 
     public void Delete() => Delete("Delete");
 
+    /// <summary>Whether a delete does something: it can take the words of a slide off some screens, but not off all of them.</summary>
+    public bool CanDelete => Free.Exists(CanGo);
+    bool CanGo(CanvasObject o) => Objects is VersionList && (o.IsSlideText || o.ShowsElsewhere) ? o.Show != ShowRule.Never : !o.IsSlideText;
+
+    /// <summary>On a slide for some screens, an object that others show too only goes from these.</summary>
     void Delete(string verb)
     {
-        var gone = Free.Where(o => !o.IsSlideText).ToList();
+        var gone = Free.Where(CanGo).ToList();
         if (gone.Count == 0 || Objects is not { } list) return;
-        var places = gone.Select(o => (Object: o, At: list.IndexOf(o))).ToList();
-        UndoStack.Edit.Do(Label(verb, gone), () => { foreach (var o in gone) list.Remove(o); Clear(); }, () =>
+        var off = list is VersionList ? gone.Where(o => o.IsSlideText || o.ShowsElsewhere).Select(o => (Object: o, o.Show)).ToList() : [];
+        var places = gone.Except(off.Select(o => o.Object)).Select(o => (Object: o, At: list.IndexOf(o))).ToList();
+        UndoStack.Edit.Do(Label(verb, gone), () =>
         {
+            foreach (var (o, _) in off) o.Show = ShowRule.Never;
+            foreach (var (o, _) in places) list.Remove(o);
+            Clear();
+        }, () =>
+        {
+            foreach (var (o, show) in off) o.Show = show;
             foreach (var (o, at) in places) list.Insert(Math.Min(at, list.Count), o);
             Set(gone);
         });

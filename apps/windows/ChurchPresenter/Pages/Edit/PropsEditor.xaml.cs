@@ -61,7 +61,8 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropPreviewBehind.SelectionChanged += (_, _) => Canvas.DrawPicture();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.Connect(ObjectRows, Ins, Zoom);
+        Canvas.Connect(ObjectRows, Ins, Zoom, Versions);
+        Versions.Picked += Refresh;
         PropName.LostFocus += (_, _) => CommitName();
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         Insert.Inserted += Add;
@@ -125,12 +126,13 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     void Refresh()
     {
         if (_prop is not { } p) return;
-        if (_selected is not null && !p.Objects.Contains(_selected)) _selected = null;
+        Versions.Show(p, p.Objects);
+        _selected = Versions.Here(_selected);
         if (PropName.FocusState == FocusState.Unfocused) PropName.Text = p.Name;
         Fill();
         PropDelete.IsEnabled = PropCatalog.All.Count > 1;
-        if (!ReferenceEquals(ObjectRows.Objects, p.Objects)) ObjectRows.Objects = p.Objects;
-        if (!ReferenceEquals(Canvas.Objects, p.Objects)) Canvas.Objects = p.Objects;
+        if (!ReferenceEquals(ObjectRows.Objects, Versions.Objects)) ObjectRows.Objects = Versions.Objects;
+        if (!ReferenceEquals(Canvas.Objects, Versions.Objects)) Canvas.Objects = Versions.Objects;
         ShowSelection();
         UpdateLive();
         Canvas.DrawPicture();
@@ -198,9 +200,9 @@ public sealed partial class PropsEditor : UserControl, IEditorView
 
     void Add(CanvasObject o)
     {
-        if (_prop is not { } p) return;
-        o.Among(p.Objects);
-        ContentLists.Edit($"Add {o.Name}", p, () => { p.Objects.Add(o); _selected = o; }, () => { p.Objects.Remove(o); if (_selected == o) _selected = null; });
+        if (_prop is not { } p || Versions.Objects is not { } list) return;
+        o.Among(list);
+        ContentLists.Edit($"Add {o.Name}", p, () => { list.Add(o); _selected = o; }, () => { list.Remove(o); if (_selected == o) _selected = null; });
     }
 
     void SetAnchor((HorizontalAlignment H, VerticalAlignment V) to)

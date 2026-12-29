@@ -1,0 +1,46 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.VersionBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:local="using:ChurchPresenter.Controls.Editor">
+    <!-- Under an editor canvas: which screens the canvas shows and an edit is for, and all of them side by side. -->
+    <Grid Style="{StaticResource EditorBottomBarStyle}" Height="44">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <ScrollViewer VerticalAlignment="Center" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+            <SelectorBar x:Name="Bar" SelectionChanged="OnPicked" AutomationProperties.Name="Edit for" AutomationProperties.AutomationId="VersionBar" />
+        </ScrollViewer>
+        <Button Grid.Column="1" Style="{StaticResource BarButtonStyle}" VerticalAlignment="Center" ToolTipService.ToolTip="See all screens side by side" AutomationProperties.Name="Compare the screens" AutomationProperties.AutomationId="CompareVersions">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE7C4;" FontSize="16" />
+                <TextBlock Text="Compare" />
+            </StackPanel>
+            <Button.Flyout>
+                <Flyout x:Name="Compare" Placement="TopEdgeAlignedRight" Opening="OnCompare" Closed="OnCompared">
+                    <Flyout.FlyoutPresenterStyle>
+                        <Style TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                            <Setter Property="MaxWidth" Value="920" />
+                            <Setter Property="Padding" Value="12" />
+                        </Style>
+                    </Flyout.FlyoutPresenterStyle>
+                    <GridView x:Name="Tiles" MaxWidth="880" IsItemClickEnabled="True" ItemClick="OnTile" SelectionMode="Single" AutomationProperties.Name="The slide on each kind of screen" AutomationProperties.AutomationId="VersionTiles">
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="local:VersionTile">
+                                <StackPanel Width="272" Padding="4,4,4,8" AutomationProperties.Name="{x:Bind Name}">
+                                    <Border CornerRadius="{StaticResource ThumbCornerRadius}">
+                                        <controls:ItemImage Set="{x:Bind Set}" Item="{x:Bind Item}" />
+                                    </Border>
+                                    <TextBlock Text="{x:Bind Name}" Margin="4,6,4,0" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="{x:Bind Line}" Margin="4,0" Style="{StaticResource SecondaryCaptionTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </Grid>
+</UserControl>

@@ -147,6 +147,9 @@ public sealed partial class ItemImage : PlanImage
 
     public object? Item { get => GetValue(ItemProperty); set => SetValue(ItemProperty, value); }
 
+    /// <summary>The layer set of the screens that the picture is about; null for all screens.</summary>
+    public Look? Set { get; set { field = value; Later(); } }
+
     readonly ObjectWatch _objects;
     readonly List<INotifyPropertyChanged> _heard = [];
     bool _waiting, _loaded;
@@ -209,7 +212,7 @@ public sealed partial class ItemImage : PlanImage
         Show(Plan(), keep: true);
     }
 
-    OutputPlan? Plan() => Builder.Card(Item) is { } frame ? ItemPicture.Whole(frame) : null;
+    OutputPlan? Plan() => Builder.Card(Item, Set) is { } frame ? ItemPicture.Whole(frame) : null;
 
     protected override Size MeasureOverride(Size room)
     {

@@ -65,7 +65,7 @@ public sealed class ContentTests
         // Each of these is worked out from stored properties.
         CollectionAssert.AreEqual(KnownLists, found, string.Join(", ", found));
     }
-    static readonly string[] KnownLists = ["Macro.ActionSteps", "Macro.Log", "Shader.Inputs", "Slide.Objects"];
+    static readonly string[] KnownLists = ["Macro.ActionSteps", "Macro.Log", "ObjectVersions.Sets", "Shader.Inputs", "Slide.Objects"];
 
 
     // ---- Random content ----
@@ -116,6 +116,12 @@ public sealed class ContentTests
         }
         if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)) return Make(t.GetGenericArguments()[0].MakeArrayType(), r);
         if (t == typeof(ShaderValues)) return new ShaderValues(Enumerable.Range(0, r.Next(4)).Select(_ => KeyValuePair.Create((string)Make(typeof(string), r), (string)Make(typeof(string), r))));
+        if (t == typeof(ObjectVersions))
+        {
+            var versions = ObjectVersions.None;
+            foreach (var part in ObjectVersions.Parts.Values) if (r.Next(3) == 0) versions = versions.With(r.Next(2) == 0 ? "Full" : "Lower third", part.Name, Make(part.Type, r));
+            return versions;
+        }
         if (typeof(IEnumerable).IsAssignableFrom(t)) { var list = Activator.CreateInstance(t)!; Fill(list, r); return list; }
         if (t.GetCustomAttributes<JsonDerivedTypeAttribute>().ToList() is { Count: > 0 } derived && t.IsAbstract) return Make(derived[r.Next(derived.Count)].DerivedType, r);
 

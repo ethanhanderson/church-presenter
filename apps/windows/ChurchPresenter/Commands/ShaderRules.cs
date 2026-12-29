@@ -165,6 +165,11 @@ static class ShaderRules
             if (o.ShowFor.Length > 0 && o.Show is not (ShowRule.TimerRuns or ShowRule.Captures)) wrong($"{here}: ShowFor is for the Show TimerRuns or Captures.");
             if (o.Kind == CanvasKind.Filter && o.Filters.Count == 0) wrong($"{here}: an object of the Kind Filter needs at least one of Filters.");
             Check(o.Filters, batch, here, wrong);
+            foreach (var set in o.Versions.Sets)
+            {
+                if (!batch.Names.Contains((ContentKind.LayerSet, set)) && LookCatalog.All.All(l => l.Name != set)) wrong($"{here}.Versions: no layer set has the name \"{set}\". See list layer-set.");
+                Check(new[] { o.Clone().VersionFor(new Look(set, "")) }, batch, $"{here}.Versions.{set}", wrong);
+            }
         }
     }
 

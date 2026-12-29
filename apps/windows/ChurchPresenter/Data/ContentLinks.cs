@@ -127,6 +127,14 @@ public static partial class ContentLinks
             if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
             if (o.Text.Contains("{recording:")) o.Text = CaptureToken().Replace(o.Text, t => $"{{recording:{V(ContentKind.Capture, t.Groups[1].Value)}}}");
             if (o.Show is ShowRule.TimerRuns or ShowRule.Captures) o.ShowFor = V(o.Show == ShowRule.TimerRuns ? ContentKind.Timer : ContentKind.Capture, o.ShowFor);
+            if (o.Versions.Count > 0) o.Versions = o.Versions.Mapped(set => V(ContentKind.LayerSet, set), (own, name, value) => (name, value) switch
+            {
+                (nameof(CanvasObject.MediaFile) or nameof(CanvasObject.Shader), string media) => V(ContentKind.MediaCue, media),
+                (nameof(CanvasObject.Material), string material) => V(ContentKind.Shader, material),
+                (nameof(CanvasObject.Filters), IReadOnlyList<FilterUse> filters) => Filters(filters),
+                (nameof(CanvasObject.ShowFor), string what) when (own.GetValueOrDefault(nameof(CanvasObject.Show)) as ShowRule? ?? o.Show) is (ShowRule.TimerRuns or ShowRule.Captures) and var rule => V(rule == ShowRule.TimerRuns ? ContentKind.Timer : ContentKind.Capture, what),
+                _ => value,
+            });
         }
         IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name) ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray() : all;
     }
