@@ -156,8 +156,10 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (p.AutoClear > 0) PropClearAfter.Value = p.AutoClear;
         PropClearNote.Text = !p.ClearsAtEnd ? "" : p.VideoSeconds > 0 ? $"Its video plays once, for {PropItem.Span(Math.Ceiling(p.VideoSeconds))}." : "This prop has no video, so it stays until you clear it.";
         PropClearNote.Visibility = Ui.Vis(p.ClearsAtEnd);
-        PropCollection.ItemsSource = PropCatalog.Collections.ToList();
-        if (PropCollection.FocusState == FocusState.Unfocused) { PropCollection.SelectedItem = p.Collection.Length > 0 ? p.Collection : null; PropCollection.Text = p.Collection; }
+        // A new list empties the box, also while it has the focus after Enter. So the name always goes back, or the box would save its empty text.
+        List<string> all = [NoCollection, .. PropCatalog.Collections];
+        if (PropCollection.ItemsSource is not List<string> had || !had.SequenceEqual(all)) PropCollection.ItemsSource = all;
+        PropCollection.SelectedItem = PropCollection.Text = p.Collection.Length > 0 ? p.Collection : NoCollection;
         PropEditorBg.Color = p.EditorBackground;
         _filling = false;
     }
@@ -220,9 +222,13 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (_prop is { } p) Edit("Change when the prop clears", (p.AutoClear, p.ClearsAtEnd), (seconds, atEnd), (x, v) => Live.SetPropAutoClear(x.Name, v.Item1, v.Item2));
     }
 
+    /// <summary>The row that takes the prop out of its collection. An empty box cannot do that, because the box puts its last text back.</summary>
+    const string NoCollection = "None";
+
     void SetCollection(string name)
     {
-        if (_prop is { } p) Edit("Change prop collection", p.Collection, name.Trim(), (x, v) => x.Collection = v);
+        name = name.Trim();
+        if (_prop is { } p) Edit("Change prop collection", p.Collection, name.Equals(NoCollection, StringComparison.OrdinalIgnoreCase) ? "" : name, (x, v) => x.Collection = v);
     }
 
     void CommitName()

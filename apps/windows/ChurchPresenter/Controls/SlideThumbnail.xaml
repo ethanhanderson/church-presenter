@@ -19,7 +19,7 @@
         </Viewbox>
         <!-- What a cue does, in order, over the picture that it plays. It loads only for a cue: a page has many cards. -->
         <Viewbox x:Name="CueLines" x:Load="{x:Bind IsCue(Item), Mode=OneWay}" Stretch="Uniform">
-            <Grid Width="320" Height="180" Background="#99000000" Padding="16,34,12,12">
+            <Grid Width="320" Height="180" Background="#B8000000" Padding="16,34,12,12">
                 <ItemsControl ItemsSource="{x:Bind Item.CueLines, Mode=OneWay}" IsTabStop="False" VerticalAlignment="Center">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="controls:CueLine">

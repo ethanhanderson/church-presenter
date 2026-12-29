@@ -344,17 +344,18 @@ public sealed class MacroTrigger : Observable
     public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
     IReadOnlyList<DayOfWeek> _days = [];
     /// <summary>The days on which a clock time counts; none for every day. A weekly event of a calendar is a time with one day.</summary>
-    [SkipEmpty] public IReadOnlyList<DayOfWeek> Days { get => _days; set { if (Set(ref _days, value)) Raise(nameof(Summary)); } }
+    [SkipEmpty] public IReadOnlyList<DayOfWeek> Days { get => _days; set { if (Set(ref _days, value)) { Raise(nameof(Summary)); Raise(nameof(DaysText)); } } }
     public bool IsOnDay(DayOfWeek day) => Kind != TriggerKind.ClockTime || Days.Count == 0 || Days.Contains(day);
+    bool IsEveryDay => Days.Distinct().Count() is 0 or 7;
     /// <summary>The days in words, in the order of a week.</summary>
-    public string DaysText => Days.Distinct().Count() is 0 or 7 ? "every day"
+    public string DaysText => IsEveryDay ? "Every day"
         : string.Join(", ", Days.Distinct().Order().Select(d => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(d)));
     /// <summary>When a service opens takes no value, so its row shows no value editor.</summary>
     public bool HasValue => Kind != TriggerKind.ShowOpens;
     public string Glyph => Kind switch { TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", _ => "\uE8FD" };
     public string Summary => Kind switch
     {
-        TriggerKind.ClockTime => Days.Count == 0 ? $"At {Value}" : $"At {Value}, {DaysText}",
+        TriggerKind.ClockTime => IsEveryDay ? $"At {Value}" : $"At {Value}, {DaysText}",
         TriggerKind.TimerEnds => $"When timer {Value} ends",
         TriggerKind.MediaEnds => $"When {MacroStep.LayerName(Value)} ends",
         TriggerKind.ItemLive => $"When {Value} goes live",
@@ -379,8 +380,9 @@ public sealed class Macro : Observable, ISelectable, IContent
     public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(StateName)); Raise(nameof(Tip)); } } }
     string _glyph = "\uE945";
     public string Glyph { get => _glyph; set => Set(ref _glyph, value); }
-    Color _color;
-    public Color Color { get => _color; set { if (Set(ref _color, value)) Raise(nameof(Brush)); } }
+    Color _color = GroupPalette.Slate;
+    /// <summary>The icon on it is white, so a macro with no color gets one.</summary>
+    public Color Color { get => _color; set { if (Set(ref _color, value.A == 0 ? GroupPalette.Slate : value)) Raise(nameof(Brush)); } }
     /// <summary>The tile fill. A property, so a card tile follows a color change from the panel's menu.</summary>
     public Microsoft.UI.Xaml.Media.SolidColorBrush Brush => new(Color);
     string _shortcut = "";

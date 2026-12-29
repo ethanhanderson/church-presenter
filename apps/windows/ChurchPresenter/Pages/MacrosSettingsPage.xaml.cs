@@ -602,7 +602,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     /// <summary>One tick for each day. No tick and all ticks are the same: every day.</summary>
     void OnDaysOpening(object? sender, object e)
     {
-        if (sender is not MenuFlyout { Target: DropDownButton { DataContext: TriggerRow row } } menu) return;
+        if (sender is not MenuFlyout { Target: DropDownButton { Tag: TriggerRow row } } menu) return;
         menu.Items.Clear();
         var trigger = row.Trigger;
         foreach (var day in Enum.GetValues<DayOfWeek>())

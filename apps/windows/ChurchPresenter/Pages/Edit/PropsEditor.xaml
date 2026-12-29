@@ -123,7 +123,7 @@
                                 <NumberBox x:Name="PropClearAfter" Header="Seconds on the screens" Minimum="1" Maximum="7200" SmallChange="1" LargeChange="10" SpinButtonPlacementMode="Inline" AutomationProperties.AutomationId="PropClearAfter" />
                                 <TextBlock x:Name="PropClearNote" TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
-                            <ComboBox x:Name="PropCollection" Header="Collection" PlaceholderText="None" IsEditable="True" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropCollection" ToolTipService.ToolTip="Choose a collection, or type the name of a new one. The Show page can list one collection at a time." />
+                            <ComboBox x:Name="PropCollection" Header="Collection" IsEditable="True" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="PropCollection" ToolTipService.ToolTip="Choose a collection, or type the name of a new one. The Show page can list one collection at a time." />
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Editor background" />
                                 <editor:ColorWell x:Name="PropEditorBg" IsAlphaEnabled="False" AutomationProperties.AutomationId="PropEditorBg" AutomationProperties.Name="Editor background" />

@@ -355,14 +355,14 @@
                             <TextBlock x:Name="TriggerCount" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <tk:SettingsExpander.ItemTemplate>
                                 <DataTemplate x:DataType="mac:TriggerRow">
-                                    <tk:SettingsCard Header="{x:Bind Trigger.Summary, Mode=OneWay}" ContentAlignment="Right">
+                                    <tk:SettingsCard Header="{x:Bind Trigger.Summary, Mode=OneWay}" ContentAlignment="Vertical">
                                         <tk:SettingsCard.HeaderIcon><FontIcon Glyph="{x:Bind Glyph}" /></tk:SettingsCard.HeaderIcon>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Left">
                                             <ComboBox ItemsSource="{x:Bind Kind.Items}" SelectedItem="{x:Bind Kind.Selected, Mode=TwoWay}" MinWidth="200" VerticalAlignment="Center"
                                                       AutomationProperties.Name="What starts the macro" />
                                             <TimePicker SelectedTime="{x:Bind Time, Mode=TwoWay}" Visibility="{x:Bind ClockVisibility}" MinWidth="0" VerticalAlignment="Center"
                                                         AutomationProperties.Name="Time of day" />
-                                            <DropDownButton Content="{x:Bind Trigger.DaysText, Mode=OneWay}" Visibility="{x:Bind ClockVisibility}" VerticalAlignment="Center"
+                                            <DropDownButton Tag="{x:Bind}" Content="{x:Bind Trigger.DaysText, Mode=OneWay}" Visibility="{x:Bind ClockVisibility}" VerticalAlignment="Center"
                                                             AutomationProperties.Name="Days" AutomationProperties.AutomationId="TriggerDays" ToolTipService.ToolTip="The days on which this time counts">
                                                 <DropDownButton.Flyout>
                                                     <MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnDaysOpening" />

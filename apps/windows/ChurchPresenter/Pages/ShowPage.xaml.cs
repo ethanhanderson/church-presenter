@@ -195,6 +195,7 @@ public sealed class RunGroup : List<SlideItem>
 /// <summary>One line of the "Add to this service" list: a presentation of the library, or an item of the media bin.</summary>
 public sealed record AddChoice(string Glyph, string Title, string KindName, string Detail, object Target)
 {
+    public string Line => Detail.Length > 0 ? $"{KindName} · {Detail}" : KindName;
     public override string ToString() => $"{Title}, {KindName}";
 }
 
@@ -342,7 +343,10 @@ public sealed partial class ShowPage : Page
     /// <summary>Rebuilds the outline and the run list after a scenario load or a change to the running order.</summary>
     void Rebuild()
     {
-        var selected = ServiceList.SelectedItem as ServiceItem;
+        // A change to the running order keeps the row the operator picked, and so does a visit to another page, which makes
+        // this page anew. A new scenario has none of the old rows, so SelectedItem gives the live item.
+        // It is read here, because the list selects its first row by itself when it gets the new rows.
+        var selected = ServiceList.SelectedItem is ServiceItem row && _live.Items.Contains(row) ? row : _live.SelectedItem;
         var place = PlaceNow();
         _slides.Clear();
         _groups = [];
@@ -373,15 +377,13 @@ public sealed partial class ShowPage : Page
             else _groups.Add(new RunGroup(item, opens, cards));
             section = its;
         }
+        _syncingOutline = true;
         ServiceSource.Source = null;
         ServiceSource.Source = _live.Service;
         RunSource.Source = _groups;
         ShowProps();
         UpdatePlanButton();
-        _syncingOutline = true;
-        // A change to the running order keeps the row the operator picked, and so does a visit to another page, which makes
-        // this page anew. A new scenario has none of the old rows, so SelectedItem gives the live item.
-        ServiceList.SelectedItem = selected is not null && _live.Items.Contains(selected) ? selected : _live.SelectedItem;
+        ServiceList.SelectedItem = selected;
         _syncingOutline = false;
         _shownLive = -1;
         BuildClearBar();
@@ -947,7 +949,17 @@ public sealed partial class ShowPage : Page
     {
         // Search adds a passage to this item, so the live state knows which item is selected.
         if (ServiceList.SelectedItem is ServiceItem selected) _live.SelectedItem = selected;
-        if (!_syncingOutline && ServiceList.SelectedItem is ServiceItem item) ScrollToItem(item);
+        if (ServiceList.SelectedItem is not ServiceItem item) return;
+        if (_syncingOutline) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ShowOutlineRow);
+        else ScrollToItem(item);
+    }
+
+    /// <summary>The outline follows the live item, which can be out of view in a long service. The item after it shows too, for the operator to see what comes.</summary>
+    void ShowOutlineRow()
+    {
+        if (ServiceList.SelectedItem is not ServiceItem item || _live.Items.ToList() is not { } all || all.IndexOf(item) is not (>= 0 and var at)) return;
+        if (at + 1 < all.Count) ServiceList.ScrollIntoView(all[at + 1]);
+        ServiceList.ScrollIntoView(item);
     }
 
     /// <summary>A click on the row that is selected changes no selection, but the operator can have scrolled away from the item.</summary>
@@ -1006,7 +1018,7 @@ public sealed partial class ShowPage : Page
     void ShowAddResults(string q)
     {
         bool Fits(string title, string kind) => q.Length == 0 || title.Contains(q, StringComparison.OrdinalIgnoreCase) || kind.Contains(q, StringComparison.OrdinalIgnoreCase);
-        AddResults.ItemsSource = Library.All.Where(e => Fits(e.Title, e.KindName)).Select(e => new AddChoice(e.Glyph, e.Title, e.KindName, e.SlidesText, e))
+        AddResults.ItemsSource = Library.All.Where(e => Fits(e.Title, e.KindName)).Select(e => new AddChoice(e.Glyph, e.Title, e.KindName, e.Kind == ItemKind.Cue ? "" : e.SlidesText, e))
             .Concat(MediaBin.Items.Where(i => !i.IsAudio && Fits(i.Name, "Media")).Select(i => new AddChoice(i.KindGlyph, i.Name, "Media", i.Line, i))).ToList();
     }
 

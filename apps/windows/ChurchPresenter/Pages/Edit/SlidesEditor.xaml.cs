@@ -405,8 +405,9 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void FillSlideTab(ServiceItem item, Slide slide)
     {
-        SetChoices(SlideLabelBox, LabelCatalog.All.Select(l => l.Name).Union(item.Slides.Select(s => s.SlideLabel).Where(l => l.Length > 0)).ToList(), slide.SlideLabel);
-        if (SlideLabelBox.Text != slide.SlideLabel) SlideLabelBox.Text = slide.SlideLabel;
+        var label = slide.SlideLabel.Length > 0 ? slide.SlideLabel : NoLabel;
+        SetChoices(SlideLabelBox, new[] { NoLabel }.Concat(LabelCatalog.All.Select(l => l.Name).Union(item.Slides.Select(s => s.SlideLabel).Where(l => l.Length > 0))).ToList(), label);
+        if (SlideLabelBox.Text != label) SlideLabelBox.Text = label;
         SetChoices(SlideGroupBox, GroupCatalog.Choices(item), slide.Group);
         SlideEnabled.IsOn = slide.IsEnabled;
         if (SlideHotKey.Text != slide.KeyText) SlideHotKey.Text = slide.KeyText;
@@ -518,14 +519,21 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         if (!_syncing && SlideLabelBox.SelectedItem is string label) CommitLabel(label);
     }
 
-    /// <summary>A label that is typed belongs to this slide only. An empty box takes the label away.</summary>
+    /// <summary>The row that takes the label away. An empty box cannot do that, because the box puts its last text back.</summary>
+    const string NoLabel = "No label";
+
+    /// <summary>A label that is typed belongs to this slide only.</summary>
     void OnLabelSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
     {
         args.Handled = true;
         if (!_syncing) CommitLabel(args.Text.Trim());
     }
 
-    void CommitLabel(string label) { if (_slide is { } s) Commit("Change label", s.SlideLabel, label, v => s.SlideLabel = v); }
+    void CommitLabel(string label)
+    {
+        if (label.Equals(NoLabel, StringComparison.OrdinalIgnoreCase)) label = "";
+        if (_slide is { } s) Commit("Change label", s.SlideLabel, label, v => s.SlideLabel = v);
+    }
 
     void OnEditGroups(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(GroupsSettingsPage));
 

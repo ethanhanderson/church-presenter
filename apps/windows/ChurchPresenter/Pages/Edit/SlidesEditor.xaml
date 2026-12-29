@@ -214,7 +214,7 @@
                     </ScrollViewer>
                     <ScrollViewer x:Name="SlideScroll" Grid.Row="1" Visibility="Collapsed">
                         <StackPanel Padding="16,8,16,16" Spacing="14">
-                            <ComboBox x:Name="SlideLabelBox" Header="Label" IsEditable="True" HorizontalAlignment="Stretch" PlaceholderText="No label" SelectionChanged="OnLabelChanged" TextSubmitted="OnLabelSubmitted"
+                            <ComboBox x:Name="SlideLabelBox" Header="Label" IsEditable="True" HorizontalAlignment="Stretch" SelectionChanged="OnLabelChanged" TextSubmitted="OnLabelSubmitted"
                                       AutomationProperties.AutomationId="SlideLabelBox" />
                             <ComboBox x:Name="SlideGroupBox" Header="Group" IsEditable="True" HorizontalAlignment="Stretch" SelectionChanged="OnGroupChanged" TextSubmitted="OnGroupSubmitted"
                                       AutomationProperties.AutomationId="SlideGroupBox" />

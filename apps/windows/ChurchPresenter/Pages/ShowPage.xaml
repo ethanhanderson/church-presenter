@@ -504,7 +504,7 @@
                                                 <FontIcon Glyph="{x:Bind Glyph}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                     <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis"><Run Text="{x:Bind KindName}" /><Run Text=" · " /><Run Text="{x:Bind Detail}" /></TextBlock>
+                                                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis"><Run Text="{x:Bind Line}" /></TextBlock>
                                                 </StackPanel>
                                                 <FontIcon Grid.Column="2" Glyph="&#xE710;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                                             </Grid>
@@ -813,7 +813,7 @@
                                       </StackPanel>
                                       <TextBlock Grid.Column="2" Text="{x:Bind Length, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" Typography.NumeralAlignment="Tabular" />
                                   </Grid>
-                                  <controls:CueOverlay IsLive="{x:Bind IsLive, Mode=OneWay}" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
+                                  <controls:CueOverlay ShowCheck="False" IsLive="{x:Bind IsLive, Mode=OneWay}" IsSelected="{x:Bind IsSelected, Mode=OneWay}" />
                                 </Grid>
                             </ItemContainer>
                         </DataTemplate>
