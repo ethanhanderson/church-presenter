@@ -8,7 +8,7 @@ public sealed partial class ObjectInspector
 {
     PanelSection? SectionOf(string name, CanvasObject t) => name switch
     {
-        "Position" => PositionSection, "Shape" => IsShader(t) ? ShaderSection : ShapeSection, "Shader" => ShaderSection, "Shows" => LiveSection, "Text" => TextSection, "Text color" => ColorSection,
+        "Position" => PositionSection, "Layout" => LayoutSection, "Shape" => IsShader(t) ? ShaderSection : ShapeSection, "Shader" => ShaderSection, "Shows" => LiveSection, "Text" => TextSection, "Text color" => ColorSection,
         "Fill" => FillSection, "Border" => BorderSection, "Shadow" => ShadowSection, _ => LayerSection,
     };
 
@@ -29,7 +29,7 @@ public sealed partial class ObjectInspector
         {
             if (SectionOf(section, t) is not { } at) continue;
             if (!marks.TryGetValue(at, out var list)) marks[at] = list = [];
-            if (set is not null && Fields.IsEnabled && own.Exists(o => names.Any(n => o.Whole.Versions.Has(set.Name, n)))) list.Add((label, () => { Flush(); ScreenVersions.Reset(own, names); }));
+            if (set is not null && Fields.IsEnabled && own.Exists(o => names.Any(n => o.Whole.Versions.Has(set.Name, n)))) list.Add((label, () => { Flush(); ScreenVersions.Reset(Selection!.Objects!, own, names); }));
         }
         foreach (var (section, list) in marks) if (list.Count > 0 || section.Own.Count > 0) section.Own = list;
     }
@@ -40,6 +40,6 @@ public sealed partial class ObjectInspector
         Flush();
         if (_shown.TrueForAll(o => o.VersionOf is not null && o.Show == ShowRule.Never))
             Change("show", "Show here", All, o => o.Show, (o, v) => o.Show = v, (o, _) => o.Whole.Show == ShowRule.Never ? ShowRule.Always : o.Whole.Show, true);
-        else ScreenVersions.Reset(_shown);
+        else ScreenVersions.Reset(Selection!.Objects!, _shown);
     }
 }

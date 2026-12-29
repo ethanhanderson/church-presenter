@@ -13,7 +13,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// the objects can use it, and a change goes to all of them that can. A field says "Mixed" where they differ.
 /// Ensures: each change writes the objects at once and becomes one undo step when it ends; locked objects do not change.
 /// AutomationIds: LayerName, InsCount, InsMore, InsCopyStyle, InsPasteStyle, InsDeselect, InsShader, InsEditCode, InsSource,
-/// InsFrameLeft/Center/Right/Top/Middle/Bottom, InsAcross, InsDown, InsX, InsY, InsW, InsH, InsKeepRatio, InsRotation, InsRadius, InsFlipX, InsFlipY,
+/// InsStack, InsStackGap, InsStackAlign, InsHoldX, InsHoldY, InsFrameLeft/Center/Right/Top/Middle/Bottom, InsAcross, InsDown, InsX, InsY, InsW, InsH, InsKeepRatio, InsRotation, InsRadius, InsFlipX, InsFlipY,
 /// InsForm, InsPoints, InsDepth, InsWords, InsLive, InsClearLook, InsFont, InsFontMissing, InsWeight, InsSize, InsBold, InsItalic, InsUnderline, InsStrike, InsBullets, InsNumbers,
 /// InsDetails, InsWidth, InsParagraph, InsSpacing,
 /// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsCase, InsFit, InsBorder, InsBorderPlace, InsDash, InsGap, InsShadowSwitch,
@@ -26,15 +26,18 @@ public sealed partial class ObjectInspector : UserControl
     sealed record Field(Func<CanvasObject, bool> On, Action<List<CanvasObject>> Show);
 
     readonly List<Field> _table = [];
-    readonly PropertySteps _steps = new();
+    readonly PropertySteps _steps;
     readonly DispatcherTimer _settle;
-    /// <summary>The objects that the panel shows: the selected ones that are not locked, or else all of them.</summary>
+    /// <summary>The objects that the panel shows: the selected ones that are not locked, or else all of them. With a group come the objects in it, so their words and fills can change together.</summary>
     List<CanvasObject> _shown = [], _followed = [];
+    /// <summary>What the user picked of these: objects, and groups as a whole.</summary>
+    List<CanvasObject> _units = [];
     bool _loading, _waiting;
 
     public ObjectInspector()
     {
         InitializeComponent();
+        _steps = new(() => Selection?.Objects);
         _settle = Ui.Pause(500, Flush);
         InsFont.Changed += OnFont;
         InsFont.Used = FontsInUse;
@@ -110,8 +113,9 @@ public sealed partial class ObjectInspector : UserControl
     void Refresh()
     {
         _waiting = false;
-        var free = Selection?.Free ?? [];
-        _shown = free.Count > 0 ? free : Selection?.All.ToList() ?? [];
+        var free = Selection?.FreeWithGroups ?? [];
+        _units = free.Count > 0 ? Selection!.Units : Selection?.All.ToList() ?? [];
+        _shown = free.Count > 0 ? free : _units;
         Follow();
         Visibility = Ui.Vis(_shown.Count > 0);
         if (Target is not { } t) return;
@@ -120,12 +124,12 @@ public sealed partial class ObjectInspector : UserControl
         try
         {
             Fields.IsEnabled = free.Count > 0;
-            bool one = _shown.Count == 1;
-            KindIcon.Glyph = one ? t.Glyph : "\uE8B3";
+            bool one = _units.Count == 1;
+            KindIcon.Glyph = one ? _units[0].Glyph : "\uE8B3";
             NameBox.Visibility = Ui.Vis(one);
             CountText.Visibility = Ui.Hide(one);
-            CountText.Text = $"{_shown.Count} objects";
-            if (NameBox.FocusState == FocusState.Unfocused) NameBox.Text = t.Name;
+            CountText.Text = $"{_units.Count} objects";
+            if (NameBox.FocusState == FocusState.Unfocused) NameBox.Text = _units[0].Name;
             ShowSections(t, one);
             foreach (var f in _table) if (_shown.Where(f.On).ToList() is { Count: > 0 } on) f.Show(on);
         }
@@ -135,7 +139,9 @@ public sealed partial class ObjectInspector : UserControl
     void ShowSections(CanvasObject t, bool one)
     {
         bool Any(Func<CanvasObject, bool> on) => _shown.Exists(o => on(o));
-        InsAcross.Visibility = InsDown.Visibility = Ui.Vis(_shown.Count > 2);
+        InsAcross.Visibility = InsDown.Visibility = Ui.Vis(_units.Count > 2);
+        InsRotation.Visibility = Ui.Vis(Any(CanTurn));
+        ShowLayout();
         InsRadius.Visibility = Ui.Vis(Any(HasCorners));
         FlipPanel.Visibility = Ui.Vis(Any(IsMedia));
         TextSection.Visibility = ColorSection.Visibility = ShadowSection.Visibility = Ui.Vis(Any(IsText));
@@ -160,28 +166,32 @@ public sealed partial class ObjectInspector : UserControl
     // ---- The table of fields ----
 
     static bool All(CanvasObject o) => true;
+    /// <summary>What the user picked, and not what is in a picked group.</summary>
+    bool Unit(CanvasObject o) => _units.Contains(o);
+    bool CanTurn(CanvasObject o) => Unit(o) && !IsGroup(o);
     static bool IsText(CanvasObject o) => o.Kind == CanvasKind.Text;
     static bool IsShape(CanvasObject o) => o.Kind == CanvasKind.Shape;
     static bool IsShader(CanvasObject o) => o.Kind == CanvasKind.Shader;
     static bool IsMedia(CanvasObject o) => o.Kind == CanvasKind.Media;
     static bool HasPoints(CanvasObject o) => IsShape(o) && o.Form is ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Flower;
     static bool HasDepth(CanvasObject o) => IsShape(o) && o.Form is ShapeForm.Star or ShapeForm.Flower or ShapeForm.Crescent or ShapeForm.Ring or ShapeForm.Arc or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram;
-    static bool HasCorners(CanvasObject o) => o.Kind != CanvasKind.Filter && (!IsShape(o) || o.Form is ShapeForm.Box or ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram);
-    static bool HasFill(CanvasObject o) => o.Kind is not (CanvasKind.Shader or CanvasKind.Filter);
-    static bool HasBorder(CanvasObject o) => o.Kind != CanvasKind.Filter;
+    static bool HasCorners(CanvasObject o) => o.Kind is not (CanvasKind.Filter or CanvasKind.Group) && (!IsShape(o) || o.Form is ShapeForm.Box or ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram);
+    static bool HasFill(CanvasObject o) => o.Kind is not (CanvasKind.Shader or CanvasKind.Filter or CanvasKind.Group);
+    static bool HasBorder(CanvasObject o) => o.Kind is not (CanvasKind.Filter or CanvasKind.Group);
 
     void MakeTable()
     {
-        Number(InsX, "x", "Change X", All, o => o.X, (o, v) => o.X = v);
-        Number(InsY, "y", "Change Y", All, o => o.Y, (o, v) => o.Y = v);
-        _table.Add(new(All, on => { InsW.Show(Same(on, o => o.W) ? on[0].W : double.NaN); InsH.Show(Same(on, o => o.H) ? on[0].H : double.NaN); }));
+        Number(InsX, "x", "Change X", Unit, o => o.X, (o, v) => Put(o, TurnedBox.Of(o) with { X = v }));
+        Number(InsY, "y", "Change Y", Unit, o => o.Y, (o, v) => Put(o, TurnedBox.Of(o) with { Y = v }));
+        _table.Add(new(Unit, on => { InsW.Show(Same(on, o => o.W) ? on[0].W : double.NaN); InsH.Show(Same(on, o => o.H) ? on[0].H : double.NaN); }));
         InsW.Changed += (v, done) => Resize("w", "Change width", was => (v, InsKeepRatio.IsChecked == true ? Math.Round(v * was.H / was.W) : was.H), done);
         InsH.Changed += (v, done) => Resize("h", "Change height", was => (InsKeepRatio.IsChecked == true ? Math.Round(v * was.W / was.H) : was.W, v), done);
-        Number(InsRotation, "rot", "Change rotation", All, o => o.Rotation, (o, v) => o.Rotation = v);
+        Number(InsRotation, "rot", "Change rotation", CanTurn, o => o.Rotation, (o, v) => o.Rotation = v);
         Number(InsRadius, "radius", "Change corner radius", HasCorners, o => o.CornerRadius, (o, v) => o.CornerRadius = v);
         Switch(InsFlipX, "flip", "Flip", IsMedia, o => (o.Flip & Flip.Horizontal) != 0, (o, v) => o.Flip = v ? o.Flip | Flip.Horizontal : o.Flip & ~Flip.Horizontal);
         Switch(InsFlipY, "flip", "Flip", IsMedia, o => (o.Flip & Flip.Vertical) != 0, (o, v) => o.Flip = v ? o.Flip | Flip.Vertical : o.Flip & ~Flip.Vertical);
 
+        MakeLayoutTable();
         Pick(InsForm, "form", "Change form", IsShape, o => (int)o.Form, (o, v) => o.Form = (ShapeForm)v);
         Number(InsPoints, "points", "Change points", HasPoints, o => o.Points, (o, v) => o.Points = (int)Math.Round(v));
         Number(InsDepth, "depth", "Change depth", HasDepth, o => o.Depth * 100, (o, v) => o.Depth = v / 100);
@@ -217,9 +227,9 @@ public sealed partial class ObjectInspector : UserControl
         Number(InsShadowBlur, "sblur", "Change shadow softness", IsText, o => o.ShadowBlur, (o, v) => o.ShadowBlur = v);
         Well(InsShadowColor, "shcolor", "Change shadow color", IsText, o => o.ShadowColor, (o, v) => o.ShadowColor = v);
 
-        Number(InsOpacity, "opacity", "Change opacity", All, o => o.Opacity * 100, (o, v) => o.Opacity = v / 100);
-        Pick(InsBlend, "blend", "Change mix", All, o => (int)o.Blend, (o, v) => o.Blend = (PictureBlend)v);
-        _table.Add(new(All, ShowRules));
+        Number(InsOpacity, "opacity", "Change opacity", Unit, o => o.Opacity * 100, (o, v) => o.Opacity = v / 100);
+        Pick(InsBlend, "blend", "Change mix", Unit, o => (int)o.Blend, (o, v) => o.Blend = (PictureBlend)v);
+        _table.Add(new(Unit, ShowRules));
         _table.Add(new(IsShader, ShowShader));
         _table.Add(new(o => o.Kind == CanvasKind.Live, on => ShowSource(on[0])));
     }
@@ -231,7 +241,9 @@ public sealed partial class ObjectInspector : UserControl
     }
 
     void Resize(string key, string label, Func<(double W, double H), (double W, double H)> next, bool done) =>
-        Change(key, label, All, o => (o.W, o.H), (o, v) => (o.W, o.H) = v, (_, was) => next(was), done);
+        Change(key, label, Unit, o => (o.W, o.H), (o, v) => Put(o, TurnedBox.Of(o) with { W = v.W, H = v.H }), (_, was) => next(was), done);
+
+    void Put(CanvasObject o, TurnedBox to) { if (IsGroup(o) && Selection is { } s) s.Tree.Put(o, to); else to.To(o); }
 
     void Pick(ComboBox box, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, int> get, Action<CanvasObject, int> set)
     {
@@ -260,6 +272,13 @@ public sealed partial class ObjectInspector : UserControl
         _table.Add(new(on, all => { box.IsEnabled = Fields.IsEnabled; box.SelectedIndex = Same(all, get) ? get(all[0]) : -1; }));
     }
 
+    /// <summary>A group of buttons for a value that depends on the one before.</summary>
+    void Group<T>(ButtonGroup box, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, T> get, Func<T, int> index, Func<CanvasObject, T, int, T> next, Action<CanvasObject, T> set)
+    {
+        box.SelectionChanged += (_, _) => { int v = box.SelectedIndex; Change(key, label, on, get, set, (o, was) => next(o, was, v), true); };
+        _table.Add(new(on, all => { box.IsEnabled = Fields.IsEnabled; box.SelectedIndex = Same(all, o => index(get(o))) ? index(get(all[0])) : -1; }));
+    }
+
     void Well(ColorWell box, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, Color> get, Action<CanvasObject, Color> set)
     {
         box.ColorChanged += (_, v) => Change(key, label, on, get, set, (_, _) => v, false);
@@ -271,7 +290,7 @@ public sealed partial class ObjectInspector : UserControl
     /// <summary>Writes a value to the selected objects that have it. The undo step ends now, or else when the changes pause.</summary>
     void Change<T>(string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, T> get, Action<CanvasObject, T> set, Func<CanvasObject, T, T> next, bool done)
     {
-        if (_loading || Selection?.Free.Where(on).ToList() is not { Count: > 0 } all) return;
+        if (_loading || Selection?.FreeWithGroups.Where(on).ToList() is not { Count: > 0 } all) return;
         _steps.Change(key, label, all, get, set, next);
         _settle.Stop();
         if (done) Flush(); else _settle.Start();
@@ -293,7 +312,7 @@ public sealed partial class ObjectInspector : UserControl
 
     void Rename()
     {
-        if (_shown is not [var o]) return;
+        if (_units is not [var o]) return;
         var (to, from) = (NameBox.Text.Trim(), o.Name);
         if (to.Length == 0 || to == from) { NameBox.Text = from; return; }
         Flush();
@@ -311,7 +330,7 @@ public sealed partial class ObjectInspector : UserControl
     /// <summary>The style that Copy style took, shared by every panel, so a style can move from a slide to a prop.</summary>
     static CanvasObject? s_copied;
 
-    void OnStyleMenu(object? s, object e) => (InsCopyStyle.IsEnabled, InsPasteStyle.IsEnabled) = (_shown.Count == 1, s_copied is not null && Fields.IsEnabled);
+    void OnStyleMenu(object? s, object e) => (InsCopyStyle.IsEnabled, InsPasteStyle.IsEnabled) = (_units is [{ Kind: not CanvasKind.Group }], s_copied is not null && Fields.IsEnabled);
     void OnCopyStyle(object s, RoutedEventArgs e) => s_copied = Target?.Clone();
 
     void OnPasteStyle(object s, RoutedEventArgs e)

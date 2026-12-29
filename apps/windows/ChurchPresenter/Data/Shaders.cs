@@ -216,7 +216,7 @@ public static class ShaderCatalog
     public static bool IsCode(CanvasObject o) => o is { Kind: CanvasKind.Shader, Code.Length: > 0, Rotation: 0, CornerRadius: 0, HasPaint: false } && !HasFilters(o);
 
     /// <summary>Whether an object can have words or edges, such as media, text or a shape. Then the picture has the full size of the output.</summary>
-    static bool HasEdges(CanvasObject o) => o.Kind != CanvasKind.Filter && !IsCode(o);
+    static bool HasEdges(CanvasObject o) => o.Kind is not (CanvasKind.Filter or CanvasKind.Group) && !IsCode(o);
 
     /// <summary>The name of the shader in the library that has this code, or empty.</summary>
     public static string NameOf(string code) => All.Find(s => s.Code == code || s.Layers.Any(l => l.Code == code))?.Name ?? "";

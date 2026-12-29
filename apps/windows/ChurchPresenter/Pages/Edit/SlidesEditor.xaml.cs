@@ -32,7 +32,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         InitializeComponent();
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
-        SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Versions);
+        SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Versions, HoldTo.Middle);
         Versions.Picked += ShowObjects;
         SlideList.KeyDown += (_, e) =>
         {

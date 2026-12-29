@@ -17,6 +17,8 @@ static class Kinds
     /// <summary>True when a layer shows or plays something, so a change can be seen or heard.</summary>
     public static bool AnyOn => Live.Layers.Any(l => l.IsOn);
 
+    const string GroupsHelp = "An object of the Kind Group holds the objects whose Within is its GroupKey. It comes after them in Objects. Stack is None, Row or Column, with Gap and StackAlign (Start, Middle, End): the app then works out the places from the X and Y of the group. HoldX and HoldY say what an object does on a screen that is wider or higher than 16:9: Usual, Start, Middle, End, or Both to reach from side to side.";
+
     static string? ShownOn(ScreenGroup group, string name) => AnyOn && Live.ScreensIn(group).FirstOrDefault(s => s.IsEnabled && s.Look == name) is { } screen ? $"The screen {screen.Name} uses it now." : null;
 
     public static PresentationKind Presentation { get; } = new()
@@ -33,6 +35,7 @@ static class Kinds
             "Objects are the boxes on the slide, on a frame of 1920×1080, the top one last. Leave out Objects for the default words box. One text object has IsSlideText true: it shows the slide's Text.",
             "Transition is how the slides come on: {\"Name\": \"Push\", \"Seconds\": 0.6, \"Values\": {\"Direction\": \"Up\"}}. A slide can have its own, which goes before the one of the presentation, and that one goes before the setting transitions. Leave it out for the level above. See the kind effect.",
             "Shader is a shader of the library behind the objects of a slide. An object can also be of the Kind Shader or Filter, and each object can have Filters. See describe shader.",
+            GroupsHelp,
             "Versions of an object says what is not the same on the screens of a layer set: {\"Lower third\": {\"Y\": 820, \"FontSize\": 56}}. Text, Name and Kind cannot differ. The Show Never takes an object off: an object with the Show Never and a version with the Show Always is only on those screens. A slide with a version for a layer set does not take the Theme and the LowerThird of the set.",
             "Destination is the layer of the slides: Slide, or Announcements for a presentation that goes on above the slides, such as a loop in the lobby. A layer set can show that layer on some screens only.",
             "Seconds is how long each slide stays before the next one comes by itself, up to 3600; 0 waits for the operator. A slide can have its own Seconds, also 0. Loops true starts again after the last slide, as announcements before a service do.",
@@ -55,7 +58,7 @@ static class Kinds
         {
             Key = "theme", Order = 2, Stored = ContentKind.Theme, Items = () => ThemeCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = t => string.Join(", ", t.Slides.Select(s => s.Name)),
             Help = "A theme: named layouts that give slides their text style and place",
-            Rules = ["The first text object of a slide is the style that apply-theme gives. Sample is the text that the editor shows in it.", "Objects are on a frame of 1920×1080, the top one last.", "apply-theme also puts the other objects of the theme slide into the slides: shapes, pictures, shaders and filters. Those that come before the first text object are below the words, and the others above them.", "Groups and Kinds of a slide say what it is for, when a presentation or a layer set uses the whole theme. Groups are names of slide groups, and \"Verse\" is also for \"Verse 2\". Kinds are Song, Scripture and Presentation. The group goes first. The slide with IsDefault, or else the first slide, is for all others.", "Background is a color under all objects. MediaAction is a media item that the slides get as their Media, unless they have one.", "Objects can have Versions for the screens of a layer set, as on a slide, and apply-theme gives them to the slides.", "A change to a theme does not change slides that have its style already. Use apply-theme for that."],
+            Rules = ["The first text object of a slide is the style that apply-theme gives. Sample is the text that the editor shows in it.", "Objects are on a frame of 1920×1080, the top one last.", "apply-theme also puts the other objects of the theme slide into the slides: shapes, pictures, shaders and filters. Those that come before the first text object are below the words, and the others above them.", GroupsHelp, "Groups and Kinds of a slide say what it is for, when a presentation or a layer set uses the whole theme. Groups are names of slide groups, and \"Verse\" is also for \"Verse 2\". Kinds are Song, Scripture and Presentation. The group goes first. The slide with IsDefault, or else the first slide, is for all others.", "Background is a color under all objects. MediaAction is a media item that the slides get as their Media, unless they have one.", "Objects can have Versions for the screens of a layer set, as on a slide, and apply-theme gives them to the slides.", "A change to a theme does not change slides that have its style already. Use apply-theme for that."],
             Check = (t, wrong) =>
             {
                 if (t.Name.Contains('/')) wrong("a theme's name has no /, because \"Theme/Slide\" names a slide of it.");
@@ -72,7 +75,7 @@ static class Kinds
         {
             Key = "prop", Stored = ContentKind.Prop, Items = () => PropCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = p => p.Meta,
             Help = "A logo, a bug or a title bar on top of the slides", Live = p => p.IsLive ? "It is on the screens." : null, Changed = (p, _) => ContentLists.Publish(p), Withdrawn = ContentLists.Publish,
-            Rules = ["Objects are as on a slide, on a frame of 1920×1080, the top one last. They can be words, shapes, pictures, videos, video inputs and shaders. Words can have {timer:Name}.", "HAlign and VAlign say which side of the screen the objects keep their distance to on a screen that is not 16:9: Left and Bottom for a logo in the bottom left corner.", "AutoClear is in seconds; 0 keeps the prop until it is cleared. ClearsAtEnd true clears it when its longest video is over, and the video plays once.", "Collection puts it in a group of props on the Show page.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect.",],
+            Rules = ["Objects are as on a slide, on a frame of 1920×1080, the top one last. They can be words, shapes, pictures, videos, video inputs and shaders. Words can have {timer:Name}.", "HAlign and VAlign say which side of the screen the objects keep their distance to on a screen that is not 16:9: Left and Bottom for a logo in the bottom left corner.", GroupsHelp, "AutoClear is in seconds; 0 keeps the prop until it is cleared. ClearsAtEnd true clears it when its longest video is over, and the video plays once.", "Collection puts it in a group of props on the Show page.", "Transition is Cut or the name of a transition, and TransitionSeconds its length. TransitionValues sets its inputs. See list effect.",],
             Check = (p, wrong) => { if (p.Objects.Count == 0) wrong("a prop needs at least one object in content.Objects."); if (p.AutoClear < 0) wrong("content.AutoClear is 0 or more."); },
         },
         new ListKind<Mask>
@@ -186,9 +189,10 @@ static class Kinds
                 "Objects are on a frame of 1920×1080, the bottom one first, as on a slide. The frame stretches to the shape of the screen.",
                 $"The words of a Text object can have these live parts: {string.Join(", ", LiveParts.All.Select(p => $"{p.Text} ({p.Name})"))}, {{timer:Name}} for one timer, {{clock:HH:mm:ss}} for a clock with its own format, and {{recording:Name}} for one capture.",
                 "An object of the Kind Live shows a picture. Source is slide, next, or screen: and the key of a screen (get setting screens). An object of a prop can be Live too, and one of a slide with a screen.",
+                GroupsHelp,
                 "Show says when an object is on the screens: Always, HasWords (its live parts have something to say), TimerRuns or Captures. ShowFor is the name of one timer or capture.",
             ],
-            Check = (l, wrong) => { if (l.Objects.Any(o => o.W < 1 || o.H < 1)) wrong("each object needs a W and an H above 0."); },
+            Check = (l, wrong) => { if (l.Objects.Any(o => o.Kind != CanvasKind.Group && (o.W < 1 || o.H < 1))) wrong("each object needs a W and an H above 0."); },
         },
         new ListKind<Look>
         {

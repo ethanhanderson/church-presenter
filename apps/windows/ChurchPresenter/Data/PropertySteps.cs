@@ -3,12 +3,14 @@ namespace ChurchPresenter.Data;
 /// <summary>
 /// Changes of a property on one or more objects, for a panel of fields. A drag makes many changes and one undo step: the step starts
 /// with the first change and ends with <see cref="Close"/>. Ensures: each change shows at once; a step holds the values from before
-/// its first change; another property, or other objects, start a step of their own.
+/// its first change; another property, or other objects, start a step of their own. When a stack closes up because of a change, that is in the step too.
 /// </summary>
-public sealed class PropertySteps
+/// <param name="list">All objects of the editor; null when the changes are not on a canvas.</param>
+public sealed class PropertySteps(Func<IEnumerable<CanvasObject>?>? list = null)
 {
-    sealed class Step(string label, List<CanvasObject> on, object old, Action undo)
+    sealed class Step(string label, List<CanvasObject> on, object old, ObjectPlaces places, Action undo)
     {
+        public ObjectPlaces Places => places;
         public string Label => label;
         public List<CanvasObject> On => on;
         public object Old => old;
@@ -29,11 +31,15 @@ public sealed class PropertySteps
             if (on.TrueForAll(o => EqualityComparer<T>.Default.Equals(get(o), next(o, get(o))))) return;
             Close();
             var before = on.Select(get).ToList();
-            open = (key, new(label, on, before, () => { for (int i = 0; i < on.Count; i++) set(on[i], before[i]); }));
+            var places = new ObjectPlaces(list?.Invoke());
+            open = (key, new(label, on, before, places, () => { for (int i = 0; i < on.Count; i++) set(on[i], before[i]); places.Restore(); }));
             _open = open;
         }
         var after = on.Zip((List<T>)open.Step.Old, next).ToList();
-        void Do() { for (int i = 0; i < on.Count; i++) set(on[i], after[i]); }
+        var all = list?.Invoke();
+        void Do() { for (int i = 0; i < on.Count; i++) set(on[i], after[i]); ObjectPlaces.Settle(all); }
+        // Each change starts from the places before the step, so a slider that comes back brings all objects back.
+        open.Step.Places.Restore();
         Do();
         open.Step.Redo = Do;
     }

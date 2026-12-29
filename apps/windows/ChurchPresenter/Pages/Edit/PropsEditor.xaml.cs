@@ -61,7 +61,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropPreviewBehind.SelectionChanged += (_, _) => Canvas.DrawPicture();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.Connect(ObjectRows, Ins, Zoom, Versions);
+        Canvas.Connect(ObjectRows, Ins, Zoom, Versions, HoldTo.Usual);
         Versions.Picked += Refresh;
         PropName.LostFocus += (_, _) => CommitName();
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };

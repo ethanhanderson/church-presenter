@@ -44,6 +44,7 @@ public sealed partial class EditorCanvas
                 VirtualKey.X => Cut,
                 VirtualKey.V => Paste,
                 VirtualKey.D when !Shift => Selection.Duplicate,
+                VirtualKey.G => Shift ? Selection.Ungroup : Selection.Group,
                 // The keys of ] and [.
                 (VirtualKey)0xDD => () => Selection.Order(true, Shift),
                 (VirtualKey)0xDB => () => Selection.Order(false, Shift),
@@ -65,9 +66,10 @@ public sealed partial class EditorCanvas
         switch (key)
         {
             case VirtualKey.Space: _space = true; if (!isHeld) SetCursor(Microsoft.UI.Input.InputSystemCursorShape.Hand); return true;
-            case VirtualKey.Escape when Selection.All.Count > 0: Selection.Clear(); return true;
+            case VirtualKey.Escape when Selection.All.Count > 0: Selection.Leave(); return true;
             case VirtualKey.Delete: if (!isHeld) Selection.Delete(); return true;
             case VirtualKey.Enter when Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false }]: Type(); return true;
+            case VirtualKey.Enter when Selection.Enter(): return true;
             case VirtualKey.Left: return Nudge(-step, 0);
             case VirtualKey.Right: return Nudge(step, 0);
             case VirtualKey.Up: return Nudge(0, -step);
@@ -83,7 +85,7 @@ public sealed partial class EditorCanvas
         _nudge ??= Selection.Places();
         var box = TurnedBox.Around(free.Select(TurnedBox.Of));
         var to = OnFrame(box.Moved(dx, dy));
-        foreach (var o in free) (o.X, o.Y) = (o.X + Math.Round(to.X - box.X), o.Y + Math.Round(to.Y - box.Y));
+        foreach (var o in Selection.FreeWithGroups) (o.X, o.Y) = (o.X + Math.Round(to.X - box.X), o.Y + Math.Round(to.Y - box.Y));
         return true;
     }
 
@@ -91,7 +93,7 @@ public sealed partial class EditorCanvas
     {
         if (_nudge is not { } places) return;
         _nudge = null;
-        ObjectSelection.Record("Move", places);
+        Selection.Record("Move", places);
     }
 
     // ---- The clipboard ----
@@ -129,7 +131,7 @@ public sealed partial class EditorCanvas
         if (e.TryGetPosition(View, out var p))
         {
             at = p;
-            if (HitTest(ToFrame(p)) is { } hit) { if (!Selection.Contains(hit)) Selection.Set(hit); }
+            if (HitTest(ToFrame(p)) is { } hit) { if (!Selection.Holds(hit)) Selection.Set(Reach(hit)); }
             else if (HandleAt(p) is null) Selection.Clear();
         }
         else at = Handles is { } box ? ToView((box.Outer.CenterX, box.Outer.CenterY)) : new(View.ActualWidth / 2, View.ActualHeight / 2);
@@ -160,7 +162,7 @@ public sealed partial class EditorCanvas
     CommandBarFlyout Menu()
     {
         var menu = new CommandBarFlyout { AlwaysExpanded = true };
-        var free = Selection.Free;
+        var (free, units) = (Selection.FreeWithGroups, Selection.Units);
         bool has = free.Count > 0;
         // A click on a command of the bar does not close the menu by itself.
         AppBarButton Main(string text, string glyph, string key, bool enabled, Action act) => Item(text, glyph, key, enabled, () => { menu.Hide(); act(); });
@@ -178,23 +180,26 @@ public sealed partial class EditorCanvas
         }
         if (Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false } words] && _canType(words)) more.Add(Item("Edit words", "\uE70F", "Enter", true, () => Type()));
         int count = Objects?.Count ?? 0;
+        more.Add(Item("Group", "\uECA5", "Ctrl+G", Selection.CanGroup, Selection.Group));
+        if (Selection.CanUngroup) more.Add(Item("Ungroup", "\uE8A9", "Ctrl+Shift+G", true, Selection.Ungroup));
+        more.Add(new AppBarSeparator());
         more.Add(Item("Bring to front", "\uE74A", "Ctrl+Shift+]", has && count > 1, () => Selection.Order(true, true)));
         more.Add(Item("Bring forward", "\uE70E", "Ctrl+]", has && count > 1, () => Selection.Order(true, false)));
         more.Add(Item("Send backward", "\uE70D", "Ctrl+[", has && count > 1, () => Selection.Order(false, false)));
         more.Add(Item("Send to back", "\uE74B", "Ctrl+Shift+[", has && count > 1, () => Selection.Order(false, true)));
         more.Add(new AppBarSeparator());
-        more.Add(Item("Hide", "\uED1A", "", has, () => Flag("Hide", free, o => o.IsHidden, (o, v) => o.IsHidden = v)));
+        more.Add(Item("Hide", "\uED1A", "", has, () => Flag("Hide", units, free, o => o.IsHidden, (o, v) => o.IsHidden = v)));
         bool locks = has;
-        more.Add(Item(locks ? "Lock" : "Unlock", locks ? "\uE72E" : "\uE785", "", true, () => Flag(locks ? "Lock" : "Unlock", locks ? free : [.. Selection.All], o => o.IsLocked, (o, v) => o.IsLocked = v)));
+        more.Add(Item(locks ? "Lock" : "Unlock", locks ? "\uE72E" : "\uE785", "", true, () => Flag(locks ? "Lock" : "Unlock", locks ? units : Selection.All, locks ? free : Selection.All.SelectMany(Selection.Tree.Under).ToList(), o => o.IsLocked, (o, v) => o.IsLocked = v)));
         more.Add(Item("Zoom to the selection", "\uE8A3", "Shift+2", true, FitSelection));
         return menu;
     }
 
     /// <summary>Turns something of all these objects to the other state, as one undo step.</summary>
-    static void Flag(string verb, List<CanvasObject> objects, Func<CanvasObject, bool> get, Action<CanvasObject, bool> set)
+    static void Flag(string verb, IReadOnlyList<CanvasObject> named, List<CanvasObject> objects, Func<CanvasObject, bool> get, Action<CanvasObject, bool> set)
     {
         bool now = !get(objects[0]);
         var before = objects.Select(o => (Object: o, Was: get(o))).ToList();
-        UndoStack.Edit.Do(objects.Count == 1 ? $"{verb} {objects[0].Name}" : $"{verb} {objects.Count} objects", () => objects.ForEach(o => set(o, now)), () => before.ForEach(b => set(b.Object, b.Was)));
+        UndoStack.Edit.Do(named.Count == 1 ? $"{verb} {named[0].Name}" : $"{verb} {named.Count} objects", () => objects.ForEach(o => set(o, now)), () => before.ForEach(b => set(b.Object, b.Was)));
     }
 }

@@ -96,6 +96,32 @@
                             </StackPanel>
                         </editor:PanelSection>
 
+                        <editor:PanelSection x:Name="LayoutSection" Title="Layout">
+                            <StackPanel Spacing="12">
+                                <StackPanel x:Name="StackFields" Spacing="8">
+                                    <controls:ButtonGroup x:Name="InsStack" AutomationProperties.AutomationId="InsStack" AutomationProperties.Name="Stack">
+                                        <ToggleButton ToolTipService.ToolTip="Free: each object is where you put it" AutomationProperties.Name="Free" AutomationProperties.AutomationId="InsStackFree"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,2H7V7H1Z M9,9H15V14H9Z" /></ToggleButton>
+                                        <ToggleButton ToolTipService.ToolTip="Row: side by side" AutomationProperties.Name="Row" AutomationProperties.AutomationId="InsStackRow"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,4H5V12H1Z M6,4H10V12H6Z M11,4H15V12H11Z" /></ToggleButton>
+                                        <ToggleButton ToolTipService.ToolTip="Column: one under the other" AutomationProperties.Name="Column" AutomationProperties.AutomationId="InsStackColumn"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M4,1H12V5H4Z M4,6H12V10H4Z M4,11H12V15H4Z" /></ToggleButton>
+                                    </controls:ButtonGroup>
+                                    <Grid x:Name="StackDetails" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <editor:NumberField x:Name="InsStackGap" Sign="G" Label="Gap between the objects" Minimum="-1000" Maximum="1000" AutomationProperties.AutomationId="InsStackGap" />
+                                        <controls:ButtonGroup x:Name="InsStackAlign" Grid.Column="1" AutomationProperties.AutomationId="InsStackAlign" AutomationProperties.Name="Alignment in the stack">
+                                            <ToggleButton ToolTipService.ToolTip="Top of a row, left of a column" AutomationProperties.Name="Start" AutomationProperties.AutomationId="InsStackStart"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H15V2H1Z M4,4H7V14H4Z M9,4H12V9H9Z" /></ToggleButton>
+                                            <ToggleButton ToolTipService.ToolTip="Middle" AutomationProperties.Name="Middle" AutomationProperties.AutomationId="InsStackMiddle"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,7.5H4V8.5H1Z M4,2H7V14H4Z M7,7.5H9V8.5H7Z M9,5H12V11H9Z M12,7.5H15V8.5H12Z" /></ToggleButton>
+                                            <ToggleButton ToolTipService.ToolTip="Bottom of a row, right of a column" AutomationProperties.Name="End" AutomationProperties.AutomationId="InsStackEnd"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,14H15V15H1Z M4,2H7V12H4Z M9,7H12V12H9Z" /></ToggleButton>
+                                        </controls:ButtonGroup>
+                                    </Grid>
+                                </StackPanel>
+                                <Grid x:Name="SideFields" ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="InsHoldX" Header="On a wide screen" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsHoldX" ToolTipService.ToolTip="The side that it stays near when the screen is wider than the slide" />
+                                    <ComboBox x:Name="InsHoldY" Grid.Column="1" Header="On a high screen" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsHoldY" ToolTipService.ToolTip="The side that it stays near when the screen is higher than the slide" />
+                                </Grid>
+                            </StackPanel>
+                        </editor:PanelSection>
+
                         <editor:PanelSection x:Name="ShapeSection" Title="Shape">
                             <StackPanel Spacing="8">
                             <ComboBox x:Name="InsForm" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsForm" AutomationProperties.Name="Form" />

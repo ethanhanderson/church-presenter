@@ -123,6 +123,7 @@ public static class Shortcuts
         new("CanvasSelectAll", "Select all objects, on the canvas", KeyArea.Edit, "Ctrl+A", IsFixed: true),
         new("CanvasClipboard", "Cut, copy or paste objects, on the canvas", KeyArea.Edit, "Ctrl+X, Ctrl+C, Ctrl+V", IsFixed: true),
         new("CanvasDuplicate", "Duplicate objects, on the canvas", KeyArea.Edit, "Ctrl+D", IsFixed: true),
+        new("CanvasGroup", "Group or ungroup objects, on the canvas", KeyArea.Edit, "Ctrl+G, Ctrl+Shift+G", IsFixed: true),
         new("CanvasForward", "Bring objects forward or to the front, on the canvas", KeyArea.Edit, "Ctrl+], Ctrl+Shift+]", IsFixed: true),
         new("CanvasBackward", "Send objects backward or to the back, on the canvas", KeyArea.Edit, "Ctrl+[, Ctrl+Shift+[", IsFixed: true),
         new("CanvasZoom", "Zoom in or out, on the canvas", KeyArea.Edit, "Ctrl+=, Ctrl+-", IsFixed: true),

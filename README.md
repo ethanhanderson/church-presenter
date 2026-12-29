@@ -102,6 +102,15 @@ Each screen of a look has a layer set. Two looks, or two screens, can have the s
 
 A slide, a theme slide and a prop can look different for each layer set. In the editor, choose the layer set under the canvas. An edit is then only for the screens that have it, and a dot marks what is not the same as on all screens. The words stay the same everywhere. A slide with its own layout for a layer set does not take the theme and the lower third of that set. "Compare" shows all screens side by side.
 
+## Groups, stacks and sides in the editor
+
+Ctrl+G puts the selected objects in a group, and Ctrl+Shift+G takes it apart. A click picks the group. A double click goes into it, Ctrl+click picks one object in it, and Escape goes back out. A group can be in another group. In the object list, the objects of a group are under it, and a drag moves an object into or out of it.
+
+- **One picture:** the opacity, the filters and the blend of a group work on all of it as one picture. Its rule for when it shows is for all of its objects.
+- **Stack:** in the section "Layout", a group can be a row or a column with one gap. Its objects then keep their distance when one of them gets another size. A drag past another object changes the order. An object that does not show leaves no hole.
+- **Sides:** on a screen that is wider or higher than 16:9, an object can stay near one side, or reach from side to side. Choose this in "On a wide screen" and "On a high screen". A line on the canvas shows the side. An object in a group has a side of its own only when the group reaches from side to side.
+- A stack and a side can be different for each layer set. The group itself is the same on all screens.
+
 ## Words in the editor
 
 Double-click words on the canvas, or press Enter, to write in their place. Escape, Ctrl+Enter or a click outside the box ends it.

@@ -277,7 +277,38 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     {
         /// <summary>The boxes get wider and higher with the picture; null when they keep their size.</summary>
         public (double X, double Y)? Stretch { get; init; }
-        public Rect Of(CanvasObject o) => Stretch is { } k ? new(o.X * k.X, o.Y * k.Y, o.W * k.X, o.H * k.Y) : All is { } all && o.Kind != CanvasKind.Text && o.Rotation == 0 && o.X <= 0 && o.Y <= 0 && o.X + o.W >= SlideWidth && o.Y + o.H >= SlideHeight ? all : new(o.X + Dx, o.Y + Dy, o.W, o.H);
+        /// <summary>How much larger the picture is than a slide, and the side of an object that holds to none.</summary>
+        public (double W, double H, HoldTo X, HoldTo Y) More { get; init; }
+        /// <summary>Where the objects are, with their stacks and sides; null when each of them is where it says.</summary>
+        public ObjectLayout? Layout { get; init; }
+        public Rect Of(CanvasObject o)
+        {
+            var b = Layout?.BoxOf(o) ?? TurnedBox.Of(o);
+            return Stretch is { } k ? new(b.X * k.X, b.Y * k.Y, b.W * k.X, b.H * k.Y) : All is { } all && o.Kind != CanvasKind.Text && b.Angle == 0 && b.X <= 0 && b.Y <= 0 && b.Right >= SlideWidth && b.Bottom >= SlideHeight ? all : new(b.X + Dx, b.Y + Dy, b.W, b.H);
+        }
+        /// <summary>What a group that makes one picture needs: the box around its objects, with room for a filter.</summary>
+        public (Rect Box, Rect Wide) Around(CanvasObject group)
+        {
+            var room = this;
+            var box = TurnedBox.Around(Layout!.Members(group).Select(o => (o.Kind == CanvasKind.Group ? room.Around(o).Box : room.Of(o)) is var r ? new TurnedBox(r.X, r.Y, r.Width, r.Height, o.Rotation) : default));
+            Rect area = new(box.X, box.Y, box.W, box.H);
+            return (area, Wider(area, FilterRoom));
+        }
+    }
+
+    /// <summary>The rule of a group with words counts the words in it.</summary>
+    bool Shows(ObjectTree tree, CanvasObject o) => o is { Kind: CanvasKind.Group, Show: ShowRule.HasWords } && _live is { } live ? tree.Leaves(o).Any(l => live.Says(l.Text)) : Shows(o);
+
+    /// <summary>What to draw of these objects, and where it is.</summary>
+    (IReadOnlyCollection<CanvasObject> Items, Room Room) Lay(IReadOnlyCollection<CanvasObject> all, Room room) =>
+        room.Layout is null && ObjectLayout.Of(all, Shows, room.More.W, room.More.H, room.More.X, room.More.Y) is { } layout ? (layout.Items, room with { Layout = layout }) : (all.All(Shows) ? all : all.Where(Shows).ToList(), room);
+
+    /// <summary>One object, or a group that makes one picture.</summary>
+    PlanItem Piece(CanvasObject o, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra)
+    {
+        if (o.Kind != CanvasKind.Group) return Object(o, words(o), room, extra?.Invoke(o));
+        var (area, wide) = room.Around(o);
+        return new EffectItem(wide, wide, [new EffectStep(wide, Objects(room.Layout!.Members(o), words, room, wide, null, extra), "", ShaderValues.None), .. Filters(o, wide, area)]) { Opacity = o.Opacity };
     }
 
     /// <summary>
@@ -286,9 +317,9 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// </summary>
     Items<PlanItem> Objects(IReadOnlyCollection<CanvasObject> all, Func<CanvasObject, string> words, Room room, Rect whole, Items<PlanItem>? behind = null, Func<CanvasObject, Items<PlanItem>>? extra = null)
     {
-        if (all.Any(o => !Shows(o))) all = all.Where(Shows).ToList();
+        (all, room) = Lay(all, room);
         if (!all.Any(NeedsBelow))
-            return [.. behind ?? [], .. all.Select(o => Object(o, words(o), room, extra?.Invoke(o)))];
+            return [.. behind ?? [], .. all.Select(o => Piece(o, words, room, extra))];
         var steps = Steps(all, words, room, extra);
         return [new EffectItem(whole, whole, behind is { Count: > 0 } ? [new EffectStep(whole, behind, "", ShaderValues.None), .. steps] : steps)];
     }
@@ -309,16 +340,17 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         };
     }
 
-    Items<EffectStep> Steps(IEnumerable<CanvasObject> all, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra = null)
+    Items<EffectStep> Steps(IReadOnlyCollection<CanvasObject> all, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra = null)
     {
         var steps = new List<EffectStep>();
-        foreach (var o in all.Where(Shows))
+        (all, room) = Lay(all, room);
+        foreach (var o in all)
         {
-            var area = room.Of(o);
+            var area = o.Kind == CanvasKind.Group ? room.Around(o).Wide : room.Of(o);
             if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => s with { HoldsEdge = true, Opacity = o.Opacity }));
             else if (MaterialOf(o) is not null && !HasFilters(o) && !o.HasPaint) steps.Add(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend });
             else if (IsCode(o)) steps.Add(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend });
-            else steps.Add(new(area, [Object(o, words(o), room, extra?.Invoke(o))], "", ShaderValues.None) { Blend = o.Blend });
+            else steps.Add(new(area, [Piece(o, words, room, extra)], "", ShaderValues.None) { Blend = o.Blend });
         }
         return [.. steps];
     }
@@ -357,7 +389,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         // A slide keeps its size and its place in the middle, also when the frame is larger. Its shader covers the frame.
         double dx = (w - SlideWidth) / 2, dy = (h - SlideHeight) / 2;
         var all = new Rect(0, 0, w, h);
-        return Objects(theme is null ? For(look, slide.Objects) : InTheme(slide, theme, look), o => WordsOf(slide, o), new(dx, dy, all), all, theme is null ? Background(slide.Shader, all) : null);
+        return Objects(theme is null ? For(look, slide.Objects) : InTheme(slide, theme, look), o => WordsOf(slide, o), new(dx, dy, all) { More = (w - SlideWidth, h - SlideHeight, HoldTo.Middle, HoldTo.Middle) }, all, theme is null ? Background(slide.Shader, all) : null);
     }
 
     /// <summary>
@@ -481,7 +513,8 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         double dx = (w - SlideWidth) * p.HAlign switch { HorizontalAlignment.Left => 0, HorizontalAlignment.Right => 1, _ => 0.5 };
         double dy = (h - SlideHeight) * p.VAlign switch { VerticalAlignment.Top => 0, VerticalAlignment.Bottom => 1, _ => 0.5 } - (look?.LowerThird == true && p.VAlign == VerticalAlignment.Bottom ? 200 : 0);
         var all = new Rect(0, 0, w, h);
-        return Objects(For(look, p.Objects), Said, new(dx, dy, all), all);
+        var (x, y) = (p.HAlign switch { HorizontalAlignment.Left => HoldTo.Start, HorizontalAlignment.Right => HoldTo.End, _ => HoldTo.Middle }, p.VAlign switch { VerticalAlignment.Top => HoldTo.Start, VerticalAlignment.Bottom => HoldTo.End, _ => HoldTo.Middle });
+        return Objects(For(look, p.Objects), Said, new(dx, dy, all) { More = (w - SlideWidth, h - SlideHeight, x, y) }, all);
     }
 
     // ---- Stage ----
@@ -496,10 +529,12 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     {
         var whole = new Rect(0, 0, w, h);
         var room = new Room(0, 0, whole) { Stretch = (w / SlideWidth, h / SlideHeight) };
-        if (all.Any(o => o.Code.Length > 0 || NeedsBelow(o))) return [new("objects", 1, 0, Objects(all, Said, room, whole))];
+        var (items, laid) = Lay(all, room);
+        if (items.Any(o => o.Code.Length > 0 || NeedsBelow(o))) return [new("objects", 1, 0, Objects(all, Said, room, whole))];
+        var on = items.ToHashSet();
         double slide = _live is { SlideOpacity: > 0 and var strong } ? strong : 1;
-        return [.. all.Select((o, i) => new PlanLayer($"object {i}", !Shows(o) ? 0 : o.Kind == CanvasKind.Text ? LiveParts.FollowsSlide(o.Text) ? slide : 1 : o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is null ? slide : 1, 0,
-            Shows(o) ? [Object(o, Said(o), room)] : []))];
+        return [.. all.Select((o, i) => new PlanLayer($"object {i}", !on.Contains(o) ? 0 : o.Kind == CanvasKind.Text ? LiveParts.FollowsSlide(o.Text) ? slide : 1 : o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is null ? slide : 1, 0,
+            on.Contains(o) ? [Piece(o, Said, laid, null)] : []))];
     }
 
     // ---- Pictures of slides and screens ----
@@ -591,13 +626,16 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     public FramePlan Canvas(Items<PlanItem> behind, IEnumerable<CanvasObject> objects, IReadOnlyList<FilterUse> filters)
     {
         var all = objects.ToList();
-        var shown = all.Where(o => o.IsOnCanvas).ToList();
+        var layout = ObjectLayout.Of(all, (_, o) => o.IsOnCanvas, isEdited: true);
+        var shown = layout?.Items ?? all.Where(o => o.IsOnCanvas).ToList();
+        var room = new Room { Layout = layout };
         if (Filters(filters, Whole, Whole).Select(f => f with { HoldsEdge = true }).ToArray() is { Length: > 0 } over)
-            return Keep(Still(new("behind", 1, 0, behind), new("objects", 1, 0, [new EffectItem(Whole, Whole, [.. Steps(shown, Said, default, NoPicture), .. over])])));
+            return Keep(Still(new("behind", 1, 0, behind), new("objects", 1, 0, [new EffectItem(Whole, Whole, [.. Steps(shown, Said, room, NoPicture), .. over])])));
         // Objects that work on what is below them make one picture.
-        return Keep(Still(shown.Exists(o => o.Code.Length > 0 || NeedsBelow(o))
-            ? [new("behind", 1, 0, behind), new("objects", 1, 0, Objects(shown, Said, default, Whole, null, NoPicture))]
-            : [new("behind", 1, 0, behind), .. all.Select((o, i) => new PlanLayer($"object {i}", o.IsOnCanvas ? 1 : 0, 0, [Object(o, Said(o), default, NoPicture(o))]))]));
+        var on = shown.ToHashSet();
+        return Keep(Still(shown.Any(o => o.Code.Length > 0 || NeedsBelow(o))
+            ? [new("behind", 1, 0, behind), new("objects", 1, 0, Objects(shown, Said, room, Whole, null, NoPicture))]
+            : [new("behind", 1, 0, behind), .. all.Select((o, i) => new PlanLayer($"object {i}", on.Contains(o) ? 1 : 0, 0, on.Contains(o) ? [Piece(o, Said, room, NoPicture)] : []))]));
     }
 
     // ---- Samples for filters and transitions ----

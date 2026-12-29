@@ -19,7 +19,7 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
     internal sealed record Part(string Name, Type Type, Func<object, object?> Get, Action<object, object?> Set);
 
     // What is not here can differ, so a new property of an object can too.
-    static readonly string[] Shared = [nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions)];
+    static readonly string[] Shared = [nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions), nameof(CanvasObject.GroupKey), nameof(CanvasObject.Within)];
 
     static readonly Lazy<Dictionary<string, Part>> Table = new(() => ContentJson.Info(typeof(CanvasObject)).Properties
         .Where(p => p is { Get: not null, Set: not null } && !Shared.Contains(((MemberInfo)p.AttributeProvider!).Name))
@@ -237,6 +237,8 @@ public sealed partial class CanvasObject
             case nameof(Marks): to.Marks = from.Marks; break;
             case nameof(IsLocked): to.IsLocked = from.IsLocked; break;
             case nameof(IsHidden): to.IsHidden = from.IsHidden; break;
+            case nameof(GroupKey): to.GroupKey = from.GroupKey; break;
+            case nameof(Within): to.Within = from.Within; break;
             case nameof(PreviewText): to.PreviewText = from.PreviewText; break;
         }
     }
@@ -269,6 +271,8 @@ public sealed partial class VersionList : ObservableCollection<CanvasObject>
     }
 
     public Look Set { get; }
+    /// <summary>The objects as all screens have them.</summary>
+    internal ObservableCollection<CanvasObject> Whole => _whole;
 
     void Follow()
     {
@@ -315,6 +319,8 @@ public static class ScreenVersions
         ("Position", "Rotation", [nameof(CanvasObject.Rotation)]),
         ("Position", "Corner radius", [nameof(CanvasObject.CornerRadius)]),
         ("Position", "Flip", [nameof(CanvasObject.Flip)]),
+        ("Layout", "Stack", [nameof(CanvasObject.Stack), nameof(CanvasObject.Gap), nameof(CanvasObject.StackAlign)]),
+        ("Layout", "Side", [nameof(CanvasObject.HoldX), nameof(CanvasObject.HoldY)]),
         ("Shape", "Form", [nameof(CanvasObject.Form), nameof(CanvasObject.Points), nameof(CanvasObject.Depth)]),
         ("Fill", "Material", [nameof(CanvasObject.Material)]),
         ("Shader", "Shader", [nameof(CanvasObject.Shader), nameof(CanvasObject.Code)]),
@@ -341,14 +347,15 @@ public static class ScreenVersions
     ];
 
     /// <summary>Makes these values of versions the ones of all screens again, or all values when there are no names. It is one undo step.</summary>
-    internal static void Reset(IReadOnlyList<CanvasObject> versions, params string[] names)
+    /// <param name="list">All objects of the editor, because a stack can close up then.</param>
+    internal static void Reset(IEnumerable<CanvasObject> list, IReadOnlyList<CanvasObject> versions, params string[] names)
     {
         // Without its Show, an object that only these screens have would be on no screen.
         var on = versions.Where(v => v.VersionOf is not null && v.Differs && v.Whole.Show != ShowRule.Never).ToList();
         if (on.Count == 0) return;
         var set = on[0].VersionOf!;
         var before = on.Select(v => (Object: v.Whole, v.Whole.Versions)).ToList();
-        UndoStack.Edit.Do("Same as all screens", () => before.ForEach(b => b.Object.Versions = b.Versions.Without(set.Name, names.Length > 0 ? names : b.Versions.In(set.Name).ToArray())), () => before.ForEach(b => b.Object.Versions = b.Versions));
+        ObjectPlaces.Do(list, "Same as all screens", () => before.ForEach(b => b.Object.Versions = b.Versions.Without(set.Name, names.Length > 0 ? names : b.Versions.In(set.Name).ToArray())), () => before.ForEach(b => b.Object.Versions = b.Versions));
     }
 
     /// <summary>Gives the words a version that starts as the plate of <see cref="Look.LowerThird"/>, as one undo step.</summary>

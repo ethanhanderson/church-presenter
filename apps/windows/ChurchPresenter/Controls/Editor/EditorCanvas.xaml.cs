@@ -77,11 +77,13 @@ public sealed partial class EditorCanvas : UserControl
     }
 
     /// <summary>Joins the parts of an editor, so that all of them work with one selection.</summary>
-    internal void Connect(ObjectList rows, ObjectInspector inspector, ZoomButton zoom, VersionBar? versions = null)
+    /// <param name="side">Where an object goes on a screen that is wider than a slide: Middle, or Usual for the side of a prop. Null when that cannot be chosen.</param>
+    internal void Connect(ObjectList rows, ObjectInspector inspector, ZoomButton zoom, VersionBar? versions = null, HoldTo? side = null)
     {
         _versions = versions;
         rows.Selection = Selection;
         inspector.Canvas = this;
+        inspector.Side = side;
         inspector.Selection = Selection;
         zoom.Canvas = this;
         _canType = o => !inspector.IsSample(o);
@@ -170,10 +172,13 @@ public sealed partial class EditorCanvas : UserControl
 
     readonly Dictionary<CanvasObject, Border> _boxes = [];
 
+    /// <summary>The objects that the canvas shows, the lowest first. A group is not one of them, but the objects in it are.</summary>
+    List<CanvasObject> Drawn => Selection.Tree.InOrder().Where(o => o.IsOnCanvas && o.Kind != CanvasKind.Group).ToList();
+
     /// <summary>One box for each object that shows, in the units of the frame. A box stays while its object does.</summary>
     void DrawBoxes()
     {
-        var shown = _following ? Objects?.Where(o => o.IsOnCanvas).ToHashSet() ?? [] : [];
+        var shown = _following ? Drawn.ToHashSet() : [];
         foreach (var gone in _boxes.Keys.Where(o => !shown.Contains(o)).ToList()) { Layer.Children.Remove(_boxes[gone]); _boxes.Remove(gone); }
         foreach (var o in shown)
         {
@@ -213,9 +218,13 @@ public sealed partial class EditorCanvas : UserControl
         foreach (var key in _marks.Keys.ToList()) _marks[key] = (_marks[key].Made, 0);
         if (_following && Objects is { } all)
         {
-            var picked = Selection.All.Where(o => o.IsOnCanvas && all.Contains(o)).ToList();
-            if (_hover is { IsOnCanvas: true } hover && !picked.Contains(hover) && all.Contains(hover)) Outline("EditorHoverStyle", TurnedBox.Of(hover));
-            foreach (var o in picked) Outline(picked.Count > 1 ? "EditorHoverStyle" : "EditorSelectionStyle", TurnedBox.Of(o));
+            var tree = Selection.Tree;
+            var picked = Selection.All.Where(o => o.IsOnCanvas && all.Contains(o) && tree.BoxOf(o) is not null).ToList();
+            if (_hover is { IsOnCanvas: true } hover && !picked.Contains(hover) && tree.BoxOf(hover) is { } over) Outline("EditorHoverStyle", over);
+            foreach (var o in picked) Outline(picked.Count > 1 ? "EditorHoverStyle" : "EditorSelectionStyle", tree.BoxOf(o)!.Value);
+            // The groups around what is selected, so the user sees where the object is.
+            foreach (var g in Selection.Open) if (tree.BoxOf(g) is { } around) Outline("EditorGroupStyle", around);
+            if (_drag is null && _typing is null && picked is [var held]) DrawSides(held, tree.BoxOf(held)!.Value.Outer);
             if (Handles is { } box)
             {
                 if (picked.Count > 1) Outline("EditorSelectionStyle", box);
@@ -238,6 +247,15 @@ public sealed partial class EditorCanvas : UserControl
             }
         }
         foreach (var (made, used) in _marks.Values) for (int i = used; i < made.Count; i++) made[i].Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>A line to each side of the picture that the object holds to.</summary>
+    void DrawSides(CanvasObject o, TurnedBox b)
+    {
+        if (o.HoldX is HoldTo.Start or HoldTo.Both && b.X > 0) Line(new(0, b.CenterY, b.X, b.CenterY));
+        if (o.HoldX is HoldTo.End or HoldTo.Both && b.Right < 1920) Line(new(b.Right, b.CenterY, 1920, b.CenterY));
+        if (o.HoldY is HoldTo.Start or HoldTo.Both && b.Y > 0) Line(new(b.CenterX, 0, b.CenterX, b.Y));
+        if (o.HoldY is HoldTo.End or HoldTo.Both && b.Bottom < 1080) Line(new(b.CenterX, b.Bottom, b.CenterX, 1080));
     }
 
     void Outline(string style, TurnedBox b)

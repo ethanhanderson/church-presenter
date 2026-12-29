@@ -11,7 +11,8 @@ namespace ChurchPresenter.Controls.Editor;
 // object that fills the frame and is not selected yet, draws a box that picks all it touches. A drag on an object moves the selection,
 // and with Alt it moves copies. The handles change the size: Shift keeps the shape, and Alt keeps the center. A drag outside a corner
 // turns the selection, with Shift in steps of 15 degrees. Ctrl places freely, with no snap. The wheel with Ctrl zooms at the pointer;
-// Space or the middle button and a drag move the view. Alt over an object, with something selected, shows the distances to it.
+// Space or the middle button and a drag move the view. A click on an object in a group picks the group, a double click goes into it, and
+// Ctrl picks the object itself. Alt over an object, with something selected, shows the distances to it.
 // Each drag is one undo step, and Escape takes it back. A double click on words puts the cursor there; then a drag selects letters.
 public sealed partial class EditorCanvas
 {
@@ -26,6 +27,8 @@ public sealed partial class EditorCanvas
         public (double X, double Y) Handle { get; init; }
         /// <summary>What was selected before a box is drawn with Shift.</summary>
         public List<CanvasObject> Kept { get; init; } = [];
+        /// <summary>The groups that the user was in at the start.</summary>
+        public HashSet<CanvasObject> Open { get; init; } = [];
         public bool Moved { get; set; }
         public List<CanvasObject> Copies { get; set; } = [];
         public Snapping? Snaps { get; set; }
@@ -61,12 +64,15 @@ public sealed partial class EditorCanvas
         {
             var at = e.GetPosition(View);
             if (IsTypingAt(at)) { _doubled = DateTime.UtcNow; var (start, length) = WordsCursor.WordAt(_typing!.Text, IndexAt(at)); Select(start, length); }
+            else if (HitTest(ToFrame(at)) is { } hit && Selection.All is [{ Kind: CanvasKind.Group }]) { EndDrag(); Selection.Enter(hit); }
             else if (Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false } o] && Contains(o, ToFrame(at))) { EndDrag(); Type(at); }
         };
     }
 
     /// <summary>The top object under a point that is drawn and not locked.</summary>
-    CanvasObject? HitTest(Point p) => Objects?.LastOrDefault(o => o.IsOnCanvas && !o.IsLocked && Contains(o, p));
+    CanvasObject? HitTest(Point p) => Drawn.FindLast(o => !o.IsLocked && Contains(o, p));
+    /// <summary>What a press on an object picks: the group that it is in, or with Ctrl the object itself.</summary>
+    CanvasObject Reach(CanvasObject o) => Ctrl ? o : Selection.Tree.Reach(o, Selection.Open);
     static bool Contains(CanvasObject o, Point p) => TurnedBox.Of(o).Contains(p.X, p.Y);
     static bool FillsFrame(CanvasObject o) => o is { Rotation: 0, X: <= 0, Y: <= 0 } && o.X + o.W >= 1920 && o.Y + o.H >= 1080;
 
@@ -108,7 +114,7 @@ public sealed partial class EditorCanvas
         if (hover is null && turn is null && Alt && Handles is { } box && at != default)
         {
             var p = ToFrame(at);
-            var other = Objects?.LastOrDefault(o => o.IsOnCanvas && !Selection.Contains(o) && !FillsFrame(o) && Contains(o, p));
+            var other = Drawn.FindLast(o => !Selection.Holds(o) && !FillsFrame(o) && Contains(o, p));
             _guides.AddRange(Snapping.Distances(box.Outer, other is null ? TurnedBox.Frame : TurnedBox.Of(other).Outer));
             isNew = true;
         }
@@ -173,10 +179,12 @@ public sealed partial class EditorCanvas
             _drag = new(handle.Turns ? DragKind.Turn : DragKind.Size, at, p, box, Selection.Places()) { Handle = handle.Handle };
             return;
         }
-        var hit = HitTest(p);
-        if (hit is null || FillsFrame(hit) && !Selection.Contains(hit))
+        var under = HitTest(p);
+        // A press on what is selected keeps the selection, also when that is a group around the object.
+        var hit = under is null ? null : Selection.Holds(under) && !Shift ? Selection.Tree.Above(under).Prepend(under).First(Selection.Contains) : Reach(under);
+        if (hit is null || FillsFrame(under!) && !Selection.Contains(hit))
         {
-            _drag = new(DragKind.Marquee, at, p, default, [], hit) { Kept = Shift ? [.. Selection.All] : [] };
+            _drag = new(DragKind.Marquee, at, p, default, [], hit) { Kept = Shift ? [.. Selection.All] : [], Open = Selection.Open };
             return;
         }
         if (Shift) Selection.Toggle(hit);
@@ -192,7 +200,7 @@ public sealed partial class EditorCanvas
         {
             var p = ToFrame(at);
             var handle = _space ? null : HandleAt(at);
-            Point(handle is null && !_space && _typing is null && HitTest(p) is { } o && !Selection.Contains(o) && !(Alt && Selection.All.Count > 0) ? o : null, handle, at);
+            Point(handle is null && !_space && _typing is null && HitTest(p) is { } o && !Selection.Holds(o) && !(Alt && Selection.All.Count > 0) ? Reach(o) : null, handle, at);
             return;
         }
         if (!d.Moved && Math.Abs(at.X - d.From.X) < IsDrag && Math.Abs(at.Y - d.From.Y) < IsDrag) return;
@@ -202,7 +210,7 @@ public sealed partial class EditorCanvas
             (_hover, _turnAt) = (null, null);
             if (d.Kind == DragKind.Move && Alt) { d.Copies = Selection.Copies(); d.Places.Clear(); d.Places.AddRange(Selection.Places()); }
             var moving = d.Places.Select(x => x.Object).ToHashSet();
-            d.Snaps = new((Objects ?? []).Where(o => o.IsOnCanvas && !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom);
+            d.Snaps = new(Drawn.Where(o => !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom);
         }
         Go(d, at);
     }
@@ -222,7 +230,8 @@ public sealed partial class EditorCanvas
             case DragKind.Marquee:
                 var area = new TurnedBox(Math.Min(p.X, d.FromFrame.X), Math.Min(p.Y, d.FromFrame.Y), Math.Abs(dx), Math.Abs(dy));
                 _marquee = area;
-                Selection.Set(d.Kept.Concat((Objects ?? []).Where(o => o.IsOnCanvas && !o.IsLocked && !FillsFrame(o) && TurnedBox.Of(o).Outer.Meets(area))));
+                var tree = Selection.Tree;
+                Selection.Set(d.Kept.Concat(Drawn.Where(o => !o.IsLocked && !FillsFrame(o) && TurnedBox.Of(o).Outer.Meets(area)).Select(o => tree.Reach(o, d.Open))));
                 break;
             case DragKind.Move: Move(d, dx, dy); break;
             case DragKind.Size: Size(d, dx, dy); break;
@@ -296,7 +305,7 @@ public sealed partial class EditorCanvas
             return;
         }
         if (d.Copies.Count > 0) Selection.KeepCopies(d.Copies);
-        else if (d.Places.Count > 0) ObjectSelection.Record(d.Kind switch { DragKind.Size => "Resize", DragKind.Turn => "Rotate", _ => "Move" }, d.Places);
+        else if (d.Places.Count > 0) Selection.Record(d.Kind switch { DragKind.Size => "Resize", DragKind.Turn => "Rotate", _ => "Move" }, d.Places);
     }
 
     /// <summary>Takes the drag back.</summary>

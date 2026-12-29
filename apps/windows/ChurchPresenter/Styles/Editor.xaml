@@ -227,6 +227,11 @@
         <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>
+    <!-- The group around what is selected in it. -->
+    <Style x:Key="EditorGroupStyle" TargetType="Border" BasedOn="{StaticResource EditorSelectionStyle}">
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
     <!-- A snap guide while dragging: editor chrome over program output, in the accent color. -->
     <Style x:Key="EditorGuideStyle" TargetType="Rectangle">
         <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />

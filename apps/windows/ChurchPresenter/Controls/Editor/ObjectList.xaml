@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ChurchPresenter.Data"
     xmlns:local="using:ChurchPresenter.Controls.Editor">
-    <!-- The objects on the canvas, top first, each with hide and lock toggles. A drag or the buttons change the order. -->
+    <!-- The objects on the canvas, top first, each with hide and lock toggles. A group has its objects under it. A drag or the buttons change the order. A TreeView cannot select several rows with Ctrl and Shift, so this is a list with indents. -->
     <UserControl.Resources>
         <Style x:Key="ObjectRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -18,29 +18,34 @@
         </Grid.RowDefinitions>
         <ListView x:Name="ObjList" SelectionMode="Extended" CanDragItems="True" CanReorderItems="True" AllowDrop="True" ItemContainerStyle="{StaticResource ObjectRowStyle}" SelectionChanged="OnPicked" AutomationProperties.AutomationId="ObjList" AutomationProperties.Name="Objects">
             <ListView.ItemTemplate>
-                <DataTemplate x:DataType="data:CanvasObject">
-                    <Grid ColumnSpacing="4">
+                <DataTemplate x:DataType="local:ObjectRow">
+                    <Grid ColumnSpacing="4" Margin="{x:Bind Indent}">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="16" Margin="0,0,8,0" Opacity="{x:Bind local:ObjectList.Strength(Show), Mode=OneWay}" Style="{StaticResource SecondaryIconStyle}" />
-                        <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Opacity="{x:Bind local:ObjectList.Strength(Show), Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <Border Grid.Column="2" Style="{StaticResource EditorVersionDotStyle}" Margin="0,0,4,0" Visibility="{x:Bind Differs, Mode=OneWay}" ToolTipService.ToolTip="Not the same on all screens" />
-                        <ToggleButton Grid.Column="3" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
-                                      IsChecked="{x:Bind IsHidden, Mode=TwoWay}"
-                                      AutomationProperties.Name="{x:Bind local:ObjectList.HideName(Name), Mode=OneWay}"
+                        <Button Style="{StaticResource BarButtonStyle}" MinWidth="24" Width="24" Padding="0" Margin="-4,0,0,0" Visibility="{x:Bind IsGroup}" Tag="{x:Bind}" Click="OnFold"
+                                AutomationProperties.Name="{x:Bind FoldName}" ToolTipService.ToolTip="{x:Bind FoldName}">
+                            <FontIcon Glyph="{x:Bind Chevron}" FontSize="10" />
+                        </Button>
+                        <FontIcon Grid.Column="1" Glyph="{x:Bind Object.Glyph, Mode=OneWay}" FontSize="16" Margin="0,0,8,0" Opacity="{x:Bind local:ObjectList.Strength(Object.Show), Mode=OneWay}" Style="{StaticResource SecondaryIconStyle}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind Object.Name, Mode=OneWay}" Opacity="{x:Bind local:ObjectList.Strength(Object.Show), Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <Border Grid.Column="3" Style="{StaticResource EditorVersionDotStyle}" Margin="0,0,4,0" Visibility="{x:Bind Object.Differs, Mode=OneWay}" ToolTipService.ToolTip="Not the same on all screens" />
+                        <ToggleButton Grid.Column="4" Tag="{x:Bind}" Click="OnHide" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                                      IsChecked="{x:Bind Object.IsHidden, Mode=OneWay}"
+                                      AutomationProperties.Name="{x:Bind local:ObjectList.HideName(Object.Name), Mode=OneWay}"
                                       ToolTipService.ToolTip="Hide in the editor">
-                            <FontIcon Glyph="{x:Bind local:ObjectList.EyeGlyph(IsHidden), Mode=OneWay}" FontSize="14" />
+                            <FontIcon Glyph="{x:Bind local:ObjectList.EyeGlyph(Object.IsHidden), Mode=OneWay}" FontSize="14" />
                         </ToggleButton>
-                        <ToggleButton Grid.Column="4" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
-                                      IsChecked="{x:Bind IsLocked, Mode=TwoWay}"
-                                      AutomationProperties.Name="{x:Bind local:ObjectList.LockName(Name), Mode=OneWay}"
+                        <ToggleButton Grid.Column="5" Tag="{x:Bind}" Click="OnLock" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                                      IsChecked="{x:Bind Object.IsLocked, Mode=OneWay}"
+                                      AutomationProperties.Name="{x:Bind local:ObjectList.LockName(Object.Name), Mode=OneWay}"
                                       ToolTipService.ToolTip="Lock">
-                            <FontIcon Glyph="{x:Bind local:ObjectList.LockGlyph(IsLocked), Mode=OneWay}" FontSize="14" />
+                            <FontIcon Glyph="{x:Bind local:ObjectList.LockGlyph(Object.IsLocked), Mode=OneWay}" FontSize="14" />
                         </ToggleButton>
                     </Grid>
                 </DataTemplate>
@@ -53,6 +58,9 @@
                 </Button>
                 <Button x:Name="ObjBackward" Style="{StaticResource BarButtonStyle}" Click="OnBackward" ToolTipService.ToolTip="Send backward (Ctrl+[)" AutomationProperties.Name="Send backward" AutomationProperties.AutomationId="ObjBackward">
                     <FontIcon Glyph="&#xE74B;" FontSize="16" />
+                </Button>
+                <Button x:Name="ObjGroup" Style="{StaticResource BarButtonStyle}" Click="OnGroup" ToolTipService.ToolTip="Group (Ctrl+G)" AutomationProperties.Name="Group" AutomationProperties.AutomationId="ObjGroup">
+                    <FontIcon Glyph="&#xECA5;" FontSize="16" />
                 </Button>
                 <Button x:Name="ObjDelete" Style="{StaticResource BarButtonStyle}" Click="OnDelete" ToolTipService.ToolTip="Delete (Delete)" AutomationProperties.Name="Delete object" AutomationProperties.AutomationId="ObjDelete">
                     <FontIcon Glyph="&#xE74D;" FontSize="16" />

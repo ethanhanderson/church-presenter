@@ -7,9 +7,9 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// A Filter object draws nothing of its own: its filters change all that is below it, inside its box. A Live object shows the picture of
-/// something else: a slide or a screen.
+/// something else: a slide or a screen. A Group draws nothing of its own: it holds other objects together; see <see cref="ObjectTree"/>.
 /// </summary>
-public enum CanvasKind { Text, Shape, Media, Shader, Filter, Live }
+public enum CanvasKind { Text, Shape, Media, Shader, Filter, Live, Group }
 /// <summary>
 /// When an object is on the screens. HasWords counts only the live parts of its words, so a label goes with what it is for. Never is for
 /// an object that only some screens have; see <see cref="ObjectVersions"/>.
@@ -160,6 +160,26 @@ public sealed partial class CanvasObject : Observable
     /// <summary>The timer or the capture that Show is about, by name; empty for any of them. ContentLinks keeps it right after a rename.</summary>
     [SkipEmpty] public string ShowFor { get => _showFor; set => Set(ref _showFor, value); }
 
+    string _key = "", _within = "";
+    StackWay _stack;
+    StackAlign _stackAlign;
+    HoldTo _holdX, _holdY;
+    internal const double UsualGap = 24;
+    double _gap = UsualGap;
+    /// <summary>For a group: what its objects have in Within. It is only for the objects of one list.</summary>
+    [SkipEmpty] public string GroupKey { get => _key; set => Set(ref _key, value); }
+    /// <summary>The key of the group that the object is in; empty for none.</summary>
+    [SkipEmpty] public string Within { get => _within; set => Set(ref _within, value); }
+    /// <summary>A group that stacks puts its objects in a row or a column, from its own X and Y.</summary>
+    [SkipEmpty] public StackWay Stack { get => _stack; set => Set(ref _stack, value); }
+    /// <summary>The space between the objects of a stack.</summary>
+    [SkipUsual(UsualGap)] public double Gap { get => _gap; set => Set(ref _gap, Math.Clamp(value, -1000, 1000)); }
+    [SkipEmpty] public StackAlign StackAlign { get => _stackAlign; set => Set(ref _stackAlign, value); }
+    /// <summary>The side that the object keeps its distance to on a picture that is wider than a slide.</summary>
+    [SkipEmpty] public HoldTo HoldX { get => _holdX; set => Set(ref _holdX, value); }
+    /// <summary>The same for a picture that is higher than a slide: Start is the top.</summary>
+    [SkipEmpty] public HoldTo HoldY { get => _holdY; set => Set(ref _holdY, value); }
+
     PictureBlend _blend;
     /// <summary>How the object mixes with what is below it.</summary>
     [SkipEmpty] public PictureBlend Blend { get => _blend; set => Set(ref _blend, value); }
@@ -172,7 +192,7 @@ public sealed partial class CanvasObject : Observable
     /// <summary>The object came into a slide with a theme. The next theme takes it out again.</summary>
     [SkipUsual(false)] public bool FromTheme { get => _whole?.FromTheme ?? field; set; }
 
-    public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", CanvasKind.Shader => "\uE790", CanvasKind.Filter => "\uE71C", CanvasKind.Live => "\uE7F4", _ => "\uEB9F" };
+    public string Glyph => Kind switch { CanvasKind.Text => "\uE8D2", CanvasKind.Shape => "\uE739", CanvasKind.Shader => "\uE790", CanvasKind.Filter => "\uE71C", CanvasKind.Live => "\uE7F4", CanvasKind.Group => "\uECA5", _ => "\uEB9F" };
 
     /// <summary>A copy with no owner and no listeners.</summary>
     public CanvasObject Clone() => new CanvasObject
@@ -180,6 +200,7 @@ public sealed partial class CanvasObject : Observable
         Kind = Kind, Name = Name, Text = Text, Marks = Marks, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
         Form = Form, Points = Points, Depth = Depth, Material = Material, Source = Source, Show = Show, ShowFor = ShowFor,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Flip = Flip, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme, Versions = Versions,
+        GroupKey = GroupKey, Within = Within, Stack = Stack, Gap = Gap, StackAlign = StackAlign, HoldX = HoldX, HoldY = HoldY,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
@@ -199,6 +220,7 @@ public sealed partial class CanvasObject : Observable
         if (Kind == CanvasKind.Shape && other.Kind == CanvasKind.Shape) { Material = other.Material; Values = other.Values; }
         if (!geometry) return;
         X = other.X; Y = other.Y; W = other.W; H = other.H;
+        HoldX = other.HoldX; HoldY = other.HoldY; Within = other.Within;
         Versions = other.Versions;
     }
 

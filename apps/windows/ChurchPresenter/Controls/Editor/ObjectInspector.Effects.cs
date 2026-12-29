@@ -112,11 +112,11 @@ public sealed partial class ObjectInspector
 
     void ShowFilters(CanvasObject t)
     {
-        FiltersMixed.Visibility = Ui.Vis(_shown.Exists(o => !o.Filters.SequenceEqual(t.Filters)));
-        Filters.Show(t.Filters, t.Kind == CanvasKind.Filter ? "Without a filter this layer does nothing. Its filters change all that is below it." : "None. A filter changes how this object looks, and it can move.");
+        FiltersMixed.Visibility = Ui.Vis(_units.Exists(o => !o.Filters.SequenceEqual(t.Filters)));
+        Filters.Show(t.Filters, t.Kind == CanvasKind.Filter ? "Without a filter this layer does nothing. Its filters change all that is below it." : t.Kind == CanvasKind.Group ? "None. A filter changes the whole group as one picture." : "None. A filter changes how this object looks, and it can move.");
     }
 
-    void OnFilters(string step, IReadOnlyList<FilterUse> filters, bool done) => Change("filters", step, All, o => o.Filters, (o, v) => o.Filters = v, (_, _) => filters, done);
+    void OnFilters(string step, IReadOnlyList<FilterUse> filters, bool done) => Change("filters", step, Unit, o => o.Filters, (o, v) => o.Filters = v, (_, _) => filters, done);
 
     // ---- What changes with the show ----
 
@@ -157,16 +157,16 @@ public sealed partial class ObjectInspector
     {
         if (_loading || _shown is not [var t] || InsSource.SelectedIndex < 0 || _sources[InsSource.SelectedIndex] is not { } source || source == t.Source) return;
         var name = LiveParts.NameFor(t, source, (Canvas?.Objects ?? []).Where(o => o != t).Select(o => o.Name));
-        Change("source", "Change what it shows", All, o => (o.Source, o.Name), (o, v) => (o.Source, o.Name) = v, (_, _) => (source, name), true);
+        Change("source", "Change what it shows", Unit, o => (o.Source, o.Name), (o, v) => (o.Source, o.Name) = v, (_, _) => (source, name), true);
     }
 
     void OnShow(object s, SelectionChangedEventArgs e)
     {
-        if (InsShow.SelectedIndex is >= 0 and var v) Change("show", "Change when it shows", All, o => (o.Show, o.ShowFor), (o, x) => (o.Show, o.ShowFor) = x, (_, _) => ((ShowRule)v, ""), true);
+        if (InsShow.SelectedIndex is >= 0 and var v) Change("show", "Change when it shows", Unit, o => (o.Show, o.ShowFor), (o, x) => (o.Show, o.ShowFor) = x, (_, _) => ((ShowRule)v, ""), true);
     }
 
     void OnShowFor(object s, SelectionChangedEventArgs e)
     {
-        if (!_loading && InsShowFor.SelectedIndex >= 0 && _showsFor[InsShowFor.SelectedIndex] is { } name) Change("show for", "Change when it shows", All, o => o.ShowFor, (o, v) => o.ShowFor = v, (_, _) => name, true);
+        if (!_loading && InsShowFor.SelectedIndex >= 0 && _showsFor[InsShowFor.SelectedIndex] is { } name) Change("show for", "Change when it shows", Unit, o => o.ShowFor, (o, v) => o.ShowFor = v, (_, _) => name, true);
     }
 }

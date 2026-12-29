@@ -27,7 +27,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     {
         InitializeComponent();
         Canvas.Behind = _ => PlanBuilder.Behind(_slide?.Background ?? default);
-        Canvas.Connect(ObjList, Ins, Zoom, Versions);
+        Canvas.Connect(ObjList, Ins, Zoom, Versions, HoldTo.Middle);
         // The words of the slides come into this box, so what is there is only a sample.
         Ins.IsSample = o => o.Whole == TextBoxOf(_slide)?.Whole;
         Versions.Picked += Refresh;
