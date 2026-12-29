@@ -14,9 +14,10 @@ namespace ChurchPresenter.Controls.Editor;
 /// Ensures: each change writes the objects at once and becomes one undo step when it ends; locked objects do not change.
 /// AutomationIds: LayerName, InsCount, InsMore, InsCopyStyle, InsPasteStyle, InsDeselect, InsShader, InsEditCode, InsSource,
 /// InsFrameLeft/Center/Right/Top/Middle/Bottom, InsAcross, InsDown, InsX, InsY, InsW, InsH, InsKeepRatio, InsRotation, InsRadius, InsFlipX, InsFlipY,
-/// InsForm, InsPoints, InsDepth, InsMaterial, InsEditMaterial, InsWords, InsLive, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsSpacing,
-/// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsColor, InsCase, InsFit, InsFill, InsFillSwitch, InsBorder, InsBorderColor, InsBorderSwitch, InsShadowSwitch,
+/// InsForm, InsPoints, InsDepth, InsWords, InsLive, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsSpacing,
+/// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsCase, InsFit, InsBorder, InsBorderPlace, InsDash, InsGap, InsShadowSwitch,
 /// InsShadowColor, InsShadowBlur, InsShadowDistance, InsShadowAngle, InsAddFilter, InsOpacity, InsBlend, InsShow, InsShowFor.
+/// InsColor, InsFill and InsBorder are lists of fills: InsFillSwitch adds one, and InsFill1, InsFill1Opacity, InsFill1On and InsFill1Remove are its first line.
 /// </summary>
 public sealed partial class ObjectInspector : UserControl
 {
@@ -58,7 +59,7 @@ public sealed partial class ObjectInspector : UserControl
     CanvasObject? Target => Selection?.Main is { } main && _shown.Contains(main) ? main : _shown.LastOrDefault();
 
     /// <summary>The background whose layers this panel edits; null on a slide.</summary>
-    public Shader? Within { get; set; }
+    public Shader? Within { get; set => field = TextFills.Within = BoxFills.Within = BorderFills.Within = value; }
 
     /// <summary>The object is on a slide. A slide has no words or pictures of slides in it.</summary>
     public bool IsForSlide { get; set; } = true;
@@ -145,15 +146,15 @@ public sealed partial class ObjectInspector : UserControl
         InsAcross.Visibility = InsDown.Visibility = Ui.Vis(_shown.Count > 2);
         InsRadius.Visibility = Ui.Vis(Any(HasCorners));
         FlipPanel.Visibility = Ui.Vis(Any(IsMedia));
-        TextSection.Visibility = ShadowSection.Visibility = Ui.Vis(Any(IsText));
+        TextSection.Visibility = ColorSection.Visibility = ShadowSection.Visibility = Ui.Vis(Any(IsText));
         InsWords.Visibility = InsLive.Visibility = Ui.Vis(one && _showWords);
         FillSection.Visibility = Ui.Vis(Any(HasFill));
-        FillSection.IsEmpty = !Any(o => HasFill(o) && o.Fill.A > 0) && !_steps.IsOpen("fill") && !InsFill.IsOpen;
+        FillSection.IsEmpty = !Any(o => HasFill(o) && PaintsOf(o, PaintPart.Box).Count > 0);
+        ColorSection.IsEmpty = !Any(o => IsText(o) && PaintsOf(o, PaintPart.Words).Count > 0);
         BorderSection.Visibility = Ui.Vis(Any(HasBorder));
         BorderSection.IsEmpty = !Any(o => HasBorder(o) && o.StrokeWidth > 0) && !_steps.IsOpen("stroke");
         bool words = !Any(o => HasBorder(o) && !IsText(o));
         (BorderSection.Title, BorderSection.Thing) = words ? ("Outline", "outline") : ("Border", "border");
-        InsBorderColor.IsAlphaEnabled = !words;
         ShadowSection.IsEmpty = !Any(o => IsText(o) && o.Shadow);
         ShaderSection.Visibility = Ui.Vis(_shown.TrueForAll(IsShader));
         ShapeSection.Visibility = Ui.Vis(Any(IsShape));
@@ -174,10 +175,8 @@ public sealed partial class ObjectInspector : UserControl
     static bool HasPoints(CanvasObject o) => IsShape(o) && o.Form is ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Flower;
     static bool HasDepth(CanvasObject o) => IsShape(o) && o.Form is ShapeForm.Star or ShapeForm.Flower or ShapeForm.Crescent or ShapeForm.Ring or ShapeForm.Arc or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram;
     static bool HasCorners(CanvasObject o) => o.Kind != CanvasKind.Filter && (!IsShape(o) || o.Form is ShapeForm.Box or ShapeForm.Polygon or ShapeForm.Star or ShapeForm.Cross or ShapeForm.Trapezoid or ShapeForm.Parallelogram);
-    /// <summary>A material gives a shape its whole look, so the plain color and the border do nothing.</summary>
-    static bool IsPlain(CanvasObject o) => !IsShape(o) || o.Material.Length == 0 || ShaderCatalog.FindEffect(ShaderUse.Shape, o.Material) is null;
-    static bool HasFill(CanvasObject o) => o.Kind is not (CanvasKind.Shader or CanvasKind.Filter) && IsPlain(o);
-    static bool HasBorder(CanvasObject o) => o.Kind is CanvasKind.Text or CanvasKind.Shape or CanvasKind.Live && IsPlain(o);
+    static bool HasFill(CanvasObject o) => o.Kind is not (CanvasKind.Shader or CanvasKind.Filter);
+    static bool HasBorder(CanvasObject o) => o.Kind != CanvasKind.Filter;
 
     void MakeTable()
     {
@@ -207,11 +206,15 @@ public sealed partial class ObjectInspector : UserControl
         Pick(InsCase, "case", "Change capitalization", IsText, o => (int)o.Case, (o, v) => o.Case = (TextCase)v);
         Group(InsAlign, "align", "Change alignment", IsText, o => (int)o.Align, (o, v) => o.Align = (TextAlign)v);
         Group(InsVAlign, "valign", "Change place in the box", IsText, o => (int)o.VAlign, (o, v) => o.VAlign = (TextVAlign)v);
-        Well(InsColor, "color", "Change text color", IsText, o => o.TextColor, (o, v) => o.TextColor = v);
 
-        Well(InsFill, "fill", "Change fill", HasFill, o => o.Fill, (o, v) => o.Fill = v);
+        Fill(TextFills, PaintPart.Words, "color", IsText);
+        Fill(BoxFills, PaintPart.Box, "fill", HasFill);
+        Fill(BorderFills, PaintPart.Border, "sfills", HasBorder);
+        _table.Add(new(HasBorder, ShowBorder));
         Number(InsBorder, "stroke", "Change outline width", HasBorder, o => o.StrokeWidth, (o, v) => o.StrokeWidth = v);
-        Well(InsBorderColor, "scolor", "Change outline color", HasBorder, o => o.StrokeColor, (o, v) => o.StrokeColor = v);
+        Pick(InsBorderPlace, "splace", "Change place of the border", HasBorder, PlaceOf, PlaceAt);
+        Number(InsDash, "dash", "Change dashes", HasDashes, o => o.StrokeDash, (o, v) => o.StrokeDash = v);
+        Number(InsGap, "gap", "Change dashes", HasDashes, o => o.StrokeGap > 0 ? o.StrokeGap : o.StrokeDash, (o, v) => o.StrokeGap = v);
         Number(InsShadowDistance, "sdist", "Change shadow distance", IsText, o => o.ShadowDistance, (o, v) => o.ShadowDistance = v);
         Number(InsShadowAngle, "sangle", "Change shadow direction", IsText, o => o.ShadowAngle, (o, v) => o.ShadowAngle = v);
         Number(InsShadowBlur, "sblur", "Change shadow softness", IsText, o => o.ShadowBlur, (o, v) => o.ShadowBlur = v);
@@ -317,13 +320,6 @@ public sealed partial class ObjectInspector : UserControl
 
     // ---- What an object can have or not ----
 
-    void OnFillAdded() => Change("fill", "Add fill", HasFill, o => o.Fill, (o, v) => o.Fill = v,
-        (o, was) => was.A > 0 ? was : was is not { R: 0, G: 0, B: 0 } ? Color.FromArgb(255, was.R, was.G, was.B) : IsText(o) ? Color.FromArgb(0x99, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255), true);
-    // The color stays, so "+" brings it back.
-    void OnFillRemoved() => Change("fill", "Remove fill", HasFill, o => o.Fill, (o, v) => o.Fill = v, (_, was) => Color.FromArgb(0, was.R, was.G, was.B), true);
-    void OnBorderAdded() => Change("stroke", "Add outline", HasBorder, o => o.StrokeWidth, (o, v) => o.StrokeWidth = v, (_, was) => was > 0 ? was : 4, true);
-    void OnBorderRemoved() => Change("stroke", "Remove outline", HasBorder, o => o.StrokeWidth, (o, v) => o.StrokeWidth = v, (_, _) => 0, true);
     void OnShadowAdded() => Change("shadow", "Add shadow", IsText, o => o.Shadow, (o, v) => o.Shadow = v, (_, _) => true, true);
     void OnShadowRemoved() => Change("shadow", "Remove shadow", IsText, o => o.Shadow, (o, v) => o.Shadow = v, (_, _) => false, true);
-    void OnWellClosed(object? s, EventArgs e) => Later();
 }

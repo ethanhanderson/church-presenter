@@ -104,16 +104,6 @@
                                 <editor:NumberField x:Name="InsPoints" Sign="N" Label="Points" Minimum="3" Maximum="24" AutomationProperties.AutomationId="InsPoints" />
                                 <editor:NumberField x:Name="InsDepth" Grid.Column="1" Sign="D" Label="Depth" Minimum="0" Maximum="100" Unit="%" AutomationProperties.AutomationId="InsDepth" />
                             </Grid>
-                            <DropDownButton x:Name="InsMaterial" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="InsMaterial" AutomationProperties.Name="Material" ToolTipService.ToolTip="Material">
-                                <DropDownButton.Flyout>
-                                    <Flyout x:Name="MaterialFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnMaterialOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                                        <controls:EffectGallery x:Name="Materials" Width="440" Height="500" Use="Shape" Keeps="True" Picked="OnMaterial" />
-                                    </Flyout>
-                                </DropDownButton.Flyout>
-                            </DropDownButton>
-                            <TextBlock x:Name="MaterialGone" Text="This material is not in the library any more, so the shape has its plain color." Style="{StaticResource EditorHintTextStyle}" />
-                            <controls:ShaderFields x:Name="MaterialValues" Changed="OnMaterialValues" />
-                            <HyperlinkButton x:Name="EditMaterial" Padding="0" Click="OnEditMaterial" AutomationProperties.AutomationId="InsEditMaterial" />
                             </StackPanel>
                         </editor:PanelSection>
 
@@ -155,32 +145,42 @@
                             </StackPanel>
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <editor:ColorWell x:Name="InsColor" IsAlphaEnabled="False" AutomationProperties.AutomationId="InsColor" AutomationProperties.Name="Text color" />
-                                <ComboBox x:Name="InsCase" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsCase" AutomationProperties.Name="Capitalization" ToolTipService.ToolTip="Capitalization">
+                                <ComboBox x:Name="InsCase" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsCase" AutomationProperties.Name="Capitalization" ToolTipService.ToolTip="Capitalization">
                                     <x:String>As typed</x:String>
                                     <x:String>ALL CAPS</x:String>
                                     <x:String>Title Case</x:String>
                                     <x:String>lower case</x:String>
                                 </ComboBox>
-                            </Grid>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <CheckBox x:Name="InsFit" Content="Shrink to fit" AutomationProperties.AutomationId="InsFit" ToolTipService.ToolTip="Make the words smaller when they do not fit in the box" />
                                 <editor:NumberField x:Name="InsInset" Grid.Column="1" Sign="&#xE799;" Label="Space between the box and the words" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsInset" />
                             </Grid>
+                            <CheckBox x:Name="InsFit" Content="Shrink to fit" AutomationProperties.AutomationId="InsFit" ToolTipService.ToolTip="Make the words smaller when they do not fit in the box" />
                             </StackPanel>
                         </editor:PanelSection>
 
-                        <editor:PanelSection x:Name="FillSection" Title="Fill" Thing="fill" Added="OnFillAdded" Removed="OnFillRemoved" AutomationProperties.AutomationId="InsFill">
-                            <editor:ColorWell x:Name="InsFill" Closed="OnWellClosed" AutomationProperties.AutomationId="InsFill" AutomationProperties.Name="Fill color" />
+                        <editor:PanelSection x:Name="ColorSection" Title="Text color" Thing="text color" IsList="True" Added="OnColorAdded" AutomationProperties.AutomationId="InsColor">
+                            <editor:FillList x:Name="TextFills" Id="InsColor" Thing="Text color" />
                         </editor:PanelSection>
 
-                        <editor:PanelSection x:Name="BorderSection" Title="Border" Thing="border" Added="OnBorderAdded" Removed="OnBorderRemoved" AutomationProperties.AutomationId="InsBorder">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <editor:ColorWell x:Name="InsBorderColor" AutomationProperties.AutomationId="InsBorderColor" AutomationProperties.Name="Border color" />
-                                <editor:NumberField x:Name="InsBorder" Grid.Column="1" Sign="&#xE73A;" Label="Border width" Minimum="0" Maximum="24" AutomationProperties.AutomationId="InsBorder" />
-                            </Grid>
+                        <editor:PanelSection x:Name="FillSection" Title="Fill" Thing="fill" IsList="True" Added="OnFillAdded" AutomationProperties.AutomationId="InsFill">
+                            <editor:FillList x:Name="BoxFills" Id="InsFill" TakesGlass="True" />
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="BorderSection" Title="Border" Thing="border" IsList="True" Added="OnBorderAdded" AutomationProperties.AutomationId="InsBorder">
+                            <StackPanel Spacing="8">
+                                <editor:FillList x:Name="BorderFills" Id="InsBorder" Thing="Border color" />
+                                <Grid ColumnSpacing="8" RowSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                    <editor:NumberField x:Name="InsBorder" Sign="&#xE73A;" Label="Width of the border" Minimum="0" Maximum="24" AutomationProperties.AutomationId="InsBorder" />
+                                    <ComboBox x:Name="InsBorderPlace" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsBorderPlace" AutomationProperties.Name="Place of the border" ToolTipService.ToolTip="Place of the border, from the edge">
+                                        <x:String>Inside</x:String>
+                                        <x:String>Center</x:String>
+                                        <x:String>Outside</x:String>
+                                    </ComboBox>
+                                    <editor:NumberField x:Name="InsDash" Grid.Row="1" Sign="D" Label="Length of a dash: 0 is a full line" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsDash" />
+                                    <editor:NumberField x:Name="InsGap" Grid.Row="1" Grid.Column="1" Sign="G" Label="Space between two dashes" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsGap" />
+                                </Grid>
+                            </StackPanel>
                         </editor:PanelSection>
 
                         <editor:PanelSection x:Name="ShadowSection" Title="Shadow" Thing="shadow" Added="OnShadowAdded" Removed="OnShadowRemoved" AutomationProperties.AutomationId="InsShadow">

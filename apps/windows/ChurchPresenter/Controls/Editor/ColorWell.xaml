@@ -10,22 +10,8 @@
             <TextBlock x:Name="Hex" VerticalAlignment="Center" />
         </StackPanel>
         <DropDownButton.Flyout>
-            <Flyout Placement="Bottom" Opening="OnOpening" Opened="OnOpened" Closed="OnClosed">
-                <StackPanel Spacing="8">
-                    <GridView x:Name="Swatches" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnSwatchClick" AutomationProperties.Name="Standard colors">
-                        <GridView.ItemTemplate>
-                            <DataTemplate x:DataType="local:ColorChoice">
-                                <Border Width="28" Height="28" CornerRadius="4" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" AutomationProperties.Name="{x:Bind Name}" ToolTipService.ToolTip="{x:Bind Name}">
-                                    <Border.Background><SolidColorBrush Color="{x:Bind Color}" /></Border.Background>
-                                </Border>
-                            </DataTemplate>
-                        </GridView.ItemTemplate>
-                        <GridView.ItemsPanel>
-                            <ItemsPanelTemplate><ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="6" /></ItemsPanelTemplate>
-                        </GridView.ItemsPanel>
-                    </GridView>
-                    <ColorPicker x:Name="Picker" ColorSpectrumShape="Box" IsMoreButtonVisible="False" IsColorSliderVisible="True" IsColorChannelTextInputVisible="False" IsHexInputVisible="True" ColorChanged="OnPickerChanged" />
-                </StackPanel>
+            <Flyout Placement="Bottom" Opening="OnOpening" Closed="OnClosed">
+                <local:ColorPane x:Name="Pane" ColorChanged="OnPicked" />
             </Flyout>
         </DropDownButton.Flyout>
     </DropDownButton>

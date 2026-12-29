@@ -19,6 +19,8 @@ public sealed partial class PanelSection : ContentControl
     public string Title { get; set { field = value; Show(); } } = "";
     /// <summary>What "+" adds. Empty for a section that is always there.</summary>
     public string Thing { get; set { field = value; Show(); } } = "";
+    /// <summary>The section can have several of the Thing, and each one has its own way to go away. So its button always adds.</summary>
+    public bool IsList { get; set { field = value; Show(); } }
     public bool IsEmpty { get; set { if (field == value) return; field = value; Show(); } }
 
     /// <summary>The values here that are not as on all screens, with what each click takes back. The title has a mark while there are some.</summary>
@@ -37,7 +39,7 @@ public sealed partial class PanelSection : ContentControl
         _icon = GetTemplateChild("SwitchIcon") as FontIcon;
         _mark = GetTemplateChild("Mark") as Button;
         if (_mark is not null) _mark.Click += (_, _) => OpenOwn(_mark);
-        if (_button is not null) _button.Click += (_, _) => { if (IsEmpty) Added?.Invoke(); else Removed?.Invoke(); };
+        if (_button is not null) _button.Click += (_, _) => { if (IsEmpty || IsList) Added?.Invoke(); else Removed?.Invoke(); };
         Show();
     }
 
@@ -48,7 +50,7 @@ public sealed partial class PanelSection : ContentControl
         _head.Visibility = Ui.Has(Title);
         _body.Visibility = Ui.Hide(Thing.Length > 0 && IsEmpty);
         _button.Visibility = Ui.Has(Thing);
-        _icon.Glyph = IsEmpty ? "\uE710" : "\uE738";
+        _icon.Glyph = IsEmpty || IsList ? "\uE710" : "\uE738";
         if (_mark is not null)
         {
             _mark.Visibility = Ui.Vis(Own.Count > 0);
@@ -57,7 +59,7 @@ public sealed partial class PanelSection : ContentControl
             AutomationProperties.SetAutomationId(_mark, $"Own{Title}");
             ToolTipService.SetToolTip(_mark, what);
         }
-        string does = IsEmpty ? $"Add {Thing}" : $"Remove {Thing}";
+        string does = IsEmpty || IsList ? $"Add {Thing}" : $"Remove {Thing}";
         AutomationProperties.SetName(_button, does);
         AutomationProperties.SetAutomationId(_button, $"{AutomationProperties.GetAutomationId(this)}Switch");
         ToolTipService.SetToolTip(_button, does);

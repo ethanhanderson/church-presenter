@@ -68,15 +68,29 @@ abstract record PlanItem;
 /// <summary>One color, or two that go from the top left corner to the bottom right one.</summary>
 readonly record struct Paint(Color A, Color? B = null);
 
+/// <summary>Colors that go over into each other: along a line through X and Y, or out of that place. Those are parts of the width and the height of the thing that it fills.</summary>
+/// <param name="Reach">1 goes from edge to edge.</param>
+sealed record Ramp(bool IsRadial, double Angle, double Reach, double X, double Y, Items<ColorStop> Stops);
+
 /// <summary>A box. The border is inside Area, and the fill is inside the border.</summary>
-sealed record BoxItem(Rect Area, Paint Fill, double Radius = 0, double Border = 0, Color BorderColor = default) : PlanItem;
+sealed record BoxItem(Rect Area, Paint Fill, double Radius = 0, double Border = 0, Color BorderColor = default) : PlanItem
+{
+    /// <summary>It is an ellipse, and not a box.</summary>
+    public bool IsRound { get; init; }
+    /// <summary>In place of Fill and of BorderColor.</summary>
+    public Ramp? Ramp { get; init; }
+    public Ramp? BorderRamp { get; init; }
+    /// <summary>A border in the middle of the edge or outside of it leaves the fill as large as Area.</summary>
+    public BorderPlace Place { get; init; }
+    /// <summary>The length of a dash of the border, and of the space after it. 0 is a full line.</summary>
+    public (double On, double Off) Dash { get; init; }
+}
 
 sealed record LineItem(double X1, double Y1, double X2, double Y2, double Thick, Color Color) : PlanItem;
 
 /// <summary>A circle or an ellipse with no fill. The line is inside Area.</summary>
 sealed record RingItem(Rect Area, double Thick, Color Color) : PlanItem;
 
-enum PictureScale { Fill, Fit, Stretch }
 
 /// <summary>A picture from a file. File is a full path.</summary>
 sealed record PictureItem(Rect Area, string File, PictureScale Scale, double Radius = 0, Flip Flip = Flip.None) : PlanItem;
@@ -96,7 +110,10 @@ sealed record EffectItem(Rect Area, Rect Inner, Items<EffectStep> Steps) : PlanI
     /// <summary>The most lines that the picture is made with. A filter on a video with 1080 lines shows nothing more with 2160.</summary>
     public int Lines { get; init; } = 2160;
     /// <summary>A step shows what is behind the whole item, such as glass over the media of the layer below.</summary>
-    public bool Sees { get; } = Steps.Any(s => s.Sees || s.Content?.Any(i => i is EffectItem { Sees: true }) == true);
+    public bool Sees { get; } = Steps.Any(s => s.Sees || s.Content?.Any(SeesBelow) == true);
+    static bool SeesBelow(PlanItem i) => i is EffectItem { Sees: true } || i is GroupItem g && g.Items.Any(SeesBelow);
+    /// <summary>What shows when a code or a picture in it cannot draw, for something that must never be missing, such as words. Null for nothing.</summary>
+    public PlanItem? Instead { get; init; }
 }
 
 /// <summary>Draws items on the picture, or runs code. Area and Box are in the units of the steps.</summary>
@@ -104,6 +121,8 @@ sealed record EffectStep(Rect Area, Items<PlanItem>? Content, string Code, Shade
 {
     /// <summary>The code changes what is there. Otherwise its picture goes over it.</summary>
     public bool Changes { get; init; }
+    /// <summary>The picture stays only where this step draws, as with a mask. The step stands still.</summary>
+    public bool Cuts { get; init; }
     /// <summary>What the code knows as its box: the object, without the room around it.</summary>
     public Rect Box { get; init; } = Area;
     /// <summary>The picture goes on after its edge, because the thing that the code changes has no edge there.</summary>
@@ -171,6 +190,14 @@ sealed record TextItem(string Words, FontFace Face, double Size, double Pitch, d
     public double Spacing { get; init; }
     public double Outline { get; init; }
     public Color OutlineColor { get; init; }
+    /// <summary>In place of Color and of OutlineColor. It goes over the block of all words.</summary>
+    public Ramp? Ramp { get; init; }
+    public Ramp? OutlineRamp { get; init; }
+    /// <summary>Usual is outside of the letters.</summary>
+    public BorderPlace OutlinePlace { get; init; }
+    /// <summary>The outline leaves the letters free, because one can see through them.</summary>
+    public bool IsHollow { get; init; }
+    public (double On, double Off) Dash { get; init; }
 }
 
 /// <summary>One output: the picture, the part of it that this display shows, and how the display must change it.</summary>

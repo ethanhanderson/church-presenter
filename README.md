@@ -119,6 +119,7 @@ A shader is content of the library, as a presentation is. It is a background, a 
 - A filter changes an object on a slide, a media item, or all that is below a filter layer. "Filters…" in the menu of a media item opens them.
 - A preset is a list of filters with their values under one name. Use it as any other filter. A change to the preset reaches all its places.
 - A shape has a form, such as a box, a star or a heart, and a color or a material. Glass bends and blurs what is behind it, also the live video of a lower layer.
+- Words, boxes, shapes and borders have fills that lie over each other: a color, a gradient, a picture or a video, a shader, or glass for boxes and shapes. Words with a fill that cannot draw show in their own color. `Data/Fills.cs` has the rules.
 - The bar of the Show page sets the transition of all slides and of all media. In a service, the media of a slide and the media cards take the one of the slides. The one of the media is for media from the bin and from macros. The menu of a slide, a presentation or a media item gives it its own.
 - To add an effect to the app, add it to a file in `Assets/Shaders`. The gallery, the agents and the tests find it there.
 - `Assets/Shaders/THIRD-PARTY-NOTICES.md` has the licenses of the projects that the effects follow.

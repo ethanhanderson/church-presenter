@@ -165,11 +165,39 @@ static class ShaderRules
             if (o.ShowFor.Length > 0 && o.Show is not (ShowRule.TimerRuns or ShowRule.Captures)) wrong($"{here}: ShowFor is for the Show TimerRuns or Captures.");
             if (o.Kind == CanvasKind.Filter && o.Filters.Count == 0) wrong($"{here}: an object of the Kind Filter needs at least one of Filters.");
             Check(o.Filters, batch, here, wrong);
+            Check(o.Fills, o.Kind is CanvasKind.Text or CanvasKind.Shape or CanvasKind.Media or CanvasKind.Live, batch, $"{here}.Fills", wrong);
+            if (o.TextFills.Count > 0 && o.Kind != CanvasKind.Text) wrong($"{here}: only an object of the Kind Text has TextFills.");
+            Check(o.TextFills, false, batch, $"{here}.TextFills", wrong);
+            Check(o.StrokeFills, false, batch, $"{here}.StrokeFills", wrong);
             foreach (var set in o.Versions.Sets)
             {
                 if (!batch.Names.Contains((ContentKind.LayerSet, set)) && LookCatalog.All.All(l => l.Name != set)) wrong($"{here}.Versions: no layer set has the name \"{set}\". See list layer-set.");
                 Check(new[] { o.Clone().VersionFor(new Look(set, "")) }, batch, $"{here}.Versions.{set}", wrong);
             }
+        }
+    }
+
+    /// <param name="glass">These fills can be materials.</param>
+    static void Check(IReadOnlyList<FillUse> fills, bool glass, Batch batch, string where, Action<string> wrong)
+    {
+        for (int i = 0; i < fills.Count; i++)
+        {
+            var (f, here) = (fills[i], $"{where}[{i}]");
+            if (f.Opacity is < 0 or > 1) wrong($"{here}.Opacity goes from 0 to 1.");
+            if (f.IsGradient ? f.Stops.Count < 2 || f.Stops.Any(s => s.At is < 0 or > 1) : f.Stops.Count > 0) wrong($"{here}: a Linear or Radial fill needs two Stops or more, each with an At from 0 to 1. Other fills have none.");
+            if (f.Kind == FillKind.Color ? f.Color is null : f.Color is not null) wrong($"{here}: a fill of the Kind Color needs a Color, and other fills have none.");
+            if (f.Kind is FillKind.Color or FillKind.Linear or FillKind.Radial) { if (f.Name.Length > 0) wrong($"{here}: a {f.Kind} fill has no Name."); continue; }
+            if (f.Kind == FillKind.Picture)
+            {
+                if (MediaBin.Find(f.Name) is null && !batch.Names.Contains((ContentKind.MediaCue, f.Name))) wrong($"{here}.Name: no media item has the name \"{f.Name}\". See list media.");
+                continue;
+            }
+            if (f.Kind == FillKind.Material && !glass) { wrong($"{here}: a Material fills only boxes and shapes, not words or borders."); continue; }
+            var (use, kind) = f.Kind == FillKind.Material ? (ShaderUse.Shape, ContentKind.Shader) : (ShaderUse.Background, ContentKind.MediaCue);
+            if (batch.Names.Contains((kind, f.Name))) continue;
+            var inputs = f.Kind == FillKind.Shader && ShaderCatalog.Find(f.Name) is { } s ? s.Inputs : ShaderCatalog.FindEffect(use, f.Name)?.Inputs;
+            if (inputs is null) wrong($"{here}.Name: no {(use == ShaderUse.Shape ? "shape material" : "background")} has the name \"{f.Name}\". See list effect.");
+            else if (ShaderCode.Problem(inputs, f.Values) is { } value) wrong($"{here}.Values: {value}.");
         }
     }
 

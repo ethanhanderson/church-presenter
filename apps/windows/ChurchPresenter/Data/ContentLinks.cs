@@ -124,6 +124,7 @@ public static partial class ContentLinks
             o.Shader = V(ContentKind.MediaCue, o.Shader);
             o.Material = V(ContentKind.Shader, o.Material);
             o.Filters = Filters(o.Filters);
+            (o.Fills, o.TextFills, o.StrokeFills) = (Fills(o.Fills), Fills(o.TextFills), Fills(o.StrokeFills));
             if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
             if (o.Text.Contains("{recording:")) o.Text = CaptureToken().Replace(o.Text, t => $"{{recording:{V(ContentKind.Capture, t.Groups[1].Value)}}}");
             if (o.Show is ShowRule.TimerRuns or ShowRule.Captures) o.ShowFor = V(o.Show == ShowRule.TimerRuns ? ContentKind.Timer : ContentKind.Capture, o.ShowFor);
@@ -132,10 +133,13 @@ public static partial class ContentLinks
                 (nameof(CanvasObject.MediaFile) or nameof(CanvasObject.Shader), string media) => V(ContentKind.MediaCue, media),
                 (nameof(CanvasObject.Material), string material) => V(ContentKind.Shader, material),
                 (nameof(CanvasObject.Filters), IReadOnlyList<FilterUse> filters) => Filters(filters),
+                (_, IReadOnlyList<FillUse> fills) => Fills(fills),
                 (nameof(CanvasObject.ShowFor), string what) when (own.GetValueOrDefault(nameof(CanvasObject.Show)) as ShowRule? ?? o.Show) is (ShowRule.TimerRuns or ShowRule.Captures) and var rule => V(rule == ShowRule.TimerRuns ? ContentKind.Timer : ContentKind.Capture, what),
                 _ => value,
             });
         }
+        string Filled(FillUse f) => f.Name.Length == 0 ? "" : V(f.Kind == FillKind.Material ? ContentKind.Shader : ContentKind.MediaCue, f.Name);
+        IReadOnlyList<FillUse> Fills(IReadOnlyList<FillUse> all) => all.Any(f => Filled(f) != f.Name) ? all.Select(f => f with { Name = Filled(f) }).ToArray() : all;
         IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name) ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray() : all;
     }
 

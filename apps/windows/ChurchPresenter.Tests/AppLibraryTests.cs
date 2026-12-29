@@ -458,14 +458,18 @@ public sealed class AppLibraryTests
         var cue = MediaBin.Items.First(i => i.Kind == MediaKind.Image);
         var entry = Library.All.First(e => e.Kind == ItemKind.Song && !AppLibrary.UsedBy(cue.Id).Contains(e.Title));
         var picture = new CanvasObject { Kind = CanvasKind.Media, Name = cue.Name, MediaFile = cue.Name };
+        var words = new CanvasObject { Kind = CanvasKind.Text, Name = "Filled", TextFills = new[] { new FillUse(FillKind.Picture) { Name = cue.Name } } };
         Library.Open(entry).Slides[0].Objects.Add(picture);
+        Library.Open(entry).Slides[0].Objects.Add(words);
         AppLibrary.SaveNow();
         Assert.Contains(entry.Title, AppLibrary.UsedBy(cue.Id));
 
         MediaBin.Rename(cue, "A new name");
         AppLibrary.SaveNow();
         Assert.AreEqual("A new name", picture.MediaFile);
+        Assert.AreEqual("A new name", words.TextFills[0].Name);
         Restart();
+        Assert.AreEqual("A new name", Library.Open(Library.Find(entry.Id)!).Slides[0].Objects.Single(o => o.Name == "Filled").TextFills[0].Name);
         Assert.AreEqual("A new name", Library.Open(Library.Find(entry.Id)!).Slides[0].Objects.Single(o => o.Kind == CanvasKind.Media).MediaFile);
         Assert.Contains(entry.Title, AppLibrary.UsedBy(cue.Id));
     }

@@ -40,8 +40,13 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
     public IReadOnlyCollection<string> In(string set) => _sets.TryGetValue(set, out var own) ? own.Keys : Array.Empty<string>();
     internal bool TryGet(string set, string name, out object? value) { value = null; return _sets.TryGetValue(set, out var own) && own.TryGetValue(name, out value); }
 
-    /// <summary>Filters are a list, and two lists with the same filters are the same value.</summary>
-    internal static bool Same(object? a, object? b) => a is IReadOnlyList<FilterUse> x && b is IReadOnlyList<FilterUse> y ? x.SequenceEqual(y) : Equals(a, b);
+    /// <summary>Filters and fills are lists, and two lists with the same things are the same value.</summary>
+    internal static bool Same(object? a, object? b) => (a, b) switch
+    {
+        (IReadOnlyList<FilterUse> x, IReadOnlyList<FilterUse> y) => x.SequenceEqual(y),
+        (IReadOnlyList<FillUse> x, IReadOnlyList<FillUse> y) => x.SequenceEqual(y),
+        _ => Equals(a, b),
+    };
 
     SortedDictionary<string, SortedDictionary<string, object?>> Copy(string set)
     {
@@ -309,20 +314,20 @@ public static class ScreenVersions
         ("Position", "Corner radius", [nameof(CanvasObject.CornerRadius)]),
         ("Position", "Flip", [nameof(CanvasObject.Flip)]),
         ("Shape", "Form", [nameof(CanvasObject.Form), nameof(CanvasObject.Points), nameof(CanvasObject.Depth)]),
-        ("Shape", "Material", [nameof(CanvasObject.Material)]),
+        ("Fill", "Material", [nameof(CanvasObject.Material)]),
         ("Shader", "Shader", [nameof(CanvasObject.Shader), nameof(CanvasObject.Code)]),
         ("Shape", "Values", [nameof(CanvasObject.Values)]),
         ("Shows", "Picture", [nameof(CanvasObject.Source)]),
         ("Text", "Font", [nameof(CanvasObject.FontFamily)]),
         ("Text", "Text size", [nameof(CanvasObject.FontSize)]),
         ("Text", "Bold and italic", [nameof(CanvasObject.Bold), nameof(CanvasObject.Italic)]),
-        ("Text", "Color", [nameof(CanvasObject.TextColor)]),
+        ("Text color", "Color", [nameof(CanvasObject.TextColor), nameof(CanvasObject.TextFills)]),
         ("Text", "Capitals", [nameof(CanvasObject.Case)]),
         ("Text", "Alignment", [nameof(CanvasObject.Align), nameof(CanvasObject.VAlign)]),
         ("Text", "Spacing", [nameof(CanvasObject.LetterSpacing), nameof(CanvasObject.LineSpacing), nameof(CanvasObject.Inset)]),
         ("Text", "Shrink to fit", [nameof(CanvasObject.ScaleToFit)]),
-        ("Fill", "Fill", [nameof(CanvasObject.Fill)]),
-        ("Border", "Border", [nameof(CanvasObject.StrokeWidth), nameof(CanvasObject.StrokeColor)]),
+        ("Fill", "Fill", [nameof(CanvasObject.Fill), nameof(CanvasObject.Fills)]),
+        ("Border", "Border", [nameof(CanvasObject.StrokeWidth), nameof(CanvasObject.StrokeColor), nameof(CanvasObject.StrokeFills), nameof(CanvasObject.StrokePlace), nameof(CanvasObject.StrokeDash), nameof(CanvasObject.StrokeGap)]),
         ("Shadow", "Shadow", [nameof(CanvasObject.Shadow), nameof(CanvasObject.ShadowDistance), nameof(CanvasObject.ShadowAngle), nameof(CanvasObject.ShadowBlur), nameof(CanvasObject.ShadowColor)]),
         ("Layer", "Filters", [nameof(CanvasObject.Filters)]),
         ("Layer", "Media", [nameof(CanvasObject.MediaFile)]),
@@ -352,6 +357,7 @@ public static class ScreenVersions
             (v.X, v.Y, v.W, v.H, v.Rotation) = (120, 800, 1680, 190, 0);
             (v.FontSize, v.Bold, v.Align, v.VAlign, v.TextColor, v.Shadow, v.StrokeWidth) = (56, true, TextAlign.Left, TextVAlign.Middle, Color.FromArgb(255, 255, 255, 255), false, 0);
             (v.Fill, v.CornerRadius, v.Inset) = (Color.FromArgb(0xCC, 0, 0, 0), 12, 48);
+            v.Fills = v.TextFills = v.StrokeFills = [];
         }, () => words.Versions = before);
     }
 

@@ -1,0 +1,30 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.FillList"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <UserControl.Resources>
+        <Flyout x:Key="Editing" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}" />
+    </UserControl.Resources>
+    <!-- The fills of one thing. The first line is on top, as in the list of objects. A drag changes the order. -->
+    <StackPanel>
+        <ListView x:Name="Lines" SelectionMode="None" CanReorderItems="True" CanDragItems="True" AllowDrop="True" DragItemsCompleted="OnDragged" IsItemClickEnabled="True" ItemClick="OnClicked"
+                  ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="MinHeight" Value="36" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="IsTabStop" Value="False" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="editor:FillRow">
+                    <editor:FillLine Row="{x:Bind}" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <TextBlock x:Name="Mixed" Text="These objects have different fills here. A change gives all of them this list." Style="{StaticResource EditorHintTextStyle}" Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

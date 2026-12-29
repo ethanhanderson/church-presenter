@@ -456,8 +456,10 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public Runner? Runner => runner;
         /// <summary>What the step made for the last frame, and when, for code that reads it.</summary>
         public CanvasRenderTarget? Past;
+        /// <summary>The picture of a step that cuts. It stands still, so it is made once.</summary>
+        public CanvasRenderTarget? Form;
         public double PastAt;
-        public void Dispose() { foreach (var p in parts ?? []) p.Dispose(); runner?.Dispose(); Past?.Dispose(); }
+        public void Dispose() { foreach (var p in parts ?? []) p.Dispose(); runner?.Dispose(); Past?.Dispose(); Form?.Dispose(); }
     }
 
     sealed partial class MixPart(MixItem mix, Space inside, Content from, Content to, Runner? runner) : Part
@@ -814,6 +816,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                     _ => EffectOf((EffectItem)item, space),
                 };
                 part.Item = item;
+                if (item is EffectItem { Instead: { } other } && !Works((EffectPart)part)) { part.Dispose(); parts.AddRange(Parts([other], space)); continue; }
                 parts.Add(part);
             }
             catch (Exception e) when (CanSkip(item, e)) { }
@@ -821,6 +824,10 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         Flush();
         return parts;
     }
+
+    /// <summary>Every code and every picture of an effect can draw.</summary>
+    bool Works(EffectPart e) => e.Steps.Count == e.Effect.Steps.Count && e.Steps.TrueForAll(s => s.Parts is not { } parts || parts.OfType<EffectPart>().All(Works))
+        && e.Effect.Steps.All(s => s.Content is not { } content || content.OfType<PictureItem>().All(p => Find(p.File, p.Area, p.Scale) is not { IsCompleted: true, Result: null }));
 
     /// <summary>The space for a picture that goes on an area. It has the same pixels as the space around it, but at most this many lines.</summary>
     /// <param name="inner">The units of the picture that the area shows.</param>
@@ -909,22 +916,51 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         }
     }
 
+    ICanvasBrush Brush(Ramp r, Rect area)
+    {
+        var stops = r.Stops.Select(s => new CanvasGradientStop((float)Math.Clamp(s.At, 0, 1), s.Color)).ToArray();
+        var middle = new Vector2((float)(area.X + area.Width * r.X), (float)(area.Y + area.Height * r.Y));
+        float reach = (float)Math.Max(r.Reach, 0.001);
+        if (r.IsRadial) return new CanvasRadialGradientBrush(device, stops) { Center = middle, RadiusX = (float)Math.Max(area.Width / 2, 0.5) * reach, RadiusY = (float)Math.Max(area.Height / 2, 0.5) * reach };
+        double a = r.Angle * Math.PI / 180, x = Math.Cos(a), y = Math.Sin(a);
+        // The first and the last color are in the corners, as on a web page.
+        var way = new Vector2((float)x, (float)y) * (float)(Math.Abs(area.Width * x) + Math.Abs(area.Height * y)) * reach / 2;
+        return new CanvasLinearGradientBrush(device, stops) { StartPoint = middle - way, EndPoint = middle + way };
+    }
+
+    ICanvasBrush Brush(Ramp? ramp, Color color, Rect area) => ramp is null ? new CanvasSolidColorBrush(device, color) : Brush(ramp, area);
+
+    static CanvasStrokeStyle Line(double width, (double On, double Off) dash)
+    {
+        var line = new CanvasStrokeStyle { LineJoin = CanvasLineJoin.Round };
+        if (dash.On > 0) line.CustomDashStyle = [(float)(dash.On / width), (float)(dash.Off / width)];
+        return line;
+    }
+
     ICanvasBrush Brush(Paint p, Rect area) => p.B is { } b
         ? new CanvasLinearGradientBrush(device, p.A, b) { StartPoint = new((float)area.X, (float)area.Y), EndPoint = new((float)area.Right, (float)area.Bottom) }
         : new CanvasSolidColorBrush(device, p.A);
 
     void Box(CanvasDrawingSession ds, BoxItem b)
     {
-        var inside = Inset(b.Area, b.Border);
+        // How far the middle of the line is from the edge.
+        double half = b.Border / 2, to = b.Place switch { BorderPlace.Center => 0, BorderPlace.Outside => -half, _ => half };
+        var inside = to > 0 ? Inset(b.Area, b.Border) : b.Area;
         // As in XAML, the radius is the one in the middle of the border.
-        float r = (float)Math.Max(0, b.Radius - b.Border / 2);
-        if (b.Fill.A.A > 0 || b.Fill.B is not null)
-            using (var brush = Brush(b.Fill, inside)) { if (r > 0) ds.FillRoundedRectangle(inside, r, r, brush); else ds.FillRectangle(inside, brush); }
+        float r = (float)Math.Max(0, b.Radius - Math.Max(to, 0));
+        if (b.Fill.A.A > 0 || b.Fill.B is not null || b.Ramp is not null)
+            using (var brush = b.Ramp is { } ramp ? Brush(ramp, inside) : Brush(b.Fill, inside)) { if (b.IsRound) ds.FillEllipse(Middle(inside), (float)inside.Width / 2, (float)inside.Height / 2, brush); else if (r > 0) ds.FillRoundedRectangle(inside, r, r, brush); else ds.FillRectangle(inside, brush); }
         if (b.Border <= 0) return;
-        var line = Inset(b.Area, b.Border / 2);
-        float lr = (float)b.Radius;
-        if (lr > 0) ds.DrawRoundedRectangle(line, lr, lr, b.BorderColor, (float)b.Border); else ds.DrawRectangle(line, b.BorderColor, (float)b.Border);
+        var line = Inset(b.Area, to);
+        float lr = (float)(b.Radius > 0 ? b.Radius + Math.Max(-to, 0) : 0), wide = (float)b.Border;
+        using var paint = Brush(b.BorderRamp, b.BorderColor, Inset(line, -half));
+        using var style = b.Dash.On > 0 ? Line(b.Border, b.Dash) : null;
+        if (b.IsRound) ds.DrawEllipse(Middle(line), (float)line.Width / 2, (float)line.Height / 2, paint, wide, style);
+        else if (lr > 0) ds.DrawRoundedRectangle(line, lr, lr, paint, wide, style);
+        else ds.DrawRectangle(line, paint, wide, style);
     }
+
+    static Vector2 Middle(Rect r) => new((float)(r.X + r.Width / 2), (float)(r.Y + r.Height / 2));
 
     static Rect Inset(Rect r, double by) => new(r.X + by, r.Y + by, Math.Max(0, r.Width - 2 * by), Math.Max(0, r.Height - 2 * by));
 
@@ -995,9 +1031,37 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 ds.DrawImage(soft);
             }
             else if (t.Shadow.A > 0) ds.DrawTextLayout(layout, x + (float)t.ShadowX, y + (float)t.ShadowY, t.Shadow);
-            if (t.Outline > 0) foreach (var (dx, dy) in Around) ds.DrawTextLayout(layout, x + (float)(dx * t.Outline), y + (float)(dy * t.Outline), t.OutlineColor);
-            ds.DrawTextLayout(layout, x, y, t.Color);
+            var b = layout.LayoutBounds;
+            var block = new Rect(x + b.X, y + b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height));
+            if (t.Outline > 0)
+            {
+                using var line = Brush(t.OutlineRamp, t.OutlineColor, Inset(block, -t.Outline));
+                if (!t.IsHollow && t.Dash.On <= 0 && t.OutlinePlace is BorderPlace.Usual or BorderPlace.Outside)
+                    foreach (var (dx, dy) in Around) ds.DrawTextLayout(layout, x + (float)(dx * t.Outline), y + (float)(dy * t.Outline), line);
+                else Outline(ds, layout, x, y, t, line);
+            }
+            if (t.Ramp is null && t.Color.A == 0) return;
+            using var fill = Brush(t.Ramp, t.Color, block);
+            ds.DrawTextLayout(layout, x, y, fill);
         }
+    }
+
+    /// <summary>A line along the edge of the letters. A line that is only on one side of the edge is twice as wide, and the letters cut it.</summary>
+    void Outline(CanvasDrawingSession ds, CanvasTextLayout layout, float x, float y, TextItem t, ICanvasBrush brush)
+    {
+        double wide = t.OutlinePlace == BorderPlace.Center ? t.Outline : 2 * t.Outline;
+        using var letters = CanvasGeometry.CreateText(layout);
+        using var style = Line(wide, t.Dash);
+        if (t.OutlinePlace == BorderPlace.Center || t.OutlinePlace != BorderPlace.Inside && !t.IsHollow) { ds.DrawGeometry(letters, x, y, brush, (float)wide, style); return; }
+        using CanvasCommandList form = new(device), line = new(device);
+        using (var into = form.CreateDrawingSession()) into.FillGeometry(letters, x, y, Colors.White);
+        using (var into = line.CreateDrawingSession())
+        {
+            into.DrawGeometry(letters, x, y, brush, (float)wide, style);
+            var b = form.GetBounds(into);
+            into.DrawImage(form, new Vector2((float)b.X, (float)b.Y), b, 1, CanvasImageInterpolation.Linear, t.OutlinePlace == BorderPlace.Inside ? CanvasComposite.DestinationIn : CanvasComposite.DestinationOut);
+        }
+        ds.DrawImage(line);
     }
 
     // ---- Items that move ----
@@ -1132,6 +1196,18 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             float opacity = (float)s.Plan.Opacity;
             if (s.Parts is { } parts)
             {
+                if (s.Plan.Cuts)
+                {
+                    if (s.Form is null)
+                    {
+                        s.Form = Target(inside.W, inside.H);
+                        using (var ds = s.Form.CreateDrawingSession()) ds.Clear(Colors.Transparent);
+                        Onto(s.Form, parts, 1, inside, time, []);
+                    }
+                    using var over = e.Picture.CreateDrawingSession();
+                    over.DrawImage(s.Form, Vector2.Zero, s.Form.Bounds, 1, CanvasImageInterpolation.NearestNeighbor, CanvasComposite.DestinationIn);
+                    continue;
+                }
                 bool sees = parts.Exists(p => p.Sees);
                 if (s.Plan.Blend == PictureBlend.Normal && (opacity >= 1 || !sees)) { Onto(e.Picture, parts, opacity, inside, time, below); continue; }
                 var alone = Take(inside.W, inside.H);

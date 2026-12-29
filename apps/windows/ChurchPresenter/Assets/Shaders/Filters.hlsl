@@ -601,6 +601,20 @@ float4 Draw(float2 uv)
     return Over(Picture(uv), float4(Shade.rgb * s, s));
 }
 
+//# Inner shadow | Words | A shadow inside the edge, as if the object was cut out
+input float Distance = 8 (0 to 60);
+input float Angle = 45 (-180 to 180);
+input float Radius = 10 (0 to 60);
+input color Shade = #000000;
+input float Strength = 0.7 (0 to 1);
+
+float4 Draw(float2 uv)
+{
+    float2 away = float2(cos(Angle * PI / 180), sin(Angle * PI / 180)) * Distance * Unit;
+    float4 c = Picture(uv);
+    return float4(lerp(c.rgb, Shade.rgb * c.a, (1 - Soft(uv - away, Radius).a) * Strength), c.a);
+}
+
 //# Outline | Words | A line around the object
 input float Width = 6 (0 to 30);
 input color Line = #000000;

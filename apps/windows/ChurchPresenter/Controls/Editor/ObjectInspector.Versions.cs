@@ -8,7 +8,7 @@ public sealed partial class ObjectInspector
 {
     PanelSection? SectionOf(string name, CanvasObject t) => name switch
     {
-        "Position" => PositionSection, "Shape" => IsShader(t) ? ShaderSection : ShapeSection, "Shader" => ShaderSection, "Shows" => LiveSection, "Text" => TextSection,
+        "Position" => PositionSection, "Shape" => IsShader(t) ? ShaderSection : ShapeSection, "Shader" => ShaderSection, "Shows" => LiveSection, "Text" => TextSection, "Text color" => ColorSection,
         "Fill" => FillSection, "Border" => BorderSection, "Shadow" => ShadowSection, _ => LayerSection,
     };
 

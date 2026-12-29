@@ -149,10 +149,11 @@ public static class ShaderCatalog
         input color Fill = #FFFFFF;
         input color Line = #000000;
         input float Width = 0 (0 to 24);
+        input float Out = 0 (0 to 1);
         float4 Draw(float2 uv)
         {
-            float d = Shape(uv).x, line_ = Width > 0 ? Cover(d) - Cover(d + Width) : 0;
-            float4 fill = float4(Fill.rgb * Fill.a, Fill.a) * Cover(d + max(Width - 1, 0)), edge = float4(Line.rgb * Line.a, Line.a) * line_;
+            float d = Shape(uv).x, line_ = Width > 0 ? Cover(d - Width * Out) - Cover(d + Width * (1 - Out)) : 0;
+            float4 fill = float4(Fill.rgb * Fill.a, Fill.a) * Cover(d + max(Width * (1 - Out) - 1, 0)), edge = float4(Line.rgb * Line.a, Line.a) * line_;
             return Over(edge, fill);
         }
         """, "One color, with a line around it");
@@ -187,12 +188,24 @@ public static class ShaderCatalog
         CanvasKind.Shader when Find(o.Shader) is { } s => CodesOfLayers(s, depth + 1),
         CanvasKind.Shape when MaterialOf(o) is { } m => new CodeUse[] { new(m.Code, true) },
         _ => Array.Empty<CodeUse>(),
-    }).Concat(CodesOf(o.Filters, full || o.Kind != CanvasKind.Filter)));
+    }).Concat(PaintsOf(o).SelectMany(f => CodesOf(f, depth))).Concat(CodesOf(o.Filters, full || o.Kind != CanvasKind.Filter)));
+
+    /// <summary>The codes that draw one fill.</summary>
+    internal static IEnumerable<CodeUse> CodesOf(FillUse f, int depth = 0) => f.Kind switch
+    {
+        FillKind.Shader when Find(f.Name) is { } s => CodesOfLayers(s, depth + 1),
+        FillKind.Shader when FindEffect(ShaderUse.Background, f.Name) is { } e => new CodeUse[] { new(e.Code) },
+        FillKind.Material when FindEffect(ShaderUse.Shape, f.Name) is { } m => new CodeUse[] { new(m.Code, true) },
+        _ => Array.Empty<CodeUse>(),
+    };
+
+    /// <summary>The fills in the lists of an object that are on.</summary>
+    static IEnumerable<FillUse> PaintsOf(CanvasObject o) => o.Fills.Concat(o.TextFills).Concat(o.StrokeFills).Where(f => f.IsOn);
 
     // ---- How objects make one picture. The plan and the marks of the speed use the same rules. ----
 
     /// <summary>Whether an object works on what is below it, or mixes with it. Then all objects make one picture.</summary>
-    public static bool NeedsBelow(CanvasObject o) => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || ReadsBelow(o.Code) || MaterialOf(o) is not null;
+    public static bool NeedsBelow(CanvasObject o) => o.Kind == CanvasKind.Filter || o.Blend != PictureBlend.Normal || ReadsBelow(o.Code) || MaterialOf(o) is not null || o.Fills.Any(f => f is { Kind: FillKind.Material, IsOn: true });
     public static bool ReadsBelow(string code) => code.Contains("Picture", StringComparison.Ordinal) || code.Contains("Soft", StringComparison.Ordinal);
 
     /// <summary>What a shape is made of, or null for a shape with a plain color and for other objects.</summary>
@@ -200,7 +213,7 @@ public static class ShaderCatalog
     public static bool HasFilters(CanvasObject o) => o.Filters.Count > 0 && Expand(o.Filters).Any();
 
     /// <summary>Whether an object in such a picture is only code, which draws straight on it.</summary>
-    public static bool IsCode(CanvasObject o) => o is { Kind: CanvasKind.Shader, Code.Length: > 0, Rotation: 0, CornerRadius: 0 } && !HasFilters(o);
+    public static bool IsCode(CanvasObject o) => o is { Kind: CanvasKind.Shader, Code.Length: > 0, Rotation: 0, CornerRadius: 0, HasPaint: false } && !HasFilters(o);
 
     /// <summary>Whether an object can have words or edges, such as media, text or a shape. Then the picture has the full size of the output.</summary>
     static bool HasEdges(CanvasObject o) => o.Kind != CanvasKind.Filter && !IsCode(o);
@@ -242,20 +255,24 @@ public static class ShaderCatalog
     public static IReadOnlyList<ShaderInput> InputsOf(CanvasObject o) => o.Code.Length > 0 ? ShaderCode.InputsOf(o.Code) : Find(o.Shader)?.Inputs ?? [];
 
     /// <summary>Whether the layers of a background lead back to itself, which would never end.</summary>
-    public static bool IsLoop(string name, IEnumerable<CanvasObject> layers, int depth = 0) =>
-        depth > 8 || layers.Any(l => l.Kind == CanvasKind.Shader && l.Code.Length == 0 && l.Shader.Length > 0 && (l.Shader == name || Find(l.Shader) is { } s && IsLoop(name, s.Layers, depth + 1)));
+    public static bool IsLoop(string name, IEnumerable<CanvasObject> layers, int depth = 0)
+    {
+        return depth > 8 || layers.Any(l => l.Kind == CanvasKind.Shader && l.Code.Length == 0 && l.Shader.Length > 0 && Leads(l.Shader) || PaintsOf(l).Any(f => f.Kind == FillKind.Shader && Leads(f.Name)));
+        bool Leads(string to) => to == name || Find(to) is { } s && IsLoop(name, s.Layers, depth + 1);
+    }
 
     /// <summary>The videos and pictures that these objects show, also inside the backgrounds that they name.</summary>
-    public static IEnumerable<string> MediaIn(IEnumerable<CanvasObject> objects, int depth = 0) => depth > 8 ? [] : objects.SelectMany(o => o.Everywhere()).SelectMany(o => o.Kind switch
+    public static IEnumerable<string> MediaIn(IEnumerable<CanvasObject> objects, int depth = 0) => depth > 8 ? [] : objects.SelectMany(o => o.Everywhere()).SelectMany(o => (o.Kind switch
     {
         CanvasKind.Media => new[] { o.MediaFile },
         CanvasKind.Shader when o.Code.Length == 0 && Find(o.Shader) is { } s => MediaIn(s.Layers, depth + 1),
         _ => Array.Empty<string>(),
-    });
+    }).Concat(PaintsOf(o).SelectMany(f => f.Kind == FillKind.Picture ? new[] { f.Name } : f.Kind == FillKind.Shader && Find(f.Name) is { } s ? MediaIn(s.Layers, depth + 1) : Array.Empty<string>())));
 
     /// <summary>Whether these layers show the time, a timer or a recording, so they change each second. A screen in an object can have one.</summary>
     public static bool ShowsTimer(IEnumerable<CanvasObject> objects, int depth = 0) => depth <= 8 && objects.SelectMany(o => o.Everywhere()).Any(o =>
-        o.Show is ShowRule.TimerRuns or ShowRule.Captures || o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is not null || o.Kind == CanvasKind.Text && LiveParts.Ticks(o.Text) || o.Kind == CanvasKind.Shader && o.Code.Length == 0 && Find(o.Shader) is { } s && ShowsTimer(s.Layers, depth + 1));
+        o.Show is ShowRule.TimerRuns or ShowRule.Captures || o.Kind == CanvasKind.Live && LiveParts.ScreenOf(o.Source) is not null || o.Kind == CanvasKind.Text && LiveParts.Ticks(o.Text) || o.Kind == CanvasKind.Shader && o.Code.Length == 0 && Find(o.Shader) is { } s && ShowsTimer(s.Layers, depth + 1)
+        || PaintsOf(o).Any(f => f.Kind == FillKind.Shader && Find(f.Name) is { } fill && ShowsTimer(fill.Layers, depth + 1)));
 
     // ---- The files of the app ----
 

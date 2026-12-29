@@ -1,0 +1,28 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.FillLine"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <!-- One fill in the panel: a click on its picture or its name opens its values, and a drag of the name moves it. -->
+    <Grid ColumnSpacing="4" Padding="0,2" Background="Transparent">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="80" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Grid.ContextFlyout><MenuFlyout x:Name="Menu" Opening="OnMenu" /></Grid.ContextFlyout>
+        <Grid x:Name="Head" ColumnSpacing="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Button x:Name="Open" Width="44" Height="32" Padding="3" Click="OnOpen">
+                <Border x:Name="Swatch" Width="36" Height="20" Style="{StaticResource EditorSwatchStyle}" />
+            </Button>
+            <TextBlock x:Name="Title" Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            <InfoBadge x:Name="Mark" Grid.Column="2" Style="{StaticResource CautionIconInfoBadgeStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
+        </Grid>
+        <editor:NumberField x:Name="Opacity100" Grid.Column="1" Sign="&#xE706;" Label="Opacity" Minimum="0" Maximum="100" Unit="%" />
+        <Button x:Name="Eye" Grid.Column="2" Style="{StaticResource EditorPanelButtonStyle}" Click="OnEye"><FontIcon x:Name="EyeIcon" FontSize="14" /></Button>
+        <Button x:Name="Gone" Grid.Column="3" Margin="-4,0,-8,0" Style="{StaticResource EditorPanelButtonStyle}" Click="OnGone"><FontIcon Glyph="&#xE738;" FontSize="14" /></Button>
+    </Grid>
+</UserControl>

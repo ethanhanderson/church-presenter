@@ -71,6 +71,117 @@ public sealed class ShaderTests
         }
     }
 
+    // ---- Fills ----
+
+    static readonly Color Green = Color.FromArgb(255, 0, 200, 0), Clear = Color.FromArgb(0, 200, 0, 0);
+    static FillUse Across(Color from, Color to) => new(FillKind.Linear) { Stops = new[] { new ColorStop(0, from), new ColorStop(1, to) } };
+
+    /// <summary>One object on a blue slide.</summary>
+    static Func<int, int, Color> Show(CanvasObject o)
+    {
+        ShaderCode.Compile(ShaderCatalog.PlainShape.Code).Wait();
+        foreach (var use in ShaderCatalog.CodesOf(new[] { o })) ShaderCode.Compile(use.Code).Wait();
+        using var device = new CanvasDevice();
+        var slide = new ThemeSlide { Background = Blue };
+        slide.Objects.Add(o);
+        return Draw(device, new PlanBuilder(_ => new(1.33, 1.08), _ => 0).OnScreen(slide));
+    }
+
+    static CanvasObject Box(ShapeForm form = ShapeForm.Box) => new() { Kind = CanvasKind.Shape, Form = form, X = 560, Y = 140, W = 800, H = 800, Fill = Red };
+
+    /// <summary>How many of the pixels in the middle row and the rows beside it have about this color.</summary>
+    static int Count(Func<int, int, Color> pixel, Color color, int near = 12) => Enumerable.Range(0, 192 * 60).Count(i => Off(pixel(i % 192, 24 + i / 192), color) < near);
+
+    [TestMethod]
+    public void AGradientGoesFromEdgeToEdgeInItsForm()
+    {
+        foreach (var form in new[] { ShapeForm.Box, ShapeForm.Ellipse, ShapeForm.Star })
+        {
+            var box = Box(form);
+            (box.Fill, box.Fills) = (Clear, new[] { Across(Red, Green) });
+            var pixel = Show(box);
+            var (left, right) = (pixel(80, 54), pixel(112, 54));
+            Assert.IsGreaterThan(right.R + 30, left.R, $"{form}: {left} {right}");
+            Assert.IsGreaterThan(left.G + 30, right.G, $"{form}: {left} {right}");
+            Assert.IsLessThan(4, Off(pixel(57, 15), form == ShapeForm.Box ? pixel(57, 60) : Blue), $"{form}: {pixel(57, 15)}");
+        }
+        var down = Box();
+        down.Fills = new[] { Across(Red, Green) with { Angle = 90, Opacity = 0.5 } };
+        Assert.IsGreaterThan(Show(down)(96, 20).G + 60, Show(down)(96, 88).G, "down, half over the red");
+    }
+
+    [TestMethod]
+    public void AFillMixesOnlyWithTheFillsBelowIt()
+    {
+        var box = Box();
+        box.Fills = new[] { FillUse.Of(Color.FromArgb(255, 0, 0, 255)) with { Blend = PictureBlend.Add } };
+        Assert.IsLessThan(4, Off(Show(box)(96, 54), Color.FromArgb(255, 200, 0, 255)));
+        box.Fills = new[] { FillUse.Of(Green) with { IsOn = false } };
+        Assert.IsLessThan(4, Off(Show(box)(96, 54), Red));
+    }
+
+    [TestMethod]
+    public void ABorderCanBeOutsideAndHaveDashes()
+    {
+        foreach (var form in new[] { ShapeForm.Box, ShapeForm.Ellipse })
+        {
+            var box = Box(form);
+            (box.StrokeWidth, box.StrokeColor, box.StrokePlace) = (24, Green, BorderPlace.Outside);
+            var pixel = Show(box);
+            Assert.IsLessThan(4, Off(pixel(96, 15), Red), $"{form}: {pixel(96, 15)}");
+            Assert.IsLessThan(8, Off(pixel(96, 12), Green), $"{form}: {pixel(96, 12)}");
+        }
+        var dashed = Box();
+        (dashed.StrokeWidth, dashed.StrokeColor, dashed.StrokeDash) = (24, Green, 100);
+        var row = Show(dashed);
+        int greens = Enumerable.Range(56, 80).Count(x => Off(row(x, 15), Green) < 8);
+        Assert.IsTrue(greens is > 25 and < 55, $"{greens} of 80");
+    }
+
+    /// <summary>Words are never missing on a screen: a fill that cannot draw leaves them in their color.</summary>
+    [TestMethod]
+    public void WordsHaveEachKindOfFill()
+    {
+        CanvasObject Words() => new() { Kind = CanvasKind.Text, Text = "MMMM", X = 160, Y = 240, W = 1600, H = 600, FontSize = 400, TextColor = Red };
+        var solid = Show(Words());
+        int plain = Count(solid, Red);
+        Assert.IsGreaterThan(800, plain);
+        var gone = Words();
+        (gone.TextColor, gone.TextFills) = (Clear, new[] { new FillUse(FillKind.Shader) { Name = "No such background" } });
+        Assert.IsLessThan(60, Math.Abs(Count(Show(gone), Red) - plain), "a background that is not there");
+        var name = ShaderCatalog.Effects(ShaderUse.Background).First(e => e.Name == "Aurora").Name;
+        var lit = Words();
+        (lit.TextColor, lit.TextFills) = (Clear, new[] { new FillUse(FillKind.Shader) { Name = name } });
+        var pixel = Show(lit);
+        Assert.IsLessThan(plain / 4, Count(pixel, Red), "the shader is in the letters");
+        Assert.IsLessThan(4, Off(pixel(10, 54), Blue), "and only there");
+        Assert.IsGreaterThan(plain / 2, 192 * 60 - Count(pixel, Blue));
+        var hollow = Words();
+        (hollow.TextColor, hollow.StrokeWidth, hollow.StrokeColor) = (Clear, 6, Green);
+        pixel = Show(hollow);
+        Assert.AreEqual(0, Count(pixel, Red));
+        Assert.IsGreaterThan(100, 192 * 60 - Count(pixel, Blue), "the outline is there");
+        int Inside(Func<int, int, Color> of) => Enumerable.Range(0, 192 * 60).Count(i => Off(solid(i % 192, 24 + i / 192), Red) < 4 && Off(of(i % 192, 24 + i / 192), Green) < 60);
+        Assert.IsLessThan(plain / 20, Inside(pixel), "the outline is not on the letters");
+        hollow.StrokePlace = BorderPlace.Inside;
+        Assert.IsGreaterThan(plain / 20, Inside(Show(hollow)), "the outline is on the letters");
+    }
+
+    [TestMethod]
+    public void AnObjectStoresAPlainFillInItsOwnPlace()
+    {
+        var box = Box();
+        box.Material = "Glass";
+        Assert.AreEqual(FillKind.Material, box.Paints(PaintPart.Box).Single().Kind);
+        var half = FillUse.Of(Green) with { Opacity = 0.5 };
+        foreach (var rows in new[] { new[] { FillUse.Of(Red) }, new[] { FillUse.Of(Red), half }, new[] { half, FillUse.Of(Red) }, new[] { new FillUse(FillKind.Material) { Name = "Glass" }, half }, new[] { half }, Array.Empty<FillUse>() })
+            foreach (var part in Enum.GetValues<PaintPart>().Where(p => p == PaintPart.Box || rows.All(r => r.Kind != FillKind.Material)))
+            {
+                box.Restore(part, box.With(part, rows, box.StateOf(part)));
+                CollectionAssert.AreEqual(rows, box.Paints(part).ToArray(), $"{part}: {string.Join(", ", rows.Select(r => r.Title))}");
+            }
+    }
+
     [TestMethod]
     public void AnErrorHasTheLineOfTheUser()
     {

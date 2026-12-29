@@ -6,9 +6,6 @@ using Windows.UI;
 
 namespace ChurchPresenter.Controls.Editor;
 
-/// <summary>One standard swatch in the well's flyout.</summary>
-public sealed record ColorChoice(string Name, Color Color);
-
 /// <summary>A color well. Ensures: ColorChanged is raised once per user change, never when Color is set in code.</summary>
 public sealed partial class ColorWell : UserControl
 {
@@ -19,8 +16,7 @@ public sealed partial class ColorWell : UserControl
     /// <summary>Raised once when the flyout closes with another color, with the color from before. For content that many slides use.</summary>
     public event EventHandler<Color>? Committed;
     /// <summary>The swatches of the flyout.</summary>
-    public IReadOnlyList<ColorChoice> Choices { get => _choices; set => Swatches.ItemsSource = _choices = value; }
-    IReadOnlyList<ColorChoice> _choices = Standard;
+    public IReadOnlyList<ColorChoice> Choices { get => Pane.Choices; set => Pane.Choices = value; }
     Color _opened;
     bool _mixed;
 
@@ -32,22 +28,9 @@ public sealed partial class ColorWell : UserControl
     /// <summary>Shows a color, or "Mixed" for several things with different ones.</summary>
     public void Show(Color color, bool mixed) { _mixed = mixed; Color = color; ShowColor(); }
 
-    static readonly ColorChoice[] Standard =
-    [
-        new("White", Color.FromArgb(255, 255, 255, 255)), new("Light gray", Color.FromArgb(255, 200, 200, 200)),
-        new("Gray", Color.FromArgb(255, 128, 128, 128)), new("Black", Color.FromArgb(255, 0, 0, 0)),
-        new("Red", Color.FromArgb(255, 229, 72, 77)), new("Orange", Color.FromArgb(255, 247, 140, 40)),
-        new("Yellow", Color.FromArgb(255, 250, 204, 21)), new("Green", Color.FromArgb(255, 52, 168, 83)),
-        new("Teal", Color.FromArgb(255, 43, 179, 154)), new("Blue", Color.FromArgb(255, 76, 141, 246)),
-        new("Purple", Color.FromArgb(255, 147, 112, 219)), new("Transparent", Color.FromArgb(0, 0, 0, 0)),
-    ];
-
-    bool _syncing;
-
     public ColorWell()
     {
         InitializeComponent();
-        Swatches.ItemsSource = _choices;
         Loaded += (_, _) => ForwardAutomation();
         RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) => AutomationProperties.SetName(Button, AutomationProperties.GetName(this)));
         ShowColor();
@@ -73,16 +56,10 @@ public sealed partial class ColorWell : UserControl
 
     void OnOpening(object? sender, object e)
     {
-        IsOpen = _syncing = true;
+        IsOpen = true;
         _opened = Color;
-        Picker.IsAlphaEnabled = IsAlphaEnabled;
-        Picker.Color = Color;
-        _syncing = false;
-    }
-
-    void OnOpened(object? sender, object e)
-    {
-        if (Swatches.ItemsPanelRoot is ItemsWrapGrid grid) grid.MaximumRowsOrColumns = _choices.Count < 8 ? _choices.Count : 6;
+        Pane.IsAlphaEnabled = IsAlphaEnabled;
+        Pane.Show(Color);
     }
 
     void OnClosed(object? sender, object e)
@@ -92,19 +69,12 @@ public sealed partial class ColorWell : UserControl
         Closed?.Invoke(this, EventArgs.Empty);
     }
 
-    void OnSwatchClick(object sender, ItemClickEventArgs e)
+    void OnPicked(Color color)
     {
-        if (e.ClickedItem is ColorChoice c) Picker.Color = c.Color; // OnPickerChanged applies it.
-    }
-
-    void OnPickerChanged(ColorPicker sender, ColorChangedEventArgs args)
-    {
-        if (_syncing || args.NewColor == Color && !_mixed) return;
+        if (color == Color && !_mixed) return;
         _mixed = false;
-        Color = args.NewColor;
+        Color = color;
         ShowColor();
-        Raise(args.NewColor);
+        ColorChanged?.Invoke(this, color);
     }
-
-    void Raise(Color c) => ColorChanged?.Invoke(this, c);
 }

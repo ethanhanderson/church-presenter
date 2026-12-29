@@ -181,10 +181,11 @@ public sealed partial class CanvasObject : Observable
     public void CopyStyleFrom(CanvasObject other, bool geometry)
     {
         FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic;
-        Align = other.Align; VAlign = other.VAlign; TextColor = other.TextColor; Case = other.Case; ScaleToFit = other.ScaleToFit;
+        Align = other.Align; VAlign = other.VAlign; TextColor = other.TextColor; Case = other.Case; ScaleToFit = other.ScaleToFit; TextFills = other.TextFills;
         Shadow = other.Shadow; ShadowDistance = other.ShadowDistance; ShadowAngle = other.ShadowAngle; ShadowColor = other.ShadowColor;
         ShadowBlur = other.ShadowBlur; LetterSpacing = other.LetterSpacing; LineSpacing = other.LineSpacing; Inset = other.Inset;
         StrokeWidth = other.StrokeWidth; StrokeColor = other.StrokeColor; Fill = other.Fill; CornerRadius = other.CornerRadius;
+        Fills = other.Fills; StrokeFills = other.StrokeFills; StrokePlace = other.StrokePlace; StrokeDash = other.StrokeDash; StrokeGap = other.StrokeGap;
         Filters = other.Filters; Blend = other.Blend;
         // A material belongs to a shape, so words that take the style of a shape do not get it, and a shader layer keeps its own values.
         if (Kind == CanvasKind.Shape && other.Kind == CanvasKind.Shape) { Material = other.Material; Values = other.Values; }

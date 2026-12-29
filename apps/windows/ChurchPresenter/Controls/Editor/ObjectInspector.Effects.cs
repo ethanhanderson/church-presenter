@@ -2,10 +2,11 @@ using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Windows.UI;
 
 namespace ChurchPresenter.Controls.Editor;
 
-// What an object is made of: the material of a shape, the code of a shader layer, the filters, and what a live picture shows.
+// What an object is made of: the form of a shape, its fills, the code of a shader layer, the filters, and what a live picture shows.
 public sealed partial class ObjectInspector
 {
     // ---- Shape ----
@@ -20,44 +21,51 @@ public sealed partial class ObjectInspector
         InsPoints.Label = t.Form == ShapeForm.Polygon ? "Corners" : t.Form == ShapeForm.Flower ? "Petals" : "Points";
         InsDepth.Label = t.Form switch { ShapeForm.Ring or ShapeForm.Cross => "Thickness", ShapeForm.Arc => "Length", ShapeForm.Trapezoid or ShapeForm.Parallelogram => "Slant", _ => "Depth" };
         (InsPoints.Sign, InsDepth.Sign) = (InsPoints.Label[..1], InsDepth.Label[..1]);
-        bool same = Same(on, o => o.Material);
-        var material = same && t.Material.Length > 0 ? ShaderCatalog.FindEffect(ShaderUse.Shape, t.Material) : null;
-        InsMaterial.Content = !same ? "Mixed" : t.Material.Length > 0 ? t.Material : "Plain color";
-        MaterialGone.Visibility = Ui.Vis(same && t.Material.Length > 0 && material is null);
-        MaterialValues.Show(material?.Inputs ?? [], t.Values);
-        MaterialValues.Visibility = EditMaterial.Visibility = Ui.Vis(material is not null);
-        EditMaterial.Content = material?.Category == ShaderCatalog.Mine ? "Edit this material" : "Make my own copy";
     }
 
-    void OnMaterialValues(ShaderValues values) => Change("material values", "Change material values", IsShape, o => o.Values, (o, v) => o.Values = v, (_, _) => values, false);
+    // ---- Fills ----
 
-    void OnMaterialOpening(object? s, object e)
-    {
-        Materials.Selected = _shown.FindLast(IsShape)?.Material is { Length: > 0 } now ? now : ShaderCatalog.PlainShape.Name;
-        Materials.Fill();
-    }
+    static IReadOnlyList<FillUse> PaintsOf(CanvasObject o, PaintPart part) => part == PaintPart.Border && o.StrokeWidth <= 0 ? [] : o.Paints(part);
 
-    void OnMaterial(EffectTile tile)
-    {
-        MaterialFlyout.Hide();
-        string name = tile.Effect == ShaderCatalog.PlainShape ? "" : tile.Name;
-        // The values of the old material have no use for another one.
-        Change("material", "Change material", IsShape, o => (o.Material, o.Values), (o, v) => (o.Material, o.Values) = v, (_, _) => (name, ShaderValues.None), true);
-    }
+    /// <summary>The fills of a part, with the width of the border: a border without a fill has no width.</summary>
+    static (PaintState, double) StateOf(CanvasObject o, PaintPart part) => (o.StateOf(part), part == PaintPart.Border ? o.StrokeWidth : 0);
 
-    /// <summary>A material of the app cannot change, so the library gets a copy, and the shapes use it.</summary>
-    void OnEditMaterial(object s, RoutedEventArgs e)
+    void Fill(FillList list, PaintPart part, string key, Func<CanvasObject, bool> on)
     {
-        if (_shown.FindLast(IsShape) is not { IsLocked: false } t || ShaderCatalog.FindEffect(ShaderUse.Shape, t.Material) is not { } effect) return;
-        var shader = ShaderCatalog.All.FirstOrDefault(x => x.Use == ShaderUse.Shape && x.Name == effect.Name);
-        if (shader is null)
+        void Put(string step, IReadOnlyList<FillUse> rows, bool done) => Change(key, step, on, o => StateOf(o, part), (o, v) => { o.Restore(part, v.Item1); if (part == PaintPart.Border) o.StrokeWidth = v.Item2; },
+            (o, was) => part == PaintPart.Border && rows.Count == 0 ? (was.Item1 with { More = Array.Empty<FillUse>() }, 0) : (o.With(part, rows, was.Item1), part == PaintPart.Border && was.Item2 <= 0 ? 4 : was.Item2), done);
+        list.Changed += Put;
+        list.Closed += Later;
+        _table.Add(new(on, all => list.Show(PaintsOf(all[^1], part), all.Exists(o => !PaintsOf(o, part).SequenceEqual(PaintsOf(all[^1], part))))));
+        _adds[part] = () =>
         {
-            shader = ShaderCatalog.CopyOf(effect);
-            string name = shader.Name;
-            Change("material", "Use my own material", IsShape, o => o.Material, (o, v) => o.Material = v, (_, _) => name, true);
-        }
-        EditPage.Open(shader);
+            if (_shown.FindLast(o => on(o)) is not { } t || !Fields.IsEnabled) return;
+            bool first = PaintsOf(t, part).Count == 0;
+            // The color of a fill that is gone stays in the object, so "+" brings it back.
+            var c = part switch { PaintPart.Box => t.Fill, PaintPart.Words => t.TextColor, _ => t.StrokeColor };
+            var color = !first ? Color.FromArgb(0x66, 255, 255, 255) : part != PaintPart.Box || c is not { R: 0, G: 0, B: 0 } ? Color.FromArgb(255, c.R, c.G, c.B) : IsText(t) ? Color.FromArgb(0x99, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255);
+            list.OpenNext();
+            Put(first ? $"Add {list.Thing.ToLowerInvariant()}" : "Add fill", PaintsOf(t, part).Append(FillUse.Of(color)).ToArray(), true);
+        };
     }
+    readonly Dictionary<PaintPart, Action> _adds = [];
+
+    void OnColorAdded() => _adds[PaintPart.Words]();
+    void OnFillAdded() => _adds[PaintPart.Box]();
+    void OnBorderAdded() => _adds[PaintPart.Border]();
+
+    void ShowBorder(List<CanvasObject> on)
+    {
+        InsDash.Visibility = Ui.Vis(on.Exists(HasDashes));
+        InsGap.Visibility = Ui.Vis(on.Exists(o => HasDashes(o) && o.StrokeDash > 0));
+    }
+
+    /// <summary>The code that draws the other forms has no dashes.</summary>
+    static bool HasDashes(CanvasObject o) => HasBorder(o) && (!IsShape(o) || o.Form is ShapeForm.Box or ShapeForm.Ellipse);
+
+    static BorderPlace UsualPlace(CanvasObject o) => IsText(o) ? BorderPlace.Outside : BorderPlace.Inside;
+    static int PlaceOf(CanvasObject o) => (int)(o.StrokePlace == BorderPlace.Usual ? UsualPlace(o) : o.StrokePlace) - 1;
+    static void PlaceAt(CanvasObject o, int at) => o.StrokePlace = (BorderPlace)(at + 1) is var place && place == UsualPlace(o) ? BorderPlace.Usual : place;
 
     // ---- Shader layer ----
 

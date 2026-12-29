@@ -21,7 +21,7 @@ namespace ChurchPresenter.Controls.Rendering;
 /// <param name="clip">The number of the video of a media item that an object shows, or 0. Without it an object shows the still.</param>
 /// <param name="dim">True for a layer that a preview shows weaker, because a click would clear it. An output never has this.</param>
 /// <param name="inside">The screens that show this picture in an object, so none of them comes again in it.</param>
-sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> video, Func<string, bool>? dim = null, Func<string, int>? clip = null, IReadOnlyList<string>? inside = null)
+sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> video, Func<string, bool>? dim = null, Func<string, int>? clip = null, IReadOnlyList<string>? inside = null)
 {
     const double SlideWidth = 1920, SlideHeight = 1080;
     const string Display = "Segoe UI Variable Display";
@@ -299,7 +299,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         var material = MaterialOf(o);
         double a = o.Rotation * Math.PI / 180, w = Math.Abs(box.Width * Math.Cos(a)) + Math.Abs(box.Height * Math.Sin(a)), h = Math.Abs(box.Width * Math.Sin(a)) + Math.Abs(box.Height * Math.Cos(a));
         double room = material is null ? 4 : FilterRoom;
-        var values = material is null ? ShaderValues.None.With("Fill", ContentJson.ColorOf(o.Fill)).With("Line", ContentJson.ColorOf(o.StrokeColor)).With("Width", o.StrokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture)) : o.Values;
+        var values = material is null ? Plain(o.Fill, o.StrokeColor, o.StrokeWidth, 0) : o.Values;
         return new(new(box.X + (box.Width - w) / 2 - room, box.Y + (box.Height - h) / 2 - room, w + 2 * room, h + 2 * room), null, (material ?? ShaderCatalog.PlainShape).Code, values)
         {
             Box = box, Shape = new(o.Form, o.Points, o.Depth, o.CornerRadius, o.Rotation), Sees = material is not null && ReadsBelow(material.Code), HoldsEdge = true,
@@ -313,7 +313,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         {
             var area = room.Of(o);
             if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => s with { HoldsEdge = true, Opacity = o.Opacity }));
-            else if (MaterialOf(o) is not null && !HasFilters(o)) steps.Add(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend });
+            else if (MaterialOf(o) is not null && !HasFilters(o) && !o.HasPaint) steps.Add(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend });
             else if (IsCode(o)) steps.Add(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend });
             else steps.Add(new(area, [Object(o, words(o), room, extra?.Invoke(o))], "", ShaderValues.None) { Blend = o.Blend });
         }
@@ -381,49 +381,62 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// <summary>The picture a media object shows: the image itself, or the still of a video. Empty when the file is missing or the item is deleted.</summary>
     static string PictureOf(CanvasObject o) => SourceCatalog.Find(o.MediaFile) is { Missing: false } e ? e.Cue.Picture : "";
 
+    /// <summary>A media item on an area: its video, its picture or its input, with the filters that it has in the bin. Null when there is nothing to show.</summary>
+    PlanItem? Media(string name, Rect area, PictureScale scale, double radius, Flip flip)
+    {
+        var item = MediaBin.Find(name);
+        var picture = SourceCatalog.Find(name) is { Missing: false } e ? e.Cue.Picture : "";
+        int plays = clip?.Invoke(name) ?? 0;
+        // Two flips the same way are none.
+        flip ^= item?.Flip ?? Flip.None;
+        PlanItem? made = plays > 0 ? new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(item is { Kind: MediaKind.Input } ? Colors.Transparent : Colors.Black), scale, radius, flip)
+            : item is { Kind: MediaKind.Input } ? clip is null ? InputCard(item.Name, area, radius) : new BoxItem(area, new(Colors.Transparent), radius)
+            : picture.Length > 0 ? new PictureItem(area, Pictures.PathOf(picture), scale, radius, flip) : null;
+        // The filters of the media item come before those of the object.
+        return item is { Filters.Count: > 0 } && made is VideoItem or PictureItem && Filtered(item!, area, () => made switch { VideoItem v => v with { Radius = 0 }, PictureItem p => p with { Radius = 0 }, _ => made }) is { } changed ? changed with { Radius = radius } : made;
+    }
+
     /// <summary>One object of a slide or a shader. The outline and the shadow grow with the text size.</summary>
     /// <param name="extra">Shows in the box of the object, and turns with it.</param>
     PlanItem Object(CanvasObject o, string words, Room room, Items<PlanItem>? extra = null)
     {
         var area = room.Of(o);
-        var picture = o.Kind == CanvasKind.Media ? PictureOf(o) : "";
-        var item = o.Kind == CanvasKind.Media ? MediaBin.Find(o.MediaFile) : null;
-        int plays = o.Kind == CanvasKind.Media && clip is not null ? clip(o.MediaFile) : 0;
-        // Two flips the same way are none.
-        var flip = o.Flip ^ (item?.Flip ?? Flip.None);
         var parts = new List<PlanItem>();
         if (o.Kind == CanvasKind.Shader) parts.AddRange(o.Code.Length > 0 ? [new EffectItem(area, area, [Code(o, area, room)])] : Background(o.Shader, area, o.Values, room.Depth));
-        else if (plays > 0) parts.Add(new VideoItem(area, plays, picture.Length > 0 ? Pictures.PathOf(picture) : "", new(item is { Kind: MediaKind.Input } ? Colors.Transparent : Colors.Black), PictureScale.Fill, o.CornerRadius, flip));
-        else if (item is { Kind: MediaKind.Input }) parts.Add(clip is null ? InputCard(item.Name, area, o.CornerRadius) : new BoxItem(area, new(Colors.Transparent), o.CornerRadius));
+        else if (o.Kind == CanvasKind.Media) { if (Media(o.MediaFile, area, PictureScale.Fill, o.CornerRadius, o.Flip) is { } media) parts.Add(media); }
         else if (o.Kind == CanvasKind.Live)
         {
-            if (o.Fill.A > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));
+            if (o.Fill.A > 0 && !o.HasPaint) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));
             if (Picture(o, area) is { } live) parts.Add(live);
-            if (o.StrokeWidth > 0 && parts.Count > 0) parts.Add(new BoxItem(parts[^1] is FrameItem f ? f.Area : area, new(Colors.Transparent), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
+            if (o.StrokeWidth > 0 && parts.Count > 0 && !o.HasPaint) parts.Add(new BoxItem(parts[^1] is FrameItem f ? f.Area : area, new(Colors.Transparent), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
         }
-        else if (picture.Length > 0) parts.Add(new PictureItem(area, Pictures.PathOf(picture), PictureScale.Fill, o.CornerRadius, flip));
+        else if (o.HasPaint) { }
+        else if (IsRound(o) && MaterialOf(o) is null) parts.Add(new BoxItem(area, new(o.Fill), 0, o.StrokeWidth, o.StrokeWidth > 0 ? o.StrokeColor : default) { IsRound = true });
         else if (o.Kind == CanvasKind.Shape && (o.Form != ShapeForm.Box || MaterialOf(o) is not null)) { var step = Shape(o, area); parts.Add(new EffectItem(step.Area, step.Area, [step])); }
         else if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
         else if (o.Fill.A > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));
-        // The filters of the media item come before those of the object.
-        if (item is { Filters.Count: > 0 } && parts is [VideoItem or PictureItem] && Filtered(item, area, () => parts[0] switch { VideoItem v => v with { Radius = 0 }, PictureItem p => p with { Radius = 0 }, var other => other }) is { } changed) parts = [changed with { Radius = o.CornerRadius }];
+        TextItem? text = null;
+        bool over = false;
         if (o.Kind == CanvasKind.Text && words.Length > 0)
         {
             double k = o.ShownSize / 96, a = o.ShadowAngle * Math.PI / 180, d = o.Shadow ? o.ShadowDistance * k : 0, soft = o.Shadow ? o.ShadowBlur * k : 0;
             // On the stage a timer that is over its time is red, and everybody sees it from far away.
-            var made = Words(words, o.ShownSize, o.Bold ? (ushort)600 : (ushort)400, _isStage && _live?.IsOver(o.Text) == true ? Rgb(0xFF6B6B) : o.TextColor, area, o.FontFamily, o.Italic);
+            over = _isStage && _live?.IsOver(o.Text) == true;
+            var made = Words(words, o.ShownSize, o.Bold ? (ushort)600 : (ushort)400, over ? Rgb(0xFF6B6B) : o.TextColor, area, o.FontFamily, o.Italic);
             // More or less room in a line goes above and below its words.
-            parts.Add(made with
+            text = made with
             {
                 Pitch = made.Pitch * o.LineSpacing, Baseline = made.Baseline + made.Pitch * (o.LineSpacing - 1) / 2, Spacing = o.LetterSpacing * o.ShownSize / o.FontSize, ShadowBlur = soft,
                 Align = o.Align, VAlign = o.VAlign, Shrink = o.ScaleToFit, Cut = !o.ScaleToFit, Margin = new(o.Inset, o.Inset / 2, o.Inset, o.Inset / 2),
                 ShadowX = d * Math.Cos(a), ShadowY = d * Math.Sin(a), Shadow = d > 0 || soft > 0 ? o.ShadowColor : default,
                 Outline = o.StrokeWidth * k, OutlineColor = o.StrokeWidth > 0 ? o.StrokeColor : default,
-            });
+            };
         }
+        if (o.HasPaint) parts = Painted(o, area, parts, text, over ? Rgb(0xFF6B6B) : null, room.Depth);
+        else if (text is not null) parts.Add(text);
         if (extra is not null) parts.AddRange(extra);
         // The code of a shape draws its turn. Another turn here would double it.
-        bool turned = parts is [EffectItem { Steps: [{ Shape: not null }] }];
+        bool turned = !o.HasPaint && parts is [EffectItem { Steps: [{ Shape: not null }] }];
         if (HasFilters(o))
         {
             var inner = turned ? ((EffectItem)parts[0]).Area : area;
@@ -432,8 +445,8 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
         }
         if (turned) return (EffectItem)parts[0] with { Opacity = o.Opacity };
         // What moves cannot be in a group, because a group is drawn once.
-        if (parts is [EffectItem e]) return e with { Angle = o.Rotation, Opacity = o.Opacity, Radius = o.CornerRadius };
-        if ((plays > 0 || o.Kind == CanvasKind.Live) && (o.Opacity < 1 || o.Rotation != 0)) return new EffectItem(area, area, [new EffectStep(area, [.. parts], "", ShaderValues.None)]) { Angle = o.Rotation, Opacity = o.Opacity };
+        if (parts is [EffectItem e]) return o.HasPaint ? e with { Angle = o.Rotation, Opacity = e.Opacity * o.Opacity } : e with { Angle = o.Rotation, Opacity = o.Opacity, Radius = o.CornerRadius };
+        if (!o.HasPaint && (parts is [VideoItem] || o.Kind == CanvasKind.Live) && (o.Opacity < 1 || o.Rotation != 0)) return new EffectItem(area, area, [new EffectStep(area, [.. parts], "", ShaderValues.None)]) { Angle = o.Rotation, Opacity = o.Opacity };
         return parts.Count == 1 && o.Opacity == 1 && o.Rotation == 0 ? parts[0] : new GroupItem(area, o.Rotation, o.Opacity, [.. parts]);
     }
 
