@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace ChurchPresenter.Pages.Macros;
 
@@ -6,4 +7,9 @@ namespace ChurchPresenter.Pages.Macros;
 public sealed partial class StepEditors : ResourceDictionary
 {
     public StepEditors() => InitializeComponent();
+
+    void OnConditions(object? sender, object e)
+    {
+        if (sender is MenuFlyout { Target.Tag: IConditionRow row } menu) ConditionMenu.Fill(menu, row);
+    }
 }

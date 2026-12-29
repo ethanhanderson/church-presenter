@@ -67,6 +67,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         _dryTimer = Ui.Pause(250, RecomputeDryRun);
         ColorGrid.ItemsSource = MacroSwatch.All;
         GlyphGrid.ItemsSource = GlyphOption.All;
+        _pause = Ui.Pause(900, SettleEdits);
+        Picker.Picked += OnStepPicked;
         StepRows.CollectionChanged += OnRowsChanged;
         // Set here, not by x:Bind: x:Bind starts after OnNavigatedTo, and Open needs the items to select the macro and its shortcut.
         MacroList.ItemsSource = Listed;
@@ -90,6 +92,9 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         Live.Macros.CollectionChanged += OnMacrosChanged;
         Live.Variables.CollectionChanged += OnVariablesChanged;
         Live.MacroCollections.CollectionChanged += OnCollectionsChanged;
+        MacroEdits.Replaced += OnMacroReplaced;
+        UndoStack.Edit.Settling += OnSettling;
+        UndoStack.Edit.Changed += OnUndoChanged;
         OnVariablesChanged(null, null);
         WatchMacros();
         var open = PendingMacro is { } p && Live.Macros.Contains(p) ? p : Live.Macros.FirstOrDefault();
@@ -112,6 +117,9 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         Live.MacroCollections.CollectionChanged -= OnCollectionsChanged;
         UnwatchMacros();
         Open(null);
+        MacroEdits.Replaced -= OnMacroReplaced;
+        UndoStack.Edit.Settling -= OnSettling;
+        UndoStack.Edit.Changed -= OnUndoChanged;
     }
 
     // ---- The macro list ----
@@ -184,7 +192,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     void RebuildList()
     {
         var f = Filter;
-        var want = Live.Macros.Where(m => f is null || m.Collections.Contains(f)).ToList();
+        var typed = MacroFilter.Text.Trim();
+        var want = Live.Macros.Where(m => (f is null || m.Collections.Contains(f)) && m.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).ToList();
         if (want.SequenceEqual(Listed)) return;
         _loading = true;
         Listed.Clear();
@@ -192,6 +201,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         MacroList.SelectedItem = Current is not null && Listed.Contains(Current) ? Current : null;
         _loading = false;
     }
+
+    void OnFilterTyped(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => RebuildList();
 
     // ---- Collections ----
     // The name box serves both a new collection (null) and a rename (the old name).
@@ -303,6 +314,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         // A new macro joins the collection the list shows, so it appears where the operator is looking.
         if (Filter is { } f) m.Collections.Add(f);
         Live.Macros.Add(m);
+        MacroFilter.Text = ""; // It could hide the new macro.
+        RebuildList();
         MacroList.SelectedItem = m;
         MacroList.ScrollIntoView(m);
         // The name is the first thing to change on a new macro, so put the caret there with the text selected.
@@ -351,13 +364,6 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         if (Current is null && Listed.Count > 0) MacroList.SelectedItem = Listed[Math.Clamp(at, 0, Listed.Count - 1)];
     }
 
-    /// <summary>Puts a step or trigger back into its macro; the open macro redraws its rows.</summary>
-    void AfterPartRestore(Macro m)
-    {
-        m.Touch();
-        if (IsLoaded && Current == m) Open(m);
-    }
-
     // ---- Open one macro ----
     void OnNameEntered(object sender, RoutedEventArgs e) { if (Current is { } m) MacroCommands.BeginName(m); }
     void OnNameLeft(object sender, RoutedEventArgs e) => MacroCommands.EndName();
@@ -365,6 +371,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     void Open(Macro? m)
     {
         if (m != Current) MacroCommands.EndName();
+        SettleEdits();
+        _edits = m is null ? null : new(m);
         if (Current is { } old) old.PropertyChanged -= OnCurrentChanged;
         UnwatchSteps();
         UnwatchTriggers();
@@ -383,6 +391,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         _syncingRows = true;
         foreach (var s in m.Steps) StepRows.Add(MakeRow(s));
         _syncingRows = false;
+        AgainBox.ItemsSource = MacroChoices.RunAgains;
         foreach (var t in m.Triggers) TriggerRows.Add(new TriggerRow(t, OnTriggerKindChanged));
         foreach (var s in m.Steps) Watch(s);
         foreach (var t in m.Triggers) Watch(t);
@@ -395,6 +404,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         PaintTile();
         ShowMembership();
         UpdateTriggerCount();
+        ShowAgain();
         ShowStructure(m.Reindent());
         RecomputeDryRun();
     }
@@ -484,121 +494,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         if (Current is { } m) Live.StopMacro(m);
     }
 
-    // ---- Steps ----
-    void Watch(MacroStep s) { s.PropertyChanged += OnStepEdited; _watchedSteps.Add(s); }
-
-    void UnwatchSteps()
-    {
-        foreach (var s in _watchedSteps) s.PropertyChanged -= OnStepEdited;
-        _watchedSteps.Clear();
-    }
-
-    void OnStepEdited(object? sender, PropertyChangedEventArgs e)
-    {
-        // Each field edit also raises Summary; react once per edit. Touch sets Depth and the rows set Error,
-        // so those changes come from an edit already handled; reacting again would start the edit loop again.
-        if (e.PropertyName is nameof(MacroStep.Summary) or nameof(MacroStep.Depth) or nameof(MacroStep.Indent) or nameof(MacroStep.Error)) return;
-        Edited();
-    }
-
-    void Edited()
-    {
-        if (Current is not { } m) return;
-        m.Touch();
-        ShowStructure(m.Reindent());
-        ScheduleDryRun();
-    }
-
-    /// <summary>An If or Repeat without its End runs to the last step, so the page says so before the operator runs it.</summary>
-    void ShowStructure(string? problem)
-    {
-        StructureInfo.Message = problem ?? "";
-        StructureInfo.IsOpen = problem is not null;
-    }
-
-    /// <summary>Every row comes from here, so each row knows its macro and can ask to be built again.</summary>
-    StepRow MakeRow(MacroStep s) => StepRow.For(s, Current, OnRowStale);
-
-    /// <summary>
-    /// A row whose editors no longer fit its step is replaced. The replace waits for the ComboBox
-    /// to finish its own selection change, because removing a control inside its handler can fail.
-    /// </summary>
-    void OnRowStale(StepRow row) => DispatcherQueue.TryEnqueue(() =>
-    {
-        int at = StepRows.IndexOf(row);
-        if (at < 0) return;
-        _syncingRows = true;
-        StepRows[at] = MakeRow(row.Step);
-        _syncingRows = false;
-        Renumber();
-    });
-
-    void OnAddStep(object sender, RoutedEventArgs e)
-    {
-        if (Current is not { } m || (sender as FrameworkElement)?.Tag is not string kind) return;
-        var step = NewStep(kind);
-        var row = AddStepRow(m, step);
-        // An If or Repeat without an End is not valid, so the block comes complete and the operator adds steps inside it.
-        if (step is IfStep or RepeatStep) AddStepRow(m, new EndStep());
-        Renumber();
-        StepList.ScrollIntoView(row);
-        Edited();
-    }
-
-    StepRow AddStepRow(Macro m, MacroStep step)
-    {
-        m.Steps.Add(step);
-        Watch(step);
-        var row = MakeRow(step);
-        _syncingRows = true;
-        StepRows.Add(row);
-        _syncingRows = false;
-        return row;
-    }
-
-    /// <summary>A custom layer is the usual target, because only custom layers take content; a built-in layer gets an opacity change.</summary>
-    LayerStep NewLayerStep()
-    {
-        var layer = Live.Layers.FirstOrDefault(l => l.IsCustom && l.IsVisual) ?? Live.Layers.FirstOrDefault(l => l.IsVisual);
-        return new LayerStep
-        {
-            Layer = layer?.Name ?? "",
-            Content = MacroChoices.DefaultContent(layer),
-            SetOpacity = layer is { IsCustom: false },
-            Opacity = 100,
-            Fade = layer is { IsCustom: false } ? 1 : 0,
-        };
-    }
-
-    /// <summary>A new step starts complete where it can, so it does something useful in the dry run at once.</summary>
-    MacroStep NewStep(string kind) => kind switch
-    {
-        "cue" => new CueStep { Source = SourceCatalog.All.FirstOrDefault(s => !s.Missing)?.Name ?? "" },
-        "clear" => new ClearStep { Layers = ["slide"] },
-        "cleargroup" => new ClearGroupStep { Group = Live.ClearGroups.FirstOrDefault()?.Name ?? "" },
-        "input" => new AudioInputStep { Input = AudioInputs.All.FirstOrDefault()?.Name ?? "" },
-        "capture" => new CaptureStep { Capture = Captures.All.FirstOrDefault()?.Name ?? "" },
-        "prop" => new PropStep { Prop = PropCatalog.All.FirstOrDefault()?.Name ?? "", Mode = PropMode.Show },
-        "message" => new MessageStep { Message = Live.Messages.FirstOrDefault()?.Name ?? "" },
-        "stage" => new StageMessageStep(),
-        "wholelook" => new LookStep { Look = LookPresets.All[0].Name },
-        "look" => new LookStep { Screen = Live.Screens.FirstOrDefault(s => s.Group == ScreenGroup.Audience)?.Key ?? "", Look = LookCatalog.All[0].Name },
-        "output" => new OutputStep { Group = ScreenGroup.Audience, On = true },
-        "lock" => new LockStep { Layer = "media", Lock = true },
-        "timer" => new TimerStep { Timer = Live.Timers.FirstOrDefault()?.Name ?? "", Op = TimerOp.Restart },
-        "goto" => new GoToStep { Item = Live.Items.FirstOrDefault()?.Title ?? "" },
-        "wait" => new WaitStep { Seconds = 2 },
-        "layer" => NewLayerStep(),
-        "if" => new IfStep(),
-        "else" => new ElseStep(),
-        "end" => new EndStep(),
-        "repeat" => new RepeatStep(),
-        "setvar" => new SetVariableStep(),
-        "script" => new ScriptStep(),
-        "runmacro" => new RunMacroStep { Macro = Live.Macros.FirstOrDefault(x => x != Current)?.Name ?? "" },
-        _ => new WaitMediaStep { Layer = "media" },
-    };
-
+    // ---- Triggers ----
     /// <summary>One tick for each day. No tick and all ticks are the same: every day.</summary>
     void OnDaysOpening(object? sender, object e)
     {
@@ -617,56 +513,6 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         }
     }
 
-    void OnDeleteStep(object sender, RoutedEventArgs e)
-    {
-        if (Current is not { } m || (sender as FrameworkElement)?.Tag is not StepRow row) return;
-        row.Step.PropertyChanged -= OnStepEdited;
-        _watchedSteps.Remove(row.Step);
-        int at = m.Steps.IndexOf(row.Step);
-        m.Steps.Remove(row.Step);
-        _syncingRows = true;
-        StepRows.Remove(row);
-        _syncingRows = false;
-        Renumber();
-        Edited();
-        var step = row.Step;
-        Trash.Push("steps", $"step “{step.Summary}”", () =>
-        {
-            if (m.Steps.Contains(step)) return;
-            m.Steps.Insert(Trash.At(at, m.Steps.Count), step);
-            AfterPartRestore(m);
-        });
-    }
-
-    /// <summary>
-    /// A drag reorder removes the row and adds it again. On the add, the page copies the new order to the macro,
-    /// because the engine runs Macro.Steps, not the rows.
-    /// </summary>
-    void OnRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (_syncingRows || e.Action != NotifyCollectionChangedAction.Add || Current is not { } m) return;
-        for (int i = 0; i < StepRows.Count && i < m.Steps.Count; i++)
-        {
-            var want = StepRows[i].Step;
-            int from = m.Steps.IndexOf(want);
-            if (from >= 0 && from != i) m.Steps.Move(from, i);
-        }
-        Renumber();
-        Edited();
-    }
-
-    void Renumber()
-    {
-        var m = Current;
-        for (int i = 0; i < StepRows.Count; i++)
-        {
-            StepRows[i].Number = i + 1;
-            StepRows[i].IsCurrent = m is { IsRunning: true } && m.CurrentStep == i;
-        }
-        NoSteps.Visibility = StepRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    // ---- Triggers ----
     void Watch(MacroTrigger t) { t.PropertyChanged += OnTriggerEdited; _watchedTriggers.Add(t); }
 
     void UnwatchTriggers()
@@ -677,7 +523,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
 
     void OnTriggerEdited(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MacroTrigger.Summary)) return;
+        // One edit raises more than one property; the undo step takes them together.
+        if (e.PropertyName is nameof(MacroTrigger.Summary)) return;
         UpdateTriggerCount();
         Edited();
     }
@@ -695,6 +542,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     void OnAddTrigger(object sender, RoutedEventArgs e)
     {
         if (Current is not { } m) return;
+        SettleEdits();
         var t = new MacroTrigger { Kind = TriggerKind.ClockTime, Value = MacroChoices.DefaultValue(TriggerKind.ClockTime) };
         m.Triggers.Add(t);
         Watch(t);
@@ -702,25 +550,20 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         TriggerExpander.IsExpanded = true;
         UpdateTriggerCount();
         m.Touch();
+        RecordEdit("Add trigger");
     }
 
     void OnRemoveTrigger(object sender, RoutedEventArgs e)
     {
         if (Current is not { } m || (sender as FrameworkElement)?.Tag is not TriggerRow row) return;
+        SettleEdits();
         row.Trigger.PropertyChanged -= OnTriggerEdited;
         _watchedTriggers.Remove(row.Trigger);
-        int at = m.Triggers.IndexOf(row.Trigger);
         m.Triggers.Remove(row.Trigger);
         TriggerRows.Remove(row);
         UpdateTriggerCount();
         m.Touch();
-        var trigger = row.Trigger;
-        Trash.Push("triggers", $"trigger “{trigger.Summary}”", () =>
-        {
-            if (m.Triggers.Contains(trigger)) return;
-            m.Triggers.Insert(Trash.At(at, m.Triggers.Count), trigger);
-            AfterPartRestore(m);
-        });
+        RecordEdit("Remove trigger");
     }
 
     void UpdateTriggerCount()

@@ -290,7 +290,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="14" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind Summary, Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind data:SlideActions.Label(Summary, IsEnabled), Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                 <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="OnActionMore" Tag="{x:Bind}" AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
                                                     <FontIcon Glyph="&#xE712;" FontSize="12" />
                                                 </Button>

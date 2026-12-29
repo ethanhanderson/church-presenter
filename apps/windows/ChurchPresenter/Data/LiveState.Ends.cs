@@ -33,7 +33,7 @@ public sealed partial class LiveState
         t.GoOn(t.Duration);
         t.IsPlaying = false;
         // A macro that waits for this end goes first, as in the tick.
-        foreach (var r in _runs.Where(r => r.WaitLayer == t.LayerKey && r.WaitLeft <= 0).ToList()) Advance(r);
+        foreach (var r in _runs.Where(r => r.WaitLayer == t.LayerKey).ToList()) if (!r.IsOver) Advance(r);
         OnMediaEnded(t.LayerKey, cue);
     }
 

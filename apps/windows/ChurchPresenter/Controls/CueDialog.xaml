@@ -47,7 +47,7 @@
                                 <FontIcon Glyph="{x:Bind Step.Glyph}" FontSize="16" />
                             </Border>
                             <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind Step.Kind}" Style="{StaticResource SecondaryCaptionTextStyle}" />
+                                <TextBlock Text="{x:Bind mac:StepRow.Title(Step.Kind, Step.IsEnabled, Step.Rests)}" Style="{StaticResource SecondaryCaptionTextStyle}" />
                                 <ContentControl Content="{x:Bind}" ContentTemplateSelector="{StaticResource StepEditors}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
                             </StackPanel>
                             <Button Grid.Column="3" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" Tag="{x:Bind}" Click="OnRemove" ToolTipService.ToolTip="Remove action" AutomationProperties.Name="Remove action">

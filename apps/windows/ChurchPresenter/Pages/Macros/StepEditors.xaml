@@ -91,7 +91,7 @@
         <mac:StepEditorSelector.Look>
             <DataTemplate x:DataType="mac:LookRow">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <ComboBox ItemsSource="{x:Bind Look.Items}" SelectedItem="{x:Bind Look.Selected, Mode=TwoWay}" MinWidth="160" AutomationProperties.Name="Look" />
+                    <ComboBox ItemsSource="{x:Bind Look.Items}" SelectedItem="{x:Bind Look.Selected, Mode=TwoWay}" MinWidth="160" AutomationProperties.Name="{x:Bind LookName}" />
                     <TextBlock Text="on" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <ComboBox ItemsSource="{x:Bind Screen.Items}" SelectedItem="{x:Bind Screen.Selected, Mode=TwoWay}" MinWidth="180" PlaceholderText="Choose a screen" AutomationProperties.Name="Screen" />
                 </StackPanel>
@@ -112,7 +112,16 @@
         </mac:StepEditorSelector.Lock>
         <mac:StepEditorSelector.GoTo>
             <DataTemplate x:DataType="mac:GoToRow">
-                <ComboBox ItemsSource="{x:Bind Item.Items}" SelectedItem="{x:Bind Item.Selected, Mode=TwoWay}" MinWidth="280" PlaceholderText="Choose a service item" AutomationProperties.Name="Service item to go to" />
+                <!-- It reads as a sentence: The group Chorus of Amazing Grace. -->
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ComboBox ItemsSource="{x:Bind Pick.Items}" SelectedItem="{x:Bind Pick.Selected, Mode=TwoWay}" MinWidth="160" AutomationProperties.Name="Which slide" />
+                    <NumberBox Value="{x:Bind SlideNumber, Mode=TwoWay}" Minimum="1" Maximum="9999" SmallChange="1" SpinButtonPlacementMode="Compact" MinWidth="80" Visibility="{x:Bind NumberVisibility}"
+                               AutomationProperties.Name="Number of the slide in its item" />
+                    <ComboBox ItemsSource="{x:Bind Name.Items}" SelectedItem="{x:Bind Name.Selected, Mode=TwoWay}" MinWidth="120" MaxWidth="200" PlaceholderText="Choose one" Visibility="{x:Bind NameVisibility}"
+                              AutomationProperties.Name="Name of the group or the label" />
+                    <ComboBox ItemsSource="{x:Bind Item.Items}" SelectedItem="{x:Bind Item.Selected, Mode=TwoWay}" MinWidth="200" MaxWidth="280" PlaceholderText="Choose a service item" Visibility="{x:Bind ItemVisibility}"
+                              AutomationProperties.Name="Service item" />
+                </StackPanel>
             </DataTemplate>
         </mac:StepEditorSelector.GoTo>
         <mac:StepEditorSelector.Wait>
@@ -124,6 +133,36 @@
                 </StackPanel>
             </DataTemplate>
         </mac:StepEditorSelector.Wait>
+        <mac:StepEditorSelector.WaitUntil>
+            <DataTemplate x:DataType="mac:WaitUntilRow">
+                <StackPanel Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBox Text="{x:Bind Condition, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="280" MaxWidth="420"
+                             PlaceholderText="Condition, for example on(&quot;media&quot;)" AutomationProperties.Name="Condition" />
+                    <DropDownButton Tag="{x:Bind}" Padding="8,5" ToolTipService.ToolTip="Choose a condition" AutomationProperties.Name="Choose a condition" AutomationProperties.AutomationId="ConditionMenu">
+                        <DropDownButton.Content><FontIcon Glyph="&#xE8FD;" FontSize="14" /></DropDownButton.Content>
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnConditions" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="for at most" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <NumberBox Value="{x:Bind Limit, Mode=TwoWay}" Minimum="0" Maximum="86400" SmallChange="5" LargeChange="60" SpinButtonPlacementMode="Compact" MinWidth="96" PlaceholderText="No limit"
+                               ToolTipService.ToolTip="Leave it empty to wait without a limit" AutomationProperties.Name="Longest wait in seconds" />
+                    <TextBlock Text="seconds" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="and then" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind LimitVisibility, Mode=OneWay}" />
+                    <ComboBox ItemsSource="{x:Bind AtLimit.Items}" SelectedItem="{x:Bind AtLimit.Selected, Mode=TwoWay}" MinWidth="140" Visibility="{x:Bind LimitVisibility, Mode=OneWay}"
+                              AutomationProperties.Name="What happens when the time is over" />
+                </StackPanel>
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.WaitUntil>
+        <mac:StepEditorSelector.StopMacro>
+            <DataTemplate x:DataType="mac:StopMacroRow">
+                <ComboBox ItemsSource="{x:Bind Macro.Items, Mode=OneTime}" SelectedItem="{x:Bind Macro.Selected, Mode=TwoWay}" MinWidth="240" AutomationProperties.Name="Macro to stop" />
+            </DataTemplate>
+        </mac:StepEditorSelector.StopMacro>
         <mac:StepEditorSelector.WaitMedia>
             <DataTemplate x:DataType="mac:WaitMediaRow">
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -172,8 +211,16 @@
         </mac:StepEditorSelector.Layer>
         <mac:StepEditorSelector.If>
             <DataTemplate x:DataType="mac:IfRow">
-                <TextBox Text="{x:Bind Condition, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="280"
-                         PlaceholderText="Condition, for example on(&quot;media&quot;)" AutomationProperties.Name="Condition" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBox Text="{x:Bind Condition, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" MinWidth="280" MaxWidth="420"
+                             PlaceholderText="Condition, for example on(&quot;media&quot;)" AutomationProperties.Name="Condition" />
+                    <DropDownButton Tag="{x:Bind}" Padding="8,5" ToolTipService.ToolTip="Choose a condition" AutomationProperties.Name="Choose a condition" AutomationProperties.AutomationId="ConditionMenu">
+                        <DropDownButton.Content><FontIcon Glyph="&#xE8FD;" FontSize="14" /></DropDownButton.Content>
+                        <DropDownButton.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnConditions" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </StackPanel>
             </DataTemplate>
         </mac:StepEditorSelector.If>
         <mac:StepEditorSelector.Else>
@@ -214,8 +261,11 @@
         </mac:StepEditorSelector.Script>
         <mac:StepEditorSelector.RunMacro>
             <DataTemplate x:DataType="mac:RunMacroRow">
-                <ComboBox ItemsSource="{x:Bind Macro.Items, Mode=OneTime}" SelectedItem="{x:Bind Macro.Selected, Mode=TwoWay}" MinWidth="240" PlaceholderText="Choose a macro"
-                          AutomationProperties.Name="Macro to run" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox ItemsSource="{x:Bind Macro.Items, Mode=OneTime}" SelectedItem="{x:Bind Macro.Selected, Mode=TwoWay}" MinWidth="240" PlaceholderText="Choose a macro"
+                              VerticalAlignment="Center" AutomationProperties.Name="Macro to run" />
+                    <CheckBox Content="Wait for its end" IsChecked="{x:Bind Wait, Mode=TwoWay}" Visibility="{x:Bind WaitVisibility}" MinWidth="0" VerticalAlignment="Center" />
+                </StackPanel>
             </DataTemplate>
         </mac:StepEditorSelector.RunMacro>
     </mac:StepEditorSelector>

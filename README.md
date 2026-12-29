@@ -102,6 +102,17 @@ Each screen of a look has a layer set. Two looks, or two screens, can have the s
 
 A slide, a theme slide and a prop can look different for each layer set. In the editor, choose the layer set under the canvas. An edit is then only for the screens that have it, and a dot marks what is not the same as on all screens. The words stay the same everywhere. A slide with its own layout for a layer set does not take the theme and the lower third of that set. "Compare" shows all screens side by side.
 
+## Macros
+
+Settings > Macros has the steps, the triggers and the variables of each macro. "Add step" opens a list of all steps with a search.
+
+- **Steps**: select steps with Ctrl or Shift. The menu of a step turns it off, gives it a note, and copies, duplicates, moves or removes it. An If or a Repeat takes its whole block along, but when you remove it, the steps inside stay. Ctrl+Z takes each edit back.
+- **Take a slide** takes the first slide of an item, a slide by its number, group or label, or the next or the previous slide. "The live item" is the item of the last slide that was taken, so one macro can serve every song. When a group or a label comes more than once, the step takes the next one.
+- **Wait until** waits until a condition is true, with a longest time if you want one. Then the macro goes on or stops. The button next to the condition has ready conditions for layers, timers, items, looks, macros and variables.
+- **Run a macro** can wait for the end of the other macro. **Stop a macro** stops one macro or all others. A slide and a cue can do that too.
+- **If it runs already** says what a second start does: start again, nothing, or run both.
+- **Triggers** start a macro at a time of day, when a timer or media ends, when an item, a group or a look goes live, when a variable changes, or when a service opens. A look or a variable that a macro changes also starts the macros that watch it, but only after the steps of that macro. After 10 macros that start each other, the app stops the chain.
+
 ## Groups, stacks and sides in the editor
 
 Ctrl+G puts the selected objects in a group, and Ctrl+Shift+G takes it apart. A click picks the group. A double click goes into it, Ctrl+click picks one object in it, and Escape goes back out. A group can be in another group. In the object list, the objects of a group are under it, and a drag moves an object into or out of it.

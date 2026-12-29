@@ -25,6 +25,8 @@ public sealed class TriggerRow : Observable
             TriggerKind.MediaEnds => MacroChoices.MediaLayers,
             TriggerKind.ItemLive => MacroChoices.Items,
             TriggerKind.GroupLive => MacroChoices.Groups,
+            TriggerKind.LookLive => MacroChoices.LooksOrAny,
+            TriggerKind.VariableChanges => MacroChoices.Variables,
             _ => [],
         };
         Value = new ChoiceSlot(list, () => t.Value, v => t.Value = (string)v);
@@ -41,7 +43,7 @@ public sealed class TriggerRow : Observable
 
     public string ValueName => Trigger.Kind switch
     {
-        TriggerKind.TimerEnds => "Timer", TriggerKind.MediaEnds => "Layer", TriggerKind.ItemLive => "Service item", TriggerKind.GroupLive => "Slide group", _ => "Time",
+        TriggerKind.TimerEnds => "Timer", TriggerKind.MediaEnds => "Layer", TriggerKind.ItemLive => "Service item", TriggerKind.GroupLive => "Slide group", TriggerKind.LookLive => "Look", TriggerKind.VariableChanges => "Variable", _ => "Time",
     };
 
     /// <summary>Stored as text like "8:50 AM", because the engine compares clock triggers as text it parses.</summary>
@@ -70,6 +72,8 @@ public sealed partial class StepEditorSelector : DataTemplateSelector
     public DataTemplate? GoTo { get; set; }
     public DataTemplate? Wait { get; set; }
     public DataTemplate? WaitMedia { get; set; }
+    public DataTemplate? WaitUntil { get; set; }
+    public DataTemplate? StopMacro { get; set; }
     public DataTemplate? Output { get; set; }
     public DataTemplate? If { get; set; }
     public DataTemplate? Else { get; set; }
@@ -86,7 +90,7 @@ public sealed partial class StepEditorSelector : DataTemplateSelector
         CueRow => Cue, ClearRow => Clear, ClearGroupRow => ClearGroup, AudioInputRow => AudioInput, CaptureStepRow => Capture, MessageRow => Message, TimerRow => Timer, PropRow => Prop, StageRow => Stage,
         WholeLookRow => WholeLook, LookRow => Look, LockRow => Lock, GoToRow => GoTo, WaitRow => Wait, WaitMediaRow => WaitMedia, OutputRow => Output,
         IfRow => If, ElseRow => Else, EndRow => End, RepeatRow => Repeat, SetVariableRow => SetVariable, ScriptRow => Script,
-        RunMacroRow => RunMacro, LayerRow => Layer,
+        RunMacroRow => RunMacro, StopMacroRow => StopMacro, WaitUntilRow => WaitUntil, LayerRow => Layer,
         _ => null,
     }) ?? Empty;
 

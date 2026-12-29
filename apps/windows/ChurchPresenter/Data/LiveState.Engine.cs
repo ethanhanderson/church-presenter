@@ -14,7 +14,7 @@ public sealed partial class LiveState : IScriptHost
     bool _quiet, _dry;
     int _batch, _inMacro;
 
-    void RaiseOutput() { if (!_quiet) OutputChanged?.Invoke(); }
+    void RaiseOutput() { if (_quiet) return; OutputChanged?.Invoke(); LookAtWaits(); }
 
     // ---- Notes: what the engine did not do, and why ----
     /// <summary>Raised when the engine holds or skips something the operator should know about, such as a cue a lock stopped.</summary>
@@ -559,36 +559,6 @@ public sealed partial class LiveState : IScriptHost
     /// <summary>The macro collections, in the order the panel lists them. A macro names the ones it is in.</summary>
     public ObservableCollection<string> MacroCollections { get; } = [];
 
-    sealed class MacroRun
-    {
-        public Macro M = null!;
-        public int Next;
-        public double WaitLeft;
-        public string? WaitLayer;
-        public OutputSnapshot Before = null!;
-        public string Reason = "";
-        /// <summary>Open Repeat blocks: the Repeat step's index and the passes left.</summary>
-        public Stack<(int Start, int Left)> Loops = new();
-        public int Passes;
-        public bool Waiting => WaitLeft > 0 || WaitLayer is not null;
-    }
-    int _callDepth;
-    readonly List<MacroRun> _runs = [];
-
-    /// <summary>Starts a macro. A macro already running starts over. The reason shows in its status and the history.</summary>
-    public void RunMacro(Macro m, string reason = "")
-    {
-        if (_runs.FirstOrDefault(r => r.M == m) is { } old) _runs.Remove(old);
-        m.Log.Clear();
-        if (reason.Length > 0) m.Log.Add($"Started: {reason}");
-        m.LastReason = reason;
-        var run = new MacroRun { M = m, Before = Snapshot(), Reason = reason };
-        _runs.Add(run);
-        m.IsRunning = true;
-        Advance(run);
-    }
-
-
     /// <summary>
     /// Opens a service plan from the Show page's picker. Ensures: the plan becomes current and its items are the running order;
     /// what is on the screens stays there until the operator takes something new; macros with a "When a service opens" trigger
@@ -628,110 +598,6 @@ public sealed partial class LiveState : IScriptHost
         return true;
     }
 
-    public void StopMacro(Macro m)
-    {
-        if (_runs.FirstOrDefault(r => r.M == m) is not { } r) return;
-        m.Log.Add($"Stopped by hand before step {r.Next + 1}");
-        Finish(r, stopped: true);
-    }
-
-    void Advance(MacroRun r)
-    {
-        var m = r.M;
-        r.WaitLeft = 0;
-        r.WaitLayer = null;
-        m.WaitText = "";
-        // A Run-a-macro step starts the other macro inside this one, so keep the outer log and put it back after.
-        var outer = _runLog;
-        _batch++; _inMacro++; _runLog = [.. m.Log]; _active.Push(m);
-        try { Interpret(r, dry: false); }
-        finally
-        {
-            var log = _runLog!;
-            _batch--; _inMacro--; _runLog = outer; _active.Pop();
-            m.Log.Clear();
-            foreach (var line in log) m.Log.Add(line);
-        }
-        if (!r.Waiting && r.Next >= m.Steps.Count) Finish(r, stopped: false);
-        RaiseOutput();
-    }
-
-    /// <summary>
-    /// Runs steps from where the run stands until it ends or waits. If, Else, Repeat and End steer the order.
-    /// In a dry run waits are listed and skipped, and Run-a-macro plays the other macro's steps inline.
-    /// </summary>
-    void Interpret(MacroRun r, bool dry)
-    {
-        var m = r.M;
-        while (r.Next < m.Steps.Count && !r.Waiting)
-        {
-            int at = r.Next;
-            var step = m.Steps[at];
-            if (!dry) m.CurrentStep = at;
-            r.Next++;
-            switch (step)
-            {
-                case WaitStep w when dry:
-                case WaitMediaStep when dry:
-                    Log(step.Summary);
-                    break;
-                case WaitStep w:
-                    r.WaitLeft = Math.Max(1, Math.Round(w.Seconds));
-                    m.WaitText = $"waiting {r.WaitLeft:0} s";
-                    Log($"Waiting {w.Seconds:0.#} s");
-                    break;
-                case WaitMediaStep wm when MediaPlaying(wm.Layer) is { } t:
-                    r.WaitLayer = wm.Layer;
-                    m.WaitText = $"waiting for {t.Title}";
-                    Log($"Waiting for {t.Title} to end");
-                    break;
-                case WaitMediaStep wm:
-                    Log($"Nothing ends on {MacroStep.LayerName(wm.Layer)}: went on");
-                    break;
-                case IfStep i:
-                    bool yes = Script.Truthy(Eval(i.Condition, at));
-                    Log($"If {i.Condition}: {(yes ? "yes" : "no")}");
-                    if (!yes) r.Next = BlockEnd(m, at, stopAtElse: true) + 1;
-                    break;
-                case ElseStep:
-                    // Reached by finishing the true branch: skip the false branch.
-                    r.Next = BlockEnd(m, at, stopAtElse: false) + 1;
-                    break;
-                case RepeatStep rp:
-                    int times = (int)Math.Floor(Script.Truthy(Eval(rp.Times, at)) ? ToNumber(Eval(rp.Times, at)) : 0);
-                    if (times <= 0) { r.Next = BlockEnd(m, at, stopAtElse: false) + 1; Log("Repeat 0 times: skipped"); }
-                    else r.Loops.Push((at, times));
-                    break;
-                case EndStep:
-                    if (r.Loops.Count > 0 && BlockEnd(m, r.Loops.Peek().Start, stopAtElse: false) == at)
-                    {
-                        var (start, left) = r.Loops.Pop();
-                        if (left > 1)
-                        {
-                            if (++r.Passes > 500) { Log("Stopped: more than 500 repeats"); r.Next = m.Steps.Count; break; }
-                            r.Loops.Push((start, left - 1));
-                            r.Next = start + 1;
-                        }
-                    }
-                    break;
-                case SetVariableStep sv:
-                    var value = Eval(sv.Value, at);
-                    SetVariable(sv.Name, value); // A dry run restores the variables afterwards.
-                    Log($"{sv.Name} = {Script.Text(value)}");
-                    break;
-                case ScriptStep sc:
-                    foreach (var line in Script.Run(sc.Code, this)) Log(line);
-                    break;
-                case RunMacroStep rm:
-                    RunNested(m, rm.Macro, dry);
-                    break;
-                default:
-                    Execute(step);
-                    break;
-            }
-        }
-    }
-
     object Eval(string expr, int stepIndex)
     {
         try { return Script.Evaluate(expr, this); }
@@ -740,39 +606,6 @@ public sealed partial class LiveState : IScriptHost
 
     static double ToNumber(object v) => v is double d ? d : double.TryParse(Script.Text(v), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : 0;
 
-    /// <summary>The index of the End (or, if asked, the Else) that closes the block opened at index open.</summary>
-    static int BlockEnd(Macro m, int open, bool stopAtElse)
-    {
-        int depth = 0;
-        for (int j = open + 1; j < m.Steps.Count; j++)
-        {
-            switch (m.Steps[j])
-            {
-                case IfStep or RepeatStep: depth++; break;
-                case ElseStep when depth == 0 && stopAtElse: return j;
-                case EndStep when depth == 0: return j;
-                case EndStep: depth--; break;
-            }
-        }
-        return m.Steps.Count - 1;
-    }
-
-    // The macros whose steps are running now, innermost on top; a macro may not start one of them again.
-    readonly Stack<Macro> _active = new();
-
-    void RunNested(Macro? caller, string name, bool dry)
-    {
-        if (Macros.FirstOrDefault(x => x.Name == name) is not { } other) { Skip($"No macro named {name}"); return; }
-        if (other == caller || _active.Contains(other) || _callDepth >= 4) { Skip($"Skipped {name}: a macro cannot run itself or nest more than 4 deep"); return; }
-        _callDepth++;
-        try
-        {
-            if (dry) { Log($"Runs {name}:"); _active.Push(other); try { Interpret(new MacroRun { M = other }, dry: true); } finally { _active.Pop(); } }
-            else { Log($"Started macro {name}"); RunMacro(other, $"run by {caller?.Name ?? "a macro"}"); }
-        }
-        finally { _callDepth--; }
-    }
-
     // ---- Variables and the script host ----
     public ObservableCollection<MacroVariable> Variables { get; } = [];
 
@@ -780,10 +613,13 @@ public sealed partial class LiveState : IScriptHost
 
     public void SetVariable(string name, object value)
     {
-        if (Variables.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)) is { } v) v.Value = value;
-        else Variables.Add(new MacroVariable { Name = name, Value = value });
+        var v = Variables.FirstOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (v is not null && Equals(v.Value, value)) return;
+        if (v is not null) v.Value = value; else Variables.Add(new MacroVariable { Name = name, Value = value });
         // A message that shows {var:name} must follow the variable, as a {timer:name} message follows its timer.
         foreach (var m in Messages) RefreshMessage(m);
+        LookAtWaits();
+        FireLater(TriggerKind.VariableChanges, name, $"{name} is now {Script.Text(value)}");
     }
 
     public object Call(string name, IReadOnlyList<object> a, bool commandsAllowed)
@@ -824,15 +660,15 @@ public sealed partial class LiveState : IScriptHost
             case "look": Execute(a.Count == 1 ? new LookStep { Look = S(0) } : new LookStep { Screen = S(0), Look = S(1) }); return true;
             case "lock": Execute(new LockStep { Layer = Lay(0).Key, Lock = true }); return true;
             case "unlock": Execute(new LockStep { Layer = Lay(0).Key, Lock = false }); return true;
-            case "goto" when a.Count > 1:
+            // goto("Doxology", 2) is a number; goto("Doxology", "Chorus") is a group, or a label when the item has no such group.
+            case "goto" when a.Count > 1 && a[1] is string part:
             {
-                if (Items.FirstOrDefault(i => i.Title == S(0)) is not { } to) { Skip($"No item named {S(0)} in this service"); return true; }
-                int first = FirstOf(to), n = (int)ToNumber(a[1]);
-                if (n < 1 || n > Slides.Count(s => s.Item == to)) { Skip($"{to.Title} has no slide {n}"); return true; }
-                TakeSlide(first + n - 1);
-                Log($"Went to slide {n} of {to.Title}");
+                var by = new GoToStep { Item = S(0), Pick = SlidePick.Group, Name = part };
+                Execute(PlacesFor(by) is { Count: > 0 } ? by : new GoToStep { Item = S(0), Pick = SlidePick.Label, Name = part });
                 return true;
             }
+            case "goto" when a.Count > 1 && ToNumber(a[1]) < 1: Skip($"{S(0)} has no slide {Script.Text(a[1])}"); return true;
+            case "goto" when a.Count > 1: Execute(new GoToStep { Item = S(0), Pick = SlidePick.Number, Number = (int)ToNumber(a[1]) }); return true;
             case "goto": Execute(new GoToStep { Item = S(0) }); return true;
             case "next": Step(1); return true;
             case "back": Step(-1); return true;
@@ -856,6 +692,9 @@ public sealed partial class LiveState : IScriptHost
             case "start": Execute(new TimerStep { Timer = Tim(0).Name, Op = a.Count > 1 ? TimerOp.Restart : TimerOp.Start, Length = a.Count > 1 ? Math.Max(1, ToNumber(a[1])) : 0 }); return true;
             case "stop": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Stop }); return true;
             case "reset": Execute(new TimerStep { Timer = Tim(0).Name, Op = TimerOp.Reset }); return true;
+            case "macro": return (Macros.FirstOrDefault(m => string.Equals(m.Name, S(0), StringComparison.OrdinalIgnoreCase)) ?? throw new ScriptError($"No macro named {S(0)}")).IsRunning;
+            case "livelook": return LiveLookName;
+            case "stopmacro": StopFor(new StopMacroStep { Macro = a.Count == 0 ? "" : S(0) }); return true;
             case "run": RunNested(_active.Count > 0 ? _active.Peek() : null, S(0), _dry); return true;
             case "layer": { var l = Lay(0); if (l.IsCustom) SetLayer(l.Key, S(1)); else Skip($"{l.Name} is built in: use play(), show() or prop()"); return true; }
             case "opacity": SetOpacity(Lay(0).Key, ToNumber(a.Count > 1 ? a[1] : 1.0), a.Count > 2 ? ToNumber(a[2]) : 0); return true;
@@ -880,51 +719,41 @@ public sealed partial class LiveState : IScriptHost
         Log($"Went to slide {NumberOf(at)} of {Slides[at].Item.Title}");
     }
 
-    /// <summary>The transport that will end on a layer, or null when the layer is off, still, or looping.</summary>
-    TransportSource? MediaPlaying(string key) =>
-        L(key).IsOn && Transport.FirstOrDefault(t => t.LayerKey == key) is { IsPlaying: true, IsLooping: false } t ? t : null;
-
-    void Finish(MacroRun r, bool stopped)
+    /// <summary>The slides that a step can mean, by their places in the show; null when its item is not there. Next and Previous have none.</summary>
+    List<int>? PlacesFor(GoToStep g)
     {
-        _runs.Remove(r);
-        var m = r.M;
-        m.IsRunning = false;
-        m.CurrentStep = -1;
-        m.WaitText = "";
-        m.LastRun = DateTime.Now;
-        Commit($"Macro {m.Name}{(stopped ? " (stopped)" : "")}{(r.Reason.Length > 0 ? $" · {r.Reason}" : "")}", m.Glyph, r.Before);
-        RaiseOutput();
+        var item = g.Item.Length == 0 ? TakenItem : Items.FirstOrDefault(i => i.Title == g.Item);
+        if (item is null) return null;
+        var mine = Enumerable.Range(0, Slides.Count).Where(i => Slides[i].Item == item).ToList();
+        return g.Pick switch
+        {
+            SlidePick.Number => mine.Skip(g.Number - 1).Take(1).ToList(),
+            SlidePick.Group => mine.Where(i => Slides[i].Group.Equals(g.Name, StringComparison.OrdinalIgnoreCase) && StartsGroup(i)).ToList(),
+            SlidePick.Label => mine.Where(i => Slides[i].SlideLabel.Equals(g.Name, StringComparison.OrdinalIgnoreCase)).ToList(),
+            _ => mine.Take(1).ToList(),
+        };
     }
 
-    /// <summary>
-    /// Fires a slide's actions as it goes live, inside the slide's own history entry, so one undo takes back the slide
-    /// and what its actions did.
-    /// Requires: s is the slide that TakeSlide just took live.
-    /// Ensures: each action runs once, in order, through the same code as a macro step; locked layers stay as they are;
-    /// a step that cannot run (no such timer, prop, message, look or macro) is skipped with a note, and the actions
-    /// after it still run.
-    /// Returns the macros that the slide's Run-macro actions start. TakeSlide starts them after it commits the slide,
-    /// because a macro run inside this batch could not write its own history entry. A macro whose steps are running
-    /// now is left out with a note: a macro that goes to a slide that runs the same macro would never end.
-    /// </summary>
-    List<Macro> RunSlideActions(Slide s)
+    void Take(GoToStep g)
     {
-        var start = new List<Macro>();
-        if (s.Actions.Count == 0) return start;
-        _batch++;
-        try
+        if (g.Pick is SlidePick.Next or SlidePick.Previous) { Step(g.Pick == SlidePick.Next ? 1 : -1); return; }
+        if (PlacesFor(g) is not { } places) { Skip(g.Item.Length == 0 ? "No slide was taken yet, so there is no item to take one of" : $"No item named {g.Item} in this service"); return; }
+        var title = g.Item.Length == 0 ? TakenItem!.Title : g.Item;
+        if (places.Count == 0)
         {
-            foreach (var step in s.Actions.Steps.ToList())
-            {
-                if (step is not RunMacroStep rm) { Execute(step); continue; }
-                if (Macros.FirstOrDefault(x => x.Name == rm.Macro) is not { } m) Skip($"No macro named {rm.Macro}");
-                else if (_active.Contains(m) || start.Contains(m)) Skip($"Skipped macro {m.Name}: it is running this slide");
-                else if (_dry) Log($"Runs macro {m.Name}");
-                else start.Add(m);
-            }
+            Skip(g.Pick switch { SlidePick.Number => $"{title} has no slide {g.Number}", SlidePick.Group => $"{title} has no group {g.Name}", SlidePick.Label => $"{title} has no slide with the label {g.Name}", _ => $"{title} has no slides" });
+            return;
         }
-        finally { _batch--; }
-        return start;
+        int at = NextOf(places);
+        TakeSlide(at);
+        Log(g.Pick == SlidePick.First ? $"Went to {title}" : $"Went to slide {NumberOf(at)} of {title}");
+    }
+
+    /// <summary>The first of these places after the slide that was taken last, or the first of all. The places are in one item, in order.</summary>
+    internal int NextOf(IReadOnlyList<int> places)
+    {
+        int now = Slides[places[0]].Item == TakenItem ? TakenIndex : -1;
+        return places.FirstOrDefault(i => i > now, places[0]);
     }
 
     void Execute(MacroStep step)
@@ -992,8 +821,10 @@ public sealed partial class LiveState : IScriptHost
                 Log($"{(l.Lock ? "Locked" : "Unlocked")} {L(l.Layer).Name}");
                 break;
             case GoToStep g:
-                if (Items.FirstOrDefault(i => i.Title == g.Item) is { Slides.Count: > 0 } item) { TakeItem(item); Log($"Went to {item.Title}"); }
-                else Skip($"No item named {g.Item} in this service");
+                Take(g);
+                break;
+            case StopMacroStep sm:
+                StopFor(sm);
                 break;
             case LayerStep ls:
                 if (Layers.FirstOrDefault(x => x.Key == ls.Layer || x.Name == ls.Layer) is { } target)
@@ -1008,86 +839,6 @@ public sealed partial class LiveState : IScriptHost
                 Log($"{o.Group} output {(o.On ? "on" : "off")}");
                 break;
         }
-    }
-
-    /// <summary>
-    /// Plays a macro on a copy of the output and returns what the screens would show, what changes, and every note,
-    /// without touching the live output. Waits are listed, not waited. ProPresenter has no way to see a macro before it fires.
-    /// </summary>
-    public (OutputSnapshot After, List<string> Changes, List<string> Notes) DryRun(Macro m)
-    {
-        var before = Snapshot();
-        var locks = Layers.ToDictionary(l => l.Key, l => (l.IsLocked, l.Held));
-        var messages = Messages.Select(x => (x, x.IsShowing, x.HideLeft)).ToList();
-        var lastClear = _lastClear?.ToList();
-        var variables = Variables.Select(v => (v.Name, v.Value)).ToList();
-        _drySkips.Clear();
-        var notes = new List<string>();
-        OutputSnapshot after;
-        _quiet = true; _dry = true; _batch++; _inMacro++; _dryNotes = notes;
-        try
-        {
-            if (m.Reindent() is { } problem) notes.Add(problem);
-            _active.Push(m);
-            try { Interpret(new MacroRun { M = m }, dry: true); } finally { _active.Pop(); }
-            after = Snapshot();
-        }
-        finally
-        {
-            RestoreCore(before);
-            foreach (var l in Layers) (l.IsLocked, l.Held) = locks[l.Key];
-            foreach (var (msg, showing, left) in messages) { msg.IsShowing = showing; msg.HideLeft = left; }
-            _lastClear = lastClear;
-            // Put the values back on the same objects, so lists bound to them stay put; drop variables the run made.
-            foreach (var v in Variables.ToList())
-            {
-                var old = variables.FirstOrDefault(x => x.Name == v.Name);
-                if (old.Name is null) Variables.Remove(v); else v.Value = old.Value;
-            }
-            _batch--; _inMacro--; _dry = false; _dryNotes = null;
-            MarkLiveItem();
-            _quiet = false;
-            // The dry run may have changed these through their setters; tell the switches the real values again.
-            Raise(nameof(AudienceOn)); Raise(nameof(StageOn)); Raise(nameof(StageMessage));
-        }
-        return (after, after.ChangesFrom(before, Layers), notes);
-    }
-
-    // ---- Triggers ----
-    bool _attended = true;
-    /// <summary>
-    /// False while the app runs with no window, for an agent. Macros then do not start by themselves, because no operator sees
-    /// what they do. The macros for "when a service opens" run when the window comes.
-    /// </summary>
-    public bool IsAttended
-    {
-        get => _attended;
-        set
-        {
-            if (_attended == value) return;
-            _attended = value;
-            if (value) FireTriggers(TriggerKind.ShowOpens, "", $"the {ServiceName} service opened");
-        }
-    }
-
-    string _lastClock = "";
-
-    /// <summary>
-    /// Starts every macro with a matching trigger. Changes a macro's own steps make never start other macros,
-    /// so two macros cannot set each other off in a loop.
-    /// </summary>
-    void FireTriggers(TriggerKind kind, string value, string why)
-    {
-        if (_batch > 0 || _dry || !_attended) return;
-        foreach (var m in Macros.ToList())
-            if (m.Triggers.Any(t => t.IsEnabled && t.Kind == kind && Matches(kind, t.Value, value) && t.IsOnDay(DateTime.Now.DayOfWeek)))
-                RunMacro(m, why);
-    }
-
-    static bool Matches(TriggerKind kind, string want, string got)
-    {
-        if (kind != TriggerKind.ClockTime) return string.Equals(want.Trim(), got, StringComparison.OrdinalIgnoreCase);
-        return DateTime.TryParse(want, out var a) && DateTime.TryParse(got, out var b) && a.TimeOfDay == b.TimeOfDay;
     }
 
     // ---- Tick ----
@@ -1130,16 +881,7 @@ public sealed partial class LiveState : IScriptHost
         // The words of a shader can have a timer.
         changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { LayerKind.Slide => LiveSlide?.Shader ?? "", LayerKind.Announcements => Announcement?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
 
-        foreach (var r in _runs.ToList())
-        {
-            if (r.WaitLeft > 0)
-            {
-                r.WaitLeft--;
-                r.M.WaitText = $"waiting {r.WaitLeft:0} s";
-                if (r.WaitLeft <= 0) Advance(r);
-            }
-            else if (r.WaitLayer is { } key && MediaPlaying(key) is null) Advance(r);
-        }
+        foreach (var r in _runs.ToList()) WaitTick(r);
 
         foreach (var (key, cue) in ended) OnMediaEnded(key, cue);
         AdvanceTick();

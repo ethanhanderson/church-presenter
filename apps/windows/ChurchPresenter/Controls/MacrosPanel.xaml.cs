@@ -86,19 +86,22 @@ public sealed partial class MacrosPanel : UserControl
 
     void OnMemberChanged(object? sender, NotifyCollectionChangedEventArgs e) => Rebuild();
 
-    /// <summary>Ensures: Shown holds, in engine order, every macro in the chosen collection, or every macro.</summary>
+    /// <summary>Ensures: Shown holds, in engine order, every macro in the chosen collection, or every macro, whose name has the typed text.</summary>
     void Rebuild()
     {
         var c = Collection;
-        var want = Live.Macros.Where(m => c is null || m.Collections.Contains(c)).ToList();
+        var typed = FilterBox.Text.Trim();
+        var want = Live.Macros.Where(m => (c is null || m.Collections.Contains(c)) && m.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).ToList();
         if (!want.SequenceEqual(Shown))
         {
             Shown.Clear();
             foreach (var m in want) Shown.Add(m);
         }
-        EmptyText.Text = c is null ? "No macros yet" : "No macros in this collection";
+        EmptyText.Text = typed.Length > 0 ? "No macro has this name" : c is null ? "No macros yet" : "No macros in this collection";
         EmptyText.Visibility = Shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    void OnFilterChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Rebuild();
 
     // ---- Run ----
     void OnMacroInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)

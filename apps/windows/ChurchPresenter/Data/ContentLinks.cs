@@ -108,6 +108,7 @@ public static partial class ContentLinks
                         TriggerKind.TimerEnds => V(ContentKind.Timer, t.Value),
                         TriggerKind.ItemLive => V(ContentKind.Presentation, t.Value),
                         TriggerKind.GroupLive => V(ContentKind.Group, t.Value),
+                        TriggerKind.LookLive => V(ContentKind.Look, t.Value),
                         _ => t.Value,
                     };
                 break;
@@ -164,8 +165,13 @@ public static partial class ContentLinks
             case AudioInputStep s: s.Input = v(ContentKind.AudioInput, s.Input); break;
             case CaptureStep s: s.Capture = v(ContentKind.Capture, s.Capture); break;
             case PropStep s: s.Prop = v(ContentKind.Prop, s.Prop); break;
-            case GoToStep s: s.Item = v(ContentKind.Presentation, s.Item); break;
+            case GoToStep s:
+                s.Item = v(ContentKind.Presentation, s.Item);
+                if (s.Pick is SlidePick.Group or SlidePick.Label) s.Name = v(s.Pick == SlidePick.Group ? ContentKind.Group : ContentKind.Label, s.Name);
+                break;
             case RunMacroStep s: s.Macro = v(ContentKind.Macro, s.Macro); break;
+            case StopMacroStep s: s.Macro = v(ContentKind.Macro, s.Macro); break;
+            case WaitUntilStep s: s.Condition = Script(s.Condition, v); break;
             case LookStep s: s.Look = v(s.Screen.Length == 0 ? ContentKind.Look : ScreenLook(s.Screen), s.Look); break;
             // A color or a text on a layer is not a cue, and the names index then leaves it alone.
             case LayerStep s: s.Content = v(ContentKind.MediaCue, s.Content); break;
@@ -185,6 +191,13 @@ public static partial class ContentLinks
     {
         var texts = call.Groups["text"].Captures;
         int at = texts.Count == 1 ? 0 : 1;
+        // goto("Doxology", "Chorus") has two names. The second one is a group or a label.
+        if (texts.Count == 2 && call.Groups["name"].Value.Equals("goto", StringComparison.OrdinalIgnoreCase))
+        {
+            var part = v(ContentKind.Group, texts[1].Value);
+            if (part == texts[1].Value) part = v(ContentKind.Label, part);
+            return With(With(call.Value, texts[1], part), texts[0], v(ContentKind.Presentation, texts[0].Value));
+        }
         ContentKind? kind = (call.Groups["name"].Value.ToLowerInvariant(), texts.Count) switch
         {
             ("play" or "ready", 1) => ContentKind.MediaCue,
@@ -195,18 +208,20 @@ public static partial class ContentLinks
             ("layer", 2) => ContentKind.MediaCue,
             ("timer" or "running" or "start" or "stop" or "reset", 1) => ContentKind.Timer,
             ("cleargroup", 1) => ContentKind.ClearGroup,
-            ("run", 1) => ContentKind.Macro,
+            ("run" or "stopmacro" or "macro", 1) => ContentKind.Macro,
             ("input" or "mute" or "signal", 1) => ContentKind.AudioInput,
             ("capture" or "capturing", 1) => ContentKind.Capture,
             ("goto", 1) => ContentKind.Presentation,
             _ => null,
         };
-        if (kind is not { } k) return call.Value;
-        var text = texts[at];
+        return kind is { } k ? With(call.Value, texts[at], v(k, texts[at].Value)) : call.Value;
+
         // A script has no way to write a quote inside a text, so a name with one keeps the old text.
-        var now = v(k, text.Value);
-        int from = text.Index - call.Index;
-        return now == text.Value || now.Contains('"') ? call.Value : call.Value[..from] + now + call.Value[(from + text.Length)..];
+        string With(string all, Capture text, string now)
+        {
+            int from = text.Index - call.Index;
+            return now == text.Value || now.Contains('"') ? all : all[..from] + now + all[(from + text.Length)..];
+        }
     });
 
     [GeneratedRegex(@"\{timer:([^}]+)\}")] private static partial Regex TimerToken();

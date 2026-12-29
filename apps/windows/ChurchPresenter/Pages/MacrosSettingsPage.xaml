@@ -96,6 +96,8 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+                <AutoSuggestBox x:Name="MacroFilter" PlaceholderText="Filter" QueryIcon="Find" Margin="0,0,8,0" TextChanged="OnFilterTyped"
+                                AutomationProperties.Name="Filter macros" AutomationProperties.AutomationId="MacroPageFilter" />
                 <ComboBox x:Name="CollectionBox" HorizontalAlignment="Stretch" Margin="0,0,8,0" SelectionChanged="OnCollectionPicked"
                           AutomationProperties.Name="Macro collection" AutomationProperties.AutomationId="MacroPageCollection">
                     <FlyoutBase.AttachedFlyout>
@@ -248,11 +250,11 @@
                         <Grid>
                             <StackPanel>
                                 <TextBlock Text="Steps" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                <TextBlock Text="Run top to bottom. A wait holds the next step. Drag a row to change the order." Style="{StaticResource CaptionTextBlockStyle}"
+                                <TextBlock Text="Run top to bottom. A wait holds the next step. Drag a row to change the order. Select more than one with Ctrl or Shift." Style="{StaticResource CaptionTextBlockStyle}"
                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
-                        <ListView x:Name="StepList" ItemsSource="{x:Bind StepRows}" SelectionMode="None" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
+                        <ListView x:Name="StepList" ItemsSource="{x:Bind StepRows}" SelectionMode="Extended" KeyDown="OnStepKey" ContextRequested="OnStepContext" CanReorderItems="True" CanDragItems="True" AllowDrop="True"
                                   ItemContainerStyle="{StaticResource StepItemStyle}" ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                   AutomationProperties.Name="Steps" AutomationProperties.AutomationId="MacroSteps">
                             <ListView.ItemTemplate>
@@ -267,26 +269,33 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <!-- The step the running macro is on: a tinted fill and an accent bar, so it reads at a glance. -->
+                                        <!-- The step the running macro is on: a tinted fill, and a play icon in place of the number. The bar at the left is the selection. -->
                                         <Border Grid.ColumnSpan="5" Margin="-8,-10,-4,-10" CornerRadius="{StaticResource OverlayCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                                 Visibility="{x:Bind IsCurrent, Mode=OneWay}" />
-                                        <Rectangle Grid.ColumnSpan="5" Margin="-8,-4,0,-4" Width="3" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="{ThemeResource AccentFillColorDefaultBrush}"
-                                                   Visibility="{x:Bind IsCurrent, Mode=OneWay}" />
+                                        <FontIcon Grid.Column="1" Glyph="&#xE768;" FontSize="14" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                                  Visibility="{x:Bind IsCurrent, Mode=OneWay}" AutomationProperties.Name="Runs now" />
                                         <FontIcon Glyph="&#xE76F;" FontSize="14" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorTertiaryBrush}" ToolTipService.ToolTip="Drag to change the order" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Number, Mode=OneWay}" MinWidth="16" TextAlignment="Right" VerticalAlignment="Center"
+                                        <TextBlock Grid.Column="1" Text="{x:Bind Number, Mode=OneWay}" MinWidth="16" Visibility="{x:Bind controls:Ui.Hide(IsCurrent), Mode=OneWay}" TextAlignment="Right" VerticalAlignment="Center"
                                                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                         <Border Grid.Column="2" Width="32" Height="32" CornerRadius="4" VerticalAlignment="Center" Background="{ThemeResource ControlFillColorSecondaryBrush}">
                                             <FontIcon Glyph="{x:Bind Step.Glyph}" FontSize="16" />
                                         </Border>
                                         <StackPanel Grid.Column="3" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock Text="{x:Bind Step.Kind}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <ContentControl Content="{x:Bind}" ContentTemplateSelector="{StaticResource StepEditors}" HorizontalContentAlignment="Stretch" IsTabStop="False" />
+                                            <TextBlock Text="{x:Bind mac:StepRow.Title(Step.Kind, Step.IsEnabled, Step.Rests), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <ContentControl Content="{x:Bind}" ContentTemplateSelector="{StaticResource StepEditors}" HorizontalContentAlignment="Stretch" IsTabStop="False"
+                                                            Opacity="{x:Bind mac:StepRow.Strength(Step.Rests), Mode=OneWay}" />
+                                            <!-- The operator's own words about the step. -->
+                                            <Grid ColumnSpacing="6" Visibility="{x:Bind local:MacrosSettingsPage.Shown(Step.Note), Mode=OneWay}">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="&#xE70B;" FontSize="12" Margin="0,2,0,0" VerticalAlignment="Top" Style="{StaticResource SecondaryIconStyle}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Step.Note, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" />
+                                            </Grid>
                                             <TextBlock Text="{x:Bind Step.Error, Mode=OneWay}" Visibility="{x:Bind local:MacrosSettingsPage.Shown(Step.Error), Mode=OneWay}" TextWrapping="Wrap"
                                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                                         </StackPanel>
-                                        <Button Grid.Column="4" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" Tag="{x:Bind}" Click="OnDeleteStep"
-                                                ToolTipService.ToolTip="Remove step" AutomationProperties.Name="Remove step">
-                                            <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                        <Button Grid.Column="4" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" Tag="{x:Bind}" Click="OnStepMore"
+                                                ToolTipService.ToolTip="More options" AutomationProperties.Name="More options" AutomationProperties.AutomationId="StepMore">
+                                            <FontIcon Glyph="&#xE712;" FontSize="14" />
                                         </Button>
                                     </Grid>
                                 </DataTemplate>
@@ -297,36 +306,9 @@
                             <DropDownButton x:Name="AddStepButton" AutomationProperties.Name="Add step" AutomationProperties.AutomationId="AddStepButton">
                                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Add step" /></StackPanel>
                                 <DropDownButton.Flyout>
-                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                        <MenuFlyoutItem Text="Play media or audio" Tag="cue" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Clear layers" Tag="clear" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE894;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Clear a group" Tag="cleargroup" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE894;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Show a prop" Tag="prop" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xECA5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Show or hide a message" Tag="message" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8BD;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Stage message" Tag="stage" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Switch the look" Tag="wholelook" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE890;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Set one screen's layers" Tag="look" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Turn an output on or off" Tag="output" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7E8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Set a layer" Tag="layer" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE81E;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutSeparator />
-                                        <MenuFlyoutItem Text="Lock or unlock a layer" Tag="lock" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE72E;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Control a timer" Tag="timer" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE916;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Turn an audio input on or off" Tag="input" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE720;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Start or stop a recording or stream" Tag="capture" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Go to an item" Tag="goto" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AB;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutSeparator />
-                                        <MenuFlyoutItem Text="Wait" Tag="wait" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE823;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Wait for media to end" Tag="waitmedia" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE9F5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutSeparator />
-                                        <!-- Logic: an If or a Repeat comes with its End, so the new block is valid at once. -->
-                                        <MenuFlyoutItem Text="If" Tag="if" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AB;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Else" Tag="else" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7A7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="End" Tag="end" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE738;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Repeat" Tag="repeat" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8EE;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Set a variable" Tag="setvar" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE943;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Script" Tag="script" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE943;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                        <MenuFlyoutItem Text="Run a macro" Tag="runmacro" Click="OnAddStep"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE945;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                                    </MenuFlyout>
+                                    <Flyout x:Name="AddStepFlyout" Placement="Bottom" Opened="OnAddOpening" ShouldConstrainToRootBounds="False">
+                                        <mac:StepPicker x:Name="Picker" />
+                                    </Flyout>
                                 </DropDownButton.Flyout>
                             </DropDownButton>
                             <Button x:Name="ScriptHelpButton" Click="OnScriptHelp" AutomationProperties.Name="Script functions" AutomationProperties.AutomationId="ScriptHelpButton"
@@ -384,6 +366,10 @@
                         <Button x:Name="AddTriggerButton" Click="OnAddTrigger" AutomationProperties.Name="Add trigger" AutomationProperties.AutomationId="AddTriggerButton">
                             <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Add trigger" /></StackPanel>
                         </Button>
+                        <tk:SettingsCard Header="If it runs already" Description="What happens when something starts this macro again before it ends." Margin="0,8,0,0">
+                            <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EE;" /></tk:SettingsCard.HeaderIcon>
+                            <ComboBox x:Name="AgainBox" MinWidth="240" SelectionChanged="OnAgainPicked" AutomationProperties.Name="If it runs already" AutomationProperties.AutomationId="MacroAgain" />
+                        </tk:SettingsCard>
                     </StackPanel>
 
                     <!-- ===== Dry run and last run ===== -->

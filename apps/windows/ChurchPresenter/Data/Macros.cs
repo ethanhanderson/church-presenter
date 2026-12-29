@@ -15,11 +15,21 @@ namespace ChurchPresenter.Data;
 [JsonDerivedType(typeof(OutputStep), "output"), JsonDerivedType(typeof(IfStep), "if"), JsonDerivedType(typeof(ElseStep), "else"), JsonDerivedType(typeof(EndStep), "end")]
 [JsonDerivedType(typeof(RepeatStep), "repeat"), JsonDerivedType(typeof(SetVariableStep), "set"), JsonDerivedType(typeof(ScriptStep), "script"), JsonDerivedType(typeof(RunMacroStep), "macro")]
 [JsonDerivedType(typeof(ClearGroupStep), "clearGroup"), JsonDerivedType(typeof(AudioInputStep), "input"), JsonDerivedType(typeof(CaptureStep), "capture")]
+[JsonDerivedType(typeof(WaitUntilStep), "waitUntil"), JsonDerivedType(typeof(StopMacroStep), "stopMacro")]
 public abstract class MacroStep : Observable
 {
     public abstract string Kind { get; }
     public abstract string Glyph { get; }
     public abstract string Summary { get; }
+    bool _on = true;
+    /// <summary>A step that is off stays in the macro and does nothing. With an If or a Repeat, all steps in its block are off too.</summary>
+    [SkipUsual(true)] public bool IsEnabled { get => _on; set => Edit(ref _on, value); }
+    string _note = "";
+    /// <summary>What the operator wrote about the step. The engine does not read it.</summary>
+    [SkipEmpty] public string Note { get => _note; set => Set(ref _note, value); }
+    bool _rests;
+    /// <summary>True when the step does not run, because it is off or its block is. <see cref="Macro.Reindent"/> sets it.</summary>
+    public bool Rests { get => _rests; internal set => Set(ref _rests, value); }
     int _depth;
     /// <summary>How deep the step sits inside If and Repeat blocks. The editor indents by it.</summary>
     [JsonIgnore] public int Depth { get => _depth; set { if (Set(ref _depth, value)) Raise(nameof(Indent)); } }
@@ -184,14 +194,33 @@ public sealed class LockStep : MacroStep
     public override string Summary => $"{(Lock ? "Lock" : "Unlock")} {LayerName(Layer)}";
 }
 
-/// <summary>Takes the first slide of a service item live.</summary>
+/// <summary>Which slide a Take a slide step takes. The numbers are stored.</summary>
+public enum SlidePick { First = 0, Number = 1, Group = 2, Label = 3, Next = 4, Previous = 5 }
+
+/// <summary>Takes a slide live: one of a service item, or the next or the previous one, as the arrow keys do.</summary>
 public sealed class GoToStep : MacroStep
 {
-    string _item = "";
+    string _item = "", _name = "";
+    SlidePick _pick;
+    int _number = 1;
+    /// <summary>The title of the item. Empty: the item of the slide that was taken last, whatever it is. Next and Previous do not use it.</summary>
     public string Item { get => _item; set => Edit(ref _item, value); }
-    public override string Kind => "Go to an item";
+    [SkipUsual(SlidePick.First)] public SlidePick Pick { get => _pick; set => Edit(ref _pick, value); }
+    /// <summary>For <see cref="SlidePick.Number"/>: the place of the slide in its item, from 1.</summary>
+    [SkipUsual(1)] public int Number { get => _number; set => Edit(ref _number, Math.Max(1, value)); }
+    /// <summary>The name of the group or the label.</summary>
+    [SkipEmpty] public string Name { get => _name; set => Edit(ref _name, value); }
+    public override string Kind => "Take a slide";
     public override string Glyph => "\uE72A";
-    public override string Summary => $"Go to {Item}";
+    public override string Summary => Pick switch
+    {
+        SlidePick.Next => "Take the next slide",
+        SlidePick.Previous => "Take the slide before",
+        SlidePick.Number => $"Take slide {Number}{Of}",
+        SlidePick.Group or SlidePick.Label => Name.Length == 0 ? $"Take a slide: choose a {Pick.ToString().ToLowerInvariant()}" : $"Take {Name}{Of}",
+        _ => Item.Length == 0 ? "Take the first slide again" : $"Go to {Item}",
+    };
+    string Of => Item.Length == 0 ? "" : $" of {Item}";
 }
 
 public sealed class WaitStep : MacroStep
@@ -211,6 +240,28 @@ public sealed class WaitMediaStep : MacroStep
     public override string Kind => "Wait for media to end";
     public override string Glyph => "\uE9F5";
     public override string Summary => $"Wait until {LayerName(Layer)} ends";
+}
+
+/// <summary>What a wait does when its time is over. The numbers are stored.</summary>
+public enum WaitEnd { GoOn = 0, StopMacro = 1 }
+
+/// <summary>
+/// Waits until a condition is true. The engine looks when the show or a variable changes, and each second for what goes on by itself,
+/// such as a timer.
+/// </summary>
+public sealed class WaitUntilStep : MacroStep
+{
+    string _condition = "remaining(\"media\") <= 10";
+    double _limit = 60;
+    WaitEnd _end;
+    public string Condition { get => _condition; set => Edit(ref _condition, value); }
+    /// <summary>The longest wait in seconds; 0 for no limit.</summary>
+    public double Limit { get => _limit; set => Edit(ref _limit, Math.Max(0, value)); }
+    /// <summary>What comes when the condition is still false after the longest wait.</summary>
+    [SkipUsual(WaitEnd.GoOn)] public WaitEnd AtLimit { get => _end; set => Edit(ref _end, value); }
+    public override string Kind => "Wait until";
+    public override string Glyph => "\uE73E";
+    public override string Summary => $"Wait until {Condition}" + (Limit <= 0 ? "" : $", at most {Limit:0.#} s{(AtLimit == WaitEnd.StopMacro ? ", then stop" : "")}");
 }
 
 /// <summary>Sets what a custom layer shows, and or its opacity with a fade. Opacity is in percent.</summary>
@@ -312,10 +363,24 @@ public sealed class ScriptStep : MacroStep
 public sealed class RunMacroStep : MacroStep, ISlideAction
 {
     string _macro = "";
+    bool _wait;
     public string Macro { get => _macro; set => Edit(ref _macro, value); }
+    /// <summary>The next step waits until the other macro ends. A slide action has no next step that could wait, so it does not use this.</summary>
+    [SkipUsual(false)] public bool Wait { get => _wait; set => Edit(ref _wait, value); }
     public override string Kind => "Run a macro";
     public override string Glyph => "\uEA86";
-    public override string Summary => $"Run macro {Macro}";
+    public override string Summary => $"Run macro {Macro}{(Wait ? " and wait for its end" : "")}";
+}
+
+/// <summary>Stops a macro that runs. What it did already stays.</summary>
+public sealed class StopMacroStep : MacroStep, ISlideAction
+{
+    string _macro = "";
+    /// <summary>The name of the macro. It can be the macro of this step, which then ends here. Empty: every macro but this one.</summary>
+    public string Macro { get => _macro; set => Edit(ref _macro, value); }
+    public override string Kind => "Stop a macro";
+    public override string Glyph => "\uE71A";
+    public override string Summary => Macro.Length == 0 ? "Stop all other macros" : $"Stop macro {Macro}";
 }
 
 /// <summary>A macro variable, listed in Settings › Macros so the operator can see and reset the show's state.</summary>
@@ -327,12 +392,15 @@ public sealed class MacroVariable : Observable
     public string Text => Script.Text(Value);
 }
 
-public enum TriggerKind { ClockTime, TimerEnds, MediaEnds, ItemLive, GroupLive, ShowOpens }
+public enum TriggerKind { ClockTime, TimerEnds, MediaEnds, ItemLive, GroupLive, ShowOpens, LookLive, VariableChanges }
+
+/// <summary>What a macro does when something starts it while it runs. The numbers are stored.</summary>
+public enum RunAgain { Restart = 0, Ignore = 1, Both = 2 }
 
 /// <summary>
 /// Something that starts a macro by itself. ProPresenter starts macros by hand, from a slide, from its calendar or at
-/// startup. Here a macro can also start when a service opens (at load and when the operator opens a service), at a clock time, when a timer ends, when media ends, or
-/// when an item or group goes live.
+/// startup. Here a macro can also start when a service opens (at load and when the operator opens a service), at a clock time, when a timer ends, when media ends,
+/// when an item or group goes live, when a look goes live, or when a variable changes.
 /// </summary>
 public sealed class MacroTrigger : Observable
 {
@@ -340,6 +408,7 @@ public sealed class MacroTrigger : Observable
     string _value = "";
     bool _enabled = true;
     public TriggerKind Kind { get => _kind; set { if (Set(ref _kind, value)) Raise(nameof(Summary)); } }
+    /// <summary>The time, or the name of what the trigger watches. Empty with <see cref="TriggerKind.LookLive"/>: every look.</summary>
     public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(Summary)); } }
     public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
     IReadOnlyList<DayOfWeek> _days = [];
@@ -352,7 +421,7 @@ public sealed class MacroTrigger : Observable
         : string.Join(", ", Days.Distinct().Order().Select(d => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(d)));
     /// <summary>When a service opens takes no value, so its row shows no value editor.</summary>
     public bool HasValue => Kind != TriggerKind.ShowOpens;
-    public string Glyph => Kind switch { TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", _ => "\uE8FD" };
+    public string Glyph => Kind switch { TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", TriggerKind.LookLive => "\uE890", TriggerKind.VariableChanges => "\uE8EF", _ => "\uE8FD" };
     public string Summary => Kind switch
     {
         TriggerKind.ClockTime => IsEveryDay ? $"At {Value}" : $"At {Value}, {DaysText}",
@@ -360,12 +429,15 @@ public sealed class MacroTrigger : Observable
         TriggerKind.MediaEnds => $"When {MacroStep.LayerName(Value)} ends",
         TriggerKind.ItemLive => $"When {Value} goes live",
         TriggerKind.ShowOpens => "When a service opens",
+        TriggerKind.LookLive => Value.Length == 0 ? "When the look changes" : $"When look {Value} goes live",
+        TriggerKind.VariableChanges => $"When variable {Value} changes",
         _ => $"When a {Value} slide goes live",
     };
     public static string KindName(TriggerKind k) => k switch
     {
         TriggerKind.ClockTime => "At a time of day", TriggerKind.TimerEnds => "When a timer ends", TriggerKind.MediaEnds => "When media ends",
-        TriggerKind.ItemLive => "When an item goes live", TriggerKind.ShowOpens => "When a service opens", _ => "When a group goes live",
+        TriggerKind.ItemLive => "When an item goes live", TriggerKind.ShowOpens => "When a service opens", TriggerKind.LookLive => "When a look goes live",
+        TriggerKind.VariableChanges => "When a variable changes", _ => "When a group goes live",
     };
 }
 
@@ -387,6 +459,9 @@ public sealed class Macro : Observable, ISelectable, IContent
     public Microsoft.UI.Xaml.Media.SolidColorBrush Brush => new(Color);
     string _shortcut = "";
     public string Shortcut { get => _shortcut; set { if (Set(ref _shortcut, value)) Raise(nameof(Tip)); } }
+    RunAgain _again;
+    /// <summary>What happens when something starts this macro while it runs: it starts over, nothing happens, or it runs twice at one time.</summary>
+    [SkipUsual(RunAgain.Restart)] public RunAgain WhenRunning { get => _again; set => Set(ref _again, value); }
     [Stored] public ObservableCollection<MacroStep> Steps { get; } = [];
     [Stored] public ObservableCollection<MacroTrigger> Triggers { get; } = [];
     /// <summary>
@@ -404,10 +479,12 @@ public sealed class Macro : Observable, ISelectable, IContent
 
     /// <summary>How many step icons the action strip shows before "+N".</summary>
     public const int StripLength = 6;
-    /// <summary>The steps the action strip shows: every step but Else and End, in order.</summary>
-    public List<MacroStep> ActionSteps => Steps.Where(s => !s.IsStructural).Take(StripLength).ToList();
+    /// <summary>The steps that do something: every step that is not off, but for Else and End.</summary>
+    IEnumerable<MacroStep> Working => Steps.Where(s => !s.IsStructural && !s.Rests && s.IsEnabled);
+    /// <summary>The steps the action strip shows, in order.</summary>
+    public List<MacroStep> ActionSteps => Working.Take(StripLength).ToList();
     /// <summary>"+3" when the strip leaves steps out, else empty.</summary>
-    public string MoreActions { get { int n = Steps.Count(s => !s.IsStructural) - StripLength; return n > 0 ? $"+{n}" : ""; } }
+    public string MoreActions { get { int n = Working.Count() - StripLength; return n > 0 ? $"+{n}" : ""; } }
     /// <summary>A card shows this glyph when something starts the macro by itself, as ProPresenter marks startup and calendar macros.</summary>
     public string TriggerGlyph => Triggers.FirstOrDefault(t => t.IsEnabled)?.Glyph ?? "";
     /// <summary>Turns the "When a service opens" trigger on or off, as ProPresenter's Trigger on Startup does.</summary>
@@ -429,8 +506,8 @@ public sealed class Macro : Observable, ISelectable, IContent
     /// <summary>A row reads its steps to screen readers, since the strip shows only icons.</summary>
     public string RowName => IsRunning ? StateName : $"{Name}. {Summary}";
 
-    /// <summary>False for a macro with no steps, or only Else and End; its row says "No steps" in place of the strip.</summary>
-    public bool HasActions => Steps.Any(s => !s.IsStructural);
+    /// <summary>False for a macro in which no step does something; its row says "No steps" in place of the strip.</summary>
+    public bool HasActions => Working.Any();
 
     void RaiseSteps() { Raise(nameof(Summary)); Raise(nameof(HasActions)); Raise(nameof(ActionSteps)); Raise(nameof(MoreActions)); Raise(nameof(Tip)); Raise(nameof(RowName)); }
     void RaiseTriggers() { Raise(nameof(TriggerSummary)); Raise(nameof(TriggerGlyph)); Raise(nameof(RunsWhenShowOpens)); Raise(nameof(StatusText)); Raise(nameof(Tip)); }
@@ -438,7 +515,7 @@ public sealed class Macro : Observable, ISelectable, IContent
     /// <summary>A copy with its own steps, triggers and collections, and no key: a key belongs to one macro.</summary>
     public Macro Duplicate(string name)
     {
-        var copy = new Macro { Name = name, Glyph = Glyph, Color = Color };
+        var copy = new Macro { Name = name, Glyph = Glyph, Color = Color, WhenRunning = WhenRunning };
         foreach (var s in Steps) copy.Steps.Add(s.Copy());
         foreach (var t in Triggers) copy.Triggers.Add(new MacroTrigger { Kind = t.Kind, Value = t.Value, IsEnabled = t.IsEnabled, Days = t.Days });
         foreach (var c in Collections) copy.Collections.Add(c);
@@ -448,7 +525,7 @@ public sealed class Macro : Observable, ISelectable, IContent
     /// <summary>What the last run did, step by step, including steps it skipped and why.</summary>
     public ObservableCollection<string> Log { get; } = [];
 
-    public string Summary => Steps.Count == 0 ? "No steps" : string.Join(" · ", Steps.Take(3).Select(s => s.Summary)) + (Steps.Count > 3 ? $" · {Steps.Count - 3} more" : "");
+    public string Summary => Steps.Where(s => !s.Rests && s.IsEnabled).ToList() is { Count: > 0 } on ? string.Join(" · ", on.Take(3).Select(s => s.Summary)) + (on.Count > 3 ? $" · {on.Count - 3} more" : "") : "No steps";
     public string TriggerSummary => Triggers.Count(t => t.IsEnabled) switch { 0 => "", 1 => Triggers.First(t => t.IsEnabled).Summary, var n => $"{n} triggers" };
 
     bool _running;
@@ -470,9 +547,36 @@ public sealed class Macro : Observable, ISelectable, IContent
     /// <summary>Called after an edit inside a step or trigger, which the collections do not report.</summary>
     public void Touch() { Reindent(); RaiseSteps(); RaiseTriggers(); }
 
-    /// <summary>Sets each step's depth from the If, Repeat, Else and End steps. Returns a structure problem, or null.</summary>
+    /// <summary>
+    /// The steps from an If or a Repeat to its End, by their places. Requires: open is the place of an If or a Repeat. Else is the place of
+    /// the If's own Else, or null. Without an End, the block goes to the last step and is not closed.
+    /// </summary>
+    public (int? Else, int End, bool IsClosed) BlockAt(int open)
+    {
+        int depth = 0;
+        int? other = null;
+        for (int j = open + 1; j < Steps.Count; j++)
+        {
+            switch (Steps[j])
+            {
+                case IfStep or RepeatStep: depth++; break;
+                case ElseStep when depth == 0: other ??= j; break;
+                case EndStep when depth == 0: return (other, j, true);
+                case EndStep: depth--; break;
+            }
+        }
+        return (other, Steps.Count - 1, false);
+    }
+
+    /// <summary>Sets each step's depth from the If, Repeat, Else and End steps, and which steps are off. Returns a structure problem, or null.</summary>
     public string? Reindent()
     {
+        for (int i = 0, off = -1; i < Steps.Count; i++)
+        {
+            var s = Steps[i];
+            if (i > off && !s.IsEnabled && s is IfStep or RepeatStep) off = BlockAt(i).End;
+            s.Rests = i <= off || !s.IsEnabled && !s.IsStructural;
+        }
         int depth = 0;
         string? problem = null;
         foreach (var s in Steps)

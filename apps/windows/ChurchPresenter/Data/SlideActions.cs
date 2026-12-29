@@ -168,9 +168,16 @@ public static class SlideActions
         Add(SlideActionGroup.Show, [], "Stage message", "\uE7F8", () => new StageMessageStep());
         foreach (var macro in live.Macros.ToList())
             Add(SlideActionGroup.Show, ["Macro"], macro.Name, "\uEA86", () => new RunMacroStep { Macro = macro.Name });
+        if (live.Macros.Count > 0) Add(SlideActionGroup.Show, ["Stop a macro"], "All macros", "\uE71A", () => new StopMacroStep());
+        foreach (var macro in live.Macros.ToList())
+            Add(SlideActionGroup.Show, ["Stop a macro"], macro.Name, "\uE71A", () => new StopMacroStep { Macro = macro.Name });
         return list;
     }
 
     /// <summary>One line for a tooltip or the table view: the summaries joined, for example "Restart timer Countdown · Show prop Logo".</summary>
-    public static string Describe(SlideActionList actions) => string.Join(" \u00B7 ", actions.Steps.Select(a => a.Summary));
+    public static string Describe(SlideActionList actions) => string.Join(" \u00B7 ", actions.Steps.Select(TextOf));
+
+    /// <summary>The summary of an action; one that is off says so.</summary>
+    public static string TextOf(MacroStep step) => Label(step.Summary, step.IsEnabled);
+    public static string Label(string summary, bool on) => on ? summary : $"{summary} (off)";
 }

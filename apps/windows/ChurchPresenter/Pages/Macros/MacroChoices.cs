@@ -52,14 +52,51 @@ public static class MacroChoices
     /// <summary>An empty prop name clears the props layer, so it has its own choice.</summary>
     public static List<Choice> Props => [new("", "(all props, clears)"), .. PropCatalog.All.Select(p => new Choice(p.Name, p.Name))];
 
-    /// <summary>Looks apply to audience screens only; stage screens use stage layouts.</summary>
-    public static List<Choice> AudienceScreens => Live.Screens.Where(s => s.Group == ScreenGroup.Audience).Select(s => new Choice(s.Key, s.Name)).ToList();
+    /// <summary>The audience screens, then the stage screens.</summary>
+    public static List<Choice> Screens => Live.Screens.OrderBy(s => s.Group).Select(s => new Choice(s.Key, s.Group == ScreenGroup.Stage ? $"{s.Name} · Stage" : s.Name)).ToList();
+    public static List<Choice> StageLayouts => StageLayout.All.Select(l => new Choice(l.Name, l.Name)).ToList();
 
     /// <summary>The saved looks that switch every audience screen at once.</summary>
     public static List<Choice> WholeLooks => LookPresets.All.Select(l => new Choice(l.Name, l.Name)).ToList();
     public static List<Choice> Looks => LookCatalog.All.Select(l => new Choice(l.Name, l.Name)).ToList();
 
     public static List<Choice> Items => Live.Items.Select(i => new Choice(i.Title, i.Title)).ToList();
+
+    /// <summary>A step without an item takes a slide of the live one, so one macro can serve every song.</summary>
+    public static List<Choice> ItemsOrLive => [new("", "the live item"), .. Items];
+
+    public static List<Choice> SlidePicks =>
+    [
+        new(SlidePick.First, "The first slide of"), new(SlidePick.Number, "Slide number"), new(SlidePick.Group, "The group"), new(SlidePick.Label, "The label"),
+        new(SlidePick.Next, "The next slide"), new(SlidePick.Previous, "The slide before"),
+    ];
+
+    /// <summary>The groups of one item in their order. For the live item it is every group, because that can be each song.</summary>
+    public static List<Choice> GroupsOf(string item) => Of(item, s => s.Group) is { Count: > 0 } mine ? mine : Groups;
+    public static List<Choice> LabelsOf(string item) =>
+        Of(item, s => s.SlideLabel) is { Count: > 0 } mine ? mine : LabelCatalog.All.Select(l => new Choice(l.Name, l.Name)).ToList();
+
+    static List<Choice> Of(string item, Func<Slide, string> name) =>
+        item.Length == 0 ? [] : Live.Slides.Where(s => s.Item.Title == item).Select(name).Where(n => n.Length > 0).Distinct().Select(n => new Choice(n, n)).ToList();
+
+    public static List<Choice> WaitEnds => [new(WaitEnd.GoOn, "go on"), new(WaitEnd.StopMacro, "stop this macro")];
+
+    public static List<Choice> RunAgains => [new(RunAgain.Restart, "Start again from the first step"), new(RunAgain.Ignore, "Do not start again"), new(RunAgain.Both, "Run both at the same time")];
+
+    public static List<Choice> LooksOrAny => [new("", "Any look"), .. WholeLooks];
+
+    /// <summary>The variables that have a value now, and those that a step or a script of a macro sets.</summary>
+    public static List<Choice> Variables
+    {
+        get
+        {
+            var steps = Live.Macros.SelectMany(m => m.Steps).ToList();
+            return Live.Variables.Select(v => v.Name)
+                .Concat(steps.OfType<SetVariableStep>().Select(s => s.Name))
+                .Concat(steps.OfType<ScriptStep>().SelectMany(s => StepChecks.Assigned(s.Code)))
+                .Where(StepChecks.IsVariableName).Distinct(StringComparer.OrdinalIgnoreCase).Order().Select(n => new Choice(n, n)).ToList();
+        }
+    }
 
     public static List<Choice> Groups => Live.Slides.Select(s => s.Group).Where(g => g.Length > 0).Union(GroupCatalog.All.Select(g => g.Name)).Select(g => new Choice(g, g)).ToList();
 
@@ -79,6 +116,9 @@ public static class MacroChoices
     public static List<Choice> VideoFiles => SourceCatalog.All.Where(e => e.Layer == "media" && !e.Missing).Select(e => new Choice(e.Name, e.Name)).ToList();
 
     public static List<Choice> MacrosExcept(Macro? owner) => Live.Macros.Where(m => m != owner).Select(m => new Choice(m.Name, m.Name)).ToList();
+
+    public static List<Choice> MacrosToStop(Macro? owner) =>
+        [new("", owner is null ? "All macros" : "All other macros"), .. owner is null ? new List<Choice>() : [new Choice(owner.Name, "This macro")], .. MacrosExcept(owner)];
 
     /// <summary>What a Set layer step shows on a layer of this kind when the operator has not chosen yet. Built-in layers take no content.</summary>
     public static string DefaultContent(Layer? layer) => layer?.Kind switch
@@ -103,7 +143,8 @@ public static class MacroChoices
         TriggerKind.TimerEnds => Live.Timers.FirstOrDefault()?.Name ?? "",
         TriggerKind.MediaEnds => "media",
         TriggerKind.ItemLive => Live.Items.FirstOrDefault()?.Title ?? "",
-        TriggerKind.ShowOpens => "",
+        TriggerKind.ShowOpens or TriggerKind.LookLive => "",
+        TriggerKind.VariableChanges => Variables.FirstOrDefault()?.Value as string ?? "",
         _ => Groups.FirstOrDefault()?.Value as string ?? "",
     };
 }

@@ -20,7 +20,13 @@ public abstract class StepRow : Observable
     /// <summary>True while the macro runs and this step is the one it is on or waits in.</summary>
     public bool IsCurrent { get => _current; set => Set(ref _current, value); }
 
-    public string RowName => $"Step {Number}, {Step.Kind}";
+    public string RowName => $"Step {Number}, {Step.Kind}{(Step.Rests ? ", off" : "")}";
+
+    // ---- For x:Bind ----
+    /// <summary>The kind, and why the step does not run. A step in a block that is off is not off itself.</summary>
+    public static string Title(string kind, bool on, bool rests) => !on ? $"{kind} · Off" : rests ? $"{kind} · Off with its block" : kind;
+    /// <summary>A step that does not run is paler. Its fields work all the same.</summary>
+    public static double Strength(bool rests) => rests ? 0.5 : 1;
 
     /// <param name="owner">The macro that holds the step. A Run step does not offer it, because a macro cannot run itself.</param>
     /// <param name="stale">Called when the row must be built again, for example when a Set layer step gets a layer of another kind.</param>
@@ -36,11 +42,13 @@ public abstract class StepRow : Observable
         PropStep s => new PropRow(s),
         StageMessageStep s => new StageRow(s),
         LookStep { Screen: "" } s => new WholeLookRow(s),
-        LookStep s => new LookRow(s),
+        LookStep s => new LookRow(s, stale),
         LockStep s => new LockRow(s),
-        GoToStep s => new GoToRow(s),
+        GoToStep s => new GoToRow(s, stale),
         WaitStep s => new WaitRow(s),
         WaitMediaStep s => new WaitMediaRow(s),
+        WaitUntilStep s => new WaitUntilRow(s),
+        StopMacroStep s => new StopMacroRow(s, owner),
         OutputStep s => new OutputRow(s),
         IfStep s => new IfRow(s),
         ElseStep s => new ElseRow(s),
@@ -164,10 +172,28 @@ public sealed class StageRow(StageMessageStep s) : StepRow(s)
     public StageMessageStep S { get; } = s;
 }
 
-public sealed class LookRow(LookStep s) : StepRow(s)
+/// <summary>What one screen shows: a layer set for an audience screen, a layout for a stage screen. Another kind of screen needs another list, so the page builds the row again.</summary>
+public sealed class LookRow : StepRow
 {
-    public ChoiceSlot Screen { get; } = new(MacroChoices.AudienceScreens, () => LiveState.Current.FindScreen(s.Screen)?.Key ?? s.Screen, v => s.Screen = (string)v);
-    public ChoiceSlot Look { get; } = new(MacroChoices.Looks, () => s.Look, v => s.Look = (string)v);
+    public LookRow(LookStep s, Action<StepRow>? stale) : base(s)
+    {
+        IsStage = OnStage(s);
+        Look = new(IsStage ? MacroChoices.StageLayouts : MacroChoices.Looks, () => s.Look, v => s.Look = (string)v);
+        Screen = new(MacroChoices.Screens, () => LiveState.Current.FindScreen(s.Screen)?.Key ?? s.Screen, v =>
+        {
+            s.Screen = (string)v;
+            if (OnStage(s) == IsStage) return;
+            s.Look = (OnStage(s) ? MacroChoices.StageLayouts : MacroChoices.Looks).FirstOrDefault()?.Value as string ?? "";
+            stale?.Invoke(this);
+        });
+    }
+
+    bool IsStage { get; }
+    public ChoiceSlot Screen { get; }
+    public ChoiceSlot Look { get; }
+    public string LookName => IsStage ? "Stage layout" : "Layers";
+
+    static bool OnStage(LookStep s) => LiveState.Current.FindScreen(s.Screen) is { Group: ScreenGroup.Stage };
 }
 
 /// <summary>A step that switches a whole look; it names no screen.</summary>
@@ -182,9 +208,40 @@ public sealed class LockRow(LockStep s) : StepRow(s)
     public ChoiceSlot Layer { get; } = new(MacroChoices.LockableLayers, () => s.Layer, v => s.Layer = (string)v);
 }
 
-public sealed class GoToRow(GoToStep s) : StepRow(s)
+/// <summary>Which slide, then of which item. The names in the second box depend on both, so the page builds the row again when one changes.</summary>
+public sealed class GoToRow : StepRow
 {
-    public ChoiceSlot Item { get; } = new(MacroChoices.Items, () => s.Item, v => s.Item = (string)v);
+    readonly GoToStep _s;
+
+    public GoToRow(GoToStep s, Action<StepRow>? stale) : base(s)
+    {
+        _s = s;
+        Pick = new(MacroChoices.SlidePicks, () => s.Pick, v =>
+        {
+            s.Pick = (SlidePick)v;
+            s.Name = IsNamed ? Names().FirstOrDefault()?.Value as string ?? "" : "";
+            stale?.Invoke(this);
+        });
+        Item = new(MacroChoices.ItemsOrLive, () => s.Item, v => { s.Item = (string)v; if (IsNamed) stale?.Invoke(this); });
+        Name = new(IsNamed ? Names() : [], () => s.Name, v => s.Name = (string)v);
+    }
+
+    List<Choice> Names() => _s.Pick == SlidePick.Group ? MacroChoices.GroupsOf(_s.Item) : MacroChoices.LabelsOf(_s.Item);
+    bool IsNamed => _s.Pick is SlidePick.Group or SlidePick.Label;
+
+    public ChoiceSlot Pick { get; }
+    public ChoiceSlot Item { get; }
+    public ChoiceSlot Name { get; }
+    public Microsoft.UI.Xaml.Visibility NumberVisibility => Controls.Ui.Vis(_s.Pick == SlidePick.Number);
+    public Microsoft.UI.Xaml.Visibility NameVisibility => Controls.Ui.Vis(IsNamed);
+    public Microsoft.UI.Xaml.Visibility ItemVisibility => Controls.Ui.Vis(_s.Pick is not (SlidePick.Next or SlidePick.Previous));
+
+    /// <summary>A cleared NumberBox gives NaN; the row keeps the last good value instead.</summary>
+    public double SlideNumber
+    {
+        get => _s.Number;
+        set { if (!double.IsNaN(value)) _s.Number = (int)Math.Clamp(value, 1, 9999); Raise(nameof(SlideNumber)); }
+    }
 }
 
 /// <summary>A cleared NumberBox gives NaN; the row keeps the last good value instead.</summary>
@@ -200,6 +257,35 @@ public sealed class WaitRow(WaitStep s) : StepRow(s)
 public sealed class WaitMediaRow(WaitMediaStep s) : StepRow(s)
 {
     public ChoiceSlot Layer { get; } = new(MacroChoices.MediaLayers, () => s.Layer, v => s.Layer = (string)v);
+}
+
+public sealed class WaitUntilRow : StepRow, IConditionRow
+{
+    readonly WaitUntilStep _s;
+    public WaitUntilRow(WaitUntilStep s) : base(s)
+    {
+        _s = s;
+        AtLimit = new(MacroChoices.WaitEnds, () => s.AtLimit, v => s.AtLimit = (WaitEnd)v);
+        s.Error = StepChecks.Expression(s.Condition);
+    }
+
+    public string Condition
+    {
+        get => _s.Condition;
+        set { _s.Condition = value; _s.Error = StepChecks.Expression(value); }
+    }
+
+    public void Use(string condition) { Condition = condition; Raise(nameof(Condition)); }
+
+    /// <summary>An empty box is no limit.</summary>
+    public double Limit
+    {
+        get => _s.Limit > 0 ? _s.Limit : double.NaN;
+        set { _s.Limit = double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 86400); Raise(nameof(LimitVisibility)); }
+    }
+
+    public ChoiceSlot AtLimit { get; }
+    public Microsoft.UI.Xaml.Visibility LimitVisibility => Controls.Ui.Vis(_s.Limit > 0);
 }
 
 public sealed class OutputRow(OutputStep s) : StepRow(s)
@@ -226,6 +312,12 @@ public static partial class StepChecks
 
     [GeneratedRegex(@"^[A-Za-z_]\w*$")]
     private static partial Regex VariableName();
+
+    [GeneratedRegex(@"^\s*([A-Za-z_]\w*)\s*=[^=]", RegexOptions.Multiline)]
+    private static partial Regex Assignment();
+
+    /// <summary>The variables that a script gives a value.</summary>
+    public static IEnumerable<string> Assigned(string code) => Assignment().Matches(Lines(code)).Select(m => m.Groups[1].Value);
 
     [GeneratedRegex("^#[0-9A-Fa-f]{6}$")]
     private static partial Regex HexColor();
@@ -259,8 +351,10 @@ public static partial class StepChecks
     public static string Lines(string text) => text.Replace("\r\n", "\n").Replace('\r', '\n');
 }
 
-public sealed class IfRow : StepRow
+public sealed class IfRow : StepRow, IConditionRow
 {
+    public void Use(string condition) { Condition = condition; Raise(nameof(Condition)); }
+
     readonly IfStep _s;
     public IfRow(IfStep s) : base(s) { _s = s; s.Error = StepChecks.Expression(s.Condition); }
 
@@ -327,6 +421,14 @@ public sealed class ScriptRow : StepRow
 public sealed class RunMacroRow(RunMacroStep s, Macro? owner) : StepRow(s)
 {
     public ChoiceSlot Macro { get; } = new(MacroChoices.MacrosExcept(owner), () => s.Macro, v => s.Macro = (string)v);
+    /// <summary>Only a macro has a next step that can wait; a cue has not.</summary>
+    public Microsoft.UI.Xaml.Visibility WaitVisibility => Controls.Ui.Vis(owner is not null);
+    public bool? Wait { get => s.Wait; set { if (value is { } v) s.Wait = v; } }
+}
+
+public sealed class StopMacroRow(StopMacroStep s, Macro? owner) : StepRow(s)
+{
+    public ChoiceSlot Macro { get; } = new(MacroChoices.MacrosToStop(owner), () => s.Macro, v => s.Macro = (string)v);
 }
 
 /// <summary>

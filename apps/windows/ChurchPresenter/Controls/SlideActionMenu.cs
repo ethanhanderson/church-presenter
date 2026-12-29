@@ -75,6 +75,10 @@ public static class SlideActionMenu
     public static void Change(Slide slide, MacroStep old, MacroStep replacement, Action? changed = null) =>
         UndoStack.Edit.Do($"Change action: {replacement.Summary}", () => { slide.Actions.ReplaceExisting(old, replacement); changed?.Invoke(); }, () => { slide.Actions.ReplaceExisting(replacement, old); changed?.Invoke(); });
 
+    /// <summary>An action that is off stays on the slide and does nothing.</summary>
+    public static void Turn(MacroStep step, bool on, Action? changed = null) =>
+        UndoStack.Edit.Do($"Turn {(on ? "on" : "off")} action: {step.Summary}", () => { step.IsEnabled = on; changed?.Invoke(); }, () => { step.IsEnabled = !on; changed?.Invoke(); });
+
     /// <summary>Opens a box at the anchor to type a stage message action's words. Enter or Save keeps them as one undo step.</summary>
     public static void EditWords(FrameworkElement anchor, StageMessageStep step, Action? changed = null)
     {
@@ -118,6 +122,9 @@ public static class SlideActionMenu
         down.Click += (_, _) => Move(slide, step, at + 1, changed);
         var remove = new MenuFlyoutItem { Text = "Remove", Icon = new FontIcon { Glyph = "\uE74D" } };
         remove.Click += (_, _) => Remove(slide, step, changed);
+        var turn = new MenuFlyoutItem { Text = step.IsEnabled ? "Turn off" : "Turn on", Icon = new FontIcon { Glyph = "\uE7E8" } };
+        turn.Click += (_, _) => Turn(step, !step.IsEnabled, changed);
+        items.Add(turn);
         items.Add(up);
         items.Add(down);
         items.Add(new MenuFlyoutSeparator());
@@ -140,7 +147,7 @@ public static class SlideActionMenu
             menu.Items.Clear();
             foreach (var step in slide.Actions.Steps.ToList())
             {
-                var sub = new MenuFlyoutSubItem { Text = step.Summary, Icon = new FontIcon { Glyph = step.Glyph } };
+                var sub = new MenuFlyoutSubItem { Text = SlideActions.TextOf(step), Icon = new FontIcon { Glyph = step.Glyph } };
                 AddActionCommands(sub.Items, slide, step, live, anchor, changed);
                 menu.Items.Add(sub);
             }

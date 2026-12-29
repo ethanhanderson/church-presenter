@@ -578,12 +578,14 @@ public sealed partial class LiveState : Observable
     public bool ApplyLook(string name)
     {
         if (LookPresets.Find(name) is not { } look) return false;
+        var was = LiveLookName;
         foreach (var s in ScreensIn(ScreenGroup.Audience))
             if (look.Layers.TryGetValue(s.Key, out var set)) s.Look = set;
         _lastLook = look.Name;
         Log($"Look {look.Name}");
         Commit($"Look: {look.Name}", "\uE890");
         RaiseOutput();
+        if (was != look.Name) FireLater(TriggerKind.LookLive, look.Name, $"look {look.Name} went live");
         return true;
     }
 
@@ -948,6 +950,7 @@ public sealed partial class LiveState : Observable
         foreach (var macro in macros) RunMacro(macro, $"slide {NumberOf(index)} of {s.Item.Title}");
         if (s.Item != previousItem) FireTriggers(TriggerKind.ItemLive, s.Item.Title, $"{s.Item.Title} went live");
         if (startsGroup) FireTriggers(TriggerKind.GroupLive, s.Group, $"{s.Group} of {s.Item.Title} went live");
+        FireDue();
     }
 
     /// <summary>
@@ -969,6 +972,7 @@ public sealed partial class LiveState : Observable
         RaiseOutput();
         foreach (var macro in macros) RunMacro(macro, $"the cue {s.Item.Title}");
         FireTriggers(TriggerKind.ItemLive, s.Item.Title, $"{s.Item.Title} went live");
+        FireDue();
     }
 
     void MarkLiveItem()
@@ -1219,7 +1223,7 @@ public sealed partial class LiveState : Observable
     /// <summary>Empties the live state and every list of content, and puts back the built-in layers and the screens.</summary>
     internal void Reset(bool manyScreens = false, bool longNames = false)
     {
-        _runs.Clear();
+        _runs.Clear(); _due.Clear();
         _track = null; _selected = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
         foreach (var spot in Spots) spot.Set(-1);
         _place = _layered = _words;

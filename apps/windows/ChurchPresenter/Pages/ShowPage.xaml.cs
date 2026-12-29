@@ -94,7 +94,7 @@ public sealed class SlideItem : Observable
         get
         {
             var steps = Slide.Actions.Steps;
-            var lines = steps.Take(steps.Count > 5 ? 4 : 5).Select(s => new CueLine(s.Glyph, s.Summary)).ToList();
+            var lines = steps.Take(steps.Count > 5 ? 4 : 5).Select(s => new CueLine(s.Glyph, SlideActions.TextOf(s))).ToList();
             if (steps.Count > 5) lines.Add(new("\uE712", $"{steps.Count - 4} more"));
             return lines;
         }
