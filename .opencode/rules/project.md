@@ -1,11 +1,6 @@
----
-description: Rules and the build check for the ChurchPresenter fresh-start branch
-alwaysApply: true
----
+# ChurchPresenter
 
-# ChurchPresenter fresh-start branch
-
-This branch is a new attempt at the app on `master`. `README.md` states the goal, the layout and the known gaps. The app is one WinUI 3 project in `apps/windows/ChurchPresenter`.
+`README.md` states the goal, the layout and the known gaps. The app is one WinUI 3 project in `apps/windows/ChurchPresenter`. Work goes on `master`. The tag `old-app` marks the last commit of the first app, which this one replaced.
 
 ## Rules
 

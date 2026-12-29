@@ -1,8 +1,8 @@
-# ChurchPresenter (fresh-start branch)
+# ChurchPresenter
 
 A native Windows church presentation app (WinUI 3 / .NET 10).
 
-This branch is a new attempt at the same app as `master`. It starts from a portable WinUI prototype that ran on dummy data. The `master` branch keeps the first attempt, with its layered projects, schemas, tests and scripts.
+It replaced a first app with layered projects, schemas and scripts. The tag `old-app` marks the last commit of that one.
 
 ## Goal
 

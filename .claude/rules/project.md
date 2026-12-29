@@ -1,6 +1,6 @@
-# ChurchPresenter fresh-start branch
+# ChurchPresenter
 
-This branch is a new attempt at the app on `master`. `README.md` has the goal, the layout, the build commands and the features that are out of scope. The app is the one project in `apps/windows/ChurchPresenter`; the other projects in `apps/windows` are not part of it.
+`README.md` has the goal, the layout, the build commands and the features that are out of scope. The app is the project in `apps/windows/ChurchPresenter`. Work goes on `master`. The tag `old-app` marks the last commit of the first app, which this one replaced.
 
 ## Decisions
 
@@ -14,4 +14,4 @@ This branch is a new attempt at the app on `master`. `README.md` has the goal, t
 
 - Publish to a folder outside the repo and start `ChurchPresenter.exe` there. A crash writes `crash.log` next to the exe.
 - Drive the changed feature with `winapp ui`. `winapp ui screenshot` draws menus and flyouts wrong, so judge their colors from a real screen capture.
-- After each commit that reaches `fresh-start`, run `apps/windows/Install-Local.ps1` from that commit. The app in the Start menu must always be the last commit.
+- After each commit that reaches `master`, run `apps/windows/Install-Local.ps1` from that commit. The app in the Start menu must always be the last commit.

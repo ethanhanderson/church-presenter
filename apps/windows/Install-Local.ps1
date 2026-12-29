@@ -1,9 +1,9 @@
 # Publishes the current checkout into the folder that the Start menu shortcut
-# "ChurchPresenter (fresh start)" opens, so the installed app is always the last build.
-# Run it after each commit to fresh-start.
+# "ChurchPresenter" opens, so the installed app is always the last build.
+# Run it after each commit to master.
 [CmdletBinding()]
 param(
-    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\ChurchPresenter Fresh Start'),
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\ChurchPresenter'),
     [switch]$NoStart
 )
 $ErrorActionPreference = 'Stop'
