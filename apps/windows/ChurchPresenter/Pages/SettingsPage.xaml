@@ -67,6 +67,11 @@
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EC;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
 
+            <tk:SettingsCard x:Name="NewThemeCard" Header="Theme of new presentations" Description="New songs, scripture and other presentations start with it. Each slide gets the theme slide that is for it.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8A5;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="NewThemeBox" MinWidth="200" MaxWidth="280" SelectionChanged="OnNewThemeChanged" AutomationProperties.Name="Theme of new presentations" AutomationProperties.AutomationId="NewThemeBox" />
+            </tk:SettingsCard>
+
             <TextBlock Text="App" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <tk:SettingsCard x:Name="ThemeCard" Header="App theme">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
@@ -96,6 +101,9 @@
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE946;" /></tk:SettingsExpander.HeaderIcon>
                 <TextBlock x:Name="VersionText" Style="{StaticResource SecondaryBodyTextStyle}" VerticalAlignment="Center" />
                 <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="Setup" Description="What each display is for, the colors of the app, and the theme of new presentations. A library with no presentations can also get the samples.">
+                        <Button x:Name="SetupButton" Content="Open setup" Click="OnSetup" AutomationProperties.AutomationId="OpenSetup" />
+                    </tk:SettingsCard>
                     <tk:SettingsCard x:Name="VersionCard" Header="Versions">
                         <Button x:Name="CopyButton" Content="Copy" Click="OnCopyVersions" AutomationProperties.Name="Copy the versions" AutomationProperties.AutomationId="CopyVersions" />
                     </tk:SettingsCard>

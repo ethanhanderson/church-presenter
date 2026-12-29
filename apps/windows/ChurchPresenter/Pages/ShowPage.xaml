@@ -457,6 +457,24 @@
             </GridView>
             <!-- Placed and shown by UpdateStickyFade while a slide crosses the stuck header's bottom edge. The right margin keeps the scroll bar clear. -->
             <Rectangle x:Name="StickyFade" Height="16" Margin="0,0,14,0" VerticalAlignment="Top" Fill="{ThemeResource StickyFadeBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
+            <!-- A service with no items says what to do first. The commands are also in "+" below. -->
+            <StackPanel x:Name="ServiceEmpty" MaxWidth="480" Padding="16" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" Visibility="Collapsed">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Nothing in this service yet" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Add the first item here, or with + below." Style="{StaticResource SecondaryBodyTextStyle}" HorizontalAlignment="Center" HorizontalTextAlignment="Center" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <Button Click="OnFirstFromText" AutomationProperties.Name="Song or text" AutomationProperties.AutomationId="FirstFromText" ToolTipService.ToolTip="Paste the words. The app makes the slides.">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE77F;" FontSize="14" /><TextBlock Text="Song or text…" /></StackPanel>
+                    </Button>
+                    <Button Click="OnFirstScripture" AutomationProperties.Name="Scripture passage" AutomationProperties.AutomationId="FirstScripture">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE82D;" FontSize="14" /><TextBlock Text="Scripture…" /></StackPanel>
+                    </Button>
+                    <Button Click="OnOpenLibrary" AutomationProperties.Name="Browse the library" AutomationProperties.AutomationId="FirstLibrary">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8F1;" FontSize="14" /><TextBlock Text="Library…" /></StackPanel>
+                    </Button>
+                </StackPanel>
+            </StackPanel>
 
             <!--
                 Show bar, as in ProPresenter: add and the transitions on the left, how slides are laid out on the right.

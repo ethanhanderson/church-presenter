@@ -60,7 +60,7 @@ public sealed partial class DocumentChooser : UserControl
             await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
             Fill(); // The library can rename, copy and delete.
         };
-        NewPresentation.Click += (_, _) => Pick(AddToService(LiveState.Make("New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]), "New presentation"));
+        NewPresentation.Click += (_, _) => Pick(AddToService(ThemeCatalog.DressNew(LiveState.Make("New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")])), "New presentation"));
         NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
@@ -132,7 +132,7 @@ public sealed partial class DocumentChooser : UserControl
     }
 
     /// <summary>Puts a new item in the library and at the end of the service, as one undo step. A title in use gets a number.</summary>
-    static ServiceItem AddToService(ServiceItem item, string step)
+    internal static ServiceItem AddToService(ServiceItem item, string step)
     {
         var live = LiveState.Current;
         item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));

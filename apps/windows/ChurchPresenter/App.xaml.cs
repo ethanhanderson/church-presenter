@@ -105,7 +105,7 @@ public partial class App : Application
         // The controls take as long as the disk, so the window is made while another thread reads the library.
         if (!background) Window = new MainWindow();
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
-        AppLibrary.Open(paths);
+        AppLibrary.Open(paths, samples: false);
         // A DispatcherTimer of XAML does not tick in an app that never had a window. This one does.
         _clock = Queue.CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);

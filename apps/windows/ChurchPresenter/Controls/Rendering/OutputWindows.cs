@@ -332,7 +332,8 @@ static class OutputWindows
     static readonly List<Window> _labels = [];
 
     /// <summary>Shows on every display its number, its name and its screen, for some seconds.</summary>
-    public static async void Identify()
+    /// <param name="use">What a display is for, when that is not in the settings yet.</param>
+    public static async void Identify(Func<Display, string>? use = null)
     {
         if (_labels.Count > 0) return;
         foreach (var d in Displays.All)
@@ -341,7 +342,7 @@ static class OutputWindows
             TextBlock Line(string t, double size) => new() { Text = t, FontSize = size, Foreground = new SolidColorBrush(Colors.White), HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             text.Children.Add(Line(d.Number.ToString(), 96));
             text.Children.Add(Line($"{d.Name} · {d.Size}", 18));
-            text.Children.Add(Line(LiveState.Current.ScreenOn(d.Id)?.Name ?? "No screen", 24));
+            text.Children.Add(Line(use?.Invoke(d) ?? LiveState.Current.ScreenOn(d.Id)?.Name ?? "No screen", 24));
             var w = new Window { Title = $"Display {d.Number}", Content = new Grid { Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x20, 0x20, 0x20)), Children = { text } } };
             Bare(w.AppWindow);
             int width = Math.Min(d.Bounds.Width / 3, d.Bounds.Height), height = width * 5 / 8;

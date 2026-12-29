@@ -59,6 +59,7 @@ static class LibrarySettings
         yield return Row("shortcuts", Shortcuts.Changes.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value));
         yield return Row("groups", "made"); // An update of the library sets this to "make": see AppLibrary.
         yield return Row("shaders", "made");
+        yield return Row("setup", Setup.IsWaiting ? "wait" : "done");
         yield return Row("canvas", CanvasGuides.Now);
         yield return Row("gallery", new Gallery([.. TransitionSettings.Favorites], [.. TransitionSettings.Recent]));
     }
@@ -82,6 +83,8 @@ static class LibrarySettings
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
         MediaSettings.Current = Get<MediaSettings>("media") is { } media ? media with { Images = media.Images ?? new(), Videos = media.Videos ?? new() } : MediaSettings.Default;
         Shortcuts.Changes = Get<Dictionary<string, string>>("shortcuts") ?? [];
+        // A library from before the setup has no row, and its user has made these choices long ago.
+        Setup.IsWaiting = Get<string>("setup") == "wait";
         CanvasGuides.Now = Get<CanvasGuides.Setting>("canvas") ?? new(false, null);
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
         if (Get<ShowSettings>("show") is not { } show) return null;

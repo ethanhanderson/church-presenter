@@ -50,7 +50,7 @@ public sealed partial class SettingsPage : Page
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        FrameworkElement? part = e.Parameter switch { "clear" => ClearGroupsExpander, "theme" => ThemeCard, "agents" => AgentsExpander, "about" => AboutExpander, _ => null };
+        FrameworkElement? part = e.Parameter switch { "clear" => ClearGroupsExpander, "theme" => ThemeCard, "newtheme" => NewThemeCard, "agents" => AgentsExpander, "about" => AboutExpander, _ => null };
         if (part is null) return;
         if (part is CommunityToolkit.WinUI.Controls.SettingsExpander x) x.IsExpanded = true;
         // The place is known only after the page has its layout.
@@ -90,12 +90,37 @@ public sealed partial class SettingsPage : Page
         int changed = Shortcuts.Commands.Count(Shortcuts.IsChanged);
         Show(ShortcutsCard, changed == 0 ? "" : $"{changed} customized", SetupArea.Shortcuts);
         Show(LibraryCard, AppLibrary.Store is not { } store ? "Not open" : !AppLibrary.IsOpen ? "Covered by a sample now" : store.Backups() is [var last, ..] ? $"Backed up {Day(last.Time)}" : "No backup yet", SetupArea.Library);
+        ShowNewTheme();
         Show(InputsCard, string.Join(", ", VideoInputs.All.Select(i => i.Name)), SetupArea.Inputs);
     }
 
     static string Power(ScreenGroup g) => Live.IsGroupOn(g) ? Live.PowerOf(g) switch { GroupPower.All => "on", GroupPower.Some => "partly on", _ => "off" } : "off";
 
     static string Day(DateTime at) => (DateTime.Today - at.Date).Days switch { 0 => "today", 1 => "yesterday", _ => at.ToString("MMM d", CultureInfo.CurrentCulture) };
+
+    // ---- Theme of new presentations ----
+    bool _filling;
+
+    void ShowNewTheme()
+    {
+        _filling = true;
+        var names = ThemeCatalog.All.Select(t => t.Name).Prepend("No theme").ToList();
+        if (NewThemeBox.ItemsSource is not List<string> old || !old.SequenceEqual(names)) NewThemeBox.ItemsSource = names;
+        NewThemeBox.SelectedIndex = ThemeCatalog.ForNew is { } now ? ThemeCatalog.All.IndexOf(now) + 1 : 0;
+        _filling = false;
+    }
+
+    void OnNewThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_filling && NewThemeBox.SelectedIndex is >= 0 and var at && at <= ThemeCatalog.All.Count) ThemeCatalog.SetForNew(at == 0 ? null : ThemeCatalog.All[at - 1]);
+    }
+
+    async void OnSetup(object sender, RoutedEventArgs e)
+    {
+        await SetupDialog.ShowAsync(XamlRoot);
+        ThemeBox.SelectedIndex = App.Theme switch { ElementTheme.Dark => 0, ElementTheme.Light => 1, _ => 2 };
+        ShowState();
+    }
 
     // ---- App ----
     void OnThemeChanged(object sender, SelectionChangedEventArgs e) => App.Theme = ThemeBox.SelectedIndex switch { 0 => ElementTheme.Dark, 1 => ElementTheme.Light, _ => ElementTheme.Default };

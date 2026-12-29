@@ -354,6 +354,7 @@ public sealed partial class ShowPage : Page
         _groups = [];
         _selection.Clear(); // A rebuild makes new slide items; the old selection no longer applies.
         _anchor = null;
+        ServiceEmpty.Visibility = Ui.Vis(!_live.Items.Any());
         ServiceSection? section = null;
         foreach (var item in _live.Items)
         {
@@ -1078,6 +1079,13 @@ public sealed partial class ShowPage : Page
         AddFlyout.Hide();
         if (await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName, under) is { } item) DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
     }
+
+    async void OnFirstFromText(object sender, RoutedEventArgs e)
+    {
+        if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } item) Edit.DocumentChooser.AddToService(item, "New from text");
+    }
+
+    async void OnFirstScripture(object sender, RoutedEventArgs e) => await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName, null);
 
     async void OnAddCue(object sender, RoutedEventArgs e)
     {

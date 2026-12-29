@@ -84,6 +84,8 @@
                             <MenuFlyoutItem x:Name="ThemeApplySongs" Text="Apply the theme to every song in the service" AutomationProperties.AutomationId="ThemeApplySongs" />
                             <MenuFlyoutSeparator />
                             <MenuFlyoutItem x:Name="ThemeApplyItem" Text="Give all slides this theme slide" AutomationProperties.AutomationId="ThemeApplyItem" />
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem x:Name="ThemeForNew" Text="Start new presentations with this theme" AutomationProperties.AutomationId="ThemeForNew" />
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>

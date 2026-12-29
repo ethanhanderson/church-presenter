@@ -122,6 +122,11 @@ public sealed partial class MainWindow : Window
         ShowLibraryState();
         ShowScreensState();
         FollowSetup();
+        if (Setup.IsWaiting && Content is FrameworkElement root)
+        {
+            void Ask(object sender, RoutedEventArgs e) { root.Loaded -= Ask; _ = SetupDialog.ShowAsync(root.XamlRoot); }
+            if (root.IsLoaded) _ = SetupDialog.ShowAsync(root.XamlRoot); else root.Loaded += Ask;
+        }
     }
 
     /// <summary>

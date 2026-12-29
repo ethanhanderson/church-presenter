@@ -62,6 +62,9 @@ public sealed class Theme : Observable, IContent
     string _name = "";
     public string Name { get => _name; set => Set(ref _name, value); }
     [Stored] public ObservableCollection<ThemeSlide> Slides { get; } = [];
+    bool _forNew;
+    /// <summary>Whether new presentations start with it. <see cref="ThemeCatalog.SetForNew"/> keeps it to one theme.</summary>
+    [SkipUsual(false)] public bool ForNew { get => _forNew; set => Set(ref _forNew, value); }
 }
 
 /// <summary>The themes of the open library.</summary>
@@ -109,6 +112,33 @@ public static class ThemeCatalog
         }
         UndoStack.Edit.Do("Change what the theme slide is for", () => Mark(new[] { slide }), () => Mark(before));
     }
+
+    /// <summary>The theme that new songs, scripture and other presentations start with; null for none.</summary>
+    public static Theme? ForNew => All.FirstOrDefault(t => t.ForNew);
+
+    /// <summary>Makes this the theme of new presentations, or with null none, as one undo step. Those that are there stay as they are.</summary>
+    public static void SetForNew(Theme? theme)
+    {
+        var before = All.Where(t => t.ForNew).ToList();
+        if (theme is null ? before.Count == 0 : before.Count == 1 && before[0] == theme) return;
+        void Mark(IReadOnlyList<Theme> which) { foreach (var t in All) t.ForNew = which.Contains(t); }
+        UndoStack.Edit.Do("Change the theme of new presentations", () => Mark(theme is null ? Array.Empty<Theme>() : new[] { theme }), () => Mark(before));
+    }
+
+    /// <summary>
+    /// Gives a presentation that was just made the theme of new ones: each slide the theme slide that is for it. Requires: it is in no list
+    /// yet, so this is no step of its own. Returns the presentation.
+    /// </summary>
+    internal static ServiceItem DressNew(ServiceItem item)
+    {
+        if (ForNew is not { Slides.Count: > 0 } theme) return item;
+        foreach (var s in item.Slides) Put(s, Dressed(s, Match(theme, s)));
+        item.Theme = theme.Name;
+        return item;
+    }
+
+    /// <summary>The theme slide that the slides of a kind of presentation take when they are in no special group.</summary>
+    public static ThemeSlide MatchKind(Theme theme, ItemKind kind) => Match(theme, LiveState.Make("", kind, Library.SectionName, "", [("", "")]).Slides[0]);
 
     /// <summary>What a theme slide is for, such as "Verse, Chorus, Scripture".</summary>
     public static string UseText(Theme theme, ThemeSlide slide)

@@ -422,7 +422,7 @@ public static partial class SongEdit
         if (title.Length == 0) title = file.Trim();
         if (title.Length == 0) title = words[0].Text.Split('\n')[0].Trim().TrimEnd(',', ';', '.', ':');
         if (title.Length > 60) title = title[..60].TrimEnd();
-        return LiveState.Make(title, kind, Library.SectionName, "", [.. words], groupColors: kind == ItemKind.Song ? [.. words.Select(w => ColorFor(w.Group))] : null);
+        return ThemeCatalog.DressNew(LiveState.Make(title, kind, Library.SectionName, "", [.. words], groupColors: kind == ItemKind.Song ? [.. words.Select(w => ColorFor(w.Group))] : null));
     }
 
     /// <summary>"Chorus 2" has the color of the chorus when the library does not have it.</summary>

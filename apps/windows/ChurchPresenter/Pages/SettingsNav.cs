@@ -70,9 +70,10 @@ public static class SettingsNav
         new("Media", typeof(MediaSettingsPage), "unused media, images, videos, clean up"),
         new("Video inputs", typeof(InputsSettingsPage), "cameras, capture cards"),
         new("Groups and labels", typeof(GroupsSettingsPage), "verse, chorus, colors"),
+        new("Theme of new presentations", typeof(SettingsPage), "default theme, new songs", "newtheme"),
         new("App theme", typeof(SettingsPage), "dark, light, appearance, colors", "theme"),
         new("Agents", typeof(SettingsPage), "cpres, permissions, live output", "agents"),
-        new("About ChurchPresenter", typeof(SettingsPage), "version, error log, crash log", "about"),
+        new("About ChurchPresenter", typeof(SettingsPage), "version, error log, crash log, setup, first start, samples", "about"),
     };
 
     /// <summary>Opens the page where a problem can be put right, on the item that has it.</summary>

@@ -57,7 +57,7 @@ static class OutputPicker
     static FontIcon Icon(string glyph) => new() { Glyph = glyph, FontSize = 20 };
 
     /// <summary>All displays to scale, with one of them filled.</summary>
-    static Canvas Map(Display one)
+    public static Canvas Map(Display one)
     {
         const double w = 72, h = 36;
         int left = Displays.All.Min(d => d.Bounds.X), top = Displays.All.Min(d => d.Bounds.Y);

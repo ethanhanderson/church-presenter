@@ -1,0 +1,82 @@
+<ContentDialog
+    x:Class="ChurchPresenter.Controls.SetupDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls"
+    Style="{StaticResource DefaultContentDialogStyle}"
+    Title="Set up ChurchPresenter"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnNext"
+    SecondaryButtonClick="OnBack"
+    Closing="OnClosing">
+    <ContentDialog.Resources>
+        <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
+    </ContentDialog.Resources>
+    <!-- All steps have one size, so the buttons stay in their place. -->
+    <Grid Width="616" Height="408" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Spacing="2">
+            <TextBlock x:Name="StepText" Style="{StaticResource SecondaryCaptionTextStyle}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="SetupStep" />
+            <TextBlock x:Name="HeadText" Style="{StaticResource SubtitleTextBlockStyle}" AutomationProperties.HeadingLevel="Level2" />
+            <TextBlock x:Name="AboutText" Style="{StaticResource SecondaryBodyTextStyle}" TextWrapping="Wrap" />
+        </StackPanel>
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" Margin="0,0,-16,0" Padding="0,0,16,0">
+            <Grid>
+                <RadioButtons x:Name="ContentChoice" SelectedIndex="0" AutomationProperties.Name="Content" AutomationProperties.AutomationId="SetupContent">
+                    <RadioButton AutomationProperties.Name="Samples" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="Samples to try the app with" />
+                            <TextBlock Text="Hymns, a sermon, scripture, media, timers, macros, and a service for next Sunday. You can delete them later." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </RadioButton>
+                    <RadioButton AutomationProperties.Name="Empty library">
+                        <StackPanel>
+                            <TextBlock Text="An empty library" />
+                            <TextBlock Text="Only the themes, groups, looks and stage layouts. Add your own songs and media." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </RadioButton>
+                </RadioButtons>
+                <StackPanel x:Name="ScreensStep" Spacing="4">
+                    <StackPanel x:Name="DisplayRows" Spacing="4" />
+                    <InfoBar x:Name="OneDisplay" IsClosable="False" Severity="Informational" Title="Only this display is connected"
+                             Message="Connect the projector now, and it shows here. You can also do it later, in Settings › Screens." />
+                    <Button x:Name="IdentifyButton" Margin="0,8,0,0" Click="OnIdentify" AutomationProperties.AutomationId="SetupIdentify" ToolTipService.ToolTip="Shows on each display its number and what it is for">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7B5;" FontSize="16" /><TextBlock Text="Identify" /></StackPanel>
+                    </Button>
+                </StackPanel>
+                <StackPanel x:Name="LookStep" Spacing="16">
+                    <RadioButtons x:Name="AppThemeChoice" Header="Colors of the app" MaxColumns="3" SelectionChanged="OnAppTheme" AutomationProperties.AutomationId="SetupAppTheme">
+                        <x:String>As Windows</x:String>
+                        <x:String>Light</x:String>
+                        <x:String>Dark</x:String>
+                    </RadioButtons>
+                    <GridView x:Name="Themes" SelectionMode="Single" AutomationProperties.Name="Theme of new presentations" AutomationProperties.AutomationId="SetupThemes">
+                        <GridView.Header>
+                            <TextBlock Text="Theme of new songs, scripture and other presentations" Margin="0,0,0,8" />
+                        </GridView.Header>
+                        <GridView.ItemTemplate>
+                            <DataTemplate x:DataType="local:SetupTheme">
+                                <StackPanel Width="284" Padding="8" Spacing="8" AutomationProperties.Name="{x:Bind Name}">
+                                    <Grid Height="75" ColumnSpacing="4" CornerRadius="{StaticResource ThumbCornerRadius}">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <local:ItemImage Item="{x:Bind Song}" />
+                                        <local:ItemImage Grid.Column="1" Item="{x:Bind Scripture}" />
+                                    </Grid>
+                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridView.ItemTemplate>
+                    </GridView>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+        <StackPanel Grid.Row="2">
+            <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" AutomationProperties.Name="Adding the samples" />
+            <InfoBar x:Name="ProblemBar" Severity="Error" Title="The samples are not in the library" IsClosable="False" />
+        </StackPanel>
+    </Grid>
+</ContentDialog>

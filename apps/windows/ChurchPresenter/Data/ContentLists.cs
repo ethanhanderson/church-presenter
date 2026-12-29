@@ -46,6 +46,7 @@ public static class ContentLists
         var copy = (T)ContentLinks.Unpack(json, item.GetType());
         copy.Name = FreeName(copy, $"{item.Name} copy");
         if (copy is SlideGroup g) g.Shortcut = "";
+        if (copy is Theme made) made.ForNew = false;
         list.Insert(list.IndexOf(item) + 1, copy);
         Publish(copy);
         return copy;

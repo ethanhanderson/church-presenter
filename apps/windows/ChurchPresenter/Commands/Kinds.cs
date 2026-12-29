@@ -66,6 +66,7 @@ static class Kinds
                 if (t.Slides.Any(s => s.Name.Trim().Length == 0) || t.Slides.Select(s => s.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() < t.Slides.Count) wrong("each slide of a theme needs a Name of its own.");
                 if (t.Slides.SelectMany(s => s.Kinds).FirstOrDefault(k => !ThemeCatalog.Kinds.Contains(k), ItemKind.Song) is not ItemKind.Song and var kind) wrong($"Kinds of a slide are {string.Join(", ", ThemeCatalog.Kinds)}, not {kind}.");
                 if (t.Slides.SelectMany(s => s.Groups.Concat(s.Kinds.Select(k => k.ToString()))).GroupBy(u => u, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice) wrong($"only one slide of a theme can be for {twice.Key}.");
+                if (t.ForNew && ThemeCatalog.All.FirstOrDefault(o => o.ForNew && o.Id != t.Id) is { } other) wrong($"new presentations start with the theme \"{other.Name}\". Set its ForNew to false first.");
                 if (t.Slides.Count(s => s.IsDefault) > 1) wrong("only one slide of a theme can have IsDefault.");
                 if (t.Slides.Select(s => s.Id).Distinct().Count() < t.Slides.Count) wrong("two slides have the same Id. Leave out the Id of a new slide.");
                 if (t.Slides.FirstOrDefault(s => s.Objects.All(o => o.Kind != CanvasKind.Text)) is { } bare) wrong($"the slide \"{bare.Name}\" needs an object of the Kind Text, for the words.");

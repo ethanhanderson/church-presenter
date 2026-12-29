@@ -4,8 +4,8 @@ using Windows.UI;
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// Dummy content: public-domain hymns, KJV text and made-up names. A new library starts with it, and the design scenarios
-/// show it without a library.
+/// What a library starts with, and dummy content to try the app with: public-domain hymns, KJV text and made-up names. The design
+/// scenarios show both without a library.
 /// </summary>
 static class Samples
 {
@@ -116,7 +116,8 @@ static class Samples
             (FolderKind.Media, ["Backgrounds", "Countdowns", "Videos"]),
             (FolderKind.Audio, ["Pre-service", "Walk-in and out", "Sound effects"]),
         })
-            for (int i = 0; i < names.Length; i++) Library.Folders.Add(Folder(kind, names[i], i));
+            for (int i = 0; i < names.Length; i++)
+                if (FolderId(kind, names[i]) is null) Library.Folders.Add(Folder(kind, names[i], i));
     }
 
     static Guid? FolderId(FolderKind kind, string name) => Library.Folders.FirstOrDefault(f => f.Kind == kind && f.Name == name)?.Id;
@@ -143,24 +144,68 @@ static class Samples
     /// </summary>
     public static void Seed(LibraryStore store, MediaStore media)
     {
-        var live = LiveState.Current;
-        live.Reset();
+        LiveState.Current.Reset();
         AddFolders();
-        store.Write(db =>
-        {
-            foreach (var f in Library.Folders)
-                if (db.Folders.Find(f.Id) is null) db.Folders.Add(new() { Id = f.Id, Kind = f.Kind, Name = f.Name, Order = f.Order });
-        });
-        var known = store.Read(db => db.Cues.Select(c => c.Name).ToHashSet());
-        foreach (var (file, kind, folder, detail, loop) in Files)
-        {
-            var source = Path.Combine(AppContext.BaseDirectory, "Assets", "Samples", file);
-            if (known.Contains(Path.GetFileNameWithoutExtension(file)) || !File.Exists(source)) continue;
-            media.Import(source, FolderId(kind, folder), probe: f => MediaProbe.Read(f, store.Paths, out _), setUp: c => { c.Detail = detail; c.AtEnd = loop ? EndAction.Loop : EndAction.Hold; });
-        }
+        AddFolderRows(store);
+        FilesFor(store, media)();
         MediaBin.Reload();
-        Fill(live, library: true, longNames: false);
+        Fill(LiveState.Current, library: true, longNames: false);
         if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
+    }
+
+    /// <summary>Fills a new library with only what every church needs: themes, groups, looks and layouts, and one empty service. New presentations start with the first theme.</summary>
+    public static void SeedEmpty()
+    {
+        LiveState.Current.Reset();
+        MediaBin.Reload();
+        FillStart(LiveState.Current);
+        ThemeCatalog.All[0].ForNew = true;
+        Plans.All.Add(new() { Name = EmptyService, Date = AppLibrary.NextSunday(), IsCurrent = true, Sections = [new("Service", [])] });
+        LiveState.Current.FillService(Plans.Current);
+        if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
+    }
+    const string EmptyService = "New service";
+
+    /// <summary>
+    /// Adds the samples to the open library, next to what is there, and returns the service to open. Nothing is taken away but an empty service that
+    /// the app made itself. Requires: <see cref="AppLibrary.IsOpen"/>. The caller saves, and then reads the library again.
+    /// </summary>
+    public static async Task<ServicePlan> AddAsync(LibraryStore store, MediaStore media)
+    {
+        AppLibrary.ReadCurrentPlan(); // Another service opens below, and the running order is only in the live state until then.
+        AddFolders();
+        AddFolderRows(store);
+        await Task.Run(FilesFor(store, media));
+        if (AppLibrary.Store != store || !AppLibrary.IsOpen) throw new IOException("The library closed.");
+        MediaBin.Reload();
+        if (Plans.Current is { Name: EmptyService } own && own.Sections.All(s => s.Items.Length == 0)) Plans.All.Remove(own);
+        var next = FillSamples(LiveState.Current, library: true, longNames: false);
+        foreach (var p in Plans.All) p.IsCurrent = p == next;
+        LiveState.Current.FillService(next);
+        return next;
+    }
+
+    /// <summary>A media file names its folder, so the folders have to be in the database first.</summary>
+    static void AddFolderRows(LibraryStore store)
+    {
+        var folders = Library.Folders.Select(f => new StoredFolder { Id = f.Id, Kind = f.Kind, Name = f.Name, Order = f.Order }).ToList();
+        store.Write(db => { foreach (var f in folders) if (db.Folders.Find(f.Id) is null) db.Folders.Add(f); });
+    }
+
+    /// <summary>The work that copies the media files into the library. It can run on any thread.</summary>
+    static Action FilesFor(LibraryStore store, MediaStore media)
+    {
+        var files = Files.Select(f => (f.File, Folder: FolderId(f.Kind, f.Folder), f.Detail, f.Loop)).ToList();
+        return () =>
+        {
+            var known = store.Read(db => db.Cues.Select(c => c.Name).ToHashSet());
+            foreach (var (file, folder, detail, loop) in files)
+            {
+                var source = Path.Combine(AppContext.BaseDirectory, "Assets", "Samples", file);
+                if (known.Contains(Path.GetFileNameWithoutExtension(file)) || !File.Exists(source)) continue;
+                media.Import(source, folder, probe: f => MediaProbe.Read(f, store.Paths, out _), setUp: c => { c.Detail = detail; c.AtEnd = loop ? EndAction.Loop : EndAction.Hold; });
+            }
+        };
     }
 
     /// <summary>The bins of a design scenario: names, lengths and colors with no files behind them.</summary>
@@ -213,13 +258,20 @@ static class Samples
     public static void Fill(LiveState live, bool library, bool longNames)
     {
         if (!library) { AddFolders(); MediaBin.Show(Bins()); }
+        FillStart(live);
+        FillSamples(live, library, longNames).IsCurrent = true;
+        // A save reads the running order into the open plan, so the order has to be there before the first save.
+        live.FillService(Plans.Current);
+    }
+
+    /// <summary>What every library starts with. It has no songs, no media and nothing with a made-up name.</summary>
+    static void FillStart(LiveState live)
+    {
         foreach (var t in ThemeCatalog.Samples()) ThemeCatalog.All.Add(t);
-        PropCatalog.All.AddRange(PropCatalog.Samples());
         GroupCatalog.All.AddRange(GroupCatalog.Samples());
         LabelCatalog.All.AddRange(LabelCatalog.Samples());
         ShaderCatalog.All.AddRange(ShaderCatalog.Samples());
         MaskCatalog.All.AddRange(MaskCatalog.Samples());
-        VideoInputs.All.AddRange(VideoInputs.Samples());
         MediaBin.ShowContent();
         StageLayout.All.AddRange(StageLayout.Samples());
         LookCatalog.All.AddRange(LookCatalog.Samples());
@@ -227,7 +279,20 @@ static class Samples
         foreach (var g in ClearGroups.Seed(live.Layers)) live.ClearGroups.Add(g);
         // A ready color wash, off, for fades to black. The operator can add more layers on the Show page.
         live.AddLayer("Wash", LayerKind.Color).Opacity = 0;
+    }
 
+    /// <summary>Adds an item, unless the list has one with this name: content finds each item by its name.</summary>
+    static void Join<T>(ICollection<T> list, IEnumerable<T> items) where T : IContent
+    {
+        foreach (var i in items) if (list.All(x => !x.Name.Equals(i.Name, StringComparison.OrdinalIgnoreCase))) list.Add(i);
+    }
+
+    /// <summary>Adds the songs, the talks, the services and all that they use. Returns the service of next Sunday. Requires: the library has its start.</summary>
+    static ServicePlan FillSamples(LiveState live, bool library, bool longNames)
+    {
+        Join(PropCatalog.All, PropCatalog.Samples());
+        Join(VideoInputs.All, VideoInputs.Samples());
+        MediaBin.ShowContent();
         FillTimersAndMessages(live, library);
         foreach (var list in new AudioPlaylist[]
         {
@@ -237,14 +302,13 @@ static class Samples
         })
         {
             foreach (var gone in list.Tracks.Where(t => SourceCatalog.Find(t) is null).ToList()) list.Tracks.Remove(gone);
-            live.Playlists.Add(list);
+            Join(live.Playlists, new[] { list });
         }
-        live.MacroCollections.Add("Service flow");
-        live.MacroCollections.Add("Logic");
+        foreach (var name in new[] { "Service flow", "Logic" }) if (!live.MacroCollections.Contains(name)) live.MacroCollections.Add(name);
         foreach (var m in LiveState.DefaultMacros())
         {
             m.Collections.Add(m.Steps.Any(s => s is IfStep or RepeatStep or SetVariableStep) ? "Logic" : "Service flow");
-            live.Macros.Add(m);
+            Join(live.Macros, new[] { m });
         }
 
         var made = new Dictionary<string, ServiceItem>();
@@ -266,9 +330,7 @@ static class Samples
             grace.Slides[5].Text += "\nAnd grace will lead me home";
         }
         made["It Is Well with My Soul"].Arrangement = "Short";
-        AddPlans(made, countdown, library ? null : baptism);
-        // A save reads the running order into the open plan, so the order has to be there before the first save.
-        live.FillService(Plans.Current);
+        return AddPlans(made, countdown, library ? null : baptism);
     }
 
     static ServiceItem Make(Item i)
@@ -276,13 +338,13 @@ static class Samples
         if (i.Kind == ItemKind.Scripture && Scripture.Match(i.Reference, out var verses) is { } passage)
         {
             var read = LiveState.ScriptureItem(passage, "KJV", verses, new ScriptureOptions(), Library.SectionName);
-            read.Theme = i.Theme;
+            read.Theme = ThemeCatalog.Exists(i.Theme) ? i.Theme : "";
             return read;
         }
         bool song = i.Kind == ItemKind.Song;
         var item = LiveState.Make(i.Title, i.Kind, Library.SectionName, song ? "" : $"{i.Parts.Length} slides", i.Parts, GroupPalette.Slate, C(0x1f2937), C(0x0b1220),
             song ? i.Parts.Select(p => GroupCatalog.ColorOf(p.Group)).ToArray() : null);
-        item.Theme = i.Theme;
+        item.Theme = ThemeCatalog.Exists(i.Theme) ? i.Theme : ""; // The user can have deleted it.
         if (i.Folder == "Announcements") item.Destination = Destination.Announcements;
         return item;
     }
@@ -311,7 +373,8 @@ static class Samples
         S("Welcome announcements", 1).Media = new(MediaKind.Shader, "Waves");
     }
 
-    static void AddPlans(Dictionary<string, ServiceItem> made, ServiceItem countdown, ServiceItem? baptism)
+    /// <summary>Adds the services and the templates. Returns the service of next Sunday.</summary>
+    static ServicePlan AddPlans(Dictionary<string, ServiceItem> made, ServiceItem countdown, ServiceItem? baptism)
     {
         PlanEntry E(ServiceItem i) => new(i.Id, i.Title, i.Arrangements.FirstOrDefault(a => a.Name == i.Arrangement)?.Id);
         PlanSection S(string name, params string[] titles) => new(name, [.. titles.Select(t => E(made[t]))]);
@@ -339,11 +402,10 @@ static class Samples
         PlanSection[] prayer = [S("Worship", "Be Thou My Vision"), S("Prayer", "It Is Well with My Soul")];
         PlanSection[] dunk = [S("Pre-service", "Baptism Sunday order"), S("Worship", "Come Thou Fount", "Jesus Loves Me"), S("Response", "Doxology")];
 
-        void Add(string name, DateTime date, PlanSection[] sections) => Plans.All.Add(new() { Name = name, Date = date, Sections = [.. sections] });
+        ServicePlan Add(string name, DateTime date, PlanSection[] sections) { var p = new ServicePlan { Name = name, Date = date, Sections = [.. sections] }; Plans.All.Add(p); return p; }
         void Template(string name, PlanSection[] sections) => Plans.All.Add(new() { Name = name, IsTemplate = true, Sections = [.. sections] });
         var next = AppLibrary.NextSunday().Date;
-        Add("Sunday 9:00", next.AddHours(9), sunday);
-        Plans.All[0].IsCurrent = true;
+        var first = Add("Sunday 9:00", next.AddHours(9), sunday);
         Add("Sunday 11:00", next.AddHours(11), sunday);
         Add("Midweek prayer", next.AddDays(3).AddHours(19), prayer);
         Add("Sunday 9:00", next.AddDays(7).AddHours(9), rooted);
@@ -354,25 +416,30 @@ static class Samples
         Template("Sunday service", sunday);
         Template("Christmas Eve", christmas);
         Template("Midweek prayer", prayer);
+        return first;
     }
 
     static void FillTimersAndMessages(LiveState live, bool library)
     {
-        live.Timers.Add(new ShowTimer { Name = "Service countdown", Kind = TimerKind.CountdownTo, Target = library ? new TimeSpan(9, 0, 0) : DateTime.Now.AddSeconds(252).TimeOfDay, Shows = "Audience, Stage" });
-        live.Timers.Add(new ShowTimer { Name = "Sermon", Kind = TimerKind.Elapsed, CueAt = 35 * 60, Shows = "Stage" });
-        live.Timers.Add(new ShowTimer { Name = "Walk-in", Kind = TimerKind.Countdown, Duration = 5 * 60, Shows = "Audience" });
+        Join(live.Timers, new[]
+        {
+            new ShowTimer { Name = "Service countdown", Kind = TimerKind.CountdownTo, Target = library ? new TimeSpan(9, 0, 0) : DateTime.Now.AddSeconds(252).TimeOfDay, Shows = "Audience, Stage" },
+            new ShowTimer { Name = "Sermon", Kind = TimerKind.Elapsed, CueAt = 35 * 60, Shows = "Stage" },
+            new ShowTimer { Name = "Walk-in", Kind = TimerKind.Countdown, Duration = 5 * 60, Shows = "Audience" },
+        });
         if (!library) live.Timers[0].Start(); // In a scenario the pre-service countdown is already running.
 
-        live.Messages.Add(new ShowMessage { Name = "Welcome guests", Template = "Welcome! Grab a coffee in the lobby." });
+        void Add(ShowMessage m) => Join(live.Messages, new[] { m });
+        Add(new ShowMessage { Name = "Welcome guests", Template = "Welcome! Grab a coffee in the lobby." });
         var pickup = new ShowMessage { Name = "Child pickup", Template = "Parents of #{Number}, please come to {Room}.", AutoHide = 30 };
         pickup.Fields.Add(new MessageField { Name = "Number", Value = "214" });
         pickup.Fields.Add(new MessageField { Name = "Room", Options = ["Nursery", "Toddlers", "Pre-K"], Value = "Nursery" });
-        live.Messages.Add(pickup);
+        Add(pickup);
         var car = new ShowMessage { Name = "Car lights on", Template = "The car with plate {Plate} has its lights on.", AutoHide = 20 };
         car.Fields.Add(new MessageField { Name = "Plate", Value = "7KX 214" });
-        live.Messages.Add(car);
-        live.Messages.Add(new ShowMessage { Name = "Service starting", Template = "Service begins in {timer:Service countdown}" });
+        Add(car);
+        Add(new ShowMessage { Name = "Service starting", Template = "Service begins in {timer:Service countdown}" });
         // A macro variable in a message: Smart start counts the services, so the welcome names which one it is.
-        live.Messages.Add(new ShowMessage { Name = "Service number", Template = "Welcome to service {var:services} today" });
+        Add(new ShowMessage { Name = "Service number", Template = "Welcome to service {var:services} today" });
     }
 }

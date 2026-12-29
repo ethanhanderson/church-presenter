@@ -1014,7 +1014,7 @@ public sealed partial class LiveState : Observable
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null, ServiceSection? under = null)
     {
         var section = under is not null && Service.Contains(under) ? under : LastSection;
-        var placed = ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, section.Name);
+        var placed = ThemeCatalog.DressNew(ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, section.Name));
         AddItem(placed, section);
         Scripture.Remember(placed.Scripture!.Reference);
         return placed;
@@ -1072,7 +1072,7 @@ public sealed partial class LiveState : Observable
         else
         {
             var section = target is null ? LastSection : Service.First(s => s.Contains(target));
-            var item = ScriptureItem(passage, translation, verses, o, section.Name);
+            var item = ThemeCatalog.DressNew(ScriptureItem(passage, translation, verses, o, section.Name));
             AddItem(item, section, target is null ? null : section.IndexOf(target) + 1);
             first = item.Slides[0];
         }

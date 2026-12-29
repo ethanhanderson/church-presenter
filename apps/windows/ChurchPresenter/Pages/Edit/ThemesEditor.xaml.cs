@@ -69,6 +69,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeApplyMatch.Click += (_, _) => ApplyToItem(null);
         ThemeApplyItem.Click += (_, _) => ApplyToItem(_slide);
         ThemeApplySongs.Click += (_, _) => ApplyToSongs();
+        ThemeForNew.Click += (_, _) => { if (_theme is { } t) ThemeCatalog.SetForNew(ThemeForNew.IsChecked ? t : null); };
+        ThemeApply.Flyout.Opening += (_, _) => ThemeForNew.IsChecked = _theme is { ForNew: true };
         ThemePreviewWords.SelectionChanged += (_, _) => { if (!_syncing) Refresh(); };
         Canvas.SelectionChanged += (_, o) => Select(o);
         ThemeSlideName.LostFocus += (_, _) => CommitName();

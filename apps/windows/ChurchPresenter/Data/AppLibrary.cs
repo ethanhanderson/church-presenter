@@ -52,12 +52,13 @@ public static class AppLibrary
     // ---- Open ----
 
     /// <summary>
-    /// Opens the library, or makes it with sample content, and opens the nearest service. When the folder cannot be used,
-    /// the app starts with the samples and saves nothing; Problem says why.
+    /// Opens the library, or makes a new one, and opens the nearest service. When the folder cannot be used, the app starts with
+    /// the samples and saves nothing; Problem says why.
     /// </summary>
-    public static void Open(LibraryPaths paths)
+    /// <param name="samples">Whether a new library gets the samples at once. Else it is empty, and <see cref="Setup"/> waits for the user's choices.</param>
+    public static void Open(LibraryPaths paths, bool samples = true)
     {
-        (_paths, Problem, _suspended) = (paths, "", false);
+        (_paths, _samples, Problem, _suspended) = (paths, samples, "", false);
         Forget(); // What another library had says nothing about this one.
         Rows? rows;
         try
@@ -65,7 +66,12 @@ public static class AppLibrary
             var (early, from) = (_early, _earlyPaths);
             _early = null;
             (Store, Media, bool isNew, rows) = early is not null && from?.Root == paths.Root ? early.GetAwaiter().GetResult() : FromDisk(paths);
-            if (isNew) { Samples.Seed(Store, Media); Settle(Store, Media); }
+            if (isNew)
+            {
+                Setup.IsWaiting = !samples;
+                if (samples) Samples.Seed(Store, Media); else Samples.SeedEmpty();
+                Settle(Store, Media);
+            }
         }
         catch (Exception e) when (e is LibraryInUseException or LibraryTooNewException || IsDiskError(e))
         {
@@ -159,15 +165,29 @@ public static class AppLibrary
     }
 
     static LibraryPaths? _paths;
+    static bool _samples = true;
 
     /// <summary>Tries to open the library again, for example after the other window that had it is closed.</summary>
     public static void Retry()
     {
         if (Store is not null || _paths is null) return;
-        Open(_paths);
+        Open(_paths, _samples);
     }
 
-    /// <summary>True until the samples are in: a stop during the first start makes the next start do it again.</summary>
+    /// <summary>
+    /// Adds the samples to the open library and opens their service. Ensures: nothing of the user's is changed or deleted. Throws an error
+    /// of the disk; what is in the library by then stays, and a second try goes on from there.
+    /// Requires: nothing is live, because the library is read again.
+    /// </summary>
+    public static async Task AddSamplesAsync()
+    {
+        if (!IsOpen || Store is not { } store || Media is not { } media) throw new IOException("The library is not open.");
+        var plan = await Samples.AddAsync(store, media);
+        if (!SaveNow()) throw new IOException(SaveError);
+        LoadAll(plan.Id);
+    }
+
+    /// <summary>True until the first content is in: a stop during the first start makes the next start do it again.</summary>
     static bool IsNew(LibraryStore store) => !store.Read(db => db.Settings.Any(s => s.Key == "show"));
 
     /// <summary>

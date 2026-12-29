@@ -75,7 +75,7 @@ public sealed class LibraryRow
                 Detail = s.Detail.Length > 0 ? s.Detail : s.Folder,
             });
         foreach (var t in ThemeCatalog.All)
-            rows.Add(new() { Title = t.Name, Kind = LibraryKind.Theme, Target = t, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides" });
+            rows.Add(new() { Title = t.Name, Kind = LibraryKind.Theme, Target = t, Detail = (t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides") + (t.ForNew ? " · for new presentations" : "") });
         foreach (var p in PropCatalog.All)
             rows.Add(new() { Title = p.Name, Kind = LibraryKind.Prop, Target = p, Detail = p.Meta });
         foreach (var l in StageLayout.All)
