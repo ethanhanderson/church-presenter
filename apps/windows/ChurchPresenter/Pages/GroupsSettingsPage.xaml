@@ -69,6 +69,7 @@
                           ItemTemplate="{StaticResource MarkRow}" ItemContainerStyle="{StaticResource MarkItemStyle}" ScrollViewer.VerticalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled"
                           AutomationProperties.AutomationId="MarkList" />
             </Border>
+            <local:RelatedSettings />
         </StackPanel>
         </Grid>
     </ScrollViewer>

@@ -36,11 +36,14 @@ public partial class App : Application
         return true;
     }
 
+    /// <summary>The file that every error goes to. It is there only after an error.</summary>
+    internal static string LogFile => System.IO.Path.Combine(System.AppContext.BaseDirectory, "crash.log");
+
     internal static void LogCrash(string source, System.Exception? ex)
     {
         try
         {
-            System.IO.File.AppendAllText(System.IO.Path.Combine(System.AppContext.BaseDirectory, "crash.log"),
+            System.IO.File.AppendAllText(LogFile,
                 $"[{System.DateTime.Now:HH:mm:ss}] {source}: {ex}\n\n");
         }
         catch { }

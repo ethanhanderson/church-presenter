@@ -89,6 +89,7 @@
                     </tk:SettingsExpander>
                 </StackPanel>
             </StackPanel>
+            <local:RelatedSettings />
         </StackPanel>
         </Grid>
     </ScrollViewer>

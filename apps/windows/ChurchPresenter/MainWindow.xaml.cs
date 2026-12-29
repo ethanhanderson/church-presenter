@@ -121,6 +121,36 @@ public sealed partial class MainWindow : Window
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
         ShowLibraryState();
         ShowScreensState();
+        FollowSetup();
+    }
+
+    /// <summary>
+    /// Shows a badge on the Settings icon while a setup check finds something. It looks again soon after a change that can matter, when a page
+    /// closes, and when this window comes back to the front, because a person who plugs in a camera does that somewhere else.
+    /// </summary>
+    void FollowSetup()
+    {
+        var look = Ui.Pause(1500, () => _ = SetupChecks.LookAsync());
+        void Soon() { look.Stop(); look.Start(); }
+        void Show()
+        {
+            if (Nav.SettingsItem is not NavigationViewItem item) return;
+            int found = SetupChecks.Found.Count;
+            item.InfoBadge = found == 0 ? null : new InfoBadge { Style = (Style)Application.Current.Resources["CautionDotInfoBadgeStyle"] };
+            ToolTipService.SetToolTip(item, found == 0 ? "Settings" : found == 1 ? $"Settings. {SetupChecks.Found[0].Text}." : $"Settings. {found} things need attention.");
+        }
+        SetupChecks.Changed += Show;
+        MediaBin.Changed += Soon;
+        Shortcuts.Changed += Soon;
+        AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(Soon);
+        _live.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(LiveState.Scenario) or nameof(LiveState.ServiceName)) Soon(); };
+        AudioSetup.Current.SoundChanged += Soon;
+        OutputWindows.Changed += Soon;
+        ContentFrame.Navigated += (_, _) => Soon();
+        Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Soon(); };
+        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; Shortcuts.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
+        Show();
+        Soon();
     }
 
     // ---- Close ----
@@ -462,17 +492,15 @@ public sealed partial class MainWindow : Window
             .Concat(new SearchHit[]
             {
                 new("Clear all") { Detail = string.Join(" · ", new[] { "Command", Shortcuts.KeyOf("ClearAll") }.Where(t => t.Length > 0)), Run = _live.ClearAll },
-                new("Screen settings") { Detail = "Command", Run = () => OpenSettings(typeof(ScreensSettingsPage)) },
-                new("Groups and labels") { Detail = "Command", Run = () => OpenSettings(typeof(GroupsSettingsPage)) },
-                new("Recording and streaming") { Detail = "Command", Run = () => OpenSettings(typeof(CapturesSettingsPage)) },
-                new("Keyboard shortcuts") { Detail = "Command", Run = () => OpenSettings(typeof(ShortcutsSettingsPage)) },
-                new("Library settings") { Detail = "Command", Run = () => OpenSettings(typeof(LibrarySettingsPage)) },
                 new("Audience output") { Detail = "Command · turn every audience screen on or off", Run = () => OnGroupClick(AudienceButton, new()) },
                 new("Stage output") { Detail = "Command · turn every stage screen on or off", Run = () => OnGroupClick(StageButton, new()) },
             })
             .Concat(Captures.All.Select(c => _live.IsCapturing(c) ? new SearchHit($"Stop {c.Name}") { Detail = "Command", Run = () => _live.StopCapture(c) } : new SearchHit($"Start {c.Name}") { Detail = $"Command · {(c.IsStream ? "stream" : "record to a file")}", Run = () => _live.StartCapture(c) }));
-        // Enter takes the first result, so a title that starts with the words comes before one that only has them.
-        var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).OrderBy(x => !x.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase)).Take(30).ToList();
+        // Enter takes the first result, so a title that starts with the words comes before one that only has them. Settings come after content
+        // that fits as well, and a setting that only another word finds comes last.
+        var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(x => (Hit: x, Rank: x.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
+            .Concat(SettingsNav.Places.Select(p => (Place: p, Rank: p.Fits(q))).Where(x => x.Rank is not null).Select(x => (Hit: new SearchHit(x.Place.Name) { Detail = "Settings", Run = () => OpenSettings(x.Place.Page, x.Place.Part) }, Rank: x.Rank!.Value)))
+            .OrderBy(x => x.Rank).Select(x => x.Hit).Take(30).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.
         if (Scripture.Match(q, out var verses) is { } passage) hits.Insert(0, SearchHit.ForPassage(passage, verses, _live.PassageAction));
         sender.ItemsSource = hits.Count > 0 ? hits : new List<SearchHit> { new("No results") };

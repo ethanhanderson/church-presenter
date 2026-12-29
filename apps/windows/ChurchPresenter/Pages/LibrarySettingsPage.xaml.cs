@@ -60,7 +60,7 @@ public sealed partial class LibrarySettingsPage : Page
         if (!AppLibrary.IsOpen)
         {
             Say(InfoBarSeverity.Informational, AppLibrary.Store is null ? "The library is not open" : "A design sample is open",
-                AppLibrary.Store is null ? AppLibrary.Problem : "Choose “My library” under Settings › Demo data to see your library here.");
+                AppLibrary.Store is null ? AppLibrary.Problem : "Choose “My library” under Settings › App › Demo data to see your library here.");
             return;
         }
         var store = AppLibrary.Store!;

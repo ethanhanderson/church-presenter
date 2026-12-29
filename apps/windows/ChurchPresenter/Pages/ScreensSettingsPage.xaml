@@ -2,6 +2,7 @@
     x:Class="ChurchPresenter.Pages.ScreensSettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:ChurchPresenter.Pages"
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     xmlns:data="using:ChurchPresenter.Data"
     xmlns:controls="using:ChurchPresenter.Controls"
@@ -131,6 +132,7 @@
             <tk:SettingsExpander x:Name="TimesCard" Header="Speed" Description="Each time ends when Windows gives the picture to the display. The display adds its own delay." AutomationProperties.AutomationId="RenderingTimes">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xEC4A;" /></tk:SettingsExpander.HeaderIcon>
             </tk:SettingsExpander>
+            <pages:RelatedSettings />
         </StackPanel>
         </Grid>
     </ScrollViewer>

@@ -83,6 +83,7 @@
 
             <TextBlock Text="Sources" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <StackPanel x:Name="SourcesPanel" Spacing="4" />
+            <local:RelatedSettings />
         </StackPanel>
         </Grid>
     </ScrollViewer>

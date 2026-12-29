@@ -5,37 +5,45 @@
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     xmlns:controls="using:ChurchPresenter.Controls"
     Background="Transparent">
+    <!--
+        The start of Settings. Each card says at the right what is set now. What would go wrong in a service comes first, and only while
+        there is something: see SetupChecks.
+    -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
         <Grid>
         <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
             <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" Margin="0,0,0,12" />
 
-            <TextBlock Text="Appearance" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,8,0,4" />
-            <tk:SettingsCard Header="App theme">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="ThemeBox" MinWidth="200">
-                    <x:String>Dark</x:String>
-                    <x:String>Light</x:String>
-                    <x:String>Use system setting</x:String>
-                </ComboBox>
-            </tk:SettingsCard>
+            <StackPanel x:Name="Attention" Spacing="4" Visibility="Collapsed" AutomationProperties.AutomationId="NeedsAttention">
+                <TextBlock Text="Needs attention" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,8,0,4" />
+                <StackPanel x:Name="ProblemCards" Spacing="4" />
+            </StackPanel>
 
-            <TextBlock Text="Content" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <controls:NavCard x:Name="LibraryCard" Header="Library" Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></controls:NavCard.HeaderIcon>
+            <TextBlock Text="Screens and sound" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <controls:NavCard x:Name="ScreensCard" Header="Screens" Description="Which displays show the audience and the stage picture." Opened="OnScreensClick" AutomationProperties.AutomationId="ScreensSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <controls:NavCard Header="Media" Description="How new images and videos start, and the files that nothing uses." Opened="OnMediaClick" AutomationProperties.AutomationId="MediaSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE714;" /></controls:NavCard.HeaderIcon>
+            <controls:NavCard x:Name="LooksCard" Header="Looks" Description="What each audience screen shows. The title bar switches all of them at once." Opened="OnLooksClick" AutomationProperties.AutomationId="LooksSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE890;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <controls:NavCard Header="Video inputs" Description="Cameras and capture cards. Each one is an item of the media bin." Opened="OnInputsClick" AutomationProperties.AutomationId="InputsSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE722;" /></controls:NavCard.HeaderIcon>
+            <controls:NavCard x:Name="StageLayoutsCard" Header="Stage layouts" Description="What stage screens and confidence monitors show. Layouts open in the Edit page." Opened="OnStageLayoutsClick" AutomationProperties.AutomationId="StageLayoutsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F8;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <controls:NavCard Header="Groups and labels" Description="The names and colors that slides use, such as Verse 1 and Key change." Opened="OnGroupsClick" AutomationProperties.AutomationId="GroupsSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EC;" /></controls:NavCard.HeaderIcon>
+            <controls:NavCard x:Name="CapturesCard" Header="Recording and streaming" Description="Record a screen to a file, or stream it to a video service." Opened="OnCapturesClick" AutomationProperties.AutomationId="CapturesSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7C8;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <controls:NavCard x:Name="AudioCard" Header="Audio" Description="Outputs, inputs, volume, delay and channels." Opened="OnAudioClick" AutomationProperties.AutomationId="AudioSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
 
             <TextBlock Text="Show" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <controls:NavCard x:Name="MacrosCard" Header="Macros" Description="Steps, triggers and variables. Run macros from the Show page's macro panel." Opened="OnMacrosClick" AutomationProperties.AutomationId="MacrosSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE945;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <controls:NavCard x:Name="ShortcutsCard" Header="Keyboard shortcuts" Description="The keys of commands, macros and slide groups." Opened="OnShortcutsClick" AutomationProperties.AutomationId="ShortcutsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
             <tk:SettingsExpander x:Name="ClearGroupsExpander" Header="Clear groups" Description="Buttons beside Clear all on the Show page. Each clears its layers in one click. You can also right-click the clear panel." AutomationProperties.AutomationId="ClearGroupsSetting">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE75C;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.Items>
@@ -44,48 +52,58 @@
                     </tk:SettingsCard>
                 </tk:SettingsExpander.Items>
             </tk:SettingsExpander>
-            <controls:NavCard Header="Keyboard shortcuts" Description="The keys of commands, macros and slide groups." Opened="OnShortcutsClick" AutomationProperties.AutomationId="ShortcutsSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></controls:NavCard.HeaderIcon>
+
+            <TextBlock Text="Content" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <controls:NavCard x:Name="LibraryCard" Header="Library" Description="Backups, deleted items, missing files and the folder." Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <controls:NavCard Header="Macros" Description="Steps, triggers such as when a service opens, shortcuts, variables and collections. Run macros from the Show page's macro panel." Opened="OnMacrosClick" AutomationProperties.AutomationId="MacrosSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE945;" /></controls:NavCard.HeaderIcon>
+            <controls:NavCard x:Name="MediaCard" Header="Media" Description="How new images and videos start, and the files that nothing uses." Opened="OnMediaClick" AutomationProperties.AutomationId="MediaSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE714;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <controls:NavCard x:Name="InputsCard" Header="Video inputs" Description="Cameras and capture cards. Each one is an item of the media bin." Opened="OnInputsClick" AutomationProperties.AutomationId="InputsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE722;" /></controls:NavCard.HeaderIcon>
+            </controls:NavCard>
+            <controls:NavCard x:Name="GroupsCard" Header="Groups and labels" Description="The names and colors that slides use, such as Verse 1 and Key change." Opened="OnGroupsClick" AutomationProperties.AutomationId="GroupsSettingsCard">
+                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EC;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
 
-            <TextBlock Text="Screens" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <controls:NavCard x:Name="ScreensCard" Header="Screens" Opened="OnScreensClick" AutomationProperties.AutomationId="ScreensSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></controls:NavCard.HeaderIcon>
-            </controls:NavCard>
-            <controls:NavCard Header="Looks" Description="What each audience screen shows. The title bar switches all of them at once." Opened="OnLooksClick" AutomationProperties.AutomationId="LooksSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE890;" /></controls:NavCard.HeaderIcon>
-            </controls:NavCard>
-            <controls:NavCard Header="Stage layouts" Description="What stage screens and confidence monitors show. Layouts open in the Edit page." Opened="OnStageLayoutsClick" AutomationProperties.AutomationId="StageLayoutsSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F8;" /></controls:NavCard.HeaderIcon>
-            </controls:NavCard>
-
-            <controls:NavCard Header="Recording and streaming" Description="Record a screen to a file, or stream it to a video service." Opened="OnCapturesClick" AutomationProperties.AutomationId="CapturesSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7C8;" /></controls:NavCard.HeaderIcon>
-            </controls:NavCard>
-
-            <TextBlock Text="Audio" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <controls:NavCard Header="Audio" Description="Outputs, devices, volume, delay and channel routing" Opened="OnAudioClick" AutomationProperties.AutomationId="AudioSettingsCard">
-                <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></controls:NavCard.HeaderIcon>
-            </controls:NavCard>
-
-            <TextBlock Text="Agents" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <tk:SettingsCard x:Name="AgentEditCard" Header="Read and edit content" Description="Agents on this PC can use cpres.exe, in the app's folder, to work on your library and settings. Undo on the Edit page takes a change back.">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE99A;" /></tk:SettingsCard.HeaderIcon>
-                <ToggleSwitch x:Name="AgentEditSwitch" AutomationProperties.Name="Read and edit content" AutomationProperties.AutomationId="AgentEditSwitch" />
+            <TextBlock Text="App" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <tk:SettingsCard x:Name="ThemeCard" Header="App theme">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE790;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="ThemeBox" MinWidth="200">
+                    <x:String>Dark</x:String>
+                    <x:String>Light</x:String>
+                    <x:String>Use system setting</x:String>
+                </ComboBox>
             </tk:SettingsCard>
-            <tk:SettingsCard x:Name="AgentLiveCard" Header="Control the live output" Description="Agents can take slides live, clear layers and change what is on the screens. Keep this off during a service unless you want that.">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F4;" /></tk:SettingsCard.HeaderIcon>
-                <ToggleSwitch x:Name="AgentLiveSwitch" AutomationProperties.Name="Control the live output" AutomationProperties.AutomationId="AgentLiveSwitch" />
-            </tk:SettingsCard>
-
-            <TextBlock Text="Demo data" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <tk:SettingsCard Header="Content" Description="My library, or a sample that stresses the design: empty output, many screens, long names. Changes to a sample are not saved.">
+            <tk:SettingsExpander x:Name="AgentsExpander" Header="Agents" Description="What programs such as Claude can do here. They use cpres.exe, in the app's folder." AutomationProperties.AutomationId="AgentsSetting">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE99A;" /></tk:SettingsExpander.HeaderIcon>
+                <TextBlock x:Name="AgentsState" Style="{StaticResource SecondaryBodyTextStyle}" VerticalAlignment="Center" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="Read and edit content" Description="Agents on this PC can work on your library and settings. Undo on the Edit page takes a change back.">
+                        <ToggleSwitch x:Name="AgentEditSwitch" AutomationProperties.Name="Read and edit content" AutomationProperties.AutomationId="AgentEditSwitch" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard x:Name="AgentLiveCard" Header="Control the live output" Description="Agents can take slides live, clear layers and change what is on the screens. Keep this off during a service unless you want that.">
+                        <ToggleSwitch x:Name="AgentLiveSwitch" AutomationProperties.Name="Control the live output" AutomationProperties.AutomationId="AgentLiveSwitch" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+            <tk:SettingsCard Header="Demo data" Description="My library, or a sample that stresses the design: empty output, many screens, long names. Changes to a sample are not saved.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9D5;" /></tk:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="ScenarioBox" MinWidth="200" SelectionChanged="OnScenarioChanged" AutomationProperties.Name="Content" AutomationProperties.AutomationId="ScenarioBox" />
+                <ComboBox x:Name="ScenarioBox" MinWidth="200" SelectionChanged="OnScenarioChanged" AutomationProperties.Name="Demo data" AutomationProperties.AutomationId="ScenarioBox" />
             </tk:SettingsCard>
+            <tk:SettingsExpander x:Name="AboutExpander" Header="About ChurchPresenter" AutomationProperties.AutomationId="AboutSetting">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE946;" /></tk:SettingsExpander.HeaderIcon>
+                <TextBlock x:Name="VersionText" Style="{StaticResource SecondaryBodyTextStyle}" VerticalAlignment="Center" />
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard x:Name="VersionCard" Header="Versions">
+                        <Button x:Name="CopyButton" Content="Copy" Click="OnCopyVersions" AutomationProperties.Name="Copy the versions" AutomationProperties.AutomationId="CopyVersions" />
+                    </tk:SettingsCard>
+                    <tk:SettingsCard x:Name="LogCard" Header="Error log">
+                        <Button x:Name="LogButton" Content="Show in folder" Click="OnShowLog" AutomationProperties.Name="Show the error log in its folder" AutomationProperties.AutomationId="ShowErrorLog" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
         </StackPanel>
         </Grid>
     </ScrollViewer>

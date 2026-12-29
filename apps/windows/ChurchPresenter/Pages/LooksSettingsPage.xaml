@@ -144,6 +144,7 @@
                         </StackPanel>
                     </Border>
                 </Grid>
+                <local:RelatedSettings />
             </StackPanel>
         </Grid>
     </ScrollViewer>

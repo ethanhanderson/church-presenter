@@ -1,0 +1,136 @@
+namespace ChurchPresenter.Data;
+
+/// <summary>The settings page where a problem can be put right.</summary>
+public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts }
+
+/// <summary>Something that would go wrong in a service. Text is one short line, and Detail says what it means. Item is what the page shows, if it has a page of its own.</summary>
+public sealed record SetupProblem(SetupArea Area, string Text, string Detail, object? Item = null);
+
+/// <summary>
+/// Looks for problems that a person sees only when it is too late: a file, a display or a camera that is gone, a stream without its key, a
+/// macro that cannot run. It changes nothing, and it turns no device on. Everything here runs on the UI thread, but for the list of devices.
+/// </summary>
+public static class SetupChecks
+{
+    /// <summary>What the last look found. The Settings page and the badge on its icon show this.</summary>
+    public static IReadOnlyList<SetupProblem> Found { get; private set; } = [];
+    public static event Action? Changed;
+
+    // Null until Windows has listed the devices: no camera is called missing before that.
+    static IReadOnlyList<VideoDevice>? _cameras;
+    static IReadOnlyList<SoundInputDevice>? _sounds;
+
+    /// <summary>Lists the devices and looks for problems. Ensures: <see cref="Changed"/> follows when there are others than before.</summary>
+    public static async Task LookAsync()
+    {
+        // Windows needs a moment for the list, so the app asks only when an input depends on it.
+        if (VideoInputs.All.Any(i => i.Source == VideoSource.Device)) _cameras = await Listed(VideoDevices.ListAsync) ?? _cameras;
+        if (AudioInputs.All.Any(i => i.Source == SoundSource.Device)) _sounds = await Listed(SoundInputDevices.ListAsync) ?? _sounds;
+        var now = Find(_cameras, _sounds);
+        if (now.SequenceEqual(Found)) return;
+        Found = now;
+        Changed?.Invoke();
+    }
+
+    static async Task<IReadOnlyList<T>?> Listed<T>(Func<Task<IReadOnlyList<T>>> list)
+    {
+        try { return await list(); }
+        catch (Exception x) when (x is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return null; }
+    }
+
+    public static List<SetupProblem> Find() => Find(_cameras, _sounds);
+
+    /// <summary>The problems of the open library, the most urgent area first. A design sample has none.</summary>
+    internal static List<SetupProblem> Find(IReadOnlyList<VideoDevice>? cameras, IReadOnlyList<SoundInputDevice>? sounds)
+    {
+        if (AppLibrary.Store is null) return AppLibrary.Problem.Length > 0 ? [new(SetupArea.Library, "Your library did not open", AppLibrary.Problem)] : [];
+        if (!AppLibrary.IsOpen) return [];
+        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMacros(), .. OfKeys()];
+    }
+
+    static IEnumerable<SetupProblem> OfLibrary()
+    {
+        if (AppLibrary.SaveError.Length > 0) yield return new(SetupArea.Library, "Your changes are not saved", AppLibrary.SaveError);
+        if (AppLibrary.BackupError.Length > 0) yield return new(SetupArea.Library, "No backup was made today", AppLibrary.BackupError);
+        if (AppLibrary.Unreadable.Count is > 0 and var bad) yield return new(SetupArea.Library, bad == 1 ? "1 item of the library cannot be read" : $"{bad} items of the library cannot be read", "The app does not show them.");
+        var gone = MediaBin.Items.Where(i => i.IsMissing).Select(i => i.Name).ToList();
+        if (gone.Count == 0) yield break;
+        // The open service matters most: a file that it plays is worth a look before Sunday.
+        var live = LiveState.Current;
+        var played = live.Items.SelectMany(i => i.Slides.SelectMany(s => s.Actions.Steps).OfType<CueStep>().Select(s => s.Source).Concat(i.Slides.Select(s => s.Media?.Name ?? ""))).ToHashSet();
+        var needed = gone.Where(played.Contains).ToList();
+        yield return new(SetupArea.Library, gone.Count == 1 ? $"The file of {gone[0]} is missing" : $"{gone.Count} media files are missing",
+            needed.Count > 0 ? $"{live.ServiceName} plays {Shortcuts.Some(needed)}." : gone.Count == 1 ? "The open service does not play it." : $"{Shortcuts.Some(gone)}. The open service plays none of them.");
+    }
+
+    static IEnumerable<SetupProblem> OfScreens() =>
+        LiveState.Current.Screens.Where(s => s.IsEnabled && s.MissingDisplays.Length > 0)
+            .Select(s => new SetupProblem(SetupArea.Screens, $"{s.MissingDisplays} {(s.Outputs.Count(o => o.IsMissing) == 1 ? "is" : "are")} not connected", $"{s.Name} shows on it. The picture comes back when the display does.", s));
+
+    static IEnumerable<SetupProblem> OfCaptures() =>
+        Captures.All.Select(c => (Preset: c, Why: c.Missing())).Where(x => x.Why.Length > 0).Select(x => new SetupProblem(SetupArea.Captures, $"{x.Preset.Name} cannot start", $"It {x.Why}.", x.Preset));
+
+    static IEnumerable<SetupProblem> OfSound(IReadOnlyList<SoundInputDevice>? devices) =>
+        AudioSetup.Current.Outputs.Where(o => o.IsOn && !o.Device.IsConnected).Select(o => new SetupProblem(SetupArea.Audio, $"{o.Device.Name} is not connected", $"{o.Title} plays on the Windows default until it is back.", o))
+            .Concat(AudioInputs.All.Where(i => i.Source == SoundSource.Device && devices is not null && SoundInputDevices.Match(devices, i) is null).Select(i => Unplugged(SetupArea.Audio, i.Name, i.DeviceName, "audio", i)));
+
+    static IEnumerable<SetupProblem> OfCameras(IReadOnlyList<VideoDevice>? devices) =>
+        VideoInputs.All.Where(i => i.Source == VideoSource.Device && devices is not null && VideoDevices.Match(devices, i) is null).Select(i => Unplugged(SetupArea.Inputs, i.Name, i.DeviceName, "video", i));
+
+    static SetupProblem Unplugged(SetupArea area, string input, string device, string kind, object item) =>
+        device.Length == 0 ? new(area, $"{input} has no device", $"Choose the device of this {kind} input.", item) : new(area, $"{device} is not connected", $"The {kind} input {input} needs it.", item);
+
+    static IEnumerable<SetupProblem> OfMacros()
+    {
+        foreach (var m in LiveState.Current.Macros)
+        {
+            if (m.Reindent() is { } structure) { yield return new(SetupArea.Macros, $"{m.Name} cannot run as a whole", $"{structure}.", m); continue; }
+            for (int i = 0; i < m.Steps.Count; i++)
+            {
+                if (m.Steps[i].Rests || (ProblemOf(m.Steps[i]) ?? Gone(m.Steps[i])) is not { } why || why.EndsWith("Division by zero", StringComparison.Ordinal)) continue;
+                yield return new(SetupArea.Macros, $"{m.Name} has a step that cannot run", $"Step {i + 1}: {why.TrimEnd('.')}.", m);
+                break;
+            }
+        }
+    }
+
+    /// <summary>What is wrong with a step as it is written; null when it is good.</summary>
+    public static string? ProblemOf(MacroStep step)
+    {
+        static string? Layer(string key) => LiveState.Current.Layers.All(l => l.Key != key) ? $"no layer has the key \"{key}\"" : null;
+        return step switch
+        {
+            ScriptStep s => Script.Check(s.Code, script: true),
+            IfStep s => Script.Check(s.Condition, script: false),
+            RepeatStep s => Script.Check(s.Times, script: false),
+            SetVariableStep s => Script.Check(s.Value, script: false) ?? Script.Check($"{s.Name} = 1", script: true),
+            ClearStep s => s.Layers.Select(Layer).FirstOrDefault(x => x is not null),
+            LockStep s => Layer(s.Layer),
+            WaitMediaStep s => Layer(s.Layer),
+            WaitStep s when s.Seconds < 0 => "Seconds is 0 or more",
+            WaitUntilStep s => Script.Check(s.Condition, script: false),
+            GoToStep { Pick: SlidePick.Group or SlidePick.Label, Name: "" } => "Name is the group or the label",
+            _ => null,
+        };
+    }
+
+    /// <summary>What a step uses that is not there now.</summary>
+    static string? Gone(MacroStep step) => step switch
+    {
+        CueStep { Source.Length: > 0 } s when SourceCatalog.Find(s.Source) is not { Missing: false } => $"{s.Source} has no file",
+        RunMacroStep { Macro.Length: > 0 } s when LiveState.Current.Macros.All(m => !m.Name.Equals(s.Macro, StringComparison.OrdinalIgnoreCase)) => $"there is no macro {s.Macro}",
+        _ => null,
+    };
+
+    static IEnumerable<SetupProblem> OfKeys()
+    {
+        var all = Shortcuts.Commands.Where(c => !c.IsFixed).Select(c => ((object)c, c.Name)).Concat(LiveState.Current.Macros.Select(m => ((object)m, m.Name))).Concat(GroupCatalog.All.Select(g => ((object)g, g.Name)));
+        var twice = new HashSet<string>();
+        foreach (var (source, name) in all)
+        {
+            var key = Shortcuts.KeyOf(source);
+            var others = Shortcuts.Users(key, source).Select(u => u.Name).ToList();
+            if (others.Count > 0 && twice.Add(key)) yield return new(SetupArea.Shortcuts, $"{key} has {(others.Count == 1 ? "two uses" : "more than one use")}", $"{string.Join(" and ", others.Prepend(name))}. Only one of them can work.");
+        }
+    }
+}

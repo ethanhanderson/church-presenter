@@ -81,6 +81,7 @@
             </SelectorBar>
             <TextBlock x:Name="Nothing" Style="{StaticResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,16" HorizontalAlignment="Center" Visibility="Collapsed" />
             <ItemsControl x:Name="Sections" ItemTemplate="{StaticResource SectionTemplate}" IsTabStop="False" />
+            <local:RelatedSettings />
         </StackPanel>
         </Grid>
     </ScrollViewer>

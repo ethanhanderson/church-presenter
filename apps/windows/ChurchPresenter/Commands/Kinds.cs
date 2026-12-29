@@ -356,21 +356,7 @@ static class Kinds
         if (m.Reindent() is { } structure) wrong($"content.Steps: {structure}.");
         for (int i = 0; i < m.Steps.Count; i++)
         {
-            var problem = m.Steps[i] switch
-            {
-                ScriptStep s => Script.Check(s.Code, script: true),
-                IfStep s => Script.Check(s.Condition, script: false),
-                RepeatStep s => Script.Check(s.Times, script: false),
-                SetVariableStep s => Script.Check(s.Value, script: false) ?? Script.Check($"{s.Name} = 1", script: true),
-                ClearStep s when s.Layers.FirstOrDefault(k => Live.Layers.All(l => l.Key != k)) is { } key => $"no layer has the key \"{key}\"",
-                LockStep s when Live.Layers.All(l => l.Key != s.Layer) => $"no layer has the key \"{s.Layer}\"",
-                WaitMediaStep s when Live.Layers.All(l => l.Key != s.Layer) => $"no layer has the key \"{s.Layer}\"",
-                WaitStep s when s.Seconds < 0 => "Seconds is 0 or more",
-                WaitUntilStep s => Script.Check(s.Condition, script: false),
-                GoToStep { Pick: SlidePick.Group or SlidePick.Label, Name: "" } => "Name is the group or the label",
-                _ => null,
-            };
-            if (problem is not null) wrong($"content.Steps[{i}]: {problem}.");
+            if (SetupChecks.ProblemOf(m.Steps[i]) is { } problem) wrong($"content.Steps[{i}]: {problem}.");
         }
         if (Shortcuts.Problem(m.Shortcut, m) is { } inUse) wrong($"content.Shortcut: {inUse}.");
     }

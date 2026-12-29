@@ -35,6 +35,59 @@ public static class SettingsNav
     public static Crumb Screen(Screen s) => new(s.Name, typeof(ScreenPage), s);
     public static Crumb Output(OutputPage.Of o) => new(o.Output?.ShortName ?? "Output", typeof(OutputPage), o);
 
+    /// <summary>The pages that a person often needs after this one.</summary>
+    public static IReadOnlyList<Crumb> RelatedTo(Type page) =>
+        page == typeof(LibrarySettingsPage) ? new[] { Media } :
+        page == typeof(MediaSettingsPage) ? new[] { Library, Inputs, Audio } :
+        page == typeof(InputsSettingsPage) ? new[] { Audio, Captures } :
+        page == typeof(AudioSettingsPage) ? new[] { Inputs, Captures } :
+        page == typeof(ScreensSettingsPage) ? new[] { Looks, StageLayouts, Captures } :
+        page == typeof(LooksSettingsPage) ? new[] { Screens, Macros } :
+        page == typeof(StageLayoutsSettingsPage) ? new[] { Screens } :
+        page == typeof(CapturesSettingsPage) ? new[] { Screens, Audio, Macros } :
+        page == typeof(GroupsSettingsPage) ? new[] { Shortcuts } :
+        page == typeof(ShortcutsSettingsPage) ? new[] { Macros, Groups } : Array.Empty<Crumb>();
+
+    /// <summary>What the search in the title bar can open. Words are other names for it. Part is the card of the Settings page that has it.</summary>
+    public sealed record Place(string Name, Type Page, string Words, string? Part = null)
+    {
+        /// <summary>0 for a name that starts with the text, 1 for a name that has it, 2 for another word; null when it does not fit.</summary>
+        public int? Fits(string text) => Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : Name.Contains(text, StringComparison.OrdinalIgnoreCase) ? 1
+            : text.Length > 2 && Words.Split(", ").Any(w => w.StartsWith(text, StringComparison.OrdinalIgnoreCase)) ? 2 : null;
+    }
+
+    public static readonly Place[] Places =
+    {
+        new("Screens", typeof(ScreensSettingsPage), "displays, projectors, monitors, test pattern, identify, wall, outputs"),
+        new("Looks", typeof(LooksSettingsPage), "layers, layer sets, masks"),
+        new("Stage layouts", typeof(StageLayoutsSettingsPage), "confidence monitor, clock"),
+        new("Recording and streaming", typeof(CapturesSettingsPage), "stream, record, rtmp, live stream, video file"),
+        new("Audio", typeof(AudioSettingsPage), "sound, speakers, microphones, volume, delay, channels, routing"),
+        new("Macros", typeof(MacrosSettingsPage), "triggers, variables, steps, automation"),
+        new("Keyboard shortcuts", typeof(ShortcutsSettingsPage), "keys, hotkeys"),
+        new("Clear groups", typeof(SettingsPage), "clear buttons", "clear"),
+        new("Library", typeof(LibrarySettingsPage), "backups, restore, deleted items, missing files, folder"),
+        new("Media", typeof(MediaSettingsPage), "unused media, images, videos, clean up"),
+        new("Video inputs", typeof(InputsSettingsPage), "cameras, capture cards"),
+        new("Groups and labels", typeof(GroupsSettingsPage), "verse, chorus, colors"),
+        new("App theme", typeof(SettingsPage), "dark, light, appearance, colors", "theme"),
+        new("Agents", typeof(SettingsPage), "cpres, permissions, live output", "agents"),
+        new("About ChurchPresenter", typeof(SettingsPage), "version, error log, crash log", "about"),
+    };
+
+    /// <summary>Opens the page where a problem can be put right, on the item that has it.</summary>
+    public static void Open(Frame frame, SetupProblem problem)
+    {
+        if (problem.Item is Macro m) MacrosSettingsPage.PendingMacro = m;
+        var to = problem switch
+        {
+            { Item: Screen s } => Screen(s), { Item: CapturePreset c } => Capture(c), { Item: AudioOutput o } => Output(o), { Item: AudioInput i } => Input(i), { Item: VideoInput i } => Input(i),
+            { Area: SetupArea.Screens } => Screens, { Area: SetupArea.Captures } => Captures, { Area: SetupArea.Audio } => Audio, { Area: SetupArea.Inputs } => Inputs,
+            { Area: SetupArea.Macros } => Macros, { Area: SetupArea.Shortcuts } => Shortcuts, _ => Library,
+        };
+        Open(frame, to.Page, to.Parameter);
+    }
+
     public static void Show(BreadcrumbBar bar, Frame frame, params Crumb[] trail)
     {
         bar.ItemsSource = trail;

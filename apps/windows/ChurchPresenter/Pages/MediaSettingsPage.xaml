@@ -79,6 +79,7 @@
                     </DataTemplate>
                 </tk:SettingsExpander.ItemTemplate>
             </tk:SettingsExpander>
+            <local:RelatedSettings />
         </StackPanel>
         </Grid>
     </ScrollViewer>

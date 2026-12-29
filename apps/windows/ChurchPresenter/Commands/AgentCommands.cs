@@ -87,6 +87,7 @@ public static class AgentCommands
         if (AppLibrary.SaveError.Length > 0) result["saveError"] = AppLibrary.SaveError;
         if (!AgentAccess.CanEdit) return result;
         result["service"] = Plans.All.FirstOrDefault(p => p.IsCurrent) is { } plan ? new JsonObject { ["name"] = plan.Name, ["date"] = plan.Date.ToString("s"), ["id"] = plan.Id.ToString() } : null;
+        result["problems"] = List(SetupChecks.Find(), p => new() { ["area"] = p.Area.ToString(), ["text"] = p.Text, ["detail"] = p.Detail });
         static JsonObject Slide(Slide s) => new() { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
         if (Live.LiveSlide is { } s) result["live"] = Slide(s);
         if (Live.Announcement is { } a) result["announcement"] = Slide(a);
