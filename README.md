@@ -21,6 +21,12 @@ On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In 
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output. The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
 
+### Slides that go on by themselves
+
+A presentation can have a time for each slide, in "Timing…" of its menu, and it can start again after the last slide. A slide can have its own time, or wait for the operator. The header over the slides shows the time that is left and has a button to pause. A loop on the announcements layer goes on while the operator works in a song: it does not move the place that Next goes on from, and it does not replace the media of the song. A click, Next or Previous starts the time of the slide again.
+
+The header also shows what is not usual about an item: its layer, theme, text size and transition. "Play order" opens a row with the groups in the order that the show plays them. A click on a group scrolls to it, and its menu changes the order of a song.
+
 ## The library
 
 The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:

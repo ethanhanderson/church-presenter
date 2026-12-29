@@ -56,6 +56,9 @@
                     AutomationProperties.AutomationId="SlideTransitionBadge" AutomationProperties.Name="{x:Bind Item.TransitionTip, Mode=OneWay}">
                 <FontIcon x:Name="TransitionIcon" Glyph="&#xE8AB;" FontSize="11" Foreground="White" />
             </Border>
+            <Border x:Name="TimeBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.OwnTimeVisibility, Mode=OneWay}" ToolTipService.ToolTip="The time of this slide">
+                <TextBlock x:Name="TimeText" Text="{x:Bind Item.OwnTime, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
+            </Border>
         </StackPanel>
         <Border x:Name="LengthBadge" Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5" Visibility="{x:Bind Item.ActionLengthVisibility, Mode=OneWay}">
             <TextBlock Text="{x:Bind Item.ActionLength, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />

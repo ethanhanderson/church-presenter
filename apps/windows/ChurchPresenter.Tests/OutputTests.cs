@@ -228,6 +228,72 @@ public sealed class OutputTests
         finally { Live.ClearAll(); Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); }
     }
 
+    /// <summary>
+    /// Announcements go on by themselves and start again, while the operator stays in a song. Each slide stays for its own time, a disabled
+    /// one is passed, and the operator can hold the loop.
+    /// </summary>
+    [TestMethod]
+    public void AnnouncementsGoOnByThemselves()
+    {
+        var file = MediaBin.Items.First(i => i is { Kind: MediaKind.Video, IsMissing: false });
+        var song = Presentation("Doxology", "Praise God, from whom all blessings flow", "Praise him, all creatures here below");
+        var news = Presentation("Announcements", "Coats for winter", "Food pantry", "Choir practice", "Old news");
+        (news.Destination, news.Seconds, news.Loops, news.Slides[1].Seconds, news.Slides[3].IsEnabled) = (Destination.Announcements, 3, true, 2, false);
+        Live.Service.Add(new("Test", [song, news]));
+        Live.RebuildSlides();
+        try
+        {
+            void Take(Slide s) => Live.TakeSlide(Live.Slides.IndexOf(s));
+            void Ticks(int n) { for (int i = 0; i < n; i++) Live.Tick(); }
+            Live.ClearAll();
+            Assert.AreEqual(8, LiveState.SecondsOf(news));
+            Ticks(9);
+            Assert.IsNull(Live.SecondsLeft(news), "nothing starts by itself");
+
+            Take(news.Slides[0]);
+            Take(song.Slides[0]);
+            Ticks(1);
+            Assert.AreEqual(3, Live.SecondsLeft(news));
+            int history = Live.History.Count;
+            Ticks(3);
+            Assert.AreEqual(("Food pantry", 2), (Live.Announcement?.Text, Live.SecondsLeft(news)));
+            Assert.AreEqual((song, song.Slides[0]), (Live.TakenItem, Live.LiveSlide), "the operator keeps the place");
+            Ticks(2);
+            Assert.AreEqual("Choir practice", Live.Announcement?.Text);
+            Ticks(3);
+            Assert.AreEqual("Coats for winter", Live.Announcement?.Text, "it passes the disabled slide and starts again");
+            Assert.AreEqual(history + 1, Live.History.Count, "a loop is one line of the history");
+
+            Live.Hold(news, true);
+            Ticks(9);
+            Assert.AreEqual(("Coats for winter", true), (Live.Announcement?.Text, Live.IsHeld(news)));
+            Live.Hold(news, false);
+            Live.L("ann").IsLocked = true;
+            Ticks(9);
+            Live.L("ann").IsLocked = false;
+            Assert.AreEqual("Coats for winter", Live.Announcement?.Text, "a lock holds it too");
+
+            // The media of the operator stays; the loop has only its own.
+            news.Slides[1].Media = new(file.Kind, file.Name);
+            Live.Cue("media", LayerCue.From(new SlideMedia(MediaKind.Shader, ShaderCatalog.Backgrounds.First().Name)).Cue);
+            var before = Live.CueOn("media");
+            Ticks(3);
+            Assert.AreEqual(("Food pantry", before), (Live.Announcement?.Text, Live.CueOn("media")));
+
+            news.Loops = false;
+            Ticks(9);
+            Assert.AreEqual(("Choir practice", null), (Live.Announcement?.Text, Live.SecondsLeft(news)), "without a loop the last slide stays");
+
+            Live.ClearAll();
+            Ticks(9);
+            Assert.IsFalse(Live.L("ann").IsOn);
+            Assert.AreEqual((3, false, 2), ContentJson.Read<ServiceItem>(ContentJson.Write(news)) is var read ? (read.Seconds, read.Loops, read.Slides[1].Seconds) : default);
+            Assert.AreEqual((3, 2), SongEdit.CopyOf(news) is var copy ? (copy.Seconds, copy.Slides[1].Seconds) : default);
+            Assert.IsFalse(ContentJson.Write(song).Contains("Seconds"), "a presentation that waits for the operator is stored as before");
+        }
+        finally { Live.ClearAll(); Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); }
+    }
+
     /// <summary>The live slide goes along when its presentation gets another layer, also through undo, an edit and the history.</summary>
     [TestMethod]
     public void ALiveSlideFollowsTheLayerOfItsPresentation()

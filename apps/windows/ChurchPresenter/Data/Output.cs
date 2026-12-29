@@ -85,6 +85,8 @@ public sealed class HistoryEntry
     public string Glyph { get; init; } = "\uE8A5";
     public OutputSnapshot After { get; init; } = null!;
     public OutputSnapshot? BeforeMacro { get; init; }
+    /// <summary>The presentation whose slide came by itself. The next one of it takes the place of this entry, or a loop would fill the history.</summary>
+    internal ServiceItem? Clock { get; init; }
     public string TimeText => Time.ToString("h:mm:ss");
     public bool IsMacro => BeforeMacro is not null;
     public string Name => $"{TimeText} {Summary}";

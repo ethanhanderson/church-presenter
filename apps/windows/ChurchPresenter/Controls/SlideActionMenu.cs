@@ -164,6 +164,7 @@ public static class SlideActionMenu
             if (words.Count > 0) menu.Items.Add(BinMenu.Command(slide.Theme.Length > 0 ? $"Theme slide: {ThemeCatalog.TextOf(slide.Theme)}…" : "Theme slide…", "\uE790", true, () => ThemePicker.Open(anchor, words, changed)));
             var place = TransitionPlace.Of(selected);
             menu.Items.Add(BinMenu.Command(slide.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, true, () => TransitionPicker.Open(anchor, place, changed)));
+            if (words.Count > 0) menu.Items.Add(BinMenu.Command(slide.Seconds switch { null => "Timing…", 0 => "Timing: waits for you…", var s => $"Timing: {s} s…" }, "\uE916", true, () => TimingPicker.Open(anchor, words.Where(w => w.Item == words[0].Item).ToList(), changed)));
         };
         return menu;
     }

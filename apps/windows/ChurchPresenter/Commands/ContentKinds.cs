@@ -186,6 +186,8 @@ sealed class PresentationKind : Kind
         if (item.Kind == ItemKind.Cue && (item.Slides.Count > 1 || item.Slides[0] is { Media: not null } or { Text.Length: > 0 })) Wrong("a cue has one slide with Actions, and no Text and no Media. An action {\"$type\": \"cue\", \"Source\": …} plays a file.");
         CheckLength(item, now, where);
         if (item.Slides.Select(s => s.Id).Distinct().Count() < item.Slides.Count) Wrong("two slides have the same Id. Leave out the Id of a new slide.");
+        if (item.Seconds is < 0 or > ServiceItem.LongestSeconds) Wrong($"content.Seconds goes from 0 to {ServiceItem.LongestSeconds}.");
+        if (item.Slides.FindIndex(s => s.Seconds is < 0 or > ServiceItem.LongestSeconds) is >= 0 and var slow) Wrong($"content.Slides[{slow}].Seconds goes from 0 to {ServiceItem.LongestSeconds}.");
         for (int i = 0; i < item.Slides.Count; i++)
         {
             var s = item.Slides[i];

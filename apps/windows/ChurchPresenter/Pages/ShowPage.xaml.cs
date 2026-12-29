@@ -102,6 +102,9 @@ public sealed class SlideItem : Observable
     bool IsCue => Slide.Item.Kind == ItemKind.Cue;
     /// <summary>A badge for a transition of the slide's own, so the operator knows that this slide comes in another way.</summary>
     public Visibility TransitionVisibility => Slide.Transition is null ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>The slide's own time, when it is not that of its presentation: "8 s", or "Waits" for one that stops a timed presentation.</summary>
+    public string OwnTime => Slide.Seconds is not { } own || own == Slide.Item.Seconds || !Slide.Item.HasWords ? "" : own > 0 ? $"{own} s" : "Waits";
+    public Visibility OwnTimeVisibility => OwnTime.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     /// <summary>A disabled slide is faint and has a badge: Next and Previous pass it, and a click still shows it.</summary>
     public Visibility DisabledVisibility => Slide.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
     public double PictureOpacity => Slide.IsEnabled ? 1 : 0.35;
@@ -111,7 +114,7 @@ public sealed class SlideItem : Observable
     {
         Raise(nameof(ActionsVisibility)); Raise(nameof(ActionsGlyph)); Raise(nameof(ActionsMore));
         Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip)); Raise(nameof(TransitionVisibility)); Raise(nameof(TransitionTip));
-        Raise(nameof(DisabledVisibility)); Raise(nameof(PictureOpacity)); Raise(nameof(Name));
+        Raise(nameof(DisabledVisibility)); Raise(nameof(PictureOpacity)); Raise(nameof(OwnTime)); Raise(nameof(OwnTimeVisibility)); Raise(nameof(Name));
     }
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
@@ -188,15 +191,14 @@ public sealed class RunGroup : List<SlideItem>
     public string GroupName => this[0].Slide.Group;
     public Brush GroupBrush => this[0].CardBrush;
     public string GroupContext => IsFirstOfItem ? "" : Item.Title;
-    public Visibility ArrangementVisibility => Item.IsSong ? Visibility.Visible : Visibility.Collapsed;
-    /// <summary>The binding names the destination, so the line changes with the layer of the presentation.</summary>
-    public string SummaryFor(Destination destination) => Item.Kind switch
+    /// <summary>What the item is, for the header. The layer of announcements has its own button there.</summary>
+    public string Summary => Item.Kind switch
     {
         ItemKind.Song => $"Song · {SongEdit.Playing(Item).Count} slides",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
         ItemKind.Cue => $"Cue · {(this[0].Slide.Actions.Count == 1 ? "1 action" : $"{this[0].Slide.Actions.Count} actions")}{(Item.HasMissingFile ? " · a file is missing" : "")}",
-        _ => $"{(destination == Destination.Announcements ? "Announcements" : "Presentation")} · {Item.Slides.Count} slides",
+        _ => $"Presentation · {Item.Slides.Count} slides",
     };
 }
 
@@ -461,8 +463,9 @@ public sealed partial class ShowPage : Page
             bool follows = InView(_shownLive);
             _shownLive = _live.TakenIndex;
             if (follows) KeepLiveInView();
-            // The selected row is the active item: it moves with the live slide, and a click picks another item to look at.
-            if (!_keepOutline)
+            // The selected row is the active item: it moves with the live slide, and a click picks another item to look at. A slide that
+            // comes by itself does not take that away.
+            if (!_keepOutline && !_live.CameByClock)
             {
                 _syncingOutline = true;
                 ServiceList.SelectedItem = _live.TakenItem;
@@ -997,6 +1000,18 @@ public sealed partial class ShowPage : Page
     {
         if (e.ClickedItem is ServiceItem item && item == ServiceList.SelectedItem) ScrollToItem(item);
     }
+
+    /// <summary>Brings a slide of the show under its header, for the play order. Nothing goes live.</summary>
+    void ScrollToPlace(int index)
+    {
+        if (index < 0 || index >= _slides.Count) return;
+        RunList.ScrollIntoView(_slides[index], ScrollIntoViewAlignment.Leading);
+        RunList.UpdateLayout();
+        ScrollBelowHeader(_slides[index], force: true);
+    }
+
+    /// <summary>The soft edge follows a header that opened its play order.</summary>
+    void OnItemHeaderSize(object sender, SizeChangedEventArgs e) => DispatcherQueue.TryEnqueue(UpdateStickyFade);
 
     void ScrollToItem(ServiceItem item)
     {

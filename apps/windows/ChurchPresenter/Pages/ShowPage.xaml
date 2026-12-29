@@ -437,28 +437,7 @@
                                 <StackPanel Padding="{x:Bind HeaderPadding}" Spacing="10">
                                     <!-- The section name over its first item, so the outline's sections read in the run list too. -->
                                     <controls:SectionHeader Title="{x:Bind Section.Name}" Tint="{x:Bind Section.Tint}" Tag="{x:Bind Section}" MenuRequested="OnHeaderMenu" Margin="-2,-4,0,0" Visibility="{x:Bind SectionVisibility}" />
-                                <Grid ColumnSpacing="8" Visibility="{x:Bind ItemHeaderVisibility}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
-                                        <Run Text="{x:Bind Item.Title}" FontSize="15" FontWeight="SemiBold" /><Run Text="   " /><Run Text="{x:Bind SummaryFor(Item.Destination), Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                    </TextBlock>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                                        <DropDownButton Content="{x:Bind Item.Arrangement}" Visibility="{x:Bind ArrangementVisibility}" Background="Transparent" BorderBrush="Transparent" Height="32" ToolTipService.ToolTip="Arrangement" AutomationProperties.Name="Arrangement">
-                                            <DropDownButton.Flyout>
-                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnArrangementMenuOpening" />
-                                            </DropDownButton.Flyout>
-                                        </DropDownButton>
-                                        <Button Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
-                                            <FontIcon Glyph="&#xE712;" FontSize="14" />
-                                            <Button.Flyout>
-                                                <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnItemMenuOpening" />
-                                            </Button.Flyout>
-                                        </Button>
-                                    </StackPanel>
-                                </Grid>
+                                    <controls:ItemHeader Group="{x:Bind}" MenuOpening="OnItemHeaderMenu" PlaceChosen="ScrollToPlace" SizeChanged="OnItemHeaderSize" Visibility="{x:Bind ItemHeaderVisibility}" />
                                     <!--
                                         Slides by Group: the group's name over its run, as ProPresenter heads each group. The dot carries the
                                         group color the cards are filled with; a later run also names its song, for when its heading is stuck.

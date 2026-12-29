@@ -28,12 +28,12 @@ public sealed partial class SlideThumbnail : UserControl
         bool c = (bool)e.NewValue;
         t.Badges.Margin = new Thickness(c ? 3 : 5);
         t.Badges.Spacing = c ? 2 : 4;
-        foreach (var b in new[] { t.KeyBadge, t.ActionBadge, t.ActionsBadge, t.TransitionBadge })
+        foreach (var b in new[] { t.KeyBadge, t.ActionBadge, t.ActionsBadge, t.TransitionBadge, t.TimeBadge })
         {
             b.Padding = c ? new Thickness(3, 1, 3, 1) : new Thickness(4, 2, 4, 2);
             b.MinHeight = c ? 0 : 20;
         }
-        t.KeyLetter.FontSize = t.ActionIcon.FontSize = t.ActionsIcon.FontSize = t.TransitionIcon.FontSize = t.ActionsCount.FontSize = c ? 9 : 11;
+        t.KeyLetter.FontSize = t.ActionIcon.FontSize = t.ActionsIcon.FontSize = t.TransitionIcon.FontSize = t.ActionsCount.FontSize = t.TimeText.FontSize = c ? 9 : 11;
         t.LengthBadge.Opacity = c ? 0 : 1;
     }
 }

@@ -58,16 +58,17 @@ public sealed partial class ShowPage
         items.Add(MenuCommand(section.Count > 0 ? "Remove header (keep its items)" : "Remove header", "\uE74D", _live.Service.Count > 1, () => _live.RemoveSection(section)));
     }
 
-    void OnItemMenuOpening(object? sender, object e)
+    /// <summary>The buttons of the header have the same commands as the parts of the item menu.</summary>
+    void OnItemHeaderMenu(ItemHeader header, HeaderMenu kind, MenuFlyout menu, FrameworkElement at)
     {
-        if (sender is MenuFlyout { Target: { DataContext: RunGroup g } at } menu) FillItemMenu(menu, g.Item, at);
-    }
-
-    void OnArrangementMenuOpening(object? sender, object e)
-    {
-        if (sender is not MenuFlyout { Target.DataContext: RunGroup g } menu) return;
-        menu.Items.Clear();
-        AddArrangements(menu.Items, g.Item);
+        if (header.Item is not { } item) return;
+        switch (kind)
+        {
+            case HeaderMenu.Layer: AddDestinations(menu.Items, item); break;
+            case HeaderMenu.TextSize: AddTextSizes(menu.Items, item); break;
+            case HeaderMenu.Arrangement: AddArrangements(menu.Items, item); break;
+            default: FillItemMenu(menu, item, at); break;
+        }
     }
 
     /// <param name="at">The row or button that the theme and transition pickers open beside.</param>
@@ -90,6 +91,7 @@ public sealed partial class ShowPage
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
         }
         if (!cue) items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
+        if (words) items.Add(MenuCommand(item.Seconds > 0 ? $"Timing: {item.Seconds} s{(item.Loops ? ", again and again" : "")}…" : "Timing…", "\uE916", true, () => TimingPicker.Open(at, item)));
         items.Add(new MenuFlyoutSeparator());
         items.Add(MoveCommand("Move up", "\uE74A", item, -1));
         items.Add(MoveCommand("Move down", "\uE74B", item, 1));

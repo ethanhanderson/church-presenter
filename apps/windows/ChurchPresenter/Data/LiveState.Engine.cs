@@ -45,10 +45,11 @@ public sealed partial class LiveState : IScriptHost
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
 
-    void Commit(string summary, string glyph, OutputSnapshot? beforeMacro = null)
+    void Commit(string summary, string glyph, OutputSnapshot? beforeMacro = null, ServiceItem? clock = null)
     {
         if (_batch > 0 || _dry) return;
-        History.Insert(0, new HistoryEntry { Summary = summary, Glyph = glyph, After = Snapshot(), BeforeMacro = beforeMacro });
+        if (clock is not null && History.Count > 0 && History[0].Clock == clock) History.RemoveAt(0);
+        History.Insert(0, new HistoryEntry { Summary = summary, Glyph = glyph, After = Snapshot(), BeforeMacro = beforeMacro, Clock = clock });
         while (History.Count > 80) History.RemoveAt(History.Count - 1);
     }
 
@@ -98,6 +99,7 @@ public sealed partial class LiveState : IScriptHost
 
     void AfterRestore(string why)
     {
+        CameByClock = false;
         MarkLiveItem();
         _lastClear = null;
         Raise(nameof(CanUndo)); Raise(nameof(LiveSlideIndex)); Raise(nameof(StageMessage)); Raise(nameof(AudienceOn)); Raise(nameof(StageOn));
@@ -1140,6 +1142,7 @@ public sealed partial class LiveState : IScriptHost
         }
 
         foreach (var (key, cue) in ended) OnMediaEnded(key, cue);
+        AdvanceTick();
         foreach (var name in timersEnded) FireTriggers(TriggerKind.TimerEnds, name, $"timer {name} ended");
 
         var clock = now.ToString("h:mm tt");

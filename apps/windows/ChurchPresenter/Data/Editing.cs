@@ -642,7 +642,7 @@ public static partial class SongEdit
             else copy.Objects.Add(o.Clone());
         }
         if (!full) return copy;
-        copy.Media = source.Media; copy.Notes = source.Notes; copy.SlideLabel = source.SlideLabel; copy.IsEnabled = source.IsEnabled;
+        copy.Media = source.Media; copy.Seconds = source.Seconds; copy.Notes = source.Notes; copy.SlideLabel = source.SlideLabel; copy.IsEnabled = source.IsEnabled;
         return copy;
     }
 
@@ -652,7 +652,7 @@ public static partial class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Destination = source.Destination,
+            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination,
         };
         foreach (var slide in source.Slides)
         {

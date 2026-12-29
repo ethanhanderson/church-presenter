@@ -173,6 +173,8 @@ public sealed class Slide : Observable
     public bool IsTransparent { get; set => Set(ref field, value); }
     /// <summary>How this slide comes on, wherever it plays; null for the transition of its presentation.</summary>
     public Transition? Transition { get; set => Set(ref field, value); }
+    /// <summary>The seconds that this slide stays before the next one comes by itself; 0 waits for the operator, and null is the time of its presentation.</summary>
+    public int? Seconds { get; set => Set(ref field, value); }
     /// <summary>The media action that fires with this slide, if any. Its picture shows behind the slide in the thumbnail.</summary>
     public SlideMedia? Media { get; set => Set(ref field, value); }
     /// <summary>The other actions that fire, in order, after the words and the media action when the slide goes live.</summary>
@@ -197,7 +199,7 @@ public sealed class Slide : Observable
     public void CopyFrom(Slide other)
     {
         Text = other.Text; Group = other.Group; GroupColor = other.GroupColor; SlideLabel = other.SlideLabel; IsEnabled = other.IsEnabled;
-        HotKey = other.HotKey; Media = other.Media; Transition = other.Transition; Shader = other.Shader; Notes = other.Notes; Theme = other.Theme;
+        HotKey = other.HotKey; Media = other.Media; Transition = other.Transition; Seconds = other.Seconds; Shader = other.Shader; Notes = other.Notes; Theme = other.Theme;
         BgA = other.BgA; BgB = other.BgB; IsMedia = other.IsMedia; IsTransparent = other.IsTransparent;
         // The editor and its undo steps hold the objects, so those stay the same objects too.
         if (_objects is null) StoredObjects = other.StoredObjects;
@@ -268,6 +270,12 @@ public sealed class ServiceItem : Observable, IContent
     public string Theme { get => _theme; set => Set(ref _theme, value); }
     /// <summary>How its slides come on; null for the transition of all slides.</summary>
     public Transition? Transition { get; set => Set(ref field, value); }
+    /// <summary>The seconds that each slide stays before the next one comes by itself; 0 waits for the operator. A slide can have its own time.</summary>
+    [SkipUsual(0)] public int Seconds { get; set => Set(ref field, value); }
+    /// <summary>After the last slide the first one comes again, when the slides go on by themselves.</summary>
+    [SkipUsual(false)] public bool Loops { get; set => Set(ref field, value); }
+    /// <summary>The longest time of a slide, one hour.</summary>
+    public const int LongestSeconds = 3600;
     /// <summary>Raised after an edit changes the item's slides, their order or their words.</summary>
     public event Action? SlidesChanged;
     public void RaiseSlidesChanged() => SlidesChanged?.Invoke();
@@ -320,7 +328,7 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public void CopyFrom(ServiceItem other)
     {
-        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Destination = other.Destination;
+        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination;
         Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();
@@ -609,7 +617,11 @@ public sealed partial class LiveState : Observable
         /// media card with no file, which cannot replace it. It stays up until the next slide is taken.
         /// </summary>
         public Slide? Carried;
-        public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted) = (index, carried, null);
+        /// <summary>The seconds until the next slide comes by itself; null while nothing counts. See <see cref="AdvanceTick"/>.</summary>
+        public int? Left;
+        /// <summary>The presentation that the operator paused.</summary>
+        public ServiceItem? Held;
+        public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted, Left) = (index, carried, null, null);
     }
     readonly LiveSpot _words = new("slide"), _announced = new("ann");
     /// <summary>The last cue. It has no layer of its own, so the words of the slide before it stay up.</summary>
@@ -874,9 +886,16 @@ public sealed partial class LiveState : Observable
     /// and only moves the live position, so Next carries on past it.
     /// </summary>
     /// <param name="step">True for Next and Previous. A step out of the announcements ends them, or they would cover what comes next.</param>
-    public void TakeSlide(int index, bool step = false)
+    public void TakeSlide(int index, bool step = false) => Take(index, step, byClock: false);
+
+    /// <param name="byClock">
+    /// The slide comes by itself. The operator can be somewhere else in the service, so the place that Next goes on from stays, and a
+    /// loop of announcements does not take the media or the words of what the operator shows.
+    /// </param>
+    void Take(int index, bool step, bool byClock)
     {
         if (index < 0 || index >= Slides.Count) return;
+        CameByClock = byClock;
         var s = Slides[index];
         var spot = SpotOf(s.Item);
         if (spot == _cued) { TakeCue(index, s); return; }
@@ -885,7 +904,8 @@ public sealed partial class LiveState : Observable
         var previousItem = before?.Item;
         bool missing = s.IsMedia && s.Item.IsMissing;
         if (step && _layered == _announced && spot != _announced && !missing && !L("ann").IsLocked) L("ann").IsOn = false;
-        _place = _layered = spot;
+        bool alone = !byClock || _layered == spot;
+        if (!byClock) _place = _layered = spot;
         spot.Set(index, missing || layer.IsLocked ? before : null);
         if (missing) Note($"{s.Item.Title}: file missing, output did not change");
         else if (s.IsMedia) { if (!layer.IsLocked) layer.IsOn = false; }
@@ -896,7 +916,7 @@ public sealed partial class LiveState : Observable
             layer.IsOn = true;
             _lastClear?.Remove(spot.Layer);
         }
-        if (spot == _announced && !layer.IsLocked && s.Media is { IsMissing: false, Kind: not MediaKind.Audio } && ScreensIn(ScreenGroup.Audience).Where(x => x.IsEnabled).All(x => LookCatalog.Find(x.Look) is var look && (look.ShowsLayer("ann") || !look.ShowsLayer("slide")))) L("slide").IsOn = false;
+        if (alone && spot == _announced && !layer.IsLocked && s.Media is { IsMissing: false, Kind: not MediaKind.Audio } && ScreensIn(ScreenGroup.Audience).Where(x => x.IsEnabled).All(x => LookCatalog.Find(x.Look) is var look && (look.ShowsLayer("ann") || !look.ShowsLayer("slide")))) L("slide").IsOn = false;
         if (!s.IsMedia && s.Media is { IsMissing: true } gone) Note($"{gone.Name}: file missing, nothing played");
         bool startsGroup = StartsGroup(index);
         List<Macro> macros;
@@ -906,7 +926,7 @@ public sealed partial class LiveState : Observable
             if (s.Media is { IsMissing: false } m)
             {
                 var (key, cue) = LayerCue.From(m);
-                PutCue(key, cue);
+                if (alone || Brings(before, key)) PutCue(key, cue);
             }
             macros = RunSlideActions(s);
         }
@@ -914,7 +934,7 @@ public sealed partial class LiveState : Observable
         Raise(nameof(CanUndo));
         MarkLiveItem();
         Raise(nameof(LiveSlideIndex));
-        Commit($"Slide: {s.Item.Title} · {s.Group}", "\uE8A5");
+        Commit($"Slide: {s.Item.Title} · {s.Group}", "\uE8A5", clock: byClock ? s.Item : null);
         RaiseOutput();
         foreach (var macro in macros) RunMacro(macro, $"slide {NumberOf(index)} of {s.Item.Title}");
         if (s.Item != previousItem) FireTriggers(TriggerKind.ItemLive, s.Item.Title, $"{s.Item.Title} went live");

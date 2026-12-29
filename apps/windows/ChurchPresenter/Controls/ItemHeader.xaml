@@ -1,0 +1,92 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.ItemHeader"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="ms-appx:///Styles/QuietToggles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style x:Key="FactButtonStyle" TargetType="Button" BasedOn="{StaticResource BarButtonStyle}">
+                <Setter Property="Height" Value="32" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <!--
+        A quiet item has a title and its commands. What is not usual about it has a button here, so the operator sees it before the item goes
+        live, and one click changes it. The second row is the play order: the groups as the show plays them.
+        Transparent and not empty without a color, so a right-click lands on the whole row.
+    -->
+    <StackPanel Spacing="4" Background="Transparent">
+        <StackPanel.ContextFlyout>
+            <MenuFlyout x:Name="ItemMenu" Opening="OnMenuOpening" />
+        </StackPanel.ContextFlyout>
+        <controls:HeaderRow>
+            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+                <Run x:Name="TitleRun" FontSize="15" FontWeight="SemiBold" /><Run Text="   " /><Run x:Name="SummaryRun" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            </TextBlock>
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <Button x:Name="LayerFact" Style="{StaticResource FactButtonStyle}" ToolTipService.ToolTip="Layer of its slides" AutomationProperties.AutomationId="LayerFact">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE789;" FontSize="14" /><TextBlock x:Name="LayerText" /></StackPanel>
+                    <Button.Flyout><MenuFlyout x:Name="LayerMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" /></Button.Flyout>
+                </Button>
+                <Button x:Name="ThemeFact" Style="{StaticResource FactButtonStyle}" Click="OnTheme" ToolTipService.ToolTip="Theme" AutomationProperties.AutomationId="ThemeFact">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE790;" FontSize="14" /><TextBlock x:Name="ThemeText" MaxWidth="180" TextTrimming="CharacterEllipsis" /></StackPanel>
+                </Button>
+                <Button x:Name="SizeFact" Style="{StaticResource FactButtonStyle}" ToolTipService.ToolTip="Text size" AutomationProperties.AutomationId="SizeFact">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE8E9;" FontSize="14" /><TextBlock x:Name="SizeText" /></StackPanel>
+                    <Button.Flyout><MenuFlyout x:Name="SizeMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" /></Button.Flyout>
+                </Button>
+                <Button x:Name="TransitionFact" Style="{StaticResource FactButtonStyle}" Click="OnTransition" ToolTipService.ToolTip="Transition" AutomationProperties.AutomationId="TransitionFact">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon x:Name="TransitionIcon" FontSize="14" /><TextBlock x:Name="TransitionText" /></StackPanel>
+                </Button>
+                <Button x:Name="TimingFact" Style="{StaticResource FactButtonStyle}" Click="OnTiming" AutomationProperties.AutomationId="TimingFact">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE916;" FontSize="14" /><TextBlock x:Name="TimingText" Typography.NumeralAlignment="Tabular" /><FontIcon x:Name="LoopIcon" Glyph="&#xE8EE;" FontSize="12" /></StackPanel>
+                </Button>
+                <Button x:Name="HoldButton" Style="{StaticResource IconButtonStyle}" Click="OnHold" AutomationProperties.AutomationId="HoldButton">
+                    <FontIcon x:Name="HoldIcon" FontSize="14" />
+                </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <DropDownButton x:Name="ArrangementButton" Background="Transparent" BorderBrush="Transparent" Height="32" ToolTipService.ToolTip="Arrangement" AutomationProperties.Name="Arrangement">
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="ArrangementMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+                <ToggleButton x:Name="OrderToggle" Style="{StaticResource BarToggleStyle}" Width="32" MinWidth="32" Height="32" Padding="0" Click="OnOrderToggle" ToolTipService.ToolTip="Play order" AutomationProperties.Name="Play order" AutomationProperties.AutomationId="OrderToggle">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="14" />
+                </ToggleButton>
+                <Button x:Name="MoreButton" Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="More options" AutomationProperties.Name="More options">
+                    <FontIcon Glyph="&#xE712;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="MoreMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" />
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </controls:HeaderRow>
+        <ItemsControl x:Name="Order" Margin="-2,0,0,0" IsTabStop="False" Visibility="Collapsed" AutomationProperties.Name="Play order">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><controls:FlowPanel Spacing="4" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="controls:PlayPart">
+                    <Grid>
+                        <Button Height="28" Padding="10,0" CornerRadius="14" FontSize="12" Click="OnPart" ContextRequested="OnPartMenu" AutomationProperties.Name="{x:Bind Name}" AutomationProperties.HelpText="{x:Bind LiveText(IsLive), Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse Width="8" Height="8" Fill="{x:Bind controls:Ui.Brush(Color)}" Visibility="{x:Bind controls:Ui.Hide(IsAdd)}" VerticalAlignment="Center" />
+                                <FontIcon Glyph="&#xE710;" FontSize="12" Visibility="{x:Bind controls:Ui.Vis(IsAdd)}" />
+                                <TextBlock Text="{x:Bind Name}" Visibility="{x:Bind controls:Ui.Hide(IsAdd)}" />
+                            </StackPanel>
+                        </Button>
+                        <Border CornerRadius="14" BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" IsHitTestVisible="False" Visibility="{x:Bind controls:Ui.Vis(IsLive), Mode=OneWay}" />
+                    </Grid>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </StackPanel>
+</UserControl>
