@@ -17,6 +17,7 @@
                     <SolidColorBrush x:Key="LivePressedBrush" Color="#FFC93C41" />
                     <SolidColorBrush x:Key="OnLiveBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="#0DFFFFFF" />
+                    <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.16" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="#FF4C8DF6" />
                     <SolidColorBrush x:Key="StageGroupBrush" Color="#FF2BB39A" />
                     <SolidColorBrush x:Key="OnGroupBrush" Color="#FFFFFFFF" />
@@ -27,6 +28,7 @@
                     <SolidColorBrush x:Key="LivePressedBrush" Color="#FFB52B2F" />
                     <SolidColorBrush x:Key="OnLiveBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="#80FFFFFF" />
+                    <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.16" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="#FF1F64D6" />
                     <SolidColorBrush x:Key="StageGroupBrush" Color="#FF0B7A67" />
                     <SolidColorBrush x:Key="OnGroupBrush" Color="#FFFFFFFF" />
@@ -37,6 +39,7 @@
                     <SolidColorBrush x:Key="LivePressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="OnLiveBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.16" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="StageGroupBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="OnGroupBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />

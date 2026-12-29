@@ -73,15 +73,39 @@
     <!-- The selection outline on a canvas object: accent, drawn by the canvas over the object. -->
     <Style x:Key="EditorSelectionStyle" TargetType="Border">
         <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
-        <Setter Property="BorderThickness" Value="4" />
+        <Setter Property="BorderThickness" Value="2" />
         <Setter Property="IsHitTestVisible" Value="False" />
+    </Style>
+    <!-- The thin outline of the object under the pointer, and of each one of several that are selected. -->
+    <Style x:Key="EditorHoverStyle" TargetType="Border" BasedOn="{StaticResource EditorSelectionStyle}">
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <!-- The box that a drag over empty space draws to select what it touches. -->
+    <Style x:Key="EditorMarqueeStyle" TargetType="Rectangle">
+        <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="Fill" Value="{ThemeResource EditorMarqueeBrush}" />
+    </Style>
+    <!-- A number on the canvas: a size, a place, an angle or a distance. -->
+    <Style x:Key="EditorLabelStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style x:Key="EditorLabelTextStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+    <!-- At the pointer, outside a corner of the selection: a drag from here turns it. -->
+    <Style x:Key="EditorTurnStyle" TargetType="FontIcon">
+        <Setter Property="Glyph" Value="&#xE7AD;" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="Foreground" Value="{ThemeResource AccentFillColorDefaultBrush}" />
     </Style>
     <!-- A resize handle at a corner or edge of the selection. -->
     <Style x:Key="EditorHandleStyle" TargetType="Border">
-        <Setter Property="Width" Value="20" />
-        <Setter Property="Height" Value="20" />
-        <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="BorderThickness" Value="3" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="BorderThickness" Value="2" />
         <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
         <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
         <Setter Property="IsHitTestVisible" Value="False" />
@@ -94,7 +118,7 @@
     <!-- The safe area guide: editor-only, drawn over program output, so a fixed light stroke reads on any slide. -->
     <Style x:Key="EditorSafeAreaStyle" TargetType="Rectangle">
         <Setter Property="Stroke" Value="#66FFFFFF" />
-        <Setter Property="StrokeThickness" Value="3" />
+        <Setter Property="StrokeThickness" Value="1" />
         <Setter Property="StrokeDashArray" Value="6,6" />
         <Setter Property="IsHitTestVisible" Value="False" />
     </Style>

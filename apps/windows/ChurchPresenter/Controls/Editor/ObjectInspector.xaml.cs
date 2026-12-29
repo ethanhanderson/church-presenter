@@ -21,6 +21,25 @@ public sealed partial class ObjectInspector : UserControl
     public static readonly DependencyProperty TargetProperty = DependencyProperty.Register(nameof(Target), typeof(CanvasObject), typeof(ObjectInspector), new PropertyMetadata(null, (d, e) => ((ObjectInspector)d).OnTargetChanged((CanvasObject?)e.OldValue, (CanvasObject?)e.NewValue)));
     public CanvasObject? Target { get => (CanvasObject?)GetValue(TargetProperty); set => SetValue(TargetProperty, value); }
 
+    /// <summary>The selection of the editor. Target is the object that was picked last, and a change goes to all of its kind.</summary>
+    internal ObjectSelection? Selection
+    {
+        get;
+        set
+        {
+            if (field is not null) field.Changed -= OnSelection;
+            field = value;
+            if (field is not null) field.Changed += OnSelection;
+            OnSelection();
+        }
+    }
+
+    void OnSelection()
+    {
+        Flush();
+        Target = Selection?.Main;
+    }
+
     /// <summary>The background whose layers this inspector edits; null on a slide.</summary>
     public Shader? Within { get; set; }
 
@@ -55,10 +74,10 @@ public sealed partial class ObjectInspector : UserControl
     }
 
     /// <summary>An edit not yet on the undo stack. Slider and color drags join into one step.</summary>
-    sealed class Step(string label, CanvasObject target, Action undo)
+    sealed class Step(string label, List<CanvasObject> targets, Action undo)
     {
         public string Label { get; } = label;
-        public CanvasObject Target { get; } = target;
+        public List<CanvasObject> Targets { get; } = targets;
         public Action Undo { get; } = undo;
         public Action Redo { get; set; } = () => { };
     }
@@ -301,16 +320,19 @@ public sealed partial class ObjectInspector : UserControl
     internal void Change<T>(string key, string label, Func<CanvasObject, T> get, Action<CanvasObject, T> set, T value, bool commit)
     {
         if (_loading || Target is not { } t) return;
-        if (!_steps.TryGetValue(key, out var step) || !ReferenceEquals(step.Target, t))
+        bool isForAll = key is "x" or "y" or "w" or "h" or "rot" or "opacity";
+        var all = (Selection?.Free ?? []).Where(o => !ReferenceEquals(o, t) && (isForAll || o.Kind == t.Kind)).Prepend(t).ToList();
+        if (!_steps.TryGetValue(key, out var step) || !step.Targets.SequenceEqual(all))
         {
-            if (EqualityComparer<T>.Default.Equals(get(t), value)) return;
+            if (all.TrueForAll(o => EqualityComparer<T>.Default.Equals(get(o), value))) return;
             Flush();
-            var old = get(t);
-            step = new Step(label, t, () => set(t, old));
+            var old = all.Select(o => (Object: o, Value: get(o))).ToList();
+            step = new Step(label, all, () => old.ForEach(x => set(x.Object, x.Value)));
             _steps[key] = step;
         }
-        set(t, value);
-        step.Redo = () => set(t, value);
+        void Do() => all.ForEach(o => set(o, value));
+        Do();
+        step.Redo = Do;
         if (commit) Flush(); else { _settle.Stop(); _settle.Start(); }
     }
 

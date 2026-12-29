@@ -70,7 +70,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     /// <summary>Takes a plan for an output of this size in pixels.</summary>
     public void Set(OutputPlan plan, int w, int h)
     {
-        var place = PlaceOf(plan, w, h);
+        var place = plan.View is { } v ? PlaceOf(plan, v.W, v.H) : PlaceOf(plan, w, h);
         (_plan, _place, _space) = (plan, place, place.Whole(plan.Frame));
         var next = new List<Shown>(plan.Frame.Layers.Count);
         double now = FrameClock.Now;
@@ -137,11 +137,17 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         var color = plan.Color is { } c && c != OutputColor.None ? plan.Color : null;
         var corners = plan.Corners is { IsStraight: false } ? plan.Corners : null;
-        if (color is null && corners is null) { ds.Clear(Colors.Black); Picture(ds, plan, time); return; }
+        if (color is null && corners is null && plan.View is null) { ds.Clear(Colors.Black); Picture(ds, plan, time); return; }
 
         // The whole picture first, then moved to its corners, then the color of all that the display shows, also outside the corners.
         if (_scene is null || _scene.SizeInPixels.Width != _place.W || _scene.SizeInPixels.Height != _place.H) { _scene?.Dispose(); _scene = Target(_place.W, _place.H); }
         using (var into = _scene.CreateDrawingSession()) { into.Clear(Colors.Black); Picture(into, plan, time); }
+        if (plan.View is { } v)
+        {
+            ds.Clear(v.Around);
+            ds.DrawImage(_scene, new Rect(v.X, v.Y, v.W * v.Scale, v.H * v.Scale), _scene.Bounds, 1, v.Scale == 1 ? CanvasImageInterpolation.NearestNeighbor : CanvasImageInterpolation.Linear);
+            return;
+        }
         byte black = (byte)Math.Round(255 * (color?.Black ?? 0));
         ds.Clear(Color.FromArgb(255, black, black, black));
         using var moved = corners is null ? null : new Transform3DEffect { Source = _scene, TransformMatrix = corners.Matrix(_place.W, _place.H), InterpolationMode = CanvasImageInterpolation.Linear };

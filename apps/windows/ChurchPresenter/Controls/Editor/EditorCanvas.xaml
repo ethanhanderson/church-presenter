@@ -7,26 +7,26 @@
     IsTabStop="True"
     UseSystemFocusVisuals="True">
     <!--
-        The editing canvas every editor uses: the picture as the screens draw it, and over it a 1920×1080 frame scaled to fit,
-        with an empty box for each object, the selection outline and handles, and the safe area guide. The boxes give each object
-        its name for UI Automation. The selection and guides are editor chrome.
+        The editing canvas every editor uses: the picture as the screens draw it, which can be enlarged and moved. Over it, Layer has
+        an empty box for each object, which gives the object its name for UI Automation, and Marks has the outlines, the handles and
+        the guides. Marks uses the units of the page and not of the frame, so a handle has the same size at each zoom.
         The code of a selected shader layer opens under the picture, so the picture shows each change.
     -->
-    <Grid RowSpacing="16">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="3*" />
             <RowDefinition x:Name="CodeRow" Height="0" />
         </Grid.RowDefinitions>
-        <local:PlanPanel x:Name="Picture" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <Viewbox x:Name="Fit" Stretch="Uniform">
-            <Grid x:Name="Frame" Width="1920" Height="1080">
-                <!-- Catches the clicks. -->
-                <Rectangle x:Name="Hit" Fill="Transparent" />
-                <Canvas x:Name="Layer" />
-                <Rectangle x:Name="SafeArea" Style="{StaticResource EditorSafeAreaStyle}" Margin="96,54" Visibility="Collapsed" />
-                <Canvas x:Name="SelectionLayer" IsHitTestVisible="False" />
-            </Grid>
-        </Viewbox>
-        <editor:CodeBox x:Name="Code" Grid.Row="1" Visibility="Collapsed" />
+        <Grid x:Name="View" Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}">
+            <local:PlanPanel x:Name="Picture" IsHitTestVisible="False" />
+            <Canvas x:Name="Layer" IsHitTestVisible="False">
+                <Canvas.RenderTransform><CompositeTransform x:Name="LayerPlace" /></Canvas.RenderTransform>
+            </Canvas>
+            <Canvas IsHitTestVisible="False">
+                <Rectangle x:Name="SafeArea" Style="{StaticResource EditorSafeAreaStyle}" Visibility="Collapsed" />
+            </Canvas>
+            <Canvas x:Name="Marks" IsHitTestVisible="False" />
+        </Grid>
+        <editor:CodeBox x:Name="Code" Grid.Row="1" Margin="32,0,32,24" Visibility="Collapsed" />
     </Grid>
 </UserControl>

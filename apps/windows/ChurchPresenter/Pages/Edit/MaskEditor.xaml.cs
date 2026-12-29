@@ -29,9 +29,7 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
         ObjectDone.Click += (_, _) => Select(null);
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.DeleteSelected = ObjectRows.DeleteSelected;
-        Canvas.EditWords = Ins.EditWords;
-        ObjectRows.SelectionChanged += (_, o) => Select(o);
+        Canvas.Connect(ObjectRows, Ins, Zoom);
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         foreach (var form in Enum.GetValues<ShapeForm>())
             ShapeMenu.Items.Add(BinMenu.Command(form.ToString(), "\uE739", true, () => Add(Mask.Area(form.ToString(), form, 660, 240, 600, 600))));
@@ -99,8 +97,6 @@ public sealed partial class MaskEditor : UserControl, IEditorView
     void ShowSelection()
     {
         Canvas.SelectedObject = _selected;
-        ObjectRows.SelectedObject = _selected;
-        Ins.Target = _selected;
         MaskTab.Visibility = Ui.Vis(_selected is null);
         ObjectPanel.Visibility = Ui.Vis(_selected is not null);
         if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";

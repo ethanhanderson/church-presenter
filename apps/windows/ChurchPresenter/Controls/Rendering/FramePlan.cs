@@ -176,7 +176,24 @@ sealed record TextItem(string Words, FontFace Face, double Size, double Pitch, d
 /// <summary>One output: the picture, the part of it that this display shows, and how the display must change it.</summary>
 /// <param name="Slice">See <see cref="PictureSlice"/>. It is not used for a window.</param>
 /// <param name="IsWindow">A window shows the whole picture, with bars when it has another shape.</param>
-sealed record OutputPlan(FramePlan Frame, PictureSlice Slice, bool IsWindow, double Curve, CornerPin? Corners, OutputColor? Color, OutputKey Key = OutputKey.None);
+/// <param name="View">For an editor: how the picture is enlarged and moved.</param>
+sealed record OutputPlan(FramePlan Frame, PictureSlice Slice, bool IsWindow, double Curve, CornerPin? Corners, OutputColor? Color, OutputKey Key = OutputKey.None, PictureView? View = null);
+
+/// <summary>A picture under a zoom: it is drawn with W×H pixels, and then it goes to X and Y of the output, Scale times as large, with a color around it.</summary>
+readonly record struct PictureView(int W, int H, double X, double Y, double Scale, Color Around)
+{
+    /// <summary>The most pixels of a line, as on a 4K screen. More of them would only cost graphics power.</summary>
+    const double Most = 3840;
+
+    /// <param name="scale">The pixels of the output for one unit of a 1920×1080 frame.</param>
+    /// <param name="drawn">The view before, to keep its pixels while the zoom moves, or null to draw as sharp as it can.</param>
+    public static PictureView Of(double x, double y, double scale, Color around, PictureView? drawn = null)
+    {
+        double wide = 1920 * scale;
+        var (w, h) = drawn is { } d ? (d.W, d.H) : ((int)Math.Clamp(Math.Round(wide), 16, Most), (int)Math.Clamp(Math.Round(wide * 9 / 16), 9, Most * 9 / 16));
+        return new(w, h, Math.Round(x), Math.Round(y), wide <= Most && drawn is null ? 1 : wide / w, around);
+    }
+}
 
 /// <summary>The one clock of all that moves on the outputs, in seconds.</summary>
 static class FrameClock

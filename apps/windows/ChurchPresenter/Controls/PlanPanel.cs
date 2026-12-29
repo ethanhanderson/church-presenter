@@ -27,7 +27,7 @@ sealed partial class PlanPanel : Grid
         Loaded += (_, _) => { Watch(); Follow(); };
         Unloaded += (_, _) => { Watch(); Follow(); };
         _panel.SizeChanged += (_, _) => Fit();
-        _panel.CompositionScaleChanged += (_, _) => Fit();
+        _panel.CompositionScaleChanged += (_, _) => { Fit(); PixelScaleChanged?.Invoke(); };
     }
 
     /// <summary>
@@ -35,6 +35,14 @@ sealed partial class PlanPanel : Grid
     /// a hole over it. The clip rounds the hole, but the page is a little clear, so the picture must have round corners too.
     /// </summary>
     public double Radius { get; set { field = value; RoundClip.SetRadius(this, value); } }
+
+    /// <summary>Draws 60 pictures each second and not 30, while a person moves something in it.</summary>
+    public bool IsQuick { get; set { field = value; if (_renderer is { } r) r.IsQuick = value; } }
+
+    /// <summary>The pixels in one unit of the panel.</summary>
+    public double PixelScale => _panel.CompositionScaleX > 0 ? _panel.CompositionScaleX : 1;
+    /// <summary>PixelScale has another value now.</summary>
+    public event Action? PixelScaleChanged;
 
     /// <summary>Shows this plan from now on. Null takes the picture away; the next plan then starts with no fade.</summary>
     public void Show(OutputPlan? plan)
@@ -80,7 +88,7 @@ sealed partial class PlanPanel : Grid
         {
             // The page can be gone before the chain arrives.
             if (!queue.TryEnqueue(() => { if (_renderer == made) SetChain(chain); Marshal.Release(chain); })) Marshal.Release(chain);
-        }, Radius);
+        }, Radius) { IsQuick = IsQuick };
         lock (_all) _all.Add(made);
         _renderer = made;
         Fit();

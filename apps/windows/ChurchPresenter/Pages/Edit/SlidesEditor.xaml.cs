@@ -32,8 +32,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         InitializeComponent();
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
-        SlideCanvas.DeleteSelected = ObjList.DeleteSelected;
-        ObjInspector.Canvas = SlideCanvas;
+        SlideCanvas.Connect(ObjList, ObjInspector, Zoom);
         SlideList.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Delete) return;
@@ -42,9 +41,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
             OnSlideDelete(this, new());
             DispatcherQueue.TryEnqueue(() => (SlideList.ContainerFromItem(SlideList.SelectedItem) as Control)?.Focus(FocusState.Programmatic));
         };
-        SlideCanvas.EditWords = ObjInspector.EditWords;
         Insert.Inserted += AddObject;
-        ObjList.SelectionChanged += (_, o) => SetObject(o);
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
         PresTextScale.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => CommitScale()), true);
         Loaded += (_, _) => { Hook(); Reload(); };
@@ -322,8 +319,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         _obj = o;
         SlideCanvas.SelectedObject = o;
-        ObjList.SelectedObject = o;
-        ObjInspector.Target = o;
         PanelDocument.Visibility = Vis(o is null);
         PanelObject.Visibility = Vis(o is not null);
         if (o is null) return;

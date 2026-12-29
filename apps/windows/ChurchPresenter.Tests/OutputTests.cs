@@ -384,6 +384,20 @@ public sealed class OutputTests
         return (x, y) => pixels[y * w + x];
     }
 
+    [TestMethod]
+    public void AViewShowsPartOfThePictureLarger()
+    {
+        // The left half of the picture is gray. The view shows the picture at half size, 40 pixels from the left, and blue around it.
+        var frame = Frame(Layer(1, new BoxItem(new(0, 0, 960, 1080), new(Gray))));
+        var plan = Plan(frame) with { View = new(192, 108, 40, 20, 0.5, Colors.Blue) };
+        var at = Draw(plan);
+        Near(255, at(20, 50).B, "around");
+        Near(128, at(60, 40).R, "in the picture");
+        Near(0, at(100, 40).R, "the black half");
+        Near(255, at(150, 40).B, "right of the picture");
+        Near(255, at(60, 90).B, "below the picture");
+    }
+
     static void Near(int want, int is_, string what, int by = 2) => Assert.IsTrue(Math.Abs(want - is_) <= by, $"{what}: {is_}, not {want}");
 
     [TestMethod]

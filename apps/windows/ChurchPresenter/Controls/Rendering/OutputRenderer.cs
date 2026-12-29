@@ -64,6 +64,10 @@ sealed class OutputRenderer
     /// <summary>The window has this size in pixels now, or it is on another display. Scale is the pixels in one unit of a panel.</summary>
     public void Resize(int width, int height, double scale = 1) { _scale = (float)scale; Interlocked.Exchange(ref _size, (long)width << 32 | (uint)height); _moved = true; _wake.Set(); }
 
+    /// <summary>A preview draws as often as an output, while a person moves something in it.</summary>
+    public bool IsQuick { get => _isQuick; set { if (_isQuick == value) return; _isQuick = value; _moved = true; _wake.Set(); } }
+    volatile bool _isQuick;
+
     /// <summary>The bits of each color that go to the display, 8 or 10. The picture goes on without a stop.</summary>
     public int Bits { get => _bits; set { if (_bits == value) return; _bits = value; _moved = true; _wake.Set(); } }
 
@@ -166,7 +170,7 @@ sealed class OutputRenderer
                     corners?.Dispose();
                     corners = _radius > 0 ? Corners(device, w, h, (float)(_radius * _scale)) : null;
                     double hz = Refresh(_window);
-                    refreshes = Math.Clamp((int)Math.Round(hz / (_panel is null ? Rate : PreviewRate)), 1, 4);
+                    refreshes = Math.Clamp((int)Math.Round(hz / (_panel is null || _isQuick ? Rate : PreviewRate)), 1, 4);
                     beat = new Beat(length = refreshes / hz);
                     count?.Cut(length, chain.Bits);
                     follows = false;

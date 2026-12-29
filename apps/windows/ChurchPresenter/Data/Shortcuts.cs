@@ -119,6 +119,16 @@ public static class Shortcuts
         new("TabNext", "Next tab", KeyArea.Edit, "Ctrl+Tab"),
         new("TabPrevious", "Previous tab", KeyArea.Edit, "Ctrl+Shift+Tab"),
         new("TabCloseWindows", "Close the tab, as in other Windows apps", KeyArea.Edit, "Ctrl+F4", IsFixed: true),
+        // The keys of the canvas. EditorCanvas.Keys.cs does them.
+        new("CanvasSelectAll", "Select all objects, on the canvas", KeyArea.Edit, "Ctrl+A", IsFixed: true),
+        new("CanvasClipboard", "Cut, copy or paste objects, on the canvas", KeyArea.Edit, "Ctrl+X, Ctrl+C, Ctrl+V", IsFixed: true),
+        new("CanvasDuplicate", "Duplicate objects, on the canvas", KeyArea.Edit, "Ctrl+D", IsFixed: true),
+        new("CanvasForward", "Bring objects forward or to the front, on the canvas", KeyArea.Edit, "Ctrl+], Ctrl+Shift+]", IsFixed: true),
+        new("CanvasBackward", "Send objects backward or to the back, on the canvas", KeyArea.Edit, "Ctrl+[, Ctrl+Shift+[", IsFixed: true),
+        new("CanvasZoom", "Zoom in or out, on the canvas", KeyArea.Edit, "Ctrl+=, Ctrl+-", IsFixed: true),
+        new("CanvasView", "Zoom to 100%, to the screen or to the selection, on the canvas", KeyArea.Edit, "Shift+0, Shift+1, Shift+2", IsFixed: true),
+        new("CanvasMove", "Move objects, by 10 pixels with Shift, on the canvas", KeyArea.Edit, "Left, Right, Up, Down", IsFixed: true),
+
         new("ReflowSplit", "Split the slide at the caret, in Reflow", KeyArea.Edit, "Ctrl+Enter", IsFixed: true),
         new("ArrangementMove", "Move a group of the arrangement, in Reflow", KeyArea.Edit, "Ctrl+Left, Ctrl+Right", IsFixed: true),
 

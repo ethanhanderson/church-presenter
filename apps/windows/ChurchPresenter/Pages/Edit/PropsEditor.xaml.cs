@@ -61,9 +61,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropPreviewBehind.SelectionChanged += (_, _) => Canvas.DrawPicture();
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.DeleteSelected = ObjectRows.DeleteSelected;
-        Canvas.EditWords = Ins.EditWords;
-        ObjectRows.SelectionChanged += (_, o) => Select(o);
+        Canvas.Connect(ObjectRows, Ins, Zoom);
         ObjectDone.Click += (_, _) => Select(null);
         PropName.LostFocus += (_, _) => CommitName();
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
@@ -83,7 +81,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropCollection.LostFocus += (_, _) => SetCollection(PropCollection.Text);
         PropEditorBg.ColorChanged += (_, c) => { if (_prop is { } p) Edit("Change prop editor background", p.EditorBackground, c, (x, v) => x.EditorBackground = v); };
         foreach (var (key, a) in _anchors) AnchorButton(key).Click += (_, _) => SetAnchor(a);
-        Canvas.Loaded += (_, _) => Ins.Canvas = Canvas;
     }
 
     // ---- Lifetime ----
@@ -177,8 +174,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     void ShowSelection()
     {
         Canvas.SelectedObject = _selected;
-        ObjectRows.SelectedObject = _selected;
-        Ins.Target = _selected;
         PropPanel.Visibility = Ui.Vis(_selected is null);
         ObjectPanel.Visibility = Ui.Vis(_selected is not null);
         if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";

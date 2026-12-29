@@ -155,7 +155,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <editor:EditorCanvas x:Name="SlideCanvas" Margin="32" />
+                <editor:EditorCanvas x:Name="SlideCanvas" />
                 <Grid Grid.Row="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource LayerFillColorDefaultBrush}">
                     <TextBox x:Name="SlideNotes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120" BorderThickness="0" Background="Transparent" Padding="16,10"
                              PlaceholderText="Notes for the operator and the stage screen" AutomationProperties.AutomationId="SlideNotes" AutomationProperties.Name="Slide notes"
@@ -179,8 +179,11 @@
                         <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                         <TextBlock x:Name="FitText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock x:Name="PositionText" Grid.Column="3" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"
-                               AutomationProperties.AutomationId="SlidePosition" />
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock x:Name="PositionText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"
+                                   AutomationProperties.AutomationId="SlidePosition" />
+                        <editor:ZoomButton x:Name="Zoom" />
+                    </StackPanel>
                 </Grid>
             </Grid>
 

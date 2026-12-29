@@ -7,24 +7,32 @@ using System.Collections.Specialized;
 namespace ChurchPresenter.Controls.Editor;
 
 /// <summary>
-/// The object list under a navigator. Shows Objects top first (the reverse of their drawing order).
-/// Buttons (AutomationIds ObjForward, ObjBackward, ObjDelete) reorder or delete the selected object through UndoStack.Edit.
-/// The words object of a slide (IsSlideText) cannot be deleted.
-/// Ensures: SelectionChanged is raised when the user picks a row; setting SelectedObject in code selects the row silently.
+/// The object list under a navigator. Shows Objects top first (the reverse of their drawing order). Ctrl and Shift select several rows,
+/// and a drag changes the order. Buttons (AutomationIds ObjForward, ObjBackward, ObjDelete) work on all that is selected.
+/// Requires: EditorCanvas.Connect gives it the selection of the editor.
 /// </summary>
 public sealed partial class ObjectList : UserControl
 {
     public static readonly DependencyProperty ObjectsProperty = DependencyProperty.Register(nameof(Objects), typeof(ObservableCollection<CanvasObject>), typeof(ObjectList), new PropertyMetadata(null, (d, _) => ((ObjectList)d).OnObjectsChanged()));
-    public static readonly DependencyProperty SelectedObjectProperty = DependencyProperty.Register(nameof(SelectedObject), typeof(CanvasObject), typeof(ObjectList), new PropertyMetadata(null, (d, _) => ((ObjectList)d).ShowSelection()));
 
     public ObservableCollection<CanvasObject>? Objects { get => (ObservableCollection<CanvasObject>?)GetValue(ObjectsProperty); set => SetValue(ObjectsProperty, value); }
-    public CanvasObject? SelectedObject { get => (CanvasObject?)GetValue(SelectedObjectProperty); set => SetValue(SelectedObjectProperty, value); }
 
-    public event EventHandler<CanvasObject?>? SelectionChanged;
+    internal ObjectSelection? Selection
+    {
+        get;
+        set
+        {
+            if (field is not null) field.Changed -= ShowSelection;
+            field = value;
+            if (field is not null) field.Changed += ShowSelection;
+            ShowSelection();
+        }
+    }
 
     /// <summary>The rows, top first. Rebuilt when Objects changes, because ListView has no reversed view.</summary>
     readonly ObservableCollection<CanvasObject> _rows = [];
     ObservableCollection<CanvasObject>? _watched;
+    /// <summary>The list changes by itself now, and not because the user picked a row.</summary>
     bool _syncing;
 
     public ObjectList()
@@ -35,9 +43,18 @@ public sealed partial class ObjectList : UserControl
         {
             if (e.Key != Windows.System.VirtualKey.Delete) return;
             e.Handled = true;
-            if (!e.KeyStatus.WasKeyDown && SelectedObject is { IsLocked: false }) DeleteSelected();
+            if (!e.KeyStatus.WasKeyDown) Selection?.Delete();
+        };
+        ObjList.DragItemsStarting += (_, _) => _syncing = true;
+        ObjList.DragItemsCompleted += (_, _) =>
+        {
+            _syncing = false;
+            if (Objects is { } all && _rows.Count == all.Count) Selection?.Arrange("Change the order", _rows.Reverse().ToList());
+            ShowSelection();
         };
         Unloaded += (_, _) => Unwatch();
+        // The list watches the library only while it shows, and it can come back with the same objects.
+        Loaded += (_, _) => { if (_watched is null && Objects is not null) OnObjectsChanged(); };
         UpdateButtons();
     }
 
@@ -65,76 +82,47 @@ public sealed partial class ObjectList : UserControl
 
     void Rebuild()
     {
-        _syncing = true;
-        _rows.Clear();
-        if (Objects is not null) foreach (var o in Objects.Reverse()) _rows.Add(o);
-        _syncing = false;
+        var next = Objects?.Reverse().ToList() ?? [];
+        if (!next.SequenceEqual(_rows))
+        {
+            _syncing = true;
+            _rows.Clear();
+            foreach (var o in next) _rows.Add(o);
+            _syncing = false;
+        }
         ShowSelection();
     }
 
-    /// <summary>Selects the row of SelectedObject without raising SelectionChanged.</summary>
+    /// <summary>Selects the rows of the selected objects.</summary>
     void ShowSelection()
     {
-        _syncing = true;
-        ObjList.SelectedItem = SelectedObject is { } o && _rows.Contains(o) ? o : null;
-        _syncing = false;
+        if (_syncing) return;
+        var want = _rows.Where(o => Selection?.Contains(o) == true).ToHashSet();
+        if (!want.SetEquals(ObjList.SelectedItems.OfType<CanvasObject>()))
+        {
+            _syncing = true;
+            ObjList.SelectedItems.Clear();
+            foreach (var o in want) ObjList.SelectedItems.Add(o);
+            _syncing = false;
+        }
         UpdateButtons();
     }
 
     void OnPicked(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing) return;
-        var o = ObjList.SelectedItem as CanvasObject;
-        SelectedObject = o;
-        RaiseSelection(o);
+        if (_syncing || Selection is not { } s) return;
+        var picked = ObjList.SelectedItems.OfType<CanvasObject>().ToHashSet();
+        s.Set(s.All.Where(picked.Contains).Concat(e.AddedItems.OfType<CanvasObject>()));
     }
 
     void UpdateButtons()
     {
-        var o = SelectedObject;
-        bool has = o is not null && Objects is not null && Objects.Contains(o);
-        ObjForward.IsEnabled = has;
-        ObjBackward.IsEnabled = has;
-        ObjDelete.IsEnabled = has && !o!.IsSlideText;
+        var free = Selection?.Free ?? [];
+        ObjForward.IsEnabled = ObjBackward.IsEnabled = free.Count > 0;
+        ObjDelete.IsEnabled = free.Exists(o => !o.IsSlideText);
     }
 
-    void OnForward(object sender, RoutedEventArgs e) => Reorder(+1, "Bring forward");
-    void OnBackward(object sender, RoutedEventArgs e) => Reorder(-1, "Send backward");
-
-    /// <summary>Moves the selected object by one place in the drawing order; the last place is the top.</summary>
-    void Reorder(int delta, string name)
-    {
-        if (SelectedObject is not { } o || Objects is not { } list) return;
-        int from = list.IndexOf(o), to = Math.Clamp(from + delta, 0, list.Count - 1);
-        if (from < 0 || from == to) return;
-        UndoStack.Edit.Do($"{name} {o.Name}", () => list.Move(from, to), () => list.Move(to, from));
-    }
-
-    void OnDelete(object sender, RoutedEventArgs e) => DeleteSelected();
-
-    /// <summary>Deletes the selected object in one undo step. The words object stays.</summary>
-    internal void DeleteSelected()
-    {
-        if (SelectedObject is not { IsSlideText: false } o || Objects is not { } list) return;
-        int at = list.IndexOf(o);
-        if (at < 0) return;
-        UndoStack.Edit.Do($"Delete {o.Name}", () => Remove(list, o), () => Restore(list, o, at));
-    }
-
-    void Remove(ObservableCollection<CanvasObject> list, CanvasObject o)
-    {
-        list.Remove(o);
-        if (!ReferenceEquals(SelectedObject, o)) return;
-        SelectedObject = null;
-        RaiseSelection(null);
-    }
-
-    void Restore(ObservableCollection<CanvasObject> list, CanvasObject o, int at)
-    {
-        list.Insert(Math.Min(at, list.Count), o);
-        SelectedObject = o;
-        RaiseSelection(o);
-    }
-
-    void RaiseSelection(CanvasObject? o) => SelectionChanged?.Invoke(this, o);
+    void OnForward(object sender, RoutedEventArgs e) => Selection?.Order(true, false);
+    void OnBackward(object sender, RoutedEventArgs e) => Selection?.Order(false, false);
+    void OnDelete(object sender, RoutedEventArgs e) => Selection?.Delete();
 }

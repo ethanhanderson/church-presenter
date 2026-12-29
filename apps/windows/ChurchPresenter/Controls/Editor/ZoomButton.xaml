@@ -1,0 +1,26 @@
+<DropDownButton
+    x:Class="ChurchPresenter.Controls.Editor.ZoomButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    MinWidth="84"
+    HorizontalContentAlignment="Left"
+    VerticalAlignment="Center"
+    AutomationProperties.AutomationId="CanvasZoom"
+    AutomationProperties.Name="Zoom"
+    ToolTipService.ToolTip="Zoom (Ctrl and the wheel)">
+    <!-- The zoom of an editor canvas, for the bar under it. -->
+    <DropDownButton.Flyout>
+        <MenuFlyout x:Name="Menu" Placement="TopEdgeAlignedLeft">
+            <MenuFlyoutItem x:Name="ZoomIn" Text="Zoom in" KeyboardAcceleratorTextOverride="Ctrl++"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A3;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="ZoomOut" Text="Zoom out" KeyboardAcceleratorTextOverride="Ctrl+-"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="FitAll" Text="Fit the screen" KeyboardAcceleratorTextOverride="Shift+1"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE9A6;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+            <MenuFlyoutItem x:Name="FitPicked" Text="Fit the selection" KeyboardAcceleratorTextOverride="Shift+2" />
+            <MenuFlyoutSeparator />
+            <MenuFlyoutItem x:Name="Half" Text="50%" />
+            <MenuFlyoutItem x:Name="Full" Text="100%" KeyboardAcceleratorTextOverride="Shift+0" />
+            <MenuFlyoutItem x:Name="Double" Text="200%" />
+            <MenuFlyoutItem x:Name="Large" Text="400%" />
+        </MenuFlyout>
+    </DropDownButton.Flyout>
+</DropDownButton>

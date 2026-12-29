@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ChurchPresenter.Data"
     xmlns:local="using:ChurchPresenter.Controls.Editor">
-    <!-- ProPresenter's Object List: the objects on the slide, top first, each with hide and lock toggles; buttons to reorder and delete. -->
+    <!-- The objects on the canvas, top first, each with hide and lock toggles. A drag or the buttons change the order. -->
     <UserControl.Resources>
         <Style x:Key="ObjectRowStyle" TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -16,7 +16,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ListView x:Name="ObjList" SelectionMode="Single" ItemContainerStyle="{StaticResource ObjectRowStyle}" SelectionChanged="OnPicked" AutomationProperties.AutomationId="ObjList" AutomationProperties.Name="Objects">
+        <ListView x:Name="ObjList" SelectionMode="Extended" CanDragItems="True" CanReorderItems="True" AllowDrop="True" ItemContainerStyle="{StaticResource ObjectRowStyle}" SelectionChanged="OnPicked" AutomationProperties.AutomationId="ObjList" AutomationProperties.Name="Objects">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="data:CanvasObject">
                     <Grid ColumnSpacing="4">
@@ -46,13 +46,13 @@
         </ListView>
         <Grid Grid.Row="1" Style="{StaticResource EditorBottomBarStyle}">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <Button x:Name="ObjForward" Style="{StaticResource BarButtonStyle}" Click="OnForward" ToolTipService.ToolTip="Bring forward" AutomationProperties.Name="Bring forward" AutomationProperties.AutomationId="ObjForward">
+                <Button x:Name="ObjForward" Style="{StaticResource BarButtonStyle}" Click="OnForward" ToolTipService.ToolTip="Bring forward (Ctrl+])" AutomationProperties.Name="Bring forward" AutomationProperties.AutomationId="ObjForward">
                     <FontIcon Glyph="&#xE74A;" FontSize="16" />
                 </Button>
-                <Button x:Name="ObjBackward" Style="{StaticResource BarButtonStyle}" Click="OnBackward" ToolTipService.ToolTip="Send backward" AutomationProperties.Name="Send backward" AutomationProperties.AutomationId="ObjBackward">
+                <Button x:Name="ObjBackward" Style="{StaticResource BarButtonStyle}" Click="OnBackward" ToolTipService.ToolTip="Send backward (Ctrl+[)" AutomationProperties.Name="Send backward" AutomationProperties.AutomationId="ObjBackward">
                     <FontIcon Glyph="&#xE74B;" FontSize="16" />
                 </Button>
-                <Button x:Name="ObjDelete" Style="{StaticResource BarButtonStyle}" Click="OnDelete" ToolTipService.ToolTip="Delete object" AutomationProperties.Name="Delete object" AutomationProperties.AutomationId="ObjDelete">
+                <Button x:Name="ObjDelete" Style="{StaticResource BarButtonStyle}" Click="OnDelete" ToolTipService.ToolTip="Delete (Delete)" AutomationProperties.Name="Delete object" AutomationProperties.AutomationId="ObjDelete">
                     <FontIcon Glyph="&#xE74D;" FontSize="16" />
                 </Button>
             </StackPanel>

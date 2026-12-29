@@ -62,6 +62,8 @@
                         </Button.Flyout>
                     </Button>
                     <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                    <editor:ZoomButton x:Name="Zoom" />
+                    <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 </StackPanel>
                 <Button x:Name="EdUndo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdUndo" AutomationProperties.Name="Undo">
                     <Button.KeyboardAccelerators><KeyboardAccelerator Key="Z" Modifiers="Control" /></Button.KeyboardAccelerators>
@@ -97,7 +99,7 @@
                     <RowDefinition Height="3*" />
                     <RowDefinition x:Name="CodeRow" Height="2*" />
                 </Grid.RowDefinitions>
-                <editor:EditorCanvas x:Name="Canvas" Margin="32,24" AutomationProperties.AutomationId="ShaderCanvas" />
+                <editor:EditorCanvas x:Name="Canvas" AutomationProperties.AutomationId="ShaderCanvas" />
                 <Viewbox x:Name="TryBox" Margin="32,24">
                     <Border Width="960" Height="540"><controls:PlanPanel x:Name="TryPanel" /></Border>
                 </Viewbox>

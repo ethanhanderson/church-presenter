@@ -33,16 +33,13 @@ public sealed partial class StageEditor : UserControl, IEditorView
         Canvas.Behind = _ => PlanBuilder.Behind(Colors.Black);
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.DeleteSelected = ObjectRows.DeleteSelected;
-        Canvas.EditWords = Ins.EditWords;
-        ObjectRows.SelectionChanged += (_, o) => Select(o);
+        Canvas.Connect(ObjectRows, Ins, Zoom);
         ObjectDone.Click += (_, _) => Select(null);
         LayoutName.LostFocus += (_, _) => CommitName();
         LayoutName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         ObjectName.LostFocus += (_, _) => CommitObjectName();
         ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
         Insert.Inserted += Add;
-        Canvas.Loaded += (_, _) => Ins.Canvas = Canvas;
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
     }
@@ -97,8 +94,6 @@ public sealed partial class StageEditor : UserControl, IEditorView
     void ShowSelection()
     {
         Canvas.SelectedObject = _selected;
-        ObjectRows.SelectedObject = _selected;
-        Ins.Target = _selected;
         LayoutPanel.Visibility = Ui.Vis(_selected is null);
         ObjectPanel.Visibility = Ui.Vis(_selected is not null);
         if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";
