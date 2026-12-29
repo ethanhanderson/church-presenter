@@ -108,19 +108,9 @@
                                 <TextBlock Text="Choose the mask of a layer in Settings › Looks." TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="ObjectPanel" Spacing="12" Visibility="Collapsed">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ObjectName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
-                                <Button x:Name="ObjectDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
-                            </Grid>
-                            <editor:ObjectInspector x:Name="Ins" ShowBlend="False" />
-                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
+                <editor:ObjectInspector x:Name="Ins" ShowBlend="False" />
             </Grid>
         </Grid>
     </Grid>

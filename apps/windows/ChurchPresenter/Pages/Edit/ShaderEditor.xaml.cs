@@ -36,9 +36,6 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         ShaderName.LostFocus += (_, _) => CommitName();
         ShaderName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         ShaderNote.LostFocus += (_, _) => { if (_shader is { } s && s.Note != ShaderNote.Text) { var (to, from) = (ShaderNote.Text, s.Note); ContentLists.Edit("Change shader note", s, () => s.Note = to, () => s.Note = from); } };
-        LayerName.LostFocus += (_, _) => CommitLayerName();
-        LayerName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitLayerName(); };
-        LayerDone.Click += (_, _) => Select(null);
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(LayerList, Ins, Zoom);
         ShaderFlyout.Opening += (_, _) => { ShaderGallery.Within = _shader; ShaderGallery.Fill(); };
@@ -199,8 +196,6 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     {
         Canvas.SelectedObject = _selected;
         ShaderTab.Visibility = Ui.Vis(_selected is null);
-        LayerPanel.Visibility = Ui.Vis(_selected is not null);
-        if (LayerName.FocusState == FocusState.Unfocused) LayerName.Text = _selected?.Name ?? "";
         ShowCode();
     }
 
@@ -242,13 +237,5 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         if (to.Length == 0 || to == from) { ShaderName.Text = from; return; }
         if (ShaderCatalog.Taken(s.Use, s).Contains(to, StringComparer.OrdinalIgnoreCase)) { ShaderName.Text = from; LiveState.Current.Announce($"The name {to} is in use"); return; }
         ContentLists.Edit("Rename shader", s, () => s.Name = to, () => s.Name = from);
-    }
-
-    void CommitLayerName()
-    {
-        if (_shader is not { } s || _selected is not { } o) return;
-        var (to, from) = (LayerName.Text.Trim(), o.Name);
-        if (to.Length == 0 || to == from) { LayerName.Text = from; return; }
-        ContentLists.Edit("Rename layer", s, () => o.Name = to, () => o.Name = from);
     }
 }

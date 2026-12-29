@@ -128,19 +128,9 @@
                                 <TextBlock x:Name="UsedBy" TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" AutomationProperties.AutomationId="ShaderUsedBy" />
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="LayerPanel" Spacing="12" Visibility="Collapsed">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="LayerName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Layer name" ToolTipService.ToolTip="Layer name" />
-                                <Button x:Name="LayerDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
-                            </Grid>
-                            <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
-                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
+                <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
             </Grid>
         </Grid>
     </Grid>

@@ -62,11 +62,8 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(ObjectRows, Ins, Zoom);
-        ObjectDone.Click += (_, _) => Select(null);
         PropName.LostFocus += (_, _) => CommitName();
         PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
-        ObjectName.LostFocus += (_, _) => CommitObjectName();
-        ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
         Insert.Inserted += Add;
         PropClears.SelectionChanged += (_, _) => { if (!_filling && _prop is { } p) SetClears(PropClears.SelectedIndex == 1 ? p.AutoClear > 0 ? p.AutoClear : 30 : 0, PropClears.SelectedIndex == 2); };
         PropClearAfter.ValueChanged += (_, e) =>
@@ -175,8 +172,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     {
         Canvas.SelectedObject = _selected;
         PropPanel.Visibility = Ui.Vis(_selected is null);
-        ObjectPanel.Visibility = Ui.Vis(_selected is not null);
-        if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";
     }
 
     void Select(CanvasObject? o) { _selected = o; ShowSelection(); }
@@ -236,13 +231,5 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (to.Length == 0 || to == from) { PropName.Text = from; return; }
         if (PropCatalog.All.Any(x => x != p && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { PropName.Text = from; Live.Announce($"The name {to} is in use"); return; }
         ContentLists.Edit("Rename prop", p, () => p.Name = to, () => p.Name = from);
-    }
-
-    void CommitObjectName()
-    {
-        if (_prop is not { } p || _selected is not { } o) return;
-        var (to, from) = (ObjectName.Text.Trim(), o.Name);
-        if (to.Length == 0 || to == from) { ObjectName.Text = from; return; }
-        ContentLists.Edit("Rename object", p, () => o.Name = to, () => o.Name = from);
     }
 }

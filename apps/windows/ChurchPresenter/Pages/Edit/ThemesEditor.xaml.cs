@@ -69,7 +69,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemePreviewWords.SelectionChanged += (_, _) => { if (!_syncing) Refresh(); };
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
-        InsDeselect.Click += (_, _) => Select(null);
         ThemeSlideName.LostFocus += (_, _) => CommitName();
         ThemeSlideName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         ThemeBackground.ColorChanged += (_, c) => CommitBackground(c);
@@ -181,10 +180,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void ShowSelection()
     {
         Canvas.SelectedObject = _selected;
-        var on = _selected is not null;
-        ThemeSlideTab.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        ObjectPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        ObjectTitle.Text = _selected?.Name ?? "";
+        ThemeSlideTab.Visibility = Controls.Ui.Vis(_selected is null);
     }
 
     void Select(CanvasObject? o)

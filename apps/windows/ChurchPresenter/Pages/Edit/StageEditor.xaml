@@ -89,19 +89,9 @@
                             </StackPanel>
                             <TextBlock Text="On a screen of another shape the boxes stretch with the screen, and the letters keep their shape." Style="{StaticResource EditorHintTextStyle}" />
                         </StackPanel>
-                        <StackPanel x:Name="ObjectPanel" Spacing="12" Visibility="Collapsed">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox x:Name="ObjectName" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
-                                <Button x:Name="ObjectDone" Grid.Column="1" Content="Done" AutomationProperties.AutomationId="InsDeselect" />
-                            </Grid>
-                            <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
-                        </StackPanel>
                     </Grid>
                 </ScrollViewer>
+                <editor:ObjectInspector x:Name="Ins" IsForSlide="False" />
             </Grid>
         </Grid>
     </Grid>

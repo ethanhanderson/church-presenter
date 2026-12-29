@@ -320,14 +320,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _obj = o;
         SlideCanvas.SelectedObject = o;
         PanelDocument.Visibility = Vis(o is null);
-        PanelObject.Visibility = Vis(o is not null);
-        if (o is null) return;
-        ObjGlyph.Glyph = o.Glyph;
-        ObjName.Text = o.Name;
-        ApplyPanel.Visibility = Vis(o.IsSlideText);
+        ApplyPanel.Visibility = Vis(o is { IsSlideText: true });
     }
-
-    void OnDeselect(object sender, RoutedEventArgs e) => SetObject(null);
 
     void AddObject(CanvasObject obj)
     {

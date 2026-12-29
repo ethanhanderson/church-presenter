@@ -34,11 +34,8 @@ public sealed partial class StageEditor : UserControl, IEditorView
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(ObjectRows, Ins, Zoom);
-        ObjectDone.Click += (_, _) => Select(null);
         LayoutName.LostFocus += (_, _) => CommitName();
         LayoutName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
-        ObjectName.LostFocus += (_, _) => CommitObjectName();
-        ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
         Insert.Inserted += Add;
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
@@ -95,8 +92,6 @@ public sealed partial class StageEditor : UserControl, IEditorView
     {
         Canvas.SelectedObject = _selected;
         LayoutPanel.Visibility = Ui.Vis(_selected is null);
-        ObjectPanel.Visibility = Ui.Vis(_selected is not null);
-        if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";
     }
 
     void Select(CanvasObject? o) { _selected = o; ShowSelection(); }
@@ -147,13 +142,5 @@ public sealed partial class StageEditor : UserControl, IEditorView
         if (StageLayout.All.Any(x => x != l && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { LayoutName.Text = from; Live.Announce($"The name {to} is in use"); return; }
         // The stage screens name their layout, and they follow the new name.
         ContentLists.Edit("Rename stage layout", l, () => l.Name = to, () => l.Name = from);
-    }
-
-    void CommitObjectName()
-    {
-        if (_layout is not { } l || _selected is not { } o) return;
-        var (to, from) = (ObjectName.Text.Trim(), o.Name);
-        if (to.Length == 0 || to == from) { ObjectName.Text = from; return; }
-        ContentLists.Edit("Rename object", l, () => o.Name = to, () => o.Name = from);
     }
 }

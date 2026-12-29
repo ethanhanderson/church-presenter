@@ -4,196 +4,219 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:editor="using:ChurchPresenter.Controls.Editor">
-    <!-- The object tabs of the inspector, shared by every editor: Shape (place, size, fill), Text (words and style) and Effects (shader code and filters). -->
-    <Grid x:Name="Root">
+    <UserControl.Resources>
+        <!-- The switches look the same in every editor, also where the page has quiet ones. -->
+        <ResourceDictionary Source="ms-appx:///Styles/AccentToggles.xaml" />
+    </UserControl.Resources>
+    <!-- The property panel of the selected objects, shared by every editor: what they are, then one section for each thing that they can have. -->
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <TextBlock x:Name="Hint" Grid.RowSpan="2" Text="Select an object on the canvas" Style="{StaticResource EditorHintTextStyle}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" />
-        <SelectorBar x:Name="Bar" Margin="12,8,12,0" SelectionChanged="OnTabChanged" AutomationProperties.Name="Object tabs">
-            <SelectorBarItem Text="Shape" AutomationProperties.AutomationId="InsShapeTab" />
-            <SelectorBarItem x:Name="TextTabItem" Text="Text" AutomationProperties.AutomationId="InsTextTab" />
-            <SelectorBarItem Text="Effects" AutomationProperties.AutomationId="InsEffectsTab" />
-        </SelectorBar>
+        <Grid Padding="16,8,8,8" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <FontIcon x:Name="KindIcon" FontSize="16" VerticalAlignment="Center" />
+            <TextBox x:Name="NameBox" Grid.Column="1" LostFocus="OnNameLost" KeyDown="OnNameKey" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
+            <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.AutomationId="InsCount" />
+            <Button x:Name="StyleMenu" Grid.Column="2" Style="{StaticResource EditorPanelButtonStyle}" AutomationProperties.AutomationId="InsMore" AutomationProperties.Name="More" ToolTipService.ToolTip="Copy or paste the style">
+                <FontIcon Glyph="&#xE712;" FontSize="14" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnStyleMenu">
+                        <MenuFlyoutItem x:Name="InsCopyStyle" Text="Copy style" Click="OnCopyStyle" AutomationProperties.AutomationId="InsCopyStyle"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="InsPasteStyle" Text="Paste style" Click="OnPasteStyle" AutomationProperties.AutomationId="InsPasteStyle"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <Button Grid.Column="3" Content="Done" Click="OnDone" AutomationProperties.AutomationId="InsDeselect" ToolTipService.ToolTip="Select nothing (Esc on the canvas)" />
+        </Grid>
 
-        <ScrollViewer x:Name="ShapeTab" Grid.Row="1" Padding="16,8,16,16">
-            <StackPanel Spacing="14">
-                <!-- What a live picture shows. -->
-                <ComboBox x:Name="InsSource" Header="Shows" HorizontalAlignment="Stretch" SelectionChanged="OnSource" AutomationProperties.AutomationId="InsSource" />
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Align to the screen" />
-                    <Grid x:Name="InsAlignFrame" ColumnSpacing="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Tag="L" Click="OnAlignFrame" HorizontalAlignment="Stretch" Padding="0,6" ToolTipService.ToolTip="Left edge" AutomationProperties.Name="Align to left edge" AutomationProperties.AutomationId="InsFrameLeft"><FontIcon Glyph="&#xE8E4;" FontSize="14" /></Button>
-                        <Button Grid.Column="1" Tag="C" Click="OnAlignFrame" HorizontalAlignment="Stretch" Padding="0,6" ToolTipService.ToolTip="Center across" AutomationProperties.Name="Center across" AutomationProperties.AutomationId="InsFrameCenter"><FontIcon Glyph="&#xE8E3;" FontSize="14" /></Button>
-                        <Button Grid.Column="2" Tag="R" Click="OnAlignFrame" HorizontalAlignment="Stretch" Padding="0,6" ToolTipService.ToolTip="Right edge" AutomationProperties.Name="Align to right edge" AutomationProperties.AutomationId="InsFrameRight"><FontIcon Glyph="&#xE8E2;" FontSize="14" /></Button>
-                        <Button Grid.Column="4" Tag="T" Click="OnAlignFrame" HorizontalAlignment="Stretch" Padding="0,6" ToolTipService.ToolTip="Top edge" AutomationProperties.Name="Align to top edge" AutomationProperties.AutomationId="InsFrameTop"><FontIcon Glyph="&#xE74A;" FontSize="14" /></Button>
-                        <Button Grid.Column="5" Tag="M" Click="OnAlignFrame" HorizontalAlignment="Stretch" Padding="0,6" ToolTipService.ToolTip="Center up and down" AutomationProperties.Name="Center up and down" AutomationProperties.AutomationId="InsFrameMiddle"><FontIcon Glyph="&#xE76F;" FontSize="14" /></Button>
-                        <Button Grid.Column="6" Tag="B" Click="OnAlignFrame" HorizontalAlignment="Stretch" Padding="0,6" ToolTipService.ToolTip="Bottom edge" AutomationProperties.Name="Align to bottom edge" AutomationProperties.AutomationId="InsFrameBottom"><FontIcon Glyph="&#xE74B;" FontSize="14" /></Button>
-                    </Grid>
-                </StackPanel>
-                <Grid ColumnSpacing="8" RowSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <NumberBox x:Name="InsX" Header="X" SpinButtonPlacementMode="Compact" ValueChanged="OnX" AutomationProperties.AutomationId="InsX" />
-                    <NumberBox x:Name="InsY" Grid.Column="1" Header="Y" SpinButtonPlacementMode="Compact" ValueChanged="OnY" AutomationProperties.AutomationId="InsY" />
-                    <NumberBox x:Name="InsW" Grid.Row="1" Header="Width" SpinButtonPlacementMode="Compact" Minimum="8" ValueChanged="OnW" AutomationProperties.AutomationId="InsW" />
-                    <NumberBox x:Name="InsH" Grid.Row="1" Grid.Column="1" Header="Height" SpinButtonPlacementMode="Compact" Minimum="8" ValueChanged="OnH" AutomationProperties.AutomationId="InsH" />
-                </Grid>
-                <CheckBox x:Name="InsKeepRatio" Content="Keep proportions" Margin="0,-6,0,0" AutomationProperties.AutomationId="InsKeepRatio" ToolTipService.ToolTip="A new width also sets the height, and a new height the width" />
-                <Slider x:Name="InsRotation" Header="Rotation" Minimum="-180" Maximum="180" ValueChanged="OnRotation" AutomationProperties.AutomationId="InsRotation" />
-                <StackPanel x:Name="FlipPanel" Margin="0,-6,0,0">
-                    <CheckBox x:Name="InsFlipX" Content="Flip left to right" Checked="OnFlip" Unchecked="OnFlip" AutomationProperties.AutomationId="InsFlipX" />
-                    <CheckBox x:Name="InsFlipY" Content="Flip top to bottom" Checked="OnFlip" Unchecked="OnFlip" AutomationProperties.AutomationId="InsFlipY" />
-                </StackPanel>
-                <Slider x:Name="InsOpacity" Header="Opacity" Minimum="0" Maximum="100" ValueChanged="OnOpacity" AutomationProperties.AutomationId="InsOpacity" />
-                <!-- The form of a shape, and what it is made of. -->
-                <StackPanel x:Name="FormPanel" Spacing="14">
-                    <ComboBox x:Name="InsForm" Header="Form" HorizontalAlignment="Stretch" SelectionChanged="OnForm" AutomationProperties.AutomationId="InsForm" />
-                    <NumberBox x:Name="InsPoints" Header="Points" SpinButtonPlacementMode="Compact" Minimum="3" Maximum="24" ValueChanged="OnPoints" AutomationProperties.AutomationId="InsPoints" />
-                    <Slider x:Name="InsDepth" Header="Depth" Minimum="0" Maximum="100" ValueChanged="OnDepth" AutomationProperties.AutomationId="InsDepth" />
-                </StackPanel>
-                <Slider x:Name="InsRadius" Header="Corner radius" Minimum="0" Maximum="96" ValueChanged="OnRadius" AutomationProperties.AutomationId="InsRadius" />
-                <StackPanel x:Name="MaterialPanel" Spacing="8">
-                    <TextBlock Text="Material" />
-                    <DropDownButton x:Name="InsMaterial" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="InsMaterial">
-                        <DropDownButton.Flyout>
-                            <Flyout x:Name="MaterialFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnMaterialOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
-                                <controls:EffectGallery x:Name="Materials" Width="440" Height="500" Use="Shape" Keeps="True" Picked="OnMaterial" />
-                            </Flyout>
-                        </DropDownButton.Flyout>
-                    </DropDownButton>
-                    <TextBlock x:Name="MaterialGone" Text="This material is not in the library any more, so the shape has its plain color." Style="{StaticResource EditorHintTextStyle}" />
-                    <!-- A panel has no IsEnabled, so this holds the values of a locked shape. -->
-                    <ContentControl x:Name="MaterialBox" IsTabStop="False" HorizontalContentAlignment="Stretch"><controls:ShaderFields x:Name="MaterialValues" Changed="OnMaterialValues" /></ContentControl>
-                    <HyperlinkButton x:Name="EditMaterial" Padding="0" Click="OnEditMaterial" AutomationProperties.AutomationId="InsEditMaterial" />
-                </StackPanel>
-                <StackPanel x:Name="FillPanel" Spacing="4">
-                    <TextBlock Text="Fill" />
-                    <editor:ColorWell x:Name="InsFill" ColorChanged="OnFill" AutomationProperties.AutomationId="InsFill" AutomationProperties.Name="Fill color" />
-                </StackPanel>
-                <StackPanel x:Name="BorderPanel" Spacing="8">
-                    <NumberBox x:Name="InsBorder" Header="Border width" SpinButtonPlacementMode="Compact" Minimum="0" Maximum="24" ValueChanged="OnStroke" AutomationProperties.AutomationId="InsBorder" />
-                    <editor:ColorWell x:Name="InsBorderColor" ColorChanged="OnStrokeColor" AutomationProperties.AutomationId="InsBorderColor" AutomationProperties.Name="Border color" />
-                </StackPanel>
-                <StackPanel x:Name="ShowPanel" Spacing="8">
-                    <ComboBox x:Name="InsShow" Header="On the screens" HorizontalAlignment="Stretch" SelectionChanged="OnShow" AutomationProperties.AutomationId="InsShow" ToolTipService.ToolTip="The editor always shows the object">
-                        <x:String>Always</x:String>
-                        <x:String>While its live part has something to show</x:String>
-                        <x:String>While a timer runs</x:String>
-                        <x:String>While it records or streams</x:String>
-                    </ComboBox>
-                    <ComboBox x:Name="InsShowFor" HorizontalAlignment="Stretch" SelectionChanged="OnShowFor" AutomationProperties.AutomationId="InsShowFor" AutomationProperties.Name="Which one" />
-                </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
+        <ScrollViewer x:Name="Scroller" Grid.Row="1">
+            <StackPanel>
+                <!-- A panel has no IsEnabled, so this turns off the fields of locked objects. -->
+                <ContentControl x:Name="Fields" IsTabStop="False" HorizontalContentAlignment="Stretch">
+                    <StackPanel>
+                        <!-- For a shader layer, the code is the point, so it comes first. -->
+                        <editor:PanelSection x:Name="ShaderSection" Title="Shader">
+                            <StackPanel Spacing="12">
+                                <ComboBox x:Name="InsShader" HorizontalAlignment="Stretch" SelectionChanged="OnShader" AutomationProperties.AutomationId="InsShader" AutomationProperties.Name="Shader" />
+                                <controls:ShaderFields x:Name="SourceValues" Changed="OnShaderValues" />
+                                <Button x:Name="EditCode" HorizontalAlignment="Stretch" Click="OnEditCode" AutomationProperties.AutomationId="InsEditCode" />
+                            </StackPanel>
+                        </editor:PanelSection>
 
-        <ScrollViewer x:Name="TextTab" Grid.Row="1" Padding="16,8,16,16" Visibility="Collapsed">
-            <StackPanel Spacing="14">
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="InsCopyStyle" Content="Copy style" HorizontalAlignment="Stretch" Click="OnCopyStyle" AutomationProperties.AutomationId="InsCopyStyle" ToolTipService.ToolTip="Copy this object's font, colors, outline and shadow" />
-                    <Button x:Name="InsPasteStyle" Grid.Column="1" Content="Paste style" HorizontalAlignment="Stretch" Click="OnPasteStyle" IsEnabled="False" AutomationProperties.AutomationId="InsPasteStyle" ToolTipService.ToolTip="Give this object the copied style" />
-                </Grid>
-                <TextBox x:Name="InsWords" Header="Words" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" TextChanged="OnWords" GotFocus="OnWordsFocus" LostFocus="OnWordsLost" AutomationProperties.AutomationId="InsWords" />
-                <DropDownButton x:Name="InsLive" Margin="0,-6,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Insert live text" AutomationProperties.AutomationId="InsLive" ToolTipService.ToolTip="Put something that changes with the show into the words">
-                    <DropDownButton.Flyout><MenuFlyout x:Name="LiveTextMenu" Placement="BottomEdgeAlignedLeft" Opening="OnLiveTextOpening" /></DropDownButton.Flyout>
-                </DropDownButton>
-                <StackPanel Spacing="6">
-                    <ComboBox x:Name="InsFont" Header="Font" HorizontalAlignment="Stretch" SelectionChanged="OnFont" AutomationProperties.AutomationId="InsFont" />
-                    <StackPanel x:Name="FontMissing" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="InsFontMissing">
-                        <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
-                        <TextBlock x:Name="FontMissingText" Style="{StaticResource EditorHintTextStyle}" MaxWidth="260" />
+                        <editor:PanelSection x:Name="LiveSection" Title="Shows">
+                            <ComboBox x:Name="InsSource" HorizontalAlignment="Stretch" SelectionChanged="OnSource" AutomationProperties.AutomationId="InsSource" AutomationProperties.Name="Shows" />
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="PositionSection" Title="Position">
+                            <StackPanel Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0">
+                                <Button Tag="Left" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAlignObjects" ToolTipService.ToolTip="Align left" AutomationProperties.Name="Align left" AutomationProperties.AutomationId="InsFrameLeft"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H2V15H1Z M4,3H14V7H4Z M4,9H10V13H4Z" /></Button>
+                                <Button Tag="Center" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAlignObjects" ToolTipService.ToolTip="Center across" AutomationProperties.Name="Center across" AutomationProperties.AutomationId="InsFrameCenter"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="F1 M7.5,1H8.5V15H7.5Z M3,3H13V7H3Z M5,9H11V13H5Z" /></Button>
+                                <Button Tag="Right" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAlignObjects" ToolTipService.ToolTip="Align right" AutomationProperties.Name="Align right" AutomationProperties.AutomationId="InsFrameRight"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M14,1H15V15H14Z M2,3H12V7H2Z M6,9H12V13H6Z" /></Button>
+                                <Button Tag="Top" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAlignObjects" ToolTipService.ToolTip="Align top" AutomationProperties.Name="Align top" AutomationProperties.AutomationId="InsFrameTop"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H15V2H1Z M3,4H7V14H3Z M9,4H13V10H9Z" /></Button>
+                                <Button Tag="Middle" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAlignObjects" ToolTipService.ToolTip="Center up and down" AutomationProperties.Name="Center up and down" AutomationProperties.AutomationId="InsFrameMiddle"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="F1 M1,7.5H15V8.5H1Z M3,3H7V13H3Z M9,5H13V11H9Z" /></Button>
+                                <Button Tag="Bottom" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAlignObjects" ToolTipService.ToolTip="Align bottom" AutomationProperties.Name="Align bottom" AutomationProperties.AutomationId="InsFrameBottom"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,14H15V15H1Z M3,2H7V12H3Z M9,6H13V12H9Z" /></Button>
+                                <Button x:Name="InsAcross" Tag="Across" Style="{StaticResource EditorPanelButtonStyle}" Click="OnDistribute" ToolTipService.ToolTip="Equal distances across" AutomationProperties.Name="Equal distances across" AutomationProperties.AutomationId="InsAcross"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H2V15H1Z M14,1H15V15H14Z M6,4H10V12H6Z" /></Button>
+                                <Button x:Name="InsDown" Tag="Down" Style="{StaticResource EditorPanelButtonStyle}" Click="OnDistribute" ToolTipService.ToolTip="Equal distances up and down" AutomationProperties.Name="Equal distances up and down" AutomationProperties.AutomationId="InsDown"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H15V2H1Z M1,14H15V15H1Z M4,6H12V10H4Z" /></Button>
+                            </StackPanel>
+                            <Grid ColumnSpacing="8" RowSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="32" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <editor:NumberField x:Name="InsX" Sign="X" Label="X, from the left" AutomationProperties.AutomationId="InsX" />
+                                <editor:NumberField x:Name="InsY" Grid.Column="1" Sign="Y" Label="Y, from the top" AutomationProperties.AutomationId="InsY" />
+                                <editor:NumberField x:Name="InsW" Sign="W" Label="Width" Grid.Row="1" Minimum="8" AutomationProperties.AutomationId="InsW" />
+                                <editor:NumberField x:Name="InsH" Grid.Column="1" Sign="H" Label="Height" Grid.Row="1" Minimum="8" AutomationProperties.AutomationId="InsH" />
+                                <ToggleButton x:Name="InsKeepRatio" Grid.Row="1" Grid.Column="2" Style="{StaticResource EditorPanelToggleStyle}" AutomationProperties.AutomationId="InsKeepRatio" AutomationProperties.Name="Keep proportions" ToolTipService.ToolTip="Keep proportions: a new width also sets the height"><FontIcon Glyph="&#xE71B;" FontSize="14" /></ToggleButton>
+                                <editor:NumberField x:Name="InsRotation" Sign="&#xE7AD;" Label="Rotation" Grid.Row="2" Minimum="-180" Maximum="180" Unit="°" AutomationProperties.AutomationId="InsRotation" />
+                                <editor:NumberField x:Name="InsRadius" Grid.Column="1" Sign="&#xE71A;" Label="Corner radius" Grid.Row="2" Minimum="0" Maximum="540" AutomationProperties.AutomationId="InsRadius" />
+                            </Grid>
+                            <StackPanel x:Name="FlipPanel" Orientation="Horizontal" Spacing="8">
+                                <ToggleButton x:Name="InsFlipX" Style="{StaticResource EditorPanelToggleStyle}" AutomationProperties.AutomationId="InsFlipX" AutomationProperties.Name="Flip left to right" ToolTipService.ToolTip="Flip left to right"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M7.5,1H8.5V15H7.5Z M1,13L6,4V13Z M15,13L10,4V13Z" /></ToggleButton>
+                                <ToggleButton x:Name="InsFlipY" Style="{StaticResource EditorPanelToggleStyle}" AutomationProperties.AutomationId="InsFlipY" AutomationProperties.Name="Flip top to bottom" ToolTipService.ToolTip="Flip top to bottom"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,7.5H15V8.5H1Z M13,1L4,6H13Z M13,15L4,10H13Z" /></ToggleButton>
+                            </StackPanel>
+                            </StackPanel>
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="ShapeSection" Title="Shape">
+                            <StackPanel Spacing="8">
+                            <ComboBox x:Name="InsForm" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsForm" AutomationProperties.Name="Form" />
+                            <Grid ColumnSpacing="8" x:Name="FormPanel">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:NumberField x:Name="InsPoints" Sign="N" Label="Points" Minimum="3" Maximum="24" AutomationProperties.AutomationId="InsPoints" />
+                                <editor:NumberField x:Name="InsDepth" Grid.Column="1" Sign="D" Label="Depth" Minimum="0" Maximum="100" Unit="%" AutomationProperties.AutomationId="InsDepth" />
+                            </Grid>
+                            <DropDownButton x:Name="InsMaterial" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="InsMaterial" AutomationProperties.Name="Material" ToolTipService.ToolTip="Material">
+                                <DropDownButton.Flyout>
+                                    <Flyout x:Name="MaterialFlyout" Placement="LeftEdgeAlignedTop" ShouldConstrainToRootBounds="False" Opening="OnMaterialOpening" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}">
+                                        <controls:EffectGallery x:Name="Materials" Width="440" Height="500" Use="Shape" Keeps="True" Picked="OnMaterial" />
+                                    </Flyout>
+                                </DropDownButton.Flyout>
+                            </DropDownButton>
+                            <TextBlock x:Name="MaterialGone" Text="This material is not in the library any more, so the shape has its plain color." Style="{StaticResource EditorHintTextStyle}" />
+                            <controls:ShaderFields x:Name="MaterialValues" Changed="OnMaterialValues" />
+                            <HyperlinkButton x:Name="EditMaterial" Padding="0" Click="OnEditMaterial" AutomationProperties.AutomationId="InsEditMaterial" />
+                            </StackPanel>
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="TextSection" Title="Text">
+                            <StackPanel Spacing="8">
+                            <TextBox x:Name="InsWords" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="96" TextChanged="OnWords" GotFocus="OnWordsFocus" LostFocus="OnWordsLost" AutomationProperties.AutomationId="InsWords" AutomationProperties.Name="Words" />
+                            <DropDownButton x:Name="InsLive" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Insert live text" AutomationProperties.AutomationId="InsLive" ToolTipService.ToolTip="Put something that changes with the show into the words">
+                                <DropDownButton.Flyout><MenuFlyout x:Name="LiveTextMenu" Placement="BottomEdgeAlignedLeft" Opening="OnLiveTextOpening" /></DropDownButton.Flyout>
+                            </DropDownButton>
+                            <ComboBox x:Name="InsFont" HorizontalAlignment="Stretch" SelectionChanged="OnFont" AutomationProperties.AutomationId="InsFont" AutomationProperties.Name="Font" ToolTipService.ToolTip="Font" />
+                            <StackPanel x:Name="FontMissing" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="InsFontMissing">
+                                <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                <TextBlock x:Name="FontMissingText" Style="{StaticResource EditorHintTextStyle}" MaxWidth="260" />
+                            </StackPanel>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:NumberField x:Name="InsSize" Sign="&#xE8E9;" Label="Text size" Minimum="8" Maximum="2000" AutomationProperties.AutomationId="InsSize" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                    <ToggleButton x:Name="InsBold" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Bold" AutomationProperties.Name="Bold" AutomationProperties.AutomationId="InsBold"><FontIcon Glyph="&#xE8DD;" FontSize="14" /></ToggleButton>
+                                    <ToggleButton x:Name="InsItalic" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Italic" AutomationProperties.Name="Italic" AutomationProperties.AutomationId="InsItalic"><FontIcon Glyph="&#xE8DB;" FontSize="14" /></ToggleButton>
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:NumberField x:Name="InsSpacing" Sign="AV" Label="Letter spacing" Minimum="-20" Maximum="100" Step="0.5" AutomationProperties.AutomationId="InsSpacing" />
+                                <editor:NumberField x:Name="InsLineSpacing" Grid.Column="1" Sign="↕" Label="Line spacing" Minimum="0.5" Maximum="3" Step="0.05" AutomationProperties.AutomationId="InsLineSpacing" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <controls:ButtonGroup x:Name="InsAlign" AutomationProperties.AutomationId="InsAlign" AutomationProperties.Name="Alignment">
+                                    <ToggleButton ToolTipService.ToolTip="Align left" AutomationProperties.Name="Align left" AutomationProperties.AutomationId="InsAlignLeft"><FontIcon Glyph="&#xE8E4;" FontSize="16" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Center" AutomationProperties.Name="Center" AutomationProperties.AutomationId="InsAlignCenter"><FontIcon Glyph="&#xE8E3;" FontSize="16" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Align right" AutomationProperties.Name="Align right" AutomationProperties.AutomationId="InsAlignRight"><FontIcon Glyph="&#xE8E2;" FontSize="16" /></ToggleButton>
+                                </controls:ButtonGroup>
+                                <controls:ButtonGroup x:Name="InsVAlign" AutomationProperties.AutomationId="InsVAlign" AutomationProperties.Name="Place in the box">
+                                    <ToggleButton ToolTipService.ToolTip="Top of the box" AutomationProperties.Name="Top of the box" AutomationProperties.AutomationId="InsVAlignTop"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H15V2H1Z M4,5H12V6H4Z M4,8H12V9H4Z" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Middle of the box" AutomationProperties.Name="Middle of the box" AutomationProperties.AutomationId="InsVAlignMiddle"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M4,4H12V5H4Z M1,7.5H15V8.5H1Z M4,11H12V12H4Z" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Bottom of the box" AutomationProperties.Name="Bottom of the box" AutomationProperties.AutomationId="InsVAlignBottom"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M4,7H12V8H4Z M4,10H12V11H4Z M1,14H15V15H1Z" /></ToggleButton>
+                                </controls:ButtonGroup>
+                            </StackPanel>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:ColorWell x:Name="InsColor" IsAlphaEnabled="False" AutomationProperties.AutomationId="InsColor" AutomationProperties.Name="Text color" />
+                                <ComboBox x:Name="InsCase" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsCase" AutomationProperties.Name="Capitalization" ToolTipService.ToolTip="Capitalization">
+                                    <x:String>As typed</x:String>
+                                    <x:String>ALL CAPS</x:String>
+                                    <x:String>Title Case</x:String>
+                                    <x:String>lower case</x:String>
+                                </ComboBox>
+                            </Grid>
+                            <CheckBox x:Name="InsFit" Content="Shrink text to fit" AutomationProperties.AutomationId="InsFit" />
+                            </StackPanel>
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="FillSection" Title="Fill" Thing="fill" Added="OnFillAdded" Removed="OnFillRemoved" AutomationProperties.AutomationId="InsFill">
+                            <editor:ColorWell x:Name="InsFill" Closed="OnWellClosed" AutomationProperties.AutomationId="InsFill" AutomationProperties.Name="Fill color" />
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="BorderSection" Title="Border" Thing="border" Added="OnBorderAdded" Removed="OnBorderRemoved" AutomationProperties.AutomationId="InsBorder">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:ColorWell x:Name="InsBorderColor" AutomationProperties.AutomationId="InsBorderColor" AutomationProperties.Name="Border color" />
+                                <editor:NumberField x:Name="InsBorder" Grid.Column="1" Sign="&#xE73A;" Label="Border width" Minimum="0" Maximum="24" AutomationProperties.AutomationId="InsBorder" />
+                            </Grid>
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="ShadowSection" Title="Shadow" Thing="shadow" Added="OnShadowAdded" Removed="OnShadowRemoved" AutomationProperties.AutomationId="InsShadow">
+                            <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:ColorWell x:Name="InsShadowColor" AutomationProperties.AutomationId="InsShadowColor" AutomationProperties.Name="Shadow color" />
+                                <editor:NumberField x:Name="InsShadowBlur" Grid.Column="1" Sign="S" Label="Softness" Minimum="0" Maximum="96" AutomationProperties.AutomationId="InsShadowBlur" />
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:NumberField x:Name="InsShadowDistance" Sign="D" Label="Distance" Minimum="0" Maximum="48" AutomationProperties.AutomationId="InsShadowDistance" />
+                                <editor:NumberField x:Name="InsShadowAngle" Grid.Column="1" Sign="&#xE7AD;" Label="Direction" Minimum="0" Maximum="359" Unit="°" AutomationProperties.AutomationId="InsShadowAngle" />
+                            </Grid>
+                            </StackPanel>
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="FilterSection">
+                            <StackPanel Spacing="8">
+                                <controls:FilterList x:Name="Filters" Changed="OnFilters" />
+                                <TextBlock x:Name="FiltersMixed" Text="These objects have different filters. A change here gives all of them this list." Style="{StaticResource EditorHintTextStyle}" />
+                            </StackPanel>
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="LayerSection" Title="Layer">
+                            <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:NumberField x:Name="InsOpacity" Sign="&#xE706;" Label="Opacity" Minimum="0" Maximum="100" Unit="%" AutomationProperties.AutomationId="InsOpacity" />
+                                <ComboBox x:Name="InsBlend" Grid.Column="1" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsBlend" AutomationProperties.Name="Mix with what is below" ToolTipService.ToolTip="Mix with what is below">
+                                    <x:String>Normal</x:String>
+                                    <x:String>Add</x:String>
+                                    <x:String>Screen</x:String>
+                                    <x:String>Multiply</x:String>
+                                    <x:String>Overlay</x:String>
+                                    <x:String>Soft light</x:String>
+                                </ComboBox>
+                            </Grid>
+                            <ComboBox x:Name="InsShow" Header="On the screens" HorizontalAlignment="Stretch" SelectionChanged="OnShow" AutomationProperties.AutomationId="InsShow" ToolTipService.ToolTip="The editor always shows the object">
+                                <x:String>Always</x:String>
+                                <x:String>While its live part has something to show</x:String>
+                                <x:String>While a timer runs</x:String>
+                                <x:String>While it records or streams</x:String>
+                            </ComboBox>
+                            <ComboBox x:Name="InsShowFor" HorizontalAlignment="Stretch" SelectionChanged="OnShowFor" AutomationProperties.AutomationId="InsShowFor" AutomationProperties.Name="Which one" />
+                            </StackPanel>
+                        </editor:PanelSection>
                     </StackPanel>
-                </StackPanel>
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <NumberBox x:Name="InsSize" Header="Size" SpinButtonPlacementMode="Compact" Minimum="8" ValueChanged="OnSize" AutomationProperties.AutomationId="InsSize" />
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom">
-                        <ToggleButton x:Name="InsBold" Click="OnBold" ToolTipService.ToolTip="Bold" AutomationProperties.Name="Bold" AutomationProperties.AutomationId="InsBold">
-                            <FontIcon Glyph="&#xE8DD;" FontSize="16" />
-                        </ToggleButton>
-                        <ToggleButton x:Name="InsItalic" Click="OnItalic" ToolTipService.ToolTip="Italic" AutomationProperties.Name="Italic" AutomationProperties.AutomationId="InsItalic">
-                            <FontIcon Glyph="&#xE8DB;" FontSize="16" />
-                        </ToggleButton>
-                    </StackPanel>
-                </Grid>
-                <Grid ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <NumberBox x:Name="InsSpacing" Header="Letter spacing" SpinButtonPlacementMode="Compact" Minimum="-20" Maximum="100" SmallChange="0.5" ValueChanged="OnSpacing" AutomationProperties.AutomationId="InsSpacing" />
-                    <NumberBox x:Name="InsLineSpacing" Grid.Column="1" Header="Line spacing" SpinButtonPlacementMode="Compact" Minimum="0.5" Maximum="3" SmallChange="0.1" ValueChanged="OnLineSpacing" AutomationProperties.AutomationId="InsLineSpacing" />
-                </Grid>
-                <ComboBox x:Name="InsCase" Header="Capitalization" HorizontalAlignment="Stretch" SelectionChanged="OnCase" AutomationProperties.AutomationId="InsCase">
-                    <x:String>As typed</x:String>
-                    <x:String>ALL CAPS</x:String>
-                    <x:String>Title Case</x:String>
-                    <x:String>lower case</x:String>
-                </ComboBox>
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Alignment" />
-                    <controls:ButtonGroup x:Name="InsAlign" SelectionChanged="OnAlign" AutomationProperties.AutomationId="InsAlign" AutomationProperties.Name="Alignment">
-                        <ToggleButton ToolTipService.ToolTip="Align left" AutomationProperties.Name="Align left" AutomationProperties.AutomationId="InsAlignLeft"><FontIcon Glyph="&#xE8E4;" FontSize="16" /></ToggleButton>
-                        <ToggleButton ToolTipService.ToolTip="Center" AutomationProperties.Name="Center" AutomationProperties.AutomationId="InsAlignCenter"><FontIcon Glyph="&#xE8E3;" FontSize="16" /></ToggleButton>
-                        <ToggleButton ToolTipService.ToolTip="Align right" AutomationProperties.Name="Align right" AutomationProperties.AutomationId="InsAlignRight"><FontIcon Glyph="&#xE8E2;" FontSize="16" /></ToggleButton>
-                    </controls:ButtonGroup>
-                </StackPanel>
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Place in the box" />
-                    <controls:ButtonGroup x:Name="InsVAlign" SelectionChanged="OnVAlign" AutomationProperties.AutomationId="InsVAlign" AutomationProperties.Name="Place in the box">
-                        <ToggleButton Content="Top" AutomationProperties.AutomationId="InsVAlignTop" />
-                        <ToggleButton Content="Middle" AutomationProperties.AutomationId="InsVAlignMiddle" />
-                        <ToggleButton Content="Bottom" AutomationProperties.AutomationId="InsVAlignBottom" />
-                    </controls:ButtonGroup>
-                </StackPanel>
-                <StackPanel Spacing="4">
-                    <TextBlock Text="Color" />
-                    <editor:ColorWell x:Name="InsColor" IsAlphaEnabled="False" ColorChanged="OnColor" AutomationProperties.AutomationId="InsColor" AutomationProperties.Name="Text color" />
-                </StackPanel>
-                <ToggleSwitch x:Name="InsFit" Header="Shrink text to fit" Toggled="OnFit" AutomationProperties.AutomationId="InsFit" />
-                <Rectangle Style="{StaticResource EditorDividerStyle}" />
-                <StackPanel Spacing="8">
-                    <NumberBox x:Name="InsStroke" Header="Outline width" SpinButtonPlacementMode="Compact" Minimum="0" Maximum="24" ValueChanged="OnStroke" AutomationProperties.AutomationId="InsStroke" />
-                    <editor:ColorWell x:Name="InsStrokeColor" IsAlphaEnabled="False" ColorChanged="OnStrokeColor" AutomationProperties.AutomationId="InsStrokeColor" AutomationProperties.Name="Outline color" />
-                </StackPanel>
-                <Rectangle Style="{StaticResource EditorDividerStyle}" />
-                <ToggleSwitch x:Name="InsShadow" Header="Shadow" Toggled="OnShadow" AutomationProperties.AutomationId="InsShadow" />
-                <StackPanel x:Name="ShadowPanel" Spacing="8">
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <NumberBox x:Name="InsShadowDistance" Header="Distance" SpinButtonPlacementMode="Compact" Minimum="0" Maximum="48" ValueChanged="OnShadowDistance" AutomationProperties.AutomationId="InsShadowDistance" />
-                        <NumberBox x:Name="InsShadowAngle" Grid.Column="1" Header="Angle" SpinButtonPlacementMode="Compact" Minimum="0" Maximum="359" SmallChange="15" ValueChanged="OnShadowAngle" AutomationProperties.AutomationId="InsShadowAngle" />
-                    </Grid>
-                    <Slider x:Name="InsShadowBlur" Header="Softness" Minimum="0" Maximum="96" ValueChanged="OnShadowBlur" AutomationProperties.AutomationId="InsShadowBlur" />
-                    <editor:ColorWell x:Name="InsShadowColor" ColorChanged="OnShadowColor" AutomationProperties.AutomationId="InsShadowColor" AutomationProperties.Name="Shadow color" />
-                </StackPanel>
+                </ContentControl>
+                <!-- What an editor has to say about these objects. -->
+                <ContentPresenter x:Name="FooterSlot" HorizontalContentAlignment="Stretch" />
             </StackPanel>
-        </ScrollViewer>
-
-        <ScrollViewer x:Name="EffectsTab" Grid.Row="1" Padding="16,8,16,16">
-            <editor:EffectsPanel x:Name="Effects" />
         </ScrollViewer>
     </Grid>
 </UserControl>

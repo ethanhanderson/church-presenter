@@ -22,6 +22,15 @@ public sealed partial class ColorWell : UserControl
     public IReadOnlyList<ColorChoice> Choices { get => _choices; set => Swatches.ItemsSource = _choices = value; }
     IReadOnlyList<ColorChoice> _choices = Standard;
     Color _opened;
+    bool _mixed;
+
+    /// <summary>The flyout is open, so the color can still change.</summary>
+    public bool IsOpen { get; private set; }
+    /// <summary>Raised each time the flyout closes.</summary>
+    public event EventHandler? Closed;
+
+    /// <summary>Shows a color, or "Mixed" for several things with different ones.</summary>
+    public void Show(Color color, bool mixed) { _mixed = mixed; Color = color; ShowColor(); }
 
     static readonly ColorChoice[] Standard =
     [
@@ -58,13 +67,13 @@ public sealed partial class ColorWell : UserControl
     void ShowColor()
     {
         var c = Color;
-        Swatch.Background = new SolidColorBrush(c);
-        Hex.Text = c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+        Swatch.Background = _mixed ? null : new SolidColorBrush(c);
+        Hex.Text = _mixed ? "Mixed" : c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
     }
 
     void OnOpening(object? sender, object e)
     {
-        _syncing = true;
+        IsOpen = _syncing = true;
         _opened = Color;
         Picker.IsAlphaEnabled = IsAlphaEnabled;
         Picker.Color = Color;
@@ -76,7 +85,12 @@ public sealed partial class ColorWell : UserControl
         if (Swatches.ItemsPanelRoot is ItemsWrapGrid grid) grid.MaximumRowsOrColumns = _choices.Count < 8 ? _choices.Count : 6;
     }
 
-    void OnClosed(object? sender, object e) { if (Color != _opened) Committed?.Invoke(this, _opened); }
+    void OnClosed(object? sender, object e)
+    {
+        IsOpen = false;
+        if (Color != _opened) Committed?.Invoke(this, _opened);
+        Closed?.Invoke(this, EventArgs.Empty);
+    }
 
     void OnSwatchClick(object sender, ItemClickEventArgs e)
     {
@@ -85,8 +99,10 @@ public sealed partial class ColorWell : UserControl
 
     void OnPickerChanged(ColorPicker sender, ColorChangedEventArgs args)
     {
-        if (_syncing || args.NewColor == Color) return;
+        if (_syncing || args.NewColor == Color && !_mixed) return;
+        _mixed = false;
         Color = args.NewColor;
+        ShowColor();
         Raise(args.NewColor);
     }
 

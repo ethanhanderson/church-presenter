@@ -306,35 +306,17 @@
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
-                <Grid x:Name="PanelObject" Visibility="Collapsed">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid Padding="16,8,12,8" ColumnSpacing="8" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <FontIcon x:Name="ObjGlyph" FontSize="16" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ObjName" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <Button x:Name="InsDeselect" Grid.Column="2" Content="Done" Click="OnDeselect" AutomationProperties.AutomationId="InsDeselect" ToolTipService.ToolTip="Back to the slide and presentation" />
-                    </Grid>
-                    <ScrollViewer Grid.Row="1">
-                        <StackPanel>
-                            <editor:ObjectInspector x:Name="ObjInspector" />
-                            <StackPanel x:Name="ApplyPanel" Padding="16,0,16,16" Spacing="8" Visibility="Collapsed">
-                                <Rectangle Style="{StaticResource EditorDividerStyle}" />
-                                <ComboBox x:Name="ApplyScope" Header="Apply this style to" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.AutomationId="ApplyScope">
-                                    <ComboBoxItem Content="This group's slides" />
-                                    <ComboBoxItem Content="Every slide in the presentation" />
-                                </ComboBox>
-                                <Button x:Name="ApplyStyle" Content="Apply style" Click="OnApplyStyle" AutomationProperties.AutomationId="ApplyStyle" />
-                            </StackPanel>
+                <editor:ObjectInspector x:Name="ObjInspector">
+                    <editor:ObjectInspector.Footer>
+                        <StackPanel x:Name="ApplyPanel" Padding="16" Spacing="8">
+                            <ComboBox x:Name="ApplyScope" Header="Apply this style to" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.AutomationId="ApplyScope">
+                                <ComboBoxItem Content="This group's slides" />
+                                <ComboBoxItem Content="Every slide in the presentation" />
+                            </ComboBox>
+                            <Button x:Name="ApplyStyle" Content="Apply style" Click="OnApplyStyle" AutomationProperties.AutomationId="ApplyStyle" />
                         </StackPanel>
-                    </ScrollViewer>
-                </Grid>
+                    </editor:ObjectInspector.Footer>
+                </editor:ObjectInspector>
             </Grid>
         </Grid>
     </Grid>

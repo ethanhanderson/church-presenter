@@ -25,9 +25,6 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         Canvas.Plan = b => _mask is { } m ? b.Sample(m, m.Objects.Where(o => !o.IsHidden)) : null;
         MaskName.LostFocus += (_, _) => CommitName();
         MaskName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
-        ObjectName.LostFocus += (_, _) => CommitObjectName();
-        ObjectName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitObjectName(); };
-        ObjectDone.Click += (_, _) => Select(null);
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(ObjectRows, Ins, Zoom);
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
@@ -98,8 +95,6 @@ public sealed partial class MaskEditor : UserControl, IEditorView
     {
         Canvas.SelectedObject = _selected;
         MaskTab.Visibility = Ui.Vis(_selected is null);
-        ObjectPanel.Visibility = Ui.Vis(_selected is not null);
-        if (ObjectName.FocusState == FocusState.Unfocused) ObjectName.Text = _selected?.Name ?? "";
     }
 
     void Select(CanvasObject? o) { _selected = o; ShowSelection(); }
@@ -118,13 +113,5 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         if (to.Length == 0 || to == from) { MaskName.Text = from; return; }
         if (MaskCatalog.All.Any(x => x != m && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { MaskName.Text = from; LiveState.Current.Announce($"The name {to} is in use"); return; }
         ContentLists.Edit("Rename mask", m, () => m.Name = to, () => m.Name = from);
-    }
-
-    void CommitObjectName()
-    {
-        if (_mask is not { } m || _selected is not { } o) return;
-        var (to, from) = (ObjectName.Text.Trim(), o.Name);
-        if (to.Length == 0 || to == from) { ObjectName.Text = from; return; }
-        ContentLists.Edit("Rename object", m, () => o.Name = to, () => o.Name = from);
     }
 }

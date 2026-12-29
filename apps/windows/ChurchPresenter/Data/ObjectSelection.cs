@@ -192,7 +192,7 @@ public sealed class ObjectSelection
         Record("Align", places);
     }
 
-    /// <summary>Makes the distances between three or more objects equal. The outer two stay.</summary>
+    /// <summary>Makes the distances between three or more objects equal. The outer two stay. When there is no room for a distance, the steps between the centers are equal.</summary>
     public void Distribute(bool across)
     {
         var places = Places();
@@ -201,10 +201,12 @@ public sealed class ObjectSelection
         double Size(TurnedBox b) => across ? b.W : b.H;
         var row = places.Select(p => (p.Object, p.Was, Outer: p.Was.Outer)).OrderBy(p => Start(p.Outer) + Size(p.Outer) / 2).ToList();
         double gap = (Start(row[^1].Outer) + Size(row[^1].Outer) - Start(row[0].Outer) - row.Sum(p => Size(p.Outer))) / (row.Count - 1);
-        double at = Start(row[0].Outer);
+        double at = Start(row[0].Outer), center = at + Size(row[0].Outer) / 2;
+        double step = (Start(row[^1].Outer) + Size(row[^1].Outer) / 2 - center) / (row.Count - 1);
         foreach (var (o, was, outer) in row)
         {
-            double by = at - Start(outer);
+            double by = gap < 0 ? center - Size(outer) / 2 - Start(outer) : at - Start(outer);
+            center += step;
             if (across) o.X = Math.Round(was.X + by); else o.Y = Math.Round(was.Y + by);
             at += Size(outer) + gap;
         }

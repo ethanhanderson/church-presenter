@@ -99,6 +99,46 @@ public sealed class EditorTests
     }
 
     [TestMethod]
+    public void ADragInThePanelIsOneStepForAllObjects()
+    {
+        CanvasObject a = Shape("A", 0, 0), b = Shape("B", 100, 100);
+        (a.W, a.H, b.W, b.H) = (400, 200, 100, 300);
+        List<CanvasObject> on = [a, b];
+        var steps = new PropertySteps();
+        // A new width with the proportions of each object, from the size before the drag, so that rounding does not add up.
+        foreach (double w in new[] { 210.0, 333, 200 })
+            steps.Change("w", "Change width", on, o => (o.W, o.H), (o, v) => (o.W, o.H) = v, (_, was) => (w, Math.Round(w * was.H / was.W)));
+        Assert.IsTrue(steps.IsOpen("w"));
+        Assert.AreEqual((200.0, 100.0, 200.0, 600.0), (a.W, a.H, b.W, b.H));
+        // Another property ends the step.
+        steps.Change("x", "Change X", on, o => o.X, (o, v) => o.X = v, (_, _) => 50);
+        Assert.AreEqual("Change width", UndoStack.Edit.UndoName);
+        Assert.IsTrue(steps.Close());
+        Assert.IsFalse(steps.Close());
+        Assert.AreEqual("Change X", UndoStack.Edit.UndoName);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((0.0, 100.0, 200.0), (a.X, b.X, b.W));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((400.0, 200.0, 100.0, 300.0), (a.W, a.H, b.W, b.H));
+        UndoStack.Edit.Redo();
+        Assert.AreEqual((200.0, 600.0), (a.W, b.H));
+        // The value that is there already is no step.
+        steps.Change("x", "Change X", [a], o => o.X, (o, v) => o.X = v, (_, _) => 0);
+        Assert.IsFalse(steps.Close());
+        UndoStack.Edit.Undo();
+    }
+
+    [TestMethod]
+    public void ACopyOfANumberedObjectGetsTheNextNumber()
+    {
+        var (s, all) = Canvas(Shape("Text", 0, 0), Shape("Text 2", 300, 0));
+        s.Set(all[1]);
+        s.Duplicate();
+        Assert.AreEqual("Text 3", s.Main!.Name);
+        UndoStack.Edit.Undo();
+    }
+
+    [TestMethod]
     public void ACopyIsItsOwnObjectAndTheWordsOfASlideStay()
     {
         var slide = new Slide { Text = "Amazing grace" };
