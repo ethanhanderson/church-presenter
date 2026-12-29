@@ -102,6 +102,15 @@ Each screen of a look has a layer set. Two looks, or two screens, can have the s
 
 A slide, a theme slide and a prop can look different for each layer set. In the editor, choose the layer set under the canvas. An edit is then only for the screens that have it, and a dot marks what is not the same as on all screens. The words stay the same everywhere. A slide with its own layout for a layer set does not take the theme and the lower third of that set. "Compare" shows all screens side by side.
 
+## Words in the editor
+
+Double-click words on the canvas, or press Enter, to write in their place. Escape, Ctrl+Enter or a click outside the box ends it.
+
+- The bar over the box changes only the selected words, or the word at the cursor: bold, italic, underline, strikethrough, size and color. The property panel changes all words of the object.
+- The look of some words goes with them when a slide is split or joined, and it is the same on every screen.
+- "Type details" shows what the font can do, such as figures of one width for a timer. A list shows a bullet or a number in front of each line that is not empty.
+- The words of a theme slide are a sample, because the slides bring their own. So they do not change there.
+
 ## Recording and streaming
 
 A preset in Settings > Recording and streaming sends one screen to a file or to an RTMP server. The screen needs no display. Several presets can run at the same time.

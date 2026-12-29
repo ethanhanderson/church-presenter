@@ -16,7 +16,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// draws, so the editor is exactly what the audience sees.
 /// Ensures: the canvas redraws when Objects changes, when any object's property changes, and when the selection changes.
 /// Hidden objects are not drawn; locked objects are drawn but cannot be picked.
-/// The other files of this class hold the zoom (View), what the pointer does (Pointer), and the keys and the menu (Keys).
+/// The other files of this class hold the zoom (View), what the pointer does (Pointer), the keys and the menu (Keys), and the words (Typing).
 /// </summary>
 public sealed partial class EditorCanvas : UserControl
 {
@@ -35,9 +35,6 @@ public sealed partial class EditorCanvas : UserControl
         get => Selection.Main;
         set { if (!ReferenceEquals(value, Selection.Main)) Selection.Only(value); }
     }
-
-    /// <summary>A double click on words opens them for typing, in the inspector.</summary>
-    Action? _editWords;
 
     /// <summary>Raised when the selection changes, but not when the editor gives the canvas other Objects.</summary>
     public event EventHandler<CanvasObject?>? SelectionChanged;
@@ -74,6 +71,7 @@ public sealed partial class EditorCanvas : UserControl
         StartView();
         StartPointer();
         StartKeys();
+        StartTyping();
         Loaded += (_, _) => Follow();
         Unloaded += (_, _) => Follow();
     }
@@ -86,7 +84,7 @@ public sealed partial class EditorCanvas : UserControl
         inspector.Canvas = this;
         inspector.Selection = Selection;
         zoom.Canvas = this;
-        _editWords = inspector.EditWords;
+        _canType = o => !inspector.IsSample(o);
         Selection.Takes = o => !inspector.IsForSlide || o.Kind != CanvasKind.Live || LiveParts.ScreenOf(o.Source) is not null;
     }
 
@@ -116,7 +114,7 @@ public sealed partial class EditorCanvas : UserControl
         if (IsLoaded == _following) return;
         _following = IsLoaded;
         if (_following) { SourceCatalog.Changed += DrawPicture; ThumbView.Changed += DrawPicture; }
-        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; EndDrag(); }
+        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; EndDrag(); EndTyping(); }
         _objects.Objects = _following ? Objects : null;
         Redraw();
     }
@@ -124,6 +122,7 @@ public sealed partial class EditorCanvas : UserControl
     void OnObjectsChanged()
     {
         EndDrag();
+        EndTyping();
         _giving = true;
         Selection.Objects = Objects;
         _giving = false;
@@ -229,6 +228,7 @@ public sealed partial class EditorCanvas : UserControl
                 }
                 if (_turnAt is { } turn) Mark<FontIcon>("EditorTurnStyle", turn.X - 10, turn.Y - 10, 20, 20);
             }
+            DrawTyping();
             foreach (var g in _guides) Line(g);
             if (_marquee is { } m) { var a = ToView((m.X, m.Y)); Mark<Rectangle>("EditorMarqueeStyle", a.X, a.Y, m.W * _zoom, m.H * _zoom); }
             if (_label is { } words && Handles is { } about)
@@ -266,6 +266,6 @@ public sealed partial class EditorCanvas : UserControl
 
     static readonly (double X, double Y)[] HandleSpots = [(0, 0), (0.5, 0), (1, 0), (0, 0.5), (1, 0.5), (0, 1), (0.5, 1), (1, 1)];
 
-    /// <summary>The box that has the handles: the selected object, or the straight box around several; null when none of them can change.</summary>
-    TurnedBox? Handles => Selection.Free.Where(o => o.IsOnCanvas).Select(TurnedBox.Of).ToList() switch { [] => null, [var one] => one, var several => TurnedBox.Around(several) };
+    /// <summary>The box that has the handles: the selected object, or the straight box around several; null when none of them can change, and while the user types.</summary>
+    TurnedBox? Handles => _typing is not null ? null : Selection.Free.Where(o => o.IsOnCanvas).Select(TurnedBox.Of).ToList() switch { [] => null, [var one] => one, var several => TurnedBox.Around(several) };
 }

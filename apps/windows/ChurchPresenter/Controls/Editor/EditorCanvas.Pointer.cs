@@ -12,10 +12,10 @@ namespace ChurchPresenter.Controls.Editor;
 // and with Alt it moves copies. The handles change the size: Shift keeps the shape, and Alt keeps the center. A drag outside a corner
 // turns the selection, with Shift in steps of 15 degrees. Ctrl places freely, with no snap. The wheel with Ctrl zooms at the pointer;
 // Space or the middle button and a drag move the view. Alt over an object, with something selected, shows the distances to it.
-// Each drag is one undo step, and Escape takes it back.
+// Each drag is one undo step, and Escape takes it back. A double click on words puts the cursor there; then a drag selects letters.
 public sealed partial class EditorCanvas
 {
-    enum DragKind { Pan, Marquee, Move, Size, Turn }
+    enum DragKind { Pan, Marquee, Move, Size, Turn, Letters }
 
     /// <summary>A drag from its start to now.</summary>
     /// <param name="From">Where it started, in the view.</param>
@@ -57,7 +57,12 @@ public sealed partial class EditorCanvas
         View.PointerCaptureLost += (_, e) => { _touches.Remove(e.Pointer.PointerId); EndDrag(); };
         View.PointerExited += (_, _) => { if (_drag is null) Point(null, null); };
         View.PointerWheelChanged += OnWheel;
-        View.DoubleTapped += (_, e) => { if (Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false } o] && Contains(o, ToFrame(e.GetPosition(View)))) _editWords?.Invoke(); };
+        View.DoubleTapped += (_, e) =>
+        {
+            var at = e.GetPosition(View);
+            if (IsTypingAt(at)) { _doubled = DateTime.UtcNow; var (start, length) = WordsCursor.WordAt(_typing!.Text, IndexAt(at)); Select(start, length); }
+            else if (Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false } o] && Contains(o, ToFrame(at))) { EndDrag(); Type(at); }
+        };
     }
 
     /// <summary>The top object under a point that is drawn and not locked.</summary>
@@ -107,7 +112,7 @@ public sealed partial class EditorCanvas
             _guides.AddRange(Snapping.Distances(box.Outer, other is null ? TurnedBox.Frame : TurnedBox.Of(other).Outer));
             isNew = true;
         }
-        SetCursor(_space ? InputSystemCursorShape.Hand : handle is { Turns: false } h && Handles is { } b ? CursorOf(h.Handle, b.Angle) : InputSystemCursorShape.Arrow);
+        SetCursor(_space ? InputSystemCursorShape.Hand : IsTypingAt(at) ? InputSystemCursorShape.IBeam : handle is { Turns: false } h && Handles is { } b ? CursorOf(h.Handle, b.Angle) : InputSystemCursorShape.Arrow);
         if (isNew) DrawMarks();
     }
 
@@ -137,7 +142,19 @@ public sealed partial class EditorCanvas
         var at = point.Position;
         var p = ToFrame(at);
         EndNudge();
-        Focus(FocusState.Pointer);
+        if (_typing is { } typed && point.Properties.IsLeftButtonPressed && IsTypingAt(at) && _drag is null)
+        {
+            e.Handled = true;
+            Typist.Focus(FocusState.Programmatic);
+            // A third click selects the line.
+            if (DateTime.UtcNow - _doubled < TimeSpan.FromMilliseconds(400)) { var (start, length) = WordsCursor.LineAt(typed.Text, IndexAt(at)); Select(start, length); return; }
+            View.CapturePointer(e.Pointer);
+            SelectTo(Shift ? _anchor : IndexAt(at), IndexAt(at));
+            _drag = new(DragKind.Letters, at, p, default, []);
+            return;
+        }
+        if (_typing is not null && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed) EndTyping();
+        if (_typing is null) Focus(FocusState.Pointer);
         if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
         {
             _touches[e.Pointer.PointerId] = at;
@@ -175,7 +192,7 @@ public sealed partial class EditorCanvas
         {
             var p = ToFrame(at);
             var handle = _space ? null : HandleAt(at);
-            Point(handle is null && !_space && HitTest(p) is { } o && !Selection.Contains(o) && !(Alt && Selection.All.Count > 0) ? o : null, handle, at);
+            Point(handle is null && !_space && _typing is null && HitTest(p) is { } o && !Selection.Contains(o) && !(Alt && Selection.All.Count > 0) ? o : null, handle, at);
             return;
         }
         if (!d.Moved && Math.Abs(at.X - d.From.X) < IsDrag && Math.Abs(at.Y - d.From.Y) < IsDrag) return;
@@ -201,6 +218,7 @@ public sealed partial class EditorCanvas
                 // The point that was under the pointer at the start stays under it.
                 Pan((at.X - d.From.X) - (ToView((d.FromFrame.X, d.FromFrame.Y)).X - d.From.X), (at.Y - d.From.Y) - (ToView((d.FromFrame.X, d.FromFrame.Y)).Y - d.From.Y));
                 return;
+            case DragKind.Letters: SelectTo(_anchor, IndexAt(at)); return;
             case DragKind.Marquee:
                 var area = new TurnedBox(Math.Min(p.X, d.FromFrame.X), Math.Min(p.Y, d.FromFrame.Y), Math.Abs(dx), Math.Abs(dy));
                 _marquee = area;

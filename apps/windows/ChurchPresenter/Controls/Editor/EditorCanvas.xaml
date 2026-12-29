@@ -30,7 +30,15 @@
                 <Rectangle x:Name="SafeArea" Style="{StaticResource EditorSafeAreaStyle}" Visibility="Collapsed" />
             </Canvas>
             <Canvas x:Name="Marks" IsHitTestVisible="False" />
+            <!-- It gets the keys while a user types into the words of the picture. Marks shows its cursor and its selection. -->
+            <Canvas IsHitTestVisible="False">
+                <TextBox x:Name="Typist" Opacity="0" Width="8" AcceptsReturn="True" TextWrapping="NoWrap" IsTabStop="True" Visibility="Collapsed" AutomationProperties.AutomationId="CanvasWords" AutomationProperties.Name="Words" />
+            </Canvas>
         </Grid>
+        <!-- Outside of View, so a click on a button is not a click on the picture. -->
+        <Canvas Grid.Row="1">
+            <editor:LookBar x:Name="Look" Visibility="Collapsed" />
+        </Canvas>
         <editor:CodeBox x:Name="Code" Grid.Row="2" Margin="32,0,32,24" Visibility="Collapsed" />
     </Grid>
 </UserControl>

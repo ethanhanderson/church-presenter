@@ -158,6 +158,8 @@ public sealed class Slide : Observable
     /// <summary>The hot key as the app uses it: a capital letter or a digit. Empty also for an old text that is no key.</summary>
     public string KeyText => Shortcuts.SlideKey(_hotKey)?.ToString() ?? "";
     ObservableCollection<CanvasObject>? _objects;
+    /// <summary>The marks of the words, or null while the slide has no objects yet.</summary>
+    internal IReadOnlyList<TextMark>? Marks => _objects?.FirstOrDefault(o => o.IsSlideText)?.Marks;
     /// <summary>The objects on the slide, top last. Made on first use, with the words object first.</summary>
     [JsonIgnore] public ObservableCollection<CanvasObject> Objects => _objects ??= [CanvasObject.SlideText(this)];
     /// <summary>

@@ -211,6 +211,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         if (_shader is not { } s) return;
         int at = _selected is { } below && s.Layers.IndexOf(below) is >= 0 and var i ? i + 1 : s.Layers.Count;
         ContentLists.Edit($"Add {o.Name}", s, () => { s.Layers.Insert(Math.Min(at, s.Layers.Count), o); _selected = o; }, () => { s.Layers.Remove(o); if (_selected == o) _selected = null; });
+        Canvas.TypeNew(o);
     }
 
     /// <summary>Words from the show, or words of its own. The screens put the live ones in place of the name in braces.</summary>

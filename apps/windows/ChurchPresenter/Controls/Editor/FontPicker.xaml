@@ -1,0 +1,44 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.FontPicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <!--
+        A font with search: a button with the name, and a list where each name is in its own font. The fonts that the content uses already
+        come first. A choice in the list shows on the canvas at once.
+    -->
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
+    </UserControl.Resources>
+    <DropDownButton x:Name="Button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" ToolTipService.ToolTip="Font">
+        <TextBlock x:Name="NameText" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        <DropDownButton.Flyout>
+            <Flyout x:Name="Pop" Placement="BottomEdgeAlignedLeft" Opening="OnOpening" Opened="OnOpened" Closed="OnClosed">
+                <Grid Width="288" Height="400" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <AutoSuggestBox x:Name="Search" PlaceholderText="Search fonts" QueryIcon="Find" TextChanged="OnSearch" PreviewKeyDown="OnSearchKey" AutomationProperties.AutomationId="FontSearch" AutomationProperties.Name="Search fonts" />
+                    <ListView x:Name="Rows" Grid.Row="1" Margin="-4,0" SelectionMode="Single" SelectionChanged="OnPicked" IsItemClickEnabled="True" ItemClick="OnClicked" AutomationProperties.AutomationId="FontRows" AutomationProperties.Name="Fonts">
+                        <ListView.GroupStyle>
+                            <GroupStyle HidesIfEmpty="True">
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate x:DataType="editor:FontGroup">
+                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListView.GroupStyle>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="editor:FontRow">
+                                <TextBlock Text="{x:Bind Name}" FontFamily="{x:Bind Face}" FontSize="16" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.Name="{x:Bind Name}" />
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                    <TextBlock x:Name="Nothing" Grid.Row="1" Text="Nothing matches" Style="{StaticResource EditorHintTextStyle}" HorizontalAlignment="Center" Margin="0,24" Visibility="Collapsed" />
+                </Grid>
+            </Flyout>
+        </DropDownButton.Flyout>
+    </DropDownButton>
+</UserControl>

@@ -67,7 +67,7 @@ public sealed partial class EditorCanvas
             case VirtualKey.Space: _space = true; if (!isHeld) SetCursor(Microsoft.UI.Input.InputSystemCursorShape.Hand); return true;
             case VirtualKey.Escape when Selection.All.Count > 0: Selection.Clear(); return true;
             case VirtualKey.Delete: if (!isHeld) Selection.Delete(); return true;
-            case VirtualKey.Enter when Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false }]: _editWords?.Invoke(); return true;
+            case VirtualKey.Enter when Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false }]: Type(); return true;
             case VirtualKey.Left: return Nudge(-step, 0);
             case VirtualKey.Right: return Nudge(step, 0);
             case VirtualKey.Up: return Nudge(0, -step);
@@ -123,6 +123,8 @@ public sealed partial class EditorCanvas
     {
         e.Handled = true;
         EndDrag();
+        if (_typing is not null && e.TryGetPosition(View, out var inWords) && IsTypingAt(inWords)) { WordsMenu(inWords); return; }
+        EndTyping();
         Point at;
         if (e.TryGetPosition(View, out var p))
         {
@@ -132,6 +134,17 @@ public sealed partial class EditorCanvas
         }
         else at = Handles is { } box ? ToView((box.Outer.CenterX, box.Outer.CenterY)) : new(View.ActualWidth / 2, View.ActualHeight / 2);
         Menu().ShowAt(View, new FlyoutShowOptions { Position = at, ShowMode = FlyoutShowMode.Standard });
+    }
+
+    /// <summary>The menu of the words while the user types: what Windows has for each text box.</summary>
+    void WordsMenu(Point at)
+    {
+        if (Typist.ContextFlyout is not { } menu) return;
+        // The menu has the focus while it is open, and the typing goes on after it.
+        _inMenu = true;
+        void Closed(object? s, object e) { menu.Closed -= Closed; _inMenu = false; if (_typing is not null) Typist.Focus(FocusState.Programmatic); }
+        menu.Closed += Closed;
+        menu.ShowAt(Typist, new() { Position = View.TransformToVisual(Typist).TransformPoint(at), ShowMode = FlyoutShowMode.Standard });
     }
 
     static AppBarButton Item(string text, string glyph, string key, bool enabled, Action act)
@@ -163,7 +176,7 @@ public sealed partial class EditorCanvas
             more.Add(Item("Fit the screen", "\uE9A6", "Shift+1", true, Fit));
             return menu;
         }
-        if (Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false }]) more.Add(Item("Edit words", "\uE70F", "Enter", true, () => _editWords?.Invoke()));
+        if (Selection.All is [{ Kind: CanvasKind.Text, IsLocked: false } words] && _canType(words)) more.Add(Item("Edit words", "\uE70F", "Enter", true, () => Type()));
         int count = Objects?.Count ?? 0;
         more.Add(Item("Bring to front", "\uE74A", "Ctrl+Shift+]", has && count > 1, () => Selection.Order(true, true)));
         more.Add(Item("Bring forward", "\uE70E", "Ctrl+]", has && count > 1, () => Selection.Order(true, false)));

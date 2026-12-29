@@ -64,6 +64,10 @@ sealed record LiveText(string Words, string Next, string Notes, string Title, st
         return LiveParts.Pattern().Replace(text, m => Of(m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value, onSlide) ?? m.Value);
     }
 
+    /// <summary>The marks of the words that In gives for the same text. A live part looks as the first letter of its name.</summary>
+    internal IReadOnlyList<TextMark> Marks(string text, IReadOnlyList<TextMark> marks, bool onSlide) => TextMarks.Filled(marks, text.Length,
+        LiveParts.Pattern().Matches(text).Select(m => (m.Index, m.Length, (Of(m.Groups[1].Value.ToLowerInvariant(), m.Groups[2].Value, onSlide) ?? m.Value).Length)));
+
     /// <summary>True when a live part of the words has something to say now. Words without one count as they are.</summary>
     public bool Says(string text)
     {

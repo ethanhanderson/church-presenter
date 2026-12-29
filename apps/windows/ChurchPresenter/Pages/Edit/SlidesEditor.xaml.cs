@@ -342,6 +342,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         int at = obj.Kind == CanvasKind.Shader ? CanvasObject.BackgroundPlace(list) : list.Count;
         UndoStack.Edit.Do($"Add {obj.Name}", () => list.Insert(Math.Min(at, list.Count), obj), () => list.Remove(obj));
         SetObject(obj);
+        SlideCanvas.TypeNew(obj);
     }
 
     void OnApplyStyle(object sender, RoutedEventArgs e)

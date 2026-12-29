@@ -203,6 +203,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (_prop is not { } p || Versions.Objects is not { } list) return;
         o.Among(list);
         ContentLists.Edit($"Add {o.Name}", p, () => { list.Add(o); _selected = o; }, () => { list.Remove(o); if (_selected == o) _selected = null; });
+        Canvas.TypeNew(o);
     }
 
     void SetAnchor((HorizontalAlignment H, VerticalAlignment V) to)

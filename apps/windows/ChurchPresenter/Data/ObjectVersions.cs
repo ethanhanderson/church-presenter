@@ -19,7 +19,7 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
     internal sealed record Part(string Name, Type Type, Func<object, object?> Get, Action<object, object?> Set);
 
     // What is not here can differ, so a new property of an object can too.
-    static readonly string[] Shared = [nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions)];
+    static readonly string[] Shared = [nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions)];
 
     static readonly Lazy<Dictionary<string, Part>> Table = new(() => ContentJson.Info(typeof(CanvasObject)).Properties
         .Where(p => p is { Get: not null, Set: not null } && !Shared.Contains(((MemberInfo)p.AttributeProvider!).Name))
@@ -45,6 +45,7 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
     {
         (IReadOnlyList<FilterUse> x, IReadOnlyList<FilterUse> y) => x.SequenceEqual(y),
         (IReadOnlyList<FillUse> x, IReadOnlyList<FillUse> y) => x.SequenceEqual(y),
+        (IReadOnlyList<string> x, IReadOnlyList<string> y) => x.SequenceEqual(y),
         _ => Equals(a, b),
     };
 
@@ -233,6 +234,7 @@ public sealed partial class CanvasObject
         {
             case nameof(Name): to.Name = from.Name; break;
             case nameof(Text): to.Text = from.Text; break;
+            case nameof(Marks): to.Marks = from.Marks; break;
             case nameof(IsLocked): to.IsLocked = from.IsLocked; break;
             case nameof(IsHidden): to.IsHidden = from.IsHidden; break;
             case nameof(PreviewText): to.PreviewText = from.PreviewText; break;
@@ -320,11 +322,13 @@ public static class ScreenVersions
         ("Shows", "Picture", [nameof(CanvasObject.Source)]),
         ("Text", "Font", [nameof(CanvasObject.FontFamily)]),
         ("Text", "Text size", [nameof(CanvasObject.FontSize)]),
-        ("Text", "Bold and italic", [nameof(CanvasObject.Bold), nameof(CanvasObject.Italic)]),
+        ("Text", "Weight and style", [nameof(CanvasObject.Bold), nameof(CanvasObject.Weight), nameof(CanvasObject.FontWidth), nameof(CanvasObject.Italic), nameof(CanvasObject.Underline), nameof(CanvasObject.Strike)]),
+        ("Text", "Type details", [nameof(CanvasObject.Features)]),
+        ("Text", "List", [nameof(CanvasObject.List)]),
         ("Text color", "Color", [nameof(CanvasObject.TextColor), nameof(CanvasObject.TextFills)]),
         ("Text", "Capitals", [nameof(CanvasObject.Case)]),
         ("Text", "Alignment", [nameof(CanvasObject.Align), nameof(CanvasObject.VAlign)]),
-        ("Text", "Spacing", [nameof(CanvasObject.LetterSpacing), nameof(CanvasObject.LineSpacing), nameof(CanvasObject.Inset)]),
+        ("Text", "Spacing", [nameof(CanvasObject.LetterSpacing), nameof(CanvasObject.LineSpacing), nameof(CanvasObject.ParagraphSpacing), nameof(CanvasObject.Inset)]),
         ("Text", "Shrink to fit", [nameof(CanvasObject.ScaleToFit)]),
         ("Fill", "Fill", [nameof(CanvasObject.Fill), nameof(CanvasObject.Fills)]),
         ("Border", "Border", [nameof(CanvasObject.StrokeWidth), nameof(CanvasObject.StrokeColor), nameof(CanvasObject.StrokeFills), nameof(CanvasObject.StrokePlace), nameof(CanvasObject.StrokeDash), nameof(CanvasObject.StrokeGap)]),
@@ -355,7 +359,7 @@ public static class ScreenVersions
         {
             var v = words.VersionFor(set);
             (v.X, v.Y, v.W, v.H, v.Rotation) = (120, 800, 1680, 190, 0);
-            (v.FontSize, v.Bold, v.Align, v.VAlign, v.TextColor, v.Shadow, v.StrokeWidth) = (56, true, TextAlign.Left, TextVAlign.Middle, Color.FromArgb(255, 255, 255, 255), false, 0);
+            (v.FontSize, v.ShownWeight, v.Align, v.VAlign, v.TextColor, v.Shadow, v.StrokeWidth) = (56, 600, TextAlign.Left, TextVAlign.Middle, Color.FromArgb(255, 255, 255, 255), false, 0);
             (v.Fill, v.CornerRadius, v.Inset) = (Color.FromArgb(0xCC, 0, 0, 0), 12, 48);
             v.Fills = v.TextFills = v.StrokeFills = [];
         }, () => words.Versions = before);

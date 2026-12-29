@@ -20,7 +20,8 @@ public enum ShowRule { Always, HasWords, TimerRuns, Captures, Never }
 public enum Flip { None = 0, Horizontal = 1, Vertical = 2, Both = Horizontal | Vertical }
 /// <summary>The form of a shape. Functions.hlsl draws each one from its number, so the numbers never change. A box has the corners of the object.</summary>
 public enum ShapeForm { Box, Ellipse, Polygon, Star, Flower, Heart, Drop, Crescent, Ring, Arc, Cross, Trapezoid, Parallelogram, Lens }
-public enum TextAlign { Left, Center, Right }
+/// <summary>Justify makes each line as wide as the box, but for the last one.</summary>
+public enum TextAlign { Left, Center, Right, Justify }
 public enum TextVAlign { Top, Middle, Bottom }
 /// <summary>How the screen writes the words: as typed, ALL CAPS, Title Case or lower case.</summary>
 public enum TextCase { AsTyped, Upper, Title, Lower }
@@ -80,7 +81,13 @@ public sealed partial class CanvasObject : Observable
     public string Text
     {
         get => _text;
-        set { if (Set(ref _text, value) && Owner is not null && IsSlideText) Owner.Text = value; }
+        set
+        {
+            var marks = TextMarks.After(_marks, _text, value);
+            if (!Set(ref _text, value)) return;
+            Marks = marks;
+            if (Owner is not null && IsSlideText) Owner.Text = value;
+        }
     }
     public string FontFamily { get => _font; set => Set(ref _font, value); }
     public double FontSize { get => _fontSize; set => Set(ref _fontSize, Math.Max(8, value)); }
@@ -170,17 +177,18 @@ public sealed partial class CanvasObject : Observable
     /// <summary>A copy with no owner and no listeners.</summary>
     public CanvasObject Clone() => new CanvasObject
     {
-        Kind = Kind, Name = Name, Text = Text, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
+        Kind = Kind, Name = Name, Text = Text, Marks = Marks, MediaFile = MediaFile, Shader = Shader, Code = Code, Values = Values,
         Form = Form, Points = Points, Depth = Depth, Material = Material, Source = Source, Show = Show, ShowFor = ShowFor,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Flip = Flip, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme, Versions = Versions,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
 
-    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, spacing, fit, shadow, outline, fill, radius, filters, blend) and, if <paramref name="geometry"/>, X, Y, W and H and the versions for other screens. Never copies Text or Name.</summary>
+    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, spacing, lists, fit, shadow, outline, fill, radius, filters, blend) and, if <paramref name="geometry"/>, X, Y, W and H and the versions for other screens. Never copies Text or Name.</summary>
     public void CopyStyleFrom(CanvasObject other, bool geometry)
     {
         FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic;
+        Weight = other.Weight; FontWidth = other.FontWidth; Underline = other.Underline; Strike = other.Strike; List = other.List; ParagraphSpacing = other.ParagraphSpacing; Features = other.Features;
         Align = other.Align; VAlign = other.VAlign; TextColor = other.TextColor; Case = other.Case; ScaleToFit = other.ScaleToFit; TextFills = other.TextFills;
         Shadow = other.Shadow; ShadowDistance = other.ShadowDistance; ShadowAngle = other.ShadowAngle; ShadowColor = other.ShadowColor;
         ShadowBlur = other.ShadowBlur; LetterSpacing = other.LetterSpacing; LineSpacing = other.LineSpacing; Inset = other.Inset;
@@ -407,8 +415,11 @@ public static partial class SongEdit
     public static Slide Split(ServiceItem item, Slide slide, int caret)
     {
         var right = slide.Text[caret..].TrimStart();
+        int from = slide.Text.Length - right.Length;
+        var marks = TextMarks.Part(MarksOf(slide), slide.Text.Length, from, right.Length);
         slide.Text = slide.Text[..caret].TrimEnd();
         var added = CopyOf(item, slide, right, full: false);
+        WordsOf(added).Marks = marks;
         item.Slides.Insert(item.Slides.IndexOf(slide) + 1, added);
         Finish(item);
         return added;
@@ -419,12 +430,17 @@ public static partial class SongEdit
     {
         int index = item.Slides.IndexOf(slide);
         var previous = item.Slides[index - 1];
-        var parts = new[] { previous.Text.TrimEnd(), slide.Text.TrimStart() }.Where(p => p.Length > 0);
-        previous.Text = string.Join("\n", parts);
+        string first = previous.Text.TrimEnd(), second = slide.Text.TrimStart(), all = first.Length > 0 && second.Length > 0 ? $"{first}\n{second}" : first + second;
+        var marks = TextMarks.Clean(MarksOf(previous), first.Length).Concat(TextMarks.Later(MarksOf(slide), all.Length - slide.Text.Length)).ToList();
+        previous.Text = all;
+        WordsOf(previous).Marks = TextMarks.Clean(marks, all.Length);
         item.Slides.RemoveAt(index);
         Finish(item);
         return previous;
     }
+
+    static CanvasObject WordsOf(Slide s) => s.Objects.First(o => o.IsSlideText);
+    static IReadOnlyList<TextMark> MarksOf(Slide s) => WordsOf(s).Marks;
 
     public static Slide Duplicate(ServiceItem item, Slide slide)
     {
@@ -471,7 +487,7 @@ public static partial class SongEdit
     public const int MostSlides = 3000;
 
     /// <summary>The slides of an item, their order, words and groups, and the order of each arrangement, for undo.</summary>
-    public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, string Group, Color GroupColor, string Label, bool Enabled)> State,
+    public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, IReadOnlyList<TextMark>? Marks, string Group, Color GroupColor, string Label, bool Enabled)> State,
         IReadOnlyList<(SongArrangement Arrangement, IReadOnlyList<string> Order)> Orders)
     {
         /// <summary>The look of each slide, for a theme that matches by itself: a slide in another group has another look. Null for other presentations.</summary>
@@ -479,7 +495,7 @@ public static partial class SongEdit
     }
 
     public static Snapshot Take(ServiceItem item) =>
-        new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList(),
+        new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Marks, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList(),
             item.Arrangements.Select(a => (a, (IReadOnlyList<string>)a.Order.ToList())).ToList()) { Looks = ThemeCatalog.Matches(item.Theme) ? item.Slides.Select(ThemeCatalog.LookOf).ToList() : null };
 
     /// <summary>Puts the item back as the snapshot had it: the same slide objects, in that order, with those words and groups.</summary>
@@ -489,10 +505,12 @@ public static partial class SongEdit
         item.Slides.AddRange(snapshot.Slides);
         for (int i = 0; i < snapshot.Slides.Count; i++)
         {
-            var (text, group, color, label, enabled) = snapshot.State[i];
+            var (text, marks, group, color, label, enabled) = snapshot.State[i];
             var slide = snapshot.Slides[i];
             if (slide.Group != group && snapshot.Looks is { } looks) ThemeCatalog.Put(slide, looks[i]);
-            slide.Text = text; slide.Group = group; slide.GroupColor = color; slide.SlideLabel = label; slide.IsEnabled = enabled;
+            slide.Text = text;
+            if (marks is not null) WordsOf(slide).Marks = marks;
+            slide.Group = group; slide.GroupColor = color; slide.SlideLabel = label; slide.IsEnabled = enabled;
         }
         foreach (var (arrangement, order) in snapshot.Orders)
         {
@@ -642,7 +660,11 @@ public static partial class SongEdit
         copy.Theme = source.Theme;
         foreach (var o in source.Objects)
         {
-            if (o.IsSlideText) copy.Objects.First(x => x.IsSlideText).CopyStyleFrom(o, geometry: true);
+            if (o.IsSlideText)
+            {
+                WordsOf(copy).CopyStyleFrom(o, geometry: true);
+                if (text == source.Text) WordsOf(copy).Marks = o.Marks;
+            }
             else copy.Objects.Add(o.Clone());
         }
         if (!full) return copy;

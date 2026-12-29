@@ -104,6 +104,7 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         if (_mask is not { } m) return;
         o.Among(m.Objects);
         ContentLists.Edit($"Add {o.Name}", m, () => { m.Objects.Add(o); _selected = o; }, () => { m.Objects.Remove(o); if (_selected == o) _selected = null; });
+        Canvas.TypeNew(o);
     }
 
     void CommitName()

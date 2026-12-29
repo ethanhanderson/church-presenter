@@ -28,6 +28,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         InitializeComponent();
         Canvas.Behind = _ => PlanBuilder.Behind(_slide?.Background ?? default);
         Canvas.Connect(ObjList, Ins, Zoom, Versions);
+        // The words of the slides come into this box, so what is there is only a sample.
+        Ins.IsSample = o => o.Whole == TextBoxOf(_slide)?.Whole;
         Versions.Picked += Refresh;
         WireEvents();
         Loaded += (_, _) => Hook();
@@ -302,6 +304,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         UndoStack.Edit.Do(step,
             () => { list.Insert(at, o); _selected = o; },
             () => { list.Remove(o); if (ReferenceEquals(_selected, o)) _selected = null; });
+        Canvas.TypeNew(o);
     }
 
     ThemeSlide MakeSlide(bool copy)

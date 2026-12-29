@@ -1,0 +1,51 @@
+using ChurchPresenter.Controls.Rendering;
+using Microsoft.Graphics.Canvas.Text;
+
+namespace ChurchPresenter.Controls.Editor;
+
+/// <summary>What the fonts of this computer can do. Each fact is read once, when somebody asks for it.</summary>
+static class FontFacts
+{
+    static readonly Lazy<string[]> Names = new(() => [.. CanvasTextFormat.GetSystemFontFamilies().Distinct().Order(StringComparer.CurrentCultureIgnoreCase)]);
+    static readonly Dictionary<string, Family> Known = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <param name="Weights">From light to heavy.</param>
+    /// <param name="Features">The OpenType names of the choices that a user may want, in the order of <see cref="Choices"/>.</param>
+    internal sealed record Family(IReadOnlyList<int> Weights, IReadOnlyList<int> Widths, IReadOnlyList<string> Features);
+
+    /// <summary>The names of all fonts.</summary>
+    internal static IReadOnlyList<string> All => Names.Value;
+    internal static bool Has(string name) => Names.Value.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    internal static Family Of(string name)
+    {
+        if (Known.TryGetValue(name, out var known)) return known;
+        using var all = CanvasFontSet.GetSystemFontSet();
+        using var set = all.GetMatchingFonts([new CanvasFontProperty { Identifier = CanvasFontPropertyIdentifier.FamilyName, Value = name, Locale = "" }]);
+        var faces = set.Fonts;
+        try
+        {
+            var letters = new CanvasTextAnalyzer("Hg12", CanvasTextDirection.LeftToRightThenTopToBottom).GetScript();
+            var has = faces.Count == 0 || letters.Count == 0 ? [] : faces[0].GetSupportedTypographicFeatureNames(letters[0].Value).Select(FontFeatures.NameOf).ToHashSet();
+            return Known[name] = new(faces.Select(f => (int)f.Weight.Weight).Where(w => w > 0).Distinct().Order().ToList(), faces.Select(f => (int)f.Stretch).Where(w => w > 0).Distinct().Order().ToList(),
+                Choices.Where(c => has.Contains(c.Tag[..4])).Select(c => c.Tag).ToList());
+        }
+        finally { foreach (var f in faces) f.Dispose(); }
+    }
+
+    internal static readonly (string Tag, string Name)[] Choices =
+    [
+        ("tnum", "Figures of one width, for a timer"), ("onum", "Old-style figures"), ("zero", "Zero with a line"), ("frac", "Fractions"), ("smcp", "Small capitals"), ("c2sc", "Capitals as small capitals"),
+        ("case", "Signs that fit capitals"), ("liga=0", "No joined letters"), ("dlig", "More joined letters"), ("swsh", "Swashes"), ("salt", "Other letter forms"),
+        .. Enumerable.Range(1, 20).Select(i => ($"ss{i:00}", $"Style set {i}")),
+    ];
+
+    internal static string NameOf(string tag) => Array.Find(Choices, c => c.Tag == tag).Name ?? tag;
+
+    internal static string WeightName(int weight) => weight switch
+    {
+        100 => "Thin", 200 => "Extra light", 300 => "Light", 350 => "Semilight", 400 => "Regular", 500 => "Medium", 600 => "Semibold", 700 => "Bold", 800 => "Extra bold", 900 => "Black", 950 => "Extra black", _ => $"Weight {weight}",
+    };
+
+    internal static readonly string[] WidthNames = ["", "Ultra-condensed", "Extra-condensed", "Condensed", "Semi-condensed", "Normal width", "Semi-expanded", "Expanded", "Extra-expanded", "Ultra-expanded"];
+}

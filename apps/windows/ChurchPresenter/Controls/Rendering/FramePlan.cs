@@ -156,7 +156,8 @@ sealed record FrameItem(Rect Area, string Key, FramePlan Frame, double Radius = 
 sealed record GroupItem(Rect Area, double Angle, double Opacity, Items<PlanItem> Items) : PlanItem;
 
 /// <summary>Weight is the number that fonts use: 400 is regular, 600 is semibold, 700 is bold.</summary>
-readonly record struct FontFace(string Family, ushort Weight, bool Italic = false);
+/// <param name="Width">From 1 to 9, and 5 is normal.</param>
+readonly record struct FontFace(string Family, ushort Weight, bool Italic = false, int Width = 5);
 
 /// <summary>The natural height of a line and the place of its baseline, for size 1. The app's own controls measure them.</summary>
 readonly record struct FontMetrics(double High, double Baseline);
@@ -198,6 +199,15 @@ sealed record TextItem(string Words, FontFace Face, double Size, double Pitch, d
     /// <summary>The outline leaves the letters free, because one can see through them.</summary>
     public bool IsHollow { get; init; }
     public (double On, double Off) Dash { get; init; }
+    public bool Underline { get; init; }
+    public bool Strike { get; init; }
+    public TextList List { get; init; }
+    /// <summary>More room between two lines that the writer made.</summary>
+    public double LineRoom { get; init; }
+    /// <summary>The choices of the font; see <see cref="FontFeatures"/>.</summary>
+    public Items<string> Features { get; init; } = [];
+    /// <summary>The words that do not look as the rest. A color here comes before Color and Ramp.</summary>
+    public Items<TextMark> Marks { get; init; } = [];
 }
 
 /// <summary>One output: the picture, the part of it that this display shows, and how the display must change it.</summary>

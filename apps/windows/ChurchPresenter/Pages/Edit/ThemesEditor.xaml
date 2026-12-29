@@ -190,7 +190,7 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-                <editor:ObjectInspector x:Name="Ins" ShowWords="False" />
+                <editor:ObjectInspector x:Name="Ins" />
             </Grid>
         </Grid>
     </Grid>

@@ -113,18 +113,44 @@
                             <DropDownButton x:Name="InsLive" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Content="Insert live text" AutomationProperties.AutomationId="InsLive" ToolTipService.ToolTip="Put something that changes with the show into the words">
                                 <DropDownButton.Flyout><MenuFlyout x:Name="LiveTextMenu" Placement="BottomEdgeAlignedLeft" Opening="OnLiveTextOpening" /></DropDownButton.Flyout>
                             </DropDownButton>
-                            <ComboBox x:Name="InsFont" HorizontalAlignment="Stretch" SelectionChanged="OnFont" AutomationProperties.AutomationId="InsFont" AutomationProperties.Name="Font" ToolTipService.ToolTip="Font" />
+                            <Grid x:Name="OwnLook" ColumnSpacing="8" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="Some words have a look of their own." Style="{StaticResource EditorHintTextStyle}" VerticalAlignment="Center" />
+                                <HyperlinkButton Grid.Column="1" Content="Clear" Padding="8,4" Click="OnClearMarks" AutomationProperties.AutomationId="InsClearLook" AutomationProperties.Name="Give all words the same look" />
+                            </Grid>
+                            <editor:FontPicker x:Name="InsFont" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsFont" />
                             <StackPanel x:Name="FontMissing" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" AutomationProperties.AutomationId="InsFontMissing">
                                 <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                                 <TextBlock x:Name="FontMissingText" Style="{StaticResource EditorHintTextStyle}" MaxWidth="260" />
                             </StackPanel>
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <editor:NumberField x:Name="InsSize" Sign="&#xE8E9;" Label="Text size" Minimum="8" Maximum="2000" AutomationProperties.AutomationId="InsSize" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <ComboBox x:Name="InsWeight" HorizontalAlignment="Stretch" SelectionChanged="OnWeight" AutomationProperties.AutomationId="InsWeight" AutomationProperties.Name="Weight" ToolTipService.ToolTip="Weight" />
+                                <editor:NumberField x:Name="InsSize" Grid.Column="1" Sign="&#xE8E9;" Label="Text size" Minimum="8" Maximum="2000" AutomationProperties.AutomationId="InsSize" />
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
                                     <ToggleButton x:Name="InsBold" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Bold" AutomationProperties.Name="Bold" AutomationProperties.AutomationId="InsBold"><FontIcon Glyph="&#xE8DD;" FontSize="14" /></ToggleButton>
                                     <ToggleButton x:Name="InsItalic" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Italic" AutomationProperties.Name="Italic" AutomationProperties.AutomationId="InsItalic"><FontIcon Glyph="&#xE8DB;" FontSize="14" /></ToggleButton>
+                                    <ToggleButton x:Name="InsUnderline" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Underline" AutomationProperties.Name="Underline" AutomationProperties.AutomationId="InsUnderline"><FontIcon Glyph="&#xE8DC;" FontSize="14" /></ToggleButton>
+                                    <ToggleButton x:Name="InsStrike" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Strikethrough" AutomationProperties.Name="Strikethrough" AutomationProperties.AutomationId="InsStrike"><FontIcon Glyph="&#xEDE0;" FontSize="14" /></ToggleButton>
+                                    <ToggleButton x:Name="InsBullets" Margin="8,0,0,0" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Bullets" AutomationProperties.Name="Bullets" AutomationProperties.AutomationId="InsBullets"><FontIcon Glyph="&#xE8FD;" FontSize="14" /></ToggleButton>
+                                    <ToggleButton x:Name="InsNumbers" Style="{StaticResource EditorPanelToggleStyle}" ToolTipService.ToolTip="Numbers" AutomationProperties.Name="Numbers" AutomationProperties.AutomationId="InsNumbers"><TextBlock Text="1." Style="{StaticResource BodyStrongTextBlockStyle}" /></ToggleButton>
                                 </StackPanel>
+                                <Button x:Name="InsDetails" Grid.Column="1" Style="{StaticResource EditorPanelButtonStyle}" ToolTipService.ToolTip="Type details" AutomationProperties.Name="Type details" AutomationProperties.AutomationId="InsDetails">
+                                    <FontIcon Glyph="&#xE9E9;" FontSize="14" />
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedRight" Opening="OnDetails">
+                                            <StackPanel Width="280" Spacing="8">
+                                                <TextBlock Text="Type details" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                                <ComboBox x:Name="InsWidth" Header="Width of the letters" HorizontalAlignment="Stretch" SelectionChanged="OnWidth" AutomationProperties.AutomationId="InsWidth" />
+                                                <StackPanel x:Name="FeatureRows" />
+                                                <TextBlock x:Name="NoDetails" Text="This font has no other widths, figures or letter forms." Style="{StaticResource EditorHintTextStyle}" />
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
                             </Grid>
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -136,6 +162,7 @@
                                     <ToggleButton ToolTipService.ToolTip="Align left" AutomationProperties.Name="Align left" AutomationProperties.AutomationId="InsAlignLeft"><FontIcon Glyph="&#xE8E4;" FontSize="16" /></ToggleButton>
                                     <ToggleButton ToolTipService.ToolTip="Center" AutomationProperties.Name="Center" AutomationProperties.AutomationId="InsAlignCenter"><FontIcon Glyph="&#xE8E3;" FontSize="16" /></ToggleButton>
                                     <ToggleButton ToolTipService.ToolTip="Align right" AutomationProperties.Name="Align right" AutomationProperties.AutomationId="InsAlignRight"><FontIcon Glyph="&#xE8E2;" FontSize="16" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Justify" AutomationProperties.Name="Justify" AutomationProperties.AutomationId="InsAlignJustify"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,2H15V3H1Z M1,6H15V7H1Z M1,10H15V11H1Z M1,14H10V15H1Z" /></ToggleButton>
                                 </controls:ButtonGroup>
                                 <controls:ButtonGroup x:Name="InsVAlign" AutomationProperties.AutomationId="InsVAlign" AutomationProperties.Name="Place in the box">
                                     <ToggleButton ToolTipService.ToolTip="Top of the box" AutomationProperties.Name="Top of the box" AutomationProperties.AutomationId="InsVAlignTop"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H15V2H1Z M4,5H12V6H4Z M4,8H12V9H4Z" /></ToggleButton>
@@ -145,15 +172,19 @@
                             </StackPanel>
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <editor:NumberField x:Name="InsParagraph" Sign="¶" Label="Space between the lines that you make" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsParagraph" />
+                                <editor:NumberField x:Name="InsInset" Grid.Column="1" Sign="&#xE799;" Label="Space between the box and the words" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsInset" />
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                                 <ComboBox x:Name="InsCase" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="InsCase" AutomationProperties.Name="Capitalization" ToolTipService.ToolTip="Capitalization">
                                     <x:String>As typed</x:String>
                                     <x:String>ALL CAPS</x:String>
                                     <x:String>Title Case</x:String>
                                     <x:String>lower case</x:String>
                                 </ComboBox>
-                                <editor:NumberField x:Name="InsInset" Grid.Column="1" Sign="&#xE799;" Label="Space between the box and the words" Minimum="0" Maximum="400" AutomationProperties.AutomationId="InsInset" />
+                                <CheckBox x:Name="InsFit" Grid.Column="1" MinWidth="0" Content="Shrink to fit" AutomationProperties.AutomationId="InsFit" ToolTipService.ToolTip="Make the words smaller when they do not fit in the box" />
                             </Grid>
-                            <CheckBox x:Name="InsFit" Content="Shrink to fit" AutomationProperties.AutomationId="InsFit" ToolTipService.ToolTip="Make the words smaller when they do not fit in the box" />
                             </StackPanel>
                         </editor:PanelSection>
 

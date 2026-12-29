@@ -14,7 +14,8 @@ namespace ChurchPresenter.Controls.Editor;
 /// Ensures: each change writes the objects at once and becomes one undo step when it ends; locked objects do not change.
 /// AutomationIds: LayerName, InsCount, InsMore, InsCopyStyle, InsPasteStyle, InsDeselect, InsShader, InsEditCode, InsSource,
 /// InsFrameLeft/Center/Right/Top/Middle/Bottom, InsAcross, InsDown, InsX, InsY, InsW, InsH, InsKeepRatio, InsRotation, InsRadius, InsFlipX, InsFlipY,
-/// InsForm, InsPoints, InsDepth, InsWords, InsLive, InsFont, InsFontMissing, InsSize, InsBold, InsItalic, InsSpacing,
+/// InsForm, InsPoints, InsDepth, InsWords, InsLive, InsClearLook, InsFont, InsFontMissing, InsWeight, InsSize, InsBold, InsItalic, InsUnderline, InsStrike, InsBullets, InsNumbers,
+/// InsDetails, InsWidth, InsParagraph, InsSpacing,
 /// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsCase, InsFit, InsBorder, InsBorderPlace, InsDash, InsGap, InsShadowSwitch,
 /// InsShadowColor, InsShadowBlur, InsShadowDistance, InsShadowAngle, InsAddFilter, InsOpacity, InsBlend, InsShow, InsShowFor.
 /// InsColor, InsFill and InsBorder are lists of fills: InsFillSwitch adds one, and InsFill1, InsFill1Opacity, InsFill1On and InsFill1Remove are its first line.
@@ -29,13 +30,14 @@ public sealed partial class ObjectInspector : UserControl
     readonly DispatcherTimer _settle;
     /// <summary>The objects that the panel shows: the selected ones that are not locked, or else all of them.</summary>
     List<CanvasObject> _shown = [], _followed = [];
-    bool _loading, _waiting, _showWords = true;
+    bool _loading, _waiting;
 
     public ObjectInspector()
     {
         InitializeComponent();
         _settle = Ui.Pause(500, Flush);
-        InsFont.ItemsSource = s_fonts.Value;
+        InsFont.Changed += OnFont;
+        InsFont.Used = FontsInUse;
         InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
         MakeTable();
         Loaded += (_, _) => { UndoStack.Edit.Settling -= Flush; UndoStack.Edit.Settling += Flush; Refresh(); };
@@ -67,24 +69,14 @@ public sealed partial class ObjectInspector : UserControl
     /// <summary>The canvas that can show the code of a shader layer; null when the editor has its own place for code.</summary>
     public EditorCanvas? Canvas { get; set; }
 
-    /// <summary>When false, there is no box for the words (theme slides, whose words are sample text).</summary>
-    public bool ShowWords { get => _showWords; set { _showWords = value; Refresh(); } }
+    /// <summary>Whether the words of an object are only a sample, as in the box of a theme slide that gets the words of the slides. Then nobody can write them here.</summary>
+    internal Func<CanvasObject, bool> IsSample { get; set; } = _ => false;
 
     /// <summary>When false, there is no choice for the mix with what is below, for something that is not on a slide.</summary>
     public bool ShowBlend { set => InsBlend.Visibility = Ui.Vis(value); }
 
     /// <summary>What the editor shows under the sections.</summary>
     public object? Footer { get => FooterSlot.Content; set => FooterSlot.Content = value; }
-
-    /// <summary>Goes to the words of the object with all of them selected, so the next key replaces them.</summary>
-    internal void EditWords()
-    {
-        if (!_showWords || _shown is not [{ Kind: CanvasKind.Text }]) return;
-        UpdateLayout();
-        TextSection.StartBringIntoView(new() { VerticalAlignmentRatio = 0, AnimationDesired = false });
-        InsWords.Focus(FocusState.Programmatic);
-        InsWords.SelectAll();
-    }
 
     // ---- What shows ----
 
@@ -147,7 +139,7 @@ public sealed partial class ObjectInspector : UserControl
         InsRadius.Visibility = Ui.Vis(Any(HasCorners));
         FlipPanel.Visibility = Ui.Vis(Any(IsMedia));
         TextSection.Visibility = ColorSection.Visibility = ShadowSection.Visibility = Ui.Vis(Any(IsText));
-        InsWords.Visibility = InsLive.Visibility = Ui.Vis(one && _showWords);
+        InsWords.Visibility = InsLive.Visibility = Ui.Vis(one && IsText(t) && !IsSample(t));
         FillSection.Visibility = Ui.Vis(Any(HasFill));
         FillSection.IsEmpty = !Any(o => HasFill(o) && PaintsOf(o, PaintPart.Box).Count > 0);
         ColorSection.IsEmpty = !Any(o => IsText(o) && PaintsOf(o, PaintPart.Words).Count > 0);
@@ -199,8 +191,13 @@ public sealed partial class ObjectInspector : UserControl
         Number(InsSize, "size", "Change text size", IsText, o => o.FontSize, (o, v) => o.FontSize = v);
         Number(InsSpacing, "spacing", "Change letter spacing", IsText, o => o.LetterSpacing, (o, v) => o.LetterSpacing = v);
         Number(InsLineSpacing, "lines", "Change line spacing", IsText, o => o.LineSpacing, (o, v) => o.LineSpacing = v);
-        Switch(InsBold, "bold", "Change bold", IsText, o => o.Bold, (o, v) => o.Bold = v);
+        Switch(InsBold, "weight", "Change weight", IsText, o => o.ShownWeight, w => w >= 600, on => on ? 600 : 400, (o, v) => o.ShownWeight = v);
         Switch(InsItalic, "italic", "Change italic", IsText, o => o.Italic, (o, v) => o.Italic = v);
+        Switch(InsUnderline, "under", "Change underline", IsText, o => o.Underline, (o, v) => o.Underline = v);
+        Switch(InsStrike, "strike", "Change strikethrough", IsText, o => o.Strike, (o, v) => o.Strike = v);
+        Switch(InsBullets, "list", "Change list", IsText, o => o.List, l => l == TextList.Bullets, on => on ? TextList.Bullets : TextList.None, (o, v) => o.List = v);
+        Switch(InsNumbers, "list", "Change list", IsText, o => o.List, l => l == TextList.Numbers, on => on ? TextList.Numbers : TextList.None, (o, v) => o.List = v);
+        Number(InsParagraph, "para", "Change space between lines", IsText, o => o.ParagraphSpacing, (o, v) => o.ParagraphSpacing = v);
         Number(InsInset, "inset", "Change space in the box", IsText, o => o.Inset, (o, v) => o.Inset = v);
         Switch(InsFit, "fit", "Change shrink to fit", IsText, o => o.ScaleToFit, (o, v) => o.ScaleToFit = v);
         Pick(InsCase, "case", "Change capitalization", IsText, o => (int)o.Case, (o, v) => o.Case = (TextCase)v);
@@ -248,6 +245,13 @@ public sealed partial class ObjectInspector : UserControl
     {
         box.Click += (_, _) => { bool v = !_shown.Where(on).All(get); Change(key, label, on, get, set, (_, _) => v, true); Later(); };
         _table.Add(new(on, all => box.IsChecked = Same(all, get) ? get(all[0]) : null));
+    }
+
+    /// <summary>A button for one of several values.</summary>
+    void Switch<T>(Microsoft.UI.Xaml.Controls.Primitives.ToggleButton box, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, T> get, Func<T, bool> has, Func<bool, T> value, Action<CanvasObject, T> set)
+    {
+        box.Click += (_, _) => { var v = value(!_shown.Where(on).All(o => has(get(o)))); Change(key, label, on, get, set, (_, _) => v, true); Later(); };
+        _table.Add(new(on, all => box.IsChecked = Same(all, o => has(get(o))) ? has(get(all[0])) : null));
     }
 
     void Group(ButtonGroup box, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, int> get, Action<CanvasObject, int> set)

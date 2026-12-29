@@ -996,68 +996,55 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     void Words(CanvasDrawingSession ds, TextItem t, Matrix3x2 m)
     {
-        using var format = new CanvasTextFormat
-        {
-            FontFamily = t.Face.Family, FontSize = (float)t.Size, FontWeight = new(t.Face.Weight), FontStyle = t.Face.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
-            HorizontalAlignment = t.Align switch { TextAlign.Left => CanvasHorizontalAlignment.Left, TextAlign.Right => CanvasHorizontalAlignment.Right, _ => CanvasHorizontalAlignment.Center },
-            WordWrapping = t.OneLine ? CanvasWordWrapping.NoWrap : CanvasWordWrapping.Wrap, LineSpacingMode = CanvasLineSpacingMode.Uniform, LineSpacing = (float)t.Pitch, LineSpacingBaseline = (float)t.Baseline,
-        };
-        if (t.OneLine) (format.TrimmingGranularity, format.TrimmingSign) = (CanvasTextTrimmingGranularity.Character, CanvasTrimmingSign.Ellipsis);
-        double mw = t.Margin.Left + t.Margin.Right, mh = t.Margin.Top + t.Margin.Bottom;
-        using var layout = new CanvasTextLayout(device, t.Words, format, (float)Math.Max(1, t.Area.Width - mw), 0);
-        if (t.Spacing != 0 && t.Words.Length > 0) layout.SetCharacterSpacing(0, t.Words.Length, 0, (float)t.Spacing, 0);
-        // The block is the words and the margin around them. It gets smaller as one piece.
-        double wide = t.Area.Width, high = Math.Max(1, layout.LineCount) * t.Pitch + mh, fit = t.Shrink ? Math.Min(1, t.Area.Height / high) : 1;
-        bool over = !t.Shrink && high > t.Area.Height;
-        double left = t.Area.X + wide * (1 - fit) * (t.Align == TextAlign.Left && t.VAlign == TextVAlign.Top && t.Margin != default ? 0 : 0.5);
-        double top = t.Area.Y + (over && t.Cut ? TextVAlign.Top : t.VAlign) switch { TextVAlign.Top => 0, TextVAlign.Bottom => t.Area.Height - high * fit, _ => (t.Area.Height - high * fit) / 2 };
-        ds.Transform = Matrix3x2.CreateScale((float)fit) * Matrix3x2.CreateTranslation((float)left, (float)top) * m;
+        using var words = new WordsLayout(device, t);
+        double wide = words.Wide;
+        ds.Transform = words.Place * m;
+        var block = words.Bounds;
         if (t.Plate.A > 0)
         {
-            var bounds = layout.LayoutBounds;
-            Rect plate = t.PlateHugs ? new(bounds.X, 0, bounds.Width + mw, high) : new(0, 0, wide, high);
+            Rect plate = t.PlateHugs ? new(block.X - t.Margin.Left, 0, block.Width + t.Margin.Left + t.Margin.Right, words.High) : new(0, 0, wide, words.High);
             ds.FillRoundedRectangle(plate, (float)t.PlateRadius, (float)t.PlateRadius, t.Plate);
         }
         if (t.Words.Length == 0) return;
-        float x = (float)t.Margin.Left, y = (float)t.Margin.Top;
-        using (over && t.Cut ? ds.CreateLayer(1, new Rect(0, 0, wide, t.Area.Height)) : null)
+        using (words.IsOver && t.Cut ? ds.CreateLayer(1, new Rect(0, 0, wide, t.Area.Height)) : null)
         {
             if (t is { Shadow.A: > 0, ShadowBlur: > 0 })
             {
                 using var dark = new CanvasCommandList(device);
-                using (var into = dark.CreateDrawingSession()) { into.TextAntialiasing = CanvasTextAntialiasing.Grayscale; into.DrawTextLayout(layout, x + (float)t.ShadowX, y + (float)t.ShadowY, t.Shadow); }
+                using (var into = dark.CreateDrawingSession())
+                using (var shade = new CanvasSolidColorBrush(device, t.Shadow)) { into.TextAntialiasing = CanvasTextAntialiasing.Grayscale; words.Draw(into, t.ShadowX, t.ShadowY, shade); }
                 // A designer means the whole soft edge, and the effect wants a part of it.
                 using var soft = new GaussianBlurEffect { Source = dark, BlurAmount = (float)(t.ShadowBlur / 3) };
                 ds.DrawImage(soft);
             }
-            else if (t.Shadow.A > 0) ds.DrawTextLayout(layout, x + (float)t.ShadowX, y + (float)t.ShadowY, t.Shadow);
-            var b = layout.LayoutBounds;
-            var block = new Rect(x + b.X, y + b.Y, Math.Max(1, b.Width), Math.Max(1, b.Height));
+            else if (t.Shadow.A > 0) { using var shade = new CanvasSolidColorBrush(device, t.Shadow); words.Draw(ds, t.ShadowX, t.ShadowY, shade); }
+            (block.Width, block.Height) = (Math.Max(1, block.Width), Math.Max(1, block.Height));
             if (t.Outline > 0)
             {
                 using var line = Brush(t.OutlineRamp, t.OutlineColor, Inset(block, -t.Outline));
                 if (!t.IsHollow && t.Dash.On <= 0 && t.OutlinePlace is BorderPlace.Usual or BorderPlace.Outside)
-                    foreach (var (dx, dy) in Around) ds.DrawTextLayout(layout, x + (float)(dx * t.Outline), y + (float)(dy * t.Outline), line);
-                else Outline(ds, layout, x, y, t, line);
+                    foreach (var (dx, dy) in Around) words.Draw(ds, dx * t.Outline, dy * t.Outline, line);
+                else Outline(ds, words, t, line);
             }
-            if (t.Ramp is null && t.Color.A == 0) return;
+            if (t.Ramp is null && t.Color.A == 0 && !t.Marks.Any(k => k.Color is not null)) return;
             using var fill = Brush(t.Ramp, t.Color, block);
-            ds.DrawTextLayout(layout, x, y, fill);
+            words.Color();
+            words.Draw(ds, 0, 0, fill);
         }
     }
 
     /// <summary>A line along the edge of the letters. A line that is only on one side of the edge is twice as wide, and the letters cut it.</summary>
-    void Outline(CanvasDrawingSession ds, CanvasTextLayout layout, float x, float y, TextItem t, ICanvasBrush brush)
+    void Outline(CanvasDrawingSession ds, WordsLayout words, TextItem t, ICanvasBrush brush)
     {
         double wide = t.OutlinePlace == BorderPlace.Center ? t.Outline : 2 * t.Outline;
-        using var letters = CanvasGeometry.CreateText(layout);
+        using var letters = words.Letters();
         using var style = Line(wide, t.Dash);
-        if (t.OutlinePlace == BorderPlace.Center || t.OutlinePlace != BorderPlace.Inside && !t.IsHollow) { ds.DrawGeometry(letters, x, y, brush, (float)wide, style); return; }
+        if (t.OutlinePlace == BorderPlace.Center || t.OutlinePlace != BorderPlace.Inside && !t.IsHollow) { ds.DrawGeometry(letters, brush, (float)wide, style); return; }
         using CanvasCommandList form = new(device), line = new(device);
-        using (var into = form.CreateDrawingSession()) into.FillGeometry(letters, x, y, Colors.White);
+        using (var into = form.CreateDrawingSession()) into.FillGeometry(letters, Colors.White);
         using (var into = line.CreateDrawingSession())
         {
-            into.DrawGeometry(letters, x, y, brush, (float)wide, style);
+            into.DrawGeometry(letters, brush, (float)wide, style);
             var b = form.GetBounds(into);
             into.DrawImage(form, new Vector2((float)b.X, (float)b.Y), b, 1, CanvasImageInterpolation.Linear, t.OutlinePlace == BorderPlace.Inside ? CanvasComposite.DestinationIn : CanvasComposite.DestinationOut);
         }

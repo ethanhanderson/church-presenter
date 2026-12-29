@@ -188,6 +188,31 @@
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
+    <!-- The cursor in words on the canvas. -->
+    <Style x:Key="EditorCursorStyle" TargetType="Rectangle">
+        <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+    </Style>
+    <!-- Behind selected letters. The picture can have any color, so it is stronger than a marquee. -->
+    <Style x:Key="EditorSelectedWordsStyle" TargetType="Rectangle">
+        <Setter Property="Fill" Value="{ThemeResource AccentFillColorSelectedTextBackgroundBrush}" />
+        <Setter Property="Opacity" Value="0.5" />
+    </Style>
+    <!-- A small bar over the canvas, near what it is for. -->
+    <Style x:Key="EditorFloatStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}" />
+        <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style x:Key="EditorFloatButtonStyle" TargetType="Button" BasedOn="{StaticResource EditorPanelButtonStyle}">
+        <Setter Property="AllowFocusOnInteraction" Value="False" />
+    </Style>
+    <Style x:Key="EditorFloatToggleStyle" TargetType="ToggleButton" BasedOn="{StaticResource EditorPanelToggleStyle}">
+        <Setter Property="AllowFocusOnInteraction" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
     <!-- At the pointer, outside a corner of the selection: a drag from here turns it. -->
     <Style x:Key="EditorTurnStyle" TargetType="FontIcon">
         <Setter Property="Glyph" Value="&#xE7AD;" />

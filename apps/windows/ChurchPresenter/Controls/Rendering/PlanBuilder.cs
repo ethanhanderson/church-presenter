@@ -256,7 +256,10 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     }
 
     /// <summary>The words of an object as the screen shows them, with the live parts in them. A picture that is not of the live show has samples.</summary>
-    string Said(CanvasObject o) => o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text));
+    /// <summary>The object whose words a user types now. A live part shows as its name then, so the cursor is where the letters are.</summary>
+    internal CanvasObject? Typing { get; set; }
+
+    string Said(CanvasObject o) => ReferenceEquals(o, Typing) ? o.ShowCase(o.Text) : o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text));
 
     /// <summary>The rule of the object lets it show now. A picture that is not of the live show has every object.</summary>
     bool Shows(CanvasObject o) => o.Show != ShowRule.Never && (_live is not { } live || o.Show switch
@@ -365,7 +368,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     {
         var style = theme.TextBox.In(look);
         var words = style.Clone();
-        words.Text = slide.Text;
+        words.Said = slide.Objects.First(o => o.IsSlideText).Said;
         (words.IsSlideText, words.Owner) = (true, slide); // After the text, because then a change of the text is an edit of the slide.
         var own = slide.Objects.Where(o => !o.FromTheme).Select(o => o.IsSlideText ? words : o).ToList();
         var (below, above) = theme.Layers();
@@ -396,6 +399,34 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         return item is { Filters.Count: > 0 } && made is VideoItem or PictureItem && Filtered(item!, area, () => made switch { VideoItem v => v with { Radius = 0 }, PictureItem p => p with { Radius = 0 }, _ => made }) is { } changed ? changed with { Radius = radius } : made;
     }
 
+    /// <summary>The words of an object with all of their look but for the lists of fills. The outline and the shadow grow with the text size.</summary>
+    internal TextItem Letters(CanvasObject o, string words, Rect area, bool over = false)
+    {
+        double k = o.ShownSize / 96, a = o.ShadowAngle * Math.PI / 180, d = o.Shadow ? o.ShadowDistance * k : 0, soft = o.Shadow ? o.ShadowBlur * k : 0, scale = o.ShownSize / o.FontSize;
+        var made = Words(words, o.ShownSize, (ushort)o.ShownWeight, over ? Rgb(0xFF6B6B) : o.TextColor, area, o.FontFamily, o.Italic, o.FontWidth);
+        var marks = MarksOf(o, words);
+        // More or less room in a line goes above and below its words.
+        return made with
+        {
+            Pitch = made.Pitch * o.LineSpacing, Baseline = made.Baseline + made.Pitch * (o.LineSpacing - 1) / 2, Spacing = o.LetterSpacing * scale, ShadowBlur = soft,
+            Align = o.Align, VAlign = o.VAlign, Shrink = o.ScaleToFit, Cut = !o.ScaleToFit, Margin = new(o.Inset, o.Inset / 2, o.Inset, o.Inset / 2),
+            ShadowX = d * Math.Cos(a), ShadowY = d * Math.Sin(a), Shadow = d > 0 || soft > 0 ? o.ShadowColor : default,
+            Outline = o.StrokeWidth * k, OutlineColor = o.StrokeWidth > 0 ? o.StrokeColor : default,
+            Underline = o.Underline, Strike = o.Strike, List = o.List, LineRoom = o.ParagraphSpacing * scale, Features = [.. o.Features], Marks = [.. over ? NoColor(marks) : marks],
+        };
+    }
+
+    static IEnumerable<TextMark> NoColor(IEnumerable<TextMark> marks) => marks.Select(m => m.Color is null ? m : m with { Color = null });
+
+    /// <summary>The marks of the words where they are now, because a live part can be longer or shorter than its name.</summary>
+    IReadOnlyList<TextMark> MarksOf(CanvasObject o, string words)
+    {
+        if (o.Marks.Count == 0 || o.PreviewText is not null) return [];
+        if (words == o.ShowCase(o.Text)) return o.Marks;
+        var live = _live ?? LiveText.Sample;
+        return Array.Find(new[] { true, false }, onSlide => o.ShowCase(live.In(o.Text, onSlide)) == words) is var found && o.ShowCase(live.In(o.Text, found)) == words ? live.Marks(o.Text, o.Marks, found) : [];
+    }
+
     /// <summary>One object of a slide or a shader. The outline and the shadow grow with the text size.</summary>
     /// <param name="extra">Shows in the box of the object, and turns with it.</param>
     PlanItem Object(CanvasObject o, string words, Room room, Items<PlanItem>? extra = null)
@@ -419,18 +450,9 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         bool over = false;
         if (o.Kind == CanvasKind.Text && words.Length > 0)
         {
-            double k = o.ShownSize / 96, a = o.ShadowAngle * Math.PI / 180, d = o.Shadow ? o.ShadowDistance * k : 0, soft = o.Shadow ? o.ShadowBlur * k : 0;
             // On the stage a timer that is over its time is red, and everybody sees it from far away.
             over = _isStage && _live?.IsOver(o.Text) == true;
-            var made = Words(words, o.ShownSize, o.Bold ? (ushort)600 : (ushort)400, over ? Rgb(0xFF6B6B) : o.TextColor, area, o.FontFamily, o.Italic);
-            // More or less room in a line goes above and below its words.
-            text = made with
-            {
-                Pitch = made.Pitch * o.LineSpacing, Baseline = made.Baseline + made.Pitch * (o.LineSpacing - 1) / 2, Spacing = o.LetterSpacing * o.ShownSize / o.FontSize, ShadowBlur = soft,
-                Align = o.Align, VAlign = o.VAlign, Shrink = o.ScaleToFit, Cut = !o.ScaleToFit, Margin = new(o.Inset, o.Inset / 2, o.Inset, o.Inset / 2),
-                ShadowX = d * Math.Cos(a), ShadowY = d * Math.Sin(a), Shadow = d > 0 || soft > 0 ? o.ShadowColor : default,
-                Outline = o.StrokeWidth * k, OutlineColor = o.StrokeWidth > 0 ? o.StrokeColor : default,
-            };
+            text = Letters(o, words, area, over);
         }
         if (o.HasPaint) parts = Painted(o, area, parts, text, over ? Rgb(0xFF6B6B) : null, room.Depth);
         else if (text is not null) parts.Add(text);
@@ -676,9 +698,9 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     // ---- Words ----
 
     /// <summary>Words in the middle of an area. A line is 1.25 times the size high, or higher when the font needs it.</summary>
-    TextItem Words(string text, double size, ushort weight, Color color, Rect area, string font = Display, bool italic = false)
+    TextItem Words(string text, double size, ushort weight, Color color, Rect area, string font = Display, bool italic = false, int width = 5)
     {
-        var face = new FontFace(font, weight, italic);
+        var face = new FontFace(font, weight, italic, width);
         var m = metrics(face);
         return new(text, face, size, Math.Max(size * 1.25, size * m.High), size * m.Baseline, color, area);
     }
@@ -701,7 +723,7 @@ static class XamlFonts
         if (Known.TryGetValue(f, out var m)) return m;
         var b = new TextBlock
         {
-            Text = "Hg", FontFamily = new FontFamily(f.Family), FontSize = 100, FontWeight = new(f.Weight), UseLayoutRounding = false,
+            Text = "Hg", FontFamily = new FontFamily(f.Family), FontSize = 100, FontWeight = new(f.Weight), FontStretch = (Windows.UI.Text.FontStretch)f.Width, UseLayoutRounding = false,
             FontStyle = f.Italic ? Windows.UI.Text.FontStyle.Italic : Windows.UI.Text.FontStyle.Normal,
         };
         b.Measure(new Size(5000, 5000));

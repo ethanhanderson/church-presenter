@@ -132,6 +132,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
         if (_layout is not { } l) return;
         o.Among(l.Objects);
         ContentLists.Edit($"Add {o.Name}", l, () => { l.Objects.Add(o); _selected = o; }, () => { l.Objects.Remove(o); if (_selected == o) _selected = null; });
+        Canvas.TypeNew(o);
     }
 
     void CommitName()

@@ -41,8 +41,8 @@ sealed partial class PlanBuilder
             return parts;
         }
         if (words is null) return parts;
-        var bare = words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Shadow = default, ShadowX = 0, ShadowY = 0, ShadowBlur = 0 };
-        if (words.Shadow.A > 0) parts.Add(words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default });
+        var bare = words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Shadow = default, ShadowX = 0, ShadowY = 0, ShadowBlur = 0, Marks = [.. NoColor(words.Marks)] };
+        if (words.Shadow.A > 0) parts.Add(words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Marks = bare.Marks });
         var fills = alarm is { } red ? new[] { FillUse.Of(red) } : o.Paints(PaintPart.Words);
         bool full = fills.Any(IsFull);
         if (words.Outline > 0)
@@ -53,6 +53,8 @@ sealed partial class PlanBuilder
         }
         var safe = Color.FromArgb(255, o.TextColor.R, o.TextColor.G, o.TextColor.B);
         parts.AddRange(Layers(fills, new(area, (c, ramp) => bare with { Color = c, Ramp = ramp }) { Safe = fills.Any(f => f.Kind is FillKind.Color or FillKind.Linear or FillKind.Radial && IsFull(f)) ? null : safe }, depth));
+        // Words with a color of their own are over the fills of the rest.
+        if (words.Marks.Any(m => m.Color is not null)) parts.Add(bare with { Marks = words.Marks });
         return parts;
     }
 
