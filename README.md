@@ -111,6 +111,13 @@ Ctrl+G puts the selected objects in a group, and Ctrl+Shift+G takes it apart. A 
 - **Sides:** on a screen that is wider or higher than 16:9, an object can stay near one side, or reach from side to side. Choose this in "On a wide screen" and "On a high screen". A line on the canvas shows the side. An object in a group has a side of its own only when the group reaches from side to side.
 - A stack and a side can be different for each layer set. The group itself is the same on all screens.
 
+## Styles, rulers and problems in the editor
+
+- **Saved styles:** the palette button in the title of a panel section saves its letters or its fills under a name. A change of the style reaches each object that uses it, in all presentations, themes, props and layouts. A value that you change on one object is its own, and the style leaves it alone. The words of a slide layout for one layer set can have another style.
+- **Numbers that move:** the link button of a number of a shader or a filter lets it change by itself: with the time, in a loop, with the sound, with a timer, or one time as the slide goes live. "Play" under the canvas shows that moment.
+- **Rulers and guides:** Shift+R shows them. Drag a guide out of a ruler, and drag it back to remove it. Objects snap to it, and Ctrl places them freely. A guide that you make while one layer set shows is only for that set.
+- **Problems:** a warning under the canvas counts words that do not fit, that are out of the safe area or that are hard to read, and objects that are out of the picture. It checks the layouts of all layer sets. A click on a line goes to the object. The contrast is measured only on the screens that show now.
+
 ## Words in the editor
 
 Double-click words on the canvas, or press Enter, to write in their place. Escape, Ctrl+Enter or a click outside the box ends it.

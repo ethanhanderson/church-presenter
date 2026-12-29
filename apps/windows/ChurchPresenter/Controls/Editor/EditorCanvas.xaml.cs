@@ -16,7 +16,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// draws, so the editor is exactly what the audience sees.
 /// Ensures: the canvas redraws when Objects changes, when any object's property changes, and when the selection changes.
 /// Hidden objects are not drawn; locked objects are drawn but cannot be picked.
-/// The other files of this class hold the zoom (View), what the pointer does (Pointer), the keys and the menu (Keys), and the words (Typing).
+/// The other files of this class hold the zoom (View), what the pointer does (Pointer), the keys and the menu (Keys), the words (Typing), and the rulers and guides (Rulers).
 /// </summary>
 public sealed partial class EditorCanvas : UserControl
 {
@@ -78,9 +78,10 @@ public sealed partial class EditorCanvas : UserControl
 
     /// <summary>Joins the parts of an editor, so that all of them work with one selection.</summary>
     /// <param name="side">Where an object goes on a screen that is wider than a slide: Middle, or Usual for the side of a prop. Null when that cannot be chosen.</param>
-    internal void Connect(ObjectList rows, ObjectInspector inspector, ZoomButton zoom, VersionBar? versions = null, HoldTo? side = null)
+    internal void Connect(ObjectList rows, ObjectInspector inspector, ZoomButton zoom, CanvasTools tools, VersionBar? versions = null, HoldTo? side = null)
     {
         _versions = versions;
+        tools.Connect(this, versions);
         rows.Selection = Selection;
         inspector.Canvas = this;
         inspector.Side = side;
@@ -115,8 +116,8 @@ public sealed partial class EditorCanvas : UserControl
     {
         if (IsLoaded == _following) return;
         _following = IsLoaded;
-        if (_following) { SourceCatalog.Changed += DrawPicture; ThumbView.Changed += DrawPicture; }
-        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; EndDrag(); EndTyping(); }
+        if (_following) { SourceCatalog.Changed += DrawPicture; ThumbView.Changed += DrawPicture; CanvasGuides.Changed += DrawMarks; }
+        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; CanvasGuides.Changed -= DrawMarks; EndDrag(); EndTyping(); }
         _objects.Objects = _following ? Objects : null;
         Redraw();
     }
@@ -162,12 +163,16 @@ public sealed partial class EditorCanvas : UserControl
 
     FramePlan? _frame;
 
+    /// <summary>The picture can be another one now.</summary>
+    internal event Action? PictureChanged;
+
     /// <summary>Draws only the picture. Nothing happens when it is the same.</summary>
     public void DrawPicture()
     {
         if (!_following) return;
         _frame = Plan?.Invoke(_builder) ?? _builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters);
         ShowPicture();
+        PictureChanged?.Invoke();
     }
 
     readonly Dictionary<CanvasObject, Border> _boxes = [];
@@ -216,6 +221,7 @@ public sealed partial class EditorCanvas : UserControl
     void DrawMarks()
     {
         foreach (var key in _marks.Keys.ToList()) _marks[key] = (_marks[key].Made, 0);
+        if (_following) DrawGuides();
         if (_following && Objects is { } all)
         {
             var tree = Selection.Tree;
@@ -247,6 +253,7 @@ public sealed partial class EditorCanvas : UserControl
             }
         }
         foreach (var (made, used) in _marks.Values) for (int i = used; i < made.Count; i++) made[i].Visibility = Visibility.Collapsed;
+        DrawRulers();
     }
 
     /// <summary>A line to each side of the picture that the object holds to.</summary>

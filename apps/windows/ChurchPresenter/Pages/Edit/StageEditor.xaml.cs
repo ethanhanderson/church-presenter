@@ -31,9 +31,8 @@ public sealed partial class StageEditor : UserControl, IEditorView
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
         Canvas.Behind = _ => PlanBuilder.Behind(Colors.Black);
-        SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.Connect(ObjectRows, Ins, Zoom);
+        Canvas.Connect(ObjectRows, Ins, Zoom, Tools);
         LayoutName.LostFocus += (_, _) => CommitName();
         LayoutName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         Insert.Inserted += Add;

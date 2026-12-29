@@ -122,7 +122,7 @@ sealed partial class PlanBuilder
                 if (RampOf(f) is not { } ramp) return null;
                 return on.Flat(Colors.White, ramp) ?? Cut(new BoxItem(on.Area, new(Colors.White)) { Ramp = ramp }, on);
             case FillKind.Material:
-                return on.Glass is { } glass && FindEffect(ShaderUse.Shape, f.Name) is { } material && glass(material, f.Values) is { } step ? new EffectItem(step.Area, step.Area, [step]) { Opacity = f.Opacity } : null;
+                return on.Glass is { } glass && FindEffect(ShaderUse.Shape, f.Name) is { } material && glass(material, f.Values.From(Since)) is { } step ? new EffectItem(step.Area, step.Area, [step]) { Opacity = f.Opacity } : null;
         }
         double radius = on.Radius ?? 0;
         var item = f.Kind == FillKind.Picture ? Media(f.Name, on.Area, f.Scale, radius, Flip.None) : Scene(f, on.Area, depth) is { } scene ? scene with { Radius = radius } : null;
@@ -140,7 +140,7 @@ sealed partial class PlanBuilder
     EffectItem? Scene(FillUse f, Rect area, int depth)
     {
         if (ShaderCatalog.Find(f.Name) is not null) return Background(f.Name, area, f.Values, depth) is [EffectItem scene] ? scene : null;
-        return FindEffect(ShaderUse.Background, f.Name) is { } e ? new(area, area, [new(area, null, e.Code, f.Values)]) : null;
+        return FindEffect(ShaderUse.Background, f.Name) is { } e ? new(area, area, [new(area, null, e.Code, f.Values.From(Since))]) : null;
     }
 
     /// <summary>The colors of a gradient, or null when it has none that shows.</summary>

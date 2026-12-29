@@ -62,6 +62,7 @@ public sealed partial class EditorCanvas
             if (key == VirtualKey.Number0) ZoomTo(1); else if (key == VirtualKey.Number1) Fit(); else FitSelection();
             return true;
         }
+        if (Shift && key == VirtualKey.R) { if (!isHeld) CanvasGuides.IsOn = !CanvasGuides.IsOn; return true; }
         double step = Shift ? 10 : 1;
         switch (key)
         {

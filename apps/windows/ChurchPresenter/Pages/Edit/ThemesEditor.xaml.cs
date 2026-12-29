@@ -27,7 +27,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     {
         InitializeComponent();
         Canvas.Behind = _ => PlanBuilder.Behind(_slide?.Background ?? default);
-        Canvas.Connect(ObjList, Ins, Zoom, Versions, HoldTo.Middle);
+        Canvas.Connect(ObjList, Ins, Zoom, Tools, Versions, HoldTo.Middle);
         // The words of the slides come into this box, so what is there is only a sample.
         Ins.IsSample = o => o.Whole == TextBoxOf(_slide)?.Whole;
         Versions.Picked += Refresh;
@@ -70,7 +70,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeApplyItem.Click += (_, _) => ApplyToItem(_slide);
         ThemeApplySongs.Click += (_, _) => ApplyToSongs();
         ThemePreviewWords.SelectionChanged += (_, _) => { if (!_syncing) Refresh(); };
-        SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
         Canvas.SelectionChanged += (_, o) => Select(o);
         ThemeSlideName.LostFocus += (_, _) => CommitName();
         ThemeSlideName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
@@ -137,7 +136,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         SyncPanel();
         ShowSelection();
         UpdateButtons();
-        UpdateFit();
     }
 
     void SyncNavigator()
@@ -273,24 +271,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         if (_previewObj is null) return;
         _previewObj.PreviewText = null;
         _previewObj = null;
-    }
-
-    // ---- Fit warning ----
-
-    void UpdateFit()
-    {
-        var problem = Versions.Here(TextBoxOf(_slide)) is { } tb ? FitProblem(tb) : null;
-        FitPanel.Visibility = problem is null ? Visibility.Collapsed : Visibility.Visible;
-        ThemeFitWarning.Text = problem ?? "";
-    }
-
-    /// <summary>An estimate, not a layout pass: lines times size against the box height, or a very long line at a large size.</summary>
-    static string? FitProblem(CanvasObject tb)
-    {
-        var lines = tb.ShownText.Split('\n');
-        if (lines.Length * tb.FontSize * 1.25 > tb.H) return $"These words are taller than the box ({lines.Length} lines).";
-        if (tb.FontSize >= 64 && lines.Any(l => l.Length > 40)) return "A line is longer than 40 characters at this size.";
-        return null;
     }
 
     // ---- Insert, new, duplicate, delete ----

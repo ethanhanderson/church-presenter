@@ -392,6 +392,52 @@ public sealed class ShaderTests
         Assert.AreEqual("words, Own", Names());
     }
 
+    [TestMethod]
+    public void ANumberCanChangeByItself()
+    {
+        foreach (var text in new[] { "0.2 to 1 with time 4", "0 to 1 with loop 10", "0.3 to 0.8 with sound", "0 to 1 with timer Service countdown", "1 to -2 with live 1.5" })
+            Assert.AreEqual(text, Follow.Of(text)?.ToString());
+        foreach (var text in new[] { "0.5", "", "0 to 1", "0 to 1 with", "0 to 1 with wind", "0 to 1 with time", "0 to 1 with time 0", "0 to 1 with sound 3", "0 to 1 with timer", "0 to 1 with 3", "a to 1 with time 4" })
+            Assert.IsNull(Follow.Of(text), text);
+
+        var time = Follow.Of("2 to 4 with time 10")!;
+        Assert.AreEqual(2, time.At(0), 1e-9);
+        Assert.AreEqual(4, time.At(5), 1e-9);
+        Assert.AreEqual(2, time.At(20), 1e-9);
+        Assert.AreEqual(3, Follow.Of("2 to 4 with loop 10")!.At(25), 1e-9);
+        var live = Follow.Of("0 to 1 with live 2")!;
+        Assert.AreEqual(1, live.At(0), "a picture that is not live shows the end");
+        var values = ShaderValues.None.With("Amount", live.ToString()).With("Speed", "0.5");
+        Assert.AreSame(values, values.From(null));
+        var began = Follow.Of(values.From(100)["Amount"])!;
+        Assert.AreEqual((0.0, 0.5, 1.0), (began.At(99), began.At(101), began.At(200)));
+        Assert.AreEqual(("1", "0.5"), (values.Highest["Amount"], values.Highest["Speed"]));
+
+        ShaderInput[] inputs = [ShaderCode.InputsOf("input float Amount = 1 (0 to 2);\nfloat4 Draw(float2 uv) { return Amount; }").Single()];
+        Assert.IsNull(ShaderCode.Problem(inputs, ShaderValues.None.With("Amount", "0 to 2 with sound")));
+        Assert.IsNotNull(ShaderCode.Problem(inputs, ShaderValues.None.With("Amount", "0 to 3 with sound")), "over the end of the input");
+        Assert.IsNotNull(ShaderCode.Problem(inputs, ShaderValues.None.With("Amount", "0 to 1 with wind 3")));
+        Assert.IsNotNull(ShaderCode.Problem(inputs, ShaderValues.None.With("Amount", "0 to 1 with live 2 at 7")), "the time of a plan is not for content");
+    }
+
+    /// <summary>One plan draws a number that moves: the painter reads it for each frame.</summary>
+    [TestMethod]
+    public async Task AnOutputDrawsANumberThatMoves()
+    {
+        using var device = new CanvasDevice();
+        const string code = "input float Amount = 0 (0 to 1);\nfloat4 Draw(float2 uv) { return float4(Amount, 0, 0, 1); }";
+        Assert.IsNull(await ShaderSpeed.NoteAsync([new(code)]));
+        // The picture is at second 10.
+        byte At(string amount) => Draw(device, new EffectItem(All, All, [new(All, null, code, ShaderValues.None.With("Amount", amount))]))(96, 54).R;
+        Assert.IsGreaterThan(250, At("1"), "fixed");
+        Assert.IsGreaterThan(250, At("0 to 1 with time 20"));
+        Assert.IsLessThan(5, At("0 to 1 with time 10"));
+        Assert.AreEqual(64, At("0 to 1 with loop 8"), 3.0);
+        Assert.IsLessThan(5, At("0 to 1 with timer Nobody knows it"));
+        Assert.IsLessThan(5, At("0 to 1 with live 5 at 10"));
+        Assert.AreEqual(128, At("0 to 1 with live 5 at 7.5"), 3.0);
+    }
+
     static int Off(Color a, Color b) => Math.Max(Math.Max(Math.Abs(a.R - b.R), Math.Abs(a.G - b.G)), Math.Abs(a.B - b.B));
 
     static FramePlan Whole(PlanItem item) => new(1920, 1080, 1920, 1080, PictureFit.Fill, Colors.Black, [new("a", 1, 0, [item])], 0);

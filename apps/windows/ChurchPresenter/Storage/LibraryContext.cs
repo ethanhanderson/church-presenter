@@ -11,7 +11,7 @@ public enum ContentKind
     Presentation = 1, Playlist = 2, Theme = 3, Prop = 4, StageLayout = 5, LayerSet = 6, Look = 7, ClearGroup = 8,
     Timer = 9, Message = 10, AudioPlaylist = 11, Macro = 12, Group = 13, Label = 14, Shader = 15, Mask = 16, Input = 17, AudioInput = 18, Capture = 19,
     /// <summary>A media cue. It has its own table; the kind marks references to it.</summary>
-    MediaCue = 20,
+    MediaCue = 20, Style = 21,
 }
 
 /// <summary>What a folder holds. Stored as a number.</summary>

@@ -32,7 +32,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         InitializeComponent();
         Switch.Current = PresentationView.Slides;
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
-        SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Versions, HoldTo.Middle);
+        SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Tools, Versions, HoldTo.Middle);
         Versions.Picked += ShowObjects;
         SlideList.KeyDown += (_, e) =>
         {
@@ -296,7 +296,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         if (!_syncing && _slide is not null) _slide.Notes = SlideNotes.Text;
     }
 
-    void OnSafeArea(object sender, RoutedEventArgs e) => SlideCanvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
 
     // Slide edits change order and groups, so one snapshot before and one after make each a single undo step.
     void Edit(string name, Func<Slide?> op)

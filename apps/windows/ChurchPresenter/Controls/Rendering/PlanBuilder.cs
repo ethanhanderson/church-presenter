@@ -41,10 +41,26 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     string _key = "";
     bool _isStage;
 
+    /// <summary>
+    /// When what is drawn now went live, on the clock of <see cref="FrameClock"/>. Numbers that follow that moment start then. Null in a
+    /// picture that is not of the live show: they are at their end.
+    /// </summary>
+    internal double? Since { get; set; }
+    readonly Dictionary<string, (string Id, bool On, double At)> _began = [];
+
+    /// <summary>When a layer began to show this. What shows already in the first picture of a screen, such as after a cable comes back, does not start again.</summary>
+    double Began(string layer, string id, bool on)
+    {
+        bool known = _began.TryGetValue(layer, out var was);
+        double at = known && (!on || was.On && was.Id == id) ? was.At : _last is null ? -Follow.Longest : FrameClock.Now;
+        _began[layer] = (id, on, at);
+        return at;
+    }
+
     /// <summary>What a screen shows in this snapshot, for a display of this shape (width divided by height).</summary>
     public FramePlan Build(OutputSnapshot o, Screen s, double shape)
     {
-        (_now, _key, _isStage) = (o, s.Key, s.Group == ScreenGroup.Stage);
+        (_now, _key, _isStage, Since) = (o, s.Key, s.Group == ScreenGroup.Stage, null);
         _live = _isStage ? LiveText.Of(o, Opacity(o, "slide"), Opacity(o, "ann")) : LiveText.Of(o, o.Layer("slide").On ? 1 : 0, 0);
         var blank = Blank(s, shape);
         return Keep(blank with { Layers = s.Group == ScreenGroup.Stage ? Stage(o, s, blank.Width, blank.Height) : Audience(o, s, blank.Width, blank.Height), Time = FrameClock.Now });
@@ -95,6 +111,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
             var (id, enter) = Change(o, layer, st);
             // A media card has no words, but it is a slide: the words before it leave with its transition, and not with a quick fade.
             bool empty = !st.On && (layer.Kind == LayerKind.Slide && SlideOf(o) is { IsMedia: true } || layer.Kind == LayerKind.Announcements && AnnouncementOf(o) is { IsMedia: true });
+            Since = Began(layer.Key, id, st.On);
             if (layer.Kind == LayerKind.Props) { layers.AddRange(Props(o, layer, st, look, w, h)); continue; }
             Rect? place = st.Area is { } a ? new(a.X * w, a.Y * h, a.Width * w, a.Height * h) : null;
             var (lw, lh) = place is { } p ? FrameOf(p.Width / p.Height) : (w, h);
@@ -121,6 +138,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         {
             if (PropCatalog.Find(on.Name) is not { } prop) continue;
             var key = $"{layer.Key} {prop.Id}";
+            Since = Began(key, prop.Id.ToString(), on.IsOn && st.On);
             // A prop that leaves keeps the picture that it had, also when its video is over.
             var items = on.IsOn && st.On || _last?.Layers.FirstOrDefault(l => l.Key == key) is not { } old ? Prop(prop, look, lw, lh) : old.Items;
             yield return Masked(new(key, on.IsOn ? opacity : 0, st.Fade > 0 ? st.Fade : QuickFade, items)
@@ -206,7 +224,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     }
 
     /// <summary>A picture with the filters of its item, or null when none of them does something.</summary>
-    static EffectItem? Filtered(BinItem item, Rect area, Func<PlanItem> picture) => Filters(item.Filters, area, area).Select(s => s with { HoldsEdge = true }).ToArray() is { Length: > 0 } steps
+    EffectItem? Filtered(BinItem item, Rect area, Func<PlanItem> picture) => Filters(item.Filters, area, area).Select(s => s with { HoldsEdge = true }).ToArray() is { Length: > 0 } steps
         ? new(area, area, [new EffectStep(area, [picture()], "", ShaderValues.None), .. steps]) { Lines = Math.Max(1080, item.Height) } : null;
 
     PlanItem Plain(string layer, LayerCue? cue, Rect area, double radius)
@@ -259,7 +277,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// <summary>The object whose words a user types now. A live part shows as its name then, so the cursor is where the letters are.</summary>
     internal CanvasObject? Typing { get; set; }
 
-    string Said(CanvasObject o) => ReferenceEquals(o, Typing) ? o.ShowCase(o.Text) : o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text));
+    internal string Said(CanvasObject o) => ReferenceEquals(o, Typing) ? o.ShowCase(o.Text) : o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text));
 
     /// <summary>The rule of the object lets it show now. A picture that is not of the live show has every object.</summary>
     bool Shows(CanvasObject o) => o.Show != ShowRule.Never && (_live is not { } live || o.Show switch
@@ -328,12 +346,12 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// A shape as a step: the code of its material, or of a plain color for a form that is not a box. The code draws the turn of the
     /// object, so glass bends a picture that stands straight.
     /// </summary>
-    static EffectStep Shape(CanvasObject o, Rect box)
+    EffectStep Shape(CanvasObject o, Rect box)
     {
         var material = MaterialOf(o);
         double a = o.Rotation * Math.PI / 180, w = Math.Abs(box.Width * Math.Cos(a)) + Math.Abs(box.Height * Math.Sin(a)), h = Math.Abs(box.Width * Math.Sin(a)) + Math.Abs(box.Height * Math.Cos(a));
         double room = material is null ? 4 : FilterRoom;
-        var values = material is null ? Plain(o.Fill, o.StrokeColor, o.StrokeWidth, 0) : o.Values;
+        var values = material is null ? Plain(o.Fill, o.StrokeColor, o.StrokeWidth, 0) : o.Values.From(Since);
         return new(new(box.X + (box.Width - w) / 2 - room, box.Y + (box.Height - h) / 2 - room, w + 2 * room, h + 2 * room), null, (material ?? ShaderCatalog.PlainShape).Code, values)
         {
             Box = box, Shape = new(o.Form, o.Points, o.Depth, o.CornerRadius, o.Rotation), Sees = material is not null && ReadsBelow(material.Code), HoldsEdge = true,
@@ -355,16 +373,16 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         return [.. steps];
     }
 
-    static EffectStep Code(CanvasObject o, Rect area, Room room)
+    EffectStep Code(CanvasObject o, Rect area, Room room)
     {
         var values = o.Values;
         foreach (var (name, value) in room.Values ?? ShaderValues.None) if (ShaderCode.InputsOf(o.Code).Any(i => i.Name == name)) values = values.With(name, value);
-        return new(area, null, o.Code, values);
+        return new(area, null, o.Code, values.From(Since));
     }
 
-    static IEnumerable<EffectStep> Filters(CanvasObject o, Rect area, Rect box) => Filters(o.Filters, area, box);
-    static IEnumerable<EffectStep> Filters(IEnumerable<FilterUse> filters, Rect area, Rect box) =>
-        ShaderCatalog.Expand(filters).Select(f => new EffectStep(area, null, f.Filter.Code, f.Values) { Changes = true, Box = box });
+    IEnumerable<EffectStep> Filters(CanvasObject o, Rect area, Rect box) => Filters(o.Filters, area, box);
+    IEnumerable<EffectStep> Filters(IEnumerable<FilterUse> filters, Rect area, Rect box) =>
+        ShaderCatalog.Expand(filters).Select(f => new EffectStep(area, null, f.Filter.Code, f.Values.From(Since)) { Changes = true, Box = box });
 
     /// <summary>
     /// A slide on the screens of a layer set. What the slide has for these screens goes first, then the theme that the set puts on every
@@ -519,7 +537,14 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
 
     // ---- Stage ----
 
-    Items<PlanLayer> Stage(OutputSnapshot o, Screen s, double w, double h) => (StageLayout.Find(o.LookOf(s)) ?? StageLayout.All.FirstOrDefault()) is { } layout ? Stage(layout.Objects, w, h) : [];
+    Items<PlanLayer> Stage(OutputSnapshot o, Screen s, double w, double h) => (StageLayout.Find(o.LookOf(s)) ?? StageLayout.All.FirstOrDefault()) is { } layout ? Stage(o, layout, w, h) : [];
+
+    /// <summary>On a stage screen, the moment that counts is when the slide of the audience changes.</summary>
+    Items<PlanLayer> Stage(OutputSnapshot o, StageLayout layout, double w, double h)
+    {
+        Since = Began("stage", SlideOf(o)?.Id.ToString() ?? "", o.Layer("slide").On);
+        return Stage(layout.Objects, w, h);
+    }
 
     /// <summary>
     /// Each object is a layer, so a timer that moves does not draw the words of the slide again. An object that works on what is below it

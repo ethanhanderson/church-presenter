@@ -50,7 +50,7 @@
                         </Grid>
                         <Slider x:Name="Seconds" Minimum="0.1" Maximum="5" StepFrequency="0.1" SmallChange="0.1" ValueChanged="OnSeconds" AutomationProperties.AutomationId="TransitionSeconds" AutomationProperties.Name="Length in seconds" />
                     </StackPanel>
-                    <controls:ShaderFields x:Name="Fields" Changed="OnValues" />
+                    <controls:ShaderFields x:Name="Fields" CanFollow="False" Changed="OnValues" />
                     <HyperlinkButton x:Name="EditCode" Padding="0" Click="OnEditCode" AutomationProperties.AutomationId="TransitionEditCode" />
                 </StackPanel>
             </StackPanel>

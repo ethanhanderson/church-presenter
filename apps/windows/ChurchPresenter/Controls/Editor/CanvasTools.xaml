@@ -1,0 +1,46 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.CanvasTools"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor"
+    VerticalAlignment="Center">
+    <!-- What helps with an editor canvas, for the bar under it: its problems, a way to play it, and its lines. -->
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="Problems" Style="{StaticResource BarButtonStyle}" Visibility="Collapsed" AutomationProperties.AutomationId="CanvasProblems" ToolTipService.ToolTip="What the room may not read or see">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon Glyph="&#xE7BA;" FontSize="16" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                <TextBlock x:Name="Count" />
+            </StackPanel>
+            <Button.Flyout>
+                <Flyout x:Name="Open" Placement="TopEdgeAlignedLeft" FlyoutPresenterStyle="{StaticResource EditorListFlyoutStyle}">
+                    <ListView x:Name="Lines" Width="340" MaxHeight="400" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnLine" AutomationProperties.AutomationId="CanvasProblemList" AutomationProperties.Name="Problems">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="editor:CanvasProblem">
+                                <StackPanel Padding="0,8">
+                                    <TextBlock Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind Line}" TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <Button x:Name="PlayButton" Style="{StaticResource BarButtonStyle}" Visibility="Collapsed" Click="OnPlay" AutomationProperties.AutomationId="CanvasPlay" AutomationProperties.Name="Play" ToolTipService.ToolTip="Show what happens as it goes live">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE768;" FontSize="16" /><TextBlock Text="Play" /></StackPanel>
+        </Button>
+        <DropDownButton AutomationProperties.AutomationId="CanvasView" AutomationProperties.Name="View" ToolTipService.ToolTip="The lines over the picture">
+            <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7B3;" FontSize="16" /><TextBlock Text="View" /></StackPanel>
+            <DropDownButton.Flyout>
+                <MenuFlyout x:Name="Menu" Placement="TopEdgeAlignedLeft">
+                    <ToggleMenuFlyoutItem x:Name="SafeAreaToggle" Text="Safe area" AutomationProperties.AutomationId="SafeAreaToggle" />
+                    <ToggleMenuFlyoutItem x:Name="RulersToggle" Text="Rulers and guides" KeyboardAcceleratorTextOverride="Shift+R" AutomationProperties.AutomationId="RulersToggle" />
+                    <MenuFlyoutSeparator />
+                    <MenuFlyoutItem x:Name="Upright" Text="Add an upright guide" AutomationProperties.AutomationId="AddUprightGuide" />
+                    <MenuFlyoutItem x:Name="Level" Text="Add a level guide" AutomationProperties.AutomationId="AddLevelGuide" />
+                    <MenuFlyoutItem x:Name="NoGuides" Text="Remove all guides" AutomationProperties.AutomationId="RemoveGuides" />
+                </MenuFlyout>
+            </DropDownButton.Flyout>
+        </DropDownButton>
+    </StackPanel>
+</UserControl>

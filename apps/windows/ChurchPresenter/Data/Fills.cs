@@ -99,6 +99,9 @@ public sealed partial class CanvasObject
     /// <summary>One color for each part is not all that there is to draw.</summary>
     internal bool HasPaint => _fills.Count + _textFills.Count + _strokeFills.Count > 0 || StrokeWidth > 0 && (StrokePlace != BorderPlace.Usual || StrokeDash > 0 || Kind == CanvasKind.Text && TextColor.A < 255) || (Kind is CanvasKind.Media or CanvasKind.Shader || Kind == CanvasKind.Shape && Material.Length > 0) && (Kind != CanvasKind.Shape && Fill.A > 0 || StrokeWidth > 0);
 
+    /// <summary>One of its numbers goes somewhere from the moment that it goes live.</summary>
+    internal bool FollowsLive => Values.FollowsLive || Filters.Any(f => f is { IsOn: true, Values.FollowsLive: true }) || _fills.Concat(_textFills).Concat(_strokeFills).Any(f => f.Values.FollowsLive);
+
     /// <summary>All fills of a part, the lowest one first, with the plain color or the material of a shape as the first one.</summary>
     internal IReadOnlyList<FillUse> Paints(PaintPart part)
     {

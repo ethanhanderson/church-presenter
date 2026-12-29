@@ -205,7 +205,7 @@ public sealed partial class CanvasObject : Observable
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }
 
-    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, spacing, lists, fit, shadow, outline, fill, radius, filters, blend) and, if <paramref name="geometry"/>, X, Y, W and H and the versions for other screens. Never copies Text or Name.</summary>
+    /// <summary>Copies the text and box style (font, size, weight, alignment, colors, case, spacing, lists, fit, shadow, outline, fill, radius, filters, blend, and the names of the saved styles) and, if <paramref name="geometry"/>, X, Y, W and H and the versions for other screens. Never copies Text or Name.</summary>
     public void CopyStyleFrom(CanvasObject other, bool geometry)
     {
         FontFamily = other.FontFamily; FontSize = other.FontSize; Bold = other.Bold; Italic = other.Italic;
@@ -216,6 +216,7 @@ public sealed partial class CanvasObject : Observable
         StrokeWidth = other.StrokeWidth; StrokeColor = other.StrokeColor; Fill = other.Fill; CornerRadius = other.CornerRadius;
         Fills = other.Fills; StrokeFills = other.StrokeFills; StrokePlace = other.StrokePlace; StrokeDash = other.StrokeDash; StrokeGap = other.StrokeGap;
         Filters = other.Filters; Blend = other.Blend;
+        foreach (var slot in SavedStyles.Slots) slot.Set(this, slot.Get(other));
         // A material belongs to a shape, so words that take the style of a shape do not get it, and a shader layer keeps its own values.
         if (Kind == CanvasKind.Shape && other.Kind == CanvasKind.Shape) { Material = other.Material; Values = other.Values; }
         if (!geometry) return;

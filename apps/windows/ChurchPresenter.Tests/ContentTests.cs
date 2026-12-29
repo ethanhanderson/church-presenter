@@ -17,7 +17,7 @@ public sealed class ContentTests
     static readonly Type[] Kinds =
     [
         typeof(ServiceItem), typeof(Theme), typeof(PropItem), typeof(StageLayout), typeof(Look), typeof(LookPreset),
-        typeof(ClearGroup), typeof(ShowTimer), typeof(ShowMessage), typeof(AudioPlaylist), typeof(Macro), typeof(ServicePlan),
+        typeof(ClearGroup), typeof(ShowTimer), typeof(SavedStyle), typeof(ShowMessage), typeof(AudioPlaylist), typeof(Macro), typeof(ServicePlan),
         typeof(SlideGroup), typeof(SlideTag), typeof(Shader), typeof(AudioInput),
     ];
     static IEnumerable<object[]> AllKinds => Kinds.Select(t => new object[] { t });

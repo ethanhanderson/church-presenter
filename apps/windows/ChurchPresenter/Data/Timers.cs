@@ -166,9 +166,16 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     /// <summary>Call after a change to the kind, the length or the target. The timer keeps what it has counted.</summary>
     public void Edited() { Raise(nameof(HasEnd)); Raise(nameof(TargetText)); Paint(DateTime.Now); }
 
+    /// <summary>The seconds that a running countdown to a time had at its start, because nothing else says what the whole way is.</summary>
+    double _whole;
+
     void Paint(DateTime now)
     {
         _shown = Value(now);
+        if (Kind == TimerKind.CountdownTo && IsRunning) _whole = Math.Max(_whole, _shown); else if (!IsRunning) _whole = 0;
+        double whole = Kind switch { TimerKind.Countdown => Duration, TimerKind.CountdownTo => _whole, _ => CueAt };
+        double part = whole > 0 ? Math.Clamp((HasEnd ? whole - _shown : _shown) / whole, 0, 1) : 0;
+        LiveSignals.Timer(Name, part, IsRunning && whole > 0 ? 1 / whole : 0);
         Raise(nameof(Text)); Raise(nameof(IsOverrun)); Raise(nameof(StateName)); Raise(nameof(CanReset)); Raise(nameof(PlayTip));
     }
 

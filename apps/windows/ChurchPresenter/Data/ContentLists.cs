@@ -4,14 +4,14 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// Rename, copy and delete for the kinds that are whole in memory: themes, props, stage layouts, layer sets, looks, audio
-/// playlists, groups, labels, shaders, masks, video and audio inputs, and captures. The library and the settings pages share these; the save finds what changed by itself.
+/// playlists, groups, labels, shaders, masks, styles, video and audio inputs, and captures. The library and the settings pages share these; the save finds what changed by itself.
 /// </summary>
 public static class ContentLists
 {
     static IList ListOf(IContent item) => item switch
     {
         Theme => ThemeCatalog.All, PropItem => PropCatalog.All, StageLayout => StageLayout.All, Look => LookCatalog.All, LookPreset => LookPresets.All, AudioPlaylist => LiveState.Current.Playlists,
-        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All, Shader => ShaderCatalog.All, Mask => MaskCatalog.All, VideoInput => VideoInputs.All, AudioInput => AudioInputs.All, CapturePreset => Captures.All,
+        SlideGroup => GroupCatalog.All, SlideTag => LabelCatalog.All, Shader => ShaderCatalog.All, Mask => MaskCatalog.All, VideoInput => VideoInputs.All, AudioInput => AudioInputs.All, CapturePreset => Captures.All, SavedStyle => SavedStyles.All,
         _ => throw new ArgumentException($"No list holds a {item.GetType().Name}."),
     };
 
@@ -54,7 +54,7 @@ public static class ContentLists
     /// <summary>Why an item cannot be deleted now, for the menu; empty when it can.</summary>
     public static string Kept(IContent item)
     {
-        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag or Shader or Mask or VideoInput or AudioInput or CapturePreset) && ListOf(item).Count < 2) return "the only one";
+        if (item is not (AudioPlaylist or LookPreset or SlideGroup or SlideTag or Shader or Mask or VideoInput or AudioInput or CapturePreset or SavedStyle) && ListOf(item).Count < 2) return "the only one";
         if (item is PropItem { IsLive: true }) return "on screen now";
         if (item is AudioInput sound && LiveState.Current.IsHeard(sound)) return "on now";
         if (item is CapturePreset capture && LiveState.Current.IsCapturing(capture)) return "running now";

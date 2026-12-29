@@ -90,6 +90,27 @@ static class Kinds
                 "A layer set chooses the mask of each layer in its Masks. A mask without objects cuts nothing.",
             ],
         },
+        new ListKind<SavedStyle>
+        {
+            Key = "style", Order = 1, Stored = ContentKind.Style, Items = () => SavedStyles.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = s => $"{s.Use}: {s.Meta}",
+            Help = "A look of letters or a list of fills with a name, that many objects share", Live = s => StyleRules.IsOnAir(s) ? "Something on the screens uses it." : null,
+            Changed = (s, _) => ContentLists.Publish(s), Withdrawn = ContentLists.Publish,
+            Rules =
+            [
+                "Use is Text or Fill, and cannot change later. A Text style has Text, with the FontFamily, FontSize, Weight and spacing of the letters. A Fill style has Fills, the lowest one first, as an object has them.",
+                "An object names its styles in TextStyle, FillStyle (its box), TextColorStyle (its words) and BorderStyle. Leave out the values that must come from the style. A value that you write and that is not the one of the style is the object's own, and a change of the style leaves it alone.",
+                "To give an object that has values of its own the look of a style, write the object without those values and without StyleOwn.",
+                "A change of a style reaches every object that uses it, in all presentations, themes, props and layouts.",
+            ],
+            Check = (s, wrong) =>
+            {
+                if (SavedStyles.All.Find(x => x.Id == s.Id) is { } now && now.Use != s.Use) wrong($"content.Use: it is a {now.Use} style, and that cannot change.");
+                if (s.Use == StyleUse.Text && s.Fills.Count > 0) wrong("a Text style has no Fills.");
+                if (s.Text.FontSize is not (> 0 and <= 2000)) wrong("content.Text.FontSize goes from 1 to 2000.");
+                if (s.Text.Weight is < 1 or > 999) wrong("content.Text.Weight goes from 1 to 999.");
+                if (s.Text.FontWidth is < 1 or > 9) wrong("content.Text.FontWidth goes from 1 to 9.");
+            },
+        },
         new ListKind<VideoInput>
         {
             Key = "input", Order = 1, Stored = ContentKind.Input, NamedAs = _ => ContentKind.MediaCue, Items = () => VideoInputs.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = v => v.Line,
@@ -302,6 +323,7 @@ static class Kinds
                 $"Words have a Weight from 1 to 999 (0 is by Bold), Italic, Underline, Strike, a FontWidth from 1 to 9, a List ({string.Join(", ", Enum.GetNames<TextList>())}), a ParagraphSpacing, and Features with OpenType names such as \"tnum\". Marks give some of the words another look: {{\"Start\": 0, \"Length\": 5, \"Color\": \"#FFFACC15\", \"Weight\": 700, \"Italic\": true, \"Underline\": true, \"Strike\": true, \"Size\": 1.3}}. Start counts the letters of Text, with a line break as one.",
                 "A border has a StrokeWidth, a StrokePlace (Usual, Inside, Center or Outside), and StrokeDash and StrokeGap for dashes. The code of shapes draws no dashes: only words, a Box and an Ellipse have them.",
                 "A Text layer can have {words} for the words of the live slide, {title} for its presentation and {timer:Name}.",
+                "Each number in Values can change by itself. Write a text in its place: \"0.2 to 1 with time 4\" goes there and back in 4 seconds, \"0 to 1 with loop 10\" starts again each 10 seconds, \"0.3 to 0.8 with sound\" follows how loud it is, \"0 to 1 with timer Countdown\" follows that timer, and \"0 to 1 with live 1.5\" goes there one time in the 1.5 seconds after the slide goes live. This works in Values of an object, a fill and a filter, and not in a transition.",
                 "Filters is a list of {\"Name\": \"Blur\", \"Values\": {\"Radius\": 20}}. See the kind effect for the backgrounds, filters, transitions and shape materials of the app, with their inputs and code. A media item has Filters too.",
                 "Use a background with cue media, with Shader on a slide, or with an object of the Kind Shader that has its name in Shader and its own Values.",
                 ShaderCode.Help,

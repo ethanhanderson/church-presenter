@@ -18,6 +18,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// InsDetails, InsWidth, InsParagraph, InsSpacing,
 /// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsCase, InsFit, InsBorder, InsBorderPlace, InsDash, InsGap, InsShadowSwitch,
 /// InsShadowColor, InsShadowBlur, InsShadowDistance, InsShadowAngle, InsAddFilter, InsOpacity, InsBlend, InsShow, InsShowFor.
+/// StyleText, StyleText color, StyleFill and StyleBorder open the menus of the saved styles.
 /// InsColor, InsFill and InsBorder are lists of fills: InsFillSwitch adds one, and InsFill1, InsFill1Opacity, InsFill1On and InsFill1Remove are its first line.
 /// </summary>
 public sealed partial class ObjectInspector : UserControl
@@ -159,6 +160,7 @@ public sealed partial class ObjectInspector : UserControl
         LiveSection.Visibility = Ui.Vis(one && t.Kind == CanvasKind.Live);
         ShowFilters(t);
         ShowVersions(t);
+        ShowStyles();
     }
 
     static bool Same<T>(List<CanvasObject> on, Func<CanvasObject, T> get) => on.TrueForAll(o => EqualityComparer<T>.Default.Equals(get(o), get(on[0])));

@@ -27,6 +27,9 @@ static class ShaderRules
             case Theme theme:
                 for (int i = 0; i < theme.Slides.Count; i++) Check(theme.Slides[i].Objects, batch, $"content.Slides[{i}].Objects", wrong);
                 break;
+            case SavedStyle style:
+                Check(style.Fills, true, batch, "content.Fills", wrong);
+                break;
             case Mask mask:
                 Check(mask.Objects, batch, "content.Objects", wrong);
                 break;
@@ -147,6 +150,7 @@ static class ShaderRules
             if (o.Kind == CanvasKind.Group != o.GroupKey.Length > 0) wrong($"{here}: an object of the Kind Group needs a GroupKey, and other objects have none.");
             else if (o.Kind == CanvasKind.Group && tree.All.Any(g => g != o && g.GroupKey == o.GroupKey)) wrong($"{here}.GroupKey: two groups have the key \"{o.GroupKey}\".");
             if (o.VersionOf is null && o.Within.Length > 0 && tree.Parent(o) is null) wrong($"{here}.Within: no group that this can be in has the GroupKey \"{o.Within}\".");
+            StyleRules.Check(o, here, wrong);
             if (o.Kind != CanvasKind.Group && o.Stack != StackWay.None) wrong($"{here}: only an object of the Kind Group has a Stack.");
             if (o.Kind == CanvasKind.Shader)
             {

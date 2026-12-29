@@ -12,7 +12,8 @@ public sealed partial class PanelSection : ContentControl
 {
     TextBlock? _title;
     FrameworkElement? _head, _body;
-    Button? _button, _mark;
+    Button? _button, _mark, _look;
+    TextBlock? _lookText;
     FontIcon? _icon;
 
     /// <summary>Empty for a section whose content has a title of its own.</summary>
@@ -26,6 +27,9 @@ public sealed partial class PanelSection : ContentControl
     /// <summary>The values here that are not as on all screens, with what each click takes back. The title has a mark while there are some.</summary>
     internal IReadOnlyList<(string Label, Action Reset)> Own { get; set { field = value; Show(); } } = [];
 
+    /// <summary>The saved style of the values here: its name, or none, a word on it, and what opens the menu of the styles. Null hides the button.</summary>
+    internal (string Name, string Tip, Action<Button> Open)? Look { get; set { field = value; Show(); } }
+
     public event Action? Added;
     public event Action? Removed;
 
@@ -38,6 +42,9 @@ public sealed partial class PanelSection : ContentControl
         _button = GetTemplateChild("Switch") as Button;
         _icon = GetTemplateChild("SwitchIcon") as FontIcon;
         _mark = GetTemplateChild("Mark") as Button;
+        _look = GetTemplateChild("Look") as Button;
+        _lookText = GetTemplateChild("LookText") as TextBlock;
+        if (_look is not null) _look.Click += (_, _) => Look?.Open(_look);
         if (_mark is not null) _mark.Click += (_, _) => OpenOwn(_mark);
         if (_button is not null) _button.Click += (_, _) => { if (IsEmpty || IsList) Added?.Invoke(); else Removed?.Invoke(); };
         Show();
@@ -58,6 +65,16 @@ public sealed partial class PanelSection : ContentControl
             AutomationProperties.SetName(_mark, what);
             AutomationProperties.SetAutomationId(_mark, $"Own{Title}");
             ToolTipService.SetToolTip(_mark, what);
+        }
+        if (_look is not null && _lookText is not null)
+        {
+            _look.Visibility = Ui.Vis(Look is not null);
+            _lookText.Text = Look?.Name ?? "";
+            _lookText.Visibility = Ui.Has(_lookText.Text);
+            var tip = Look?.Tip ?? "";
+            AutomationProperties.SetName(_look, tip);
+            AutomationProperties.SetAutomationId(_look, $"Style{Title}");
+            ToolTipService.SetToolTip(_look, tip);
         }
         string does = IsEmpty || IsList ? $"Add {Thing}" : $"Remove {Thing}";
         AutomationProperties.SetName(_button, does);

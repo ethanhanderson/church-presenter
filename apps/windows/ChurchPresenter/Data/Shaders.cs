@@ -53,6 +53,21 @@ public sealed class ShaderValues : IEnumerable<KeyValuePair<string, string>>, IE
         return next;
     }
 
+    /// <summary>A copy in which each number that changes by itself is another one. The same object when nothing changes.</summary>
+    public ShaderValues Mapped(Func<Follow, string> change)
+    {
+        ShaderValues? next = null;
+        foreach (var (name, value) in _values)
+            if (Follow.Of(value) is { } f && change(f) is var now && now != value) next = (next ?? this).With(name, now);
+        return next ?? this;
+    }
+    /// <summary>With the largest number that each value gets to. For the speed: more rounds and more light take longer.</summary>
+    internal ShaderValues Highest => Mapped(f => Math.Max(f.From, f.To).ToString("R", System.Globalization.CultureInfo.InvariantCulture));
+    /// <summary>A number goes somewhere from the moment that its slide goes live.</summary>
+    internal bool FollowsLive => _values.Values.Any(v => Follow.Of(v) is { Source: FollowSource.Live });
+    /// <summary>For a plan: when its slide went live.</summary>
+    internal ShaderValues From(double? began) => began is null ? this : Mapped(f => f.Source == FollowSource.Live ? (f with { Began = began }).ToString() : f.ToString());
+
     public bool Equals(ShaderValues? other) => other is not null && _values.SequenceEqual(other._values);
     public override bool Equals(object? obj) => Equals(obj as ShaderValues);
     public override int GetHashCode() { var h = new HashCode(); foreach (var (n, v) in _values) { h.Add(n); h.Add(v); } return h.ToHashCode(); }

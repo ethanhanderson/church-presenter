@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using ChurchPresenter.Controls.Editor;
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
+using Windows.UI;
 
 namespace ChurchPresenter.Tests;
 
@@ -64,6 +67,73 @@ public sealed class EditorTests
         Assert.AreEqual(1920, snap.Edge(1915, true, lines));
         Assert.HasCount(1, lines);
         Assert.HasCount(4, Snapping.Distances(new(100, 100, 50, 50), TurnedBox.Frame));
+    }
+
+    [TestMethod]
+    public void GuidesAreForAllScreensOrForOneSet()
+    {
+        var before = CanvasGuides.Now;
+        try
+        {
+            CanvasGuides.Now = new(true, [new(300, true), new(5000, true)]);
+            Assert.HasCount(1, CanvasGuides.All, "a guide out of the frame is no use");
+            CanvasGuide own = new(700, false, "a set"), moved = own with { At = 720 };
+            CanvasGuides.Put(null, own);
+            CanvasGuides.Put(own, moved);
+            Assert.AreEqual("300 720", string.Join(" ", CanvasGuides.For("a set").Select(g => g.At)));
+            Assert.AreEqual("300", string.Join(" ", CanvasGuides.For("").Select(g => g.At)));
+            UndoStack.Edit.Undo();
+            Assert.IsTrue(CanvasGuides.All.Contains(own));
+            UndoStack.Edit.Redo();
+
+            var snap = new Snapping([], 8, CanvasGuides.For("a set").ToList());
+            var box = snap.Move(new(304, 613, 100, 100)).Box;
+            Assert.AreEqual((300.0, 620.0), (box.X, box.Y), "an edge goes to each guide");
+            CanvasGuides.Clear("other");
+            Assert.AreEqual(moved, CanvasGuides.All.Single(), "the guides of other screens stay");
+            CanvasGuides.IsOn = false;
+            Assert.IsEmpty(CanvasGuides.For("a set"), "a guide that does not show does not pull");
+        }
+        finally { CanvasGuides.Now = before; UndoStack.Edit.Clear(); }
+    }
+
+    [TestMethod]
+    public void TheNumbersOfARulerHaveRoom()
+    {
+        for (double zoom = 0.05; zoom < 16; zoom *= 1.3) Assert.IsGreaterThanOrEqualTo(60, RulerBar.StepAt(zoom) * zoom, $"{zoom}");
+        Assert.AreEqual(100, RulerBar.StepAt(0.8));
+    }
+
+    [TestMethod]
+    public void TheCheckFindsWhatDoesNotFit()
+    {
+        static CanvasObject Text(string name, double x, double y, double w, double h, string words) => new() { Kind = CanvasKind.Text, Name = name, X = x, Y = y, W = w, H = h, Text = words, FontSize = 96, FontFamily = "Segoe UI" };
+        var high = Text("High", 200, 200, 600, 100, "Praise God, from whom all blessings flow");
+        high.ScaleToFit = false;
+        var small = Text("Small", 200, 400, 600, 100, "Praise God, from whom all blessings flow");
+        small.ScaleToFit = true;
+        CanvasObject good = Text("Good", 200, 600, 1200, 300, "Amen"), edge = Text("Edge", 0, 600, 400, 300, "Amen"), away = Shape("Away", 2000, 0), hidden = Shape("Hidden", 2000, 0);
+        edge.Align = TextAlign.Left;
+        hidden.IsHidden = true;
+        CanvasObject[] all = [high, small, good, edge, away, hidden];
+        List<CanvasProblem> Find(bool safe) => CanvasCheck.Places(all, null, safe, new PlanBuilder(_ => new(1.33, 1.08), _ => 0));
+        Assert.AreEqual("High Small Edge Away", string.Join(" ", Find(true).Select(p => p.Name)), string.Join("; ", Find(true)));
+        Assert.AreEqual("High Small Away", string.Join(" ", Find(false).Select(p => p.Name)), "a stage screen shows all of the picture");
+    }
+
+    [TestMethod]
+    public void TheCheckMeasuresWordsAgainstThePicture()
+    {
+        // The left half of the picture is almost white, and the right half is black.
+        const int w = 96, h = 54;
+        var pixels = new byte[w * h * 4];
+        for (int i = 0; i < w * h; i++) for (int c = 0; c < 4; c++) pixels[i * 4 + c] = (byte)(c == 3 ? 255 : i % w < w / 2 ? 240 : 0);
+        Color[] white = [Color.FromArgb(255, 255, 255, 255)];
+        Assert.IsNotNull(CanvasCheck.Reads(pixels, w, h, new(100, 100, 700, 200), white, 3), "white on white");
+        Assert.IsNull(CanvasCheck.Reads(pixels, w, h, new(1100, 100, 700, 200), white, 3), "white on black");
+        Assert.IsNotNull(CanvasCheck.Reads(pixels, w, h, new(500, 100, 900, 200), white, 3), "half of the words do not read");
+        Assert.IsNotNull(CanvasCheck.Reads(pixels, w, h, new(1100, 100, 700, 200), [Color.FromArgb(40, 255, 255, 255)], 3), "words that are almost clear");
+        Assert.IsNull(CanvasCheck.Reads(pixels, w, h, new(3000, 100, 700, 200), white, 3), "nothing is in the picture");
     }
 
     [TestMethod]

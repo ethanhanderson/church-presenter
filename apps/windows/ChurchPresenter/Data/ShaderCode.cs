@@ -24,6 +24,7 @@ public sealed record ShaderInput(string Name, InputKind Kind, string Default, do
                 case InputKind.Color when ShaderCode.Color(text) is { } c: return (c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
                 case InputKind.Switch when bool.TryParse(text, out var on): return (on ? 1 : 0, 0, 0, 0);
                 case InputKind.Choice when Choices!.ToList().FindIndex(c => c.Equals(text, StringComparison.OrdinalIgnoreCase)) is >= 0 and var i: return (i, 0, 0, 0);
+                case InputKind.Number when Follow.Of(text) is { } f: return ((float)Math.Clamp(f.To, Min, Max), 0, 0, 0);
                 case InputKind.Number when ShaderCode.Number(text) is { } n: return ((float)Math.Clamp(n, Min, Max), 0, 0, 0);
             }
         return default;
@@ -202,6 +203,8 @@ public static partial class ShaderCode
             if (inputs.FirstOrDefault(i => i.Name == name) is not { } input) return inputs.Count == 0 ? $"it has no inputs, so {name} has no use" : $"no input has the name \"{name}\". The inputs are {string.Join(", ", inputs.Select(i => i.Name))}";
             switch (input.Kind)
             {
+                case InputKind.Number when Follow.Of(value) is { Began: null } f && In(input, f.From) && In(input, f.To): break;
+                case InputKind.Number when value.Contains(" with ") && Follow.Of(value) is null: return $"{name}: \"{value}\" cannot be read. Write it as {FollowForms}";
                 case InputKind.Number when Number(value) is not { } n || n < input.Min || n > input.Max: return $"{name} goes from {input.Min.ToString(CultureInfo.InvariantCulture)} to {input.Max.ToString(CultureInfo.InvariantCulture)}, not {value}";
                 case InputKind.Color when Color(value) is null: return $"{name}: \"{value}\" is not a color. Write #RRGGBB";
                 case InputKind.Switch when !bool.TryParse(value, out _): return $"{name} is true or false, not {value}";
@@ -210,6 +213,10 @@ public static partial class ShaderCode
         }
         return null;
     }
+
+    static bool In(ShaderInput i, double n) => n >= i.Min && n <= i.Max;
+    /// <summary>How a number that changes by itself is written.</summary>
+    internal static readonly string FollowForms = $"\"0.2 to 1 with time 4\" (there and back in 4 seconds), \"0 to 1 with loop 4\", \"0 to 1 with sound\", \"0 to 1 with timer Name\" or \"0 to 1 with live 2\" (one time, as the slide goes live). The seconds go from {Follow.Shortest.ToString(CultureInfo.InvariantCulture)} to {Follow.Longest}";
 
     internal static double? Number(string? text) => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : null;
     internal static Color? Color(string? text)

@@ -260,9 +260,15 @@ public static class AppLibrary
         }
         // Content names a background as it names a media item.
         ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind == ContentKind.Shader && r.Json.Contains("\"Use\":\"Background\"", StringComparison.Ordinal) || r.Kind == ContentKind.Input ? ContentKind.MediaCue : r.Kind, r.Id, (Guid?)null, r.Name)));
-        foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
-        ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s))).Prepend((ContentKind.Theme, t.Id, null, t.Name))));
-        foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
+        SavedStyles.Waits = true;
+        try
+        {
+            foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
+            ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s))).Prepend((ContentKind.Theme, t.Id, null, t.Name))));
+            foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
+        }
+        finally { SavedStyles.Waits = false; }
+        if (SavedStyles.All.Count > 0) foreach (var content in Catalog().Select(c => (object)c.Item).Concat(Library.All.Select(e => e.Summary))) SavedStyles.Settle(content);
         MediaBin.ShowContent();
         ContentNames.Sync();
 
@@ -296,6 +302,7 @@ public static class AppLibrary
             ContentKind.Input => Into<VideoInput>(VideoInputs.All),
             ContentKind.AudioInput => Into<AudioInput>(AudioInputs.All),
             ContentKind.Capture => Into<CapturePreset>(Captures.All),
+            ContentKind.Style => Into<SavedStyle>(SavedStyles.All),
             _ => null,
         };
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
@@ -568,6 +575,7 @@ public static class AppLibrary
         foreach (var x in VideoInputs.All) yield return (ContentKind.Input, x);
         foreach (var x in AudioInputs.All) yield return (ContentKind.AudioInput, x);
         foreach (var x in Captures.All) yield return (ContentKind.Capture, x);
+        foreach (var x in SavedStyles.All) yield return (ContentKind.Style, x);
     }
 
     /// <summary>Writes the running order on screen into the open plan.</summary>

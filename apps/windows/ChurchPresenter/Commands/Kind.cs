@@ -183,7 +183,7 @@ public abstract class Kind
         foreach (var p in Hidden.Append("Id").Append("Name").Append("Title"))
             if (doc.Content.ContainsKey(p))
                 throw CommandException.Invalid($"{doc.Where}: content.{p} is not for you to set.{(p is "Name" or "Title" ? " Write the name beside kind, not in content." : "")}");
-        return Json.Merge(now ?? Json.Object(), doc.Content);
+        return StyleRules.Fill(Json.Merge(now ?? Json.Object(), doc.Content));
     }
 
     /// <summary>Reads content as the app's own type. Throws with the path of what is wrong.</summary>

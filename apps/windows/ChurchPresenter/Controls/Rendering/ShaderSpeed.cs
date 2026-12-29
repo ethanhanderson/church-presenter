@@ -84,6 +84,7 @@ static class ShaderSpeed
         if (cost.Most * size <= Longest) return ShaderPace.Runs;
         // Slow with some values. What counts is the time with these ones.
         double ms = cost.First;
+        values = values.Highest;
         if (values.Count > 0 && !_exact.TryGetValue((code, values), out ms)) { Ask(new(code, values)); return ShaderPace.Wait; }
         return ms * size <= Longest ? ShaderPace.Runs : ShaderPace.Stops;
     }

@@ -16,7 +16,7 @@ namespace ChurchPresenter.Controls.Editor;
 // Each drag is one undo step, and Escape takes it back. A double click on words puts the cursor there; then a drag selects letters.
 public sealed partial class EditorCanvas
 {
-    enum DragKind { Pan, Marquee, Move, Size, Turn, Letters }
+    enum DragKind { Pan, Marquee, Move, Size, Turn, Letters, Guide }
 
     /// <summary>A drag from its start to now.</summary>
     /// <param name="From">Where it started, in the view.</param>
@@ -118,7 +118,7 @@ public sealed partial class EditorCanvas
             _guides.AddRange(Snapping.Distances(box.Outer, other is null ? TurnedBox.Frame : TurnedBox.Of(other).Outer));
             isNew = true;
         }
-        SetCursor(_space ? InputSystemCursorShape.Hand : IsTypingAt(at) ? InputSystemCursorShape.IBeam : handle is { Turns: false } h && Handles is { } b ? CursorOf(h.Handle, b.Angle) : InputSystemCursorShape.Arrow);
+        SetCursor(_space ? InputSystemCursorShape.Hand : handle is null && at != default && PullAt(at) is { } pull ? CursorOf(pull.IsUpright) : IsTypingAt(at) ? InputSystemCursorShape.IBeam : handle is { Turns: false } h && Handles is { } b ? CursorOf(h.Handle, b.Angle) : InputSystemCursorShape.Arrow);
         if (isNew) DrawMarks();
     }
 
@@ -173,6 +173,12 @@ public sealed partial class EditorCanvas
         View.CapturePointer(e.Pointer);
         Picture.IsQuick = true;
         if (point.Properties.IsMiddleButtonPressed || _space) { _drag = new(DragKind.Pan, at, p, default, []); return; }
+        if (PullAt(at) is { } pull && (pull.Was is null || HandleAt(at) is null))
+        {
+            _drag = new(DragKind.Guide, at, p, default, []) { Handle = (pull.IsUpright ? 1 : 0, 0) };
+            _pulled = (pull.Was, pull.Was);
+            return;
+        }
 
         if (!Shift && HandleAt(at) is { } handle && Handles is { } box)
         {
@@ -199,8 +205,8 @@ public sealed partial class EditorCanvas
         if (_drag is not { } d)
         {
             var p = ToFrame(at);
-            var handle = _space ? null : HandleAt(at);
-            Point(handle is null && !_space && _typing is null && HitTest(p) is { } o && !Selection.Holds(o) && !(Alt && Selection.All.Count > 0) ? Reach(o) : null, handle, at);
+            var handle = _space || RulerAt(at) is not null ? null : HandleAt(at);
+            Point(handle is null && !_space && PullAt(at) is null && _typing is null && HitTest(p) is { } o && !Selection.Holds(o) && !(Alt && Selection.All.Count > 0) ? Reach(o) : null, handle, at);
             return;
         }
         if (!d.Moved && Math.Abs(at.X - d.From.X) < IsDrag && Math.Abs(at.Y - d.From.Y) < IsDrag) return;
@@ -210,7 +216,7 @@ public sealed partial class EditorCanvas
             (_hover, _turnAt) = (null, null);
             if (d.Kind == DragKind.Move && Alt) { d.Copies = Selection.Copies(); d.Places.Clear(); d.Places.AddRange(Selection.Places()); }
             var moving = d.Places.Select(x => x.Object).ToHashSet();
-            d.Snaps = new(Drawn.Where(o => !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom);
+            d.Snaps = new(Drawn.Where(o => !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom, d.Kind == DragKind.Guide ? null : CanvasGuides.For(GuideSet).ToList());
         }
         Go(d, at);
     }
@@ -226,6 +232,7 @@ public sealed partial class EditorCanvas
                 // The point that was under the pointer at the start stays under it.
                 Pan((at.X - d.From.X) - (ToView((d.FromFrame.X, d.FromFrame.Y)).X - d.From.X), (at.Y - d.From.Y) - (ToView((d.FromFrame.X, d.FromFrame.Y)).Y - d.From.Y));
                 return;
+            case DragKind.Guide: Pull(d, at, p); break;
             case DragKind.Letters: SelectTo(_anchor, IndexAt(at)); return;
             case DragKind.Marquee:
                 var area = new TurnedBox(Math.Min(p.X, d.FromFrame.X), Math.Min(p.Y, d.FromFrame.Y), Math.Abs(dx), Math.Abs(dy));
@@ -296,7 +303,9 @@ public sealed partial class EditorCanvas
     void EndDrag()
     {
         if (_drag is not { } d) return;
+        var pulled = _pulled;
         Leave();
+        if (d.Kind == DragKind.Guide) { if (d.Moved && pulled is { } guide) CanvasGuides.Put(guide.Was, guide.Now); return; }
         if (!d.Moved)
         {
             // A click on one of several selected objects picks only that one, and a click on nothing picks nothing.
@@ -320,7 +329,7 @@ public sealed partial class EditorCanvas
 
     void Leave()
     {
-        (_drag, _marquee, _label, Picture.IsQuick) = (null, null, null, false);
+        (_drag, _marquee, _label, _pulled, Picture.IsQuick) = (null, null, null, null, false);
         _guides.Clear();
         DrawLater();
     }

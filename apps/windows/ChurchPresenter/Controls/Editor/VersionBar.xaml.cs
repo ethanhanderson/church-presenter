@@ -80,6 +80,13 @@ public sealed partial class VersionBar : UserControl
         Picked?.Invoke();
     }
 
+    /// <summary>Shows other screens, as a click on them does.</summary>
+    internal void Choose(Look? set) => Pick(set);
+
+    /// <summary>The objects as all screens have them, and as each layer set that has something for itself has them.</summary>
+    internal List<(Look? Set, IReadOnlyList<CanvasObject> Objects)> Looks => _whole is not { } whole ? [] :
+        ScreenVersions.For(Layer, whole).Where(l => ScreenVersions.Has(whole, l)).Select(l => ((Look?)l, (IReadOnlyList<CanvasObject>)VersionList.Of(whole, l))).Prepend((null, whole)).ToList();
+
     void OnPicked(SelectorBar sender, SelectorBarSelectionChangedEventArgs e) { if (!_filling && Bar.SelectedItem is { } i) Pick(i.Tag as Look); }
 
     // ---- What the screens show when the slide has nothing for them ----

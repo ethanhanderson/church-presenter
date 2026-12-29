@@ -5,18 +5,20 @@ public readonly record struct Guide(double X1, double Y1, double X2, double Y2, 
 
 /// <summary>
 /// Where a box that moves over a canvas stops: its edges and its center on the edges and the center of the frame, of the safe area and of
-/// the other objects, and at equal distances between them.
+/// the other objects, on the guides of the user, and at equal distances between them.
 /// </summary>
 /// <param name="others">The straight boxes of the other objects.</param>
 /// <param name="near">How near an edge must be, in pixels of the frame.</param>
-public sealed class Snapping(IReadOnlyList<TurnedBox> others, double near)
+/// <param name="lines">The guides.</param>
+public sealed class Snapping(IReadOnlyList<TurnedBox> others, double near, IReadOnlyList<CanvasGuide>? lines = null)
 {
     /// <summary>One axis of a box: across is left to right.</summary>
     readonly record struct Span(double Start, double End) { public double Middle => (Start + End) / 2; public double Size => End - Start; }
     static Span Along(TurnedBox b, bool across) => across ? new(b.X, b.Right) : new(b.Y, b.Bottom);
 
     IEnumerable<double> Lines(bool across) => (across ? new[] { 0.0, 960, 1920, 96, 1824 } : new[] { 0.0, 540, 1080, 54, 1026 })
-        .Concat(others.Select(o => Along(o, across)).SelectMany(s => new[] { s.Start, s.Middle, s.End }));
+        .Concat(others.Select(o => Along(o, across)).SelectMany(s => new[] { s.Start, s.Middle, s.End }))
+        .Concat((lines ?? []).Where(g => g.IsUpright == across).Select(g => g.At));
 
     static Guide Line(double at, bool across) => across ? new(at, 0, at, 1080) : new(0, at, 1920, at);
 

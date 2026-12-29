@@ -16,7 +16,7 @@ public static class ContentCopy
     {
         foreach (var p in ContentJson.Info(target.GetType()).Properties)
         {
-            if (p.Get is null || p.Name == "Id") continue;
+            if (p.Get is null || p.Name is "Id" or nameof(CanvasObject.StyleOwn)) continue;
             var (mine, other) = (p.Get(target), p.Get(source));
             if (mine is IList { IsFixedSize: false, IsReadOnly: false } to && other is IList from) List(to, from, known);
             else if (mine is IDictionary map && other is IDictionary next)

@@ -19,7 +19,7 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
     internal sealed record Part(string Name, Type Type, Func<object, object?> Get, Action<object, object?> Set);
 
     // What is not here can differ, so a new property of an object can too.
-    static readonly string[] Shared = [nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions), nameof(CanvasObject.GroupKey), nameof(CanvasObject.Within)];
+    static readonly string[] Shared = [nameof(CanvasObject.StyleOwn), nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions), nameof(CanvasObject.GroupKey), nameof(CanvasObject.Within)];
 
     static readonly Lazy<Dictionary<string, Part>> Table = new(() => ContentJson.Info(typeof(CanvasObject)).Properties
         .Where(p => p is { Get: not null, Set: not null } && !Shared.Contains(((MemberInfo)p.AttributeProvider!).Name))
@@ -326,6 +326,10 @@ public static class ScreenVersions
         ("Shader", "Shader", [nameof(CanvasObject.Shader), nameof(CanvasObject.Code)]),
         ("Shape", "Values", [nameof(CanvasObject.Values)]),
         ("Shows", "Picture", [nameof(CanvasObject.Source)]),
+        ("Text", "Saved style", [nameof(CanvasObject.TextStyle)]),
+        ("Text color", "Saved style", [nameof(CanvasObject.TextColorStyle)]),
+        ("Fill", "Saved style", [nameof(CanvasObject.FillStyle)]),
+        ("Border", "Saved style", [nameof(CanvasObject.BorderStyle)]),
         ("Text", "Font", [nameof(CanvasObject.FontFamily)]),
         ("Text", "Text size", [nameof(CanvasObject.FontSize)]),
         ("Text", "Weight and style", [nameof(CanvasObject.Bold), nameof(CanvasObject.Weight), nameof(CanvasObject.FontWidth), nameof(CanvasObject.Italic), nameof(CanvasObject.Underline), nameof(CanvasObject.Strike)]),

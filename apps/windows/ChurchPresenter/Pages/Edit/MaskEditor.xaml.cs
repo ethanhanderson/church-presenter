@@ -26,8 +26,7 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         MaskName.LostFocus += (_, _) => CommitName();
         MaskName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.Connect(ObjectRows, Ins, Zoom);
-        SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
+        Canvas.Connect(ObjectRows, Ins, Zoom, Tools);
         foreach (var form in Enum.GetValues<ShapeForm>())
             ShapeMenu.Items.Add(BinMenu.Command(form.ToString(), "\uE739", true, () => Add(Mask.Area(form.ToString(), form, 660, 240, 600, 600))));
         InsertText.Click += (_, _) => Add(new() { Kind = CanvasKind.Text, Name = "Text", Text = "TEXT", X = 260, Y = 340, W = 1400, H = 400, FontSize = 320, Bold = true, Shadow = false, TextColor = Color.FromArgb(255, 255, 255, 255) });

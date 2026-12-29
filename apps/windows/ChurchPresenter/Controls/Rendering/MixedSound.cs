@@ -104,6 +104,11 @@ sealed class MixedSound : IDisposable
     long _found;
     bool _isOver, _isFull, _saidStart, _saidDevice;
     double _error, _level;
+    /// <summary>How loud the blocks are that the voice has: the largest sample of each short part, and the sample of the voice where the part ends.</summary>
+    readonly Queue<(long End, float Peak)> _peaks = new();
+    long _given;
+    double _loud;
+    const int PartsOfBlock = 5;
     SoundPath? _path;
     long _began, _played, _moved, _triedDevice = long.MinValue;
 
@@ -182,7 +187,8 @@ sealed class MixedSound : IDisposable
             if (!wish.Loops) { Finish(); return; }
             _anchor %= round;
         }
-        (_next, _end, _isFull, _error, _path, _played) = (_anchor, Round, false, 0, null, 0);
+        (_next, _end, _isFull, _error, _path, _played, _given, _loud) = (_anchor, Round, false, 0, null, 0, 0, 0);
+        _peaks.Clear();
         _voice = new(_engine!, _samples!.Channels, Blocks + 2, _block.Length);
         Fill(wish);
         Apply(wish);
@@ -251,7 +257,22 @@ sealed class MixedSound : IDisposable
                 _next += count;
             }
             _voice.Add(_block);
+            int part = all / PartsOfBlock * channels;
+            for (int i = 0; i < PartsOfBlock; i++) _peaks.Enqueue((_given += all / PartsOfBlock, Loudest(_block.AsSpan(i * part, part))));
         }
+        // What the room hears now is behind what the voice took.
+        double peak = 0;
+        long heard = _voice!.Played - (long)(_engine!.Latency * _rate);
+        while (_peaks.TryPeek(out var next) && next.End <= heard) peak = Math.Max(peak, _peaks.Dequeue().Peak);
+        _loud = Math.Max(peak, _loud * 0.94);
+        LiveSignals.Loud(this, _loud * wish.Level < 0.001 ? 0 : _loud * wish.Level);
+    }
+
+    static float Loudest(ReadOnlySpan<float> samples)
+    {
+        float most = 0;
+        foreach (float s in samples) most = Math.Max(most, Math.Abs(s));
+        return most;
     }
 
     void Apply(SoundWish wish)
@@ -265,6 +286,7 @@ sealed class MixedSound : IDisposable
 
     void EndVoice()
     {
+        LiveSignals.Loud(this, 0);
         if (_voice is null) return;
         // A sound that stops in the middle of a wave clicks. The engine makes a change of the volume soft.
         if (_level > 0 && Since(_moved) < 0.5)

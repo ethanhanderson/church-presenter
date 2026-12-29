@@ -170,13 +170,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ToggleButton x:Name="SafeAreaToggle" Style="{StaticResource BarToggleStyle}" Click="OnSafeArea" AutomationProperties.AutomationId="SafeAreaToggle" AutomationProperties.Name="Safe area"
-                                  ToolTipService.ToolTip="Show the safe area">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <FontIcon Glyph="&#xE8A9;" FontSize="16" />
-                            <TextBlock Text="Safe area" />
-                        </StackPanel>
-                    </ToggleButton>
+                    <editor:CanvasTools x:Name="Tools" />
                     <StackPanel x:Name="FitWarning" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.AutomationId="FitWarning">
                         <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
                         <TextBlock x:Name="FitText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />

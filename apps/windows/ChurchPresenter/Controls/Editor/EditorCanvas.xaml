@@ -9,7 +9,7 @@
     <!--
         The editing canvas every editor uses: the picture as the screens draw it, which can be enlarged and moved. Over it, Layer has
         an empty box for each object, which gives the object its name for UI Automation, and Marks has the outlines, the handles and
-        the guides. Marks uses the units of the page and not of the frame, so a handle has the same size at each zoom.
+        the guides. The rulers lie at the edges. Marks uses the units of the page and not of the frame, so a handle has the same size at each zoom.
         The code of a selected shader layer opens under the picture, so the picture shows each change.
     -->
     <Grid>
@@ -34,6 +34,8 @@
             <Canvas IsHitTestVisible="False">
                 <TextBox x:Name="Typist" Opacity="0" Width="8" AcceptsReturn="True" TextWrapping="NoWrap" IsTabStop="True" Visibility="Collapsed" AutomationProperties.AutomationId="CanvasWords" AutomationProperties.Name="Words" />
             </Canvas>
+            <editor:RulerBar x:Name="LeftRuler" IsLeft="True" Width="20" HorizontalAlignment="Left" Visibility="Collapsed" />
+            <editor:RulerBar x:Name="TopRuler" Height="20" VerticalAlignment="Top" Visibility="Collapsed" />
         </Grid>
         <!-- Outside of View, so a click on a button is not a click on the picture. -->
         <Canvas Grid.Row="1">

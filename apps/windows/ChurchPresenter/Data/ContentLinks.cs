@@ -66,6 +66,9 @@ public static partial class ContentLinks
             case CapturePreset capture:
                 capture.Input = V(ContentKind.AudioInput, capture.Input);
                 break;
+            case SavedStyle style:
+                style.Fills = Fills(style.Fills);
+                break;
             case Mask mask:
                 foreach (var o in mask.Objects) Object(o);
                 break;
@@ -124,6 +127,8 @@ public static partial class ContentLinks
             o.Shader = V(ContentKind.MediaCue, o.Shader);
             o.Material = V(ContentKind.Shader, o.Material);
             o.Filters = Filters(o.Filters);
+            o.Values = Values(o.Values);
+            foreach (var slot in SavedStyles.Slots) slot.Set(o, V(ContentKind.Style, slot.Get(o)));
             (o.Fills, o.TextFills, o.StrokeFills) = (Fills(o.Fills), Fills(o.TextFills), Fills(o.StrokeFills));
             if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
             if (o.Text.Contains("{recording:")) o.Text = CaptureToken().Replace(o.Text, t => $"{{recording:{V(ContentKind.Capture, t.Groups[1].Value)}}}");
@@ -132,15 +137,20 @@ public static partial class ContentLinks
             {
                 (nameof(CanvasObject.MediaFile) or nameof(CanvasObject.Shader), string media) => V(ContentKind.MediaCue, media),
                 (nameof(CanvasObject.Material), string material) => V(ContentKind.Shader, material),
+                (nameof(CanvasObject.TextStyle) or nameof(CanvasObject.FillStyle) or nameof(CanvasObject.TextColorStyle) or nameof(CanvasObject.BorderStyle), string style) => V(ContentKind.Style, style),
                 (nameof(CanvasObject.Filters), IReadOnlyList<FilterUse> filters) => Filters(filters),
                 (_, IReadOnlyList<FillUse> fills) => Fills(fills),
+                (_, ShaderValues values) => Values(values),
                 (nameof(CanvasObject.ShowFor), string what) when (own.GetValueOrDefault(nameof(CanvasObject.Show)) as ShowRule? ?? o.Show) is (ShowRule.TimerRuns or ShowRule.Captures) and var rule => V(rule == ShowRule.TimerRuns ? ContentKind.Timer : ContentKind.Capture, what),
                 _ => value,
             });
         }
         string Filled(FillUse f) => f.Name.Length == 0 ? "" : V(f.Kind == FillKind.Material ? ContentKind.Shader : ContentKind.MediaCue, f.Name);
-        IReadOnlyList<FillUse> Fills(IReadOnlyList<FillUse> all) => all.Any(f => Filled(f) != f.Name) ? all.Select(f => f with { Name = Filled(f) }).ToArray() : all;
-        IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name) ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name) }).ToArray() : all;
+        IReadOnlyList<FillUse> Fills(IReadOnlyList<FillUse> all) => all.Any(f => Filled(f) != f.Name || !ReferenceEquals(Values(f.Values), f.Values)) ? all.Select(f => f with { Name = Filled(f), Values = Values(f.Values) }).ToArray() : all;
+        IReadOnlyList<FilterUse> Filters(IReadOnlyList<FilterUse> all) => all.Any(f => V(ContentKind.Shader, f.Name) != f.Name || f.Values is { } v && !ReferenceEquals(Values(v), v))
+            ? all.Select(f => f with { Name = V(ContentKind.Shader, f.Name), Values = f.Values is { } v ? Values(v) : null }).ToArray() : all;
+        // A number can follow a timer.
+        ShaderValues Values(ShaderValues all) => all.Count == 0 ? all : all.Mapped(f => (f.Source == FollowSource.Timer ? f with { Timer = V(ContentKind.Timer, f.Timer) } : f).ToString());
     }
 
     static void VisitStep(MacroStep step, Func<ContentKind, string, string> v)
@@ -245,7 +255,7 @@ public static partial class ContentLinks
     /// </summary>
     public static void WarmUp()
     {
-        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new AudioInput(), new CapturePreset(), new ServiceItem { Slides = { new Slide() } }];
+        object[] all = [new Theme(), new PropItem(), new StageLayout(), new Look(), new LookPreset(), new ClearGroup(), new ShowTimer(), new ShowMessage(), new AudioPlaylist(), new Macro(), new ServicePlan(), new SlideGroup(), new SlideTag(), new Shader(), new Mask(), new VideoInput(), new AudioInput(), new CapturePreset(), new SavedStyle(), new ServiceItem { Slides = { new Slide() } }];
         // Without the names, which belong to the UI thread.
         foreach (var item in all) ContentJson.Read(ContentJson.Read<Envelope>(ContentJson.Write(new Envelope([], ContentJson.Element(item)))).Content, item.GetType());
     }
@@ -260,10 +270,16 @@ public static partial class ContentLinks
     {
         var e = ContentJson.Read<Envelope>(json);
         var content = ContentJson.Read(e.Content, type);
-        if (e.Links is not { Length: > 0 }) return content;
+        if (e.Links is { Length: > 0 }) FollowLinks(content, e.Links);
+        SavedStyles.Settle(content);
+        return content;
+    }
+
+    static void FollowLinks(object content, ContentLink[] links)
+    {
         var names = new Dictionary<(ContentKind, string), string>();
         var colors = new Dictionary<string, (Guid Group, Color Was, Color Now)>();
-        foreach (var link in e.Links)
+        foreach (var link in links)
         {
             if (ContentNames.NameOf(link.Kind, link.Id, link.Part) is { } now)
             {
@@ -278,7 +294,6 @@ public static partial class ContentLinks
         if (content is ServiceItem item)
             foreach (var s in item.Slides)
                 if (colors.TryGetValue(s.Group, out var c)) { ContentNames.KeepOwn(c.Group, c.Was, s); s.GroupColor = c.Now; }
-        return content;
     }
 
     /// <summary>Reads stored content as it is, without the names of the open library.</summary>
@@ -377,6 +392,7 @@ public static class ContentNames
         foreach (var v in VideoInputs.All) yield return (ContentKind.MediaCue, v.Id, null, v.Name);
         foreach (var a in AudioInputs.All) yield return (ContentKind.AudioInput, a.Id, null, a.Name);
         foreach (var c in Captures.All) yield return (ContentKind.Capture, c.Id, null, c.Name);
+        foreach (var s in SavedStyles.All) yield return (ContentKind.Style, s.Id, null, s.Name);
         foreach (var s in ShaderCatalog.All) yield return (s.Use == ShaderUse.Background ? ContentKind.MediaCue : ContentKind.Shader, s.Id, null, s.Name);
     }
 

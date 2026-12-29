@@ -62,6 +62,7 @@
                         </Button.Flyout>
                     </Button>
                     <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
+                    <editor:CanvasTools x:Name="Tools" ShowsProblems="False" IsOnTop="True" />
                     <editor:ZoomButton x:Name="Zoom" />
                     <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
                 </StackPanel>

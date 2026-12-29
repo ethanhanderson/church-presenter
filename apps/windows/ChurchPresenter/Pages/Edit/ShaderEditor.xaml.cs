@@ -37,7 +37,7 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         ShaderName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         ShaderNote.LostFocus += (_, _) => { if (_shader is { } s && s.Note != ShaderNote.Text) { var (to, from) = (ShaderNote.Text, s.Note); ContentLists.Edit("Change shader note", s, () => s.Note = to, () => s.Note = from); } };
         Canvas.SelectionChanged += (_, o) => Select(o);
-        Canvas.Connect(LayerList, Ins, Zoom);
+        Canvas.Connect(LayerList, Ins, Zoom, Tools);
         ShaderFlyout.Opening += (_, _) => { ShaderGallery.Within = _shader; ShaderGallery.Fill(); };
         ShaderGallery.Picked += t => { ShaderFlyout.Hide(); Add(InsertMenus.Layer(t)); };
         ShaderGallery.OwnClicked += () => { ShaderFlyout.Hide(); Add(InsertMenus.NewCode()); };

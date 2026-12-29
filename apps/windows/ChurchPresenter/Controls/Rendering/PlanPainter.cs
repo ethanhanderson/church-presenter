@@ -480,6 +480,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         readonly PixelShaderEffect _effect;
         readonly ShaderCode.Program _program;
         readonly bool _hasTime, _hasProgress, _hasPassed;
+        /// <summary>The numbers that change by themselves.</summary>
+        readonly List<(ShaderInput Input, Follow Follow)> _follows = [];
         /// <summary>The picture changes with the time.</summary>
         public readonly bool Moves;
         /// <summary>The code that changes the picture before it is blurred.</summary>
@@ -513,7 +515,9 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             {
                 var (x, y, z, a) = input.Read(values[input.Name]);
                 Give(input.Name, input.Kind == InputKind.Color ? new Vector4(x, y, z, a) : x);
+                if (input.Kind == InputKind.Number && Follow.Of(values[input.Name]) is { } follow && _effect.Properties.ContainsKey(input.Name)) _follows.Add((input, follow));
             }
+            Moves |= _follows.Count > 0 || First?.Moves == true;
             (_hasTime, _hasProgress, _hasPassed) = (_effect.Properties.ContainsKey("Time"), _effect.Properties.ContainsKey("Progress"), _effect.Properties.ContainsKey("_passed"));
         }
 
@@ -523,6 +527,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             if (_hasPassed) _effect.Properties["_passed"] = (float)inputs.Passed;
             if (_hasTime) _effect.Properties["Time"] = (float)time;
             if (_hasProgress) _effect.Properties["Progress"] = (float)progress;
+            foreach (var (input, follow) in _follows) _effect.Properties[input.Name] = (float)Math.Clamp(follow.At(time), input.Min, input.Max);
             using var ds = into.CreateDrawingSession();
             ds.Clear(Colors.Transparent);
             ds.DrawImage(_effect, into.Bounds, into.Bounds);

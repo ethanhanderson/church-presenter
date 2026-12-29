@@ -307,10 +307,12 @@ sealed class LiveSound : IDisposable
         double level = wish.Level * Math.Sin(_fade * Math.PI / 2);
         if (_path is null || _level != level) _voice!.Volume = level;
         (_path, _level) = (wish.Path, level);
+        LiveSignals.Loud(this, _peak * level < 0.001 ? 0 : _peak * level);
     }
 
     void EndVoice()
     {
+        LiveSignals.Loud(this, 0);
         if (_voice is null) return;
         // A sound that stops in the middle of a wave clicks. The engine makes a change of the volume soft.
         if (_level > 0 && FrameClock.Now - _moved < 0.5)
