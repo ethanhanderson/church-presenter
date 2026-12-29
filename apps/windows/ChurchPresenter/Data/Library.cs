@@ -43,9 +43,9 @@ public sealed class LibraryEntry : IContent
     public int Slides => Summary.Slides;
     public string Groups => Summary.Groups;
     public int Arrangements => Summary.Arrangements;
-    /// <summary>The theme slide the entry uses, as a "Theme/Slide" path that <see cref="ThemeCatalog.Find"/> resolves.</summary>
+    /// <summary>The theme slide the entry uses, as a path that <see cref="ThemeCatalog.For"/> resolves.</summary>
     public string Theme => Summary.Theme;
-    public string ThemeText => Theme.Replace("/", " · ");
+    public string ThemeText => Theme.Length > 0 ? ThemeCatalog.TextOf(Theme) : "";
 
     /// <summary>"Today", "Yesterday", or the date.</summary>
     public string Modified

@@ -40,6 +40,12 @@ public static partial class GroupCatalog
 
     public static SlideGroup? Find(string name) => All.Find(g => g.Name == name);
 
+    /// <summary>The name of a group without its number: "Verse" for "Verse 2".</summary>
+    public static string Family(string name) => name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9') is { Length: > 0 } family && family != name ? family.TrimEnd() : name;
+
+    /// <summary>True for the group of a passage, whose name is its reference.</summary>
+    public static bool IsReference(string name) => Reference().IsMatch(name);
+
     /// <summary>The names that an item can take a group from: its own, then the others of the library.</summary>
     public static List<string> Choices(ServiceItem item) => SongEdit.Groups(item).Union(All.Select(g => g.Name)).ToList();
 

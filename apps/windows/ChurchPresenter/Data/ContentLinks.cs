@@ -8,7 +8,7 @@ namespace ChurchPresenter.Data;
 /// <summary>
 /// One name that content uses, and the item it means. Content holds names, because that is what the operator reads and types
 /// (a script says play("Clouds loop")). The link keeps the id beside the name, so the name can follow a rename.
-/// Part is the theme slide inside a theme. Color is the color that a group had at the save: slides keep a color of their own, so
+/// Part is the theme slide inside a theme, or null for the whole theme. Color is the color that a group had at the save: slides keep a color of their own, so
 /// this tells whether the group got another one since then.
 /// </summary>
 public sealed record ContentLink(ContentKind Kind, Guid Id, string Name, Guid? Part = null, Color? Color = null);
@@ -38,6 +38,7 @@ public static partial class ContentLinks
             case Slide s:
                 s.Group = V(ContentKind.Group, s.Group);
                 s.SlideLabel = V(ContentKind.Label, s.SlideLabel);
+                s.Theme = V(ContentKind.Theme, s.Theme);
                 if (s.Media is { } m && V(ContentKind.MediaCue, m.Name) is var cue && cue != m.Name) s.Media = m with { Name = cue };
                 foreach (var step in s.Actions.Steps) Visit(step, visit);
                 s.Shader = V(ContentKind.MediaCue, s.Shader);
@@ -48,6 +49,7 @@ public static partial class ContentLinks
                 foreach (var s in theme.Slides)
                 {
                     s.MediaAction = V(ContentKind.MediaCue, s.MediaAction);
+                    if (s.Groups.Select(g => V(ContentKind.Group, g)).ToArray() is var uses && !uses.SequenceEqual(s.Groups)) s.Groups = uses;
                     foreach (var o in s.Objects) Object(o);
                 }
                 break;
@@ -343,7 +345,11 @@ public static class ContentNames
         var live = LiveState.Current;
         foreach (var e in Library.All) yield return (ContentKind.Presentation, e.Id, null, e.Title);
         foreach (var i in live.Items) if (Library.Find(i.Id) is null) yield return (ContentKind.Presentation, i.Id, null, i.Title);
-        foreach (var t in ThemeCatalog.All) foreach (var s in t.Slides) yield return (ContentKind.Theme, t.Id, s.Id, ThemeCatalog.PathOf(t, s));
+        foreach (var t in ThemeCatalog.All)
+        {
+            yield return (ContentKind.Theme, t.Id, null, t.Name);
+            foreach (var s in t.Slides) yield return (ContentKind.Theme, t.Id, s.Id, ThemeCatalog.PathOf(t, s));
+        }
         foreach (var p in PropCatalog.All) yield return (ContentKind.Prop, p.Id, null, p.Name);
         foreach (var l in StageLayout.All) yield return (ContentKind.StageLayout, l.Id, null, l.Name);
         foreach (var l in LookCatalog.All) yield return (ContentKind.LayerSet, l.Id, null, l.Name);

@@ -1,0 +1,53 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.ThemePicker"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!--
+        The theme of a presentation or of some slides. Each theme is a group. Its first tile gives each slide the theme slide that is for it,
+        and shows several of them; the others give one theme slide to all. A click applies it, and Ctrl+Z takes it back.
+    -->
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
+    </UserControl.Resources>
+    <Grid Width="592" MaxHeight="520" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="TitleText" Style="{StaticResource SubtitleTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        <GridView x:Name="Tiles" Grid.Row="1" Margin="0,0,-8,0" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnClick"
+                  AutomationProperties.AutomationId="ThemePickerTiles" AutomationProperties.Name="Themes">
+            <GridView.GroupStyle>
+                <GroupStyle HidesIfEmpty="True">
+                    <GroupStyle.HeaderTemplate>
+                        <DataTemplate x:DataType="controls:ThemeTiles">
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        </DataTemplate>
+                    </GroupStyle.HeaderTemplate>
+                </GroupStyle>
+            </GridView.GroupStyle>
+            <GridView.ItemContainerStyle>
+                <Style TargetType="GridViewItem" BasedOn="{StaticResource DefaultGridViewItemStyle}">
+                    <Setter Property="Margin" Value="0,0,8,8" />
+                </Style>
+            </GridView.ItemContainerStyle>
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="controls:ThemeTile">
+                    <StackPanel Width="176" Spacing="2" Padding="0,0,0,8" AutomationProperties.Name="{x:Bind FullName}" ToolTipService.ToolTip="{x:Bind Tip}">
+                        <Grid Height="99" ColumnSpacing="2" RowSpacing="2" CornerRadius="{StaticResource ThumbCornerRadius}">
+                            <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="{x:Bind Second}" /></Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="{x:Bind Second}" /></Grid.ColumnDefinitions>
+                            <controls:ItemImage Item="{x:Bind LookAt(0)}" />
+                            <controls:ItemImage Grid.Column="1" Item="{x:Bind LookAt(1)}" />
+                            <controls:ItemImage Grid.Row="1" Item="{x:Bind LookAt(2)}" />
+                            <controls:ItemImage Grid.Row="1" Grid.Column="1" Item="{x:Bind LookAt(3)}" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind Name}" Margin="6,4,6,0" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <TextBlock Text="{x:Bind Use}" Margin="6,0" Style="{StaticResource SecondaryCaptionTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    </StackPanel>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+    </Grid>
+</UserControl>

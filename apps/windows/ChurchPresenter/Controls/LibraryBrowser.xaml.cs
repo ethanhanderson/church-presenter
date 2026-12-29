@@ -273,7 +273,7 @@ public sealed partial class LibraryBrowser : UserControl
             (UsedIn(r) is { Count: > 0 } u ? string.Join(", ", u) : "Not in a service") + (e.Modified.Length > 0 ? $"\nChanged {e.Modified}" : "")),
         SourceCatalog.Entry s => (string.Join(" · ", new[] { s.Detail, s.Length }.Where(x => x.Length > 0)), "", ""),
         Theme t => (string.Join(", ", t.Slides.Select(x => x.Name)), "",
-            Library.All.Where(e => e.Theme.StartsWith(t.Name + "/", StringComparison.Ordinal)).Select(e => e.Title).ToList() is { Count: > 0 } users
+            Library.All.Where(e => ThemeCatalog.ThemeOf(e.Theme) == t).Select(e => e.Title).ToList() is { Count: > 0 } users
                 ? string.Join(", ", users) : "No library item uses it"),
         PropItem p => (p.Meta, "", ""),
         StageLayout l => (string.Join(", ", l.Objects.Select(x => x.Name)), "",

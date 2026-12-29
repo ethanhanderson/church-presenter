@@ -17,7 +17,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
-On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. On a canvas, the arrow keys move the selected object by 1 pixel (10 with Shift), Delete removes it, and a double click on text edits its words. Clear all also stops the macros that run.
+On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. The arrow keys pass a disabled slide, and a click still shows it. On a canvas, the arrow keys move the selected object by 1 pixel (10 with Shift), Delete removes it, and a double click on text edits its words. Clear all also stops the macros that run.
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output. The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
 
@@ -68,7 +68,14 @@ cpres undo
 - Settings > Agents has two switches. Agents can edit content from the start. To change what the screens show, they need "Control the live output", which is off.
 - To let agents work with a new kind of content, add it to `Commands/Kinds.cs`. To give a command a key, add it to `Data/Shortcuts.cs`.
 
-## Screens
+## Themes
+
+A theme has several theme slides, such as one for verses, one for scripture and one for titles.
+
+- "Use for" in the theme editor says which slide groups and which kinds of presentation a theme slide is for. "Verse" is also for "Verse 2".
+- A presentation, or a layer set for one screen, can use the whole theme. Each slide then takes the theme slide that is for its group, then the one for its kind, then the one for all other slides. A slide that goes to another group takes the look of that group.
+- It can also use one theme slide for all slides, and a slide can have a theme slide of its own.
+
 
 A screen is what an audience or the stage sees. Its outputs are the displays and windows that show it. Settings > Screens has a map of the displays.
 

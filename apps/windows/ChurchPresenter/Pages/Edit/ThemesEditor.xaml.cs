@@ -63,7 +63,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         };
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();
-        ThemeApplyItem.Click += (_, _) => ApplyToItem();
+        ThemeApplyMatch.Click += (_, _) => ApplyToItem(null);
+        ThemeApplyItem.Click += (_, _) => ApplyToItem(_slide);
         ThemeApplySongs.Click += (_, _) => ApplyToSongs();
         ThemePreviewWords.SelectionChanged += (_, _) => { if (!_syncing) Refresh(); };
         SafeAreaToggle.Click += (_, _) => Canvas.ShowSafeArea = SafeAreaToggle.IsChecked == true;
@@ -142,6 +143,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void SyncNavigator()
     {
         if (ThemeName.FocusState == FocusState.Unfocused) ThemeName.Text = _theme?.Name ?? "";
+        foreach (var s in _theme?.Slides ?? []) s.RaiseUse();
         if (!ReferenceEquals(ThemeSlideList.ItemsSource, _theme?.Slides)) ThemeSlideList.ItemsSource = _theme?.Slides;
         if (!ReferenceEquals(ThemeSlideList.SelectedItem, _slide)) ThemeSlideList.SelectedItem = _slide;
         if (!ReferenceEquals(ObjList.Objects, _slide?.Objects)) ObjList.Objects = _slide?.Objects;
@@ -160,6 +162,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         try
         {
             if (ThemeSlideName.Text != _slide.Name) ThemeSlideName.Text = _slide.Name;
+            ThemeUse.Content = _slide.UseText;
             ThemeBackground.Color = _slide.Background;
             var action = _slide.MediaAction;
             List<string> choices = ["None", .. MediaBin.Items.Where(i => !i.IsAudio).Select(i => i.Name)];
@@ -203,7 +206,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeSlideDelete.IsEnabled = has && _theme!.Slides.Count > 1;
         var items = EditSession.TextItems;
         ThemeApply.IsEnabled = has && items.Count > 0;
-        if (items.Count > 0) ThemeApplyItem.Text = $"Apply to {EditSession.CurrentItem.Title}";
+        if (items.Count > 0) (ThemeApplyMatch.Text, ThemeApplyItem.Text) = ($"Apply the theme to {EditSession.CurrentItem.Title}", $"Give all slides of {EditSession.CurrentItem.Title} this theme slide");
         var u = UndoStack.Edit;
         EdUndo.IsEnabled = u.CanUndo;
         EdRedo.IsEnabled = u.CanRedo;
@@ -371,6 +374,49 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ContentNames.Sync();
     }
 
+    /// <summary>The kinds and the groups as check boxes. One that another theme slide has says so, and a check takes it from there.</summary>
+    void OnUseOpening(object? sender, object e)
+    {
+        if (_theme is not { } theme || _slide is not { } slide) return;
+        var boxes = new List<(CheckBox Box, Func<ThemeSlide, bool> Has, string Name)>();
+        CheckBox Choice(string name, Func<ThemeSlide, bool> has)
+        {
+            var box = new CheckBox { IsChecked = has(slide) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, $"Use_{name}");
+            boxes.Add((box, has, name));
+            return box;
+        }
+        void Say() { foreach (var (box, has, name) in boxes) box.Content = theme.Slides.FirstOrDefault(s => s != slide && has(s)) is { } other ? $"{name} (now {other.Name})" : name; }
+        void Commit(IReadOnlyList<string> groups, IReadOnlyList<ItemKind> kinds) { ThemeCatalog.SetUse(theme, slide, groups, kinds); Say(); }
+
+        var form = new StackPanel { Spacing = 2, Width = 300, Margin = new(0, 0, 14, 0) };
+        TextBlock Heading(string text) => new() { Text = text, Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"], Margin = new(0, form.Children.Count == 0 ? 0 : 10, 0, 2) };
+        form.Children.Add(Heading("Slides of a group"));
+        // A group that an agent wrote, such as Verse 2, is in the list while the theme has it.
+        foreach (var group in ThemeCatalog.Groups.Concat(theme.Slides.SelectMany(s => s.Groups)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var box = Choice(group, s => s.Groups.Contains(group, StringComparer.OrdinalIgnoreCase));
+            box.Click += (_, _) => Commit(box.IsChecked == true ? slide.Groups.Append(group).ToArray() : slide.Groups.Where(g => !g.Equals(group, StringComparison.OrdinalIgnoreCase)).ToArray(), slide.Kinds);
+            form.Children.Add(box);
+        }
+        form.Children.Add(Heading("Other slides of"));
+        foreach (var kind in ThemeCatalog.Kinds)
+        {
+            var box = Choice(ThemeCatalog.KindName(kind), s => s.Kinds.Contains(kind));
+            box.Click += (_, _) => Commit(slide.Groups, box.IsChecked == true ? slide.Kinds.Append(kind).ToArray() : slide.Kinds.Where(k => k != kind).ToArray());
+            form.Children.Add(box);
+        }
+        // Some theme slide always has these, so the box is not there to be cleared.
+        bool isDefault = ThemeCatalog.Default(theme) == slide;
+        var others = new CheckBox { IsChecked = isDefault, IsEnabled = !isDefault, Margin = new(0, 10, 0, 0) };
+        others.Content = isDefault ? "All other slides" : $"All other slides (now {ThemeCatalog.Default(theme).Name})";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(others, "Use_Others");
+        others.Click += (_, _) => { ThemeCatalog.SetDefault(theme, slide); (others.Content, others.IsEnabled) = ("All other slides", false); };
+        form.Children.Add(others);
+        Say();
+        UseFlyout.Content = new ScrollViewer { Content = form, MaxHeight = 520 };
+    }
+
     void CommitBackground(Color c) => Edit("Change theme background", _slide?.Background ?? default, c, (s, v) => s.Background = v);
 
     void CommitMedia()
@@ -382,18 +428,19 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     // ---- Apply ----
 
-    void ApplyToItem()
+    void ApplyToItem(ThemeSlide? slide)
     {
         if (EditSession.TextItems.Count == 0) return;
         var item = EditSession.CurrentItem;
-        ApplyTo(new List<ServiceItem> { item }, $"Apply theme to {item.Title}");
+        ApplyTo(new List<ServiceItem> { item }, slide, $"Apply theme to {item.Title}");
     }
 
-    void ApplyToSongs() => ApplyTo(LiveState.Current.Items.Where(i => i.IsSong).ToList(), "Apply theme to every song");
+    void ApplyToSongs() => ApplyTo(LiveState.Current.Items.Where(i => i.IsSong).ToList(), null, "Apply theme to every song");
 
-    void ApplyTo(IReadOnlyList<ServiceItem> items, string name)
+    /// <param name="slide">The theme slide for all slides, or null: each one takes the theme slide that is for it.</param>
+    void ApplyTo(IReadOnlyList<ServiceItem> items, ThemeSlide? slide, string name)
     {
-        if (_theme is not { } theme || _slide is not { } slide || items.Count == 0) return;
+        if (_theme is not { } theme || items.Count == 0) return;
         var (apply, back) = ThemeCatalog.Steps(theme, slide, items.SelectMany(i => i.Slides).ToList());
         UndoStack.Edit.Do(name, apply, back);
     }

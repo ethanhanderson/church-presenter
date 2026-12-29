@@ -27,7 +27,7 @@ public sealed class LookRow
     /// <summary>The note, and what is not usual about the set.</summary>
     public string Line => string.Join(" · ", new[] { UsedBy, WordsLine(Look), Look.Masks.Values.Count(m => MaskCatalog.Find(m) is not null) switch { 0 => "", 1 => "1 mask", var n => $"{n} masks" }, Look.Note }.Where(t => t.Length > 0));
     /// <summary>How the words of the slides look in a set, when it is not as on the slide.</summary>
-    static string WordsLine(Look look) => look.Theme.Length > 0 ? ThemeCatalog.Find(look.Theme) is null ? $"Words: {look.Theme} (deleted)" : $"Words: {look.Theme.Replace("/", " › ")}" : look.LowerThird ? "Lower third" : "";
+    static string WordsLine(Look look) => look.Theme.Length > 0 ? ThemeCatalog.Exists(look.Theme) ? $"Words: {ThemeCatalog.TextOf(look.Theme)}" : $"Words: {look.Theme} (deleted)" : look.LowerThird ? "Lower third" : "";
     public List<LookCell> Cells => LiveState.Current.Layers.Where(l => l.IsVisual).Select(l => new LookCell(Look, l)).ToList();
     public string MasksName => $"Words and masks of {Look.Name}";
     public string MoreName => $"More options for {Look.Name}";
@@ -141,18 +141,19 @@ public sealed partial class LayerSetsSettingsPage : Page
 
     const string AsOnSlide = "As on each slide", OnPlate = "Lower third plate";
 
-    /// <summary>Every theme slide as "Theme/Slide", in the order of the library.</summary>
-    static IEnumerable<string> ThemeSlides => ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => ThemeCatalog.PathOf(t, s)));
+    /// <summary>Every theme, and after it each of its slides as "Theme/Slide", in the order of the library.</summary>
+    static IEnumerable<string> ThemePaths => ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => ThemeCatalog.PathOf(t, s)).Prepend(t.Name));
+    static string Named(string path) => ThemeCatalog.Matches(path) ? $"{path} › match each slide" : ThemeCatalog.TextOf(path);
 
     /// <summary>A form in a flyout: how the words of a slide look in this set, and the mask of each layer. The screens follow at once.</summary>
     void OnMasks(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LookRow { Look: var look } } b) return;
         var form = new StackPanel { Width = 288, Spacing = 12, Margin = new(0, 0, 16, 0) };
-        var themes = ThemeSlides.ToList();
+        var themes = ThemePaths.ToList();
         var words = new ComboBox
         {
-            Header = "Words of the slides", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = themes.Select(t => t.Replace("/", " › ")).Prepend(OnPlate).Prepend(AsOnSlide).ToArray(),
+            Header = "Words of the slides", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = themes.Select(Named).Prepend(OnPlate).Prepend(AsOnSlide).ToArray(),
             PlaceholderText = look.Theme.Length > 0 ? $"{look.Theme} (deleted)" : "", SelectedIndex = look.Theme.Length > 0 ? themes.IndexOf(look.Theme) is >= 0 and var t ? t + 2 : -1 : look.LowerThird ? 1 : 0,
         };
         AutomationProperties.SetAutomationId(words, "WordsOfSlides");

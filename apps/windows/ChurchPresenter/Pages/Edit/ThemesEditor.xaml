@@ -79,8 +79,11 @@
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE73E;" FontSize="16" /><TextBlock Text="Apply" /></StackPanel>
                     <DropDownButton.Flyout>
                         <MenuFlyout Placement="BottomEdgeAlignedRight">
-                            <MenuFlyoutItem x:Name="ThemeApplyItem" Text="Apply to this item" AutomationProperties.AutomationId="ThemeApplyItem" />
-                            <MenuFlyoutItem x:Name="ThemeApplySongs" Text="Apply to every song in the service" AutomationProperties.AutomationId="ThemeApplySongs" />
+                            <!-- The whole theme gives each slide the theme slide that is for it. -->
+                            <MenuFlyoutItem x:Name="ThemeApplyMatch" Text="Apply the theme to this item" AutomationProperties.AutomationId="ThemeApplyMatch" />
+                            <MenuFlyoutItem x:Name="ThemeApplySongs" Text="Apply the theme to every song in the service" AutomationProperties.AutomationId="ThemeApplySongs" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem x:Name="ThemeApplyItem" Text="Give all slides this theme slide" AutomationProperties.AutomationId="ThemeApplyItem" />
                         </MenuFlyout>
                     </DropDownButton.Flyout>
                 </DropDownButton>
@@ -114,7 +117,10 @@
                                 <Border CornerRadius="{StaticResource ThumbCornerRadius}">
                                     <controls:ItemImage Item="{x:Bind}" />
                                 </Border>
-                                <TextBlock Grid.Row="1" Margin="4,0" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <StackPanel Grid.Row="1" Margin="4,0">
+                                    <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyTextBlockStyle}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="{x:Bind UseText, Mode=OneWay}" Style="{StaticResource SecondaryCaptionTextStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -157,6 +163,15 @@
                         <StackPanel x:Name="ThemeSlideTab" Spacing="14" AutomationProperties.AutomationId="ThemeSlideTab">
                             <TextBlock Text="Theme slide" Style="{StaticResource BodyStrongTextBlockStyle}" />
                             <TextBox x:Name="ThemeSlideName" Header="Name" AutomationProperties.AutomationId="ThemeSlideName" />
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Use for" />
+                                <DropDownButton x:Name="ThemeUse" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="ThemeUse">
+                                    <DropDownButton.Flyout>
+                                        <Flyout x:Name="UseFlyout" Placement="LeftEdgeAlignedTop" Opening="OnUseOpening" />
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+                                <TextBlock Text="When a presentation or a layer set uses the whole theme, these slides take this one." TextWrapping="Wrap" Style="{StaticResource EditorHintTextStyle}" />
+                            </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Background" />
                                 <editor:ColorWell x:Name="ThemeBackground" AutomationProperties.AutomationId="ThemeBackground" AutomationProperties.Name="Background" />

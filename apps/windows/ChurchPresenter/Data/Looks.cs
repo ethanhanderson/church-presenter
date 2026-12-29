@@ -24,8 +24,8 @@ public sealed class Look : IContent
     /// <summary>The layers of the user that do not show, by key. A layer that is added later shows, because nobody hid it.</summary>
     [Stored, SkipEmpty] public SortedSet<string> Hides { get; } = new(StringComparer.Ordinal);
     /// <summary>
-    /// The theme slide that the words of every slide take on this screen, as "Theme/Slide"; empty for the look that each slide has. So a
-    /// stream can have small words at the bottom while the room has large ones. It goes before <see cref="LowerThird"/>.
+    /// The theme that the slides take on this screen; empty for the look that each slide has. "Theme" gives each slide the theme slide that is for it, and
+    /// "Theme/Slide" gives all of them this one. So a stream can have small words at the bottom while the room has large ones. It goes before <see cref="LowerThird"/>.
     /// </summary>
     [SkipEmpty] public string Theme { get; set; } = "";
     static readonly string[] BuiltIn = ["msg", "props", "ann", "slide", "media"];

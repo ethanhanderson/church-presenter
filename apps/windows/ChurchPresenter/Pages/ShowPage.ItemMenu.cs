@@ -70,7 +70,7 @@ public sealed partial class ShowPage
         AddArrangements(menu.Items, g.Item);
     }
 
-    /// <param name="at">The row or button that the transition picker opens beside.</param>
+    /// <param name="at">The row or button that the theme and transition pickers open beside.</param>
     void FillItemMenu(MenuFlyout menu, ServiceItem item, FrameworkElement at)
     {
         var items = menu.Items;
@@ -84,7 +84,7 @@ public sealed partial class ShowPage
             items.Add(MenuCommand("Edit in Reflow", "\uE8D2", true, () => EditPage.Open(item, Edit.PresentationView.Reflow)));
             items.Add(new MenuFlyoutSeparator());
             if (item.IsSong) AddArrangements(AddSub(items, "Arrangement", "\uE8FD"), item);
-            AddThemes(AddSub(items, "Theme", "\uE790"), item);
+            items.Add(MenuCommand(item.Theme.Length > 0 ? $"Theme: {ThemeCatalog.TextOf(item.Theme)}…" : "Theme…", "\uE790", true, () => ThemePicker.Open(at, item)));
             AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
             AddDestinations(AddSub(items, "Layer", "\uE81E"), item);
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
@@ -139,17 +139,6 @@ public sealed partial class ShowPage
             });
         items.Add(new MenuFlyoutSeparator());
         items.Add(MenuCommand("Edit arrangements…", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Reflow)));
-    }
-
-    static void AddThemes(IList<MenuFlyoutItemBase> items, ServiceItem item)
-    {
-        foreach (var theme in ThemeCatalog.All)
-        {
-            var sub = new MenuFlyoutSubItem { Text = theme.Name };
-            foreach (var slide in theme.Slides)
-                AddChoice(sub.Items, slide.Name, "theme", item.Theme == ThemeCatalog.PathOf(theme, slide), () => ThemeCatalog.ApplyTo(item, theme, slide));
-            items.Add(sub);
-        }
     }
 
     void AddDestinations(IList<MenuFlyoutItemBase> items, ServiceItem item)

@@ -261,7 +261,7 @@ public static class AppLibrary
         // Content names a background as it names a media item.
         ContentNames.Index(rows.Where(r => r.Kind != ContentKind.Theme).Select(r => (r.Kind == ContentKind.Shader && r.Json.Contains("\"Use\":\"Background\"", StringComparison.Ordinal) || r.Kind == ContentKind.Input ? ContentKind.MediaCue : r.Kind, r.Id, (Guid?)null, r.Name)));
         foreach (var r in rows.Where(r => r.Kind == ContentKind.Theme)) Place(r);
-        ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s)))));
+        ContentNames.Index(ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (ContentKind.Theme, t.Id, (Guid?)s.Id, ThemeCatalog.PathOf(t, s))).Prepend((ContentKind.Theme, t.Id, null, t.Name))));
         foreach (var r in rows.Where(r => r.Kind != ContentKind.Theme)) Place(r);
         MediaBin.ShowContent();
         ContentNames.Sync();

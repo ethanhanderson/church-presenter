@@ -44,7 +44,7 @@ public static class AgentProtocol
         new("undo", "", "Undoes your last change, if nobody changed anything after it"),
         new("text", "<presentation> [--out file]", "The words of a presentation as plain text: [Verse 1] starts a group, an empty line starts a slide"),
         new("set-text", "<presentation> [file] [--kind song|presentation] [--theme T/S] [--folder F] [--headings] [--revision R] [--dry-run] [--force]", "Writes the words from that text form. Makes the presentation when it is new. With --headings, a new song can have lines such as Verse 1 or Chorus: in place of [Verse 1]"),
-        new("apply-theme", "<theme/slide> <presentation>... [--folder F] [--dry-run]", "Gives presentations the style of a theme slide, as one undo step"),
+        new("apply-theme", "<theme[/slide]> <presentation>... [--folder F] [--dry-run]", "Gives presentations the style of a theme, as one undo step: of one theme slide, or of the one that is for each slide"),
         new("import", "<file>... [--folder F]", "Copies media or audio files into the library"),
         new("render", "<kind> <name> --out file.png [--slide n] [--width n]", "A picture of a presentation, theme, prop, stage-layout, shader or effect, or of a screen now: render screen Lobby --out a.png. It is what the displays show; a video shows its still"),
         new("live", "'<line>'... [--dry-run] [--force]", "Runs script lines on the live output: live 'goto(\"Doxology\")' 'look(\"Teaching\")'. describe live lists the functions"),

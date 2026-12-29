@@ -17,14 +17,12 @@ namespace ChurchPresenter.Pages.Edit;
 /// </summary>
 public sealed partial class SlidesEditor : UserControl, IEditorView
 {
-    sealed record ThemeChoice(Theme Theme, ThemeSlide Slide);
 
     ServiceItem? _item;
     Slide? _slide;
     CanvasObject? _obj;
     int _index;
     List<SlideItem> _rows = [];
-    List<ThemeChoice> _themes = [];
     // Set while code fills a control, so the control's own events do not write back.
     bool _syncing, _hooked, _scaleDirty;
     double _scaleStart = 1;
@@ -388,8 +386,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
             SongEdit.EnsureArrangements(item);
             SetChoices(PresArrangement, item.Arrangements.Select(a => a.Name).ToList(), item.Arrangement);
         }
-        _themes = ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => new ThemeChoice(t, s))).ToList();
-        SetChoices(PresTheme, _themes.Select(c => ThemeCatalog.PathOf(c.Theme, c.Slide)).ToList(), item.Theme);
+        PresTheme.Content = ThemeCatalog.TextOf(item.Theme);
         PresTextScale.Value = Math.Round(item.TextScale * 100);
         PresTextScale.Header = $"Text size · {PresTextScale.Value}%";
         _scaleStart = item.TextScale;
@@ -422,6 +419,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SetChoices(SlideLabelBox, new[] { NoLabel }.Concat(LabelCatalog.All.Select(l => l.Name).Union(item.Slides.Select(s => s.SlideLabel).Where(l => l.Length > 0))).ToList(), label);
         if (SlideLabelBox.Text != label) SlideLabelBox.Text = label;
         SetChoices(SlideGroupBox, GroupCatalog.Choices(item), slide.Group);
+        SlideThemePanel.Visibility = Vis(item.HasWords);
+        SlideTheme.Content = slide.Theme.Length > 0 ? ThemeCatalog.TextOf(slide.Theme) : ThemeCatalog.For(item.Theme, slide) is { } match ? $"As the presentation ({match.Name})" : "No theme";
         SlideEnabled.IsOn = slide.IsEnabled;
         if (SlideHotKey.Text != slide.KeyText) SlideHotKey.Text = slide.KeyText;
         HotKeyNote.Text = Shortcuts.SlideNote(slide) ?? "";
@@ -495,12 +494,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnEditArrangements(object sender, RoutedEventArgs e) => EditPage.Open(EditSession.CurrentItem, PresentationView.Reflow);
 
-    void OnThemeChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncing || _item is not { } item || PresTheme.SelectedIndex < 0 || PresTheme.SelectedIndex >= _themes.Count) return;
-        var choice = _themes[PresTheme.SelectedIndex];
-        ThemeCatalog.ApplyTo(item, choice.Theme, choice.Slide);
-    }
+    void OnPickTheme(object sender, RoutedEventArgs e) { if (_item is { } item) ThemePicker.Open(PresTheme, item, FlyoutPlacementMode.Left); }
+    void OnPickSlideTheme(object sender, RoutedEventArgs e) { if (_slide is { } slide) ThemePicker.Open(SlideTheme, new[] { slide }, side: FlyoutPlacementMode.Left); }
 
     void OnScaleChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {

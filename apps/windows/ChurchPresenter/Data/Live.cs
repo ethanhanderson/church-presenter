@@ -184,6 +184,8 @@ public sealed class Slide : Observable
     }
     /// <summary>A shader of the library that is behind the slide's objects, by name; empty for none. It goes when the slide goes.</summary>
     public string Shader { get; set => Set(ref field, value); } = "";
+    /// <summary>The theme slide that somebody chose for this slide alone, as "Theme/Slide"; empty for the one that its presentation gives it.</summary>
+    [SkipEmpty] public string Theme { get; set => Set(ref field, value); } = "";
     public string Label => $"{Number} · {Group}";
     public string NumberText => Number.ToString();
     /// <summary>An operator note, shown in Table view only. Never sent to a screen.</summary>
@@ -195,7 +197,7 @@ public sealed class Slide : Observable
     public void CopyFrom(Slide other)
     {
         Text = other.Text; Group = other.Group; GroupColor = other.GroupColor; SlideLabel = other.SlideLabel; IsEnabled = other.IsEnabled;
-        HotKey = other.HotKey; Media = other.Media; Transition = other.Transition; Shader = other.Shader; Notes = other.Notes;
+        HotKey = other.HotKey; Media = other.Media; Transition = other.Transition; Shader = other.Shader; Notes = other.Notes; Theme = other.Theme;
         BgA = other.BgA; BgB = other.BgB; IsMedia = other.IsMedia; IsTransparent = other.IsTransparent;
         // The editor and its undo steps hold the objects, so those stay the same objects too.
         if (_objects is null) StoredObjects = other.StoredObjects;
@@ -259,7 +261,10 @@ public sealed class ServiceItem : Observable, IContent
     /// <summary>The groups the item had after its last edit, so the next edit can tell which group is new.</summary>
     public IReadOnlyList<string>? KnownGroups { get; set; }
     string _theme = "";
-    /// <summary>The theme slide the item uses, as "Theme/Slide"; empty for none.</summary>
+    /// <summary>
+    /// The theme of the item; empty for none. "Theme" gives each slide the theme slide that is for its group or kind, and "Theme/Slide" gives all of
+    /// them this one. See <see cref="ThemeCatalog.For"/>.
+    /// </summary>
     public string Theme { get => _theme; set => Set(ref _theme, value); }
     /// <summary>How its slides come on; null for the transition of all slides.</summary>
     public Transition? Transition { get; set => Set(ref field, value); }

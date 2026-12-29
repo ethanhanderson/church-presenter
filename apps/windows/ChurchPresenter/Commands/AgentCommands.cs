@@ -265,9 +265,7 @@ public static class AgentCommands
     static void Style(ServiceItem copy, string path)
     {
         var theme = Kinds.All.First(k => k.Key == "theme");
-        // A theme with one slide needs only its name.
-        if (!path.Contains('/')) path = ThemeCatalog.All.First(t => t.Id.ToString() == theme.Find(path).Id) is { Slides: [var only] } t ? ThemeCatalog.PathOf(t, only)
-            : throw CommandException.Usage($"The theme {path} has more than one slide. Name one of them: {string.Join(", ", ThemeCatalog.All.First(x => x.Name.Equals(path, StringComparison.OrdinalIgnoreCase)).Slides.Select(s => $"{path}/{s.Name}"))}.");
+        if (!path.Contains('/')) { ThemeCatalog.Steps(ThemeCatalog.All.First(t => t.Id.ToString() == theme.Find(path).Id), null, copy.Slides).Do(); return; }
         var found = ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => (Theme: t, Slide: s))).Where(x => ThemeCatalog.PathOf(x.Theme, x.Slide).Equals(path, StringComparison.OrdinalIgnoreCase)).ToList();
         if (found.Count == 0) throw CommandException.NotFound($"No theme slide is \"{path}\". They are {string.Join(", ", ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => ThemeCatalog.PathOf(t, s))))}.");
         ThemeCatalog.Apply(found[0].Theme, found[0].Slide, copy.Slides);

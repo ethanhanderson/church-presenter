@@ -131,7 +131,7 @@ public static class SlideActionMenu
     /// </summary>
     /// <param name="anchor">Where the words box for a stage message opens: the card.</param>
     /// <param name="changed">Called after each change, so the card redraws its badges.</param>
-    /// <param name="selected">The slides that get the transition: the selection when the card is in it.</param>
+    /// <param name="selected">The slides that get the theme slide or the transition: the selection when the card is in it.</param>
     public static MenuFlyout ForSlide(Slide slide, LiveState live, FrameworkElement anchor, Action changed, Action openInEditor, IReadOnlyList<Slide> selected)
     {
         var menu = new MenuFlyout();
@@ -160,6 +160,8 @@ public static class SlideActionMenu
             // A cue has no slide of its own that could come with a transition; the files that it plays have theirs.
             if (slide.Item.Kind == ItemKind.Cue) return;
             menu.Items.Add(new MenuFlyoutSeparator());
+            var words = selected.Where(s => s.Item.HasWords).ToList();
+            if (words.Count > 0) menu.Items.Add(BinMenu.Command(slide.Theme.Length > 0 ? $"Theme slide: {ThemeCatalog.TextOf(slide.Theme)}…" : "Theme slide…", "\uE790", true, () => ThemePicker.Open(anchor, words, changed)));
             var place = TransitionPlace.Of(selected);
             menu.Items.Add(BinMenu.Command(slide.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, true, () => TransitionPicker.Open(anchor, place, changed)));
         };

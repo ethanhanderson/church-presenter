@@ -271,7 +271,7 @@ public static partial class SongEdit
             if (!colors.TryGetValue(group, out var color)) colors[group] = color = GroupCatalog.Find(group)?.Color ?? GroupPalette.Next(colors.Values);
             var slide = i < old.Count ? old[i] : NewSlide(item, template, group, color);
             if (i >= old.Count && old.Count > 0) ThemeCatalog.CopyLook(old[^1], slide);
-            slide.Group = group;
+            ThemeCatalog.Regroup(slide, group);
             slide.GroupColor = color;
             slide.Text = words;
             result.Add(slide);
@@ -391,7 +391,7 @@ public static partial class SongEdit
     }
 
     /// <summary>"Chorus 2" has the color of the chorus when the library does not have it.</summary>
-    static Color ColorFor(string group) => (GroupCatalog.Find(group) ?? GroupCatalog.Find(group.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd()))?.Color ?? GroupPalette.Slate;
+    static Color ColorFor(string group) => (GroupCatalog.Find(group) ?? GroupCatalog.Find(GroupCatalog.Family(group)))?.Color ?? GroupPalette.Slate;
 
     static bool IsGroupLine(string line)
     {
@@ -468,11 +468,15 @@ public static partial class SongEdit
 
     /// <summary>The slides of an item, their order, words and groups, and the order of each arrangement, for undo.</summary>
     public sealed record Snapshot(IReadOnlyList<Slide> Slides, IReadOnlyList<(string Text, string Group, Color GroupColor, string Label, bool Enabled)> State,
-        IReadOnlyList<(SongArrangement Arrangement, IReadOnlyList<string> Order)> Orders);
+        IReadOnlyList<(SongArrangement Arrangement, IReadOnlyList<string> Order)> Orders)
+    {
+        /// <summary>The look of each slide, for a theme that matches by itself: a slide in another group has another look. Null for other presentations.</summary>
+        internal IReadOnlyList<ThemeCatalog.SlideLook>? Looks { get; init; }
+    }
 
     public static Snapshot Take(ServiceItem item) =>
         new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList(),
-            item.Arrangements.Select(a => (a, (IReadOnlyList<string>)a.Order.ToList())).ToList());
+            item.Arrangements.Select(a => (a, (IReadOnlyList<string>)a.Order.ToList())).ToList()) { Looks = ThemeCatalog.Matches(item.Theme) ? item.Slides.Select(ThemeCatalog.LookOf).ToList() : null };
 
     /// <summary>Puts the item back as the snapshot had it: the same slide objects, in that order, with those words and groups.</summary>
     public static void Restore(ServiceItem item, Snapshot snapshot)
@@ -483,6 +487,7 @@ public static partial class SongEdit
         {
             var (text, group, color, label, enabled) = snapshot.State[i];
             var slide = snapshot.Slides[i];
+            if (slide.Group != group && snapshot.Looks is { } looks) ThemeCatalog.Put(slide, looks[i]);
             slide.Text = text; slide.Group = group; slide.GroupColor = color; slide.SlideLabel = label; slide.IsEnabled = enabled;
         }
         foreach (var (arrangement, order) in snapshot.Orders)
@@ -500,7 +505,7 @@ public static partial class SongEdit
     {
         if (slide.Group == group) return;
         var color = GroupColor(item, group);
-        slide.Group = group;
+        ThemeCatalog.Regroup(slide, group);
         slide.GroupColor = color;
         Finish(item);
     }
@@ -630,6 +635,7 @@ public static partial class SongEdit
     {
         var copy = NewSlide(item, source, source.Group, source.GroupColor);
         copy.Text = text;
+        copy.Theme = source.Theme;
         foreach (var o in source.Objects)
         {
             if (o.IsSlideText) copy.Objects.First(x => x.IsSlideText).CopyStyleFrom(o, geometry: true);

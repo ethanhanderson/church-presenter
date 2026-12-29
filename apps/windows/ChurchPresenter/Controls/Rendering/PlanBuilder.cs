@@ -167,7 +167,8 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
             case LayerKind.Media:
                 return [Media(layer.Key, st.Cue, all, 0)];
             case LayerKind.Slide:
-                return Slide(SlideOf(o), look.LowerThird, w, h, ThemeCatalog.Find(look.Theme));
+                var shown = SlideOf(o);
+                return Slide(shown, look.LowerThird && !ThemeCatalog.Exists(look.Theme), w, h, shown is null ? null : ThemeCatalog.For(look.Theme, shown));
             case LayerKind.Announcements:
                 // A shader of an announcement shows the words of that announcement. Its layer has no short form for a lower third.
                 var live = _live;
@@ -333,7 +334,7 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     /// <param name="theme">The theme slide that this screen puts on every slide, or null for the look of the slide itself.</param>
     Items<PlanItem> Slide(Slide? slide, bool lowerThird, double w, double h, ThemeSlide? theme = null)
     {
-        if (lowerThird && theme is null)
+        if (lowerThird)
             return [Words(slide is { IsMedia: true } ? "" : slide?.Text.Replace('\n', ' ') ?? "", 56 * (slide?.Item.TextScale ?? 1), 600, Colors.White, new(120, 0, Math.Max(1, w - 240), Math.Max(0, h - 90))) with
             {
                 Align = TextAlign.Left, VAlign = TextVAlign.Bottom, Margin = new(48, 28, 48, 28), Plate = Color.FromArgb(0xCC, 0, 0, 0), PlateRadius = 12,
@@ -352,13 +353,13 @@ sealed class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<string, int> 
     static List<CanvasObject> InTheme(Slide slide, ThemeSlide theme)
     {
         var style = theme.TextBox;
-        int at = theme.Objects.IndexOf(style);
         var words = style.Clone();
         words.Text = slide.Text;
         (words.IsSlideText, words.Owner) = (true, slide); // After the text, because then a change of the text is an edit of the slide.
         var own = slide.Objects.Where(o => !o.FromTheme).Select(o => o.IsSlideText ? words : o).ToList();
-        own.InsertRange(own.IndexOf(words) + 1, theme.Objects.Skip(at + 1));
-        return [.. theme.Objects.Take(at), .. own];
+        var (below, above) = theme.Layers();
+        own.InsertRange(own.IndexOf(words) + 1, above);
+        return [.. below, .. own];
     }
 
     string WordsOf(Slide s, CanvasObject o) => s.IsMedia && o.IsSlideText ? "" : o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text, onSlide: true));
