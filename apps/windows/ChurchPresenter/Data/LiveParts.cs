@@ -36,6 +36,17 @@ public static partial class LiveParts
     /// <summary>What a Live object shows, for a person.</summary>
     public static string NameOf(string source) => ScreenOf(source) is { } key ? LiveState.Current.FindScreen(key)?.Name ?? "Deleted screen" : source == NextSlide ? "Next slide" : "Current slide";
 
+    /// <summary>
+    /// The name of an object that starts to show another source. It follows the source, also when it has a number, such as "Next slide 2".
+    /// A name that the user gave stays.
+    /// </summary>
+    public static string NameFor(CanvasObject o, string source, IEnumerable<string> others)
+    {
+        var was = NameOf(o.Source);
+        bool follows = o.Name == was || o.Name.StartsWith(was + " ") && int.TryParse(o.Name.AsSpan(was.Length + 1), out _);
+        return follows ? Library.FreeName(NameOf(source), others) : o.Name;
+    }
+
     // ---- Objects. Their words get smaller when there are too many, because people read them from far away. ----
 
     static readonly Color White = Color.FromArgb(255, 255, 255, 255), Gray = Color.FromArgb(255, 0xA1, 0xA1, 0xAA), Amber = Color.FromArgb(255, 0xFB, 0xBF, 0x24), Red = Color.FromArgb(255, 0xC4, 0x2B, 0x1C);

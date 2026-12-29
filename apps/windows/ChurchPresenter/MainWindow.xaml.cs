@@ -442,7 +442,7 @@ public sealed partial class MainWindow : Window
         a.Handled = true;
         _live.RedoLast();
     }
-    void OnPageKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { Nav.SelectedItem = Nav.MenuItems[s.Key - VirtualKey.Number1]; a.Handled = true; }
+    void OnPageKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { if (Search.Text.Length > 0) CloseSearch(); Nav.SelectedItem = Nav.MenuItems[s.Key - VirtualKey.Number1]; a.Handled = true; }
     void ShowNextSample()
     {
         int i = Array.IndexOf(LiveState.Scenarios, _live.Scenario);
@@ -519,10 +519,27 @@ public sealed partial class MainWindow : Window
         _beforeSearch = e.OldFocusedElement is Control c ? new(c) : null;
     }
 
+    /// <summary>
+    /// The user went on to something else, so the words of the search go. A click on a result, or on a button in it, still belongs to the
+    /// search. When another app comes to the front, nothing here gets the focus, and the words stay.
+    /// </summary>
+    void OnGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (Search.Text.Length == 0) return;
+        for (var d = e.OriginalSource as DependencyObject; d is not null; d = VisualTreeHelper.GetParent(d))
+            if (ReferenceEquals(d, Search) || d is ContentControl { Content: SearchHit } or FrameworkElement { Tag: SearchHit }) return;
+        ClearSearch();
+    }
+
     void CloseSearch()
     {
         if (_beforeSearch?.TryGetTarget(out var before) == true && before.IsLoaded) before.Focus(FocusState.Programmatic);
         else (ContentFrame.Content as Control)?.Focus(FocusState.Programmatic);
+        ClearSearch();
+    }
+
+    void ClearSearch()
+    {
         Search.Text = "";
         Search.ItemsSource = null;
         Search.IsSuggestionListOpen = false;

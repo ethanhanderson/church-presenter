@@ -233,13 +233,12 @@ public sealed partial class ObjectInspector : UserControl
         box.SelectedIndex = at;
     }
 
-    /// <summary>The name follows what the object shows, until the user gives it a name of its own.</summary>
-    static void SetSource(CanvasObject o, string source)
+    void OnSource(object s, SelectionChangedEventArgs e)
     {
-        if (o.Name == LiveParts.NameOf(o.Source)) o.Name = LiveParts.NameOf(source);
-        o.Source = source;
+        if (_loading || Target is not { } t || InsSource.SelectedIndex < 0 || _sources[InsSource.SelectedIndex] is not { } source || source == t.Source) return;
+        var others = (Canvas?.Objects ?? []).Where(o => o != t).Select(o => o.Name);
+        Change("source", "Change what it shows", o => (o.Source, o.Name), (o, v) => (o.Source, o.Name) = v, (source, LiveParts.NameFor(t, source, others)), true);
     }
-    void OnSource(object s, SelectionChangedEventArgs e) { if (InsSource.SelectedIndex >= 0) Change("source", "Change what it shows", o => o.Source, SetSource, _sources[InsSource.SelectedIndex], true); }
     void OnShow(object s, SelectionChangedEventArgs e) => Change("show", "Change when it shows", o => (o.Show, o.ShowFor), (o, v) => (o.Show, o.ShowFor) = v, ((ShowRule)Math.Max(0, InsShow.SelectedIndex), ""), true);
     void OnShowFor(object s, SelectionChangedEventArgs e) { if (InsShowFor.SelectedIndex >= 0) Change("show for", "Change when it shows", o => o.ShowFor, (o, v) => o.ShowFor = v, _showsFor[InsShowFor.SelectedIndex], true); }
 

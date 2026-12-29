@@ -23,6 +23,32 @@ public sealed class StageTests
         Live.ClearAll();
     }
 
+    [TestMethod]
+    public void TheNameOfALiveObjectFollowsWhatItShows()
+    {
+        CanvasObject Shows(string name) => new() { Kind = CanvasKind.Live, Name = name, Source = LiveParts.CurrentSlide };
+        Assert.AreEqual("Next slide", LiveParts.NameFor(Shows("Current slide"), LiveParts.NextSlide, []));
+        Assert.AreEqual("Next slide 2", LiveParts.NameFor(Shows("Current slide 3"), LiveParts.NextSlide, ["Next slide"]));
+        Assert.AreEqual(Main.Name, LiveParts.NameFor(Shows("Current slide"), LiveParts.ScreenPrefix + Main.Key, []));
+        Assert.AreEqual("For the band", LiveParts.NameFor(Shows("For the band"), LiveParts.NextSlide, []), "a name of the user stays");
+        Assert.AreEqual("Current slide big", LiveParts.NameFor(Shows("Current slide big"), LiveParts.NextSlide, []));
+    }
+
+    [TestMethod]
+    public void ALayerSetThatOnlyALookUsesIsNotUnused()
+    {
+        var set = new Look("Quiet", "");
+        ContentLists.Add("Add", set);
+        var row = new Pages.LookRow { Look = set };
+        Assert.AreEqual("Not used", row.UsedBy);
+        ContentLists.Add("Add", new LookPreset("Prayer", "", new() { [Main.Key] = "Quiet" }));
+        Assert.AreEqual("Used by Prayer", row.UsedBy);
+        var before = Main.Look;
+        Main.Look = "Quiet";
+        Assert.AreEqual(Main.Name, row.UsedBy);
+        Main.Look = before;
+    }
+
     void Open() { AppLibrary.Open(new LibraryPaths(_root)); Assert.AreEqual("", AppLibrary.Problem); }
 
     [TestCleanup]

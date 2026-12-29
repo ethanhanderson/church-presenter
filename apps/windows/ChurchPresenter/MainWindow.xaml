@@ -10,7 +10,7 @@
     </Window.SystemBackdrop>
 
     <!-- Hidden: the shortcuts are in the tooltips already; WinUI otherwise floats a lone "F1" tip at the top of the screen. -->
-    <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
+    <Grid x:Name="Root" GotFocus="OnGotFocus" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -62,11 +62,12 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <Button HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Tag="{x:Bind}" Click="OnPassageAdd"
+                                    <!-- A press that took the focus from the search box would close the list before the click. -->
+                                    <Button AllowFocusOnInteraction="False" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Tag="{x:Bind}" Click="OnPassageAdd"
                                             AutomationProperties.Name="{x:Bind ActionName}" ToolTipService.ToolTip="{x:Bind Action}">
                                         <TextBlock Text="{x:Bind Action}" TextTrimming="CharacterEllipsis" />
                                     </Button>
-                                    <Button Grid.Column="1" Content="Show now" Tag="{x:Bind}" Click="OnPassageShow"
+                                    <Button AllowFocusOnInteraction="False" Grid.Column="1" Content="Show now" Tag="{x:Bind}" Click="OnPassageShow"
                                             AutomationProperties.Name="{x:Bind ShowName}" />
                                 </Grid>
                             </StackPanel>

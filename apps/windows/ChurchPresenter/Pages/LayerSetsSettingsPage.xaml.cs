@@ -31,12 +31,15 @@ public sealed class LookRow
     public List<LookCell> Cells => LiveState.Current.Layers.Where(l => l.IsVisual).Select(l => new LookCell(Look, l)).ToList();
     public string MasksName => $"Words and masks of {Look.Name}";
     public string MoreName => $"More options for {Look.Name}";
+    /// <summary>The screens that have the set now. When none has it, the looks, macros and slides that can give it to a screen: it is not free to delete then.</summary>
     public string UsedBy
     {
         get
         {
             var names = LiveState.Current.Screens.Where(s => s.Group == ScreenGroup.Audience && s.Look == Look.Name).Select(s => s.Name).ToList();
-            return names.Count == 0 ? "Not used" : string.Join(", ", names);
+            if (names.Count > 0) return string.Join(", ", names);
+            var users = AppLibrary.UsedBy(Look.Id).Distinct().ToList();
+            return users.Count == 0 ? "Not used" : $"Used by {string.Join(", ", users.Take(3))}{(users.Count > 3 ? $" and {users.Count - 3} more" : "")}";
         }
     }
 }
