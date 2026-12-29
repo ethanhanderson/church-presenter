@@ -15,12 +15,16 @@ These ProPresenter features have a counterpart now, so the catalog does not list
 - Show view: playlist, slide grid, easy view and table view, media bin, audio bin, preview with a screen picker, clear buttons and clear groups.
 - Show panels: Audio, Stage (with stage message), Timers, Messages, Props, Macros.
 - Edit view: slide canvas, object inspector, label, hot key, enabled, notes, theme, arrangement, slide background media.
+- Text: letter spacing, line spacing and a soft shadow.
+- Media: speed, flip, trim and an end action for each item.
+- Service items without words: a cue is a list of actions, such as a video with a look and a timer. The layers that its actions do not name stay as they are. A header can have a color.
+- Props and stage layouts on a canvas with the objects of a slide. Several props can be live together, each with its own transition and time to clear. A stage layout has live parts, such as the words, the next item, a timer, or the picture of another screen.
 - Reflow editor with one text box for each slide.
 - Bible view: the scripture dialog and lookup.
 - More menu: Stage editor, Theme editor and Props editor (Edit page tabs).
 - Screens: audience and stage screens on displays, rehearsal windows, Identify (Settings › Screens). NDI output waits for the compositor (`roadmap.md`, section 2).
 - Slide actions (S1 in `roadmap.md`): "Add action" in the slide menu on Show, and an Actions list in the Slide inspector on Edit.
-- Looks: layer sets (Settings › Layer sets).
+- Looks: layer sets (Settings › Layer sets). A layer set hides or shows each layer, and can put another theme on the words of one screen.
 - Stage layouts (Settings › Stage layouts).
 - Macros, with steps, triggers, shortcuts, variables and collections (Settings › Macros).
 - Audio devices, outputs and channel routing (Settings › Audio), with mute, solo and a test tone for each channel, and a mute and a test tone for each channel of the device. ProPresenter also has routes for each media item. That needs a map of routes on the media item, a matrix on its page, and one more step in `SoundPath`, from the channels of the file to the app channels.
@@ -40,7 +44,7 @@ Priority: **1** helps every Sunday operator, **2** helps setup or rehearsal, **3
 | S2 | Continuous playlist | Built: when one item ends, the next item in the service starts. | Show: "Go on by itself" in View options. | `CheckBox` in the existing View options flyout. | 2 |
 | S3 | Toolbar Text | Quick font, size, caps, alignment, stroke and shadow for the selected presentation, without the editor. | Show: "Quick format…" in the item's More options. | `CommandBarFlyout` anchored to the item header: `FontIcon` toggle buttons for alignment, `NumberBox` for size, `ToggleSplitButton` for stroke and shadow. Changes go through the undo stack. | 2 |
 | S4 | Toolbar Theme | Apply a theme to the selected slides. Built: the Themes editor and `cpres apply-theme` apply a theme to a whole item. | Show: "Apply theme" in the slide context menu (multi-select). | `Flyout` with a `GridView` of theme thumbnails. Same picker as the Slides inspector theme box. | 2 |
-| S5 | Capture: record and stream | Record the program output to disk, or stream it, with a preset, a source screen and a destination. | Show: a record button with a timer in the top bar. Settings › Capture for presets (see T9). | `ToggleButton` with a red dot glyph and an elapsed time; an `InfoBar` reports a failure. Resi stays out; disk and RTMP only. | 3 |
+| S5 | Capture: record and stream | Built: any screen goes to a file or to an RTMP server, with the sound of the app, an audio input, or both. Several can run together. Macros, slides, cues and `cpres` can start and stop them. | Show: "Record" in the title bar, with the time and any problem. The presets are T9. | A `DropDownButton` with a `Flyout`; a badge on it shows the time. | 3 |
 | S6 | Timecode | Follows an incoming timecode signal and fires playlist items at set times. | Show: a timecode column in the service list, shown only when an input is set. Settings › Inputs for the source. | A `TextBlock` time column in the service `ListView` template; a status chip in the transport bar. | 3 |
 
 ### Edit page
@@ -67,7 +71,7 @@ Priority: **1** helps every Sunday operator, **2** helps setup or rehearsal, **3
 | T6 | Screens: rendering and launch | Built: turn on screens at launch, performance numbers, 8 or 10 bits. The outputs draw on the graphics card. The timing source needs no choice, because each output follows its own display. | Settings › Screens: a Rendering section at the bottom. | Toolkit `SettingsCard`s with `ToggleSwitch` and `ComboBox`. | 2 |
 | T7 | Screens: one output in detail | Built: the same picture or one wide picture with a blend, background color, output color, corner pin, fill and key for a video mixer, video delay. Missing: output target, which needs a video card with its SDK (`roadmap.md`, section 1). | New sub-page: Settings › Screens › (screen name), as Audio › (output) works now. | `BreadcrumbBar` trail; `SelectorBar` for Hardware, Color, Corner pin and Alpha key; corner pin as four `NumberBox` pairs over a drawn preview; a `ColorPicker` for the screen color. | 2 |
 | T8 | Test patterns and windowed outputs | Built: test patterns with text and a logo on chosen screens, a pattern for the sync of picture and sound, and rehearsal windows. | Settings › Screens: a Test pattern section and an "Add windowed output" item. | `SettingsExpander` with a pattern `ComboBox`, a screen `ComboBox`, a `TextBox` for the text, and a `ToggleSwitch` "Show now"; windowed output in the existing Add menu. | 2 |
-| T9 | Capture | Presets, source screen, destination (disk file or RTMP), format. | New page: Settings › Capture. | `SettingsExpander` per preset; `ComboBox`es; a folder picker for disk; a `TextBox` for the RTMP URL and a `PasswordBox` for the key. | 3 |
+| T9 | Capture | Built: the screen, the destination, size, rate, format, quality and sound of each preset. The app does not show the stream key again; Windows keeps it, outside the library and its backups. | Settings › Recording and streaming. | A list of `SettingsCard`s and a page for each preset, with `ComboBox`es, a folder picker and a `PasswordBox`. | 3 |
 | T10 | Media and Import | Built: an import copies the file into the library, a name that is taken gets a number, and Settings › Library shows missing files, files that are not in the bins, and deleted items. Settings › Media has the defaults for images and videos (behavior, size, end), the audio behavior of foreground media, and the media that nothing uses. Alt+click puts an item on without playing. Missing: a time that an image stays before the next one. | Settings › Media. One page for both ProPresenter sections. | Toolkit `SettingsCard`s grouped by "New files", "Playback" and "Storage"; a `Button` "Clean up unused media" opens a `ContentDialog` that lists the files and their size before it deletes anything. | 2 |
 | T11 | Devices and MIDI map | Control lighting, switchers and other devices; map MIDI notes to commands. | New page: Settings › Devices. | A `GridView` of device tiles with an "Add device" tile that opens a `ContentDialog`; the MIDI map as a `ListView` like the key mappings page. | 3 |
 | T12 | Language | The app language. | Settings root: a `ComboBox` card. | `SettingsCard` with a `ComboBox`; an `InfoBar` says that a restart applies it. | 3 |
@@ -76,7 +80,7 @@ Priority: **1** helps every Sunday operator, **2** helps setup or rehearsal, **3
 
 | # | ProPresenter feature | What it does | Placement | WinUI design | Pri |
 |---|---|---|---|---|---|
-| C1 | Calendar | Scheduled events: a start date and time, repeat on weekdays, an end date, and one action (for example open a playlist or run a macro). | Settings › Macros, as a richer clock-time trigger: date, repeat days and end date. An "Upcoming" list shows the next runs. Do not add a separate calendar window. The macro engine has clock-time triggers already, so a macro is the action. | `CalendarDatePicker` and `TimePicker`; weekday chips as `ToggleButton`s in an `ItemsRepeater`; an "Ends" `CalendarDatePicker`; an Upcoming `ListView` sorted by time. | 2 |
+| C1 | Calendar | Built: a clock-time trigger can keep to some days of the week. Missing: a date, an end date and the "Upcoming" list. Scheduled events: a start date and time, repeat on weekdays, an end date, and one action (for example open a playlist or run a macro). | Settings › Macros, as a richer clock-time trigger: date, repeat days and end date. An "Upcoming" list shows the next runs. Do not add a separate calendar window. The macro engine has clock-time triggers already, so a macro is the action. | `CalendarDatePicker` and `TimePicker`; weekday chips as `ToggleButton`s in an `ItemsRepeater`; an "Ends" `CalendarDatePicker`; an Upcoming `ListView` sorted by time. | 2 |
 
 ### File menu work
 

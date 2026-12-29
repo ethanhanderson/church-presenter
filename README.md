@@ -10,11 +10,11 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 ## What the app has now
 
-- **Show** — the service plan, slide cards, take live, the media bin, transitions and clear groups.
+- **Show** — the service plan with headers and cues, slide cards, take live, the media bin, transitions, clear groups, and Record in the title bar. A cue is a service item with actions and no words.
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, video inputs, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks and layer sets, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts with dummy content: public-domain hymns, KJV scripture and drawn media. Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output. The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
@@ -78,6 +78,15 @@ A screen is what an audience or the stage sees. Its outputs are the displays and
 - A display shows one screen at a time. On the display of the app window, the output stays below that window.
 - The name and the look of a screen are part of the show. The outputs, corners, color and wide picture belong to the computer.
 - An agent reads and changes all of it with `cpres get setting screens` and `cpres set setting screens`. A screen that is on also needs "Control the live output".
+
+## Recording and streaming
+
+A preset in Settings > Recording and streaming sends one screen to a file or to an RTMP server. The screen needs no display. Several presets can run at the same time.
+
+- "Record" in the title bar starts and stops them. A macro, a slide or a cue can do the same with the step "Record or stream".
+- Use H.264 when the file must stay good after a power cut. An HEVC file is good only after a normal stop.
+- Windows keeps the stream key. It is not in the library, in its backups, or in what an agent can read.
+- A stream starts at once, without a question, and people can see it. The title bar shows "Live" and the time.
 
 ## Shaders and transitions
 

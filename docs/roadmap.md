@@ -1,6 +1,6 @@
 # Roadmap for the systems that are not real yet
 
-This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the layers of section 3, the shaders and transitions of section 4, and the steps A, B, C and D of section 5 are built too, with the limits that each section names. The rest is not.
+This file says how the large systems fit into the app: a GPU output pipeline, flexible layers, shaders and transitions, the ProPresenter features that are missing, MCP and cloud sync. It describes a plan. Section 1, the screens, is built. The output and the previews of section 2, the layers of section 3, the shaders and transitions of section 4, and the steps A, B, C and D of section 5 are built too, and so is step E without the timecode, with the limits that each section names. The rest is not.
 
 `propresenter-gap-catalog.md` has the full list of missing features and their design. This file has their order and their place in the code.
 
@@ -50,7 +50,7 @@ Built: the compositor draws the output windows with their video, each preview an
 
 ```
 LiveState → OutputSnapshot → FramePlan (one for each screen) → compositor → outputs
-             UI thread        plain values, UI thread      a thread for each output    display, window and preview now; NDI and record later
+             UI thread        plain values, UI thread      a thread for each output    display, window, preview and record now; NDI later
 ```
 
 | Part | Where (`Controls/Rendering`) | What it does |
@@ -213,8 +213,9 @@ A filter on a media item with fewer lines than the output takes less time than i
 | B | T6 and T8 screens, windowed outputs, test patterns | Built (section 1). |
 | C | Video and audio playback, S2 continuous playlist, T10 media | Built. Videos and the audio bin play (section 2). Each item has an end action: hold, stop, loop or go to the next one (`Data/LiveState.Ends.cs`). "Go to the next one" takes the next slide of the service when a slide brought the video, and at the end of the service the last picture stays. For a video from the bin, it is the next one of the folder. "Go on by itself" on the Show page starts the next item of the service. Settings › Media has the choices for new files, what the audio does when a video plays in the foreground, and the media that nothing uses (`Data/UnusedMedia.cs`, `cpres list media --unused`). |
 | D | T5 inputs, T7 alpha key, output target and video delay, E4 masks | Built: the kinds `input` for video, `audio-input` and `mask`, and the key and the delay of an output. Settings › Video inputs and Settings › Audio have a page for each input. A video input can have an audio input as its sound, and the two delays bring them together. Decided: no output target now (section 1). Left: a check with a real microphone and a real capture card. |
-| E | S5 and T9 record and stream, S6 timecode | One more output of the compositor. |
-| F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, C1 calendar, F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |
+| E | S5 and T9 record and stream, S6 timecode | Record and stream are built: the kind `capture`, the step and function `capture`, and Settings › Recording and streaming. A recording is one more output of the compositor (`Controls/Rendering/CaptureDeck.cs` and the files beside it), so it needs no display. An H.264 file has fragments and stays good after a power cut; an HEVC file is good only after a normal stop, and the page says so. A stream connects again by itself. Left: a check with a real video service, because the tests used a server on the same computer. Timecode is not built. |
+| E, second part | Cues, headers, canvas props, live stage layouts, a theme for each screen | Built, not in the catalog's numbers. A cue is a service item whose presentation has actions and no words. Props and stage layouts use the objects of a slide (`Data/LiveParts.cs`, `Controls/Rendering/LiveText.cs`); `Storage/PropUpgrade.cs` and `Storage/StageUpgrade.cs` change old ones when the library opens. |
+| F | S3 and S4 quick format and theme, E1, E2 presentation details, T3 Bibles, T4 network, the rest of C1 calendar (dates and an "Upcoming" list), F1 and F3 export and import | Properties and kinds, with no new system. S4 needs only a page, because `cpres apply-theme` has the command. An export can use the document form that `cpres get` writes. |
 | G | E3 builds, E5 chord charts, E6 guides, T11 MIDI, T12 language, F2 print | When the app needs them. |
 
 F has no link with the other steps, so parts of it can go at any time.
