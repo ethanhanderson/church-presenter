@@ -34,9 +34,6 @@
             <controls:NavCard Header="Groups and labels" Description="The names and colors that slides use, such as Verse 1 and Key change." Opened="OnGroupsClick" AutomationProperties.AutomationId="GroupsSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EC;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <tk:SettingsCard Header="Bibles" Description="3 translations installed" IsClickEnabled="True">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE82D;" /></tk:SettingsCard.HeaderIcon>
-            </tk:SettingsCard>
 
             <TextBlock Text="Show" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <tk:SettingsExpander x:Name="ClearGroupsExpander" Header="Clear groups" Description="Buttons beside Clear all on the Show page. Each clears its layers in one click. You can also right-click the clear panel." AutomationProperties.AutomationId="ClearGroupsSetting">
@@ -50,11 +47,6 @@
             <controls:NavCard Header="Keyboard shortcuts" Description="The keys of commands, macros and slide groups." Opened="OnShortcutsClick" AutomationProperties.AutomationId="ShortcutsSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE765;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <tk:SettingsCard Header="Focus mode for volunteers" Description="Start in Show with only the service, slides and clears">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B3;" /></tk:SettingsCard.HeaderIcon>
-                <ToggleSwitch />
-            </tk:SettingsCard>
-
             <controls:NavCard Header="Macros" Description="Steps, triggers such as when a service opens, shortcuts, variables and collections. Run macros from the Show page's macro panel." Opened="OnMacrosClick" AutomationProperties.AutomationId="MacrosSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE945;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
@@ -74,14 +66,10 @@
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7C8;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
 
-            <TextBlock Text="Audio and network" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+            <TextBlock Text="Audio" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <controls:NavCard Header="Audio" Description="Outputs, devices, volume, delay and channel routing" Opened="OnAudioClick" AutomationProperties.AutomationId="AudioSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <tk:SettingsCard Header="Remote control" Description="Allow phones on this network to run the show">
-                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EA;" /></tk:SettingsCard.HeaderIcon>
-                <ToggleSwitch />
-            </tk:SettingsCard>
 
             <TextBlock Text="Agents" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
             <tk:SettingsCard x:Name="AgentEditCard" Header="Read and edit content" Description="Agents on this PC can use cpres.exe, in the app's folder, to work on your library and settings. Undo on the Edit page takes a change back.">

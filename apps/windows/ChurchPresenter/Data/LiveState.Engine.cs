@@ -862,12 +862,18 @@ public sealed partial class LiveState : IScriptHost
         throw new ScriptError($"Unknown function {name}()");
     }
 
-    /// <summary>Takes the next or the previous slide that is not disabled, as the arrow keys do.</summary>
+    /// <summary>The slide that Next (1) or Previous (-1) takes, without the disabled ones; null at either end. With no slide taken, Next is the first one.</summary>
+    public int? SlideBeside(int by)
+    {
+        int at = TakenIndex >= 0 ? TakenIndex + by : by > 0 ? 0 : -1;
+        while (at >= 0 && at < Slides.Count && !Slides[at].IsEnabled) at += by;
+        return at >= 0 && at < Slides.Count ? at : null;
+    }
+
+    /// <summary>Takes the next or the previous slide, as the arrow keys do.</summary>
     void Step(int by)
     {
-        int at = TakenIndex + by;
-        while (at >= 0 && at < Slides.Count && !Slides[at].IsEnabled) at += by;
-        if (at < 0 || at >= Slides.Count) { Skip(by > 0 ? "There is no next slide" : "There is no slide before this one"); return; }
+        if (SlideBeside(by) is not { } at) { Skip(by > 0 ? "There is no next slide" : "There is no slide before this one"); return; }
         TakeSlide(at, step: true);
         Log($"Went to slide {NumberOf(at)} of {Slides[at].Item.Title}");
     }

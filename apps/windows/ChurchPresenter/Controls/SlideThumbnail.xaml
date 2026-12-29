@@ -11,7 +11,7 @@
         Bindings are OneWay so a recycled list container redraws for its new slide.
     -->
     <Grid CornerRadius="{StaticResource ThumbCornerRadius}" controls:RoundClip.Radius="{StaticResource ThumbRadius}">
-        <controls:ItemImage Item="{x:Bind Item.Slide, Mode=OneWay}" />
+        <controls:ItemImage Item="{x:Bind Item.Slide, Mode=OneWay}" Opacity="{x:Bind Item.PictureOpacity, Mode=OneWay}" />
         <Viewbox Stretch="Uniform" Visibility="{x:Bind Item.MissingMediaVisibility, Mode=OneWay}">
             <Grid Width="320" Height="180">
                 <FontIcon Glyph="{x:Bind Item.Slide.Item.Icon, Mode=OneWay}" FontSize="40" Foreground="#B3FFFFFF" />
@@ -47,6 +47,10 @@
                     <FontIcon x:Name="ActionsIcon" Glyph="{x:Bind Item.ActionsGlyph, Mode=OneWay}" FontSize="11" Foreground="White" />
                     <TextBlock x:Name="ActionsCount" Text="{x:Bind Item.ActionsMore, Mode=OneWay}" Visibility="{x:Bind Item.ActionsMoreVisibility, Mode=OneWay}" FontSize="11" Foreground="White" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                 </StackPanel>
+            </Border>
+            <Border x:Name="DisabledBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.DisabledVisibility, Mode=OneWay}" ToolTipService.ToolTip="Disabled. Next and Previous pass this slide."
+                    AutomationProperties.AutomationId="SlideDisabledBadge" AutomationProperties.Name="Disabled">
+                <FontIcon Glyph="&#xE733;" FontSize="11" Foreground="White" />
             </Border>
             <Border x:Name="TransitionBadge" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" Visibility="{x:Bind Item.TransitionVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Item.TransitionTip, Mode=OneWay}"
                     AutomationProperties.AutomationId="SlideTransitionBadge" AutomationProperties.Name="{x:Bind Item.TransitionTip, Mode=OneWay}">

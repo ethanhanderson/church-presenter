@@ -24,7 +24,7 @@ public sealed class SlideItem : Observable
     bool? _start;
     /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
     public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
-    public string Name => IsCue ? $"{Slide.Item.Title}, cue: {ActionsTip}" : Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}: {Slide.Text.Replace('\n', ' ')}";
+    public string Name => IsCue ? $"{Slide.Item.Title}, cue: {ActionsTip}" : Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}{(Slide.IsEnabled ? "" : ", disabled")}: {Slide.Text.Replace('\n', ' ')}";
     /// <summary>The slide's label, with the color that the library gives it. A label of this slide only has a neutral color.</summary>
     public string LabelText => Slide.SlideLabel;
     public Visibility LabelVisibility => LabelText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -102,12 +102,16 @@ public sealed class SlideItem : Observable
     bool IsCue => Slide.Item.Kind == ItemKind.Cue;
     /// <summary>A badge for a transition of the slide's own, so the operator knows that this slide comes in another way.</summary>
     public Visibility TransitionVisibility => Slide.Transition is null ? Visibility.Collapsed : Visibility.Visible;
+    /// <summary>A disabled slide is faint and has a badge: Next and Previous pass it, and a click still shows it.</summary>
+    public Visibility DisabledVisibility => Slide.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
+    public double PictureOpacity => Slide.IsEnabled ? 1 : 0.35;
     public string TransitionTip => Slide.Transition is { } own ? $"Transition: {own.Text}" : "";
     /// <summary>Raises the badge properties after the slide's actions or its transition change.</summary>
     public void RefreshActions()
     {
         Raise(nameof(ActionsVisibility)); Raise(nameof(ActionsGlyph)); Raise(nameof(ActionsMore));
         Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip)); Raise(nameof(TransitionVisibility)); Raise(nameof(TransitionTip));
+        Raise(nameof(DisabledVisibility)); Raise(nameof(PictureOpacity)); Raise(nameof(Name));
     }
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
@@ -565,9 +569,7 @@ public sealed partial class ShowPage : Page
     /// <summary>Moves through the whole service: past an item's last slide comes the next item's first. Returns false at either end.</summary>
     bool Step(int by)
     {
-        int next = _live.TakenIndex + by;
-        if (_live.TakenIndex < 0) next = by > 0 ? 0 : -1;
-        if (next < 0 || next >= _slides.Count) return false;
+        if (_live.SlideBeside(by) is not { } next || next >= _slides.Count) return false;
         _anchor = _slides[next];
         _live.TakeSlide(next, step: true);
         KeepLiveInView();
