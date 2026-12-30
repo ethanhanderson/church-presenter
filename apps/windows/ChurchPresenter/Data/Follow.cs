@@ -92,7 +92,7 @@ public sealed partial record Follow(FollowSource Source, double From, double To,
 /// </summary>
 public static class LiveSignals
 {
-    static readonly ConcurrentDictionary<object, double> _loud = new();
+    static readonly ConcurrentDictionary<object, double> _loud = new(), _room = new();
 
     /// <summary>How loud it is now, from 0 to 1.</summary>
     public static double Sound
@@ -106,8 +106,28 @@ public static class LiveSignals
         }
     }
 
-    /// <summary>The largest sample that a sound plays now, from 0 to 1. A sound that ends says 0.</summary>
-    public static void Loud(object source, double peak) { if (peak > 0) _loud[source] = peak; else _loud.TryRemove(source, out _); }
+    /// <summary>
+    /// The level of the loudest sound on Main, from 0 (-60 dB) to 100 (0 dB). Null while nothing plays there. A sound that is silent now,
+    /// or an input that is muted, has a level of 0.
+    /// </summary>
+    public static double? RoomLevel => _room.IsEmpty ? null : Scale(_room.Values.DefaultIfEmpty().Max());
+    /// <summary>A sound on Main started or ended. It comes on the thread of that sound.</summary>
+    public static event Action? RoomChanged;
+
+    /// <summary>The place of a sample from 0 to 1 on the scale of a level meter.</summary>
+    public static double Scale(double peak) => Math.Clamp(100 + 100 / 60.0 * 20 * Math.Log10(Math.Max(1e-6, peak)), 0, 100);
+
+    /// <summary>Requires: one thread for each source, which calls <see cref="End"/> after its last sample.</summary>
+    /// <param name="peak">The largest sample that a sound plays now, from 0 to 1.</param>
+    /// <param name="inRoom">The sound plays on Main.</param>
+    public static void Loud(object source, double peak, bool inRoom)
+    {
+        if (peak >= 0.001) _loud[source] = peak; else _loud.TryRemove(source, out _);
+        bool was = _room.ContainsKey(source);
+        if (inRoom) _room[source] = peak; else _room.TryRemove(source, out _);
+        if (was != inRoom) RoomChanged?.Invoke();
+    }
+    public static void End(object source) => Loud(source, 0, false);
 
     /// <summary>A timer at one moment, and how it goes on from there.</summary>
     readonly record struct Way(double Part, double At, double PerSecond) { public double Of(double time) => Math.Clamp(Part + (time - At) * PerSecond, 0, 1); }

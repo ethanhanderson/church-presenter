@@ -6,7 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 
 namespace ChurchPresenter.Controls;
 
-/// <summary>One audio input in the bar. The live state and <see cref="InputSounds"/> have the values; this only shows them.</summary>
+/// <summary>One audio input in the panel. The live state and <see cref="InputSounds"/> have the values; this only shows them.</summary>
 public sealed class AudioInputRow(AudioInput input) : Observable
 {
     public AudioInput Input => input;
@@ -41,13 +41,13 @@ public sealed class AudioInputRow(AudioInput input) : Observable
     public void Show() { Raise(nameof(IsHeard)); Raise(nameof(IsMuted)); }
 }
 
-/// <summary>The audio inputs on the Show page.</summary>
-public sealed partial class AudioInputsBar : UserControl
+/// <summary>The audio inputs, each with its switch, its level and its mute.</summary>
+public sealed partial class AudioInputsPanel : UserControl
 {
     List<AudioInputRow> _rows = [];
     static LiveState Live => LiveState.Current;
 
-    public AudioInputsBar()
+    public AudioInputsPanel()
     {
         InitializeComponent();
         Loaded += (_, _) => { Live.OutputChanged += Update; InputSounds.Changed += Update; Library.Changed += Update; Update(); };
@@ -60,15 +60,15 @@ public sealed partial class AudioInputsBar : UserControl
         {
             _rows = AudioInputs.All.Select(a => new AudioInputRow(a)).ToList();
             Rows.ItemsSource = _rows;
-            Card.Visibility = Ui.Vis(_rows.Count > 0);
         }
         if (_rows.Count == 0) return;
         var pictures = Live.PictureSounds();
         foreach (var r in _rows) r.Update(pictures.GetValueOrDefault(r.Input));
     }
 
-    void OnListen(object sender, RoutedEventArgs e) { if (sender is MenuFlyoutItem { Tag: AudioInputRow r }) ListenPanel.Open(Rows.TryGetElement(_rows.IndexOf(r)) as FrameworkElement ?? Card, r.Input); }
+    void OnListen(object sender, RoutedEventArgs e) { if (sender is MenuFlyoutItem { Tag: AudioInputRow r }) ListenPanel.Open(Rows.TryGetElement(_rows.IndexOf(r)) as FrameworkElement ?? this, r.Input); }
     void OnSettings(object sender, RoutedEventArgs e) { if (sender is MenuFlyoutItem { Tag: AudioInputRow r }) MainWindow.Current?.OpenSettings(typeof(Pages.AudioInputPage), r.Input); }
+    void OnAllSettings(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(Pages.AudioSettingsPage));
     void OnTurn(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: AudioInputRow r }) { Live.TurnInput(r.Input, !r.IsHeard); r.Show(); } }
     void OnMute(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: AudioInputRow r }) { Live.MuteInput(r.Input, !r.IsMuted); r.Show(); } }
 }

@@ -888,8 +888,16 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <StackPanel x:Name="LiveTop" Padding="12" Spacing="12">
-                <!-- 1. Main preview: one frame with what the screen shows now, or why it shows nothing. The dropdown under it picks the screen. -->
-                <Grid>
+                <!--
+                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. In the space under it is the sound that
+                    the room hears, while there is some. The dropdown picks the screen, and the button beside it has the audio inputs.
+                -->
+                <Grid Margin="0,0,0,-12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                    </Grid.RowDefinitions>
+                    <controls:RoomMeter Grid.Row="1" />
                     <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview">
                         <controls:OutputView.ContextFlyout>
                             <MenuFlyout>
@@ -911,23 +919,30 @@
                     The screen in the preview: a plain dropdown under it, so every screen is one pick away by name.
                     Each row gives the screen's state, so an off screen reads as off before it is picked.
                 -->
-                <ComboBox x:Name="ScreenBox" HorizontalAlignment="Stretch" Margin="0,-4,0,0" SelectionChanged="OnScreenPicked"
-                          AutomationProperties.Name="Screen in the preview" AutomationProperties.AutomationId="ScreenBox">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="local:ScreenChoice">
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <FontIcon Glyph="{x:Bind Screen.Glyph}" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind Screen.Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="{x:Bind State}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                            </Grid>
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="ScreenBox" HorizontalAlignment="Stretch" SelectionChanged="OnScreenPicked"
+                              AutomationProperties.Name="Screen in the preview" AutomationProperties.AutomationId="ScreenBox">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="local:ScreenChoice">
+                                <Grid ColumnSpacing="10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <FontIcon Glyph="{x:Bind Screen.Glyph}" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind Screen.Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{x:Bind State}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <controls:AudioInputsButton Grid.Column="1" />
+                </Grid>
 
                 <!--
                     2. Clear panel. No scrolling and no menus during a show: every button is always on screen.
@@ -1003,8 +1018,6 @@
 
                 <!-- 3. Transport: follows the last timed cue on any layer; fixed height, so nothing below it moves. -->
                 <controls:TransportBar />
-                <!-- 4. Audio inputs, only when the library has one. A live microphone must be easy to see and to mute from each panel. -->
-                <controls:AudioInputsBar />
             </StackPanel>
 
             <!-- Show controls: icon-only SelectorBar, operable panels. -->

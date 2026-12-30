@@ -64,7 +64,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Margin="1,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="Inputs" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="A microphone, a line in or the sound of a capture card. An input starts off. Turn it on under the transport of the Show page, or give it to a video input." TextWrapping="Wrap"
+                    <TextBlock Text="A microphone, a line in or the sound of a capture card. An input starts off. Turn it on with the microphone button on the Show page, or give it to a video input." TextWrapping="Wrap"
                                Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <DropDownButton Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Add audio input" AutomationProperties.AutomationId="AddAudioInput">

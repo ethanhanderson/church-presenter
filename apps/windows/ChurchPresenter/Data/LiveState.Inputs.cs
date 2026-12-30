@@ -79,4 +79,27 @@ public partial class LiveState
         input.IsMuted = mute;
         RaiseOutput();
     }
+
+    /// <summary>The inputs that are on, for the operator or with a picture, also when they are muted.</summary>
+    public List<AudioInput> HeardInputs()
+    {
+        var pictures = PictureSounds();
+        return AudioInputs.All.Where(a => a.IsOn || pictures.ContainsKey(a)).ToList();
+    }
+
+    /// <summary>
+    /// Mutes every input that is on, or ends that. Ensures: the end leaves an input muted that the operator had muted before. When each
+    /// input was muted on its own, the end is for all of them.
+    /// </summary>
+    public void MuteHeardInputs(bool mute)
+    {
+        Log(mute ? "Audio inputs muted" : "Audio inputs not muted");
+        if (_dry) return;
+        var change = HeardInputs().Where(a => a.IsMuted != mute).ToList();
+        if (!mute && change.Where(_mutedTogether.Contains).ToList() is { Count: > 0 } together) change = together;
+        foreach (var a in change) a.IsMuted = mute;
+        _mutedTogether = mute ? change : [];
+        RaiseOutput();
+    }
+    List<AudioInput> _mutedTogether = [];
 }

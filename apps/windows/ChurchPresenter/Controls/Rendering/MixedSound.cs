@@ -283,7 +283,7 @@ sealed class MixedSound : IDisposable
         long heard = _voice!.Played - (long)(_engine!.Latency * _rate);
         while (_peaks.TryPeek(out var next) && next.End <= heard) peak = Math.Max(peak, _peaks.Dequeue().Peak);
         _loud = Math.Max(peak, _loud * 0.94);
-        LiveSignals.Loud(this, wish.Path.IsPrivate || _loud * wish.Level < 0.001 ? 0 : _loud * wish.Level);
+        LiveSignals.Loud(this, wish.Path.IsPrivate ? 0 : _loud * wish.Level, wish.Path.IsMain);
     }
 
     static float Loudest(ReadOnlySpan<float> samples)
@@ -306,7 +306,7 @@ sealed class MixedSound : IDisposable
 
     void EndVoice()
     {
-        LiveSignals.Loud(this, 0);
+        LiveSignals.End(this);
         Volatile.Write(ref _since, double.NaN);
         if (_voice is null) return;
         // A sound that stops in the middle of a wave clicks. The engine makes a change of the volume soft.

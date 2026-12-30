@@ -46,6 +46,48 @@ public sealed class AudioInputTests
     }
 
     [TestMethod]
+    public void TheRoomHasALevelOnlyWhileMainPlays()
+    {
+        object song = new(), lobby = new();
+        int changes = 0;
+        void Count() => changes++;
+        LiveSignals.RoomChanged += Count;
+        try
+        {
+            Assert.IsNull(LiveSignals.RoomLevel);
+            LiveSignals.Loud(lobby, 1, inRoom: false);
+            Assert.IsNull(LiveSignals.RoomLevel, "Another output is not the room.");
+            Assert.AreEqual(1, LiveSignals.Sound, 0.001, "A shader follows each output.");
+            LiveSignals.Loud(song, 0, inRoom: true);
+            Assert.AreEqual(0, LiveSignals.RoomLevel, "A silent song plays.");
+            LiveSignals.Loud(song, 0.1, inRoom: true);
+            Assert.AreEqual(100 - 100 / 3.0, LiveSignals.RoomLevel!.Value, 0.001, "-20 dB on a scale of 60 dB.");
+            Assert.AreEqual(1, changes);
+            LiveSignals.End(song);
+            Assert.IsNull(LiveSignals.RoomLevel);
+            Assert.AreEqual(2, changes);
+        }
+        finally { LiveSignals.RoomChanged -= Count; LiveSignals.End(song); LiveSignals.End(lobby); }
+    }
+
+    [TestMethod]
+    public void OneMuteIsForEachInputThatIsOn()
+    {
+        AudioInput pulpit = Add("Pulpit"), choir = Add("Choir"), spare = Add("Spare");
+        Live.TurnInput(pulpit, true);
+        Live.TurnInput(choir, true);
+        Live.MuteInput(choir, true);
+        Live.MuteHeardInputs(true);
+        Assert.IsTrue(pulpit.IsMuted && choir.IsMuted && !spare.IsMuted);
+        Live.MuteHeardInputs(false);
+        Assert.IsFalse(pulpit.IsMuted);
+        Assert.IsTrue(choir.IsMuted, "The operator muted this one before.");
+        Live.MuteInput(pulpit, true);
+        Live.MuteHeardInputs(false);
+        Assert.IsFalse(pulpit.IsMuted || choir.IsMuted, "Each was muted on its own, so the end is for all.");
+    }
+
+    [TestMethod]
     public void TheMeterOfAnInputRestsWhileItIsOff()
     {
         var mic = Add("Pulpit");

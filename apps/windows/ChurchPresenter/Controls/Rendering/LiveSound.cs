@@ -167,7 +167,7 @@ sealed class LiveSound : IDisposable
     public LiveWish Wish { get => _wish; set => _wish = value; }
     public bool HasSignal => _hasPackets;
     /// <summary>How loud the source is, before the level and the mute: 0 for -60 dB and less, 100 for the most that it can send.</summary>
-    public double Level => Math.Clamp(100 + 100 / 60.0 * 20 * Math.Log10(Math.Max(1e-6, Volatile.Read(ref _peak))), 0, 100);
+    public double Level => LiveSignals.Scale(Volatile.Read(ref _peak));
     /// <summary>Seconds from the source to the room, with the delays, or 0 while nobody hears it.</summary>
     public double Latency => Volatile.Read(ref _latency);
     /// <summary>For a test: what the buffer measured, how often it ran empty, and how often the sound started again.</summary>
@@ -312,12 +312,12 @@ sealed class LiveSound : IDisposable
         double level = _engine!.IsSubstitute && !wish.Path.IsMain ? 0 : wish.Level * Math.Sin(_fade * Math.PI / 2);
         if (_path is null || _level != level) _voice!.Volume = level;
         (_path, _level) = (wish.Path, level);
-        LiveSignals.Loud(this, wish.Path.IsPrivate || _peak * level < 0.001 ? 0 : _peak * level);
+        LiveSignals.Loud(this, wish.Path.IsPrivate ? 0 : _peak * level, wish.Path.IsMain);
     }
 
     void EndVoice()
     {
-        LiveSignals.Loud(this, 0);
+        LiveSignals.End(this);
         if (_voice is null) return;
         // A sound that stops in the middle of a wave clicks. The engine makes a change of the volume soft.
         if (_level > 0 && FrameClock.Now - _moved < 0.5)
