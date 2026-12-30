@@ -35,6 +35,18 @@ Nothing changes before "Finish". "Skip setup" keeps the empty library, and the d
 
 A presentation can have a time for each slide, in "Timing…" of its menu, and it can start again after the last slide. A slide can have its own time, or wait for the operator. The header over the slides shows the time that is left and has a button to pause. A loop on the announcements layer goes on while the operator works in a song: it does not move the place that Next goes on from, and it does not replace the media of the song. A click, Next or Previous starts the time of the slide again.
 
+### Layers of slides
+
+The slides of a presentation show on the slide layer. "Layer" in the menu of the presentation, and in its settings on the Edit page, has the other places:
+
+- **Announcements** — above the slides.
+- **A layer of your own** — "New layer…" makes one. It is above the slides, and it shows on the screens that show the slides. Its order, place and transition are in the Layers panel.
+- **Stage only** — the stage screens show the slide, and the audience sees and hears no change. The media of the slide does not play. The next slide that the operator takes ends it.
+
+Each layer has its own live slide, so a slide on one layer does not replace the slide of another. When a layer is removed, its presentations show on the slide layer.
+
+A transition comes from the first of these that has one: the slide, the presentation, the layer, and then the setting for all slides on the Show page.
+
 The header also shows what is not usual about an item: its layer, theme, text size and transition. "Play order" opens a row with the groups in the order that the show plays them. A click on a group scrolls to it, and its menu changes the order of a song.
 
 ### Changes during a service

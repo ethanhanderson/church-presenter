@@ -45,9 +45,14 @@ public sealed partial class LayersPanel : UserControl
         bool fills = tag == "Fills";
         if (!Enum.TryParse<LayerKind>(fills ? nameof(LayerKind.Video) : tag, out var kind)) return;
         int n = Live.Layers.Count(l => l.Kind == kind && l.Fills == fills) + 1;
-        var name = kind switch { LayerKind.Color => "Wash", LayerKind.Video => fills ? "Live video" : "Interpreter", LayerKind.Shader => "Shader", _ => "Caption" };
+        var name = kind switch { LayerKind.Color => "Wash", LayerKind.Video => fills ? "Live video" : "Interpreter", LayerKind.Shader => "Shader", LayerKind.Slides => "Second slides", _ => "Caption" };
         Live.AddLayer(n == 1 ? name : $"{name} {n}", kind, fills);
     }
+
+    public static string TransitionGlyph => Pages.Edit.Glyphs.Transition;
+    public static string TransitionTip(string name, Transition? own) => $"Transition of {name}: {own?.Text ?? "as all others"}";
+
+    void OnTransition(object sender, RoutedEventArgs e) { if (Of(sender) is { } l) TransitionPicker.Open((FrameworkElement)sender, TransitionPlace.Of(l), side: FlyoutPlacementMode.Left); }
 
     void OnRemove(object sender, RoutedEventArgs e)
     {

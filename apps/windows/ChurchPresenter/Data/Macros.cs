@@ -57,7 +57,7 @@ public abstract class MacroStep : Observable
     public bool IsStructural => this is ElseStep or EndStep;
     public static string LayerName(string key) => key switch
     {
-        "msg" => "Messages", "props" => "Props", "ann" => "Announcements", "slide" => "Slide", "media" => "Media", "audio" => "Audio", _ => key,
+        "msg" => "Messages", "props" => "Props", "ann" => "Announcements", "slide" => "Slide", "media" => "Media", "audio" => "Audio", _ => LiveState.Current.Layers.FirstOrDefault(l => l.Key == key)?.Name ?? key,
     };
 }
 

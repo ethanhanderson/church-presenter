@@ -46,8 +46,8 @@ public static class ClearGroups
             foreach (var l in all.Where(which)) g.Keys.Add(l.Key);
             return g;
         }
-        yield return Make("Text", "\uE8D2", l => l.Kind is LayerKind.Slide or LayerKind.Messages or LayerKind.Text);
+        yield return Make("Text", "\uE8D2", l => l.Kind is LayerKind.Slide or LayerKind.Messages or LayerKind.Text or LayerKind.Slides);
         yield return Make("Graphics", "\uEB9F", l => l.Kind is LayerKind.Props or LayerKind.Messages or LayerKind.Announcements);
-        yield return Make("Everything but audio", "\uE7F4", l => l.IsVisual, takesNew: true);
+        yield return Make("Everything but audio", "\uE7F4", l => l.Kind != LayerKind.Audio, takesNew: true);
     }
 }

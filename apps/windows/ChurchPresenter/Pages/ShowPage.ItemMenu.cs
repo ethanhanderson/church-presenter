@@ -64,7 +64,7 @@ public sealed partial class ShowPage
         if (header.Item is not { } item) return;
         switch (kind)
         {
-            case HeaderMenu.Layer: AddDestinations(menu.Items, item); break;
+            case HeaderMenu.Layer: AddPlaces(menu.Items, item, at); break;
             case HeaderMenu.TextSize: AddTextSizes(menu.Items, item); break;
             case HeaderMenu.Arrangement: AddArrangements(menu.Items, item); break;
             default: FillItemMenu(menu, item, at); break;
@@ -87,7 +87,7 @@ public sealed partial class ShowPage
             if (item.IsSong) AddArrangements(AddSub(items, "Arrangement", "\uE8FD"), item);
             items.Add(MenuCommand(item.Theme.Length > 0 ? $"Theme: {ThemeCatalog.TextOf(item.Theme)}…" : "Theme…", "\uE790", true, () => ThemePicker.Open(at, item)));
             AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
-            AddDestinations(AddSub(items, "Layer", "\uE81E"), item);
+            AddPlaces(AddSub(items, "Layer", "\uE81E"), item, at);
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
         }
         if (!cue) items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
@@ -143,15 +143,8 @@ public sealed partial class ShowPage
         items.Add(MenuCommand("Edit arrangements…", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Reflow)));
     }
 
-    void AddDestinations(IList<MenuFlyoutItemBase> items, ServiceItem item)
-    {
-        foreach (var (name, to) in new[] { ("Slide", Destination.Slide), ("Announcements", Destination.Announcements) })
-            AddChoice(items, name, "destination", item.Destination == to, () =>
-            {
-                _live.SetDestination(item, to);
-                ShowFlash($"{item.Title}: {name.ToLowerInvariant()} layer");
-            });
-    }
+    void AddPlaces(IList<MenuFlyoutItemBase> items, ServiceItem item, FrameworkElement at) =>
+        PlaceMenu.Fill(items, item, at, layer => ShowFlash($"{item.Title}: {(layer.Kind == LayerKind.Stage ? "stage screens only" : $"layer {layer.Name}")}"));
 
     static readonly (string Name, double Scale)[] TextSizes = [("Smaller", 0.8), ("Default", 1), ("Larger", 1.25)];
 

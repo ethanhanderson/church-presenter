@@ -350,9 +350,9 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Glyph="{x:Bind Icon}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <TextBlock Grid.Column="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Title}" />
-                            <!-- Only what is checked before going live: announcements, arrangement, length or Missing. Counts are in the run header. -->
+                            <!-- Only what is checked before going live: another layer, arrangement, length or Missing. Counts are in the run header. -->
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                <FontIcon Glyph="&#xE789;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind IsAnnouncements, Mode=OneWay}" ToolTipService.ToolTip="Shows on the announcements layer" AutomationProperties.Name="Announcements layer" />
+                                <FontIcon Glyph="{x:Bind PlaceGlyph, Mode=OneWay}" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind IsElsewhere, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PlaceTip, Mode=OneWay}" AutomationProperties.Name="{x:Bind PlaceTip, Mode=OneWay}" />
                                 <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind HasMissingFile}" ToolTipService.ToolTip="File not found in the content folder" />
                                 <TextBlock Text="{x:Bind OutlineDetail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             </StackPanel>

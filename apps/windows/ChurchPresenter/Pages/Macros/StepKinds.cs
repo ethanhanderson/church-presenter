@@ -89,14 +89,14 @@ public sealed class StepKind(string key, string group, string name, string glyph
     /// <summary>A custom layer is the usual target, because only custom layers take content; a built-in layer gets an opacity change.</summary>
     static LayerStep Layer()
     {
-        var layer = Live.Layers.FirstOrDefault(l => l.IsCustom && l.IsVisual) ?? Live.Layers.FirstOrDefault(l => l.IsVisual);
+        var layer = Live.Layers.FirstOrDefault(l => l.TakesContent) ?? Live.Layers.FirstOrDefault(l => l.IsVisual);
         return new LayerStep
         {
             Layer = layer?.Name ?? "",
             Content = MacroChoices.DefaultContent(layer),
-            SetOpacity = layer is { IsCustom: false },
+            SetOpacity = layer is { TakesContent: false },
             Opacity = 100,
-            Fade = layer is { IsCustom: false } ? 1 : 0,
+            Fade = layer is { TakesContent: false } ? 1 : 0,
         };
     }
 }

@@ -29,8 +29,8 @@ public sealed class Look : IContent
     /// </summary>
     [SkipEmpty] public string Theme { get; set; } = "";
     static readonly string[] BuiltIn = ["msg", "props", "ann", "slide", "media"];
-    /// <summary>Audio always plays.</summary>
-    public bool ShowsLayer(string key) => key == "audio" || (BuiltIn.Contains(key) ? Shows.Contains(key) : !Hides.Contains(key));
+    /// <summary>Audio always plays, and what is only for the stage never shows here.</summary>
+    public bool ShowsLayer(string key) => key == "audio" || key != "stage" && (BuiltIn.Contains(key) ? Shows.Contains(key) : !Hides.Contains(key));
     public void Set(string key, bool show)
     {
         if (BuiltIn.Contains(key)) { if (show) Shows.Add(key); else Shows.Remove(key); }
@@ -57,7 +57,7 @@ public static class LookCatalog
     public static Look Find(string name) => All.FirstOrDefault(l => l.Name == name) ?? Everything;
 
     /// <summary>The layers a look hides; the clear bar marks them for the previewed screen.</summary>
-    public static string[] Hides(string look) => new[] { "msg", "props", "ann", "slide", "media" }.Where(k => !Find(look).ShowsLayer(k)).ToArray();
+    public static string[] Hides(string look) => Find(look) is var set ? [.. new[] { "msg", "props", "ann", "slide", "media" }.Where(k => !set.ShowsLayer(k)), .. set.Hides] : [];
 }
 
 /// <summary>

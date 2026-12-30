@@ -91,7 +91,12 @@ public static class AgentCommands
         static JsonObject Slide(Slide s) => new() { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
         if (Live.LiveSlide is { } s) result["live"] = Slide(s);
         if (Live.Announcement is { } a) result["announcement"] = Slide(a);
-        result["layers"] = List(on, l => new() { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.Content });
+        result["layers"] = List(on, l =>
+        {
+            var shown = new JsonObject { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.Content };
+            if (Live.SlideOn(l) is { } its) shown["slide"] = Slide(its);
+            return shown;
+        });
         var sounds = Live.PictureSounds();
         result["audioInputs"] = List(AudioInputs.All.Where(Live.IsHeard), a =>
         {

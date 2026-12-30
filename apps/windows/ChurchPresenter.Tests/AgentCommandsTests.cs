@@ -146,6 +146,7 @@ public sealed class AgentCommandsTests
             """{"kind":"playlist","name":"Bad","content":{"Sections":[{"Name":"A","Items":[{"Title":"No such song"}]}]}}""",
             """{"kind":"macro","name":"Bad","content":{"Steps":[{"$type":"script","Code":"goto("}]}}""",
             """{"kind":"setting","id":"layers","content":{"Layers":[]}}""",
+            """{"kind":"presentation","name":"Bad","content":{"Destination":"Own","OwnLayer":"s0","Slides":[{"Group":"Slide","Text":"Grace"}]}}""",
             """{"kind":"nothing","name":"Bad","content":{}}""",
         }) await Assert.ThrowsExactlyAsync<CommandException>(() => RunWith("apply", [], good, bad), bad);
         Same(before, await Everything(), "after refused commands");

@@ -144,7 +144,7 @@ public static class SavedStyles
     }
 
     /// <summary>The objects in memory that have a style on some screens, with those of a slide on the screens whose service is not open.</summary>
-    internal static List<CanvasObject> Users(SavedStyle style) => AppLibrary.Loaded().Concat(new[] { LiveState.Current.LiveItem, LiveState.Current.Announcement?.Item }.OfType<ServiceItem>()).Distinct()
+    internal static List<CanvasObject> Users(SavedStyle style) => AppLibrary.Loaded().Concat(LiveState.Current.SlidesTaken.Select(s => s.Item)).Distinct()
         .SelectMany(ObjectsOf).Where(o => o.Everywhere().Any(v => Slots.Any(s => s.Use == style.Use && s.Get(v) == style.Name))).ToList();
 
     /// <summary>The style of an object that was read. Its values that are not its own are those of the style now. The names of the styles are right already.</summary>

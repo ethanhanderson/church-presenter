@@ -23,6 +23,13 @@ public sealed record TransitionPlace(string Title, Func<Transition?> Get, Action
     public string Text => Get() is { } own ? own.Text : Above?.Invoke() is { } above ? $"{above.Transition.Text}, as {above.Name}" : "";
 
     static (Transition, string) AllSlides => (TransitionSettings.Of(TransitionSettings.Slides).Transition, "all slides");
+    /// <summary>What the slides of an item have when neither they nor the item has one of its own.</summary>
+    static (Transition, string) Usual(ServiceItem? item) => item is not null && LiveState.Current.LayerOf(item) is { Transition: { } own } layer ? (own, $"the layer {layer.Name}") : AllSlides;
+
+    /// <summary>The usual transition of a layer. Requires: the layer has one (<see cref="Layer.HasTransition"/>).</summary>
+    public static TransitionPlace Of(Layer layer) => new($"Transition of the layer {layer.Name}", () => layer.Transition, t => { layer.Transition = t; LiveState.Current.NotifyOutput(); },
+        () => layer.TakesSlides ? AllSlides : AllMedia())
+    { Step = "Change layer transition" };
 
     /// <summary>The Advanced transition of the bar. It has no cut, because the bar has a button for that.</summary>
     public static TransitionPlace All(string layer) => new($"Transition of all {layer.ToLowerInvariant()}",
@@ -35,12 +42,12 @@ public sealed record TransitionPlace(string Title, Func<Transition?> Get, Action
         var before = first.Item is { } item && item.Slides.IndexOf(first) is > 0 and var i ? item.Slides[i - 1] : null;
         return new(slides.Count == 1 ? $"Transition of slide {first.Number}" : $"Transition of {slides.Count} slides",
             () => first.Transition, t => { foreach (var s in slides) s.Transition = t; LiveState.Current.NotifyOutput(); },
-            () => first.Item?.Transition is { } own ? (own, "the presentation") : first is { IsMedia: true, Media: { } m } && LayerCue.From(m).Cue.Transition is { } media ? (media, "the media item") : AllSlides)
+            () => first.Item?.Transition is { } own ? (own, "the presentation") : first is { IsMedia: true, Media: { } m } && LayerCue.From(m).Cue.Transition is { } media ? (media, "the media item") : Usual(first.Item))
         { Step = "Change slide transition", Look = (before, first) };
     }
 
     public static TransitionPlace Of(ServiceItem item) => new($"Transition of {item.Title}",
-        () => item.Transition, t => { item.Transition = t; LiveState.Current.NotifyOutput(); }, () => AllSlides)
+        () => item.Transition, t => { item.Transition = t; LiveState.Current.NotifyOutput(); }, () => Usual(item))
     { Step = "Change presentation transition", Look = (item.Slides.FirstOrDefault(), item.Slides.ElementAtOrDefault(1)) };
 
     public static TransitionPlace Of(BinItem item) => new($"Transition of {item.Name}",

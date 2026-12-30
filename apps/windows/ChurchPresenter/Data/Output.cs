@@ -8,6 +8,10 @@ public sealed record LayerState(bool On, string Content, LayerCue? Cue, double O
     public PictureBlend Blend { get; init; }
     /// <summary>For the props layer: what is on it, the top one last.</summary>
     public IReadOnlyList<LiveProp> Props { get; init; } = [];
+    /// <summary>For the announcements, the stage and a layer of slides of the user: the place of its slide in the show, or -1.</summary>
+    public int Index { get; init; } = -1;
+    /// <summary>The slide itself, when it has no place in the show.</summary>
+    public Slide? Carried { get; init; }
 }
 
 /// <summary>
@@ -30,11 +34,10 @@ public sealed record OutputSnapshot(
     public bool IsOn(string key) => Layer(key).On;
     /// <summary>The slide of the service before, when that is still on the screens. It has no place in the show, so LiveSlide is -1.</summary>
     public Slide? Carried { get; init; }
-    /// <summary>The slide of the announcements layer: its place in the show, or the slide itself when it has none.</summary>
-    public int Announced { get; init; } = -1;
-    public Slide? CarriedAnnouncement { get; init; }
-    /// <summary>True when the operator took an announcement last.</summary>
-    public bool InAnnouncements { get; init; }
+    /// <summary>The slide of a layer that takes slides, also while it is off; null for none.</summary>
+    internal Slide? SlideOn(string key) => key == "slide" ? Carried ?? LiveState.Current.SlideAt(LiveSlide) : Layer(key) is var l ? l.Carried ?? LiveState.Current.SlideAt(l.Index) : null;
+    /// <summary>The key of the layer of the last slide that the operator took.</summary>
+    public string Taken { get; init; } = "slide";
     /// <summary>The place of the last cue in the show, or -1, and whether the operator took it last.</summary>
     public int Cued { get; init; } = -1;
     public bool InCue { get; init; }
@@ -60,6 +63,7 @@ public sealed record OutputSnapshot(
             if (a.On && !b.On) list.Add($"{l.Name}: clears {a.Content}");
             else if (!a.On && b.On) list.Add($"{l.Name}: shows {b.Content}");
             else if (a.On && b.On && a.Content != b.Content) list.Add($"{l.Name}: {a.Content} → {b.Content}");
+            else if (a.On && b.On && (a.Index != b.Index || a.Carried != b.Carried)) list.Add($"{l.Name}: another slide of the same group");
             if (b.On && Math.Abs(a.Opacity - b.Opacity) > 0.01) list.Add($"{l.Name}: opacity {a.Opacity:P0} → {b.Opacity:P0}");
         }
         foreach (var (key, look) in Looks)
@@ -68,7 +72,6 @@ public sealed record OutputSnapshot(
         if (AudienceOn != before.AudienceOn) list.Add($"Audience output: {(AudienceOn ? "on" : "off")}");
         if (StageOn != before.StageOn) list.Add($"Stage output: {(StageOn ? "on" : "off")}");
         if (LiveSlide != before.LiveSlide || Carried != before.Carried) list.Add("Live slide changes");
-        if (Announced != before.Announced || CarriedAnnouncement != before.CarriedAnnouncement) list.Add("Live announcement changes");
         return list;
     }
 }

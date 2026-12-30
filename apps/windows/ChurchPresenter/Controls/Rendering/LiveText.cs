@@ -16,16 +16,18 @@ sealed record LiveText(string Words, string Next, string Notes, string Title, st
         "• Welcome first-time guests\n• John 3:16 — grace is a gift\n• Baptism video after point 2\n• Close with Doxology", "Amazing Grace", "Verse 1", "2", "9", "Repeat chorus ×2, then bridge", new(2026, 1, 4, 9, 41, 0), null);
 
     /// <summary>
-    /// What shows now, with the slides of this snapshot. An opacity of 0 means that the layer does not show. The words follow the slide layer.
-    /// When that is off and the operator took an announcement last, they are those of the announcement, for the person who reads it on the stage.
+    /// The key of the layer that the stage follows: the slide that is for the stage only, or else the slide layer. When both are off and the
+    /// operator took a slide of another layer last, such as an announcement, it is that one, for the person who reads it on the stage.
     /// </summary>
-    internal static LiveText Of(OutputSnapshot o, double slideOpacity, double announcementOpacity)
+    internal static string LayerOf(OutputSnapshot o, Func<string, double> opacity) =>
+        opacity("stage") > 0 ? "stage" : opacity("slide") <= 0 && opacity(o.Taken) > 0 ? o.Taken : "slide";
+
+    /// <summary>What shows now on a layer that takes slides, with the slides of this snapshot. An opacity of 0 means that the layer does not show.</summary>
+    internal static LiveText Of(OutputSnapshot o, string layer, double slideOpacity)
     {
         var live = LiveState.Current;
-        bool announces = slideOpacity <= 0 && o.InAnnouncements && announcementOpacity > 0;
-        int at = announces ? o.Announced : o.LiveSlide;
-        var slide = (announces ? o.CarriedAnnouncement : o.Carried) ?? live.SlideAt(at);
-        if (announces) slideOpacity = announcementOpacity;
+        int at = layer == "slide" ? o.LiveSlide : o.Layer(layer).Index;
+        var slide = o.SlideOn(layer);
         bool shown = slideOpacity > 0;
         // A cue leaves the words as they are, but the show has gone on. So what comes next is what comes after the cue, also before the first slide.
         bool cued = o.InCue && live.SlideAt(o.Cued) is not null;

@@ -19,7 +19,7 @@ sealed class SettingKind : Kind
     sealed record OutputPart(OutputKind Kind = OutputKind.Display, string? Display = null, string? Name = null, Guid? Id = null, CornerPin? Corners = null, OutputColor? Color = null, int Bits = 8, OutputKey Key = OutputKey.None, int DelayMs = 0);
     sealed record ScreenPart(string? Key = null, string? Name = null, ScreenGroup? Group = null, string? Look = null, bool Enabled = false, OutputPart[]? Outputs = null, Arrangement? Arrangement = null, string? Background = null);
     sealed record ScreensPart(ScreenPart[] Screens, bool OnAtStart = true);
-    sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1, LayerArea? Area = null, PictureBlend Blend = PictureBlend.Normal, bool Fills = false);
+    sealed record LayerPart(string? Key = null, string? Name = null, LayerKind? Kind = null, string? Content = null, double Opacity = 1, LayerArea? Area = null, PictureBlend Blend = PictureBlend.Normal, bool Fills = false, Transition? Transition = null);
     sealed record LayersPart(LayerPart[] Layers);
     sealed record MacrosPart(string[] Collections);
     sealed record TransitionPart(TransitionKind Kind = TransitionKind.Dissolve, string Advanced = "Push", double Seconds = 0.2, ShaderValues? Values = null);
@@ -38,9 +38,9 @@ sealed class SettingKind : Kind
                 Live.SetScreens([.. part.Screens.Select(s => new ScreenState(s.Key, s.Name!, s.Group!.Value, s.Look!, s.Enabled, Live.FindScreen(s.Key!)?.OldNames.ToArray(),
                     [.. s.Outputs!.Select(o => new ScreenOutput(o.Id!.Value, o.Kind, o.Display ?? "", o.Name ?? "", o.Corners, o.Color, Bits: o.Bits, Key: o.Key, DelayMs: o.DelayMs))], s.Arrangement, s.Background!))]);
             }),
-        new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content. Leave out a layer of your own to remove it. Area puts a layer on a part of the screen: X, Y, Width and Height from 0 to 1. Leave it out for the whole screen. Blend is Normal, Add, Screen, Multiply, Overlay or SoftLight. A layer set has the mask of a layer", typeof(LayersPart),
-            () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.IsCustom ? l.Content : null, l.Opacity, l.Area, l.Blend, l.Fills))]), CheckLayers,
-            next => Live.ArrangeLayers(((LayersPart)next).Layers.Select(l => new LayerSetting(l.Key!, l.Name!, l.Kind!.Value, l.Content ?? "", l.Opacity, l.Area, l.Blend, l.Fills)).ToList())),
+        new("layers", "The stack of layers, top first. Add a layer without a Key: Kind Text, Shader, Color or Video, and what it shows in Content, or Kind Slides for the presentations that have its Key in OwnLayer. Leave out a layer of your own to remove it. Transition is the usual one of what comes on a layer of the Kind Announcements, Slides, Video or Shader; leave it out for the one of all slides or all media. Area puts a layer on a part of the screen: X, Y, Width and Height from 0 to 1. Leave it out for the whole screen. Blend is Normal, Add, Screen, Multiply, Overlay or SoftLight. A layer set has the mask of a layer", typeof(LayersPart),
+            () => new LayersPart([.. Live.Layers.Select(l => new LayerPart(l.Key, l.Name, l.Kind, l.TakesContent ? l.Content : null, l.Opacity, l.Area, l.Blend, l.Fills, l.Transition))]), CheckLayers,
+            next => Live.ArrangeLayers(((LayersPart)next).Layers.Select(l => new LayerSetting(l.Key!, l.Name!, l.Kind!.Value, l.Content ?? "", l.Opacity, l.Area, l.Blend, l.Fills, l.Transition)).ToList())),
         new("transitions", "How slides and media change when they have no Transition of their own. Slides is also for the media that a slide or a media card of a service brings; Media is for media that plays from the bin or a macro. Kind is Cut, Dissolve or Advanced. Advanced is the name of a transition, and Values sets its inputs: see the kind effect", typeof(TransitionsPart),
             () => new TransitionsPart(Transition("Slides"), Transition("Media")), CheckTransitions, next =>
             {
@@ -204,20 +204,23 @@ sealed class SettingKind : Kind
             if (l.Key is not null && now is null) wrong($"content.Layers: no layer has the key \"{l.Key}\". Leave out the Key of a new layer");
             if (now is not null && done.Any(d => d.Key == l.Key)) wrong($"content.Layers has \"{l.Key}\" twice");
             if (now is not null && l.Kind is { } kind && kind != now.Kind) wrong($"content.Layers: the Kind of {now.Name} cannot change");
-            if (now is { IsCustom: false }) { if (l.Name is { } n && n != now.Name || l.Content is { Length: > 0 }) wrong($"content.Layers: {now.Name} is a built-in layer, so only its order, Opacity, Area and Blend can change"); done.Add(l with { Name = now.Name, Kind = now.Kind, Content = null, Area = l.Area == new LayerArea() ? null : l.Area }); continue; }
+            if (l.Transition is not null && (now?.HasTransition ?? l.Kind is LayerKind.Slides or LayerKind.Video or LayerKind.Shader) == false) wrong($"content.Layers: {now?.Name ?? l.Name} has no usual Transition. Announcements, Slides, Video and Shader layers have one");
+            if (l.Transition?.Problem is { } problem) wrong($"content.Layers[{l.Key ?? l.Name}].Transition: {problem}");
+            if (now is { IsCustom: false }) { if (l.Name is { } n && n != now.Name || l.Content is { Length: > 0 }) wrong($"content.Layers: {now.Name} is a built-in layer, so only its order, Opacity, Area, Blend and Transition can change"); done.Add(l with { Name = now.Name, Kind = now.Kind, Content = null, Area = l.Area == new LayerArea() ? null : l.Area }); continue; }
             var type = now?.Kind ?? l.Kind ?? LayerKind.Messages;
-            if (type < LayerKind.Text) wrong("content.Layers: a new layer needs a Kind: Text, Shader, Color or Video");
+            if (!Data.Layer.IsOwn(type)) wrong("content.Layers: a new layer needs a Kind: Text, Shader, Color, Video or Slides");
+            if (type == LayerKind.Slides && l.Content is { Length: > 0 }) wrong("content.Layers: a Slides layer has no Content. A presentation goes there with the Destination Own and the Key of the layer in OwnLayer");
             var content = l.Content ?? now?.Content ?? type switch { LayerKind.Shader => ShaderCatalog.Backgrounds.FirstOrDefault()?.Name ?? "", LayerKind.Color => "#000000", LayerKind.Text => "Text", _ => "" };
             if (l.Fills && type != LayerKind.Video) wrong("content.Layers: only a Video layer has Fills");
             if (type == LayerKind.Shader && ShaderCatalog.Find(content) is null) wrong($"content.Layers: no shader has the name \"{content}\"");
             if (type == LayerKind.Color && !(content.Length == 7 && content[0] == '#' && content[1..].All(char.IsAsciiHexDigit))) wrong($"content.Layers: \"{content}\" is not a color. Write #RRGGBB");
             var name = (l.Name ?? now?.Name ?? $"{type} layer").Trim();
             if (name.Length == 0) wrong("content.Layers: a layer needs a Name");
-            done.Add(new(l.Key ?? Live.FreeLayerKey(done.Select(d => d.Key!)), name, type, content, l.Opacity, l.Area == new LayerArea() ? null : l.Area, l.Blend, l.Fills));
+            done.Add(new(l.Key ?? Live.FreeLayerKey(done.Select(d => d.Key!), type), name, type, type == LayerKind.Slides ? null : content, l.Opacity, l.Area == new LayerArea() ? null : l.Area, l.Blend, l.Fills, l.Transition));
         }
         if (Live.Layers.FirstOrDefault(x => !x.IsCustom && done.All(d => d.Key != x.Key)) is { } gone) wrong($"content.Layers: the built-in layer {gone.Key} is missing. Only a layer of your own can go");
-        // Audio draws nothing, so it is always last.
-        return new LayersPart([.. done.OrderBy(d => d.Key == "audio")]);
+        // The audio and the stage have no picture there, so they are always last.
+        return new LayersPart([.. done.OrderBy(d => d.Key switch { "audio" => 1, "stage" => 2, _ => 0 })]);
     }
 
     static TransitionPart Transition(string layer) => TransitionSettings.All.TryGetValue(layer, out var s) ? new((TransitionKind)Math.Clamp(s.Kind, 0, 2), s.Advanced, s.Seconds, s.Values) : new();

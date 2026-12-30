@@ -456,7 +456,7 @@ static class VideoDeck
     }
 
     /// <summary>The seconds after which no output shows what went off now.</summary>
-    static double FadeOut => 1 + Math.Max(Live.Layers.Max(l => l.FadeSeconds), new[] { TransitionSettings.For(Live.LiveSlide), TransitionSettings.For(Live.Announcement), TransitionSettings.For(Live.CueOn("media")) }.Max(t => t.IsCut ? 0 : t.Seconds));
+    static double FadeOut => 1 + Math.Max(Live.Layers.Max(l => l.FadeSeconds), Live.SlidesTaken.Select(s => TransitionSettings.For(s)).Concat(Live.Layers.Where(l => l.Kind is LayerKind.Media or LayerKind.Video).Select(l => TransitionSettings.For(Live.CueOn(l.Key), l))).Max(t => t.IsCut ? 0 : t.Seconds));
 
     static void End(Playing p)
     {

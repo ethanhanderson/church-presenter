@@ -94,7 +94,8 @@ public sealed partial class ItemHeader : UserControl
             text.Text = value;
             AutomationProperties.SetName(button, $"{name}: {value}");
         }
-        Fact(LayerFact, LayerText, item.IsAnnouncements ? "Announcements" : "", "Layer");
+        Fact(LayerFact, LayerText, item.OtherLayer?.Name ?? "", "Layer");
+        LayerIcon.Glyph = item.PlaceGlyph;
         Fact(ThemeFact, ThemeText, item.HasWords && item.Theme.Length > 0 ? ThemeCatalog.TextOf(item.Theme) : "", "Theme");
         Fact(SizeFact, SizeText, item.HasWords && Math.Abs(item.TextScale - 1) > 0.005 ? $"{item.TextScale * 100:0}%" : "", "Text size");
         Fact(TransitionFact, TransitionText, item.Transition?.Text ?? "", "Transition");

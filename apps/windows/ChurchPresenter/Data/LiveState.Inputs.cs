@@ -27,8 +27,7 @@ public partial class LiveState
         IEnumerable<CanvasObject> LayersOf(string shader) => ShaderCatalog.Find(shader)?.Layers ?? [];
         var objects = Layers.Where(l => l.IsOn).SelectMany(l => l.Kind switch
         {
-            LayerKind.Slide when LiveSlide is { } s => s.Objects.Concat(LayersOf(s.Shader)),
-            LayerKind.Announcements when Announcement is { } s => s.Objects.Concat(LayersOf(s.Shader)),
+            LayerKind.Slide or LayerKind.Announcements or LayerKind.Slides when SlideOn(l) is { } s => s.Objects.Concat(LayersOf(s.Shader)),
             LayerKind.Props => PropsOn.Select(PropCatalog.Find).OfType<PropItem>().SelectMany(p => p.Objects),
             LayerKind.Shader => LayersOf(l.Content),
             LayerKind.Media or LayerKind.Video when CueOn(l.Key) is { Kind: MediaKind.Shader } cue => LayersOf(cue.Source),

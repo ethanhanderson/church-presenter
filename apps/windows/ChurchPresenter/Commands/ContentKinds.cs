@@ -90,8 +90,8 @@ sealed class PresentationKind : Kind
 {
     public override Type ContentType => typeof(ServiceItem);
     static LiveState Live => LiveState.Current;
-    /// <summary>The items with a live slide: one of the slide layer and one of the announcements layer. They can be from the service that was open before.</summary>
-    internal static IEnumerable<ServiceItem> OnAirNow => new[] { Live.LiveItem, Live.Announcement?.Item }.OfType<ServiceItem>().Distinct().Where(Live.IsOnAir);
+    /// <summary>The items with a live slide, one for each layer that takes slides at most. They can be from the service that was open before.</summary>
+    internal static IEnumerable<ServiceItem> OnAirNow => Live.SlidesTaken.Select(s => s.Item).Distinct().Where(Live.IsOnAir);
 
     /// <summary>Those in the library, and those that only the open service has.</summary>
     public override IEnumerable<Listed> List() =>
@@ -186,6 +186,8 @@ sealed class PresentationKind : Kind
         if (item.Kind == ItemKind.Cue && (item.Slides.Count > 1 || item.Slides[0] is { Media: not null } or { Text.Length: > 0 })) Wrong("a cue has one slide with Actions, and no Text and no Media. An action {\"$type\": \"cue\", \"Source\": …} plays a file.");
         CheckLength(item, now, where);
         if (item.Slides.Select(s => s.Id).Distinct().Count() < item.Slides.Count) Wrong("two slides have the same Id. Leave out the Id of a new slide.");
+        if (item.Destination == Destination.Own && (now is null || (now.Destination, now.OwnLayer) != (item.Destination, item.OwnLayer)) && Live.Places.All(l => l.Kind != LayerKind.Slides || l.Key != item.OwnLayer))
+            Wrong($"content.OwnLayer: no layer of the Kind Slides has the key \"{item.OwnLayer}\". The setting layers has them, and a new one starts there.");
         if (item.Seconds is < 0 or > ServiceItem.LongestSeconds) Wrong($"content.Seconds goes from 0 to {ServiceItem.LongestSeconds}.");
         if (item.Slides.FindIndex(s => s.Seconds is < 0 or > ServiceItem.LongestSeconds) is >= 0 and var slow) Wrong($"content.Slides[{slow}].Seconds goes from 0 to {ServiceItem.LongestSeconds}.");
         for (int i = 0; i < item.Slides.Count; i++)

@@ -2,8 +2,8 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// How new content comes on a layer: the name of a transition in <see cref="ShaderCatalog"/>, its length and the values of its inputs.
-/// Content that has none (null) takes the one from the level above: a slide from its presentation, and that one from the control on the
-/// Show page; a media item from the control for media.
+/// Content that has none (null) takes the one from the level above: a slide from its presentation, that one from its layer, and that one
+/// from the control on the Show page; a media item from its layer and then from the control for media.
 /// </summary>
 public sealed record Transition(string Name, double Seconds, ShaderValues? Values = null)
 {
@@ -73,10 +73,14 @@ public static class TransitionSettings
         if (Recent.Count > 6) Recent.RemoveAt(6);
     }
 
-    /// <summary>The transition that brings a slide: its own, the one of its presentation, for a media card the one of the media item, or the one of all slides.</summary>
-    public static Transition For(Slide? slide) => slide is { IsMedia: true, Media: { } m } ? For(slide, LayerCue.From(m).Cue) : slide?.Transition ?? slide?.Item?.Transition ?? Of(Slides).Transition;
+    /// <summary>The usual transition of the layer that a slide goes to, or the one of all slides.</summary>
+    static Transition Usual(Slide? slide) => (slide?.Item is { } item ? LiveState.Current.LayerOf(item).Transition : null) ?? Of(Slides).Transition;
+
+    /// <summary>The transition that brings a slide: its own, the one of its presentation, for a media card the one of the media item, or the usual one.</summary>
+    public static Transition For(Slide? slide) => slide is { IsMedia: true, Media: { } m } ? For(slide, LayerCue.From(m).Cue) : slide?.Transition ?? slide?.Item?.Transition ?? Usual(slide);
     /// <summary>The transition of media that a slide of the service brings. The slide and its media change as one, so it is the one of the slide.</summary>
-    public static Transition For(Slide slide, LayerCue cue) => slide.Transition ?? slide.Item?.Transition ?? cue.Transition ?? Of(Slides).Transition;
+    public static Transition For(Slide slide, LayerCue cue) => slide.Transition ?? slide.Item?.Transition ?? cue.Transition ?? Usual(slide);
     /// <summary>The transition of media that plays by itself, such as from the bin or from a macro.</summary>
-    public static Transition For(LayerCue? cue) => cue?.Transition ?? Of(Media).Transition;
+    /// <param name="layer">The layer that it is on.</param>
+    public static Transition For(LayerCue? cue, Layer? layer = null) => cue?.Transition ?? layer?.Transition ?? Of(Media).Transition;
 }

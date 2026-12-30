@@ -1330,6 +1330,8 @@ public sealed partial class ShowPage : Page
         {
             var l = t.Layer;
             t.Button.IsChecked = l.IsOn;
+            // Most services have nothing for the stage only, so its button comes with the first item that has. It is the last one, so no other button moves.
+            if (l.Kind == LayerKind.Stage) t.Root.Visibility = Ui.Vis(l.IsOn || l.IsLocked || _live.Items.Any(i => i.OtherLayer == l));
             t.Sibling.Text = SiblingNumber(l);
             bool hidden = l.IsOn && _live.PreviewScreen.Hides.Contains(l.Key);
             // One status corner: a held cue (the operator can act on it) outranks a plain lock, since a held cue implies one.

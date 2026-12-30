@@ -33,9 +33,10 @@ public abstract class Observable : INotifyPropertyChanged
 /// <summary>
 /// What a layer draws. The first six are the built-in layers. The rest are layers the operator adds:
 /// ProPresenter has a fixed set of layers; here a church can add, for example, a second video layer for a sign
-/// language interpreter, a color wash to dim everything, a shader layer, or a ticker of text.
+/// language interpreter, a color wash to dim everything, a shader layer, a ticker of text, or another layer of slides.
+/// Stage is built in too. The library stores the numbers, so it stands at the end.
 /// </summary>
-public enum LayerKind { Messages, Props, Announcements, Slide, Media, Audio, Text, Shader, Color, Video }
+public enum LayerKind { Messages, Props, Announcements, Slide, Media, Audio, Text, Shader, Color, Video, Slides, Stage }
 
 /// <summary>
 /// Where a layer is on the screen, as parts of its width and height from 0 to 1. The content fills the area as it fills a screen of
@@ -59,18 +60,26 @@ public sealed class Layer : Observable
 {
     public string Key { get; init; } = "";
     string _name = "";
-    public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(ToolTip)); } }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(ToolTip)); if (Kind == LayerKind.Slides) LiveState.Current.PlacesChanged(); } } }
     public string Glyph { get; init; } = "";
     public LayerKind Kind { get; init; }
-    public bool IsCustom => Kind >= LayerKind.Text;
+    public bool IsCustom => IsOwn(Kind);
+    /// <summary>True for a kind that the user can add.</summary>
+    public static bool IsOwn(LayerKind kind) => kind is >= LayerKind.Text and not LayerKind.Stage;
+    /// <summary>It shows the slides of presentations, so it has a live slide of its own.</summary>
+    public bool TakesSlides => Kind is LayerKind.Slide or LayerKind.Announcements or LayerKind.Slides or LayerKind.Stage;
+    /// <summary>A step or a script can put something on it by name. A layer of slides gets its content from the presentations that go there.</summary>
+    public bool TakesContent => IsCustom && Kind != LayerKind.Slides;
+    /// <summary>What it shows comes with a transition, and the layer can have a usual one. The Show page has those of the slide and the media layer, and each prop has its own.</summary>
+    public bool HasTransition => Kind is LayerKind.Announcements or LayerKind.Slides or LayerKind.Video or LayerKind.Shader;
     public bool IsText => Kind == LayerKind.Text;
     public bool IsShader => Kind == LayerKind.Shader;
     public bool IsColor => Kind == LayerKind.Color;
     public bool IsVideo => Kind == LayerKind.Video;
     public string KindName => Kind switch
     {
-        LayerKind.Text => "Text", LayerKind.Shader => "GPU shader", LayerKind.Color => "Color wash", LayerKind.Video => Fills ? "Live video" : "Video box",
-        LayerKind.Audio => "Built in · audio", _ => "Built in",
+        LayerKind.Text => "Text", LayerKind.Shader => "GPU shader", LayerKind.Color => "Color wash", LayerKind.Video => Fills ? "Live video" : "Video box", LayerKind.Slides => "Slides",
+        LayerKind.Stage => "Built in · stage screens", LayerKind.Audio => "Built in · audio", _ => "Built in",
     };
     double _opacity = 1;
     /// <summary>How strongly the layer shows, 0 to 1. Every layer has it, so a lower third can sit at 80% over video.</summary>
@@ -81,8 +90,11 @@ public sealed class Layer : Observable
     PictureBlend _blend;
     /// <summary>How it mixes with the layers below it.</summary>
     public PictureBlend Blend { get => _blend; set { if (Set(ref _blend, value)) Raise(nameof(Line)); } }
-    /// <summary>The kind, and what is not usual about its place and blend.</summary>
-    public string Line => string.Join(" · ", new[] { KindName, Area is { } a ? $"{a.Width * 100:0} × {a.Height * 100:0} %" : "", Blend == PictureBlend.Normal ? "" : BlendName(Blend) }.Where(t => t.Length > 0));
+    Transition? _transition;
+    /// <summary>The usual transition of what comes on this layer; null for the one of all slides, or of all media.</summary>
+    public Transition? Transition { get => _transition; set { if (Set(ref _transition, value)) Raise(nameof(Line)); } }
+    /// <summary>The kind, and what is not usual about its place, blend and transition.</summary>
+    public string Line => string.Join(" · ", new[] { KindName, Area is { } a ? $"{a.Width * 100:0} × {a.Height * 100:0} %" : "", Blend == PictureBlend.Normal ? "" : BlendName(Blend), Transition?.Text ?? "" }.Where(t => t.Length > 0));
     public static string BlendName(PictureBlend b) => b == PictureBlend.SoftLight ? "Soft light" : b.ToString();
     bool _fills;
     /// <summary>For a video layer: the picture fills the place of the layer, as a camera behind the words does. Else it is a small box with a border.</summary>
@@ -92,7 +104,7 @@ public sealed class Layer : Observable
     public double FadeSeconds { get => _fade; set => Set(ref _fade, value); }
     public static string KindGlyph(LayerKind k) => k switch
     {
-        LayerKind.Text => "\uE8D2", LayerKind.Shader => "\uE790", LayerKind.Color => "\uE706", LayerKind.Video => "\uE714", _ => "\uE81E",
+        LayerKind.Text => "\uE8D2", LayerKind.Shader => "\uE790", LayerKind.Color => "\uE706", LayerKind.Video => "\uE714", LayerKind.Slides => "\uE786", _ => "\uE81E",
     };
     /// <summary>The command that clears this layer, for its key; empty for a layer that the user added.</summary>
     public string Command { get; init; } = "";
@@ -128,8 +140,11 @@ public sealed class Layer : Observable
 /// </summary>
 public enum ItemKind { Song, Presentation, Scripture, Media, Cue }
 
-/// <summary>The layer that shows the slides of a presentation. Their media actions always play on the media or the audio layer.</summary>
-public enum Destination { Slide, Announcements }
+/// <summary>
+/// The layer that shows the slides of a presentation. Their media actions play on the media or the audio layer. Own is a layer of slides
+/// that the user added. Stage is for the people on the stage only: the audience screens and the sound stay as they are.
+/// </summary>
+public enum Destination { Slide, Announcements, Stage, Own }
 
 /// <summary>One slide of a service item. Media items have one card that plays the file.</summary>
 public sealed class Slide : Observable
@@ -305,8 +320,17 @@ public sealed class ServiceItem : Observable, IContent
     /// The layer of its slides. Announcements have a layer above the slides and a live slide of their own, so a loop in the lobby goes
     /// on while the songs change. A media item has no words, so this changes nothing there.
     /// </summary>
-    public Destination Destination { get => _destination; set { if (Set(ref _destination, value)) { Raise(nameof(IsAnnouncements)); } } }
+    public Destination Destination { get => _destination; set { if (Set(ref _destination, value)) RaisePlace(); } }
+    string _ownLayer = "";
+    /// <summary>The key of the layer of the user that shows the slides. It counts only for <see cref="Destination.Own"/>. While there is no such layer, the slides show on the slide layer.</summary>
+    [SkipEmpty] public string OwnLayer { get => _ownLayer; set { if (Set(ref _ownLayer, value)) RaisePlace(); } }
     [JsonIgnore] public bool IsAnnouncements => Destination == Destination.Announcements && HasWords;
+    /// <summary>The layer of its slides when that is not the slide layer, for the outline and the header; else null.</summary>
+    public Layer? OtherLayer => HasWords && Destination != Destination.Slide && LiveState.Current.LayerOf(this) is { Kind: not LayerKind.Slide } layer ? layer : null;
+    public bool IsElsewhere => OtherLayer is not null;
+    public string PlaceGlyph => OtherLayer?.Glyph ?? "";
+    public string PlaceTip => OtherLayer is not { } l ? "" : l.Kind == LayerKind.Stage ? "Shows on the stage screens only" : $"Shows on the layer {l.Name}";
+    internal void RaisePlace() { foreach (var name in new[] { nameof(IsAnnouncements), nameof(IsElsewhere), nameof(PlaceGlyph), nameof(PlaceTip) }) Raise(name); }
     double _textScale = 1;
     /// <summary>
     /// The item's text size against its theme, from the item menu. ProPresenter's Text button formats selected slides;
@@ -336,7 +360,7 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public void CopyFrom(ServiceItem other)
     {
-        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination;
+        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
         Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();
@@ -634,23 +658,27 @@ public sealed partial class LiveState : Observable
         public ServiceItem? Held;
         public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted, Left) = (index, carried, null, null);
     }
-    readonly LiveSpot _words = new("slide"), _announced = new("ann");
+    readonly LiveSpot _words = new("slide"), _announced = new("ann"), _staged = new("stage");
+    /// <summary>The live slides of the layers that the user added.</summary>
+    readonly Dictionary<string, LiveSpot> _own = [];
     /// <summary>The last cue. It has no layer of its own, so the words of the slide before it stay up.</summary>
     readonly LiveSpot _cued = new("");
-    LiveSpot[] Spots => [_words, _announced, _cued];
-    /// <summary>The layer of the last slide with a layer. A step out of the announcements ends them, also when a cue came between.</summary>
+    List<LiveSpot> Spots => [.. SlideSpots, _cued];
+    IEnumerable<LiveSpot> SlideSpots => Layers.Where(l => l.TakesSlides).Select(l => SpotOf(l.Key));
+    /// <summary>The layer of the last slide with a layer. A step out of another layer than the slide layer ends what is there, also when a cue came between.</summary>
     LiveSpot _layered;
     /// <summary>The one that the operator took last. Next and Previous go on from there.</summary>
     LiveSpot _place;
-    LiveSpot SpotOf(ServiceItem item) => item.Kind == ItemKind.Cue ? _cued : item.IsAnnouncements ? _announced : _words;
+    LiveSpot SpotOf(ServiceItem item) => item.Kind == ItemKind.Cue ? _cued : SpotOf(LayerOf(item).Key);
+    LiveSpot SpotOf(string layer) => layer switch { "slide" => _words, "ann" => _announced, "stage" => _staged, _ => _own.TryGetValue(layer, out var spot) ? spot : _own[layer] = new(layer) };
     Slide? On(LiveSpot spot) => spot.Carried ?? SlideAt(spot.Index);
 
-    /// <summary>The place of the slide that the operator took last, on either layer.</summary>
+    /// <summary>The place of the slide that the operator took last, on any layer.</summary>
     public int TakenIndex => _place.Index;
     public Slide? TakenSlide => On(_place);
     public ServiceItem? TakenItem => TakenSlide?.Item;
     public int LiveSlideIndex => _words.Index;
-    /// <summary>The slide of the slide layer. The stage screens follow it.</summary>
+    /// <summary>The slide of the slide layer. The stage screens follow it, but for a slide that is only for them.</summary>
     public Slide? LiveSlide => On(_words);
     /// <summary>The slide of the announcements layer.</summary>
     public Slide? Announcement => On(_announced);
@@ -663,7 +691,7 @@ public sealed partial class LiveState : Observable
     public bool IsPlaceAt(int index) => _place.Index == index && !IsLiveAt(index);
 
     /// <summary>The words of a slide show while its layer is on. A media card has no words: it is live while its media plays or shows.</summary>
-    bool Shows(LiveSpot spot, Slide slide) => spot != _cued && !slide.IsMedia && L(spot.Layer).IsOn || slide.IsMedia && new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k));
+    bool Shows(LiveSpot spot, Slide slide) => spot == _staged ? L("stage").IsOn : spot != _cued && !slide.IsMedia && L(spot.Layer).IsOn || slide.IsMedia && new[] { "media", "audio" }.Any(k => L(k).IsOn && Brings(slide, k));
 
     /// <summary>The slide's number in its item as the show plays it. Requires: index is in Slides, or -1 for the slide that was taken last.</summary>
     public int NumberOf(int index) => index < 0 ? _place.Carried?.Number ?? 0 : index - FirstOf(Slides[index].Item) + 1;
@@ -888,15 +916,16 @@ public sealed partial class LiveState : Observable
 
     /// <summary>
     /// Takes a slide of the service live, layer by layer as ProPresenter does:
-    /// the slide's words replace the slide layer, or the announcements layer when its presentation goes there, and its media action replaces what plays on that action's layer
+    /// the slide's words replace the layer that its presentation goes to, which is the slide layer when the user chose no other one, and its media action replaces what plays on that action's layer
     /// (video and images on media, audio on audio). Layers the slide has nothing for keep playing, so a text slide
     /// leaves the background loop running, and a slide of one layer leaves the slide of the other one. A media card has no words: it empties
-    /// its layer. The picture of an announcement is below the slide layer, so the words there go too, unless a screen shows them without the
-    /// announcements.
+    /// its layer. The picture of a slide on another layer is below the slide layer, so the words there go too, unless a screen shows them
+    /// without that layer, or the layer has only a part of the screen.
+    /// A slide for the stage plays no media, so the room sees and hears no change. It ends with the next slide that the operator takes.
     /// A missing file cannot replace anything: a missing media card leaves every layer as it was (the words stay up)
     /// and only moves the live position, so Next carries on past it.
     /// </summary>
-    /// <param name="step">True for Next and Previous. A step out of the announcements ends them, or they would cover what comes next.</param>
+    /// <param name="step">True for Next and Previous. A step out of the announcements, or of a layer of the user, ends what is there, or it would cover what comes next.</param>
     public void TakeSlide(int index, bool step = false) => Take(index, step, byClock: false);
 
     /// <param name="byClock">
@@ -914,12 +943,13 @@ public sealed partial class LiveState : Observable
         var before = On(spot);
         var previousItem = before?.Item;
         bool missing = s.IsMedia && s.Item.IsMissing;
-        if (step && _layered == _announced && spot != _announced && !missing && !L("ann").IsLocked) L("ann").IsOn = false;
+        if (step && _layered != _words && spot != _layered && !missing && L(_layered.Layer) is { IsLocked: false } left) left.IsOn = false;
+        if (!byClock && spot != _staged && !missing && L("stage") is { IsOn: true, IsLocked: false } notes) { notes.IsOn = false; _lastClear?.Remove("stage"); }
         bool alone = !byClock || _layered == spot;
         if (!byClock) _place = _layered = spot;
         spot.Set(index, missing || layer.IsLocked ? before : null);
         if (missing) Note($"{s.Item.Title}: file missing, output did not change");
-        else if (s.IsMedia) { if (!layer.IsLocked) layer.IsOn = false; }
+        else if (s.IsMedia && spot != _staged) { if (!layer.IsLocked) layer.IsOn = false; }
         else if (layer.IsLocked) Note($"{layer.Name} is locked, so its slide did not change");
         else
         {
@@ -927,14 +957,15 @@ public sealed partial class LiveState : Observable
             layer.IsOn = true;
             _lastClear?.Remove(spot.Layer);
         }
-        if (alone && spot == _announced && !layer.IsLocked && s.Media is { IsMissing: false, Kind: not MediaKind.Audio } && ScreensIn(ScreenGroup.Audience).Where(x => x.IsEnabled).All(x => LookCatalog.Find(x.Look) is var look && (look.ShowsLayer("ann") || !look.ShowsLayer("slide")))) L("slide").IsOn = false;
-        if (!s.IsMedia && s.Media is { IsMissing: true } gone) Note($"{gone.Name}: file missing, nothing played");
+        if (alone && spot != _words && spot != _staged && layer is { IsLocked: false, Area: null } && s.Media is { IsMissing: false, Kind: not MediaKind.Audio } && ScreensIn(ScreenGroup.Audience).Where(x => x.IsEnabled).All(x => LookCatalog.Find(x.Look) is var look && (look.ShowsLayer(spot.Layer) || !look.ShowsLayer("slide")))) L("slide").IsOn = false;
+        if (spot == _staged && !byClock && ScreensIn(ScreenGroup.Stage).All(x => !x.IsEnabled)) Note($"{s.Item.Title}: no stage screen is on, so nobody sees this slide");
+        if (spot != _staged && !s.IsMedia && s.Media is { IsMissing: true } gone) Note($"{gone.Name}: file missing, nothing played");
         bool startsGroup = StartsGroup(index);
         List<Macro> macros;
         _bringer = s;
         try
         {
-            if (s.Media is { IsMissing: false } m)
+            if (spot != _staged && s.Media is { IsMissing: false } m)
             {
                 var (key, cue) = LayerCue.From(m);
                 if (alone || Brings(before, key)) PutCue(key, cue);
@@ -1127,42 +1158,6 @@ public sealed partial class LiveState : Observable
         spot.Index = start < 0 ? -1 : start + Math.Min(wanted.At, Slides.Count(s => s.Item == wanted.Slide.Item) - 1);
     }
 
-    /// <summary>Changes the layer of a presentation, as one undo step. Its slide goes along when it is on the screens.</summary>
-    public void SetDestination(ServiceItem item, Destination to)
-    {
-        var before = item.Destination;
-        if (before == to) return;
-        // The running order stays as it is, so the pages do not build their lists again and the operator keeps the place.
-        void Set(Destination d)
-        {
-            item.Destination = d;
-            FollowDestination();
-            Raise(nameof(LiveSlideIndex));
-            RaiseOutput();
-        }
-        UndoStack.Edit.Do("Change layer", () => Set(to), () => Set(before));
-    }
-
-    /// <summary>Moves a live slide to the layer that its presentation has now. A locked layer keeps what it shows.</summary>
-    void FollowDestination()
-    {
-        foreach (var from in Spots)
-        {
-            if (On(from) is not { } slide || SpotOf(slide.Item) is var to && to == from || L(from.Layer).IsLocked || L(to.Layer).IsLocked) continue;
-            var (index, carried, on) = (from.Index, from.Carried, L(from.Layer).IsOn);
-            from.Set(-1);
-            L(from.Layer).IsOn = false;
-            if (_place == from) _place = to;
-            if (_layered == from) _layered = to;
-            // A cleared slide must not take the place of one that the other layer shows.
-            if (!on && L(to.Layer).IsOn) break;
-            to.Set(index, carried);
-            (L(to.Layer).Content, L(to.Layer).IsOn) = (L(from.Layer).Content, on);
-            break;
-        }
-        MarkLiveItem();
-    }
-
     static string VerseCount(int n) => n == 1 ? "1 verse" : $"{n} verses";
 
 
@@ -1225,7 +1220,8 @@ public sealed partial class LiveState : Observable
     {
         _runs.Clear(); _due.Clear();
         _track = null; _selected = null; _lastClear = null; _dimOwner = null; _lastLook = null; LastCued = null;
-        foreach (var spot in Spots) spot.Set(-1);
+        foreach (var spot in new[] { _words, _announced, _staged, _cued }) spot.Set(-1);
+        _own.Clear();
         _place = _layered = _words;
         _customCount = 0; _cueOrder = 0; _props.Clear(); _stageMessage = ""; _lastClock = "";
         _dimmed.Clear(); _cues.Clear(); Transport.Clear();
@@ -1248,6 +1244,7 @@ public sealed partial class LiveState : Observable
         Layers.Add(new Layer { Key = "slide", Kind = LayerKind.Slide, Name = "Slide", Glyph = "\uE8A5", Command = "ClearSlide" });
         Layers.Add(new Layer { Key = "media", Kind = LayerKind.Media, Name = "Media", Glyph = "\uE714", Command = "ClearMedia" });
         Layers.Add(new Layer { Key = "audio", Kind = LayerKind.Audio, Name = "Audio", Glyph = "\uEC4F", Command = "ClearAudio", IsVisual = false });
+        Layers.Add(new Layer { Key = "stage", Kind = LayerKind.Stage, Name = "Stage only", Glyph = "\uE7F8", Command = "ClearStage", IsVisual = false });
 
         ScreensOnAtStart = true;
         // The outputs of the user's screens are not here, so a sample never shows on a real display.

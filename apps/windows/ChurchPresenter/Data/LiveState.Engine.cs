@@ -38,9 +38,10 @@ public sealed partial class LiveState : IScriptHost
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
     public OutputSnapshot Snapshot() => new(
-        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>() }),
+        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>(),
+            Index = l.TakesSlides ? SpotOf(l.Key).Index : -1, Carried = l.TakesSlides ? SpotOf(l.Key).Carried : null }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
-            Announced = _announced.Index, CarriedAnnouncement = _announced.Carried, InAnnouncements = _layered == _announced, Cued = _cued.Index, InCue = _place == _cued };
+            Taken = _layered.Layer, Cued = _cued.Index, InCue = _place == _cued };
 
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
@@ -65,6 +66,7 @@ public sealed partial class LiveState : IScriptHost
             l.FadeSeconds = st.Fade;
             (l.Area, l.Blend) = (st.Area, st.Blend);
             if (l.Kind == LayerKind.Props) { _props.Clear(); _props.AddRange(st.Props); }
+            if (l.TakesSlides && l.Kind != LayerKind.Slide) SpotOf(l.Key).Set(st.Index, st.Carried);
             if (st.Cue is { } c)
             {
                 bool changed = !_cues.TryGetValue(l.Key, out var old) || old.Title != c.Title;
@@ -74,9 +76,8 @@ public sealed partial class LiveState : IScriptHost
             else _cues.Remove(l.Key);
         }
         _words.Set(o.LiveSlide, o.Carried);
-        _announced.Set(o.Announced, o.CarriedAnnouncement);
         _cued.Set(o.Cued);
-        _layered = o.InAnnouncements ? _announced : _words;
+        _layered = Layers.FirstOrDefault(l => l.Key == o.Taken && l.TakesSlides) is { } taken ? SpotOf(taken.Key) : _words;
         _place = o.InCue ? _cued : _layered;
         _stageMessage = o.StageMessage;
         foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
@@ -111,14 +112,16 @@ public sealed partial class LiveState : IScriptHost
     int _customCount;
 
     /// <summary>
-    /// Adds a layer of the operator's own. A color wash goes on top, so it can fade the whole picture; text goes just
+    /// Adds a layer of the operator's own. A color wash goes on top, so it can fade the whole picture; text and slides go just
     /// above the slide; video that fills the screen goes below the media, so a loop covers the camera; other layers just above the media. A new
-    /// layer thus starts where it is most often wanted.
+    /// layer thus starts where it is most often wanted. A layer of slides shows on the screens that show the slide layer, and a clear group that has
+    /// the slide layer gets it too.
     /// </summary>
     /// <param name="fills">See <see cref="Layer.Fills"/>.</param>
     public Layer AddLayer(string name, LayerKind kind, bool fills = false)
     {
-        var key = $"c{++_customCount}";
+        _customCount++;
+        var key = kind == LayerKind.Slides ? FreeLayerKey([], kind) : $"c{_customCount}";
         var layer = new Layer
         {
             Key = key, Name = name.Trim().Length > 0 ? name.Trim() : $"Layer {_customCount}", Kind = kind, Glyph = Layer.KindGlyph(kind),
@@ -126,14 +129,27 @@ public sealed partial class LiveState : IScriptHost
             Opacity = kind == LayerKind.Color ? 0.5 : 1, Fills = fills,
         };
         // A key comes again after a restart. What a layer set said about the layer that had it before is not about this one.
-        foreach (var set in LookCatalog.All) { set.Hides.Remove(key); set.Masks.Remove(key); }
-        int at = kind == LayerKind.Color ? 0 : Layers.IndexOf(L(kind == LayerKind.Text ? "slide" : "media")) + (fills ? 1 : 0);
+        MeetSets(key, kind);
+        int at = kind == LayerKind.Color ? 0 : Layers.IndexOf(L(kind is LayerKind.Text or LayerKind.Slides ? "slide" : "media")) + (fills ? 1 : 0);
         Layers.Insert(Math.Max(0, at), layer);
-        foreach (var g in ClearGroups.Where(g => g.TakesNewLayers && (layer.IsVisual))) g.Keys.Add(key);
+        foreach (var g in ClearGroups.Where(g => Takes(g, kind))) g.Keys.Add(key);
         NotifyClearGroups();
+        PlacesChanged();
         Commit($"Added layer {layer.Name}", layer.Glyph);
         RaiseOutput();
         return layer;
+    }
+
+    static bool Takes(ClearGroup g, LayerKind kind) => g.TakesNewLayers || kind == LayerKind.Slides && g.Keys.Contains("slide");
+
+    /// <summary>What the layer sets say about a new layer. A layer of slides starts on the screens that show slides, so it does not come on a clean picture of a camera.</summary>
+    static void MeetSets(string key, LayerKind kind)
+    {
+        foreach (var set in LookCatalog.All)
+        {
+            set.Masks.Remove(key);
+            if (kind == LayerKind.Slides && !set.ShowsLayer("slide")) set.Hides.Add(key); else set.Hides.Remove(key);
+        }
     }
 
     /// <summary>
@@ -144,46 +160,56 @@ public sealed partial class LiveState : IScriptHost
     {
         foreach (var gone in Layers.Where(l => wanted.All(w => w.Key != l.Key)).ToList())
         {
+            Leave(gone);
             Layers.Remove(gone);
             _cues.Remove(gone.Key);
             Transport.RemoveAll(t => t.LayerKey == gone.Key);
             foreach (var g in ClearGroups) g.Keys.Remove(gone.Key);
         }
         int at = 0;
-        foreach (var w in wanted.OrderBy(w => w.Key == "audio"))
+        foreach (var w in wanted.OrderBy(w => Last(w.Key)))
         {
             var layer = Layers.FirstOrDefault(l => l.Key == w.Key);
             if (layer is null)
             {
                 Layers.Insert(at, layer = new Layer { Key = w.Key, Name = w.Name, Kind = w.Kind, Glyph = Layer.KindGlyph(w.Kind), Content = w.Content });
-                foreach (var set in LookCatalog.All) { set.Hides.Remove(w.Key); set.Masks.Remove(w.Key); }
-                foreach (var g in ClearGroups.Where(g => g.TakesNewLayers && !g.Keys.Contains(w.Key))) g.Keys.Add(w.Key);
-                if (int.TryParse(w.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
+                MeetSets(w.Key, w.Kind);
+                foreach (var g in ClearGroups.Where(g => Takes(g, w.Kind) && !g.Keys.Contains(w.Key))) g.Keys.Add(w.Key);
+                if (w.Key.StartsWith('c') && int.TryParse(w.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
             }
             else if (Layers.IndexOf(layer) != at) Layers.Move(Layers.IndexOf(layer), at);
             if (layer.IsCustom)
             {
                 layer.Name = w.Name;
-                if (layer.Content != w.Content) { if (layer.IsVideo) { _cues.Remove(w.Key); layer.IsOn = false; } layer.Content = w.Content; }
+                if (layer.TakesContent && layer.Content != w.Content) { if (layer.IsVideo) { _cues.Remove(w.Key); layer.IsOn = false; } layer.Content = w.Content; }
             }
-            (layer.FadeSeconds, layer.Opacity, layer.Area, layer.Blend, layer.Fills) = (0, w.Opacity, w.Area, w.Blend, w.Fills);
+            (layer.FadeSeconds, layer.Opacity, layer.Area, layer.Blend, layer.Fills, layer.Transition) = (0, w.Opacity, w.Area, w.Blend, w.Fills, w.Transition);
             at++;
         }
         NotifyClearGroups();
+        PlacesChanged();
+        FollowDestination();
         Commit("Changed the layers", "\uE81E");
         RaiseOutput();
     }
 
-    /// <summary>A key for a new layer that no layer has.</summary>
-    internal string FreeLayerKey(IEnumerable<string> also)
+    /// <summary>The place of the layers with no picture is always at the end: the audio, and then the stage.</summary>
+    static int Last(string key) => key switch { "audio" => 1, "stage" => 2, _ => 0 };
+
+    /// <summary>
+    /// A key for a new layer that no layer has. A layer of slides gets one that no layer ever had, because a presentation keeps the key of
+    /// a layer that is gone.
+    /// </summary>
+    internal string FreeLayerKey(IEnumerable<string> also, LayerKind kind = LayerKind.Text)
     {
+        if (kind == LayerKind.Slides) return $"s{Guid.NewGuid().ToString("N")[..8]}";
         var used = Layers.Select(l => l.Key).Concat(also).ToHashSet();
         int n = _customCount + 1;
         while (used.Contains($"c{n}")) n++;
         return $"c{n}";
     }
 
-    /// <summary>Puts the stored layer stack back. Ensures: every built-in layer is there, and audio is last.</summary>
+    /// <summary>Puts the stored layer stack back. Ensures: every built-in layer is there, and those with no picture are last.</summary>
     internal void RestoreLayers(IReadOnlyList<LayerSetting> saved)
     {
         var builtIn = Layers.Where(l => !l.IsCustom).ToDictionary(l => l.Key);
@@ -192,15 +218,15 @@ public sealed partial class LiveState : IScriptHost
         {
             // A macro can leave a layer faded out. A built-in layer that starts out invisible would look like a broken app.
             if (builtIn.Remove(s.Key, out var l)) l.Opacity = s.Opacity > 0 ? s.Opacity : 1;
-            else if (s.Kind >= LayerKind.Text) l = new Layer { Key = s.Key, Name = s.Name, Kind = s.Kind, Glyph = Layer.KindGlyph(s.Kind), Content = s.Content, Opacity = s.Opacity };
+            else if (Layer.IsOwn(s.Kind)) l = new Layer { Key = s.Key, Name = s.Name, Kind = s.Kind, Glyph = Layer.KindGlyph(s.Kind), Content = s.Content, Opacity = s.Opacity };
             else continue;
-            (l.Area, l.Blend, l.Fills) = (s.Area is { IsValid: true } ? s.Area : null, s.Blend, s.Fills);
+            (l.Area, l.Blend, l.Fills, l.Transition) = (s.Area is { IsValid: true } ? s.Area : null, s.Blend, s.Fills, s.Transition);
             order.Add(l);
             if (s.Key.StartsWith('c') && int.TryParse(s.Key.AsSpan(1), out var n)) _customCount = Math.Max(_customCount, n);
         }
         order.AddRange(builtIn.Values);
         Layers.Clear();
-        foreach (var l in order.OrderBy(l => l.Key == "audio")) Layers.Add(l);
+        foreach (var l in order.OrderBy(l => Last(l.Key))) Layers.Add(l);
     }
 
     public void RemoveLayer(string key)
@@ -210,11 +236,14 @@ public sealed partial class LiveState : IScriptHost
         int at = Layers.IndexOf(l);
         bool hadCue = _cues.TryGetValue(key, out var cue);
         var groups = ClearGroups.Where(g => g.Keys.Contains(key)).ToList();
+        Leave(l);
         Layers.Remove(l);
         _cues.Remove(key);
         Transport.RemoveAll(t => t.LayerKey == key);
         foreach (var g in groups) g.Keys.Remove(key);
         NotifyClearGroups();
+        PlacesChanged();
+        MarkLiveItem();
         Commit($"Removed layer {l.Name}", "\uE74D");
         RaiseOutput();
         Trash.Push("layers", $"layer {l.Name}", () =>
@@ -224,25 +253,26 @@ public sealed partial class LiveState : IScriptHost
             if (hadCue) { _cues[key] = cue!; if (l.IsOn) TrackCue(key, cue!); }
             foreach (var g in groups.Where(ClearGroups.Contains)) g.Keys.Add(key);
             NotifyClearGroups();
+            PlacesChanged();
+            FollowDestination();
             Commit($"Restored layer {l.Name}", "\uE7A7");
             RaiseOutput();
         });
     }
 
-    /// <summary>Moves a layer up (toward the top of the stack) or down. Audio stays last: it draws nothing.</summary>
-    /// <summary>After a drag in the layers list: audio goes back to the end, and the screens redraw in the new order.</summary>
+    /// <summary>After a drag in the layers list: the layers with no picture go back to the end, and the screens redraw in the new order.</summary>
     public void LayersReordered()
     {
-        var audio = L("audio");
-        if (Layers.IndexOf(audio) != Layers.Count - 1) Layers.Move(Layers.IndexOf(audio), Layers.Count - 1);
+        foreach (var key in new[] { "audio", "stage" }) if (Layers.IndexOf(L(key)) != Layers.Count - 1) Layers.Move(Layers.IndexOf(L(key)), Layers.Count - 1);
         RaiseOutput();
     }
 
+    /// <summary>Moves a layer up (toward the top of the stack) or down. The layers with no picture stay last.</summary>
     public void MoveLayer(string key, int delta)
     {
         var l = L(key);
-        int from = Layers.IndexOf(l), to = Math.Clamp(from - delta, 0, Layers.Count - 2);
-        if (l.Key == "audio" || to == from) return;
+        int from = Layers.IndexOf(l), to = Math.Clamp(from - delta, 0, Layers.Count(x => Last(x.Key) == 0) - 1);
+        if (Last(l.Key) > 0 || to == from) return;
         Layers.Move(from, to);
         RaiseOutput();
     }
@@ -251,6 +281,7 @@ public sealed partial class LiveState : IScriptHost
     public void SetLayer(string key, string content)
     {
         var l = L(key);
+        if (l.Kind == LayerKind.Slides) { Skip($"{l.Name} shows the slides of the presentations that go there: take one of them"); return; }
         if (l.IsLocked && _inMacro > 0) { Skip($"{l.Name} is locked: not changed"); return; }
         if (l.Kind == LayerKind.Video)
         {
@@ -877,9 +908,9 @@ public sealed partial class LiveState : IScriptHost
             if (m.HideLeft > 0 && --m.HideLeft <= 0) HideMessage();
         }
         changed |= L("props").IsOn && _props.Exists(p => p.IsOn && PropCatalog.Find(p.Name) is { } prop && ShaderCatalog.ShowsTimer(prop.Objects));
-        changed |= L("slide").IsOn && LiveSlide is { } words && ShaderCatalog.ShowsTimer(words.Objects) || L("ann").IsOn && Announcement is { } news && ShaderCatalog.ShowsTimer(news.Objects);
+        changed |= Layers.Any(l => l.IsOn && SlideOn(l) is { } words && ShaderCatalog.ShowsTimer(words.Objects));
         // The words of a shader can have a timer.
-        changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { LayerKind.Slide => LiveSlide?.Shader ?? "", LayerKind.Announcements => Announcement?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
+        changed |= Layers.Any(l => l.IsOn && ShaderCatalog.Find(l.Kind switch { _ when l.TakesSlides => SlideOn(l)?.Shader ?? "", LayerKind.Shader => l.Content, _ => CueOn(l.Key) is { Kind: MediaKind.Shader } c ? c.Source : "" }) is { } s && ShaderCatalog.ShowsTimer(s.Layers));
 
         foreach (var r in _runs.ToList()) WaitTick(r);
 

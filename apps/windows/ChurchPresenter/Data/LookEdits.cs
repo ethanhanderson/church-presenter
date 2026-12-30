@@ -87,13 +87,13 @@ public static class LookEdits
         if (PropCatalog.All.FirstOrDefault() is { } prop) Sample("props", new(true, prop.Name, null) { Props = new[] { new LiveProp(prop.Name) } });
         if (MediaBin.Items.FirstOrDefault(i => i.Kind is MediaKind.Video or MediaKind.Image && !i.IsMissing) is { } media) Sample("media", new(true, media.Name, media.ToCue()));
         int First(bool announcement) => Live.Slides.ToList().FindIndex(s => !s.IsMedia && s.Text.Length > 0 && s.Item.IsAnnouncements == announcement && s.Item.HasWords);
-        int slide = now.LiveSlide, announced = now.Announced;
+        int slide = now.LiveSlide;
         if (!now.IsOn("slide") && First(false) is >= 0 and var words) { slide = words; Sample("slide", new(true, "", null)); }
         // An announcement covers the words, so its sample comes only where the words do not show.
-        if (!now.IsOn("ann") && !LookCatalog.Find(set).ShowsLayer("slide") && First(true) is >= 0 and var first) { announced = first; Sample("ann", new(true, "", null)); }
+        if (!now.IsOn("ann") && !LookCatalog.Find(set).ShowsLayer("slide") && First(true) is >= 0 and var first) Sample("ann", new(true, "", null) { Index = first });
         return now with
         {
-            Layers = layers, LiveSlide = slide, Announced = announced, Carried = now.IsOn("slide") ? now.Carried : null, CarriedAnnouncement = now.IsOn("ann") ? now.CarriedAnnouncement : null,
+            Layers = layers, LiveSlide = slide, Carried = now.IsOn("slide") ? now.Carried : null,
             Looks = new Dictionary<string, string>(now.Looks) { [screen.Key] = set }, Enabled = new Dictionary<string, bool>(now.Enabled) { [screen.Key] = true },
         };
     }

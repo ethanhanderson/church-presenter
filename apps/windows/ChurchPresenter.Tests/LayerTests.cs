@@ -71,6 +71,77 @@ public sealed class LayerTests
         Assert.IsNull(Live.L("slide").Area);
     }
 
+    static ServiceItem Presentation(string title, params string[] words)
+    {
+        var item = new ServiceItem { Title = title, Kind = ItemKind.Presentation };
+        for (int i = 0; i < words.Length; i++) item.Slides.Add(new() { Item = item, Number = i + 1, Text = words[i], Group = "Slide" });
+        return item;
+    }
+
+    static string WordsOn(string key) => Built(key) is { Opacity: > 0 } l ? string.Join(" ", l.Items.OfType<TextItem>().Select(t => t.Words)) : "";
+
+    /// <summary>
+    /// The user can add layers of slides. Each one has a live slide of its own and shows where the slides show. When a layer goes, its
+    /// presentations show on the slide layer, and they go back when it comes back.
+    /// </summary>
+    [TestMethod]
+    public void ALayerOfSlidesHasALiveSlideOfItsOwn()
+    {
+        var clean = new Look("Test clean", "", "media");
+        LookCatalog.All.Add(clean);
+        var texts = new ClearGroup { Name = "Test words" };
+        texts.Keys.Add("slide");
+        Live.ClearGroups.Add(texts);
+        var points = Live.AddLayer("Sermon points", LayerKind.Slides);
+        Assert.AreEqual(Live.Layers.IndexOf(Live.L("slide")) - 1, Live.Layers.IndexOf(points));
+        Assert.AreEqual((false, true), (clean.ShowsLayer(points.Key), LookCatalog.Find("Full").ShowsLayer(points.Key)), "it shows where the slides show");
+        Assert.IsTrue(texts.Keys.Contains(points.Key));
+
+        var song = Presentation("Doxology", "Praise God, from whom all blessings flow", "Praise him, all creatures here below");
+        var sermon = Presentation("Points", "Grace is a gift", "Faith receives it");
+        Live.Service.Add(new("Test", [song, sermon]));
+        Live.RebuildSlides();
+        Live.SetDestination(sermon, points);
+        Assert.AreEqual((points, "Sermon points"), (Live.LayerOf(sermon), sermon.OtherLayer?.Name));
+        Live.ClearAll();
+        void Take(Slide s) => Live.TakeSlide(Live.Slides.IndexOf(s));
+        Take(song.Slides[0]);
+        Take(sermon.Slides[0]);
+        Take(song.Slides[1]);
+        Assert.AreEqual((song.Slides[1].Text, sermon.Slides[0].Text), (WordsOn("slide"), WordsOn(points.Key)));
+        Assert.IsTrue(Live.IsOnAir(song) && Live.IsOnAir(sermon));
+        var both = Live.History[0];
+        Take(sermon.Slides[1]);
+        Live.Clear("slide");
+        Assert.AreEqual(points.Key, LiveText.LayerOf(Live.Snapshot(), k => Live.L(k).IsOn ? 1 : 0), "nothing else shows, so the stage has it");
+        Live.Restore(both);
+        Assert.AreEqual((song.Slides[1].Text, sermon.Slides[0].Text), (WordsOn("slide"), WordsOn(points.Key)));
+
+        // The transitions: of the slide, of the presentation, of the layer, of all slides.
+        Transition push = new("Push", 1.5), iris = new("Iris", 1);
+        Assert.AreEqual(TransitionSettings.Of(TransitionSettings.Slides).Transition, TransitionSettings.For(sermon.Slides[0]));
+        points.Transition = push;
+        Assert.AreEqual(PlanBuilder.Move(push), Built(points.Key).Enter);
+        Assert.AreNotEqual(push, TransitionSettings.For(song.Slides[0]));
+        sermon.Transition = iris;
+        Assert.AreEqual(iris, TransitionSettings.For(sermon.Slides[0]));
+
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        Live.RemoveLayer(points.Key);
+        Assert.AreEqual((false, "slide", null), (Live.IsOnAir(sermon), Live.LayerOf(sermon).Key, sermon.OtherLayer));
+        Assert.AreNotEqual(points.Key, Live.AddLayer("Another", LayerKind.Slides).Key, "a new layer does not take over its presentations");
+        Trash.Undo();
+        Assert.AreEqual((points, false), (Live.LayerOf(sermon), points.IsOn));
+
+        Assert.AreEqual((Destination.Own, points.Key), ContentJson.Read<ServiceItem>(ContentJson.Write(sermon)) is var read ? (read.Destination, read.OwnLayer) : default);
+        Assert.IsFalse(ContentJson.Write(song).Contains("OwnLayer"), "other presentations are stored as before");
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        AppLibrary.Close();
+        Open();
+        Assert.AreEqual((LayerKind.Slides, "Sermon points", push, ""), Live.L(points.Key) is var l ? (l.Kind, l.Name, l.Transition, l.Content) : default);
+        CollectionAssert.AreEqual(new[] { "audio", "stage" }, Live.Layers.TakeLast(2).Select(x => x.Key).ToList());
+    }
+
     [TestMethod]
     public void AnAreaStaysOnTheScreen()
     {
@@ -247,6 +318,17 @@ public sealed class LayerTests
             """{"kind":"mask","name":"Bad","content":{"Objects":[{"Kind":"Shape","Name":"A","Form":"Blob"}]}}""",
         }) await Assert.ThrowsExactlyAsync<CommandException>(() => Run("apply", [], bad), bad);
         await Assert.ThrowsExactlyAsync<CommandException>(() => Run("set", ["setting", "screens", $"Screens[{screen}].Outputs[0].DelayMs=900"]));
+
+        // A layer of slides, and a presentation that goes there.
+        var stack = Live.Layers.Select(l => l.Key).ToList();
+        var others = string.Join(",", stack.Select(k => $"{{\"Key\":\"{k}\"}}"));
+        await Run("apply", ["--force"], $$"""{"kind":"setting","id":"layers","content":{"Layers":[{"Name":"Points","Kind":"Slides","Transition":{"Name":"Push","Seconds":1} }, {{others}} ] } }""");
+        var points = Live.Layers[0];
+        Assert.AreEqual((LayerKind.Slides, "Points", new Transition("Push", 1)), (points.Kind, points.Name, points.Transition));
+        CollectionAssert.AreEqual(stack, Live.Layers.Skip(1).Select(l => l.Key).ToList());
+        await Run("apply", [], $$"""{"kind":"presentation","name":"Three points","content":{"Kind":"Presentation","Destination":"Own","OwnLayer":"{{points.Key}}","Slides":[{"Group":"Slide","Text":"Grace is a gift"}]} }""");
+        Assert.AreEqual(points.Key, (await Run("get", ["presentation", "Three points"]))["content"]!["OwnLayer"]!.ToString());
+        await Assert.ThrowsExactlyAsync<CommandException>(() => Run("set", ["setting", "layers", """Layers[media].Transition={"Name":"Push","Seconds":1}"""]));
     }
 
     // ---- Pixels ----

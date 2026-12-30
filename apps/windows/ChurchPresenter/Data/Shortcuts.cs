@@ -95,6 +95,7 @@ public static class Shortcuts
         new("ClearAudio", "Clear audio", KeyArea.Everywhere, "F5"),
         new("ClearMessages", "Clear messages", KeyArea.Everywhere, "F6"),
         new("ClearAnnouncements", "Clear announcements", KeyArea.Everywhere, "F7"),
+        new("ClearStage", "Clear the slide for the stage only", KeyArea.Everywhere),
         new("ScreensAudience", "Turn audience screens on or off", KeyArea.Everywhere),
         new("ScreensStage", "Turn stage screens on or off", KeyArea.Everywhere),
         new("Search", "Search", KeyArea.Everywhere, "Ctrl+K"),

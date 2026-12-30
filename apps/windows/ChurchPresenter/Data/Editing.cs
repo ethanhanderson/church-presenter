@@ -702,7 +702,7 @@ public static partial class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination,
+            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination, OwnLayer = source.OwnLayer,
         };
         foreach (var slide in source.Slides)
         {

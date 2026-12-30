@@ -298,7 +298,7 @@ public sealed partial class VersionList : ObservableCollection<CanvasObject>
 /// <summary>The layer sets that a slide can look different for.</summary>
 public static class ScreenVersions
 {
-    /// <param name="layer">The layer that the objects are on: "slide", "ann" or "props".</param>
+    /// <param name="layer">The layer that the objects are on: "props", or the key of a layer that takes slides.</param>
     /// <returns>Those that some screen or look uses and that show the layer, and those that the objects have a version for.</returns>
     public static List<Look> For(string layer, IEnumerable<CanvasObject> objects)
     {

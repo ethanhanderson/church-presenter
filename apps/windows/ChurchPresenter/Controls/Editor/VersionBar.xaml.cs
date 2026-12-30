@@ -29,7 +29,7 @@ public sealed partial class VersionBar : UserControl
 
     public VersionBar() => InitializeComponent();
 
-    /// <summary>The layer that the objects are on: "slide", "ann" or "props".</summary>
+    /// <summary>The layer that the objects are on: "props", or the key of a layer that takes slides.</summary>
     public string Layer { get; set; } = "slide";
 
     /// <summary>The layer set that an edit is for; null for all screens.</summary>
@@ -96,7 +96,7 @@ public sealed partial class VersionBar : UserControl
     {
         get
         {
-            if (Set is not { } set || _whole is null || Layer != "slide" || ScreenVersions.Has(_whole, set)) return "";
+            if (Set is not { } set || _whole is null || Layer is "ann" or "props" || ScreenVersions.Has(_whole, set)) return "";
             var slides = _item is Slide ? "this slide" : "slides that take this theme slide";
             if (_item is Slide s && ThemeCatalog.For(set.Theme, s) is { } theme) return $"These screens give every slide the look of {theme.Name}. An edit here takes its place on {slides}.";
             return set.LowerThird && !ThemeCatalog.Exists(set.Theme) ? $"These screens show the words on a plate at the bottom. An edit here takes its place on {slides}." : "";

@@ -40,6 +40,8 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// <summary>The key of the screen that this picture is for.</summary>
     string _key = "";
     bool _isStage;
+    /// <summary>The layer whose slide the live words and the live pictures of slides are from.</summary>
+    string _followed = "slide";
 
     /// <summary>
     /// When what is drawn now went live, on the clock of <see cref="FrameClock"/>. Numbers that follow that moment start then. Null in a
@@ -61,7 +63,8 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     public FramePlan Build(OutputSnapshot o, Screen s, double shape)
     {
         (_now, _key, _isStage, Since) = (o, s.Key, s.Group == ScreenGroup.Stage, null);
-        _live = _isStage ? LiveText.Of(o, Opacity(o, "slide"), Opacity(o, "ann")) : LiveText.Of(o, o.Layer("slide").On ? 1 : 0, 0);
+        _followed = _isStage ? LiveText.LayerOf(o, key => Opacity(o, key)) : "slide";
+        _live = LiveText.Of(o, _followed, _isStage ? Opacity(o, _followed) : o.Layer("slide").On ? 1 : 0);
         var blank = Blank(s, shape);
         return Keep(blank with { Layers = s.Group == ScreenGroup.Stage ? Stage(o, s, blank.Width, blank.Height) : Audience(o, s, blank.Width, blank.Height), Time = FrameClock.Now });
     }
@@ -110,14 +113,14 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
             var st = o.Layer(layer.Key);
             var (id, enter) = Change(o, layer, st);
             // A media card has no words, but it is a slide: the words before it leave with its transition, and not with a quick fade.
-            bool empty = !st.On && (layer.Kind == LayerKind.Slide && SlideOf(o) is { IsMedia: true } || layer.Kind == LayerKind.Announcements && AnnouncementOf(o) is { IsMedia: true });
+            bool empty = !st.On && layer.TakesSlides && o.SlideOn(layer.Key) is { IsMedia: true };
             Since = Began(layer.Key, id, st.On);
             if (layer.Kind == LayerKind.Props) { layers.AddRange(Props(o, layer, st, look, w, h)); continue; }
             Rect? place = st.Area is { } a ? new(a.X * w, a.Y * h, a.Width * w, a.Height * h) : null;
             var (lw, lh) = place is { } p ? FrameOf(p.Width / p.Height) : (w, h);
             var made = new PlanLayer(layer.Key, !look.ShowsLayer(layer.Key) ? 0 : empty ? st.Opacity : Opacity(o, layer.Key), st.Fade > 0 ? st.Fade : QuickFade, empty ? [] : Layer(o, layer, st, look, lw, lh))
             {
-                Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.Kind is LayerKind.Slide or LayerKind.Announcements ? 0 : WordsFade,
+                Id = id, Enter = enter is null ? null : Move(enter), Refresh = enter is null || layer.TakesSlides ? 0 : WordsFade,
                 Place = place, Width = place is null ? 0 : lw, Height = place is null ? 0 : lh, Blend = st.Blend,
             };
             layers.Add(Masked(made, look, layer.Key));
@@ -151,17 +154,14 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// <summary>The objects of a mask. A mask with none of them cuts nothing.</summary>
     Items<PlanItem> Mask(IEnumerable<CanvasObject> objects) => Objects(objects.ToList(), Said, default, Whole);
 
-    static Slide? SlideOf(OutputSnapshot o) => o.Carried ?? LiveState.Current.SlideAt(o.LiveSlide);
-    static Slide? AnnouncementOf(OutputSnapshot o) => o.CarriedAnnouncement ?? LiveState.Current.SlideAt(o.Announced);
     static (string, Transition?) Change(Slide? s) => (s?.Id.ToString() ?? "", TransitionSettings.For(s));
 
     /// <summary>What a layer shows, and the transition that brings it. A message or a color has none.</summary>
     static (string Id, Transition? Enter) Change(OutputSnapshot o, Layer layer, LayerState st) => layer.Kind switch
     {
-        LayerKind.Slide => Change(SlideOf(o)),
-        LayerKind.Announcements => Change(AnnouncementOf(o)),
-        LayerKind.Media or LayerKind.Video => (st.Cue is { } c ? c.Source.Length > 0 ? c.Source : c.Title : "", TransitionSettings.For(st.Cue)),
-        LayerKind.Shader => (st.Content, ShaderCatalog.Find(st.Content)?.Transition ?? TransitionSettings.For((LayerCue?)null)),
+        _ when layer.TakesSlides => Change(o.SlideOn(layer.Key)),
+        LayerKind.Media or LayerKind.Video => (st.Cue is { } c ? c.Source.Length > 0 ? c.Source : c.Title : "", TransitionSettings.For(st.Cue, layer)),
+        LayerKind.Shader => (st.Content, ShaderCatalog.Find(st.Content)?.Transition ?? TransitionSettings.For(null, layer)),
         _ => (st.Content, null),
     };
 
@@ -185,14 +185,14 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
             case LayerKind.Media:
                 return [Media(layer.Key, st.Cue, all, 0)];
             case LayerKind.Slide:
-                var shown = SlideOf(o);
-                return Slide(shown, look, w, h);
+                return Slide(o.SlideOn(layer.Key), look, w, h);
             case LayerKind.Announcements:
-                // A shader of an announcement shows the words of that announcement. Its layer has no short form for a lower third.
+            case LayerKind.Slides:
+                // A shader of such a slide shows the words of that slide. The announcements have no short form for a lower third.
                 var live = _live;
-                var announcement = AnnouncementOf(o);
-                if (live is not null) _live = live with { Words = announcement?.Text ?? "", Title = announcement?.Item.Title ?? "" };
-                var items = OwnSlide(announcement, look, w, h);
+                var shown = o.SlideOn(layer.Key);
+                if (live is not null) _live = live with { Words = shown?.Text ?? "", Title = shown?.Item.Title ?? "" };
+                var items = layer.Kind == LayerKind.Slides ? Slide(shown, look, w, h) : OwnSlide(shown, look, w, h);
                 _live = live;
                 return items;
             case LayerKind.Messages:
@@ -539,10 +539,10 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
 
     Items<PlanLayer> Stage(OutputSnapshot o, Screen s, double w, double h) => (StageLayout.Find(o.LookOf(s)) ?? StageLayout.All.FirstOrDefault()) is { } layout ? Stage(o, layout, w, h) : [];
 
-    /// <summary>On a stage screen, the moment that counts is when the slide of the audience changes.</summary>
+    /// <summary>On a stage screen, the moment that counts is when the slide that it follows changes.</summary>
     Items<PlanLayer> Stage(OutputSnapshot o, StageLayout layout, double w, double h)
     {
-        Since = Began("stage", SlideOf(o)?.Id.ToString() ?? "", o.Layer("slide").On);
+        Since = Began("stage", o.SlideOn(_followed)?.Id.ToString() ?? "", o.Layer(_followed).On);
         return Stage(layout.Objects, w, h);
     }
 

@@ -119,9 +119,9 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void AttachItem(ServiceItem? item)
     {
         if (ReferenceEquals(_item, item)) return;
-        if (_item is not null) _item.SlidesChanged -= OnSlidesChanged;
+        if (_item is not null) { _item.SlidesChanged -= OnSlidesChanged; _item.PropertyChanged -= OnItemChanged; }
         _item = item;
-        if (item is not null) item.SlidesChanged += OnSlidesChanged;
+        if (item is not null) { item.SlidesChanged += OnSlidesChanged; item.PropertyChanged += OnItemChanged; }
     }
 
     void AttachSlide(Slide? slide)
@@ -210,7 +210,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void ShowObjects()
     {
         if (_slide is not { } slide) return;
-        Versions.Layer = _item?.Destination == Destination.Announcements ? "ann" : "slide";
+        Versions.Layer = _item is { } shown ? LiveState.Current.LayerOf(shown).Key : "slide";
         Versions.Show(slide, slide.Objects);
         if (!ReferenceEquals(SlideCanvas.Objects, Versions.Objects)) SlideCanvas.Objects = Versions.Objects;
         if (!ReferenceEquals(ObjList.Objects, Versions.Objects)) ObjList.Objects = Versions.Objects;
@@ -235,7 +235,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void UpdateLive()
     {
         var live = LiveState.Current;
-        foreach (var r in _rows) r.IsLive = ReferenceEquals(r.Slide, live.LiveSlide) || ReferenceEquals(r.Slide, live.Announcement);
+        foreach (var r in _rows) r.IsLive = live.SlidesTaken.Contains(r.Slide);
     }
 
     void OnSlideSelected(object sender, SelectionChangedEventArgs e)
@@ -392,14 +392,27 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _scaleStart = item.TextScale;
         _scaleDirty = false;
         PresTransition.Place = TransitionPlace.Of(item);
-        PresDestination.Visibility = Vis(item.HasWords);
-        PresDestination.SelectedIndex = (int)item.Destination;
+        PlacePanel.Visibility = Vis(item.HasWords);
+        ShowPlace(item);
     }
 
-    void OnDestinationChanged(object sender, SelectionChangedEventArgs e)
+    void ShowPlace(ServiceItem item)
     {
-        if (!_syncing && _item is { } item && PresDestination.SelectedIndex >= 0) LiveState.Current.SetDestination(item, (Destination)PresDestination.SelectedIndex);
+        var layer = LiveState.Current.LayerOf(item);
+        (PlaceIcon.Glyph, PlaceText.Text, PlaceHelp.Text) = (layer.Glyph, layer.Name, PlaceMenu.HelpOf(layer));
+        AutomationProperties.SetName(PresPlace, $"Layer on the screens, {layer.Name}");
+        // The screens that a slide can look different for are those that show its layer.
+        if (Versions.Layer != layer.Key) ShowObjects();
     }
+
+    void OnPlaceMenu(object sender, object e)
+    {
+        if (sender is not MenuFlyout menu || _item is not { } item) return;
+        menu.Items.Clear();
+        PlaceMenu.Fill(menu.Items, item, PresPlace);
+    }
+
+    void OnItemChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(ServiceItem.PlaceTip) && _item is { } item) ShowPlace(item); }
 
     // A ComboBox rebuilt inside its own SelectionChanged misbehaves, so the list is only rewritten when it differs.
     static void SetChoices(ComboBox box, IReadOnlyList<string> names, string selected)

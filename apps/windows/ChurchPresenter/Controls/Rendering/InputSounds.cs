@@ -112,7 +112,7 @@ static class InputSounds
     {
         double seconds = Live.Layers.FirstOrDefault(l => Live.CueOn(l.Key)?.Source == video.Name) switch
         {
-            { IsOn: true } layer => Seconds(TransitionSettings.For(Live.CueOn(layer.Key))),
+            { IsOn: true } layer => Seconds(TransitionSettings.For(Live.CueOn(layer.Key), layer)),
             { FadeSeconds: > 0 and var own } => own,
             not null => PlanBuilder.QuickFade,
             // Another picture took its place, or it is an object of a slide.

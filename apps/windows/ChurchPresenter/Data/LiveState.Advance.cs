@@ -1,8 +1,8 @@
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// Slides that go on by themselves: each one stays for its seconds, and the next one of the same presentation follows. The slides and the
-/// announcements count on their own, so a loop in the lobby goes on while the operator works in a song.
+/// Slides that go on by themselves: each one stays for its seconds, and the next one of the same presentation follows. The slides of each
+/// layer count on their own, so a loop in the lobby goes on while the operator works in a song.
 /// Ensures: nothing counts while the layer is off or locked, while the operator paused it, or with no window.
 /// </summary>
 public sealed partial class LiveState
@@ -47,7 +47,7 @@ public sealed partial class LiveState
     void AdvanceTick()
     {
         if (!_attended) return;
-        foreach (var spot in new[] { _words, _announced })
+        foreach (var spot in SlideSpots.ToList())
         {
             var slide = spot.Carried is null ? SlideAt(spot.Index) : null;
             if (spot.Held is { } held && held != slide?.Item) spot.Held = null;

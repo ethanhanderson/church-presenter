@@ -188,7 +188,7 @@ public sealed class OutputTests
             Live.ClearAll();
             string Shown(string key) => Builder().Build(Live.Snapshot(), Main, 16 / 9.0).Layers.First(l => l.Key == key) is { Opacity: > 0 } l ? string.Join(" ", l.Items.OfType<TextItem>().Select(t => t.Words)) : "";
             void Take(Slide s) => Live.TakeSlide(Live.Slides.IndexOf(s));
-            string Stage() => LiveText.Of(Live.Snapshot(), Live.L("slide").IsOn ? 1 : 0, Live.L("ann").IsOn ? 1 : 0).Words;
+            string Stage() => StageWords();
 
             Take(song.Slides[0]);
             Take(news.Slides[0]);
@@ -226,6 +226,67 @@ public sealed class OutputTests
             Assert.AreEqual(("", "In the beginning"), (Shown("ann"), Shown("slide")), "Next out of the announcements ends them");
         }
         finally { Live.ClearAll(); Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); }
+    }
+
+    /// <summary>The words that a stage screen follows now.</summary>
+    static string StageWords()
+    {
+        var o = Live.Snapshot();
+        double Opacity(string key) => o.Layer(key).On ? 1 : 0;
+        return LiveText.LayerOf(o, Opacity) is var layer ? LiveText.Of(o, layer, Opacity(layer)).Words : "";
+    }
+
+    /// <summary>
+    /// A slide for the stage only: the band and the speaker see it, and the room keeps its words, its picture and its sound. The next slide
+    /// that the operator takes ends it.
+    /// </summary>
+    [TestMethod]
+    public void ASlideForTheStageChangesNothingInTheRoom()
+    {
+        var file = MediaBin.Items.First(i => i is { Kind: MediaKind.Video, IsMissing: false });
+        var song = Presentation("Doxology", "Praise God, from whom all blessings flow", "Praise him, all creatures here below");
+        var cues = Presentation("Band cues", "Repeat the last line", "Pastor prays, soft pad");
+        (cues.Destination, cues.Slides[1].Media) = (Destination.Stage, new(file.Kind, file.Name));
+        Live.Service.Add(new("Test", [song, cues, Presentation("Sermon", "In the beginning")]));
+        Live.RebuildSlides();
+        try
+        {
+            Live.ClearAll();
+            void Take(Slide s) => Live.TakeSlide(Live.Slides.IndexOf(s));
+            string Room() => string.Join(" | ", Builder().Build(Live.Snapshot(), Main, 16 / 9.0).Layers.Where(l => l.Opacity > 0).Select(l => $"{l.Key} {string.Join(" ", l.Items.OfType<TextItem>().Select(t => t.Words))}"));
+
+            Take(song.Slides[0]);
+            var room = Room();
+            foreach (var cue in cues.Slides)
+            {
+                Take(cue);
+                Assert.AreEqual((room, cue.Text), (Room(), StageWords()));
+            }
+            Assert.AreEqual((false, true, true), (Live.L("media").IsOn, Live.IsOnAir(cues), Live.IsOnAir(song)), "its media does not play");
+            Assert.IsFalse(LookCatalog.All.Any(l => l.ShowsLayer("stage")));
+            var moment = Live.History[0];
+
+            Live.Clear("stage");
+            Assert.AreEqual(song.Slides[0].Text, StageWords(), "the stage goes back to what the room has");
+            Live.Undo();
+            Assert.AreEqual(cues.Slides[1].Text, StageWords());
+
+            Live.TakeSlide(Live.TakenIndex + 1, step: true);
+            Assert.AreEqual((false, "In the beginning"), (Live.L("stage").IsOn, StageWords()));
+            Live.Restore(moment);
+            Assert.AreEqual((room, cues.Slides[1].Text), (Room(), StageWords()), "the history has it too");
+            Take(song.Slides[1]);
+            Assert.AreEqual((false, song.Slides[1].Text), (Live.L("stage").IsOn, StageWords()), "a click on another slide ends it too");
+
+            Live.SetLocked("stage", true);
+            Take(cues.Slides[0]);
+            Assert.IsFalse(Live.L("stage").IsOn);
+            Live.SetLocked("stage", false);
+            Take(cues.Slides[0]);
+            Live.SetDestination(cues, Destination.Slide);
+            Assert.AreEqual((false, cues.Slides[0].Text), (Live.L("stage").IsOn, Live.LiveSlide?.Text), "it goes along to the slide layer");
+        }
+        finally { Live.L("stage").IsLocked = false; Live.ClearAll(); Live.Service.RemoveAt(Live.Service.Count - 1); Live.RebuildSlides(); UndoStack.Edit.Clear(); }
     }
 
     /// <summary>

@@ -20,6 +20,9 @@
                 </StackPanel>
                 <DropDownButton.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem Text="Slides" Tag="Slides" Click="OnNewLayer" AutomationProperties.AutomationId="NewLayerSlides" ToolTipService.ToolTip="For presentations that stay while the other slides change. The layer of a presentation is in its menu.">
+                            <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE786;" /></MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
                         <MenuFlyoutItem Text="Text" Tag="Text" Click="OnNewLayer" AutomationProperties.AutomationId="NewLayerText">
                             <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8D2;" /></MenuFlyoutItem.Icon>
                         </MenuFlyoutItem>
@@ -73,6 +76,9 @@
                             <TextBlock Text="{x:Bind Line, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                            <Button Width="32" Height="32" Padding="0" Click="OnTransition" Visibility="{x:Bind local:Ui.Vis(HasTransition)}" ToolTipService.ToolTip="{x:Bind local:LayersPanel.TransitionTip(Name, Transition), Mode=OneWay}" AutomationProperties.Name="{x:Bind local:LayersPanel.TransitionTip(Name, Transition), Mode=OneWay}">
+                                <FontIcon Glyph="{x:Bind local:LayersPanel.TransitionGlyph}" FontSize="14" />
+                            </Button>
                             <Button Width="32" Height="32" Padding="0" Visibility="{x:Bind IsVisual}" ToolTipService.ToolTip="Place and blend" AutomationProperties.Name="{x:Bind local:LayersPanel.PlaceName(Name), Mode=OneWay}">
                                 <FontIcon Glyph="&#xE799;" FontSize="14" />
                                 <Button.Flyout><Flyout Placement="Bottom"><local:LayerPlace Layer="{x:Bind}" /></Flyout></Button.Flyout>
@@ -81,7 +87,7 @@
                                           ToolTipService.ToolTip="Lock: slides and macros cannot replace this layer" AutomationProperties.Name="{x:Bind local:LayersPanel.LockName(Name), Mode=OneWay}">
                                 <FontIcon Glyph="&#xE72E;" FontSize="14" />
                             </ToggleButton>
-                            <ToggleButton Width="32" Height="32" Padding="0" IsChecked="{x:Bind IsOn, Mode=OneWay}" Click="OnToggleOn" Visibility="{x:Bind local:Ui.Vis(IsCustom)}"
+                            <ToggleButton Width="32" Height="32" Padding="0" IsChecked="{x:Bind IsOn, Mode=OneWay}" Click="OnToggleOn" Visibility="{x:Bind local:Ui.Vis(TakesContent)}"
                                           ToolTipService.ToolTip="Show or clear" AutomationProperties.Name="Show or clear">
                                 <FontIcon Glyph="&#xE7B3;" FontSize="14" />
                             </ToggleButton>

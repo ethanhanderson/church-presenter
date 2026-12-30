@@ -32,7 +32,7 @@
             </TextBlock>
             <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                 <Button x:Name="LayerFact" Style="{StaticResource FactButtonStyle}" ToolTipService.ToolTip="Layer of its slides" AutomationProperties.AutomationId="LayerFact">
-                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon Glyph="&#xE789;" FontSize="14" /><TextBlock x:Name="LayerText" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6"><FontIcon x:Name="LayerIcon" FontSize="14" /><TextBlock x:Name="LayerText" MaxWidth="180" TextTrimming="CharacterEllipsis" /></StackPanel>
                     <Button.Flyout><MenuFlyout x:Name="LayerMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" /></Button.Flyout>
                 </Button>
                 <Button x:Name="ThemeFact" Style="{StaticResource FactButtonStyle}" Click="OnTheme" ToolTipService.ToolTip="Theme" AutomationProperties.AutomationId="ThemeFact">
