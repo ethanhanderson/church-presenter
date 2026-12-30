@@ -14,6 +14,8 @@ sealed record ScreenSetting(string Key, string Look, bool Enabled, string? Name 
 /// same library has other displays: a sync must leave this row out.
 /// </summary>
 sealed record ComputerScreens(bool OnAtStart, Dictionary<string, ScreenOutput[]> Outputs, Dictionary<string, Arrangement>? Arrangements = null);
+/// <summary>The MIDI devices of this computer. Another computer has other ones, as with <see cref="ComputerScreens"/>.</summary>
+sealed record ComputerMidi(string[] Inputs, string[] Outputs);
 sealed record OutputSetting(string Key, string Device, double Volume, double Delay, bool On, string[] Routes);
 sealed record AudioSettings(int Channels, string[] Names, double Transition, OutputSetting[] Outputs, Dictionary<string, int> Pairs);
 
@@ -57,6 +59,8 @@ static class LibrarySettings
         yield return Row("audio", Audio);
         yield return Row("agents", AgentAccess.Now);
         yield return Row("shortcuts", Shortcuts.Changes.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value));
+        yield return Row("midi", Midi.Controls);
+        yield return Row("mididevices", new ComputerMidi([.. Midi.Inputs], [.. Midi.Outputs]));
         yield return Row("groups", "made"); // An update of the library sets this to "make": see AppLibrary.
         yield return Row("shaders", "made");
         yield return Row("setup", Setup.IsWaiting ? "wait" : "done");
@@ -83,6 +87,9 @@ static class LibrarySettings
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
         MediaSettings.Current = Get<MediaSettings>("media") is { } media ? media with { Images = media.Images ?? new(), Videos = media.Videos ?? new() } : MediaSettings.Default;
         Shortcuts.Changes = Get<Dictionary<string, string>>("shortcuts") ?? [];
+        Midi.SetControls(Get<MidiControl[]>("midi") ?? []);
+        var devices = Get<ComputerMidi>("mididevices") ?? new([], []);
+        Midi.SetDevices(devices.Inputs ?? [], devices.Outputs ?? []);
         // A library from before the setup has no row, and its user has made these choices long ago.
         Setup.IsWaiting = Get<string>("setup") == "wait";
         CanvasGuides.Now = Get<CanvasGuides.Setting>("canvas") ?? new(false, null);

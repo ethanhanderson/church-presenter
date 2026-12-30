@@ -104,18 +104,44 @@ public static class SlideActionMenu
     }
 
     /// <summary>
+    /// Asks for what a new action needs before it is there: a MIDI message has no useful start. Other actions go on at once. Ensures: done
+    /// gets the step, unless the user closes the box.
+    /// </summary>
+    public static void SetUp(FrameworkElement anchor, MacroStep step, Action<MacroStep> done)
+    {
+        if (step is not MidiStep midi) { done(step); return; }
+        var made = midi.Copy();
+        var editor = new ContentControl { Content = Pages.Macros.StepRow.For(made), ContentTemplateSelector = (DataTemplateSelector)new Pages.Macros.StepEditors()["StepEditors"], IsTabStop = false };
+        var panel = new StackPanel { Spacing = 12, Children = { new TextBlock { Text = "Send MIDI", Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] }, editor } };
+        var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Right };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(save, "SlideActionSave");
+        panel.Children.Add(save);
+        var flyout = new Flyout { Content = panel, FlyoutPresenterStyle = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Application.Current.Resources["DefaultFlyoutPresenterStyle"], Setters = { new Setter(FrameworkElement.MaxWidthProperty, 600.0) } } };
+        // A box that still has the focus gives its number to the step only when it loses it, so the button takes it first.
+        save.Click += (_, _) => { save.Focus(FocusState.Programmatic); flyout.Hide(); done(made); };
+        // The menu that asks closes first, or it would take this flyout down with it.
+        anchor.DispatcherQueue.TryEnqueue(() => { if (anchor.XamlRoot is not null) flyout.ShowAt(anchor, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Bottom }); });
+    }
+
+    /// <summary>
     /// The items for one action: Change (the add menu, replacing it), words for a stage message, Move up, Move down,
     /// and Remove. The Show page nests them under the action; the Edit page shows them from the row's More button.
     /// </summary>
     public static void AddActionCommands(IList<MenuFlyoutItemBase> items, Slide slide, MacroStep step, LiveState live, FrameworkElement anchor, Action? changed = null)
     {
         var change = new MenuFlyoutSubItem { Text = "Change", Icon = new FontIcon { Glyph = "\uE70F" } };
-        AddChoices(change.Items, live, next => Change(slide, step, next, changed));
+        AddChoices(change.Items, live, next => SetUp(anchor, next, made => Change(slide, step, made, changed)));
         items.Add(change);
         if (step is StageMessageStep words)
         {
             var edit = new MenuFlyoutItem { Text = "Edit words…", Icon = new FontIcon { Glyph = "\uE8D2" } };
             edit.Click += (_, _) => EditWords(anchor, words, changed);
+            items.Add(edit);
+        }
+        if (step is MidiStep)
+        {
+            var edit = new MenuFlyoutItem { Text = "Edit message…", Icon = new FontIcon { Glyph = "\uE8D2" } };
+            edit.Click += (_, _) => SetUp(anchor, step, made => Change(slide, step, made, changed));
             items.Add(edit);
         }
         int at = slide.Actions.Steps.IndexOf(step);

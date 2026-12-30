@@ -38,7 +38,9 @@ public sealed class TriggerRow : Observable
 
     public bool IsClock => Trigger.Kind == TriggerKind.ClockTime;
     public Visibility ClockVisibility => IsClock ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ListVisibility => IsClock || !Trigger.HasValue ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility MidiVisibility => Trigger.Kind == TriggerKind.Midi ? Visibility.Visible : Visibility.Collapsed;
+    public static string SignalText(string signal) => signal.Length == 0 ? "Choose a signal…" : signal;
+    public Visibility ListVisibility => IsClock || !Trigger.HasValue || Trigger.Kind == TriggerKind.Midi ? Visibility.Collapsed : Visibility.Visible;
     public string Glyph => Trigger.Glyph;
 
     public string ValueName => Trigger.Kind switch
@@ -62,6 +64,7 @@ public sealed partial class StepEditorSelector : DataTemplateSelector
     public DataTemplate? ClearGroup { get; set; }
     public DataTemplate? AudioInput { get; set; }
     public DataTemplate? Capture { get; set; }
+    public DataTemplate? Midi { get; set; }
     public DataTemplate? Message { get; set; }
     public DataTemplate? Timer { get; set; }
     public DataTemplate? Prop { get; set; }
@@ -87,7 +90,7 @@ public sealed partial class StepEditorSelector : DataTemplateSelector
 
     protected override DataTemplate SelectTemplateCore(object item) => (item switch
     {
-        CueRow => Cue, ClearRow => Clear, ClearGroupRow => ClearGroup, AudioInputRow => AudioInput, CaptureStepRow => Capture, MessageRow => Message, TimerRow => Timer, PropRow => Prop, StageRow => Stage,
+        CueRow => Cue, ClearRow => Clear, ClearGroupRow => ClearGroup, AudioInputRow => AudioInput, CaptureStepRow => Capture, MidiRow => Midi, MessageRow => Message, TimerRow => Timer, PropRow => Prop, StageRow => Stage,
         WholeLookRow => WholeLook, LookRow => Look, LockRow => Lock, GoToRow => GoTo, WaitRow => Wait, WaitMediaRow => WaitMedia, OutputRow => Output,
         IfRow => If, ElseRow => Else, EndRow => End, RepeatRow => Repeat, SetVariableRow => SetVariable, ScriptRow => Script,
         RunMacroRow => RunMacro, StopMacroRow => StopMacro, WaitUntilRow => WaitUntil, LayerRow => Layer,

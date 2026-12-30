@@ -89,6 +89,8 @@ public sealed partial class SettingsPage : Page
         Show(MacrosCard, own == 0 ? "" : own == 1 ? "1 starts by itself" : $"{own} start by themselves", SetupArea.Macros);
         int changed = Shortcuts.Commands.Count(Shortcuts.IsChanged);
         Show(ShortcutsCard, changed == 0 ? "" : $"{changed} customized", SetupArea.Shortcuts);
+        var midi = Midi.Inputs.Concat(Midi.Outputs).Distinct().ToList();
+        Show(MidiCard, midi.Count == 0 ? "Off" : Shortcuts.Some(midi), SetupArea.Midi);
         Show(LibraryCard, AppLibrary.Store is not { } store ? "Not open" : !AppLibrary.IsOpen ? "Covered by a sample now" : store.Backups() is [var last, ..] ? $"Backed up {Day(last.Time)}" : "No backup yet", SetupArea.Library);
         ShowNewTheme();
         Show(InputsCard, string.Join(", ", VideoInputs.All.Select(i => i.Name)), SetupArea.Inputs);
@@ -180,6 +182,7 @@ public sealed partial class SettingsPage : Page
     void OnCapturesClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(CapturesSettingsPage));
     void OnStageLayoutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(StageLayoutsSettingsPage));
     void OnGroupsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(GroupsSettingsPage));
+    void OnMidiClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MidiSettingsPage));
     void OnShortcutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ShortcutsSettingsPage));
     void OnMacrosClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MacrosSettingsPage));
 }

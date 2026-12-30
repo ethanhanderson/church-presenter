@@ -2,6 +2,7 @@
     x:Class="ChurchPresenter.Pages.Macros.StepEditors"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:mac="using:ChurchPresenter.Pages.Macros">
     <!-- Expressions and scripts read better in a fixed-width font, where quotes and brackets line up. -->
     <FontFamily x:Key="CodeFont">Cascadia Mono, Consolas</FontFamily>
@@ -28,6 +29,31 @@
                 </ItemsRepeater>
             </DataTemplate>
         </mac:StepEditorSelector.Clear>
+        <mac:StepEditorSelector.Midi>
+            <DataTemplate x:DataType="mac:MidiRow">
+                <StackPanel Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Bind Message.Items}" SelectedItem="{x:Bind Message.Selected, Mode=TwoWay}" MinWidth="168" AutomationProperties.Name="MIDI message" />
+                        <NumberBox Value="{x:Bind Note, Mode=TwoWay}" Minimum="0" Maximum="127" SpinButtonPlacementMode="Compact" MinWidth="88" Visibility="{x:Bind PartsVisibility, Mode=OneWay}"
+                                   ToolTipService.ToolTip="Number, 0 to 127" AutomationProperties.Name="Number, 0 to 127" />
+                        <TextBlock Text="value" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind ValueVisibility, Mode=OneWay}" />
+                        <NumberBox Value="{x:Bind Value, Mode=TwoWay}" Minimum="0" Maximum="127" SpinButtonPlacementMode="Compact" MinWidth="88" Visibility="{x:Bind ValueVisibility, Mode=OneWay}"
+                                   ToolTipService.ToolTip="Value, 0 to 127" AutomationProperties.Name="Value, 0 to 127" />
+                        <TextBox Text="{x:Bind Data, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource CodeFont}" Width="280" PlaceholderText="F0 7F 7F 06 02 F7" IsSpellCheckEnabled="False"
+                                 Visibility="{x:Bind DataVisibility, Mode=OneWay}" AutomationProperties.Name="Bytes, in hexadecimal" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind Wrong, Mode=OneWay}" Visibility="{x:Bind controls:Ui.Has(Wrong), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox ItemsSource="{x:Bind Channel.Items}" SelectedItem="{x:Bind Channel.Selected, Mode=TwoWay}" MinWidth="120" Visibility="{x:Bind PartsVisibility, Mode=OneWay}" AutomationProperties.Name="Channel" />
+                        <TextBlock Text="to" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ComboBox ItemsSource="{x:Bind Output.Items}" SelectedItem="{x:Bind Output.Selected, Mode=TwoWay}" MinWidth="160" MaxWidth="240" AutomationProperties.Name="Device that gets the message" />
+                        <Button Content="Send now" Click="{x:Bind Try}" ToolTipService.ToolTip="Send the message once, to test it" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind Answer, Mode=OneWay}" Visibility="{x:Bind controls:Ui.Has(Answer), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap"
+                               AutomationProperties.AutomationId="MidiAnswer" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </DataTemplate>
+        </mac:StepEditorSelector.Midi>
         <mac:StepEditorSelector.Message>
             <DataTemplate x:DataType="mac:MessageRow">
                 <StackPanel Orientation="Horizontal" Spacing="12">

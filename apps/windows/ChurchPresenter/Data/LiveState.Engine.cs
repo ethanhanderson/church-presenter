@@ -729,6 +729,8 @@ public sealed partial class LiveState : IScriptHost
             case "run": RunNested(_active.Count > 0 ? _active.Peek() : null, S(0), _dry); return true;
             case "layer": { var l = Lay(0); if (l.IsCustom) SetLayer(l.Key, S(1)); else Skip($"{l.Name} is built in: use play(), show() or prop()"); return true; }
             case "opacity": SetOpacity(Lay(0).Key, ToNumber(a.Count > 1 ? a[1] : 1.0), a.Count > 2 ? ToNumber(a[2]) : 0); return true;
+            case "midi": return _midiValue;
+            case "sendmidi": SendMidi(Script.Text(a.Count > 0 ? a[0] : ""), [.. a.Skip(1).Select(v => (int)ToNumber(v))]); return true;
             case "log": Log(string.Join(" ", a.Select(Script.Text))); return true;
         }
         throw new ScriptError($"Unknown function {name}()");
@@ -836,6 +838,9 @@ public sealed partial class LiveState : IScriptHost
                 break;
             case PropStep p:
                 if (p.Prop.Length == 0 || p.Mode == PropMode.Clear) ClearProp(p.Prop); else ShowProp(p.Prop, alone: p.Mode == PropMode.Only);
+                break;
+            case MidiStep m:
+                if ((_dry ? m.Problem is { } bad ? $"MIDI: {bad}" : Midi.WhyNot(m.Output) : Midi.Send(m)) is { } why) Skip(why); else Log(m.Summary);
                 break;
             case StageMessageStep s:
                 SetStageMessage(s.Text);

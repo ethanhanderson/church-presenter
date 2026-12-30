@@ -119,10 +119,11 @@ public partial class App : Application
     {
         Window ??= new MainWindow();
         Window.ShowLibrary();
-        Window.Closed += (_, _) => { PlanPanel.StopAll(); CaptureDeck.Stop(); OutputWindows.Stop(); Window = null; End(); };
+        Window.Closed += (_, _) => { PlanPanel.StopAll(); CaptureDeck.Stop(); MidiPorts.Stop(); OutputWindows.Stop(); Window = null; End(); };
         Window.Activate();
         OutputWindows.Start(Window);
         CaptureDeck.Start();
+        MidiPorts.Start();
         LiveState.Current.IsAttended = true;
     }
 

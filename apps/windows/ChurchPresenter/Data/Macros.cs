@@ -15,7 +15,7 @@ namespace ChurchPresenter.Data;
 [JsonDerivedType(typeof(OutputStep), "output"), JsonDerivedType(typeof(IfStep), "if"), JsonDerivedType(typeof(ElseStep), "else"), JsonDerivedType(typeof(EndStep), "end")]
 [JsonDerivedType(typeof(RepeatStep), "repeat"), JsonDerivedType(typeof(SetVariableStep), "set"), JsonDerivedType(typeof(ScriptStep), "script"), JsonDerivedType(typeof(RunMacroStep), "macro")]
 [JsonDerivedType(typeof(ClearGroupStep), "clearGroup"), JsonDerivedType(typeof(AudioInputStep), "input"), JsonDerivedType(typeof(CaptureStep), "capture")]
-[JsonDerivedType(typeof(WaitUntilStep), "waitUntil"), JsonDerivedType(typeof(StopMacroStep), "stopMacro")]
+[JsonDerivedType(typeof(WaitUntilStep), "waitUntil"), JsonDerivedType(typeof(StopMacroStep), "stopMacro"), JsonDerivedType(typeof(MidiStep), "midi")]
 public abstract class MacroStep : Observable
 {
     public abstract string Kind { get; }
@@ -113,6 +113,59 @@ public sealed class CaptureStep : MacroStep, ISlideAction
     public override string Kind => "Record or stream";
     public override string Glyph => On ? "\uE7C8" : "\uE71A";
     public override string Summary => Capture.Length == 0 ? "Record or stream: choose one" : $"{(On ? "Start" : "Stop")} {Capture}";
+}
+
+/// <summary>What a Send MIDI step sends. Press is a key that goes down and comes up again. The numbers are stored.</summary>
+public enum MidiSend { Press = 0, NoteOn = 1, NoteOff = 2, Control = 3, Program = 4, Bytes = 5 }
+
+/// <summary>Sends one MIDI message, for example to a light desk, to one output or to all that are on.</summary>
+public sealed class MidiStep : MacroStep, ISlideAction
+{
+    MidiSend _message;
+    int _number = 60, _value = 127, _channel = 1;
+    string _output = "", _data = "";
+    public MidiSend Message { get => _message; set => Edit(ref _message, value); }
+    /// <summary>The key, the controller or the program, from 0.</summary>
+    public int Number { get => _number; set => Edit(ref _number, value); }
+    public int Value { get => _value; set => Edit(ref _value, value); }
+    /// <summary>1 to 16.</summary>
+    public int Channel { get => _channel; set => Edit(ref _channel, value); }
+    /// <summary>The name of the device; empty for all that are on in Settings.</summary>
+    [SkipEmpty] public string Output { get => _output; set => Edit(ref _output, value); }
+    /// <summary>One whole message of any kind in hexadecimal, such as "F0 7F 7F 06 02 F7". Only for <see cref="MidiSend.Bytes"/>.</summary>
+    [SkipEmpty] public string Data { get => _data; set => Edit(ref _data, value); }
+    public override string Kind => "Send MIDI";
+    public override string Glyph => "\uE9E9";
+    public bool HasValue => Message is MidiSend.Press or MidiSend.NoteOn or MidiSend.Control;
+    public override string Summary => Message == MidiSend.Bytes ? Data.Length == 0 ? "Send MIDI: write the bytes" : $"Send MIDI {Data}{To}"
+        : $"Send {Message switch { MidiSend.NoteOn => "note on", MidiSend.NoteOff => "note off", MidiSend.Control => "control", MidiSend.Program => "program", _ => "note" }} {Number}{(HasValue ? $", value {Value}" : "")}, channel {Channel}{To}";
+    string To => Output.Length > 0 ? $" to {Output}" : "";
+
+    /// <summary>What is wrong with the message; null when it can go out.</summary>
+    [JsonIgnore] public string? Problem =>
+        Message == MidiSend.Bytes ? Read(Data) is null ? "write one whole message as hexadecimal bytes, such as 90 3C 7F or F0 7F 7F 06 02 F7" : null
+        : Number is < 0 or > 127 ? "Number goes from 0 to 127" : Value is < 0 or > 127 ? "Value goes from 0 to 127" : Channel is < 1 or > 16 ? "Channel goes from 1 to 16" : null;
+
+    /// <summary>What goes out first; null when it has a problem.</summary>
+    public byte[]? ToBytes() => Problem is not null ? null : Message switch
+    {
+        MidiSend.Bytes => Read(Data),
+        MidiSend.NoteOff => [Status(0x80), (byte)Number, 0],
+        MidiSend.Control => [Status(0xB0), (byte)Number, (byte)Value],
+        MidiSend.Program => [Status(0xC0), (byte)Number],
+        _ => [Status(0x90), (byte)Number, (byte)Value],
+    };
+    byte Status(int kind) => (byte)(kind | Channel - 1);
+
+    static byte[]? Read(string text)
+    {
+        byte[] raw;
+        try { raw = Convert.FromHexString(string.Concat(text.Where(c => !char.IsWhiteSpace(c)))); } catch (FormatException) { return null; }
+        if (raw.Length == 0 || raw[0] < 0x80) return null;
+        if (raw[0] == 0xF0) return raw.Length > 2 && raw[^1] == 0xF7 && raw[1..^1].All(b => b < 0x80) ? raw : null;
+        int length = raw[0] switch { >= 0xC0 and < 0xE0 or 0xF1 or 0xF3 => 2, < 0xF0 or 0xF2 => 3, 0xF4 or 0xF5 or 0xF7 or 0xF9 or 0xFD => 0, _ => 1 };
+        return raw.Length == length && raw.Skip(1).All(b => b < 0x80) ? raw : null;
+    }
 }
 
 public sealed class MessageStep : MacroStep, ISlideAction
@@ -392,7 +445,7 @@ public sealed class MacroVariable : Observable
     public string Text => Script.Text(Value);
 }
 
-public enum TriggerKind { ClockTime, TimerEnds, MediaEnds, ItemLive, GroupLive, ShowOpens, LookLive, VariableChanges }
+public enum TriggerKind { ClockTime, TimerEnds, MediaEnds, ItemLive, GroupLive, ShowOpens, LookLive, VariableChanges, Midi }
 
 /// <summary>What a macro does when something starts it while it runs. The numbers are stored.</summary>
 public enum RunAgain { Restart = 0, Ignore = 1, Both = 2 }
@@ -400,7 +453,7 @@ public enum RunAgain { Restart = 0, Ignore = 1, Both = 2 }
 /// <summary>
 /// Something that starts a macro by itself. ProPresenter starts macros by hand, from a slide, from its calendar or at
 /// startup. Here a macro can also start when a service opens (at load and when the operator opens a service), at a clock time, when a timer ends, when media ends,
-/// when an item or group goes live, when a look goes live, or when a variable changes.
+/// when an item or group goes live, when a look goes live, when a variable changes, or when a MIDI message comes in.
 /// </summary>
 public sealed class MacroTrigger : Observable
 {
@@ -408,7 +461,7 @@ public sealed class MacroTrigger : Observable
     string _value = "";
     bool _enabled = true;
     public TriggerKind Kind { get => _kind; set { if (Set(ref _kind, value)) Raise(nameof(Summary)); } }
-    /// <summary>The time, or the name of what the trigger watches. Empty with <see cref="TriggerKind.LookLive"/>: every look.</summary>
+    /// <summary>The time, or the name of what the trigger watches. Empty with <see cref="TriggerKind.LookLive"/>: every look. For MIDI see <see cref="MidiSignal"/>.</summary>
     public string Value { get => _value; set { if (Set(ref _value, value)) Raise(nameof(Summary)); } }
     public bool IsEnabled { get => _enabled; set => Set(ref _enabled, value); }
     IReadOnlyList<DayOfWeek> _days = [];
@@ -421,7 +474,7 @@ public sealed class MacroTrigger : Observable
         : string.Join(", ", Days.Distinct().Order().Select(d => System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(d)));
     /// <summary>When a service opens takes no value, so its row shows no value editor.</summary>
     public bool HasValue => Kind != TriggerKind.ShowOpens;
-    public string Glyph => Kind switch { TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", TriggerKind.LookLive => "\uE890", TriggerKind.VariableChanges => "\uE8EF", _ => "\uE8FD" };
+    public string Glyph => Kind switch { TriggerKind.Midi => "\uE9E9", TriggerKind.ShowOpens => "\uE7E8", TriggerKind.ClockTime => "\uE823", TriggerKind.TimerEnds => "\uE916", TriggerKind.MediaEnds => "\uE714", TriggerKind.ItemLive => "\uE8A5", TriggerKind.LookLive => "\uE890", TriggerKind.VariableChanges => "\uE8EF", _ => "\uE8FD" };
     public string Summary => Kind switch
     {
         TriggerKind.ClockTime => IsEveryDay ? $"At {Value}" : $"At {Value}, {DaysText}",
@@ -431,13 +484,14 @@ public sealed class MacroTrigger : Observable
         TriggerKind.ShowOpens => "When a service opens",
         TriggerKind.LookLive => Value.Length == 0 ? "When the look changes" : $"When look {Value} goes live",
         TriggerKind.VariableChanges => $"When variable {Value} changes",
+        TriggerKind.Midi => Value.Length == 0 ? "When a MIDI signal comes: choose it" : $"When MIDI {Value} comes",
         _ => $"When a {Value} slide goes live",
     };
     public static string KindName(TriggerKind k) => k switch
     {
         TriggerKind.ClockTime => "At a time of day", TriggerKind.TimerEnds => "When a timer ends", TriggerKind.MediaEnds => "When media ends",
         TriggerKind.ItemLive => "When an item goes live", TriggerKind.ShowOpens => "When a service opens", TriggerKind.LookLive => "When a look goes live",
-        TriggerKind.VariableChanges => "When a variable changes", _ => "When a group goes live",
+        TriggerKind.VariableChanges => "When a variable changes", TriggerKind.Midi => "When a MIDI signal comes", _ => "When a group goes live",
     };
 }
 

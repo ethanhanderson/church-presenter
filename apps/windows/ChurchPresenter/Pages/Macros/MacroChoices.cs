@@ -115,6 +115,10 @@ public static class MacroChoices
     /// <summary>A video layer plays only files it can find, so missing files are not offered.</summary>
     public static List<Choice> VideoFiles => SourceCatalog.All.Where(e => e.Layer == "media" && !e.Missing).Select(e => new Choice(e.Name, e.Name)).ToList();
 
+    public static List<Choice> MidiMessages => [new(MidiSend.Press, "Note, on and off"), new(MidiSend.NoteOn, "Note on"), new(MidiSend.NoteOff, "Note off"), new(MidiSend.Control, "Control change"), new(MidiSend.Program, "Program change"), new(MidiSend.Bytes, "Other: bytes")];
+    public static List<Choice> MidiChannels => Enumerable.Range(1, 16).Select(c => new Choice(c, $"Channel {c}")).ToList();
+    public static List<Choice> MidiOutputs => [new("", "All that are on"), .. Midi.Outputs.Union((Midi.Devices ?? []).Where(d => !d.IsInput).Select(d => d.Name)).Select(n => new Choice(n, Midi.IsChosen(n, false) ? n : $"{n} (off)"))];
+
     public static List<Choice> MacrosExcept(Macro? owner) => Live.Macros.Where(m => m != owner).Select(m => new Choice(m.Name, m.Name)).ToList();
 
     public static List<Choice> MacrosToStop(Macro? owner) =>
@@ -143,7 +147,7 @@ public static class MacroChoices
         TriggerKind.TimerEnds => Live.Timers.FirstOrDefault()?.Name ?? "",
         TriggerKind.MediaEnds => "media",
         TriggerKind.ItemLive => Live.Items.FirstOrDefault()?.Title ?? "",
-        TriggerKind.ShowOpens or TriggerKind.LookLive => "",
+        TriggerKind.ShowOpens or TriggerKind.LookLive or TriggerKind.Midi => "",
         TriggerKind.VariableChanges => Variables.FirstOrDefault()?.Value as string ?? "",
         _ => Groups.FirstOrDefault()?.Value as string ?? "",
     };

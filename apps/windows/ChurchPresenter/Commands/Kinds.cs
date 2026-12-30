@@ -263,12 +263,13 @@ static class Kinds
             Help = "Steps that run as one: play, clear, looks, timers, logic and script", Live = m => m.IsRunning ? "It runs now." : null, Changed = MacroChanged,
             Rules =
             [
-                "Each step has a $type: cue, clear, clearGroup, message, timer, input, prop, stage, look, lock, goto, wait, waitMedia, layer, output, capture, if, else, end, repeat, set, script, macro, waitUntil or stopMacro. IsEnabled false turns a step off, with all steps of its block for an if or a repeat; Note is a text for the operator.",
+                "Each step has a $type: cue, clear, clearGroup, message, timer, input, prop, stage, look, lock, goto, wait, waitMedia, layer, output, capture, midi, if, else, end, repeat, set, script, macro, waitUntil or stopMacro. IsEnabled false turns a step off, with all steps of its block for an if or a repeat; Note is a text for the operator.",
                 "An if or a repeat needs an end after its steps. See describe live for the functions that script, if and repeat can use.",
-                "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive, ShowOpens, LookLive (a look, or empty for each one) or VariableChanges (the name of a variable). IsEnabled false turns one off. A ClockTime can have Days, such as [\"Sunday\"]; without them it is every day.",
+                "Triggers start a macro by themselves. Kind is ClockTime (Value \"8:50 AM\"), TimerEnds, MediaEnds (a layer key), ItemLive, GroupLive, ShowOpens, LookLive (a look, or empty for each one), VariableChanges (the name of a variable) or Midi (a signal, as in the setting midi). IsEnabled false turns one off. A ClockTime can have Days, such as [\"Sunday\"]; without them it is every day.",
                 "WhenRunning says what happens when something starts the macro while it runs: Restart, Ignore or Both.",
                 "A goto step takes a slide of Item, or of the live item when Item is empty. Pick is First, Number (with Number), Group or Label (with Name), or Next or Previous, which use no Item.",
                 "A waitUntil step waits until Condition is true, for at most Limit seconds (0 is no limit). AtLimit is GoOn or StopMacro. A macro step with Wait true waits until the other macro ends. A stopMacro step without Macro stops all other macros.",
+                "A midi step sends one message: Message is Press (a note on and off), NoteOn, NoteOff, Control or Program, with Number, Value and Channel, or Bytes with Data in hexadecimal. Output is the name of a device, or empty for all that are on in the setting midi.",
                 "A timer step can set what the timer counts: Length is seconds, and Until is a time of day such as 10:30:00. An input step turns an audio input on or off.",
                 "Shortcut is the key that runs the macro, such as Ctrl+Alt+1 or F9, or empty. The setting shortcuts has the keys of commands. Collections names the groups of macros on the Show page.",
             ],
@@ -358,6 +359,10 @@ static class Kinds
         for (int i = 0; i < m.Steps.Count; i++)
         {
             if (SetupChecks.ProblemOf(m.Steps[i]) is { } problem) wrong($"content.Steps[{i}]: {problem}.");
+        }
+        for (int i = 0; i < m.Triggers.Count; i++)
+        {
+            if (m.Triggers[i] is { Kind: TriggerKind.Midi, Value.Length: > 0 } t && Midi.ProblemOf(t.Value) is { } problem) wrong($"content.Triggers[{i}]: {problem}.");
         }
         if (Shortcuts.Problem(m.Shortcut, m) is { } inUse) wrong($"content.Shortcut: {inUse}.");
     }

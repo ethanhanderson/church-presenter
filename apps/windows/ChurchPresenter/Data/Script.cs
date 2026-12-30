@@ -302,6 +302,7 @@ public static class ScriptFunctions
         ("macro", "macro(\"Walk-in\")", "True while a macro runs", false),
         ("livelook", "livelook()", "The name of the look that the screens show, or Custom", false),
         ("capturing", "capturing(\"Recording\")", "True when a recording or a stream runs", false),
+        ("midi", "midi()", "The value of the last MIDI press, 0 to 127, such as how hard a pad was hit", false),
         ("hour", "hour()", "The hour, 0 to 23", false),
         ("minute", "minute()", "The minute, 0 to 59", false),
         ("time", "time()", "The time as text, for example 9:41", false),
@@ -332,6 +333,7 @@ public static class ScriptFunctions
         ("stopmacro", "stopmacro(\"Worship\")", "Stops a macro that runs; without a name, all other macros", true),
         ("layer", "layer(\"Wash\", \"#000000\")", "Sets what a custom layer shows and turns it on", true),
         ("opacity", "opacity(\"Wash\", 0.6, 3)", "Sets a layer's opacity, over seconds if given", true),
+        ("sendmidi", "sendmidi(\"Press\", 60, 127, 1)", "Sends a MIDI message with its number, value and channel: Press, NoteOn, NoteOff, Control or Program; or bytes, as sendmidi(\"F0 7F F7\")", true),
         ("log", "log(\"text\")", "Writes a line to the run log", true),
     ];
 

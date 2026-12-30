@@ -462,6 +462,7 @@ public sealed partial class LiveState
     static bool Matches(TriggerKind kind, string want, string got)
     {
         if (kind == TriggerKind.LookLive && want.Length == 0) return true;
+        if (kind == TriggerKind.Midi) return MidiSignal.Parse(want) is { } signal && MidiSignal.Parse(got) is { } came && signal.Fits(new(came.Kind, came.Number, 127, came.Channel, came.Device));
         if (kind != TriggerKind.ClockTime) return string.Equals(want.Trim(), got, StringComparison.OrdinalIgnoreCase);
         return DateTime.TryParse(want, out var a) && DateTime.TryParse(got, out var b) && a.TimeOfDay == b.TimeOfDay;
     }

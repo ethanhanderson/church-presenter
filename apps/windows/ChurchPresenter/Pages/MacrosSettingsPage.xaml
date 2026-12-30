@@ -352,6 +352,8 @@
                                             </DropDownButton>
                                             <ComboBox ItemsSource="{x:Bind Value.Items}" SelectedItem="{x:Bind Value.Selected, Mode=TwoWay}" Visibility="{x:Bind ListVisibility}" MinWidth="200"
                                                       VerticalAlignment="Center" PlaceholderText="Choose one" AutomationProperties.Name="{x:Bind ValueName}" />
+                                            <Button Tag="{x:Bind}" Content="{x:Bind mac:TriggerRow.SignalText(Trigger.Value), Mode=OneWay}" Click="OnMidiSignal" Visibility="{x:Bind MidiVisibility}" MinWidth="200" VerticalAlignment="Center"
+                                                    AutomationProperties.Name="MIDI signal" AutomationProperties.AutomationId="TriggerSignal" ToolTipService.ToolTip="Learn it by a press on the device, or set it by hand" />
                                             <ToggleSwitch IsOn="{x:Bind Trigger.IsEnabled, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
                                                           AutomationProperties.Name="Trigger on" ToolTipService.ToolTip="Turn this trigger on or off" />
                                             <Button Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" Tag="{x:Bind}" Click="OnRemoveTrigger"

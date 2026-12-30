@@ -553,6 +553,11 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         RecordEdit("Add trigger");
     }
 
+    async void OnMidiSignal(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is TriggerRow { Trigger: var trigger } && await MidiDialog.AskSignalAsync(XamlRoot, trigger.Value) is { } signal) trigger.Value = signal.ToString();
+    }
+
     void OnRemoveTrigger(object sender, RoutedEventArgs e)
     {
         if (Current is not { } m || (sender as FrameworkElement)?.Tag is not TriggerRow row) return;

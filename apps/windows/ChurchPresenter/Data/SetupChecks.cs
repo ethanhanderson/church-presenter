@@ -1,7 +1,7 @@
 namespace ChurchPresenter.Data;
 
 /// <summary>The settings page where a problem can be put right.</summary>
-public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts }
+public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts, Midi }
 
 /// <summary>Something that would go wrong in a service. Text is one short line, and Detail says what it means. Item is what the page shows, if it has a page of its own.</summary>
 public sealed record SetupProblem(SetupArea Area, string Text, string Detail, object? Item = null);
@@ -45,7 +45,7 @@ public static class SetupChecks
     {
         if (AppLibrary.Store is null) return AppLibrary.Problem.Length > 0 ? [new(SetupArea.Library, "Your library did not open", AppLibrary.Problem)] : [];
         if (!AppLibrary.IsOpen) return [];
-        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMacros(), .. OfKeys()];
+        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMidi(), .. OfMacros(), .. OfKeys()];
     }
 
     static IEnumerable<SetupProblem> OfLibrary()
@@ -77,6 +77,9 @@ public static class SetupChecks
     static IEnumerable<SetupProblem> OfCameras(IReadOnlyList<VideoDevice>? devices) =>
         VideoInputs.All.Where(i => i.Source == VideoSource.Device && devices is not null && VideoDevices.Match(devices, i) is null).Select(i => Unplugged(SetupArea.Inputs, i.Name, i.DeviceName, "video", i));
 
+    static IEnumerable<SetupProblem> OfMidi() =>
+        Midi.Missing.GroupBy(d => d.Name).Select(d => new SetupProblem(SetupArea.Midi, $"{d.Key} is not connected", d.Any(x => x.IsInput) ? "Its MIDI controls do nothing until it is back." : "The MIDI messages to it do not go out."));
+
     static SetupProblem Unplugged(SetupArea area, string input, string device, string kind, object item) =>
         device.Length == 0 ? new(area, $"{input} has no device", $"Choose the device of this {kind} input.", item) : new(area, $"{device} is not connected", $"The {kind} input {input} needs it.", item);
 
@@ -100,6 +103,7 @@ public static class SetupChecks
         static string? Layer(string key) => LiveState.Current.Layers.All(l => l.Key != key) ? $"no layer has the key \"{key}\"" : null;
         return step switch
         {
+            MidiStep s => s.Problem,
             ScriptStep s => Script.Check(s.Code, script: true),
             IfStep s => Script.Check(s.Condition, script: false),
             RepeatStep s => Script.Check(s.Times, script: false),
@@ -118,6 +122,7 @@ public static class SetupChecks
     static string? Gone(MacroStep step) => step switch
     {
         CueStep { Source.Length: > 0 } s when SourceCatalog.Find(s.Source) is not { Missing: false } => $"{s.Source} has no file",
+        MidiStep s => Midi.WhyNot(s.Output),
         RunMacroStep { Macro.Length: > 0 } s when LiveState.Current.Macros.All(m => !m.Name.Equals(s.Macro, StringComparison.OrdinalIgnoreCase)) => $"there is no macro {s.Macro}",
         _ => null,
     };

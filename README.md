@@ -14,7 +14,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. The arrow keys pass a disabled slide, and a click still shows it. On a canvas, Shift+click or a drag over an empty place selects several objects, and the arrow keys move them by 1 pixel (10 with Shift). A drag snaps to the other objects and to the screen, and Ctrl turns that off. Alt+drag makes a copy, and Ctrl+D, Ctrl+C and Ctrl+V work too. Drag just outside a corner to turn an object. Ctrl+wheel zooms, Space+drag moves the view, and Shift+1 shows the whole screen again. A double click on text edits its words. The panel at the side shows the properties of all selected objects: a change goes to each of them, a field says "Mixed" where they differ, and a drag on the letter of a number changes it. A number field also takes a sum, such as `1920/3`. Clear all also stops the macros that run.
@@ -136,7 +136,7 @@ A slide, a theme slide and a prop can look different for each layer set. In the 
 
 ## What needs attention
 
-The app looks for problems that a person often sees too late: a media file, a display, a camera or an audio device that is gone, a stream without its key, a macro with a step that cannot run, a key with two uses, and a library that is not saved or backed up. Settings lists them first, and a click opens the place to put each one right. While there is a problem, the Settings icon has a badge. `cpres status` lists them under `problems`. The rules are in `Data/SetupChecks.cs`.
+The app looks for problems that a person often sees too late: a media file, a display, a camera, an audio device or a MIDI device that is gone, a stream without its key, a macro with a step that cannot run, a key with two uses, and a library that is not saved or backed up. Settings lists them first, and a click opens the place to put each one right. While there is a problem, the Settings icon has a badge. `cpres status` lists them under `problems`. The rules are in `Data/SetupChecks.cs`.
 
 The search in the title bar also finds settings, by their name and by other words, such as "backup" or "microphone".
 
@@ -149,7 +149,17 @@ Settings > Macros has the steps, the triggers and the variables of each macro. "
 - **Wait until** waits until a condition is true, with a longest time if you want one. Then the macro goes on or stops. The button next to the condition has ready conditions for layers, timers, items, looks, macros and variables.
 - **Run a macro** can wait for the end of the other macro. **Stop a macro** stops one macro or all others. A slide and a cue can do that too.
 - **If it runs already** says what a second start does: start again, nothing, or run both.
-- **Triggers** start a macro at a time of day, when a timer or media ends, when an item, a group or a look goes live, when a variable changes, or when a service opens. A look or a variable that a macro changes also starts the macros that watch it, but only after the steps of that macro. After 10 macros that start each other, the app stops the chain.
+- **Triggers** start a macro at a time of day, when a timer or media ends, when an item, a group or a look goes live, when a variable changes, when a MIDI signal comes, or when a service opens. A look or a variable that a macro changes also starts the macros that watch it, but only after the steps of that macro. After 10 macros that start each other, the app stops the chain.
+
+## MIDI
+
+Settings > MIDI lists the MIDI devices that are connected. The app uses none of them until you turn one on. The devices are for this computer only; the controls are in the library.
+
+- **Controls**: "Add control" waits for a press on the device, and then you choose what the signal does: the next or the previous slide, a clear, the screens, or a macro. A knob or a fader can also set the opacity of a layer or the volume. You can also set the signal by hand. A signal is for every channel, and for every device, unless it names one.
+- The page shows the last message and what it did, so you can test a device before a service. While the dialog is open, the devices do nothing to the show.
+- A signal that starts a macro is a trigger of that macro, so you can also set it in Settings > Macros. In a script, `midi()` is how hard the key was hit.
+- **Send MIDI** is a step of a macro and an action of a slide or a cue: a note, a control change, a program change, or any other message as bytes. It goes to one device or to all that are on. "Send now" tests it. A dry run sends nothing.
+- A knob, a fader or a pedal counts as a press when it goes past the middle. A message that comes back within a quarter of a second after the app sent it does nothing, so two devices cannot start each other without an end.
 
 ## Groups, stacks and sides in the editor
 

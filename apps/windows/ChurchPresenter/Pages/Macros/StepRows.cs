@@ -37,6 +37,7 @@ public abstract class StepRow : Observable
         ClearGroupStep s => new ClearGroupRow(s),
         AudioInputStep s => new AudioInputRow(s),
         CaptureStep s => new CaptureStepRow(s),
+        MidiStep s => new MidiRow(s),
         MessageStep s => new MessageRow(s),
         TimerStep s => new TimerRow(s),
         PropStep s => new PropRow(s),
@@ -98,6 +99,43 @@ public sealed class MessageRow(MessageStep s) : StepRow(s)
 {
     public MessageStep S { get; } = s;
     public ChoiceSlot Message { get; } = new(MacroChoices.Messages, () => s.Message, v => s.Message = (string)v);
+}
+
+/// <summary>One MIDI message. Bytes have no number, value or channel of their own, so those fields go away for them.</summary>
+public sealed class MidiRow : StepRow
+{
+    public MidiRow(MidiStep s) : base(s)
+    {
+        S = s;
+        Message = new(MacroChoices.MidiMessages, () => s.Message, v => { s.Message = (MidiSend)v; foreach (var name in new[] { nameof(PartsVisibility), nameof(ValueVisibility), nameof(DataVisibility), nameof(Wrong) }) Raise(name); });
+        Channel = new(MacroChoices.MidiChannels, () => s.Channel, v => s.Channel = (int)v);
+        Output = new(MacroChoices.MidiOutputs, () => s.Output, v => s.Output = (string)v);
+    }
+
+    public MidiStep S { get; }
+    public ChoiceSlot Message { get; }
+    public ChoiceSlot Channel { get; }
+    public ChoiceSlot Output { get; }
+    // An empty box is not a number: the step keeps the last one.
+    public double Note { get => S.Number; set { if (value is >= 0 and <= 127) S.Number = (int)value; Raise(nameof(Note)); } }
+    public double Value { get => S.Value; set { if (value is >= 0 and <= 127) S.Value = (int)value; Raise(nameof(Value)); } }
+    public string Data { get => S.Data; set { S.Data = value.Trim(); Raise(nameof(Wrong)); } }
+
+    /// <summary>What is wrong with bytes that somebody wrote; empty when they are good, or when there are none yet.</summary>
+    public string Wrong => S.Data.Length > 0 && S.Problem is { } problem ? $"{Controls.Ui.Sentence(problem)}." : "";
+    public Microsoft.UI.Xaml.Visibility PartsVisibility => Controls.Ui.Vis(S.Message != MidiSend.Bytes);
+    public Microsoft.UI.Xaml.Visibility ValueVisibility => Controls.Ui.Vis(S.HasValue);
+    public Microsoft.UI.Xaml.Visibility DataVisibility => Controls.Ui.Vis(S.Message == MidiSend.Bytes);
+
+    /// <summary>What the last "Send now" did.</summary>
+    public string Answer { get; private set; } = "";
+
+    /// <summary>Sends the message once, so that a person can set up the device that gets it.</summary>
+    public void Try()
+    {
+        Answer = Midi.Send(S) is { } why ? $"{Controls.Ui.Sentence(why)}." : $"{S.Summary.Replace("Send", "Sent")}.";
+        Raise(nameof(Answer));
+    }
 }
 
 public sealed class TimerRow : StepRow

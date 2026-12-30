@@ -1,0 +1,40 @@
+<ContentDialog
+    x:Class="ChurchPresenter.Controls.MidiDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource DefaultContentDialogStyle}"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary">
+    <!-- A press on the device fills the fields. They also work by hand, for a device that is not here now. -->
+    <StackPanel Width="440" Spacing="16">
+        <Border Style="{StaticResource CardBorderStyle}" Padding="16,12">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE9E9;" FontSize="20" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="AskText" Text="Press a key or a pad, or move a knob" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="HeardText" Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="MidiHeard" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <Grid ColumnSpacing="12" RowSpacing="12">
+            <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+            <ComboBox x:Name="KindBox" Header="Signal" HorizontalAlignment="Stretch" SelectionChanged="OnPicked" AutomationProperties.AutomationId="MidiKind">
+                <x:String>Note: key or pad</x:String>
+                <x:String>Control: knob or fader</x:String>
+                <x:String>Program change</x:String>
+            </ComboBox>
+            <NumberBox x:Name="NumberField" Grid.Column="1" Header="Number, 0 to 127" Minimum="0" Maximum="127" SpinButtonPlacementMode="Compact" ValueChanged="OnNumber" AutomationProperties.AutomationId="MidiNumber" />
+            <ComboBox x:Name="ChannelBox" Grid.Row="1" Header="Channel" HorizontalAlignment="Stretch" SelectionChanged="OnPicked" AutomationProperties.AutomationId="MidiChannel" />
+            <ComboBox x:Name="DeviceBox" Grid.Row="1" Grid.Column="1" Header="Device" HorizontalAlignment="Stretch" SelectionChanged="OnPicked" AutomationProperties.AutomationId="MidiDevice" />
+        </Grid>
+        <StackPanel x:Name="DoesPart" Spacing="8">
+            <TextBlock Text="What it does" />
+            <DropDownButton x:Name="DoesButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="MidiDoes">
+                <DropDownButton.Flyout><MenuFlyout x:Name="DoesMenu" Placement="BottomEdgeAlignedLeft" Opening="OnDoesOpening" /></DropDownButton.Flyout>
+            </DropDownButton>
+        </StackPanel>
+        <InfoBar x:Name="Notice" IsOpen="True" IsClosable="False" Visibility="Collapsed" AutomationProperties.AutomationId="MidiNotice" />
+    </StackPanel>
+</ContentDialog>

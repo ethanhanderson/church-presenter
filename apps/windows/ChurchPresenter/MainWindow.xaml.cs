@@ -147,13 +147,14 @@ public sealed partial class MainWindow : Window
         SetupChecks.Changed += Show;
         MediaBin.Changed += Soon;
         Shortcuts.Changed += Soon;
+        Midi.Changed += Soon;
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(Soon);
         _live.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(LiveState.Scenario) or nameof(LiveState.ServiceName)) Soon(); };
         AudioSetup.Current.SoundChanged += Soon;
         OutputWindows.Changed += Soon;
         ContentFrame.Navigated += (_, _) => Soon();
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Soon(); };
-        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; Shortcuts.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
+        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; Shortcuts.Changed -= Soon; Midi.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
         Show();
         Soon();
     }
@@ -402,14 +403,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>
-    /// One click: every screen in the group on, unless every one is already on, then every one off. A partly-on group
-    /// goes to all on, because the operator who clicks it wants the screens that are missing.
-    /// </summary>
     void OnGroupClick(object sender, RoutedEventArgs e)
     {
-        var g = ReferenceEquals(sender, AudienceButton) ? ScreenGroup.Audience : ScreenGroup.Stage;
-        _live.SetGroupPower(g, _live.PowerOf(g) != GroupPower.All);
+        _live.Toggle(ReferenceEquals(sender, AudienceButton) ? ScreenGroup.Audience : ScreenGroup.Stage);
         UpdateGroupTips();
     }
 

@@ -166,6 +166,7 @@ public static class SlideActions
             Add(SlideActionGroup.Show, ["Message"], m.Name, "\uE8BD", () => new MessageStep { Message = m.Name, Show = true });
         Add(SlideActionGroup.Show, ["Message"], "Hide the message", "\uE8BD", () => new MessageStep { Show = false });
         Add(SlideActionGroup.Show, [], "Stage message", "\uE7F8", () => new StageMessageStep());
+        Add(SlideActionGroup.Show, [], "Send MIDI…", "\uE9E9", () => new MidiStep());
         foreach (var macro in live.Macros.ToList())
             Add(SlideActionGroup.Show, ["Macro"], macro.Name, "\uEA86", () => new RunMacroStep { Macro = macro.Name });
         if (live.Macros.Count > 0) Add(SlideActionGroup.Show, ["Stop a macro"], "All macros", "\uE71A", () => new StopMacroStep());

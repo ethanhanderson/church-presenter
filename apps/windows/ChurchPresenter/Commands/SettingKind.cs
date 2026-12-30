@@ -25,6 +25,8 @@ sealed class SettingKind : Kind
     sealed record TransitionPart(TransitionKind Kind = TransitionKind.Dissolve, string Advanced = "Push", double Seconds = 0.2, ShaderValues? Values = null);
     sealed record TransitionsPart(TransitionPart Slides, TransitionPart Media);
 
+    sealed record MidiPart(string[]? Inputs = null, string[]? Outputs = null, MidiControl[]? Controls = null);
+
     sealed record Part(string Key, string Help, Type Type, Func<object> Now, Func<object, object, Action<string>, object> Check, Action<object> Put);
 
     static LiveState Live => LiveState.Current;
@@ -69,6 +71,14 @@ sealed class SettingKind : Kind
         new("shortcuts", "The key of each command: Ctrl, Alt and Shift with a key, as Ctrl+Shift+K, or F1 to F24, PageUp or PageDown alone. An empty text is no key, and null is the key that the command starts with. A macro has its key in its Shortcut, and so does a group", typeof(Dictionary<string, string?>),
             () => Shortcuts.Commands.Where(c => !c.IsFixed).ToDictionary(c => c.Id, c => (string?)Shortcuts.KeyOf(c)), CheckShortcuts, next =>
                 Shortcuts.Changes = Shortcuts.Commands.Where(c => !c.IsFixed && ((Dictionary<string, string?>)next)[c.Id] != c.Default).ToDictionary(c => c.Id, c => ((Dictionary<string, string?>)next)[c.Id]!)),
+        new("midi", "The MIDI devices that this computer uses, by name, and the controls. Info lists the devices that are connected. Signal is a text such as \"Note 36, channel 10\" or \"Control 7, from Launchpad\"; the kinds are Note, Control and Program, and without a channel or a device it is every one. Does is the id of a command, or opacity: with the key of a layer, or volume: with the key of an audio output, which need a Control. To run a macro, give the macro a trigger of the Kind Midi", typeof(MidiPart),
+            () => new MidiPart([.. Midi.Inputs], [.. Midi.Outputs], [.. Midi.Controls]), (next, was, wrong) =>
+            {
+                var (m, now) = ((MidiPart)next, (MidiPart)was);
+                m = new(m.Inputs ?? now.Inputs, m.Outputs ?? now.Outputs, m.Controls ?? now.Controls);
+                for (int i = 0; i < m.Controls!.Length; i++) if (Midi.Problem(m.Controls[i]) is { } problem) wrong($"content.Controls[{i}]: {problem}");
+                return m with { Controls = [.. m.Controls.Select(c => c with { Signal = MidiSignal.Parse(c.Signal)!.ToString() })] };
+            }, next => { var m = (MidiPart)next; Midi.SetControls(m.Controls!); Midi.SetDevices(m.Inputs!, m.Outputs!); }),
         new("app", "The theme of the app: Default follows Windows, or Light or Dark", typeof(AppPart), () => new AppPart(App.Theme), (next, _, _) => next, next => App.Theme = ((AppPart)next).Theme),
     ];
 
@@ -80,6 +90,13 @@ sealed class SettingKind : Kind
     public override JsonObject Content(string id) => Json.Of(Of(id).Now());
     public override JsonObject? Info(string id)
     {
+        if (id == "midi")
+        {
+            var found = Json.Object();
+            found["devices"] = new JsonArray([.. (Midi.Devices ?? []).Select(d => (JsonNode)$"{d.Name}, {(d.IsInput ? "input" : "output")}{(d.IsOpen ? ", open" : d.Problem.Length > 0 && Midi.IsChosen(d.Name, d.IsInput) ? ", could not be opened" : "")}")]);
+            if (Midi.Missing.Select(d => d.Name).Distinct().ToList() is { Count: > 0 } gone) found["notConnected"] = string.Join(", ", gone);
+            return found;
+        }
         if (id != "screens") return null;
         var info = Json.Object();
         info["displays"] = new JsonArray([.. Displays.All.Select(d => (JsonNode)$"{d.Label}{(d.IsPrimary ? ", the main display" : "")}{(Live.ScreenOn(d.Id) is { } s ? $", shows {s.Name}" : "")}")]);

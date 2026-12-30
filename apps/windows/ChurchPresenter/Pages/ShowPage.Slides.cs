@@ -110,13 +110,13 @@ public sealed partial class ShowPage
                 SlideActionMenu.AddActionCommands(AddSub(items, SlideActions.TextOf(step), step.Glyph), slide, step, _live, at, Changed);
         }
         else if (words.Any(s => s.Media is not null)) items.Add(MenuCommand("Remove media", "\uE74D", true, () => { SlideEdits.RemoveMedia(words); Changed(); }));
-        SlideActionMenu.AddChoices(AddSub(items, all.Count == 1 ? "Add action" : $"Add action to {all.Count} slides", "\uE710"), _live, step =>
+        SlideActionMenu.AddChoices(AddSub(items, all.Count == 1 ? "Add action" : $"Add action to {all.Count} slides", "\uE710"), _live, chosen => SlideActionMenu.SetUp(at, chosen, step =>
         {
             var made = SlideEdits.AddAction(all, step);
             Changed();
             // A new stage message has no words yet: ask for them at once.
             if (made[0] is StageMessageStep) SlideActionMenu.EditWords(at, made.OfType<StageMessageStep>().ToList(), Changed);
-        });
+        }));
         // A cue has no slide of its own that could have a group or a transition; the files that it plays have theirs.
         var shown = all.Where(s => s.Item.Kind != ItemKind.Cue).ToList();
         if (shown.Count == 0) return;

@@ -616,12 +616,12 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         SlideAddActionMenu.Items.Clear();
         if (_slide is not { } slide) return;
-        SlideActionMenu.AddChoices(SlideAddActionMenu.Items, LiveState.Current, step =>
+        SlideActionMenu.AddChoices(SlideAddActionMenu.Items, LiveState.Current, chosen => SlideActionMenu.SetUp(SlideAddAction, chosen, step =>
         {
             SlideActionMenu.Add(slide, step);
             // A new stage message has no words yet: ask for them at once, under the Add button.
             if (step is StageMessageStep words) SlideActionMenu.EditWords(SlideAddAction, words);
-        });
+        }));
     }
 
     /// <summary>Opens a row's menu: Change (the shared menu, replacing this action), Move up, Move down, Remove.</summary>
