@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>ChurchPresenter remote</title>
+<link rel="stylesheet" href="/remote.css">
+</head>
+<body>
+<main id="connect" hidden>
+  <h1>Connect to ChurchPresenter</h1>
+  <p id="connectText">On the computer, open Settings, Remote control, Connect a device, Phone or tablet.</p>
+  <form id="ask">
+    <label for="name">Name of this device</label>
+    <input id="name" maxlength="40" autocomplete="off" required>
+    <button class="main">Connect</button>
+  </form>
+  <div id="waiting" hidden>
+    <p>The computer shows this number. Choose “Allow” there.</p>
+    <p id="code"></p>
+  </div>
+  <p id="connectProblem" class="problem" role="alert"></p>
+</main>
+<div id="show" hidden>
+  <header><h1 id="service"></h1><p id="state" role="status"></p></header>
+  <section class="live"><h2 id="liveTitle">Live</h2><p id="liveWhere"></p><p id="liveWords" class="words"></p></section>
+  <section class="next"><h2>Next</h2><p id="nextWhere"></p><p id="nextWords" class="words"></p></section>
+  <nav role="tablist" aria-label="Lists">
+    <button role="tab" id="tabSlides" aria-controls="slides" aria-selected="true">Slides</button>
+    <button role="tab" id="tabMacros" aria-controls="macros" aria-selected="false">Macros</button>
+    <button role="tab" id="tabLayers" aria-controls="layers" aria-selected="false">Layers</button>
+  </nav>
+  <div id="slides" role="tabpanel" aria-labelledby="tabSlides"></div>
+  <div id="macros" role="tabpanel" aria-labelledby="tabMacros" hidden></div>
+  <div id="layers" role="tabpanel" aria-labelledby="tabLayers" hidden></div>
+  <footer id="buttons"><button id="back">Previous</button><button id="next" class="main">Next</button></footer>
+</div>
+<script src="/remote.js"></script>
+</body>
+</html>

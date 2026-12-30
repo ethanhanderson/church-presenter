@@ -1,0 +1,40 @@
+<ContentDialog
+    x:Class="ChurchPresenter.Controls.RemoteDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource DefaultContentDialogStyle}"
+    CloseButtonText="Cancel"
+    PrimaryButtonClick="OnPrimary"
+    SecondaryButtonClick="OnRefuse">
+    <StackPanel Width="440" Spacing="16">
+        <!-- A phone: it opens the address and asks. Then the same code shows here and there. -->
+        <StackPanel x:Name="OpenPart" Spacing="8">
+            <TextBlock Text="On the phone, open this address in the browser and choose “Connect”:" TextWrapping="Wrap" />
+            <TextBlock x:Name="AddressText" Style="{StaticResource SubtitleTextBlockStyle}" IsTextSelectionEnabled="True" TextWrapping="Wrap" AutomationProperties.AutomationId="ConnectAddress" />
+            <TextBlock x:Name="NearText" Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel x:Name="WaitPart" Orientation="Horizontal" Spacing="12">
+            <ProgressRing Width="20" Height="20" />
+            <TextBlock Text="Waiting for a phone…" VerticalAlignment="Center" />
+        </StackPanel>
+        <Border x:Name="AskPart" Style="{StaticResource CardBorderStyle}" Padding="16,12">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="AskText" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="ConnectAsk" />
+                <TextBlock x:Name="CodeText" Style="{StaticResource TitleTextBlockStyle}" CharacterSpacing="120" AutomationProperties.AutomationId="ConnectCode" />
+                <TextBlock Text="Allow it only when the phone shows this number too." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+        <!-- A program: it gets a key, which shows one time. -->
+        <TextBox x:Name="NameBox" Header="Name" PlaceholderText="Stream Deck" MaxLength="40" TextChanged="OnName" AutomationProperties.AutomationId="DeviceName" />
+        <ComboBox x:Name="MayBox" Header="It may" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="DeviceMay" />
+        <StackPanel x:Name="KeyPart" Spacing="8">
+            <TextBlock Text="Give this key to the program now. The app does not keep it, so it does not show again." TextWrapping="Wrap" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBox x:Name="KeyBox" IsReadOnly="True" IsSpellCheckEnabled="False" AutomationProperties.Name="Key" AutomationProperties.AutomationId="DeviceKey" />
+                <Button x:Name="CopyButton" Grid.Column="1" Content="Copy" Click="OnCopy" AutomationProperties.Name="Copy key" AutomationProperties.AutomationId="CopyDeviceKey" />
+            </Grid>
+            <TextBlock x:Name="UseText" Style="{StaticResource SecondaryCaptionTextStyle}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+        </StackPanel>
+    </StackPanel>
+</ContentDialog>

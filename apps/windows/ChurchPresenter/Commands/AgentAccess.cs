@@ -30,5 +30,6 @@ public sealed class CommandException(string code, string message) : Exception(me
     public static CommandException NotFound(string message) => new("not-found", message);
     public static CommandException Usage(string message) => new("usage", message);
     public static CommandException Live(string what) =>
-        new("denied", $"{what} Agents may not change the live output. The user can allow that with the switch \"Control the live output\" in {AgentAccess.Page}.");
+        new("denied", Caller.Now.IsAgent ? $"{what} Agents may not change the live output. The user can allow that with the switch \"Control the live output\" in {AgentAccess.Page}."
+            : $"{what} {Caller.Now.Name} may not change the live output. The user can allow that in {ChurchPresenter.Data.Remote.Page}.");
 }

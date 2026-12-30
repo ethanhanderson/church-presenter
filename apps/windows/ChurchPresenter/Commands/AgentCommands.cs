@@ -12,10 +12,12 @@ public sealed record Request(string Command, string[] Args, Dictionary<string, s
 {
     public bool Has(string flag) => Flags.TryGetValue(flag, out var v) && v != "false";
     public string? Flag(string name) => Flags.GetValueOrDefault(name);
+    /// <summary>The device that asks; null for an agent on this computer.</summary>
+    internal Caller? By { get; init; }
 }
 
 /// <summary>
-/// The commands of agents. Every way in goes through here: cpres.exe now, and an MCP server later. A command never opens a
+/// The commands of agents. Every way in goes through here: cpres.exe, and the devices of the network with <see cref="RemoteServer"/>. A command never opens a
 /// dialog, and either does all that it says or throws a CommandException. Runs on the UI thread, one command at a time.
 /// </summary>
 public static class AgentCommands
@@ -29,13 +31,14 @@ public static class AgentCommands
     public static async Task<JsonNode> Run(Request r)
     {
         await _one.WaitAsync();
+        Caller.Set(r.By);
         try
         {
             if (AgentProtocol.Commands.FirstOrDefault(c => c.Name == r.Command) is not { } info) throw CommandException.Usage($"There is no command \"{r.Command}\". The commands are {string.Join(", ", AgentProtocol.Commands.Select(c => c.Name))}.");
             var known = info.Options;
             if (r.Flags.Keys.FirstOrDefault(f => !known.Contains(f)) is { } other) throw CommandException.Usage($"{info.Name} has no option --{other}, so nothing was done. {(known.Length == 0 ? "It has no options." : $"It has {string.Join(", ", known.Select(k => $"--{k}"))}.")}");
             if (r.Flags.FirstOrDefault(f => AgentProtocol.Switches.Contains(f.Key) && f.Value is not ("true" or "false")) is { Key: { } unclear }) throw CommandException.Usage($"--{unclear} is on or off: --{unclear}, or --{unclear}=false.");
-            if (!Free.Contains(info.Name) && !AgentAccess.CanEdit) throw new CommandException("denied", $"Agents may not use this library. The user can allow that with the switch \"Read and edit content\" in {AgentAccess.Page}.");
+            if (!Free.Contains(info.Name) && !Caller.Now.CanRead) throw new CommandException("denied", $"Agents may not use this library. The user can allow that with the switch \"Read and edit content\" in {AgentAccess.Page}.");
             return info.Name switch
             {
                 "status" => Status(),
@@ -62,7 +65,7 @@ public static class AgentCommands
                 _ => throw new InvalidOperationException($"{info.Name} has no code."),
             };
         }
-        finally { _one.Release(); }
+        finally { Caller.Set(null); _one.Release(); }
     }
 
     static JsonArray List<T>(IEnumerable<T> items, Func<T, JsonObject> item) => new(items.Select(i => (JsonNode?)item(i)).ToArray());
@@ -81,11 +84,11 @@ public static class AgentCommands
             ["library"] = AppLibrary.Store?.Paths.Root ?? "",
             ["window"] = App.Window is not null,
             ["saved"] = AppLibrary.Store is not null && AppLibrary.SaveError.Length == 0,
-            ["permissions"] = new JsonObject { ["edit"] = AgentAccess.CanEdit, ["live"] = AgentAccess.CanGoLive },
+            ["permissions"] = new JsonObject { ["edit"] = Caller.Now.CanEdit, ["live"] = Caller.Now.CanGoLive },
         };
         if (AppLibrary.Problem.Length > 0) result["problem"] = AppLibrary.Problem;
         if (AppLibrary.SaveError.Length > 0) result["saveError"] = AppLibrary.SaveError;
-        if (!AgentAccess.CanEdit) return result;
+        if (!Caller.Now.CanRead) return result;
         result["service"] = Plans.All.FirstOrDefault(p => p.IsCurrent) is { } plan ? new JsonObject { ["name"] = plan.Name, ["date"] = plan.Date.ToString("s"), ["id"] = plan.Id.ToString() } : null;
         result["problems"] = List(SetupChecks.Find(), p => new() { ["area"] = p.Area.ToString(), ["text"] = p.Text, ["detail"] = p.Detail });
         static JsonObject Slide(Slide s) => new() { ["item"] = s.Item.Title, ["group"] = s.Group, ["slide"] = s.Number, ["onScreens"] = Live.IsOnAir(s.Item) };
@@ -305,7 +308,7 @@ public static class AgentCommands
         var (added, failed) = await MediaBin.ImportAsync(r.Args, media, audio);
         _ = AppLibrary.RefreshStillsAsync();
         if (added.Count == 0) throw CommandException.Invalid($"Nothing was imported. {string.Join(" ", failed)}");
-        Live.Announce(added.Count == 1 ? $"An agent imported {added[0].Name}" : $"An agent imported {added.Count} files");
+        Live.Announce($"{Caller.Now.Subject} imported {(added.Count == 1 ? added[0].Name : $"{added.Count} files")}");
         var result = new JsonObject { ["imported"] = List(added, i => new() { ["kind"] = "media", ["name"] = i.Name, ["id"] = i.Id.ToString(), ["folder"] = i.Folder }) };
         if (failed.Count > 0) result["failed"] = Editor.Lines(failed);
         return result;
@@ -361,7 +364,7 @@ public static class AgentCommands
         {
             bool off = name.Equals("off", StringComparison.OrdinalIgnoreCase);
             if (!off && !TestPattern.All.Any(p => p.Kind.ToString().Equals(name, StringComparison.OrdinalIgnoreCase))) throw Usage(r);
-            if (!AgentAccess.CanGoLive) throw CommandException.Live("A test pattern covers the screens.");
+            if (!Caller.Now.CanGoLive) throw CommandException.Live("A test pattern covers the screens.");
             if (App.Window is null) throw new CommandException("not-open", "The app has no window open, so no screen shows. Use show first.");
             var screen = r.Flag("screen") is not { } s ? "" : Live.FindScreen(s)?.Key ?? throw CommandException.NotFound($"No screen has the name \"{s}\". They are {string.Join(", ", Live.Screens.Select(x => x.Name))}.");
             if (r.Flag("logo") is { Length: > 0 } logo && MediaBin.Find(logo) is not { Kind: MediaKind.Image }) throw CommandException.NotFound($"No image in the library has the name \"{logo}\".");
@@ -407,8 +410,8 @@ public static class AgentCommands
     {
         var code = r.Args.Length > 0 ? string.Join('\n', r.Args) : r.Inputs is [var (_, text)] ? text : throw Usage(r);
         bool dry = r.Has("dry-run");
-        if (!dry && !AgentAccess.CanGoLive) throw CommandException.Live("This command changes the screens.");
-        if (!dry && App.Window is null) throw new CommandException("not-open", "The app has no window open, so nobody sees the live output. Use show first.");
+        if (!dry && !Caller.Now.CanGoLive) throw CommandException.Live("This command changes the screens.");
+        if (!dry && !Live.IsAttended) throw new CommandException("not-open", "The app has no window open, so nobody sees the live output. Use show first.");
         if (Script.Check(code, script: true) is { } wrong) throw CommandException.Invalid($"{wrong}. See describe live.");
         var macro = new Macro { Name = "Agent" };
         macro.Steps.Add(new ScriptStep { Code = code });
@@ -416,7 +419,7 @@ public static class AgentCommands
         var bad = notes.Where(n => n.StartsWith("Line ", StringComparison.Ordinal)).Concat(Live.DrySkips).Distinct().ToList();
         if (bad.Count > 0 && !r.Has("force")) throw CommandException.Invalid($"Nothing changed. {string.Join(" ", bad)}");
         if (dry) return new() { ["dryRun"] = true, ["changes"] = Editor.Lines(changes), ["notes"] = Editor.Lines(notes) };
-        Live.RunMacro(macro, "an agent");
+        Live.RunMacro(macro, Caller.Now.Name);
         return new() { ["done"] = Editor.Lines(macro.Log), ["live"] = Status()["live"]?.DeepClone() };
     }
 
@@ -428,7 +431,7 @@ public static class AgentCommands
         var plan = Plans.All.First(p => p.Id.ToString() == id);
         if (plan.IsTemplate) throw CommandException.Invalid($"{plan.Name} is a template. Make a playlist from it first.");
         // With a window, this changes the running order that the operator works with.
-        if (!plan.IsCurrent && App.Window is not null && !AgentAccess.CanGoLive) throw CommandException.Live("The operator has another service open.");
+        if (!plan.IsCurrent && App.Window is not null && !Caller.Now.CanGoLive) throw CommandException.Live("The operator has another service open.");
         Live.OpenPlan(plan);
         return new() { ["open"] = plan.Name, ["date"] = plan.Date.ToString("s") };
     }

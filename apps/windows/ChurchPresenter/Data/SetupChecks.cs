@@ -1,7 +1,7 @@
 namespace ChurchPresenter.Data;
 
 /// <summary>The settings page where a problem can be put right.</summary>
-public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts, Midi }
+public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts, Midi, Remote }
 
 /// <summary>Something that would go wrong in a service. Text is one short line, and Detail says what it means. Item is what the page shows, if it has a page of its own.</summary>
 public sealed record SetupProblem(SetupArea Area, string Text, string Detail, object? Item = null);
@@ -45,7 +45,7 @@ public static class SetupChecks
     {
         if (AppLibrary.Store is null) return AppLibrary.Problem.Length > 0 ? [new(SetupArea.Library, "Your library did not open", AppLibrary.Problem)] : [];
         if (!AppLibrary.IsOpen) return [];
-        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMidi(), .. OfMacros(), .. OfKeys()];
+        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMidi(), .. OfRemote(), .. OfMacros(), .. OfKeys()];
     }
 
     static IEnumerable<SetupProblem> OfLibrary()
@@ -79,6 +79,8 @@ public static class SetupChecks
 
     static IEnumerable<SetupProblem> OfMidi() =>
         Midi.Missing.GroupBy(d => d.Name).Select(d => new SetupProblem(SetupArea.Midi, $"{d.Key} is not connected", d.Any(x => x.IsInput) ? "Its MIDI controls do nothing until it is back." : "The MIDI messages to it do not go out."));
+
+    static IEnumerable<SetupProblem> OfRemote() => Remote.Problem.Length > 0 ? new[] { new SetupProblem(SetupArea.Remote, "The remote control cannot start", Remote.Problem) } : Array.Empty<SetupProblem>();
 
     static SetupProblem Unplugged(SetupArea area, string input, string device, string kind, object item) =>
         device.Length == 0 ? new(area, $"{input} has no device", $"Choose the device of this {kind} input.", item) : new(area, $"{device} is not connected", $"The {kind} input {input} needs it.", item);

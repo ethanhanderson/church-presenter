@@ -58,6 +58,7 @@ static class LibrarySettings
         yield return Row("transitions", TransitionSettings.All.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
         yield return Row("audio", Audio);
         yield return Row("agents", AgentAccess.Now);
+        yield return Row("remote", Remote.Now);
         yield return Row("shortcuts", Shortcuts.Changes.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value));
         yield return Row("midi", Midi.Controls);
         yield return Row("mididevices", new ComputerMidi([.. Midi.Inputs], [.. Midi.Outputs]));
@@ -94,6 +95,7 @@ static class LibrarySettings
         Setup.IsWaiting = Get<string>("setup") == "wait";
         CanvasGuides.Now = Get<CanvasGuides.Setting>("canvas") ?? new(false, null);
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
+        Remote.Now = Get<Remote.Setting>("remote") ?? Remote.Usual;
         if (Get<ShowSettings>("show") is not { } show) return null;
         (live.PlayThrough, live.Shuffle, live.Continuous, ScriptureOptions.Last) = (show.PlayThrough, show.Shuffle, show.Continuous, show.Scripture ?? new());
         Scripture.Recent.Clear();

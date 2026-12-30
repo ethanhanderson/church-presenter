@@ -14,7 +14,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, remote control over the network, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. The arrow keys pass a disabled slide, and a click still shows it. On a canvas, Shift+click or a drag over an empty place selects several objects, and the arrow keys move them by 1 pixel (10 with Shift). A drag snaps to the other objects and to the screen, and Ctrl turns that off. Alt+drag makes a copy, and Ctrl+D, Ctrl+C and Ctrl+V work too. Drag just outside a corner to turn an object. Ctrl+wheel zooms, Space+drag moves the view, and Shift+1 shows the whole screen again. A double click on text edits its words. The panel at the side shows the properties of all selected objects: a change goes to each of them, a field says "Mixed" where they differ, and a drag on the letter of a number changes it. A number field also takes a sum, such as `1920/3`. Clear all also stops the macros that run.
@@ -136,7 +136,7 @@ A slide, a theme slide and a prop can look different for each layer set. In the 
 
 ## What needs attention
 
-The app looks for problems that a person often sees too late: a media file, a display, a camera, an audio device or a MIDI device that is gone, a stream without its key, a macro with a step that cannot run, a key with two uses, and a library that is not saved or backed up. Settings lists them first, and a click opens the place to put each one right. While there is a problem, the Settings icon has a badge. `cpres status` lists them under `problems`. The rules are in `Data/SetupChecks.cs`.
+The app looks for problems that a person often sees too late: a media file, a display, a camera, an audio device or a MIDI device that is gone, a stream without its key, a remote control that cannot start, a macro with a step that cannot run, a key with two uses, and a library that is not saved or backed up. Settings lists them first, and a click opens the place to put each one right. While there is a problem, the Settings icon has a badge. `cpres status` lists them under `problems`. The rules are in `Data/SetupChecks.cs`.
 
 The search in the title bar also finds settings, by their name and by other words, such as "backup" or "microphone".
 
@@ -160,6 +160,28 @@ Settings > MIDI lists the MIDI devices that are connected. The app uses none of 
 - A signal that starts a macro is a trigger of that macro, so you can also set it in Settings > Macros. In a script, `midi()` is how hard the key was hit.
 - **Send MIDI** is a step of a macro and an action of a slide or a cue: a note, a control change, a program change, or any other message as bytes. It goes to one device or to all that are on. "Send now" tests it. A dry run sends nothing.
 - A knob, a fader or a pedal counts as a press when it goes past the middle. A message that comes back within a quarter of a second after the app sent it does nothing, so two devices cannot start each other without an end.
+
+## Remote control
+
+Settings > Remote control lets a phone, a controller such as a Stream Deck, or a program work with the app over the network. It is off until you turn it on, and at first only programs of this computer can reach it. It runs only while the app window is open.
+
+- **Phone or tablet:** choose "Connect a device", open the address in the browser of the phone, and choose "Connect" there. Both show the same number, and you allow it. The page then shows the live and the next words, with Previous and Next, all slides of the service, the macros, and a button to clear each layer.
+- **Controller or program:** "Connect a device" makes a key, which shows one time. The program sends it in the header `Authorization: Bearer <key>`.
+- Each device has a name and a role: look only, control the show, or control the show and edit. "Look only" can also read the library. You can change the role, or remove the device, at any time. The library keeps only a hash of each key, and the devices are for this computer only.
+- The connection is not encrypted, so use a network that guests cannot join. Only addresses of a local network get an answer. For other devices, the Windows firewall must allow the app in private networks.
+
+The addresses are the commands, and the answers are JSON:
+
+```powershell
+$app = "http://127.0.0.1:5480/api"; $key = @{ Authorization = "Bearer $env:CP_KEY" }
+Invoke-RestMethod "$app/now" -Headers $key                      # the live and the next slide, the layers, the macros
+Invoke-RestMethod "$app/service" -Headers $key                  # all slides of the service
+Invoke-RestMethod "$app/next" -Method Post -Headers $key        # also back, take/12, macro/Walk-in, clear and clear/media
+Invoke-RestMethod "$app/live" -Method Post -Headers $key -Body 'goto("Doxology", 1)'
+Invoke-RestMethod "$app/list/theme" -Headers $key               # the commands of cpres: arguments in the path, options after ?
+```
+
+GET reads and POST changes. `now?after=<change>` answers when something changed. `import`, `performance`, `show` and `stop` work only with `cpres` on the computer.
 
 ## Groups, stacks and sides in the editor
 
@@ -232,12 +254,12 @@ dotnet run
 | Folder | Holds |
 | --- | --- |
 | `apps/windows/ChurchPresenter/Data` | Live state, the macro engine, and the content that the library stores. `AppLibrary` loads and saves it. |
-| `apps/windows/ChurchPresenter/Commands` | The commands of agents: one class or one entry for each kind of content, and the pipe that `cpres.exe` uses. |
+| `apps/windows/ChurchPresenter/Commands` | The commands of agents: one class or one entry for each kind of content, the pipe that `cpres.exe` uses, and the web server of the remote control. |
 | `apps/windows/ChurchPresenter/Storage` | The database, its migrations, backups, and the media folder. It knows nothing of the interface. |
 | `apps/windows/ChurchPresenter/Controls` | Panels and controls that pages share. |
 | `apps/windows/ChurchPresenter/Pages` | One page for each navigation item. |
 | `apps/windows/ChurchPresenter/Styles` | Shared styles (toggle buttons, button groups). |
-| `apps/windows/ChurchPresenter/Assets` | The code of the built-in shaders, the media of a new library, and the stills of the demo content. |
+| `apps/windows/ChurchPresenter/Assets` | The code of the built-in shaders, the page for phones, the media of a new library, and the stills of the demo content. |
 | `apps/windows/ChurchPresenter.Cli` | `cpres.exe`. It has no code for content; it sends the command and shows the answer. |
 | `apps/windows/ChurchPresenter.Tests` | Tests of the library, the commands and the outputs. |
 | `docs` | The missing ProPresenter features, and the roadmap for the GPU output and the other large systems. |

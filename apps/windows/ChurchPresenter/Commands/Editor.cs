@@ -13,12 +13,13 @@ static class Editor
     /// <summary>What a step made, so that an agent can take back only its own work and never a later change of someone else.</summary>
     sealed class Step(List<Change> changes)
     {
+        public string By { get; } = Caller.Now.Name;
         public List<Change> Changes { get; } = changes;
         /// <summary>The revision of each item after the step.</summary>
         public Dictionary<Change, string> After { get; set; } = [];
     }
 
-    sealed record Removed(List<(Kind Kind, string Id, string Name)> Items);
+    sealed record Removed(List<(Kind Kind, string Id, string Name)> Items) { public string By { get; } = Caller.Now.Name; }
 
     // The steps and the deletes of agents, the newest last.
     static readonly List<object> _mine = [];
@@ -85,23 +86,23 @@ static class Editor
         foreach (var check in batch.Later) check();
         var todo = changes.Where(c => c.Verb != "unchanged").ToList();
         var onAir = todo.Find(c => c.OnAir is not null);
-        if (onAir is not null && !dryRun && !AgentAccess.CanGoLive) throw CommandException.Live($"{onAir.Name}: {onAir.OnAir}");
+        if (onAir is not null && !dryRun && !Caller.Now.CanGoLive) throw CommandException.Live($"{onAir.Name}: {onAir.OnAir}");
         if (!dryRun && todo.Count > 0)
         {
             var step = new Step(todo);
-            var name = todo.Count == 1 ? $"Agent: {todo[0].Name}" : $"Agent: {todo.Count} items";
+            var name = todo.Count == 1 ? $"{Caller.Now.Label}: {todo[0].Name}" : $"{Caller.Now.Label}: {todo.Count} items";
             try { UndoStack.Edit.Do(name, () => Redo(todo), () => Undo(todo), step); }
             catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"Nothing changed, because the disk refused it: {(e.InnerException ?? e).Message}"); }
             ContentNames.Refresh();
             Remember(step);
             Saved();
             step.After = todo.ToDictionary(c => c, c => c.Kind.Revision(c.Id));
-            LiveState.Current.Announce(todo.Count == 1 ? $"An agent {todo[0].Verb} {todo[0].Name}" : $"An agent changed {todo.Count} items");
+            LiveState.Current.Announce(todo.Count == 1 ? $"{Caller.Now.Subject} {todo[0].Verb} {todo[0].Name}" : $"{Caller.Now.Subject} changed {todo.Count} items");
         }
 
         var result = new JsonObject();
         if (dryRun) result["dryRun"] = true;
-        if (dryRun && onAir is not null && !AgentAccess.CanGoLive) result["needsLivePermission"] = $"{onAir.Name}: {onAir.OnAir}";
+        if (dryRun && onAir is not null && !Caller.Now.CanGoLive) result["needsLivePermission"] = $"{onAir.Name}: {onAir.OnAir}";
         result["items"] = new JsonArray(changes.Select(c =>
         {
             var item = new JsonObject { ["kind"] = c.Kind.Key, ["name"] = c.Name, ["result"] = c.Verb };
@@ -167,7 +168,7 @@ static class Editor
         SaveFirst();
         foreach (var i in items)
         {
-            if (kind.OnAir(i.Id) is { } why && !AgentAccess.CanGoLive)
+            if (kind.OnAir(i.Id) is { } why && !Caller.Now.CanGoLive)
             {
                 if (!dryRun) throw CommandException.Live($"{i.Name}: {why}");
                 live ??= $"{i.Name}: {why}";
@@ -233,7 +234,8 @@ static class Editor
     {
         SaveFirst();
         UndoStack.Edit.Settle();
-        if (_mine.Count == 0) throw CommandException.NotFound("There is no change of an agent to undo.");
+        if (_mine.Count == 0) throw CommandException.NotFound("There is no change to undo.");
+        if ((_mine[^1] is Removed r ? r.By : ((Step)_mine[^1]).By) != Caller.Now.Name) throw new CommandException("conflict", "Someone else made the last change after yours. Use get and apply to change the item.");
         if (_mine[^1] is Removed gone)
         {
             foreach (var (_, id, name) in gone.Items.AsEnumerable().Reverse()) Bring(Guid.Parse(id), name);
@@ -246,13 +248,13 @@ static class Editor
         foreach (var c in step.Changes)
         {
             if (c.Kind.List().All(i => i.Id != c.Id) || c.Kind.Revision(c.Id) != step.After.GetValueOrDefault(c)) throw new CommandException("conflict", $"Someone changed {c.Name} after you, so undo would take that away too. Use get and apply to change it.");
-            if ((c.IsLiveAction ? c.OnAir : c.Kind.OnAir(c.Id)) is { } why && !AgentAccess.CanGoLive) throw CommandException.Live($"{c.Name}: {why}");
+            if ((c.IsLiveAction ? c.OnAir : c.Kind.OnAir(c.Id)) is { } why && !Caller.Now.CanGoLive) throw CommandException.Live($"{c.Name}: {why}");
         }
         try { UndoStack.Edit.Undo(); }
         catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"The undo did not finish: {(e.InnerException ?? e).Message}"); }
         _mine.RemoveAt(_mine.Count - 1);
         Saved();
-        LiveState.Current.Announce($"An agent undid its change to {(step.Changes.Count == 1 ? step.Changes[0].Name : $"{step.Changes.Count} items")}");
+        LiveState.Current.Announce($"{Caller.Now.Subject} undid its change to {(step.Changes.Count == 1 ? step.Changes[0].Name : $"{step.Changes.Count} items")}");
         return new() { ["undone"] = Lines(step.Changes.Select(c => $"{c.Verb} {c.Name}")) };
     }
 }

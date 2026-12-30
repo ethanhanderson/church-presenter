@@ -91,6 +91,7 @@ public sealed partial class SettingsPage : Page
         Show(ShortcutsCard, changed == 0 ? "" : $"{changed} customized", SetupArea.Shortcuts);
         var midi = Midi.Inputs.Concat(Midi.Outputs).Distinct().ToList();
         Show(MidiCard, midi.Count == 0 ? "Off" : Shortcuts.Some(midi), SetupArea.Midi);
+        Show(RemoteCard, !Remote.IsOn ? "Off" : Remote.IsOnNetwork ? "On for this network" : "On for this computer", SetupArea.Remote);
         Show(LibraryCard, AppLibrary.Store is not { } store ? "Not open" : !AppLibrary.IsOpen ? "Covered by a sample now" : store.Backups() is [var last, ..] ? $"Backed up {Day(last.Time)}" : "No backup yet", SetupArea.Library);
         ShowNewTheme();
         Show(InputsCard, string.Join(", ", VideoInputs.All.Select(i => i.Name)), SetupArea.Inputs);
@@ -183,6 +184,7 @@ public sealed partial class SettingsPage : Page
     void OnStageLayoutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(StageLayoutsSettingsPage));
     void OnGroupsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(GroupsSettingsPage));
     void OnMidiClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MidiSettingsPage));
+    void OnRemoteClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(RemoteSettingsPage));
     void OnShortcutsClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(ShortcutsSettingsPage));
     void OnMacrosClick(object sender, RoutedEventArgs e) => SettingsNav.Open(Frame, typeof(MacrosSettingsPage));
 }

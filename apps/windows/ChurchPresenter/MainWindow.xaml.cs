@@ -148,13 +148,14 @@ public sealed partial class MainWindow : Window
         MediaBin.Changed += Soon;
         Shortcuts.Changed += Soon;
         Midi.Changed += Soon;
+        Remote.Changed += Soon;
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(Soon);
         _live.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(LiveState.Scenario) or nameof(LiveState.ServiceName)) Soon(); };
         AudioSetup.Current.SoundChanged += Soon;
         OutputWindows.Changed += Soon;
         ContentFrame.Navigated += (_, _) => Soon();
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Soon(); };
-        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; Shortcuts.Changed -= Soon; Midi.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
+        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; Shortcuts.Changed -= Soon; Midi.Changed -= Soon; Remote.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
         Show();
         Soon();
     }

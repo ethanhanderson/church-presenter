@@ -26,6 +26,7 @@ public static class SettingsNav
     public static readonly Crumb Groups = new("Groups and labels", typeof(GroupsSettingsPage));
     public static readonly Crumb Shortcuts = new("Keyboard shortcuts", typeof(ShortcutsSettingsPage));
     public static readonly Crumb Midi = new("MIDI", typeof(MidiSettingsPage));
+    public static readonly Crumb Remote = new("Remote control", typeof(RemoteSettingsPage));
     public static readonly Crumb Macros = new("Macros", typeof(MacrosSettingsPage));
     public static readonly Crumb Captures = new("Recording and streaming", typeof(CapturesSettingsPage));
     public static Crumb Output(AudioOutput o) => new(o.Title, typeof(AudioOutputPage), o);
@@ -48,7 +49,8 @@ public static class SettingsNav
         page == typeof(CapturesSettingsPage) ? new[] { Screens, Audio, Macros } :
         page == typeof(GroupsSettingsPage) ? new[] { Shortcuts } :
         page == typeof(ShortcutsSettingsPage) ? new[] { Macros, Midi, Groups } :
-        page == typeof(MidiSettingsPage) ? new[] { Macros, Shortcuts } : Array.Empty<Crumb>();
+        page == typeof(MidiSettingsPage) ? new[] { Macros, Shortcuts, Remote } :
+        page == typeof(RemoteSettingsPage) ? new[] { Macros, Midi } : Array.Empty<Crumb>();
 
     /// <summary>What the search in the title bar can open. Words are other names for it. Part is the card of the Settings page that has it.</summary>
     public sealed record Place(string Name, Type Page, string Words, string? Part = null)
@@ -68,6 +70,7 @@ public static class SettingsNav
         new("Macros", typeof(MacrosSettingsPage), "triggers, variables, steps, automation"),
         new("Keyboard shortcuts", typeof(ShortcutsSettingsPage), "keys, hotkeys"),
         new("MIDI", typeof(MidiSettingsPage), "pads, pedals, knobs, faders, keyboard, light desk, lights, controller, notes"),
+        new("Remote control", typeof(RemoteSettingsPage), "phone, tablet, network, stream deck, controller, api, port, key, wifi, wi-fi"),
         new("Clear groups", typeof(SettingsPage), "clear buttons", "clear"),
         new("Library", typeof(LibrarySettingsPage), "backups, restore, deleted items, missing files, folder"),
         new("Media", typeof(MediaSettingsPage), "unused media, images, videos, clean up"),
@@ -87,7 +90,7 @@ public static class SettingsNav
         {
             { Item: Screen s } => Screen(s), { Item: CapturePreset c } => Capture(c), { Item: AudioOutput o } => Output(o), { Item: AudioInput i } => Input(i), { Item: VideoInput i } => Input(i),
             { Area: SetupArea.Screens } => Screens, { Area: SetupArea.Captures } => Captures, { Area: SetupArea.Audio } => Audio, { Area: SetupArea.Inputs } => Inputs,
-            { Area: SetupArea.Macros } => Macros, { Area: SetupArea.Shortcuts } => Shortcuts, { Area: SetupArea.Midi } => Midi, _ => Library,
+            { Area: SetupArea.Macros } => Macros, { Area: SetupArea.Shortcuts } => Shortcuts, { Area: SetupArea.Midi } => Midi, { Area: SetupArea.Remote } => Remote, _ => Library,
         };
         Open(frame, to.Page, to.Parameter);
     }

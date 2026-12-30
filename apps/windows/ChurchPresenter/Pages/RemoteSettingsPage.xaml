@@ -1,0 +1,63 @@
+<Page
+    x:Class="ChurchPresenter.Pages.RemoteSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:ChurchPresenter.Pages"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    Background="Transparent">
+    <!-- Settings › Remote control: on or off and who can reach it, then the address, then a card for each device with what it may do. -->
+    <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <Grid>
+        <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
+            <BreadcrumbBar x:Name="Crumbs" Margin="0,0,0,12" AutomationProperties.AutomationId="SettingsCrumbs">
+                <BreadcrumbBar.Resources>
+                    <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
+                    <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
+                    <x:Double x:Key="BreadcrumbBarChevronFontSize">14</x:Double>
+                    <Thickness x:Key="BreadcrumbBarChevronPadding">11,0</Thickness>
+                </BreadcrumbBar.Resources>
+            </BreadcrumbBar>
+
+            <InfoBar x:Name="ProblemBar" IsClosable="False" Severity="Error" Title="Nobody can connect now" AutomationProperties.AutomationId="RemoteProblem" />
+            <tk:SettingsCard Header="Remote control" Description="Phones, controllers, and programs that you connect can work with this app while it is open.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8EA;" /></tk:SettingsCard.HeaderIcon>
+                <ToggleSwitch x:Name="OnSwitch" Toggled="OnToggled" AutomationProperties.Name="Remote control" AutomationProperties.AutomationId="RemoteSwitch" />
+            </tk:SettingsCard>
+            <tk:SettingsCard Header="Who can reach it" Description="A device also needs a key, so nobody can connect without you.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE968;" /></tk:SettingsCard.HeaderIcon>
+                <ComboBox x:Name="ReachBox" MinWidth="220" SelectionChanged="OnReach" AutomationProperties.Name="Who can reach it" AutomationProperties.AutomationId="RemoteReach">
+                    <x:String>This computer only</x:String>
+                    <x:String>Devices on this network</x:String>
+                </ComboBox>
+            </tk:SettingsCard>
+            <InfoBar x:Name="NetworkBar" IsClosable="False" Severity="Informational" AutomationProperties.AutomationId="RemoteNetworkInfo"
+                     Message="The connection is not encrypted, so use a network that guests cannot join. Windows can ask about the firewall the first time: allow private networks." />
+            <tk:SettingsCard Header="Port" Description="Change it only when another program uses it.">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE839;" /></tk:SettingsCard.HeaderIcon>
+                <NumberBox x:Name="PortBox" MinWidth="120" Minimum="1024" Maximum="65535" ValueChanged="OnPort" AutomationProperties.Name="Port" AutomationProperties.AutomationId="RemotePort" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Name="AddressCard" Header="Address">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE774;" /></tk:SettingsCard.HeaderIcon>
+                <TextBlock x:Name="AddressText" IsTextSelectionEnabled="True" TextAlignment="Right" AutomationProperties.AutomationId="RemoteAddress" />
+            </tk:SettingsCard>
+
+            <Grid Margin="1,20,0,4" ColumnSpacing="16">
+                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <TextBlock Text="Devices" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2" />
+                <DropDownButton x:Name="ConnectButton" Grid.Column="1" AutomationProperties.Name="Connect a device" AutomationProperties.AutomationId="ConnectDevice">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Connect a device" /></StackPanel>
+                    <DropDownButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Text="Phone or tablet…" Click="OnPhone" AutomationProperties.AutomationId="ConnectPhone"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8EA;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Controller or program…" Click="OnProgram" AutomationProperties.AutomationId="ConnectProgram"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8D7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        </MenuFlyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+            </Grid>
+            <TextBlock x:Name="NoDevices" Style="{StaticResource SecondaryBodyTextStyle}" TextWrapping="Wrap" Margin="1,0,0,0" AutomationProperties.AutomationId="NoRemoteDevices" />
+            <StackPanel x:Name="DeviceCards" Spacing="4" />
+            <pages:RelatedSettings />
+        </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</Page>
