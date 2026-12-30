@@ -16,13 +16,15 @@ public sealed class AudioInputRow(AudioInput input) : Observable
     public string MuteName => $"Mute {Name}";
     public string LevelName => $"Level of {Name}";
     bool _heard, _can = true, _muted;
-    double _level;
+    Func<double>? _level;
+    readonly Func<double> _measure = () => InputSounds.LevelOf(input);
     string _trouble = "", _tip = "";
     public bool IsHeard { get => _heard; private set => Set(ref _heard, value); }
     /// <summary>False while a picture keeps it on. Mute works then.</summary>
     public bool CanTurn { get => _can; private set => Set(ref _can, value); }
     public bool IsMuted { get => _muted; private set => Set(ref _muted, value); }
-    public double Level { get => _level; private set => Set(ref _level, value); }
+    /// <summary>Gives the level to the meter. Null while the input is off, so the meter rests.</summary>
+    public Func<double>? Level { get => _level; private set => Set(ref _level, value); }
     public string Trouble { get => _trouble; private set => Set(ref _trouble, value); }
     public string Tip { get => _tip; private set => Set(ref _tip, value); }
 
@@ -32,10 +34,9 @@ public sealed class AudioInputRow(AudioInput input) : Observable
         var why = InputSounds.Trouble(input);
         Trouble = why.Length > 0 ? $"No sound: {why}" : "";
         Tip = why.Length > 0 ? Trouble : picture is not null ? $"On with the picture of {picture.Name}" : IsHeard ? "Turn off" : $"Turn on: {input.Line}";
-        Measure();
+        Level = IsHeard ? _measure : null;
     }
 
-    public void Measure() => Level = Math.Round(IsHeard ? InputSounds.LevelOf(input) : 0);
     /// <summary>A click changes the button before the live state answers.</summary>
     public void Show() { Raise(nameof(IsHeard)); Raise(nameof(IsMuted)); }
 }
@@ -43,16 +44,14 @@ public sealed class AudioInputRow(AudioInput input) : Observable
 /// <summary>The audio inputs on the Show page.</summary>
 public sealed partial class AudioInputsBar : UserControl
 {
-    readonly DispatcherTimer _meter = new() { Interval = TimeSpan.FromMilliseconds(50) };
     List<AudioInputRow> _rows = [];
     static LiveState Live => LiveState.Current;
 
     public AudioInputsBar()
     {
         InitializeComponent();
-        _meter.Tick += (_, _) => { foreach (var r in _rows) r.Measure(); };
         Loaded += (_, _) => { Live.OutputChanged += Update; InputSounds.Changed += Update; Library.Changed += Update; Update(); };
-        Unloaded += (_, _) => { Live.OutputChanged -= Update; InputSounds.Changed -= Update; Library.Changed -= Update; _meter.Stop(); };
+        Unloaded += (_, _) => { Live.OutputChanged -= Update; InputSounds.Changed -= Update; Library.Changed -= Update; };
     }
 
     void Update()
@@ -63,10 +62,9 @@ public sealed partial class AudioInputsBar : UserControl
             Rows.ItemsSource = _rows;
             Card.Visibility = Ui.Vis(_rows.Count > 0);
         }
-        if (_rows.Count == 0) { _meter.Stop(); return; }
+        if (_rows.Count == 0) return;
         var pictures = Live.PictureSounds();
         foreach (var r in _rows) r.Update(pictures.GetValueOrDefault(r.Input));
-        if (_rows.Any(r => r.IsHeard)) _meter.Start(); else _meter.Stop();
     }
 
     void OnListen(object sender, RoutedEventArgs e) { if (sender is MenuFlyoutItem { Tag: AudioInputRow r }) ListenPanel.Open(Rows.TryGetElement(_rows.IndexOf(r)) as FrameworkElement ?? Card, r.Input); }

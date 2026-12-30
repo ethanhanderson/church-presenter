@@ -56,7 +56,7 @@
                                 <TextBlock Text="{x:Bind Name}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{x:Bind Trouble, Mode=OneWay}" Visibility="{x:Bind local:Ui.Has(Trouble), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource SystemFillColorCautionBrush}" AutomationProperties.AutomationId="AudioInputTrouble" />
-                                <ProgressBar Margin="0,4,0,0" Value="{x:Bind Level, Mode=OneWay}" Visibility="{x:Bind local:Ui.Lacks(Trouble), Mode=OneWay}" AutomationProperties.Name="{x:Bind LevelName}" AutomationProperties.AutomationId="AudioInputLevel" />
+                                <local:LevelMeter Margin="0,2,0,0" Source="{x:Bind Level, Mode=OneWay}" Visibility="{x:Bind local:Ui.Lacks(Trouble), Mode=OneWay}" AutomationProperties.Name="{x:Bind LevelName}" AutomationProperties.AutomationId="AudioInputLevel" />
                             </StackPanel>
                             <ToggleButton Grid.Column="2" Width="36" Height="32" Padding="0" Tag="{x:Bind}" IsChecked="{x:Bind IsMuted, Mode=OneWay}" Click="OnMute"
                                           ToolTipService.ToolTip="{x:Bind MuteName}" AutomationProperties.Name="{x:Bind MuteName}" AutomationProperties.AutomationId="AudioInputMute">

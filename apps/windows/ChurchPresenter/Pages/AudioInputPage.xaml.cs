@@ -16,7 +16,7 @@ namespace ChurchPresenter.Pages;
 /// </summary>
 public sealed partial class AudioInputPage : Page
 {
-    readonly DispatcherTimer _meter = new() { Interval = TimeSpan.FromMilliseconds(50) }, _settled;
+    readonly DispatcherTimer _settled;
     AudioInput _input = null!;
     IReadOnlyList<SoundInputDevice> _devices = [];
     bool _filling;
@@ -26,7 +26,6 @@ public sealed partial class AudioInputPage : Page
     public AudioInputPage()
     {
         InitializeComponent();
-        _meter.Tick += (_, _) => Meter.Value = Math.Round(InputSounds.LevelOf(_input));
         _settled = Ui.Pause(400, KeepVolume);
         DelayBox.Maximum = AudioInput.MaxDelay;
         Loaded += (_, _) => { Library.Changed += Fill; InputSounds.Changed += ShowLevel; LiveState.Current.OutputChanged += ShowLevel; Fill(); };
@@ -35,7 +34,6 @@ public sealed partial class AudioInputPage : Page
             Library.Changed -= Fill;
             InputSounds.Changed -= ShowLevel;
             LiveState.Current.OutputChanged -= ShowLevel;
-            _meter.Stop();
             _settled.Stop();
             KeepVolume();
             InputSounds.Watch(null);
@@ -90,7 +88,7 @@ public sealed partial class AudioInputPage : Page
         if (shows) InputSounds.Watch(_input);
         ShowButton.Content = shows ? "Stop" : "Show the level";
         // An input that the room hears shows its level without a click, because its device is on anyway.
-        if (shows || heard) _meter.Start(); else { _meter.Stop(); Meter.Value = 0; }
+        Meter.Source = shows || heard ? () => InputSounds.LevelOf(_input) : null;
         LevelCard.Description = heard ? "The room hears this input now." : "Turns the device on. Nobody hears it from this page. Windows can ask if ChurchPresenter may use it.";
         ShowButton.IsEnabled = shows || !heard;
         var why = InputSounds.Trouble(_input);

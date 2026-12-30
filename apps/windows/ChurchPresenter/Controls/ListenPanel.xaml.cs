@@ -38,6 +38,7 @@ public sealed partial class ListenPanel : UserControl
         Title.Text = item?.Name ?? input!.Name;
         Transport.Visibility = Ui.Vis(item is not null);
         Meter.Visibility = Ui.Vis(input is not null);
+        if (input is not null) Meter.Source = () => InputSounds.LevelOf(input);
         Scrub.Maximum = Math.Max(1, item?.Seconds ?? 1);
         _clock.Tick += (_, _) => ShowTime();
         // A drag gives many places, and each one is a new start of the sound.
@@ -50,7 +51,7 @@ public sealed partial class ListenPanel : UserControl
         PreviewSound.Changed += Fill;
         if (Preview.HasDevice) Play();
         Fill();
-        _clock.Start();
+        if (_item is not null) _clock.Start();
     }
 
     void End()
@@ -107,12 +108,11 @@ public sealed partial class ListenPanel : UserControl
 
     void ShowTime()
     {
-        if (_input is not null) { Meter.Value = Math.Round(InputSounds.LevelOf(_input)); return; }
-        if (_sought.IsEnabled) return;
+        if (_item is null || _sought.IsEnabled) return;
         _filling = true;
         Scrub.Value = PreviewSound.Position;
         _filling = false;
-        Time.Text = $"{BinItem.Time(Math.Floor(Scrub.Value))} / {BinItem.Time(_item!.Seconds)}";
+        Time.Text = $"{BinItem.Time(Math.Floor(Scrub.Value))} / {BinItem.Time(_item.Seconds)}";
     }
 
     void OnPlay(object sender, RoutedEventArgs e) => PreviewSound.Toggle();

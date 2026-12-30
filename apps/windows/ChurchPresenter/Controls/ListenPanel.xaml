@@ -1,7 +1,8 @@
 <UserControl
     x:Class="ChurchPresenter.Controls.ListenPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls">
     <!--
         Listen on Preview: a file or an audio input plays in the headphones while this is open, and the room hears nothing. The device is
         here too, so the first use needs no way through Settings.
@@ -25,7 +26,7 @@
             <TextBlock x:Name="Time" Grid.Column="2" MinWidth="72" TextAlignment="Right" VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Typography.NumeralAlignment="Tabular"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="ListenTime" />
         </Grid>
-        <ProgressBar x:Name="Meter" Visibility="Collapsed" AutomationProperties.Name="Level that comes in" AutomationProperties.AutomationId="ListenLevel" />
+        <local:LevelMeter x:Name="Meter" Visibility="Collapsed" AutomationProperties.Name="Level that comes in" AutomationProperties.AutomationId="ListenLevel" />
         <ComboBox x:Name="DeviceBox" Header="Listen on" PlaceholderText="Choose headphones" HorizontalAlignment="Stretch" SelectionChanged="OnDevice" AutomationProperties.AutomationId="ListenDevice" />
         <Slider x:Name="VolumeSlider" Header="Volume" Minimum="0" Maximum="100" ValueChanged="OnVolume" AutomationProperties.AutomationId="ListenVolume" />
         <InfoBar x:Name="Caution" IsClosable="False" IsOpen="False" Visibility="Collapsed" AutomationProperties.AutomationId="ListenCaution" />

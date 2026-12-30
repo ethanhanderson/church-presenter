@@ -30,6 +30,36 @@ public sealed class AudioInputTests
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
+    [TestMethod]
+    public void ThePeakMarkHoldsAndThenFalls()
+    {
+        var mark = new Controls.PeakMark();
+        Assert.AreEqual(80, mark.Step(80, 0.1), 1e-9);
+        for (int i = 0; i < 15; i++) Assert.AreEqual(80, mark.Step(20, 0.1), 1e-9, "it holds");
+        Assert.AreEqual(76, mark.Step(20, 0.1), 1e-6, "24 dB each second");
+        Assert.AreEqual(78, mark.Step(78, 0.1), 1e-9, "a new peak takes it");
+        for (int i = 0; i < 15; i++) mark.Step(0, 0.1);
+        Assert.AreEqual(58, mark.Step(0, 0.5), 1e-6, "a slow UI thread does not change the fall");
+        Assert.AreEqual(50, mark.Step(50, 1), 1e-9, "never below the level");
+        mark.Clear();
+        Assert.AreEqual(0, mark.At);
+    }
+
+    [TestMethod]
+    public void TheMeterOfAnInputRestsWhileItIsOff()
+    {
+        var mic = Add("Pulpit");
+        var row = new Controls.AudioInputRow(mic);
+        row.Update(null);
+        Assert.IsNull(row.Level);
+        Live.TurnInput(mic, true);
+        row.Update(null);
+        Assert.IsNotNull(row.Level);
+        Live.TurnInput(mic, false);
+        row.Update(null);
+        Assert.IsNull(row.Level);
+    }
+
     static AudioInput Add(string name)
     {
         var input = new AudioInput { Name = name, DeviceName = "Desk", Device = "id-1", Channel = 3, Mono = true, Volume = 0.5, DelayMs = 80, Pair = 1 };
