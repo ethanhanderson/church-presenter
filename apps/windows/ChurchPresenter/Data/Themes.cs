@@ -275,6 +275,13 @@ public static class ThemeCatalog
         if (theme is not null && Match(theme, s) is var now && now != before) Put(s, Dressed(s, now));
     }
 
+    /// <summary>Gives a slide that comes from another presentation the look of the one that it is in now. Its own objects stay. With no theme there, it keeps its look.</summary>
+    internal static void Join(Slide s)
+    {
+        s.Theme = "";
+        if (Follows(s) is { } to) Put(s, Dressed(s, to));
+    }
+
     /// <summary>Makes these the objects of the slide. What stays is not taken out, so an editor that shows it keeps its selection.</summary>
     static void Put(Slide slide, IReadOnlyList<CanvasObject> objects)
     {

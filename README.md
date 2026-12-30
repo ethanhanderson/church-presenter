@@ -37,6 +37,15 @@ A presentation can have a time for each slide, in "Timing…" of its menu, and i
 
 The header also shows what is not usual about an item: its layer, theme, text size and transition. "Play order" opens a row with the groups in the order that the show plays them. A click on a group scrolls to it, and its menu changes the order of a song.
 
+### Changes during a service
+
+The Show page can change slides without a visit to the editor. Ctrl+Z takes each change back.
+
+- **Words:** Ctrl+E opens the words of the live slide, or of the selected one, beside its card. The screens change when you save with Ctrl+Enter or with a click outside, not while you type. Escape keeps the old words.
+- **More slides at once:** Ctrl+click, Shift+click and Ctrl+A select slides, and none of them takes a slide live. The menu of a selected slide is for all of them: action, group, label, theme slide, transition, copy, duplicate, disable, delete. A slide that is on the screens cannot be deleted.
+- **Order:** drag a slide or the selection. Whole groups of a song, dropped between two groups, change their place in the arrangement. Other slides join the group where they land, and the text beside the pointer says which one.
+- **Media:** drag a picture or a video from the media bin to a slide, and it plays each time the slide comes. A sound becomes one of its actions, so it plays beside a picture.
+
 ## The library
 
 The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:

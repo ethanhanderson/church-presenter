@@ -112,7 +112,11 @@ public static class Shortcuts
         new("ViewSidebar", "Show or hide the sidebar", KeyArea.Show, "Ctrl+\\"),
         new("BinBack", "Back in the media bin", KeyArea.Show, "Alt+Left"),
         new("BinForward", "Forward in the media bin", KeyArea.Show, "Alt+Right"),
+        new("SlideWords", "Edit the words of the selected or the live slide", KeyArea.Show, "Ctrl+E", KeepsTyping: true),
         new("SlideStep", "Next or previous slide, from the slides or the service", KeyArea.Show, "Right, Down, Space, Left, Up", IsFixed: true),
+        new("SlideSelectAll", "Select all slides of the presentation, from the slides", KeyArea.Show, "Ctrl+A", IsFixed: true),
+        new("SlideClipboard", "Cut, copy or paste the selected slides", KeyArea.Show, "Ctrl+X, Ctrl+C, Ctrl+V", IsFixed: true),
+        new("SlideDuplicate", "Duplicate the selected slides", KeyArea.Show, "Ctrl+D", IsFixed: true),
 
         new("TabNew", "New tab", KeyArea.Edit, "Ctrl+T"),
         new("TabClose", "Close the tab", KeyArea.Edit, "Ctrl+W"),

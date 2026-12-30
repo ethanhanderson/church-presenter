@@ -7,7 +7,9 @@ public sealed partial class LiveState
 {
     internal ServiceSection? SectionOf(ServiceItem item) => Service.FirstOrDefault(s => s.Contains(item));
 
-    /// <summary>True while the item's words or media card are on screen. A cleared layer does not count.</summary>
+    /// <summary>True while this slide is on screen. A cleared layer does not count.</summary>
+    public bool IsOnAir(Slide slide) => Spots.Any(spot => On(spot) == slide && Shows(spot, slide));
+    /// <summary>True while one of the slides or the media card of the item is on screen. A cleared layer does not count.</summary>
     public bool IsOnAir(ServiceItem item) => Spots.Any(spot => On(spot) is { } s && s.Item == item && Shows(spot, s));
 
     /// <summary>

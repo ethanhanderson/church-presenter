@@ -109,12 +109,15 @@ public sealed class SlideItem : Observable
     public Visibility DisabledVisibility => Slide.IsEnabled ? Visibility.Collapsed : Visibility.Visible;
     public double PictureOpacity => Slide.IsEnabled ? 1 : 0.35;
     public string TransitionTip => Slide.Transition is { } own ? $"Transition: {own.Text}" : "";
-    /// <summary>Raises the badge properties after the slide's actions or its transition change.</summary>
+    /// <summary>Raises what an edit of the slide can change on its card, but for the group and the number: those come with new cards.</summary>
     public void RefreshActions()
     {
         Raise(nameof(ActionsVisibility)); Raise(nameof(ActionsGlyph)); Raise(nameof(ActionsMore));
         Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip)); Raise(nameof(TransitionVisibility)); Raise(nameof(TransitionTip));
         Raise(nameof(DisabledVisibility)); Raise(nameof(PictureOpacity)); Raise(nameof(OwnTime)); Raise(nameof(OwnTimeVisibility)); Raise(nameof(Name));
+        Raise(nameof(LabelText)); Raise(nameof(LabelVisibility)); Raise(nameof(LabelBrush)); Raise(nameof(HeadVisibility)); Raise(nameof(TableText));
+        Raise(nameof(ActionVisibility)); Raise(nameof(ActionGlyph)); Raise(nameof(ActionLengthVisibility)); Raise(nameof(ActionLength));
+        Raise(nameof(CardFileName)); Raise(nameof(ActionLineVisibility)); Raise(nameof(ActionLine));
     }
     /// <summary>The media length, bottom-left in the thumbnail. Images have none; a missing file shows no length.</summary>
     public Visibility ActionLengthVisibility => Slide.Media is { Length.Length: > 0 } && !Slide.Item.IsMissing ? Visibility.Visible : Visibility.Collapsed;
@@ -249,6 +252,7 @@ public sealed partial class ShowPage : Page
         RunList.PreviewKeyDown += OnRunListPreviewKeyDown;
         RunList.GettingFocus += OnRunListGettingFocus;
         ServiceList.KeyDown += OnServiceListKeyDown;
+        RunList.KeyDown += OnRunListKeyDown;
         // A button that turns itself off, such as Clear all, would give the focus to the next control. That can be a list or a slider, and it would take the arrows.
         LosingFocus += (_, e) => { if (e.OldFocusedElement is ButtonBase { IsEnabled: false } && FocusTarget() is { } card) e.TrySetNewFocusedElement(card); };
         RunList.AddHandler(PointerPressedEvent, new PointerEventHandler(OnRunListPointerPressed), true);
@@ -258,6 +262,7 @@ public sealed partial class ShowPage : Page
         [
             KeyAction.For("SlideNext", () => Step(1)),
             KeyAction.For("SlidePrevious", () => Step(-1)),
+            KeyAction.For("SlideWords", EditWords),
             KeyAction.For("SlideLive", () => ScrollToLive(force: true)),
             KeyAction.For("ServiceChoose", () => PlanFlyout.ShowAt(PlanButton)),
             KeyAction.For("ViewMedia", () => SetMediaPane(MediaToggle.IsChecked != true)),
@@ -350,10 +355,13 @@ public sealed partial class ShowPage : Page
         // It is read here, because the list selects its first row by itself when it gets the new rows.
         var selected = ServiceList.SelectedItem is ServiceItem row && _live.Items.Contains(row) ? row : _live.SelectedItem;
         var place = PlaceNow();
+        // A rebuild makes new cards. Those that show the same as before stay selected.
+        var were = CardKeys();
+        var picked = were.Where((_, i) => _selection.Contains(_slides[i])).ToHashSet();
+        int anchor = _anchor is null ? -1 : _slides.IndexOf(_anchor);
         _slides.Clear();
         _groups = [];
-        _selection.Clear(); // A rebuild makes new slide items; the old selection no longer applies.
-        _anchor = null;
+        _selection.Clear();
         ServiceEmpty.Visibility = Ui.Vis(!_live.Items.Any());
         ServiceSection? section = null;
         foreach (var item in _live.Items)
@@ -380,6 +388,9 @@ public sealed partial class ShowPage : Page
             else _groups.Add(new RunGroup(item, opens, cards));
             section = its;
         }
+        var keys = CardKeys();
+        for (int i = 0; i < keys.Count && picked.Count > 0; i++) if (picked.Contains(keys[i])) Select(_slides[i], true);
+        _anchor = anchor >= 0 && keys.IndexOf(were[anchor]) is >= 0 and var again ? _slides[again] : null;
         _syncingOutline = true;
         ServiceSource.Source = null;
         ServiceSource.Source = _live.Service;
@@ -475,11 +486,6 @@ public sealed partial class ShowPage : Page
         }
     }
 
-    // ---- Run list ----
-    /// <summary>
-    /// A plain click takes the slide live and clears any selection. Ctrl click adds or removes one slide from the selection,
-    /// and Shift click selects the run from the last picked slide; neither changes what is live.
-    /// </summary>
     // ---- Slide actions ----
 
     /// <summary>An undo or redo on the Edit page can change any slide's actions, so every card redraws its badges.</summary>
@@ -488,33 +494,19 @@ public sealed partial class ShowPage : Page
         foreach (var s in _slides) s.RefreshActions();
     }
 
+    // ---- Run list ----
+
     /// <summary>
-    /// Right-click or the menu key on a slide card opens the slide's action menu, the same one the Edit page uses.
-    /// The card's DataContext is its SlideItem, so the source walks up to it.
+    /// A plain click takes the slide live and clears any selection. Ctrl click adds or removes one slide from the selection,
+    /// and Shift click selects the run from the last picked slide; neither changes what is live.
     /// </summary>
-    void OnSlideContextRequested(UIElement sender, ContextRequestedEventArgs e)
-    {
-        DependencyObject? d = e.OriginalSource as DependencyObject;
-        while (d is not null && !(d is FrameworkElement { DataContext: SlideItem })) d = VisualTreeHelper.GetParent(d);
-        if (d is not FrameworkElement { DataContext: SlideItem card } anchor) return;
-        e.Handled = true;
-        var menu = SlideActionMenu.ForSlide(card.Slide, _live, anchor, card.RefreshActions, () => OpenSlideInEditor(card.Slide),
-            _selection.Contains(card) ? _slides.Where(_selection.Contains).Select(s => s.Slide).ToArray() : new[] { card.Slide });
-        if (e.TryGetPosition(anchor, out var at)) menu.ShowAt(anchor, new FlyoutShowOptions { Position = at });
-        else menu.ShowAt(anchor);
-    }
-
-    /// <summary>Opens the slide's presentation on the Edit page with the slide picked and the Slide inspector showing. A cue has its own dialog.</summary>
-    void OpenSlideInEditor(Slide slide)
-    {
-        if (slide.Item.Kind == ItemKind.Cue) { _ = CueDialog.EditAsync(XamlRoot, slide.Item); return; }
-        Edit.SlidesEditor.PendingSlide = slide;
-        EditPage.Open(slide.Item, Edit.PresentationView.Slides);
-    }
-
     void OnSlideClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not SlideItem item) return;
+        if (e.ClickedItem is SlideItem item) Click(item);
+    }
+
+    void Click(SlideItem item)
+    {
         // Either source is enough: a Ctrl or Shift click must never take a slide live.
         bool ctrl = IsKeyDown(VirtualKey.Control) || _pressMods.HasFlag(Windows.System.VirtualKeyModifiers.Control);
         bool shift = IsKeyDown(VirtualKey.Shift) || _pressMods.HasFlag(Windows.System.VirtualKeyModifiers.Shift);
@@ -535,7 +527,10 @@ public sealed partial class ShowPage : Page
             ClearSelection();
             _anchor = item;
             _live.TakeSlide(_slides.IndexOf(item));
+            return;
         }
+        // The keys of the slides, such as Delete, are for the selection now, also when the focus was somewhere else.
+        (RunList.ContainerFromItem(item) as Control)?.Focus(FocusState.Programmatic);
     }
 
     readonly HashSet<SlideItem> _selection = [];
@@ -590,6 +585,8 @@ public sealed partial class ShowPage : Page
     /// <summary>The run list's arrows trigger slides instead of moving focus; focus then follows the live card, unseen.</summary>
     void OnRunListPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // The list has its own Ctrl+A and lets no later handler see it.
+        if (e.Key == VirtualKey.A && OnlyCtrl) { e.Handled = true; SelectPresentation(e.OriginalSource as DependencyObject); return; }
         if (HasModifier() || Direction(e.Key) is not { } by) return;
         e.Handled = true;
         if (Step(by)) FocusLiveCard();

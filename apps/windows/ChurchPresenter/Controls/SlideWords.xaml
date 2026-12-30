@@ -1,0 +1,40 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.SlideWords"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The words of one slide in a flyout beside its card, to correct them during a service. The screens change when the words are saved, not while they are typed. -->
+    <Grid Width="392" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Ellipse x:Name="Dot" Width="10" Height="10" VerticalAlignment="Center" />
+            <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <StackPanel x:Name="LiveMark" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
+                <Ellipse Width="8" Height="8" Fill="{ThemeResource LiveBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="On screen now" Style="{StaticResource CaptionTextBlockStyle}" />
+            </StackPanel>
+        </Grid>
+        <TextBox x:Name="Box" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="112" MaxHeight="320" FontSize="16" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Words of the slide" AutomationProperties.AutomationId="SlideWordsBox" />
+        <TextBlock x:Name="Note" Grid.Row="2" Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+        <Grid Grid.Row="3" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <HyperlinkButton x:Name="Editor" Content="Open in the editor" Padding="4,5" Margin="-4,0,0,0" AutomationProperties.AutomationId="SlideWordsEditor" />
+            <Button x:Name="Save" Grid.Column="1" Content="Save" MinWidth="88" Style="{StaticResource AccentButtonStyle}" ToolTipService.ToolTip="Save (Ctrl+Enter)" AutomationProperties.AutomationId="SlideWordsSave" />
+            <Button x:Name="Cancel" Grid.Column="2" Content="Cancel" MinWidth="88" ToolTipService.ToolTip="Cancel (Esc)" AutomationProperties.AutomationId="SlideWordsCancel" />
+        </Grid>
+    </Grid>
+</UserControl>

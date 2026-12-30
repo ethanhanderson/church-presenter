@@ -629,7 +629,7 @@ public static partial class SongEdit
     // Helpers
 
     /// <summary>Renumbers the slides, then tells the live list and the editors. Every edit ends here.</summary>
-    static void Finish(ServiceItem item)
+    internal static void Finish(ServiceItem item)
     {
         for (int i = 0; i < item.Slides.Count; i++) { item.Slides[i].Number = i + 1; item.Slides[i].Item = item; }
         if (item.KnownGroups is { } known && item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) is { } playing) AddNewGroups(item, playing, known);
@@ -675,8 +675,8 @@ public static partial class SongEdit
         IsTransparent = template?.IsTransparent ?? false, IsMedia = template?.IsMedia ?? false, Shader = template?.Shader ?? "", Transition = template?.Transition,
     };
 
-    /// <summary>A new slide in the group and look of <paramref name="source"/>, with its object styles. A full copy keeps media, notes and label.</summary>
-    static Slide CopyOf(ServiceItem item, Slide source, string text, bool full)
+    /// <summary>A new slide in the group and look of <paramref name="source"/>, with its object styles. A full copy keeps media, actions, notes and label.</summary>
+    internal static Slide CopyOf(ServiceItem item, Slide source, string text, bool full)
     {
         var copy = NewSlide(item, source, source.Group, source.GroupColor);
         copy.Text = text;
@@ -692,6 +692,7 @@ public static partial class SongEdit
         }
         if (!full) return copy;
         copy.Media = source.Media; copy.Seconds = source.Seconds; copy.Notes = source.Notes; copy.SlideLabel = source.SlideLabel; copy.IsEnabled = source.IsEnabled;
+        foreach (var step in source.Actions.Steps) copy.Actions.InsertExisting(copy.Actions.Count, step.Copy());
         return copy;
     }
 
@@ -707,7 +708,6 @@ public static partial class SongEdit
         {
             var copy = CopyOf(item, slide, slide.Text, full: true);
             (copy.Number, copy.HotKey) = (slide.Number, slide.HotKey);
-            foreach (var step in slide.Actions.Steps) copy.Actions.InsertExisting(copy.Actions.Count, step.Copy());
             item.Slides.Add(copy);
         }
         foreach (var a in source.Arrangements) item.Arrangements.Add(Arrangement(a.Name, a.Order));

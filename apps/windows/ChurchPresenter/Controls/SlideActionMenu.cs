@@ -79,20 +79,23 @@ public static class SlideActionMenu
     public static void Turn(MacroStep step, bool on, Action? changed = null) =>
         UndoStack.Edit.Do($"Turn {(on ? "on" : "off")} action: {step.Summary}", () => { step.IsEnabled = on; changed?.Invoke(); }, () => { step.IsEnabled = !on; changed?.Invoke(); });
 
-    /// <summary>Opens a box at the anchor to type a stage message action's words. Enter or Save keeps them as one undo step.</summary>
-    public static void EditWords(FrameworkElement anchor, StageMessageStep step, Action? changed = null)
+    /// <summary>Opens a box at the anchor to type the words of a stage message action, or of the same action on more slides. Enter or Save keeps them as one undo step.</summary>
+    public static void EditWords(FrameworkElement anchor, StageMessageStep step, Action? changed = null) => EditWords(anchor, new[] { step }, changed);
+
+    public static void EditWords(FrameworkElement anchor, IReadOnlyList<StageMessageStep> steps, Action? changed = null)
     {
-        var box = new TextBox { Header = "Stage message", Text = step.Text, Width = 280, PlaceholderText = "Empty clears the stage message" };
+        var box = new TextBox { Header = "Stage message", Text = steps[0].Text, Width = 280, PlaceholderText = "Empty clears the stage message" };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "SlideActionWords");
         var save = new Button { Content = "Save", Style = (Style)Application.Current.Resources["AccentButtonStyle"], HorizontalAlignment = HorizontalAlignment.Right };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(save, "SlideActionWordsSave");
         var flyout = new Flyout { Content = new StackPanel { Spacing = 8, Children = { box, save } } };
         void Commit()
         {
-            string before = step.Text, after = box.Text.Trim();
+            string before = steps[0].Text, after = box.Text.Trim();
             flyout.Hide();
             if (before == after) return;
-            UndoStack.Edit.Do("Change stage message", () => { step.Text = after; changed?.Invoke(); }, () => { step.Text = before; changed?.Invoke(); });
+            void Put(string text) { foreach (var step in steps) step.Text = text; changed?.Invoke(); }
+            UndoStack.Edit.Do("Change stage message", () => Put(after), () => Put(before));
         }
         save.Click += (_, _) => Commit();
         box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Commit(); } };
@@ -129,50 +132,5 @@ public static class SlideActionMenu
         items.Add(down);
         items.Add(new MenuFlyoutSeparator());
         items.Add(remove);
-    }
-
-    /// <summary>
-    /// The Show page's slide card menu: the slide's actions, each with its commands; then "Add action"; then
-    /// "Edit actions…", which opens the slide on the Edit page. The items are built when the menu opens, so they
-    /// follow the show's current timers, props and macros.
-    /// </summary>
-    /// <param name="anchor">Where the words box for a stage message opens: the card.</param>
-    /// <param name="changed">Called after each change, so the card redraws its badges.</param>
-    /// <param name="selected">The slides that get the theme slide or the transition: the selection when the card is in it.</param>
-    public static MenuFlyout ForSlide(Slide slide, LiveState live, FrameworkElement anchor, Action changed, Action openInEditor, IReadOnlyList<Slide> selected)
-    {
-        var menu = new MenuFlyout();
-        menu.Opening += (_, _) =>
-        {
-            menu.Items.Clear();
-            foreach (var step in slide.Actions.Steps.ToList())
-            {
-                var sub = new MenuFlyoutSubItem { Text = SlideActions.TextOf(step), Icon = new FontIcon { Glyph = step.Glyph } };
-                AddActionCommands(sub.Items, slide, step, live, anchor, changed);
-                menu.Items.Add(sub);
-            }
-            if (slide.Actions.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
-            var add = new MenuFlyoutSubItem { Text = "Add action", Icon = new FontIcon { Glyph = "\uE710" } };
-            AddChoices(add.Items, live, step =>
-            {
-                Add(slide, step, changed);
-                // A new stage message has no words yet: ask for them at once.
-                if (step is StageMessageStep words) EditWords(anchor, words, changed);
-            });
-            menu.Items.Add(add);
-            menu.Items.Add(new MenuFlyoutSeparator());
-            var edit = new MenuFlyoutItem { Text = "Edit actions…", Icon = new FontIcon { Glyph = "\uE70F" } };
-            edit.Click += (_, _) => openInEditor();
-            menu.Items.Add(edit);
-            // A cue has no slide of its own that could come with a transition; the files that it plays have theirs.
-            if (slide.Item.Kind == ItemKind.Cue) return;
-            menu.Items.Add(new MenuFlyoutSeparator());
-            var words = selected.Where(s => s.Item.HasWords).ToList();
-            if (words.Count > 0) menu.Items.Add(BinMenu.Command(slide.Theme.Length > 0 ? $"Theme slide: {ThemeCatalog.TextOf(slide.Theme)}…" : "Theme slide…", "\uE790", true, () => ThemePicker.Open(anchor, words, changed)));
-            var place = TransitionPlace.Of(selected);
-            menu.Items.Add(BinMenu.Command(slide.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Pages.Edit.Glyphs.Transition, true, () => TransitionPicker.Open(anchor, place, changed)));
-            if (words.Count > 0) menu.Items.Add(BinMenu.Command(slide.Seconds switch { null => "Timing…", 0 => "Timing: waits for you…", var s => $"Timing: {s} s…" }, "\uE916", true, () => TimingPicker.Open(anchor, words.Where(w => w.Item == words[0].Item).ToList(), changed)));
-        };
-        return menu;
     }
 }
