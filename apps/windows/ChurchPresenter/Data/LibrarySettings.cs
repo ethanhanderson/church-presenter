@@ -16,8 +16,10 @@ sealed record ScreenSetting(string Key, string Look, bool Enabled, string? Name 
 sealed record ComputerScreens(bool OnAtStart, Dictionary<string, ScreenOutput[]> Outputs, Dictionary<string, Arrangement>? Arrangements = null);
 /// <summary>The MIDI devices of this computer. Another computer has other ones, as with <see cref="ComputerScreens"/>.</summary>
 sealed record ComputerMidi(string[] Inputs, string[] Outputs);
-sealed record OutputSetting(string Key, string Device, double Volume, double Delay, bool On, string[] Routes);
-sealed record AudioSettings(int Channels, string[] Names, double Transition, OutputSetting[] Outputs, Dictionary<string, int> Pairs);
+/// <param name="Name">Only for an output that the user added.</param>
+sealed record OutputSetting(string Key, string Device, double Volume = 100, double Delay = 0, bool On = true, string[]? Routes = null, string? Name = null);
+/// <param name="Plays">The keys of the outputs of each source that does not play on Main alone.</param>
+sealed record AudioSettings(int Channels, string[] Names, double Transition, OutputSetting[] Outputs, Dictionary<string, int> Pairs, Dictionary<string, string[]>? Plays = null);
 
 /// <summary>
 /// The choices that are not content: the screens, the layer stack, the audio setup, the transitions and what was open. Each
@@ -37,8 +39,9 @@ static class LibrarySettings
         {
             var audio = AudioSetup.Current;
             return new(audio.ChannelCount, [.. audio.Channels.Select(c => c.Name)], audio.TransitionSeconds,
-                [.. audio.Outputs.Select(o => new OutputSetting(o.Key, o.Device.Name, o.Volume, o.DelayMs, o.IsOn, [.. o.Routes.Order().Select(r => $"{r.App}>{r.Device}")]))],
-                audio.Pairs.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value));
+                [.. audio.Outputs.Select(o => new OutputSetting(o.Key, o.Device.Name, o.Volume, o.DelayMs, o.IsOn, [.. o.Routes.Order().Select(r => $"{r.App}>{r.Device}")], o.IsAdded ? o.Title : null))],
+                audio.Pairs.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value),
+                audio.Plays is { Count: > 0 } plays ? plays.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value.ToArray()) : null);
         }
     }
 
@@ -121,15 +124,22 @@ static class LibrarySettings
         audio.ChannelCount = a.Channels;
         for (int i = 0; i < Math.Min(a.Names.Length, audio.Channels.Count); i++) audio.Channels[i].Name = a.Names[i];
         audio.TransitionSeconds = a.Transition;
+        foreach (var gone in audio.Outputs.Where(o => o.IsAdded && a.Outputs.All(s => s.Key != o.Key)).ToList()) audio.Remove(gone);
         foreach (var s in a.Outputs)
         {
+            if (s.Name is { } name && audio.Outputs.FirstOrDefault(o => o.Key == s.Key) is var own)
+            {
+                own ??= audio.Add(name, AudioDevice.None, s.Key);
+                if (own.Title != name) own.Title = audio.FreeName(name, own);
+            }
             if (audio.Outputs.FirstOrDefault(o => o.Key == s.Key) is not { } o) continue;
-            o.Want(s.Device, s.Routes.Select(r => int.TryParse(r.Split('>')[^1], out var to) ? to : 0).DefaultIfEmpty().Max());
+            o.Want(s.Device, (s.Routes ?? []).Select(r => int.TryParse(r.Split('>')[^1], out var to) ? to : 0).DefaultIfEmpty().Max());
             (o.Volume, o.DelayMs, o.IsOn) = (s.Volume, s.Delay, s.On);
             o.ClearRoutes();
-            foreach (var r in s.Routes)
+            foreach (var r in s.Routes ?? [])
                 if (r.Split('>') is [var from, var to] && int.TryParse(from, out var app) && int.TryParse(to, out var dev)) o.SetRoute(app, dev, true);
         }
         audio.RestorePairs(a.Pairs);
+        audio.RestorePlays(a.Plays);
     }
 }

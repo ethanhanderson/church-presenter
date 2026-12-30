@@ -77,6 +77,43 @@ public sealed class CaptureTests
         Assert.IsTrue(click < 0.005, $"a click of {click:0.0000}");
     }
 
+    /// <summary>A sound whose samples say where they are: each second is a tenth of the full level.</summary>
+    sealed class Ramp(int rate) : ISamples
+    {
+        public int Channels => 2;
+        public int Take(long at, Span<float> to) { for (int i = 0; i < to.Length; i++) to[i] = (at + i / 2) / (rate * 10f); return to.Length / 2; }
+        public void Dispose() { }
+    }
+
+    /// <summary>
+    /// A recording has what Main plays, at the moment when the room hears it, and nothing of another output. The routes name no channel of a
+    /// device, so nobody hears the test.
+    /// </summary>
+    [TestMethod]
+    public void ARecordingHasOnlyTheSoundOfMain()
+    {
+        static MixedSound New(double start, string output) =>
+            new(rate => new Ramp(rate), start, 0) { Wish = new(true, false, 1, 0, new(null, [(0, 99), (1, 99)], output)) };
+        using var main = New(0, "main");
+        using var others = New(3, "own-test");
+        using var preview = New(4, "preview");
+        Assert.IsFalse(MainSound.IsHeard);
+        using var capture = new CaptureSound([new("The app", null)]);
+        capture.Hear();
+        Assert.IsTrue(MainSound.IsHeard);
+        if (!SpinWait.SpinUntil(() => main.Now > 0.5, 5000)) Assert.Inconclusive("This computer has no sound device.");
+        for (int i = 0; i < 40; i++, Thread.Sleep(15)) capture.Hear();
+        double now = FrameClock.Now, place = main.Now, from = now - 0.4;
+        var mix = new float[48000 / 5 * 2];
+        capture.Mix(mix, from, from + 0.2);
+        for (int i = 0; i < mix.Length / 2; i += 100)
+        {
+            Assert.AreEqual(place - 0.4 + i / 48000d, mix[i * 2] * 10, 0.03, "the sound is at its place");
+            Assert.AreEqual(mix[i * 2], mix[i * 2 + 1], 1e-6);
+            if (i > 0) Assert.AreEqual(100 / 48000d, (mix[i * 2] - mix[(i - 100) * 2]) * 10, 0.002, "no part is missing or comes twice");
+        }
+    }
+
     [TestMethod]
     public void ASourceThatPausesComesBackAtTheRightTime()
     {

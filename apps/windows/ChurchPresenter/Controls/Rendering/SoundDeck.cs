@@ -18,20 +18,20 @@ static class SoundDeck
         public readonly TransportSource Source = source;
         public readonly int Order = source.CueOrder;
         public readonly BinItem Item = item;
-        public readonly MixedSound Sound = PlayerFiles.Hear(item);
+        public readonly SpreadSound Sound = PlayerFiles.Hear(item);
         public volatile bool IsOpen, HasEnded, HasFailed;
         public bool Plays;
         /// <summary>From 0 to 1. The level goes to its goal at this speed each second.</summary>
         public double Level, Goal, Speed;
         /// <summary>The song has another one after it, so it goes away when it is silent.</summary>
         public bool IsLeaving;
-        /// <summary>The song waits for the delay of Main before its first sound.</summary>
+        /// <summary>The song waits for the delay of its first output before its first sound.</summary>
         public bool Waits;
     }
 
     static Song? _song;
     static readonly List<Song> _leaving = [];
-    static MixedSound? _tone;
+    static readonly Dictionary<AudioOutput, MixedSound> _tones = [];
     static DispatcherQueue _queue = null!;
     static DispatcherQueueTimer? _fader;
     static long _faded;
@@ -48,8 +48,9 @@ static class SoundDeck
         _song = null;
         foreach (var l in _leaving) End(l);
         _leaving.Clear();
-        _tone?.Dispose();
-        _tone = null;
+        PreviewSound.Stop();
+        foreach (var t in _tones.Values) t.Dispose();
+        _tones.Clear();
     }
 
     /// <summary>Makes the songs follow the audio layer and its transport.</summary>
@@ -68,12 +69,13 @@ static class SoundDeck
     static Song Open(TransportSource source, BinItem item)
     {
         var s = new Song(source, item);
-        s.Sound.Started += () => { s.IsOpen = true; _queue.TryEnqueue(Live.PlaysNow); };
-        s.Sound.Ended += () => { s.HasEnded = true; _queue.TryEnqueue(() => { if (_song == s) Live.PlayedOut(source, s.Order); }); };
-        s.Sound.Failed += e => _queue.TryEnqueue(() => Failed(s, e));
+        s.Sound.First.Started += () => { s.IsOpen = true; _queue.TryEnqueue(Live.PlaysNow); };
+        s.Sound.First.Ended += () => { s.HasEnded = true; _queue.TryEnqueue(() => { if (_song == s) Live.PlayedOut(source, s.Order); }); };
+        s.Sound.First.Failed += e => _queue.TryEnqueue(() => Failed(s, e));
         s.Sound.Seek(source.Position);
-        s.Waits = Setup.Output("main").DelayMs > 0 && source.Position == 0;
-        if (s.Waits) VideoDeck.After(Setup.Output("main").DelayMs / 1000, () => { s.Waits = false; if (_song == s) Sync(); });
+        double delay = Setup.On(Setup.PlaysOn(source.LayerKey)).FirstOrDefault()?.DelayMs ?? 0;
+        s.Waits = delay > 0 && source.Position == 0;
+        if (s.Waits) VideoDeck.After(delay / 1000, () => { s.Waits = false; if (_song == s) Sync(); });
         return s;
     }
 
@@ -137,17 +139,23 @@ static class SoundDeck
     static void Tell(Song s)
     {
         if (s.HasFailed) return;
-        double level = Setup.LevelOf(s.Source.LayerKey) * s.Item.Volume * Math.Sin(s.Level * Math.PI / 2);
-        s.Sound.Wish = new(s.Plays, s.Source.IsLooping, Math.Clamp(level, 0, 1), 0, SoundPath.Of(Setup.Output("main"), Setup.PairOf(s.Source.LayerKey)));
+        s.Sound.Tell(s.Plays, s.Source.IsLooping, s.Item.Volume * Math.Sin(s.Level * Math.PI / 2), s.Source.LayerKey);
     }
 
     /// <summary>The audio setup changed: an output, its routes, or the channels of a source.</summary>
     public static void OnSound()
     {
         foreach (var s in _leaving.Append(_song).OfType<Song>()) Tell(s);
-        var main = Setup.Output("main");
-        if (main.AnyTone) (_tone ??= new(rate => new Tone(rate), 0, 0)).Wish = new(true, true, AudioSetup.ToneLevelOf(main), 0, SoundPath.OfTone(main));
-        else { _tone?.Dispose(); _tone = null; }
+        PreviewSound.Follow();
+        foreach (var o in Setup.Outputs.Concat(_tones.Keys).Distinct().ToList())
+        {
+            if (!o.CanTurnOff && o.AnyTone && Setup.Outputs.Contains(o))
+            {
+                if (!_tones.TryGetValue(o, out var tone)) _tones[o] = tone = new(rate => new Tone(rate), 0, 0);
+                tone.Wish = new(true, true, AudioSetup.ToneLevelOf(o), 0, SoundPath.OfTone(o));
+            }
+            else if (_tones.Remove(o, out var over)) over.Dispose();
+        }
     }
 
     // ---- Transport ----
@@ -182,14 +190,13 @@ static class SoundDeck
     public static async Task<string> Test(AudioOutput output)
     {
         var item = new BinItem { IsAudio = true, Name = "The test sound", Kind = MediaKind.Audio, File = Path.Combine(AppContext.BaseDirectory, "Assets", "Samples", "Soft chime.m4a") };
-        var to = output.FollowsMain ? Setup.Output("main") : output;
         // The first channels that go to the device, because the first pair can have no route.
-        int pair = Enumerable.Range(0, Setup.PairCount).FirstOrDefault(p => SoundPath.Of(to, p).Routes.Length > 0);
-        using var sound = PlayerFiles.Hear(item);
+        int pair = Enumerable.Range(0, Setup.PairCount).FirstOrDefault(p => SoundPath.Of(output, p).Routes.Length > 0);
+        using var sound = PlayerFiles.Hear(item).First;
         var done = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         sound.Ended += () => done.TrySetResult("");
         sound.Failed += e => done.TrySetResult($"{item.Name} cannot play: {PlayerFiles.Why(item, e)}");
-        sound.Wish = new(true, false, output.IsMuted || to.Device == AudioDevice.None ? 0 : output.Volume / 100, 0, SoundPath.Of(to, pair));
+        sound.Wish = new(true, false, AudioSetup.ToneLevelOf(output), 0, SoundPath.Of(output, pair));
         await Task.WhenAny(done.Task, Task.Delay(6000));
         return done.Task.IsCompleted ? done.Task.Result : "";
     }
@@ -205,7 +212,7 @@ static class PlayerFiles
     /// <param name="position">Seconds that the video has played. With another speed than 1, that is not the time in the file. The sound counts so too: it asks
     /// for more samples of each second of a slow video, and plays them at the rate of the device.</param>
     /// <param name="picture">The seconds of the video until the picture that shows now, or null for a video that nobody must hear.</param>
-    public static (Stream? File, MediaSource? Media, MixedSound? Sound, string Problem) Open(MediaPlayer player, MediaPlaybackList list, BinItem item, double position, Func<double>? picture)
+    public static (Stream? File, MediaSource? Media, SpreadSound? Sound, string Problem) Open(MediaPlayer player, MediaPlaybackList list, BinItem item, double position, Func<double>? picture)
     {
         try
         {
@@ -221,16 +228,16 @@ static class PlayerFiles
             double speed = item.Speed;
             if (position > 0) player.PlaybackSession.Position = TimeSpan.FromSeconds(position * speed);
             var sound = picture is null || times is { SoundEnd: 0 } ? null
-                : new MixedSound(rate => new SoundFile(item.File, (int)Math.Round(rate / speed)), ((part?.Start ?? 0) + (times is null ? 0 : times.SoundStart - times.PictureStart)) / speed, (part?.Seconds ?? 0) / speed, picture);
+                : new SpreadSound(shows => new MixedSound(rate => new SoundFile(item.File, (int)Math.Round(rate / speed)), ((part?.Start ?? 0) + (times is null ? 0 : times.SoundStart - times.PictureStart)) / speed, (part?.Seconds ?? 0) / speed, shows), picture);
             return (shown, media, sound, "");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, null, null, $"{item.Name} cannot play: {Why(item, e)}"); }
     }
 
-    /// <summary>The sound of a song. It starts when it gets a wish.</summary>
-    public static MixedSound Hear(BinItem item)
+    /// <summary>The sound of a song, or of a video without its picture. It starts when it gets a wish.</summary>
+    public static SpreadSound Hear(BinItem item)
     {
-        double start = item.Start;
+        double start = item.Start, speed = item.Speed;
         try
         {
             using var file = Read(item);
@@ -238,7 +245,8 @@ static class PlayerFiles
         }
         // The sound opens the file again and says what is wrong.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        return new(rate => new SoundFile(item.File, rate), Math.Max(0, start), item.End > item.Start && item.End < item.FileSeconds ? item.PartSeconds : 0);
+        double seconds = item.End > item.Start && item.End < item.FileSeconds ? item.PartSeconds : 0;
+        return new(leads => new MixedSound(rate => new SoundFile(item.File, (int)Math.Round(rate / speed)), Math.Max(0, start) / speed, seconds / speed, leads));
     }
 
     /// <summary>Opened in this way, the library can still rename or move the file while it plays.</summary>

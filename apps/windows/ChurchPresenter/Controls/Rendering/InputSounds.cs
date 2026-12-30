@@ -5,7 +5,8 @@ namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
 /// Plays the audio inputs: one <see cref="LiveSound"/> for each one that is on. The live state says which ones the room hears, and a settings
-/// page can turn one on to show its level, which nobody hears. Ensures: this never turns an input on by itself, and a device is off when
+/// page can turn one on to show its level, which nobody hears. An input that plays on more than one output has a sound for each one, and the
+/// first one opens, fails and measures for all. The operator can listen to one on Preview. Ensures: this never turns an input on by itself, and a device is off when
 /// nothing uses it. When a device stops, the operator gets a message, and the app tries again. UI thread, but for the events of the sounds.
 /// </summary>
 static class InputSounds
@@ -19,6 +20,8 @@ static class InputSounds
         public readonly AudioInput Input = input;
         public (SoundSource, string, string, int, bool) From = input.From;
         public LiveSound? Sound;
+        /// <summary>The sounds on the other outputs, and on Preview.</summary>
+        public readonly Dictionary<AudioOutput, LiveSound> More = [];
         /// <summary>The room hears it. False while only a settings page shows its level.</summary>
         public bool Heard;
         /// <summary>The video input that has it as its sound, and shows.</summary>
@@ -33,7 +36,7 @@ static class InputSounds
     }
 
     static readonly Dictionary<AudioInput, Open> _open = [];
-    static AudioInput? _watched;
+    static AudioInput? _watched, _listened;
     static bool _runs;
     static DispatcherQueue _queue = null!;
 
@@ -67,6 +70,14 @@ static class InputSounds
     }
     public static bool IsWatched(AudioInput input) => _watched == input;
 
+    /// <summary>Plays an input on Preview for the operator, or ends that with null. The room does not hear it, and a mute does not count here.</summary>
+    public static void Listen(AudioInput? input)
+    {
+        if (_listened == input) return;
+        _listened = input;
+        Sync();
+    }
+
     /// <summary>How loud the sound is that an input gets, from 0 to 100, before its level and its mute.</summary>
     public static double LevelOf(AudioInput input) => _open.GetValueOrDefault(input)?.Sound?.Level ?? 0;
     /// <summary>Seconds from the device to the room, or 0 while nobody hears it.</summary>
@@ -80,13 +91,14 @@ static class InputSounds
         if (!_runs) return;
         bool changed = false;
         if (_watched is not null && !AudioInputs.All.Contains(_watched)) _watched = null;
+        if (_listened is not null && !AudioInputs.All.Contains(_listened)) _listened = null;
         // One that got another device starts again with that one.
         foreach (var o in _open.Values.Where(o => !AudioInputs.All.Contains(o.Input) || o.From != o.Input.From).ToList()) { End(o); _open.Remove(o.Input); changed = true; }
         var pictures = Live.PictureSounds();
         foreach (var input in AudioInputs.All)
         {
             var picture = pictures.GetValueOrDefault(input);
-            bool heard = input.IsOn || picture is not null, wanted = heard || _watched == input;
+            bool heard = input.IsOn || picture is not null, wanted = heard || _watched == input || _listened == input;
             var o = _open.GetValueOrDefault(input);
             if (o is null)
             {
@@ -122,26 +134,56 @@ static class InputSounds
         static double Seconds(Transition t) => t.IsCut ? 0 : t.Seconds;
     }
 
-    static LiveWish WishOf(Open o)
+    static LiveWish WishOf(Open o, AudioOutput? on)
     {
-        var main = Setup.Output("main");
-        int pair = Math.Min(o.Input.Pair, Setup.PairCount - 1);
-        double level = o.Input.IsMuted ? 0 : Math.Clamp(o.Input.Volume * AudioSetup.LevelOf(main), 0, 1);
-        return new(o.Heard, level, o.Fade, (Math.Clamp(o.Input.DelayMs, 0, AudioInput.MaxDelay) + main.DelayMs) / 1000, SoundPath.Of(main, pair));
+        if (on is null) return new(o.Heard, 0, o.Fade, 0, SoundPath.Nowhere);
+        double level = Math.Clamp(o.Input.Volume * AudioSetup.LevelOf(on), 0, 1);
+        if (on.IsPreview) return new(_listened == o.Input, level, Quick, 0, SoundPath.Of(on, 0));
+        return new(o.Heard, o.Input.IsMuted ? 0 : level, o.Fade, (Math.Clamp(o.Input.DelayMs, 0, AudioInput.MaxDelay) + on.DelayMs) / 1000, SoundPath.Of(on, Math.Min(o.Input.Pair, Setup.PairCount - 1)));
     }
 
-    static void Tell(Open o) => o.Sound?.Wish = WishOf(o);
+    static void Tell(Open o)
+    {
+        var outputs = Setup.On(o.Input.Outputs);
+        o.Sound?.Wish = WishOf(o, outputs.FirstOrDefault());
+        var others = outputs.Skip(1).Where(x => o.Heard || o.More.ContainsKey(x)).Concat(_listened == o.Input ? new[] { Setup.Output("preview") } : Array.Empty<AudioOutput>()).ToList();
+        foreach (var (output, sound) in o.More.Where(m => !others.Contains(m.Key)).ToList())
+        {
+            o.More.Remove(output);
+            sound.Wish = sound.Wish with { Heard = false, Fade = Quick };
+            VideoDeck.After(Quick + 0.1, sound.Dispose);
+        }
+        foreach (var output in others)
+            if (o.More.TryGetValue(output, out var known)) known.Wish = WishOf(o, output);
+            else
+            {
+                var made = o.More[output] = new(Feed(o.Input), WishOf(o, output));
+                // The first sound tells why the device stopped. This one comes back with it.
+                made.Lost += _ => _queue.TryEnqueue(() =>
+                {
+                    if (o.More.GetValueOrDefault(output) != made) return;
+                    o.More.Remove(output);
+                    VideoDeck.After(3, () => { if (_runs && _open.GetValueOrDefault(o.Input) == o && !o.IsLeaving) Tell(o); });
+                });
+            }
+    }
+
+    /// <summary>Opens the device of an input. The thread of the sound calls it, so it gets a copy that the UI thread does not change.</summary>
+    static Func<ILiveSource> Feed(AudioInput input)
+    {
+        var from = new AudioInput { Source = input.Source, Device = input.Device, DeviceName = input.DeviceName, Channel = input.Channel, Mono = input.Mono };
+        return () => from.Source == SoundSource.TestSound ? new TestBeep() : new MicrophoneFeed(from);
+    }
 
     static void Begin(Open o)
     {
         var input = o.Input;
-        // The thread of the sound opens the device, so it gets a copy that the UI thread does not change.
-        var from = new AudioInput { Source = input.Source, Device = input.Device, DeviceName = input.DeviceName, Channel = input.Channel, Mono = input.Mono };
-        var sound = o.Sound = new(() => from.Source == SoundSource.TestSound ? new TestBeep() : new MicrophoneFeed(from), WishOf(o));
+        var sound = o.Sound = new(Feed(input), WishOf(o, Setup.On(input.Outputs).FirstOrDefault()));
         void On(Action act) => _queue.TryEnqueue(() => { if (o.Sound == sound && _open.GetValueOrDefault(input) == o) act(); });
         sound.Came += () => On(() => { (o.Tries, o.Why) = (0, ""); Changed?.Invoke(); });
         sound.NoDevice += () => On(() => Live.Announce($"Nobody hears {input.Name}: this computer has no sound device"));
         sound.Lost += why => On(() => Lost(o, why));
+        Tell(o);
     }
 
     /// <summary>Says once that an input has no sound, and tries again until it has one or nothing uses it.</summary>
@@ -177,5 +219,11 @@ static class InputSounds
         });
     }
 
-    static void End(Open o) { o.Sound?.Dispose(); o.Sound = null; }
+    static void End(Open o)
+    {
+        o.Sound?.Dispose();
+        o.Sound = null;
+        foreach (var s in o.More.Values) s.Dispose();
+        o.More.Clear();
+    }
 }

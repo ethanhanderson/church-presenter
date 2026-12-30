@@ -19,7 +19,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. The arrow keys pass a disabled slide, and a click still shows it. On a canvas, Shift+click or a drag over an empty place selects several objects, and the arrow keys move them by 1 pixel (10 with Shift). A drag snaps to the other objects and to the screen, and Ctrl turns that off. Alt+drag makes a copy, and Ctrl+D, Ctrl+C and Ctrl+V work too. Drag just outside a corner to turn an object. Ctrl+wheel zooms, Space+drag moves the view, and Shift+1 shows the whole screen again. A double click on text edits its words. The panel at the side shows the properties of all selected objects: a change goes to each of them, a field says "Mixed" where they differ, and a drag on the letter of a number changes it. A number field also takes a sum, such as `1920/3`. Clear all also stops the macros that run.
 
-The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts empty, and the setup can fill it with samples: see "The first start". Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output. The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
+The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts empty, and the setup can fill it with samples: see "The first start". Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output, or on other outputs too: see "Sound". The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
 
 ### The first start
 
@@ -207,6 +207,15 @@ Double-click words on the canvas, or press Enter, to write in their place. Escap
 - The look of some words goes with them when a slide is split or joined, and it is the same on every screen.
 - "Type details" shows what the font can do, such as figures of one width for a timer. A list shows a bullet or a number in front of each line that is not empty.
 - The words of a theme slide are a sample, because the slides bring their own. So they do not change there.
+
+## Sound
+
+Main is the sound of the room. In Settings > Audio, "Add output" adds another device, such as speakers in the lobby or a click for the band. Each source and each audio input then has a choice of the outputs that it plays on.
+
+- Each output has its own volume, mute, delay and channel routing. A video keeps its sound in time on all of them.
+- While its device is gone, Main plays on the Windows default. Every other output is silent then, so its sound never comes into the room.
+- **Listen on Preview:** right-click a song, a video or an audio input to hear it in your headphones before the room does. It plays nowhere until you choose a device for Preview.
+- A recording or a stream has what Main plays, and not the sound of the other outputs, of Preview or of other programs.
 
 ## Recording and streaming
 

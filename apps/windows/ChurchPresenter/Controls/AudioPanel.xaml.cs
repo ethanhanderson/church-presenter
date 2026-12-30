@@ -14,7 +14,7 @@ public sealed class PlaylistRow : Observable, ISelectable
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
     public PlaylistRow(string name, string number, string length, bool loop, bool first, bool last)
-    { Name = name; Number = number; Length = length; _loop = loop; CanMoveUp = !first; CanMoveDown = !last; }
+    { Name = name; Number = number; Length = length; _loop = loop; CanMoveUp = !first; CanMoveDown = !last; CanListen = MediaBin.Find(name) is { } item && Rendering.PreviewSound.CanPlay(item); }
     public string Name { get; }
     public string Number { get; }
     public string Length { get; }
@@ -24,6 +24,8 @@ public sealed class PlaylistRow : Observable, ISelectable
     public bool IsPlaying { get => _playing; set { if (Set(ref _playing, value)) { Raise(nameof(StateName)); Raise(nameof(Tip)); } } }
     public bool IsLoop => _loop;
     public string StateName => $"{Name}, {Length}{(IsLoop ? ", loops" : "")}{(IsPlaying ? ", playing" : "")}";
+    /// <summary>The file is there, so the headphones can play it.</summary>
+    public bool CanListen { get; }
     public string Tip => IsPlaying ? $"{Name} is playing. Click to start it again." : $"Play {Name}";
 }
 
@@ -286,6 +288,10 @@ public sealed partial class AudioPanel : UserControl
         if (CueSelection.CtrlDown()) _sel.Toggle(r); else Play(r);
     }
     void OnRowPlay(object sender, RoutedEventArgs e) { if (Row(sender) is { } r) Play(r); }
+    void OnRowListen(object sender, RoutedEventArgs e)
+    {
+        if (Row(sender) is { } r && MediaBin.Find(r.Name) is { } item) ListenPanel.Open(PlaylistView.ContainerFromItem(r) as FrameworkElement ?? PlaylistView, item);
+    }
     void OnRowLoop(object sender, RoutedEventArgs e) { if (Row(sender) is { } r && sender is ToggleMenuFlyoutItem t) _list?.SetLoops(r.Name, t.IsChecked); }
     void OnRowUp(object sender, RoutedEventArgs e) { if (Row(sender) is { } r) _list?.Move(r.Name, -1); }
     void OnRowDown(object sender, RoutedEventArgs e) { if (Row(sender) is { } r) _list?.Move(r.Name, 1); }

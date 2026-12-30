@@ -25,6 +25,10 @@
                 <ToggleSwitch x:Name="OnSwitch" Toggled="OnOnToggled" AutomationProperties.AutomationId="OutputOnSwitch" />
             </tk:SettingsCard>
 
+            <tk:SettingsCard x:Name="NameCard" Header="Name">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8AC;" /></tk:SettingsCard.HeaderIcon>
+                <TextBox x:Name="NameBox" MinWidth="240" LostFocus="OnRename" KeyDown="OnNameKey" AutomationProperties.Name="Name" AutomationProperties.AutomationId="OutputName" />
+            </tk:SettingsCard>
             <tk:SettingsCard Header="Device">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="DeviceBox" MinWidth="240" SelectionChanged="OnDeviceChanged" AutomationProperties.Name="Device" AutomationProperties.AutomationId="OutputDeviceBox" />
@@ -47,12 +51,26 @@
                            ValidationMode="InvalidInputOverwritten" ValueChanged="OnDelayChanged" AutomationProperties.Name="Delay in milliseconds" AutomationProperties.AutomationId="OutputDelay" />
             </tk:SettingsCard>
 
-            <controls:NavCard x:Name="RoutingCard" Header="Channel routing" Opened="OnRoutingClick" Margin="0,16,0,0" AutomationProperties.AutomationId="RoutingCard">
+            <!-- The same choice as on the cards of the sources, from the other side: a new output starts here. -->
+            <tk:SettingsExpander x:Name="PlaysCard" Header="What plays here" IsExpanded="True" Margin="0,16,0,0" AutomationProperties.AutomationId="OutputPlays">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8D6;" /></tk:SettingsExpander.HeaderIcon>
+                <tk:SettingsExpander.Items>
+                    <tk:SettingsCard ContentAlignment="Left" HorizontalContentAlignment="Stretch">
+                        <StackPanel x:Name="PlaysPanel" />
+                    </tk:SettingsCard>
+                </tk:SettingsExpander.Items>
+            </tk:SettingsExpander>
+
+            <controls:NavCard x:Name="RoutingCard" Header="Channel routing" Opened="OnRoutingClick" AutomationProperties.AutomationId="RoutingCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8AB;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
             <tk:SettingsCard x:Name="TestCard" Header="Test sound" Description="Plays a short chime on this device, at this volume and through its routes.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE995;" /></tk:SettingsCard.HeaderIcon>
                 <Button x:Name="TestButton" Content="Play" MinWidth="96" Click="OnTest" AutomationProperties.AutomationId="OutputTest" />
+            </tk:SettingsCard>
+            <tk:SettingsCard x:Name="DeleteCard" Header="Delete this output" Description="Ctrl+Z brings it back." Margin="0,24,0,0">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE74D;" /></tk:SettingsCard.HeaderIcon>
+                <Button x:Name="DeleteButton" Content="Delete" MinWidth="96" Click="OnDelete" AutomationProperties.AutomationId="DeleteAudioOutput" />
             </tk:SettingsCard>
         </StackPanel>
         </Grid>

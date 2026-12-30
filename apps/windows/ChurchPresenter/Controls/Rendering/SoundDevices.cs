@@ -49,4 +49,16 @@ static class SoundDevices
     /// None: what is heard follows from the level.
     /// </summary>
     public static string? IdOf(AudioOutput output) => _byName.GetValueOrDefault(output.Device.Name)?.Id;
+
+    /// <summary>
+    /// Another output that plays on the same channels of the same device, or null. Who listens there also hears this one. The Windows default
+    /// counts as the device that it is now.
+    /// </summary>
+    public static AudioOutput? SharedWith(AudioOutput output)
+    {
+        if (!output.HasDevice) return null;
+        string Real(AudioOutput o) => IdOf(o) ?? MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default) ?? "";
+        var here = Real(output);
+        return AudioSetup.Current.Outputs.FirstOrDefault(o => o != output && !o.CanTurnOff && o.HasDevice && o.Overlaps(output) && Real(o).Equals(here, StringComparison.OrdinalIgnoreCase));
+    }
 }

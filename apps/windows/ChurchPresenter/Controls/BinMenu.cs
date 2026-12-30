@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
@@ -42,8 +43,9 @@ public static class BinMenu
                 items.Add(wait);
             }
             items.Add(ToService(i));
-            items.Add(new MenuFlyoutSeparator());
         }
+        if (i.Kind is MediaKind.Audio or MediaKind.Video && i.Input.Length == 0) items.Add(Command("Listen on Preview…", "\uE7F6", PreviewSound.CanPlay(i), () => ListenPanel.Open(at, i)));
+        if (items.Count > 0) items.Add(new MenuFlyoutSeparator());
         items.Add(Command("Rename…", "\uE8AC", can, () => Ask.Name(at, "Name", i.Name, "Rename", name => Ask.Try("Rename", () => MediaBin.Rename(i, name)))));
         if (i.Shader is { } shader) items.Add(Command("Edit", "\uE70F", can, () => Pages.EditPage.Open(shader)));
         else if (i.Content is VideoInput input) items.Add(Command("Input settings…", "\uE713", can, () => MainWindow.Current?.OpenSettings(typeof(Pages.InputPage), input)));

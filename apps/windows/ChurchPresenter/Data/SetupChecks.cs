@@ -71,7 +71,7 @@ public static class SetupChecks
         Captures.All.Select(c => (Preset: c, Why: c.Missing())).Where(x => x.Why.Length > 0).Select(x => new SetupProblem(SetupArea.Captures, $"{x.Preset.Name} cannot start", $"It {x.Why}.", x.Preset));
 
     static IEnumerable<SetupProblem> OfSound(IReadOnlyList<SoundInputDevice>? devices) =>
-        AudioSetup.Current.Outputs.Where(o => o.IsOn && !o.Device.IsConnected).Select(o => new SetupProblem(SetupArea.Audio, $"{o.Device.Name} is not connected", $"{o.Title} plays on the Windows default until it is back.", o))
+        AudioSetup.Current.Outputs.Where(o => o.IsOn && !o.Device.IsConnected).Select(o => new SetupProblem(SetupArea.Audio, $"{o.Device.Name} is not connected", o.IsMain ? "Main plays on the Windows default until it is back." : $"{o.Title} is silent until it is back.", o))
             .Concat(AudioInputs.All.Where(i => i.Source == SoundSource.Device && devices is not null && SoundInputDevices.Match(devices, i) is null).Select(i => Unplugged(SetupArea.Audio, i.Name, i.DeviceName, "audio", i)));
 
     static IEnumerable<SetupProblem> OfCameras(IReadOnlyList<VideoDevice>? devices) =>

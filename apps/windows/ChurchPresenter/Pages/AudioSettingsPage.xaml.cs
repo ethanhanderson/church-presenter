@@ -18,7 +18,8 @@ public sealed partial class AudioSettingsPage : Page
         CountBox.ItemsSource = AudioSetup.ChannelCounts;
         CountBox.SelectedItem = Setup.ChannelCount;
         Setup.PropertyChanged += OnSetupChanged;
-        Unloaded += (_, _) => Setup.PropertyChanged -= OnSetupChanged;
+        Setup.SoundChanged += Warn;
+        Unloaded += (_, _) => { Setup.PropertyChanged -= OnSetupChanged; Setup.SoundChanged -= Warn; };
         // Every change of content says it here, also an undo and an agent.
         Loaded += (_, _) => { Library.Changed += BuildInputs; BuildInputs(); };
         Unloaded += (_, _) => Library.Changed -= BuildInputs;
@@ -58,8 +59,25 @@ public sealed partial class AudioSettingsPage : Page
 
     void OnSetupChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(AudioSetup.PairNames)) BuildSources();
+        if (e.PropertyName is nameof(AudioSetup.PairNames) or nameof(AudioSetup.HasMore)) BuildSources();
+        // The cards of the inputs name their outputs.
+        if (e.PropertyName == nameof(AudioSetup.HasMore)) BuildInputs();
     }
+
+    // ---- Outputs ----
+
+    /// <summary>The devices that no output has come first, because that is what the operator looks for.</summary>
+    void OnAddOutputOpening(object? sender, object e)
+    {
+        AddOutputMenu.Items.Clear();
+        var used = Setup.Outputs.Select(o => o.Device.Name).ToHashSet();
+        foreach (var d in Setup.Connected.OrderBy(d => used.Contains(d.Name)))
+            AddOutputMenu.Items.Add(BinMenu.Command(used.Contains(d.Name) ? $"{d.Name} (in use)" : d.Name, "\uE7F5", true, () => AddOutput(d)));
+        if (AddOutputMenu.Items.Count == 0) AddOutputMenu.Items.Add(new MenuFlyoutItem { Text = "No sound device is connected", IsEnabled = false });
+    }
+
+    /// <summary>Windows names a device "Speakers (USB mixer)". The first part is enough until the user gives a better name.</summary>
+    void AddOutput(AudioDevice device) => SettingsNav.Open(Frame, typeof(AudioOutputPage), Setup.Add(device.Name.Split(" (")[0], device));
 
     // ---- Inputs ----
 
@@ -105,22 +123,40 @@ public sealed partial class AudioSettingsPage : Page
 
     // ---- Sources ----
 
-    /// <summary>One card per source with its channel pair. Rebuilt when the pairs change, because their names change with them.</summary>
+    readonly List<(SettingsCard Card, AudioSource Source)> _cards = [];
+
+    /// <summary>
+    /// One card per source with its channel pair, and with its outputs when there is a choice. Rebuilt when the pairs change, because their
+    /// names change with them.
+    /// </summary>
     void BuildSources()
     {
         SourcesPanel.Children.Clear();
+        _cards.Clear();
         var names = Setup.PairNames;
         foreach (var s in Setup.Sources(LiveState.Current.Layers))
         {
             var box = new ComboBox { ItemsSource = names, SelectedIndex = s.Pair + 1, MinWidth = 240, Tag = s };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, $"{s.Name} plays on");
             box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) s.Pair = box.SelectedIndex - 1; };
-            SourcesPanel.Children.Add(new SettingsCard
-            {
-                Header = s.Name,
-                HeaderIcon = new FontIcon { Glyph = s.Glyph },
-                Content = box,
-            });
+            var choices = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            if (Setup.NeedsChoice(s.Outputs)) choices.Children.Add(PlaysOnButton.Make(s.Name, () => s.Outputs, keys => s.Outputs = keys));
+            choices.Children.Add(box);
+            var card = new SettingsCard { Header = s.Name, HeaderIcon = new FontIcon { Glyph = s.Glyph }, Content = choices };
+            _cards.Add((card, s));
+            SourcesPanel.Children.Add(card);
+        }
+        Warn();
+    }
+
+    /// <summary>A source that chose an output, and that nobody hears there, says so on its card.</summary>
+    void Warn()
+    {
+        foreach (var (card, s) in _cards)
+        {
+            var deaf = Setup.Deaf(s.Outputs, s.Pair);
+            var text = deaf.Count > 0 ? $"{Setup.NamesOf(deaf.Select(o => o.Key).ToArray())} has no route for these channels, so nobody hears it there." : "";
+            if ((card.Description as string ?? "") != text) card.Description = text;
         }
     }
 }

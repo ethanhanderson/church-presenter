@@ -113,6 +113,7 @@
                         <Grid.ContextFlyout>
                             <MenuFlyout Opening="OnRowMenuOpening">
                                 <MenuFlyoutItem Text="Play" Click="OnRowPlay" Tag="{x:Bind}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                <MenuFlyoutItem Text="Listen on Preview…" Click="OnRowListen" Tag="{x:Bind}" IsEnabled="{x:Bind CanListen}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F6;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                 <ToggleMenuFlyoutItem Text="Loop" IsChecked="{x:Bind IsLoop, Mode=OneWay}" Click="OnRowLoop" Tag="{x:Bind}"><ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE8EE;" /></ToggleMenuFlyoutItem.Icon></ToggleMenuFlyoutItem>
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Text="Move up" Click="OnRowUp" Tag="{x:Bind}" IsEnabled="{x:Bind CanMoveUp}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74A;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

@@ -66,7 +66,7 @@ public static class SettingsNav
         new("Looks", typeof(LooksSettingsPage), "layers, layer sets, masks"),
         new("Stage layouts", typeof(StageLayoutsSettingsPage), "confidence monitor, clock"),
         new("Recording and streaming", typeof(CapturesSettingsPage), "stream, record, rtmp, live stream, video file"),
-        new("Audio", typeof(AudioSettingsPage), "sound, speakers, microphones, volume, delay, channels, routing"),
+        new("Audio", typeof(AudioSettingsPage), "sound, speakers, microphones, volume, delay, channels, routing, headphones, preview, lobby, click"),
         new("Macros", typeof(MacrosSettingsPage), "triggers, variables, steps, automation"),
         new("Keyboard shortcuts", typeof(ShortcutsSettingsPage), "keys, hotkeys"),
         new("MIDI", typeof(MidiSettingsPage), "pads, pedals, knobs, faders, keyboard, light desk, lights, controller, notes"),

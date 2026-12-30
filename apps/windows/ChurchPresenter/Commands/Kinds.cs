@@ -156,7 +156,7 @@ static class Kinds
             [
                 "Source is Device or TestSound, a beep each second for a check without a microphone. A Device needs its DeviceName, or a part of it. The get of any audio-input lists the devices of this computer in info.devices. Device is the id that Windows gives; leave it out.",
                 "Channel is the first channel of the device, from 1. Mono true takes only that one and plays it on both sides; without it the next channel is the right side.",
-                $"Volume goes from 0 to 1. DelayMs goes from 0 to {AudioInput.MaxDelay} milliseconds, so that the sound comes with a slower picture. Pair is the pair of app channels that it plays into: 0 for 1 and 2, 1 for 3 and 4, and -1 for none. See get setting audio for the routes from there.",
+                $"Volume goes from 0 to 1. DelayMs goes from 0 to {AudioInput.MaxDelay} milliseconds, so that the sound comes with a slower picture. Pair is the pair of app channels that it plays into: 0 for 1 and 2, 1 for 3 and 4, and -1 for none. Outputs has the keys of the audio outputs that it plays on; leave it out for main alone. See get setting audio for the outputs and the routes from there.",
                 "A new input is off. With the command live, input(\"Name\", true) turns it on and mute(\"Name\", true) mutes it. A microphone that the speakers of the same room play can whistle, so ask the operator first.",
                 "It is also on while a video input shows that has it as its Sound. The device is off when nothing uses it, and each start of the app begins with every input off.",
             ],
@@ -166,6 +166,7 @@ static class Kinds
                 if (a.Channel is < 1 or > 64) wrong("content.Channel goes from 1 to 64.");
                 if (a.Volume is not (>= 0 and <= 1)) wrong("content.Volume goes from 0 to 1.");
                 if (a.DelayMs is < 0 or > AudioInput.MaxDelay) wrong($"content.DelayMs goes from 0 to {AudioInput.MaxDelay}.");
+                if (a.Outputs?.FirstOrDefault(k => !AudioSetup.Current.Outputs.Any(o => o.TakesSources && o.Key == k)) is { } unknown) wrong($"content.Outputs: \"{unknown}\" is not one of {string.Join(", ", AudioSetup.Current.Outputs.Where(o => o.TakesSources).Select(o => o.Key))}.");
                 if (a.Pair < -1 || a.Pair >= AudioSetup.Current.PairCount) wrong($"content.Pair goes from -1 to {AudioSetup.Current.PairCount - 1}.");
             },
         },

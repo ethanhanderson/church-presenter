@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace ChurchPresenter.Controls.Rendering;
@@ -66,11 +65,40 @@ sealed class SoundLine(int rate, int channels)
     float At(long n, int side) => _ring[(int)(n % Room) * 2 + side];
 }
 
+/// <summary>
+/// What Main plays now, for one capture: a <see cref="SoundLine"/> for each voice, because each one has its own rate and its own place in
+/// time. One thread uses it.
+/// </summary>
+sealed class MainLines : IDisposable
+{
+    readonly System.Collections.Concurrent.ConcurrentQueue<MainSound.Part> _parts = MainSound.Open();
+    readonly Dictionary<object, (SoundLine Line, double Until)> _lines = [];
+
+    /// <summary>Takes what the sounds gave since the last time.</summary>
+    public void Hear()
+    {
+        while (_parts.TryDequeue(out var p))
+        {
+            if (!_lines.TryGetValue(p.Voice, out var known)) known.Line = new(p.Rate, 2);
+            known.Line.Write(p.Samples.AsSpan(0, p.Count), p.End);
+            _lines[p.Voice] = (known.Line, p.End);
+            System.Buffers.ArrayPool<float>.Shared.Return(p.Samples);
+        }
+        // A voice that ended is in no later part of the capture.
+        foreach (var (voice, (_, until)) in _lines) if (FrameClock.Now - until > 5) _lines.Remove(voice);
+    }
+
+    public void Mix(Span<float> to, double from, double until, float level, float then) { foreach (var (line, _) in _lines.Values) line.Mix(to, from, until, level, then); }
+
+    public void Dispose() => MainSound.Close(_parts);
+}
+
 /// <summary>A source of a capture: how it opens, how loud it is and how much later it comes, in seconds. Less than 0 is earlier. The UI thread can change both while it runs.</summary>
-sealed class CapturedSound(string name, Func<ILiveSource> open)
+/// <param name="open">Opens the device; null for what Main plays.</param>
+sealed class CapturedSound(string name, Func<ILiveSource>? open)
 {
     public string Name => name;
-    public Func<ILiveSource> Open => open;
+    public Func<ILiveSource>? Open => open;
     double _level = 1, _delay;
     public double Level { get => Volatile.Read(ref _level); set => Volatile.Write(ref _level, value); }
     public double Delay { get => Volatile.Read(ref _delay); set => Volatile.Write(ref _delay, value); }
@@ -88,7 +116,7 @@ sealed class CaptureSound(IReadOnlyList<CapturedSound> sources) : IDisposable
     /// <summary>Seconds after which the sound of a moment is surely here.</summary>
     public double Late => Comes + Math.Max(0, sources.Select(s => -s.Delay).DefaultIfEmpty().Max());
 
-    sealed class Line(CapturedSound from) { public readonly CapturedSound From = from; public ILiveSource? Source; public SoundLine? Samples; public double Tried = double.NegativeInfinity; public double Level = from.Level; public string Why = ""; }
+    sealed class Line(CapturedSound from) { public readonly CapturedSound From = from; public ILiveSource? Source; public MainLines? Main; public SoundLine? Samples; public double Tried = double.NegativeInfinity; public double Level = from.Level; public string Why = ""; }
 
     readonly List<Line> _lines = [.. sources.Select(s => new Line(s))];
 
@@ -101,11 +129,12 @@ sealed class CaptureSound(IReadOnlyList<CapturedSound> sources) : IDisposable
         foreach (var l in _lines)
             try
             {
+                if (l.From.Open is not { } open) { (l.Main ??= new()).Hear(); continue; }
                 if (l.Source is null)
                 {
                     if (FrameClock.Now - l.Tried < Again) continue;
                     l.Tried = FrameClock.Now;
-                    l.Source = l.From.Open();
+                    l.Source = open();
                     l.Samples = new(l.Source.Rate, l.Source.Channels);
                     l.Why = "";
                 }
@@ -127,103 +156,10 @@ sealed class CaptureSound(IReadOnlyList<CapturedSound> sources) : IDisposable
         {
             double level = l.From.Level, delay = l.From.Delay;
             l.Samples?.Mix(to, from - delay, until - delay, (float)l.Level, (float)level);
+            l.Main?.Mix(to, from - delay, until - delay, (float)l.Level, (float)level);
             l.Level = level;
         }
     }
 
-    public void Dispose() { foreach (var l in _lines) l.Source?.Dispose(); _lines.Clear(); }
-}
-
-/// <summary>
-/// What this app plays, and no other app: Windows gives the sound of one process. So a notification of Windows is not in a recording. The sound comes
-/// after the volume of Main. While the app is silent, nothing comes.
-/// </summary>
-sealed unsafe class AppSoundFeed : ILiveSource
-{
-    const uint Loopback = 0x20000, ThisApp = 0;
-    const long Buffer = 2_000_000;
-
-    nint _client, _capture;
-    float[] _packet = [];
-    public int Rate => CaptureFormat.SoundRate;
-    public int Channels => 2;
-
-    /// <summary>Requires: a thread that is not the UI thread.</summary>
-    public AppSoundFeed()
-    {
-        // The three numbers of AUDIOCLIENT_ACTIVATION_PARAMS, in a PROPVARIANT that points to them.
-        uint* what = stackalloc uint[3] { 1, (uint)Environment.ProcessId, ThisApp };
-        var wrap = new Variant { Kind = 65, Size = 12, Data = (nint)what };
-        var opened = new Opened();
-        try
-        {
-            Check(ActivateAudioInterfaceAsync("VAD\\Process_Loopback", AudioClient, (nint)(&wrap), opened, out var asks));
-            if (!opened.Done.WaitOne(3000)) throw new InputFeed.Problem("Windows did not give the sound of the app");
-            asks.GetActivateResult(out int result, out nint client);
-            Check(result);
-            // The interface that comes back is IUnknown.
-            Check(Marshal.QueryInterface(client, in AudioClient, out _client));
-            Marshal.Release(client);
-            var form = new Wave { Tag = 3, Channels = 2, Rate = CaptureFormat.SoundRate, BytesPerSecond = CaptureFormat.SoundRate * 8, Align = 8, Bits = 32 };
-            Check(((delegate* unmanaged<nint, int, uint, long, long, nint, nint, int>)SoundEngine.Method(_client, 3))(_client, 0, Loopback, Buffer, 0, (nint)(&form), 0));
-            nint capture = 0;
-            fixed (Guid* id = &CaptureClient) Check(((delegate* unmanaged<nint, Guid*, nint*, int>)SoundEngine.Method(_client, 14))(_client, id, &capture));
-            _capture = capture;
-            Check(((delegate* unmanaged<nint, int>)SoundEngine.Method(_client, 10))(_client));
-        }
-        catch { Dispose(); throw; }
-    }
-
-    public ReadOnlySpan<float> Take(out double end)
-    {
-        end = 0;
-        uint waits = 0;
-        Check(((delegate* unmanaged<nint, uint*, int>)SoundEngine.Method(_capture, 5))(_capture, &waits));
-        if (waits == 0) return default;
-        float* data;
-        uint count, flags;
-        ulong place, time;
-        int result = ((delegate* unmanaged<nint, float**, uint*, uint*, ulong*, ulong*, int>)SoundEngine.Method(_capture, 3))(_capture, &data, &count, &flags, &place, &time);
-        Check(result);
-        if (result != 0 || count == 0) return default;
-        if (_packet.Length < count * 2) _packet = new float[count * 2];
-        var to = _packet.AsSpan(0, (int)count * 2);
-        if ((flags & 2) != 0) to.Clear(); else new ReadOnlySpan<float>(data, to.Length).CopyTo(to);
-        Check(((delegate* unmanaged<nint, uint, int>)SoundEngine.Method(_capture, 4))(_capture, count));
-        double now = FrameClock.Now;
-        end = (flags & 4) != 0 || time == 0 ? now : now - (Stopwatch.GetTimestamp() * (1e7 / Stopwatch.Frequency) - time) / 1e7 + count / (double)Rate;
-        return to;
-    }
-
-    public void Dispose()
-    {
-        if (_client != 0) ((delegate* unmanaged<nint, int>)SoundEngine.Method(_client, 11))(_client);
-        foreach (nint thing in (ReadOnlySpan<nint>)[_capture, _client]) if (thing != 0) Marshal.Release(thing);
-        (_capture, _client) = (0, 0);
-    }
-
-    static void Check(int result) { if (result < 0) throw new InputFeed.Problem($"Windows did not give the sound of the app (0x{result:X8})"); }
-
-    static readonly Guid AudioClient = new("1CB9AD4C-DBFA-4C32-B178-C2F568A703B2"), CaptureClient = new("C8ADBD64-E71E-48A0-A4DE-185C395CD317");
-
-    /// <summary>Hears that Windows is ready. Windows calls it on a thread of its own, so it says that it belongs to no thread.</summary>
-    [ComVisible(true)]
-    sealed class Opened : IOpened, IAgile
-    {
-        public readonly ManualResetEvent Done = new(false);
-        public void ActivateCompleted(IOpening asks) => Done.Set();
-    }
-
-    [ComImport, Guid("41D949AB-9862-444A-80F6-C261334DA5EB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IOpened { void ActivateCompleted(IOpening asks); }
-    [ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IOpening { void GetActivateResult(out int result, out nint opened); }
-    [ComImport, Guid("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IAgile;
-
-    [StructLayout(LayoutKind.Sequential)] struct Variant { public ushort Kind, A, B, C; public uint Size; public nint Data; }
-    [StructLayout(LayoutKind.Sequential, Pack = 1)] struct Wave { public ushort Tag, Channels; public uint Rate, BytesPerSecond; public ushort Align, Bits, Extra; }
-
-    [DllImport("mmdevapi.dll", CharSet = CharSet.Unicode)]
-    static extern int ActivateAudioInterfaceAsync(string device, in Guid face, nint how, IOpened done, out IOpening asks);
+    public void Dispose() { foreach (var l in _lines) { l.Source?.Dispose(); l.Main?.Dispose(); } _lines.Clear(); }
 }

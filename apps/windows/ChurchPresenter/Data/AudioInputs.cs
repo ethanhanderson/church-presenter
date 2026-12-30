@@ -13,7 +13,7 @@ public enum SoundSource
 }
 
 /// <summary>
-/// Live sound from outside the app. It plays into a pair of app channels, as every source does, and the routes of Main send it on. Windows
+/// Live sound from outside the app. It plays into a pair of app channels, as every source does, and the routes of its outputs send it on. Windows
 /// opens the device only while the operator has the input on, while a video input that shows has it as its sound, or while its settings
 /// page shows the level. Ensures: nothing turns it on by itself, because a microphone near its own speakers can whistle. The app starts
 /// with every input off.
@@ -39,10 +39,14 @@ public sealed class AudioInput : Observable, IContent
     public double Volume { get => _volume; set => Set(ref _volume, value); }
     /// <summary>The longest delay in milliseconds.</summary>
     public const int MaxDelay = 1500;
-    /// <summary>Milliseconds that the sound waits, so that it comes with a slower picture. The delay of Main comes on top.</summary>
+    /// <summary>Milliseconds that the sound waits, so that it comes with a slower picture. The delay of the output comes on top.</summary>
     public int DelayMs { get => _delay; set => Set(ref _delay, value); }
     /// <summary>The app channels that it plays into: 0 for channels 1 and 2, 1 for 3 and 4, and -1 for none.</summary>
     public int Pair { get => _pair; set => Set(ref _pair, value); }
+
+    IReadOnlyList<string>? _outputs;
+    /// <summary>The keys of the audio outputs that it plays on; null for Main alone.</summary>
+    public IReadOnlyList<string>? Outputs { get => _outputs; set => Set(ref _outputs, value is null || value.SequenceEqual(AudioSetup.OnMain) ? null : value); }
 
     /// <summary>The operator has it on. Only <see cref="LiveState.TurnInput"/> changes it.</summary>
     [JsonIgnore] public bool IsOn { get => _on; internal set => Set(ref _on, value); }
@@ -54,7 +58,7 @@ public sealed class AudioInput : Observable, IContent
     /// <summary>What a capture of it depends on. Another value needs another capture.</summary>
     [JsonIgnore] public (SoundSource, string, string, int, bool) From => (Source, Device, DeviceName, Channel, Mono);
     /// <summary>What it is and what is unusual, for its card.</summary>
-    [JsonIgnore] public string Summary => string.Join(" · ", new[] { Line, DelayMs > 0 ? $"{DelayMs} ms delay" : "", Pair < 0 ? "plays on no channel" : "" }.Where(t => t.Length > 0));
+    [JsonIgnore] public string Summary => string.Join(" · ", new[] { Line, DelayMs > 0 ? $"{DelayMs} ms delay" : "", Pair < 0 ? "plays on no channel" : Outputs is null ? "" : AudioSetup.Current.On(Outputs) is [] ? "plays nowhere" : $"on {AudioSetup.Current.NamesOf(Outputs)}" }.Where(t => t.Length > 0));
     public override string ToString() => Name;
 }
 

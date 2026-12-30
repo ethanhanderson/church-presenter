@@ -24,6 +24,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="16">
                     <ProgressBar x:Name="Meter" Width="200" VerticalAlignment="Center" AutomationProperties.Name="Level that comes in" AutomationProperties.AutomationId="AudioInputMeter" />
                     <ToggleButton x:Name="ShowButton" MinWidth="132" Checked="OnShow" Unchecked="OnShow" AutomationProperties.AutomationId="AudioInputShow" />
+                    <Button Content="Listen on Preview" Click="OnListen" AutomationProperties.AutomationId="AudioInputListen" />
                 </StackPanel>
             </tk:SettingsCard>
 
@@ -39,17 +40,19 @@
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9E9;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="ChannelBox" MinWidth="260" SelectionChanged="OnChannel" AutomationProperties.Name="Channels of the device" AutomationProperties.AutomationId="AudioInputChannel" />
             </tk:SettingsCard>
-            <tk:SettingsCard Header="Volume" Description="The volume of Main comes on top.">
+            <tk:SettingsCard Header="Volume" Description="The volume of the output comes on top.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE767;" /></tk:SettingsCard.HeaderIcon>
                 <Slider x:Name="VolumeBox" Width="260" Minimum="0" Maximum="100" ValueChanged="OnVolume" AutomationProperties.Name="Volume" AutomationProperties.AutomationId="AudioInputVolume" />
             </tk:SettingsCard>
-            <tk:SettingsCard Header="Delay" Description="Plays the sound later, in milliseconds, so that it comes at the same time as a slower picture. The delay of Main comes on top.">
+            <tk:SettingsCard Header="Delay" Description="Plays the sound later, in milliseconds, so that it comes at the same time as a slower picture. The delay of the output comes on top.">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE916;" /></tk:SettingsCard.HeaderIcon>
                 <NumberBox x:Name="DelayBox" MinWidth="132" Minimum="0" SmallChange="10" LargeChange="50" SpinButtonPlacementMode="Inline" ValidationMode="InvalidInputOverwritten" ValueChanged="OnDelay" AutomationProperties.Name="Delay in milliseconds" AutomationProperties.AutomationId="AudioInputDelay" />
             </tk:SettingsCard>
-            <tk:SettingsCard Header="Plays on" Description="The routes of Main send these channels to the device that plays.">
+            <tk:SettingsCard x:Name="PlaysCard" Header="Plays on">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7F5;" /></tk:SettingsCard.HeaderIcon>
-                <ComboBox x:Name="PairBox" MinWidth="260" SelectionChanged="OnPair" AutomationProperties.Name="Plays on" AutomationProperties.AutomationId="AudioInputPair" />
+                <StackPanel x:Name="PlaysPanel" Orientation="Horizontal" Spacing="8">
+                    <ComboBox x:Name="PairBox" MinWidth="260" SelectionChanged="OnPair" AutomationProperties.Name="Plays on" AutomationProperties.AutomationId="AudioInputPair" />
+                </StackPanel>
             </tk:SettingsCard>
             <tk:SettingsCard x:Name="DeleteCard" Header="Delete this input" Margin="0,24,0,0">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE74D;" /></tk:SettingsCard.HeaderIcon>

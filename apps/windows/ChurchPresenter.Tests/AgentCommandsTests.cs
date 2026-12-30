@@ -471,6 +471,37 @@ public sealed class AgentCommandsTests
     }
 
     [TestMethod]
+    public async Task AnAgentAddsAnAudioOutput()
+    {
+        var audio = AudioSetup.Current;
+        try
+        {
+            audio.SetHardware([new("USB", 2)]);
+            await Run("set", "setting", "audio", """Outputs=[{"Key":"main","Device":"Windows default"},{"Name":"Lobby","Device":"USB","Volume":60}]""");
+            var lobby = audio.Outputs.Single(o => o.IsAdded);
+            Assert.AreEqual(("Lobby", "USB", 60d, true, 4), (lobby.Title, lobby.Device.Name, lobby.Volume, lobby.IsUsual, audio.Outputs.Count));
+            await Run("set", "setting", "audio", $$"""Plays={"audio":["{{lobby.Key}}"]}""");
+            Assert.AreEqual("Lobby", audio.NamesOf(audio.PlaysOn("audio")));
+            Assert.Contains("preview", await Refused("invalid", () => Run("set", "setting", "audio", """Plays={"audio":["preview"]}""")));
+            Assert.Contains("Name", await Refused("invalid", () => Run("set", "setting", "audio", """Outputs=[{"Device":"USB"}]""")));
+            Assert.Contains("USB", await Refused("invalid", () => Run("set", "setting", "audio", """Outputs=[{"Name":"Band","Device":"Nothing"}]""")));
+            await RunWith("apply", [], $$$"""{"kind":"audio-input","name":"Click","content":{"Source":"TestSound","Outputs":["{{{lobby.Key}}}"]}}""");
+            Assert.AreEqual("Lobby", audio.NamesOf(AudioInputs.All.Single().Outputs));
+            await Refused("invalid", () => RunWith("apply", [], """{"kind":"audio-input","name":"Click 2","content":{"Source":"TestSound","Outputs":["own-nothing"]}}"""));
+            await Run("undo");
+            await Run("undo");
+            Assert.AreEqual("Main", audio.NamesOf(audio.PlaysOn("audio")));
+            await Run("undo");
+            Assert.IsFalse(audio.HasMore);
+        }
+        finally
+        {
+            LibrarySettings.Apply(new AudioSettings(16, [], 0, [], []));
+            audio.SetHardware([]);
+        }
+    }
+
+    [TestMethod]
     public async Task EveryKindDescribesItsFormat()
     {
         foreach (var kind in Kinds.All)

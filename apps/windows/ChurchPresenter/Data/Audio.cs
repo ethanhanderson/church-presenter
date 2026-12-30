@@ -3,8 +3,8 @@ using System.Collections.ObjectModel;
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// A place that Windows can play sound on. IsConnected is false for a device that the setup names and that is not there now: the
-/// sound then comes from the Windows default, and goes back when the device is there again.
+/// A place that Windows can play sound on. IsConnected is false for a device that the setup names and that is not there now: Main then
+/// plays on the Windows default, and each other output is silent, until the device is there again.
 /// </summary>
 public sealed record AudioDevice(string Name, int Channels, bool IsConnected = true)
 {
@@ -30,8 +30,8 @@ public sealed class AudioChannel : Observable
 }
 
 /// <summary>
-/// A place the app's audio comes out: Main (the sound desk), Preview (headphones for checking a file without the
-/// room hearing it), and SDI and NDI (audio embedded in the video outputs).
+/// A place the app's audio comes out: Main (the sound desk), the outputs that the user added (a lobby, a click for the band), Preview
+/// (headphones for checking a file without the room hearing it), and SDI and NDI (audio embedded in the video outputs).
 /// Ensures: routes only name channels that exist in the app and on the device.
 /// </summary>
 public sealed class AudioOutput : Observable
@@ -39,13 +39,21 @@ public sealed class AudioOutput : Observable
     /// <summary>Set first in the initializer: the device setter trims routes against the setup.</summary>
     public required AudioSetup Setup { get; init; }
     public required string Key { get; init; }
-    public required string Title { get; init; }
+    public required string Title { get; set { if (Set(ref field, value)) Raise(nameof(Summary)); } }
     public required string Glyph { get; init; }
-    /// <summary>The devices this output can use, and the one it wants when that one is not connected. Preview also offers "Listen on Main".</summary>
+    /// <summary>The start of the key of an output that the user added. The rest is never used again, so a source cannot get another output by mistake.</summary>
+    const string Own = "own-";
+    internal static string NewKey() => $"{Own}{Guid.NewGuid().ToString("N")[..8]}";
+    public bool IsAdded => Key.StartsWith(Own, StringComparison.Ordinal);
+    public bool IsMain => Key == "main";
+    public bool IsPreview => Key == "preview";
+    /// <summary>A source or an input can choose it. Preview plays only what the operator listens to.</summary>
+    public bool TakesSources => IsMain || IsAdded;
+    /// <summary>The devices this output can use, and the one it wants when that one is not connected.</summary>
     public required IReadOnlyList<AudioDevice> Devices { get; set => Set(ref field, value); }
-    /// <summary>Main only: the room hears the speaker's voice later than the video, so audio can wait up to 1500 ms.</summary>
-    public bool HasDelay => Key == "main";
-    /// <summary>SDI and NDI is off until the church turns it on; Main and Preview are always on.</summary>
+    /// <summary>The room hears the speaker's voice later than the video, so audio can wait up to 1500 ms. Speakers far away need another delay.</summary>
+    public bool HasDelay => TakesSources;
+    /// <summary>SDI and NDI is off until the church turns it on; the others are always on.</summary>
     public bool CanTurnOff => Key == "sdi";
 
     AudioDevice _device = null!;
@@ -70,6 +78,8 @@ public sealed class AudioOutput : Observable
     /// </summary>
     internal void Want(string name, int channels)
     {
+        // Preview had this choice before the app could play on it.
+        if (IsPreview && name == "Listen on Main") name = AudioDevice.None.Name;
         if (Devices.FirstOrDefault(d => d.Name == name) is { } known) { Device = known; return; }
         if (CanTurnOff || name.Length == 0) return;
         _device = new(name, Math.Max(2, channels), IsConnected: false);
@@ -77,9 +87,16 @@ public sealed class AudioOutput : Observable
         Raise(nameof(Device)); Raise(nameof(Summary)); Raise(nameof(DeviceChannels));
     }
 
-    /// <summary>"Listen on Main" has no channels of its own: Preview then follows Main's routing.</summary>
+    /// <summary>The operator chooses a device. An output without a route gets the usual ones, or nobody would hear it.</summary>
+    public void Choose(AudioDevice device)
+    {
+        Device = device;
+        if (RouteCount == 0 && device.Channels > 0) AutoRoute();
+    }
+
     public int DeviceChannels => Device.Channels;
-    public bool FollowsMain => Key == "preview" && Device.Channels == 0;
+    /// <summary>The sound has a device to play on. Without its device, only Main plays on the Windows default: a click for the band or a sound in the headphones must not come into the room.</summary>
+    public bool HasDevice => Device != AudioDevice.None && (IsMain || Device.IsConnected);
 
     double _volume = 100;
     public double Volume { get => _volume; set { if (Set(ref _volume, Math.Clamp(Math.Round(value), 0, 100))) Raise(nameof(Summary)); } }
@@ -98,7 +115,8 @@ public sealed class AudioOutput : Observable
         {
             // Off shows on the switch beside it, so the description keeps naming the device.
             if (!IsOn) return Device.Name;
-            var parts = new List<string> { Device.IsConnected ? Device.Name : $"{Device.Name} is not connected, so the Windows default plays" };
+            var parts = new List<string> { Device == AudioDevice.None ? IsPreview ? "No device. Choose headphones to listen before the room does" : "No device" : Device.IsConnected ? Device.Name
+                : $"{Device.Name} is not connected, so {(IsMain ? "the Windows default plays" : "it is silent")}" };
             if (IsMuted) parts.Add("muted");
             if (DelayMs > 0) parts.Add($"{DelayMs:0} ms delay");
             return string.Join(" · ", parts);
@@ -107,6 +125,8 @@ public sealed class AudioOutput : Observable
 
     /// <summary>Routes as (app channel, device channel), both counted from 1.</summary>
     readonly HashSet<(int App, int Device)> _routes = [];
+    /// <summary>Both send something to one channel, when they are on the same device.</summary>
+    public bool Overlaps(AudioOutput other) => _routes.Any(r => other._routes.Any(o => o.Device == r.Device));
     public bool IsRouted(int app, int device) => _routes.Contains((app, device));
     public int RouteCount => _routes.Count;
     public IEnumerable<(int App, int Device)> Routes => _routes;
@@ -118,12 +138,24 @@ public sealed class AudioOutput : Observable
         if (on ? _routes.Add((app, device)) : _routes.Remove((app, device))) RoutesChanged?.Invoke();
     }
 
-    /// <summary>Channel 1 to device channel 1, 2 to 2, and so on, as far as both go.</summary>
+    /// <summary>
+    /// Channel 1 to device channel 1, 2 to 2, and so on, as far as both go. An added output gets all channels, so it starts again at the
+    /// first pair of a smaller device: a source that plays there is heard, on all of its pairs.
+    /// </summary>
     public void AutoRoute()
     {
         _routes.Clear();
-        for (int i = 1; i <= Math.Min(Setup.ChannelCount, DeviceChannels); i++) _routes.Add((i, i));
+        _routes.UnionWith(Usual(IsAdded, Setup.ChannelCount, DeviceChannels));
         RoutesChanged?.Invoke();
+    }
+    internal static IEnumerable<(int App, int Device)> Usual(bool isAdded, int channels, int deviceChannels) =>
+        Enumerable.Range(1, deviceChannels == 0 ? 0 : isAdded ? channels : Math.Min(channels, deviceChannels)).Select(i => (i, (i - 1) % deviceChannels + 1));
+    /// <summary>The routes are those of <see cref="AutoRoute"/>.</summary>
+    public bool IsUsual => DeviceChannels > 0 && _routes.SetEquals(Usual(IsAdded, Setup.ChannelCount, DeviceChannels));
+    /// <summary>New channels of the app reach an output that had the usual routes. Main keeps what the user made.</summary>
+    internal void Widen(int before)
+    {
+        if (IsAdded && DeviceChannels > 0 && _routes.SetEquals(Usual(true, before, DeviceChannels))) AutoRoute();
     }
 
     public void ClearRoutes() { _routes.Clear(); RoutesChanged?.Invoke(); }
@@ -172,12 +204,15 @@ public sealed class AudioSource : Observable
     int _pair;
     /// <summary>0 for channels 1–2, 1 for 3–4, and so on. -1 is Off: the cue still plays, and no one hears it.</summary>
     public int Pair { get => _pair; set => Set(ref _pair, value); }
+    IReadOnlyList<string> _outputs = AudioSetup.OnMain;
+    /// <summary>The keys of the outputs that it plays on. A key that no output has stays, so an output that comes back has its sources again.</summary>
+    public IReadOnlyList<string> Outputs { get => _outputs; set { if (!_outputs.SequenceEqual(value)) Set(ref _outputs, value.ToArray()); } }
 }
 
 /// <summary>
 /// The machine's audio setup. It belongs to this computer, not to a scenario, so a scenario load keeps it.
-/// Each source plays into its pair of app channels, and the routes of Main send them to the channels of its device, with its volume, mute
-/// and delay. Preview, SDI and NDI send nothing yet: only the test sound plays on Preview.
+/// Each source plays into its pair of app channels, on the outputs that it names, and the routes of each output send them to the channels
+/// of its device, with its volume, mute and delay. A recording has what Main plays. SDI and NDI send nothing yet.
 /// </summary>
 public sealed class AudioSetup : Observable
 {
@@ -187,7 +222,8 @@ public sealed class AudioSetup : Observable
 
     public static readonly int[] ChannelCounts = [2, 4, 8, 16];
 
-    static readonly AudioDevice ListenOnMain = new("Listen on Main", 0);
+    /// <summary>What a source plays on when nobody chose something else.</summary>
+    internal static readonly string[] OnMain = ["main"];
     /// <summary>The names in libraries from before the app looked for real devices. Nobody chose them.</summary>
     static readonly string[] Samples = ["USB Audio Interface", "Speakers (Realtek)", "Headphones"];
 
@@ -197,25 +233,39 @@ public sealed class AudioSetup : Observable
     /// </summary>
     public void SetHardware(IReadOnlyList<AudioDevice> connected)
     {
-        Output("main").Offer((AudioDevice[])[AudioDevice.Default, .. connected, AudioDevice.None]);
-        Output("preview").Offer((AudioDevice[])[ListenOnMain, AudioDevice.Default, .. connected]);
+        _connected = connected;
+        foreach (var o in Outputs.Where(o => !o.CanTurnOff)) o.Offer(Offers);
         foreach (var o in Outputs.Where(o => !o.Device.IsConnected && Samples.Contains(o.Device.Name)))
         {
-            o.Device = o.Devices.First(d => d.Name == AudioDevice.Default.Name);
+            o.Device = o.Devices.First(d => d == (o.IsMain ? AudioDevice.Default : AudioDevice.None));
             o.Devices = o.Devices.Where(d => d.IsConnected).ToArray();
             if (o.RouteCount == 0) o.AutoRoute();
         }
     }
 
+    IReadOnlyList<AudioDevice> _connected = [];
+    AudioDevice[] Offers => [AudioDevice.Default, .. _connected, AudioDevice.None];
+    /// <summary>The devices that are there now.</summary>
+    public IReadOnlyList<AudioDevice> Connected => _connected;
+
     /// <summary>Raised when something changed that a player follows: an output, or the source that is off.</summary>
     public event Action? SoundChanged;
 
-    /// <summary>How loud a layer is on Main, from 0 to 1.</summary>
-    public double LevelOf(string layer) => PairOf(layer) < 0 ? 0 : LevelOf(Output("main"));
+    /// <summary>How loud a layer is on an output that it plays on, from 0 to 1.</summary>
+    public double LevelOf(string layer, AudioOutput on) => PairOf(layer) < 0 || !On(PlaysOn(layer)).Contains(on) ? 0 : LevelOf(on);
+    /// <summary>The keys of the outputs that a layer plays on.</summary>
+    public IReadOnlyList<string> PlaysOn(string layer) => _sources.TryGetValue(layer, out var s) ? s.Outputs : _savedPlays.GetValueOrDefault(layer) ?? OnMain;
+    /// <summary>The outputs with these keys, Main first. No keys at all is Main, and an empty list is none.</summary>
+    public IReadOnlyList<AudioOutput> On(IReadOnlyList<string>? keys) => Outputs.Where(o => o.TakesSources && (keys ?? OnMain).Contains(o.Key)).ToArray();
+    /// <summary>The outputs in words: "Main and Lobby".</summary>
+    public string NamesOf(IReadOnlyList<string>? keys) => On(keys).Select(o => o.Title).ToArray() switch { [] => "Nowhere", [var one] => one, [.. var most, var last] => $"{string.Join(", ", most)} and {last}" };
+    /// <summary>The outputs that a source chose and that send its channels nowhere, so nobody hears it there.</summary>
+    public IReadOnlyList<AudioOutput> Deaf(IReadOnlyList<string>? keys, int pair) =>
+        On(keys).Where(o => pair >= 0 && o.HasDevice && !o.Routes.Any(r => (r.App - 1) / 2 == Math.Min(pair, PairCount - 1))).ToArray();
     /// <summary>How loud an output is, from 0 to 1.</summary>
     public static double LevelOf(AudioOutput o) => o.RouteCount == 0 ? 0 : ToneLevelOf(o);
     /// <summary>How loud the test tone is on an output. A tone on a channel of the device needs no route.</summary>
-    public static double ToneLevelOf(AudioOutput o) => !o.IsOn || o.IsMuted || o.Device == AudioDevice.None ? 0 : o.Volume / 100;
+    public static double ToneLevelOf(AudioOutput o) => !o.IsOn || o.IsMuted || !o.HasDevice ? 0 : o.Volume / 100;
     /// <summary>The channel pair that a layer plays into, or -1 when it is off.</summary>
     public int PairOf(string layer) => Math.Clamp(_sources.TryGetValue(layer, out var s) ? s.Pair : _savedPairs.GetValueOrDefault(layer), -1, PairCount - 1);
 
@@ -224,6 +274,69 @@ public sealed class AudioSetup : Observable
     readonly Dictionary<string, AudioSource> _sources = [];
     // The stored choices of sources that no page asked for yet.
     readonly Dictionary<string, int> _savedPairs = [];
+    readonly Dictionary<string, IReadOnlyList<string>> _savedPlays = [];
+
+    /// <summary>The outputs of each source that does not play on Main alone, by its key.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Plays
+    {
+        get
+        {
+            var all = new Dictionary<string, IReadOnlyList<string>>(_savedPlays);
+            foreach (var s in _sources.Values) all[s.Key] = s.Outputs;
+            return all.Where(p => !p.Value.SequenceEqual(OnMain)).ToDictionary(p => p.Key, p => p.Value);
+        }
+    }
+
+    /// <summary>Ensures: a source that is not in them plays on Main alone.</summary>
+    public void RestorePlays(IReadOnlyDictionary<string, string[]>? plays)
+    {
+        _savedPlays.Clear();
+        foreach (var (key, outputs) in plays ?? new Dictionary<string, string[]>()) _savedPlays[key] = outputs ?? OnMain;
+        foreach (var s in _sources.Values) s.Outputs = _savedPlays.GetValueOrDefault(s.Key) ?? OnMain;
+    }
+
+    // ---- Outputs of the user ----
+
+    /// <summary>True when the user added an output. Before that nobody has to choose where a source plays.</summary>
+    public bool HasMore => Outputs.Any(o => o.IsAdded);
+    /// <summary>The operator must see where a source with these outputs plays: there is a choice, or the output that it had is gone.</summary>
+    public bool NeedsChoice(IReadOnlyList<string>? keys) => HasMore || On(keys).Count == 0;
+
+    /// <summary>A new output with the usual routes. Nothing plays there until a source chooses it. Its name is free.</summary>
+    public AudioOutput Add(string name, AudioDevice device, string? key = null)
+    {
+        var made = new AudioOutput { Setup = this, Key = key ?? AudioOutput.NewKey(), Title = FreeName(name), Glyph = "\uE7F5", Devices = Offers, Device = device };
+        made.AutoRoute();
+        Put(made, Outputs.Count(o => o.TakesSources));
+        return made;
+    }
+
+    /// <summary>Puts an output in the list, also one that was removed. Main stays the first one.</summary>
+    public void Put(AudioOutput output, int at)
+    {
+        if (Outputs.Contains(output)) return;
+        output.Offer(Offers);
+        Follow(output);
+        Outputs.Insert(Math.Clamp(at, 1, Outputs.Count(o => o.TakesSources)), output);
+        Raise(nameof(HasMore));
+        SoundChanged?.Invoke();
+    }
+
+    /// <summary>Takes an output of the user away. What plays only there is silent, and does not come into the room.</summary>
+    public void Remove(AudioOutput output)
+    {
+        if (!output.IsAdded || !Outputs.Remove(output)) return;
+        output.PropertyChanged -= OnOutput;
+        output.RoutesChanged -= OnRoutes;
+        Raise(nameof(HasMore));
+        SoundChanged?.Invoke();
+    }
+
+    public string FreeName(string name, AudioOutput? but = null) => Library.FreeName(name.Trim().Length > 0 ? name.Trim() : "Output", Outputs.Where(o => o != but).Select(o => o.Title));
+
+    void Follow(AudioOutput output) { output.PropertyChanged += OnOutput; output.RoutesChanged += OnRoutes; }
+    void OnOutput(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => SoundChanged?.Invoke();
+    void OnRoutes() => SoundChanged?.Invoke();
 
     /// <summary>The channel pair of each source, by its key.</summary>
     public IReadOnlyDictionary<string, int> Pairs
@@ -251,10 +364,11 @@ public sealed class AudioSetup : Observable
         get => _count;
         set
         {
+            int before = _count;
             if (!ChannelCounts.Contains(value) || !Set(ref _count, value)) return;
             while (Channels.Count < value) Channels.Add(new AudioChannel(Channels.Count + 1));
             while (Channels.Count > value) Channels.RemoveAt(Channels.Count - 1);
-            foreach (var o in Outputs) o.TrimRoutes();
+            foreach (var o in Outputs) { o.TrimRoutes(); if (value > before) o.Widen(before); }
             foreach (var s in _sources.Values) if (s.Pair >= PairCount) s.Pair = PairCount - 1;
             Raise(nameof(PairNames));
         }
@@ -287,15 +401,14 @@ public sealed class AudioSetup : Observable
         var preview = new AudioOutput
         {
             Setup = this, Key = "preview", Title = "Preview", Glyph = "",
-            Devices = (AudioDevice[])[ListenOnMain, AudioDevice.Default], Device = ListenOnMain,
+            Devices = (AudioDevice[])[AudioDevice.Default, AudioDevice.None], Device = AudioDevice.None,
         };
         var sdi = new AudioOutput { Setup = this, Key = "sdi", Title = "SDI and NDI", Glyph = "", Devices = (AudioDevice[])[new("Video output 1", 16), new("NDI: ChurchPresenter", 8)], IsOn = false };
         sdi.Device = sdi.Devices[0];
         foreach (var o in new[] { main, preview, sdi }) 
         {
             o.AutoRoute();
-            o.PropertyChanged += (_, _) => SoundChanged?.Invoke();
-            o.RoutesChanged += () => SoundChanged?.Invoke();
+            Follow(o);
             Outputs.Add(o);
         }
     }
@@ -318,7 +431,7 @@ public sealed class AudioSetup : Observable
     {
         if (!_sources.TryGetValue(key, out var s))
         {
-            _sources[key] = s = new AudioSource { Key = key, Name = name, Glyph = glyph, Pair = _savedPairs.TryGetValue(key, out var saved) ? Math.Clamp(saved, -1, PairCount - 1) : pair };
+            _sources[key] = s = new AudioSource { Key = key, Name = name, Glyph = glyph, Pair = _savedPairs.TryGetValue(key, out var saved) ? Math.Clamp(saved, -1, PairCount - 1) : pair, Outputs = _savedPlays.GetValueOrDefault(key) ?? OnMain };
             s.PropertyChanged += (_, _) => SoundChanged?.Invoke();
         }
         return s;

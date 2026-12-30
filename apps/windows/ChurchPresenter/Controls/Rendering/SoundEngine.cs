@@ -16,6 +16,8 @@ sealed unsafe class SoundEngine : IDisposable
 {
     /// <summary>The device that was asked for. The engine is on the Windows default when that one does not open.</summary>
     public string? Wanted { get; private init; }
+    /// <summary>The device that was asked for did not open, and this is another one.</summary>
+    public bool IsSubstitute { get; private init; }
     public int Channels { get; }
     public int Rate { get; }
     internal readonly nint Handle;
@@ -26,7 +28,7 @@ sealed unsafe class SoundEngine : IDisposable
     {
         if (device is null) return new(null);
         try { return new(device) { Wanted = device }; }
-        catch (SoundDeviceException) { return new(null) { Wanted = device }; }
+        catch (SoundDeviceException) { return new(null) { Wanted = device, IsSubstitute = true }; }
     }
 
     SoundEngine(string? device)
@@ -118,6 +120,19 @@ sealed unsafe class SoundVoice : IDisposable
         _slot = (_slot + 1) % _blocks;
         var block = new Block { Bytes = (uint)(samples.Length * sizeof(float)), Data = to };
         SoundDeviceException.Check(((delegate* unmanaged<nint, Block*, nint, int>)SoundEngine.Method(_voice, 21))(_voice, &block, 0));
+    }
+
+    /// <summary>The samples from this one on, counted from the first one that was added. Requires: no later block took their place yet.</summary>
+    public void Read(long from, Span<float> to)
+    {
+        while (to.Length > 0)
+        {
+            long at = from * _channels;
+            int into = (int)(at % _size), count = Math.Min(to.Length, _size - into);
+            new ReadOnlySpan<float>(_memory + at / _size % _blocks * _size + into, count).CopyTo(to);
+            to = to[count..];
+            from += count / _channels;
+        }
     }
 
     public void Start() => SoundDeviceException.Check(((delegate* unmanaged<nint, uint, uint, int>)SoundEngine.Method(_voice, 19))(_voice, 0, 0));

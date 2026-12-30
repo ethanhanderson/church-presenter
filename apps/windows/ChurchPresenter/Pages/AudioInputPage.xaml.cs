@@ -72,6 +72,10 @@ public sealed partial class AudioInputPage : Page
         DelayBox.Value = _input.DelayMs;
         PairBox.ItemsSource = AudioSetup.Current.PairNames;
         PairBox.SelectedIndex = Math.Min(_input.Pair, AudioSetup.Current.PairCount - 1) + 1;
+        if (PlaysPanel.Children.Count > 1) PlaysPanel.Children.RemoveAt(0);
+        if (AudioSetup.Current.NeedsChoice(_input.Outputs)) PlaysPanel.Children.Insert(0, PlaysOnButton.Make(_input.Name, () => _input.Outputs, keys => ChangeOutputs(_input, keys)));
+        var deaf = AudioSetup.Current.Deaf(_input.Outputs, _input.Pair);
+        PlaysCard.Description = deaf.Count > 0 ? $"{AudioSetup.Current.NamesOf(deaf.Select(o => o.Key).ToArray())} has no route for these channels, so nobody hears it there." : "The routes of the output send these channels to its device.";
         _filling = false;
         ShowLevel();
     }
@@ -163,6 +167,15 @@ public sealed partial class AudioInputPage : Page
         var (was, now) = (_input.Pair, PairBox.SelectedIndex - 1);
         if (now != was) ContentLists.Edit("Change channels", _input, () => _input.Pair = now, () => _input.Pair = was);
     }
+
+    /// <summary>One step for Undo.</summary>
+    internal static void ChangeOutputs(AudioInput input, IReadOnlyList<string> keys)
+    {
+        var was = input.Outputs;
+        ContentLists.Edit("Change output", input, () => input.Outputs = keys, () => input.Outputs = was);
+    }
+
+    void OnListen(object sender, RoutedEventArgs e) => ListenPanel.Open((FrameworkElement)sender, _input);
 
     void OnDelete(object sender, RoutedEventArgs e)
     {

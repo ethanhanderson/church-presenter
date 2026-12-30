@@ -69,6 +69,8 @@ public sealed partial class AudioInputsBar : UserControl
         if (_rows.Any(r => r.IsHeard)) _meter.Start(); else _meter.Stop();
     }
 
+    void OnListen(object sender, RoutedEventArgs e) { if (sender is MenuFlyoutItem { Tag: AudioInputRow r }) ListenPanel.Open(Rows.TryGetElement(_rows.IndexOf(r)) as FrameworkElement ?? Card, r.Input); }
+    void OnSettings(object sender, RoutedEventArgs e) { if (sender is MenuFlyoutItem { Tag: AudioInputRow r }) MainWindow.Current?.OpenSettings(typeof(Pages.AudioInputPage), r.Input); }
     void OnTurn(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: AudioInputRow r }) { Live.TurnInput(r.Input, !r.IsHeard); r.Show(); } }
     void OnMute(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: AudioInputRow r }) { Live.MuteInput(r.Input, !r.IsMuted); r.Show(); } }
 }

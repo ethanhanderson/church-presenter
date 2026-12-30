@@ -65,7 +65,7 @@ static class CaptureDeck
         // The threads get values that the UI thread does not change.
         var (server, folder, name) = (s.Server, s.Place, FileTarget.NameOf($"{run.Preset.Name} {DateTime.Now:yyyy-MM-dd HH.mm}"));
         var key = s.IsStream ? StreamKeys.Of(run.Preset) : "";
-        CapturedSound? app = s.AppSound ? new("The app", () => new AppSoundFeed()) : null, direct = null;
+        CapturedSound? app = s.AppSound ? new("The app", null) : null, direct = null;
         if (AudioInputs.Find(s.Input) is { } input)
         {
             var from = new AudioInput { Source = input.Source, Device = input.Device, DeviceName = input.DeviceName, Channel = input.Channel, Mono = input.Mono };
@@ -94,8 +94,8 @@ static class CaptureDeck
         // The app plays its sound later for the room, and the picture here is not late.
         w.App?.Delay = -AudioSetup.Current.Output("main").DelayMs / 1000;
         if (w.Direct is not { } direct || AudioInputs.Find(run.Settings.Input) is not { } input) return;
-        // An input that the room hears is in the sound of the app. Twice it would echo.
-        direct.Level = run.Settings.AppSound && Live.IsHeard(input) && !input.IsMuted && input.Pair >= 0 ? 0 : input.Volume;
+        // An input that Main plays is in the sound of the app. Twice it would echo.
+        direct.Level = run.Settings.AppSound && Live.IsHeard(input) && !input.IsMuted && input.Pair >= 0 && AudioSetup.Current.On(input.Outputs).Any(o => o.IsMain) ? 0 : input.Volume;
         direct.Delay = Math.Clamp(input.DelayMs, 0, AudioInput.MaxDelay) / 1000.0;
     }
 }

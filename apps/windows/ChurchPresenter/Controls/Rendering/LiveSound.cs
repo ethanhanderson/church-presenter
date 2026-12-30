@@ -139,7 +139,7 @@ sealed class LiveSound : IDisposable
 {
     /// <summary>In seconds: the longest wait for all delays, the time without a packet after which the source is lost, how far the sound can be off before it starts again, and the time before the first sound that shows how large the buffer must be.</summary>
     const double Longest = 3.6, SilentFor = 3, Far = 0.06, Learns = 0.1;
-    const int Blocks = 12, BlocksPerSecond = 200;
+    const int Blocks = 12, Kept = 12, BlocksPerSecond = 200;
 
     readonly Func<ILiveSource> _open;
     volatile LiveWish _wish;
@@ -190,6 +190,7 @@ sealed class LiveSound : IDisposable
     long _played;
     bool _saidDevice;
     SoundPath? _path;
+    VoiceTap _tap = new(0);
 
     void Work()
     {
@@ -270,8 +271,9 @@ sealed class LiveSound : IDisposable
 
     void Begin(LiveWish wish, double now)
     {
-        _voice = new(_engine!, _channels, Blocks + 2, _block.Length, _rate);
-        (_delay, _path, _played, _speed, _began, _moved) = (wish.Delay, null, 0, double.NaN, now, now);
+        _voice = new(_engine!, _channels, Blocks + Kept + 2, _block.Length, _rate);
+        _tap = new(Kept * _block.Length / _channels);
+        (_delay, _path, _level, _played, _speed, _began, _moved) = (wish.Delay, null, 0, 0, double.NaN, now, now);
         _buffer.Begin(now, _hold + wish.Delay);
         Fill();
         Apply(wish);
@@ -283,6 +285,8 @@ sealed class LiveSound : IDisposable
     {
         long played = _voice!.Played;
         if (played != _played) (_played, _moved) = (played, now);
+        double latency = _engine!.Latency;
+        _tap.Follow(_voice, _channels, _rate, _path!, _level, played, now + latency);
         // The player ran empty while packets came in, so they come later than the buffer allows.
         if (_voice.Queued == 0 && now - _began > 0.1 && now - _gap > 0.2 && now - _packet < 0.1)
         {
@@ -294,7 +298,7 @@ sealed class LiveSound : IDisposable
         (Drift, Error) = (_buffer.Drift, _buffer.Error);
         if (Math.Abs(_buffer.Error) > Far) { EndVoice(); return; }
         if (speed != _speed) _voice.Speed = _speed = speed;
-        Volatile.Write(ref _latency, _hold + wish.Delay + _buffer.Error + _engine!.Latency);
+        Volatile.Write(ref _latency, _hold + wish.Delay + _buffer.Error + latency);
         Fill();
         Apply(wish);
     }
@@ -304,10 +308,11 @@ sealed class LiveSound : IDisposable
     void Apply(LiveWish wish)
     {
         if (_path != wish.Path) _voice!.SetLevels(wish.Path.Levels(_channels, _engine!.Channels));
-        double level = wish.Level * Math.Sin(_fade * Math.PI / 2);
+        // On the Windows default, a sound for the headphones or for the band would come into the room.
+        double level = _engine!.IsSubstitute && !wish.Path.IsMain ? 0 : wish.Level * Math.Sin(_fade * Math.PI / 2);
         if (_path is null || _level != level) _voice!.Volume = level;
         (_path, _level) = (wish.Path, level);
-        LiveSignals.Loud(this, _peak * level < 0.001 ? 0 : _peak * level);
+        LiveSignals.Loud(this, wish.Path.IsPrivate || _peak * level < 0.001 ? 0 : _peak * level);
     }
 
     void EndVoice()
@@ -317,7 +322,12 @@ sealed class LiveSound : IDisposable
         // A sound that stops in the middle of a wave clicks. The engine makes a change of the volume soft.
         if (_level > 0 && FrameClock.Now - _moved < 0.5)
         {
-            try { _voice.Volume = 0; Thread.Sleep(20); }
+            try
+            {
+                _voice.Volume = 0;
+                Thread.Sleep(20);
+                _tap.Follow(_voice, _channels, _rate, _path!, 0, _voice.Played, FrameClock.Now + _engine!.Latency);
+            }
             catch (SoundDeviceException) { }
         }
         _voice.Dispose();

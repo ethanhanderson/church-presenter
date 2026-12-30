@@ -10,7 +10,7 @@ namespace ChurchPresenter.Controls.Rendering;
 
 /// <summary>
 /// Plays the videos of the layers, and <see cref="SoundDeck"/> plays the songs of the audio layer beside them: one player for each
-/// layer, so every output shows the same moment. The player shows only the picture, and a <see cref="MixedSound"/> follows it. The live
+/// layer, so every output shows the same moment. The player shows only the picture, and a <see cref="SpreadSound"/> follows it. The live
 /// state says what plays, and the transport of the layer says if it plays and where. Ensures: a player never changes the live state. The
 /// live state asks <see cref="PlayedTo"/> each second, and without a player it counts the seconds itself. A player says at once when it
 /// is at the end, and when it cannot play the file. A video in an object of a slide or of a shader is a clip: it has no transport, no
@@ -34,7 +34,7 @@ static class VideoDeck
         /// <summary>A list has the next round ready before this one ends, so the picture of a loop never waits.</summary>
         public readonly MediaPlaybackList List = new();
         /// <summary>Null for a video without a sound, and for a clip.</summary>
-        public MixedSound? Sound;
+        public SpreadSound? Sound;
         public bool Plays;
         public Stream? File;
         public MediaSource? Media;
@@ -296,7 +296,7 @@ static class VideoDeck
         // A clip has no sound, except that of the sync pattern.
         if (item.Content is VideoInput input) { _ = StartAsync(p, input); return p; }
         (p.File, p.Media, p.Sound, var problem) = PlayerFiles.Open(player, p.List, item, source?.Position ?? 0, source is null && item != TestPattern.SyncClip ? null : p.Shown);
-        p.Sound?.Failed += p.OnSoundFailed;
+        p.Sound?.First.Failed += p.OnSoundFailed;
         if (problem.Length > 0) { p.HasFailed = true; if (source is not null) _queue?.TryEnqueue(() => { if (Find(source) == p) Live.PlayFailed(source, p.Order, problem); }); }
         return p;
     }
@@ -408,9 +408,7 @@ static class VideoDeck
     static void Tell(Playing p)
     {
         if (p.Sound is not { } sound || p.HasFailed) return;
-        var (setup, layer) = (AudioSetup.Current, p.Source?.LayerKey ?? "media");
-        var main = setup.Output("main");
-        sound.Wish = new(p.Plays, p.List.AutoRepeatEnabled, Math.Clamp(p.Item.Volume * setup.LevelOf(layer), 0, 1), main.DelayMs / 1000, SoundPath.Of(main, setup.PairOf(layer)));
+        sound.Tell(p.Plays, p.List.AutoRepeatEnabled, p.Item.Volume, p.Source?.LayerKey ?? "media");
     }
 
     static void OnSound()

@@ -33,7 +33,7 @@ sealed class CaptureWorker
     {
         (_format, _open, _sounds, _say) = (format, open, sounds, say);
         _thread = new Thread(Work) { IsBackground = true, Name = $"Capture {name}", Priority = ThreadPriority.AboveNormal };
-        // The sound of the app is an object of the multithreaded COM.
+        // The device of an audio input is an object of the multithreaded COM.
         _thread.SetApartmentState(ApartmentState.MTA);
         _thread.Start();
     }

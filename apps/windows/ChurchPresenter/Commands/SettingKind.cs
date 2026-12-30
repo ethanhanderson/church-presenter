@@ -55,7 +55,7 @@ sealed class SettingKind : Kind
             Live.MacroCollections.Clear();
             foreach (var n in names) Live.MacroCollections.Add(n);
         }),
-        new("audio", "The channels, the outputs with their device, volume, delay and routes, and the channel pair of each source", typeof(AudioSettings), () => LibrarySettings.Audio, CheckAudio, next => LibrarySettings.Apply((AudioSettings)next)),
+        new("audio", "The channels, the outputs with their device, volume, delay and routes, and the channel pair of each source. Main is the sound of the room, and preview is for the headphones of the operator. Add an output for another device without a Key: a Name and a Device. Leave out an output of your own to remove it, or leave out Outputs to keep all. Without Routes an output gets the usual ones. Plays has the keys of the outputs of each source that does not play on main alone, such as {\"media\": [\"main\", \"own-1a2b3c4d\"]}, and an empty list is no output. Only main plays on the Windows default while its device is gone; the others are silent", typeof(AudioSettings), () => LibrarySettings.Audio, CheckAudio, next => LibrarySettings.Apply((AudioSettings)next)),
         new("media", "How a new image or video starts in the bin, and whether a video in the foreground fades the audio bin out. Scale is Fill, Fit or Stretch. AtEnd is Hold, Loop, Stop or Next", typeof(MediaSettings), () => MediaSettings.Current, (next, _, wrong) =>
         {
             var m = (MediaSettings)next;
@@ -268,12 +268,34 @@ sealed class SettingKind : Kind
         var (next, was) = ((AudioSettings)value, (AudioSettings)before);
         if (!AudioSetup.ChannelCounts.Contains(next.Channels)) wrong($"content.Channels is {string.Join(", ", AudioSetup.ChannelCounts)}");
         if (next.Transition is < 0 or > 10) wrong("content.Transition goes from 0 to 10 seconds");
-        foreach (var o in next.Outputs ?? [])
+        var own = new List<OutputSetting>();
+        var known = new Dictionary<string, OutputSetting>();
+        foreach (var o in next.Outputs ?? was.Outputs)
         {
-            if (AudioSetup.Current.Outputs.FirstOrDefault(x => x.Key == o.Key) is not { } output) { wrong($"content.Outputs: no output has the key \"{o.Key}\""); continue; }
-            if (output.Devices.All(d => d.Name != o.Device)) wrong($"content.Outputs[{o.Key}].Device: \"{o.Device}\" is not one of {string.Join(", ", output.Devices.Select(d => d.Name))}");
-            if (o.Routes is null || o.Routes.Any(r => r.Split('>') is not [var a, var b] || !int.TryParse(a, out _) || !int.TryParse(b, out _))) wrong($"content.Outputs[{o.Key}].Routes: write each route as \"1>2\", from an app channel to a device channel");
+            bool isNew = string.IsNullOrEmpty(o.Key);
+            var output = isNew ? null : AudioSetup.Current.Outputs.FirstOrDefault(x => x.Key == o.Key);
+            var where = $"content.Outputs[{(isNew ? o.Name : o.Key)}]";
+            if (!isNew && output is null) { wrong($"content.Outputs: no output has the key \"{o.Key}\". Leave out the Key of a new one"); continue; }
+            if (isNew && string.IsNullOrWhiteSpace(o.Name)) { wrong("content.Outputs: a new output needs a Name"); continue; }
+            var devices = output?.Devices ?? AudioSetup.Current.Output("main").Devices.Where(d => d.IsConnected).ToArray();
+            if (devices.FirstOrDefault(d => d.Name == o.Device) is not { } device) { wrong($"{where}.Device: \"{o.Device}\" is not one of {string.Join(", ", devices.Select(d => d.Name))}"); continue; }
+            if (o.Volume is < 0 or > 100) wrong($"{where}.Volume goes from 0 to 100");
+            if (o.Routes?.Any(r => r.Split('>') is not [var a, var b] || !int.TryParse(a, out _) || !int.TryParse(b, out _)) == true) wrong($"{where}.Routes: write each route as \"1>2\", from an app channel to a device channel");
+            bool isOwn = output?.IsAdded ?? true;
+            var done = o with
+            {
+                Key = isNew ? AudioOutput.NewKey() : o.Key, On = o.On || output?.CanTurnOff != true,
+                Name = isOwn ? string.IsNullOrWhiteSpace(o.Name) ? output!.Title : o.Name.Trim() : null,
+                Routes = o.Routes ?? [.. AudioOutput.Usual(isOwn, next.Channels, device.Channels).Select(r => $"{r.App}>{r.Device}")],
+            };
+            if (!known.TryAdd(done.Key, done)) wrong($"content.Outputs has the key \"{done.Key}\" twice");
+            if (isOwn) own.Add(done);
         }
-        return next with { Names = next.Names ?? was.Names, Pairs = next.Pairs ?? was.Pairs, Outputs = [.. was.Outputs.Select(o => (next.Outputs ?? []).FirstOrDefault(n => n.Key == o.Key) ?? o)] };
+        if (own.GroupBy(o => o.Name, StringComparer.CurrentCultureIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice) wrong($"content.Outputs: two outputs have the name \"{twice.Key}\"");
+        foreach (var (source, outputs) in next.Plays ?? [])
+            if (outputs?.FirstOrDefault(k => k != "main" && own.All(o => o.Key != k)) is { } unknown) wrong($"content.Plays[{source}]: a source plays on main or on an output of your own, not on \"{unknown}\"");
+        // The outputs of the app stay, also when the list leaves one out. The ones of the user come after main.
+        var fixedOnes = was.Outputs.Where(o => o.Name is null).Select(o => known.GetValueOrDefault(o.Key) ?? o).ToList();
+        return next with { Names = next.Names ?? was.Names, Pairs = next.Pairs ?? was.Pairs, Plays = next.Plays ?? was.Plays, Outputs = [fixedOnes[0], .. own, .. fixedOnes.Skip(1)] };
     }
 }

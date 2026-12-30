@@ -528,14 +528,164 @@ public sealed class MediaTests
         try
         {
             (main.Volume, main.IsMuted) = (40, false);
-            Assert.AreEqual(0.4, audio.LevelOf("audio"), 1e-9);
+            Assert.AreEqual(0.4, audio.LevelOf("audio", main), 1e-9);
             main.IsMuted = true;
-            Assert.AreEqual(0, audio.LevelOf("audio"));
+            Assert.AreEqual(0, audio.LevelOf("audio", main));
             main.IsMuted = false;
             main.ClearRoutes();
-            Assert.AreEqual(0, audio.LevelOf("audio"));
+            Assert.AreEqual(0, audio.LevelOf("audio", main));
         }
         finally { (main.Volume, main.IsMuted) = (volume, false); main.AutoRoute(); }
+    }
+
+    /// <summary>An output of the user is in the library with its name and its sources. Without its device it is silent, and Main is not.</summary>
+    [TestMethod]
+    public void AnAddedOutputComesBackAndIsNeverHeardElsewhere()
+    {
+        var audio = AudioSetup.Current;
+        var main = audio.Output("main");
+        try
+        {
+            audio.ChannelCount = 8;
+            audio.SetHardware([new("Speakers", 2), new("USB", 2)]);
+            Assert.IsFalse(audio.HasMore);
+            var lobby = audio.Add("USB", audio.Connected[1]);
+            Assert.AreEqual("USB 2", audio.Add("USB", audio.Connected[1]).Title);
+            audio.Remove(audio.Outputs.Single(o => o.Title == "USB 2"));
+            lobby.Title = "Lobby";
+            CollectionAssert.AreEqual(new[] { "Main", "Lobby", "Preview", "SDI and NDI" }, audio.Outputs.Select(o => o.Title).ToArray());
+            // The songs are on channels 3 and 4 or above, and the device has two.
+            Assert.AreEqual(2, SoundPath.Of(lobby, 3).Routes.Length);
+            Assert.AreEqual((1d, 0d), (audio.LevelOf("audio", main), audio.LevelOf("audio", lobby)), "nothing plays there before the user says so");
+            var song = audio.Sources(Live.Layers).Single(s => s.Key == "audio");
+            song.Outputs = ["main", lobby.Key];
+            (lobby.Volume, lobby.DelayMs) = (50, 120);
+            Assert.AreEqual((1d, 0.5), (audio.LevelOf("audio", main), audio.LevelOf("audio", lobby)));
+            Assert.AreEqual(("Main and Lobby", "Nowhere"), (audio.NamesOf(song.Outputs), audio.NamesOf([])));
+            Assert.IsEmpty(audio.Deaf(song.Outputs, song.Pair));
+            lobby.ClearRoutes();
+            Assert.AreEqual(lobby, audio.Deaf(song.Outputs, song.Pair).Single());
+            lobby.AutoRoute();
+
+            AppLibrary.Close();
+            LibrarySettings.Apply(new AudioSettings(8, [], 0, [], []));
+            Assert.IsFalse(audio.HasMore);
+            Assert.AreEqual("Main", audio.NamesOf(song.Outputs));
+            AppLibrary.Open(new LibraryPaths(_root));
+            lobby = audio.Outputs.Single(o => o.IsAdded);
+            Assert.AreEqual(("Lobby", "USB", 50d, 120d, true), (lobby.Title, lobby.Device.Name, lobby.Volume, lobby.DelayMs, lobby.IsUsual));
+            Assert.AreEqual(0.5, audio.LevelOf("audio", lobby));
+
+            // The cable is out. The room must not hear what was for the lobby.
+            main.Choose(main.Devices.Single(d => d.Name == "USB"));
+            audio.SetHardware([new("Speakers", 2)]);
+            Assert.AreEqual((1d, 0d, 0d), (audio.LevelOf("audio", main), audio.LevelOf("audio", lobby), AudioSetup.ToneLevelOf(lobby)));
+            Assert.Contains("it is silent", lobby.Summary);
+            Assert.Contains("the Windows default plays", main.Summary);
+
+            // Without its output, a source that plays only there is silent. It is heard again when the output comes back.
+            song = audio.Sources(Live.Layers).Single(s => s.Key == "audio");
+            song.Outputs = [lobby.Key];
+            audio.Remove(lobby);
+            Assert.IsEmpty(audio.On(audio.PlaysOn("audio")));
+            Assert.IsTrue(audio.NeedsChoice(song.Outputs) && !audio.NeedsChoice(null), "the page still lets the user choose Main again");
+            audio.Put(lobby, 1);
+            Assert.AreEqual(lobby, audio.On(audio.PlaysOn("audio")).Single());
+        }
+        finally
+        {
+            LibrarySettings.Apply(new AudioSettings(16, [], 0, [], []));
+            audio.SetHardware([]); main.Device = main.Devices[0]; main.AutoRoute();
+        }
+    }
+
+    /// <summary>A song plays on each output of its source, and the time goes on when it plays on none. The volume is so low that nobody hears the test.</summary>
+    [TestMethod]
+    public void ASongPlaysOnEachOutputOfItsSource()
+    {
+        var audio = AudioSetup.Current;
+        var main = audio.Output("main");
+        double volume = main.Volume;
+        try
+        {
+            var lobby = audio.Add("Lobby", AudioDevice.Default);
+            main.Volume = lobby.Volume = 0.001;
+            lobby.DelayMs = 80;
+            var source = audio.Sources(Live.Layers).Single(s => s.Key == "audio");
+            using var song = new SpreadSound(leads => new MixedSound(rate => new Tone(rate), 0, 0, leads));
+            bool isSilent = false;
+            song.First.Failed += _ => isSilent = true;
+            void Tell() => song.Tell(true, true, 1, "audio");
+            Tell();
+            Assert.HasCount(1, song.All);
+            source.Outputs = ["main", lobby.Key];
+            Tell();
+            Assert.HasCount(2, song.All);
+            Assert.IsTrue(SpinWait.SpinUntil(() => isSilent || song.All[1].Now > 0.8, 5000));
+            if (isSilent) Assert.Inconclusive("This computer has no sound device.");
+            Assert.AreEqual(0.08, song.All[0].Now - song.All[1].Now, 0.04);
+            source.Outputs = [];
+            Tell();
+            Assert.HasCount(1, song.All);
+            double was = song.Position;
+            Assert.IsTrue(SpinWait.SpinUntil(() => song.Position > was + 0.3, 3000), "the song goes on in silence");
+        }
+        finally
+        {
+            LibrarySettings.Apply(new AudioSettings(16, [], 0, [], []));
+            main.Volume = volume; main.AutoRoute();
+        }
+    }
+
+    /// <summary>Preview starts without a device, so a file never plays in the room by surprise. An old library has another name for that.</summary>
+    [TestMethod]
+    public void PreviewPlaysOnlyOnADeviceThatTheUserChose()
+    {
+        var audio = AudioSetup.Current;
+        var preview = audio.Output("preview");
+        try
+        {
+            Assert.IsFalse(preview.HasDevice || preview.TakesSources);
+            preview.Want("Listen on Main", 2);
+            Assert.AreEqual((AudioDevice.None, 0d), (preview.Device, AudioSetup.LevelOf(preview)));
+            audio.SetHardware([new("Headset", 2)]);
+            preview.Choose(preview.Devices.Single(d => d.Name == "Headset"));
+            Assert.AreEqual(1d, AudioSetup.LevelOf(preview));
+            Assert.IsTrue(SoundPath.Of(preview, 0) is { IsPrivate: true, IsMain: false, Routes.Length: 2 });
+            audio.SetHardware([]);
+            Assert.AreEqual(0d, AudioSetup.LevelOf(preview));
+        }
+        finally { audio.SetHardware([]); preview.Device = AudioDevice.None; preview.AutoRoute(); }
+    }
+
+    /// <summary>A sound that follows another one stays beside it, also with a delay, after a jump and in a loop. The routes name no channel of a device, so nobody hears the test.</summary>
+    [TestMethod]
+    public void ASoundFollowsAnotherOne()
+    {
+        const double length = 1.2;
+        MixedSound New(Func<double>? leads) => new(rate => new Tone(rate), 0, length, leads);
+        using var first = New(null);
+        using var second = New(() => first.Now);
+        bool isSilent = false;
+        first.Failed += _ => isSilent = true;
+        first.Wish = new(true, true, 1, 0, new(null, [(0, 99)], "main"));
+        second.Wish = new(true, true, 1, 0.1, new(null, [(0, 99)], "own-test"));
+        void Check()
+        {
+            Assert.IsTrue(SpinWait.SpinUntil(() => isSilent || !double.IsNaN(second.Now), 5000));
+            if (isSilent) Assert.Inconclusive("This computer has no sound device.");
+            Thread.Sleep(700);
+            for (int i = 0; i < 20; i++, Thread.Sleep(20))
+            {
+                double off = first.Now - second.Now - 0.1;
+                Assert.AreEqual(0, off - Math.Round(off / length) * length, 0.05);
+            }
+        }
+        Check();
+        first.Seek(0.5);
+        second.Seek(0.5);
+        Assert.IsTrue(double.IsNaN(first.Now));
+        Check();
     }
 
     /// <summary>
