@@ -46,7 +46,7 @@ public sealed class AudioInputTests
     }
 
     [TestMethod]
-    public void TheRoomHasALevelOnlyWhileMainPlays()
+    public void EachChannelOfTheRoomHasALevelWhileMainPlays()
     {
         object song = new(), lobby = new();
         int changes = 0;
@@ -54,20 +54,58 @@ public sealed class AudioInputTests
         LiveSignals.RoomChanged += Count;
         try
         {
-            Assert.IsNull(LiveSignals.RoomLevel);
-            LiveSignals.Loud(lobby, 1, inRoom: false);
-            Assert.IsNull(LiveSignals.RoomLevel, "Another output is not the room.");
+            Assert.IsFalse(LiveSignals.IsRoomOn);
+            LiveSignals.Loud(lobby, 1, 1, null);
+            Assert.IsFalse(LiveSignals.IsRoomOn, "Another output is not the room.");
             Assert.AreEqual(1, LiveSignals.Sound, 0.001, "A shader follows each output.");
-            LiveSignals.Loud(song, 0, inRoom: true);
-            Assert.AreEqual(0, LiveSignals.RoomLevel, "A silent song plays.");
-            LiveSignals.Loud(song, 0.1, inRoom: true);
-            Assert.AreEqual(100 - 100 / 3.0, LiveSignals.RoomLevel!.Value, 0.001, "-20 dB on a scale of 60 dB.");
+            LiveSignals.Loud(song, 0, 0, [(0, 3), (1, 4)]);
+            Assert.IsTrue(LiveSignals.IsRoomOn, "A silent song plays.");
+            Assert.AreEqual(0, LiveSignals.RoomLevel(3));
+            LiveSignals.Loud(song, 0.1, 1, [(0, 3), (1, 4)]);
+            Assert.AreEqual(100 - 100 / 3.0, LiveSignals.RoomLevel(3), 0.001, "-20 dB on a scale of 60 dB.");
+            Assert.AreEqual(100, LiveSignals.RoomLevel(4), 0.001, "Each side has its own level.");
+            Assert.AreEqual(0, LiveSignals.RoomLevel(1), "The song does not go there.");
             Assert.AreEqual(1, changes);
             LiveSignals.End(song);
-            Assert.IsNull(LiveSignals.RoomLevel);
+            Assert.IsFalse(LiveSignals.IsRoomOn);
             Assert.AreEqual(2, changes);
         }
         finally { LiveSignals.RoomChanged -= Count; LiveSignals.End(song); LiveSignals.End(lobby); }
+    }
+
+    [TestMethod]
+    public void TheMetersAreTheChannelsThatMainSends()
+    {
+        var setup = AudioSetup.Current;
+        var main = setup.Output("main");
+        (int, int)[] before = [.. main.Routes];
+        try
+        {
+            main.ClearRoutes();
+            CollectionAssert.AreEqual(new[] { 1, 2 }, setup.RoomChannels.Select(c => c.Number).ToArray(), "without a route");
+            foreach (int ch in new[] { 4, 3, 1 }) main.SetRoute(ch, ch == 1 ? 1 : 2, true);
+            CollectionAssert.AreEqual(new[] { 1, 3, 4 }, setup.RoomChannels.Select(c => c.Number).ToArray());
+            CollectionAssert.AreEquivalent(new[] { (0, 3), (1, 4) }, SoundPath.Of(main, 1).InRoom);
+            CollectionAssert.AreEquivalent(new[] { (0, 1) }, SoundPath.Of(main, 0).InRoom, "channel 2 goes nowhere");
+            main.SetChannelMuted(4, true);
+            CollectionAssert.AreEquivalent(new[] { (0, 3) }, SoundPath.Of(main, 1).InRoom, "a channel with mute is silent, and its meter stays");
+            Assert.AreEqual(3, setup.RoomChannels.Count);
+            Assert.IsNull(SoundPath.Of(setup.Output("preview"), 0).InRoom);
+        }
+        finally
+        {
+            main.UnmuteAll();
+            main.ClearRoutes();
+            foreach (var (app, device) in before) main.SetRoute(app, device, true);
+        }
+    }
+
+    [TestMethod]
+    public void EachSideHasItsOwnPeak()
+    {
+        Assert.AreEqual((0.5f, 0.9f), MixedSound.Loudest([0.1f, -0.9f, -0.5f, 0.2f], 2));
+        Assert.AreEqual((0.9f, 0.9f), MixedSound.Loudest([0.1f, -0.9f, -0.5f], 1), "one channel is on both sides");
+        Assert.AreEqual((0.1f, 0.2f), MixedSound.Loudest([0.1f, 0.2f, 1], 3), "nobody hears the third one");
     }
 
     [TestMethod]

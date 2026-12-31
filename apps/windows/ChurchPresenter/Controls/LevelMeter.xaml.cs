@@ -52,16 +52,27 @@ public sealed partial class LevelMeter : UserControl
     readonly CompositionPropertySet _shown;
     /// <summary>The answers that the display did not show yet.</summary>
     readonly List<(long At, double Level, double Peak)> _path = [];
+    readonly bool _upright;
     long _asked;
 
-    public LevelMeter()
+    public LevelMeter() : this(0) { }
+
+    /// <param name="width">The width of an upright meter, which is as high as its place, or 0 for a flat one.</param>
+    internal LevelMeter(double width)
     {
         InitializeComponent();
+        _upright = width > 0;
         var c = ElementCompositionPreview.GetElementVisual(this).Compositor;
         _shown = c.CreatePropertySet();
-        foreach (var name in new[] { "Level", "Peak", "Width" }) _shown.InsertScalar(name, 0);
-        Strip(Bar, 4, "0", "s.Level * s.Width");
-        Strip(Mark, 8, $"s.Peak * s.Width - {MarkWidth}", "s.Peak * s.Width");
+        foreach (var name in new[] { "Level", "Peak", "Length" }) _shown.InsertScalar(name, 0);
+        if (_upright)
+        {
+            (Place.Height, Place.Width, Bar.Height, Line.Height) = (double.NaN, width, double.NaN, double.NaN);
+            (Line.RadiusX, Line.RadiusY, Line.Opacity) = (width / 2, width / 2, 0.4);
+            Bar.Style = Mark.Style = (Style)Resources["UprightStrip"];
+        }
+        Strip(Bar, _upright ? width : 4, "0", "s.Level * s.Length");
+        Strip(Mark, _upright ? width : 8, $"s.Peak * s.Length - {MarkWidth}", "s.Peak * s.Length");
         _clock.Tick += (_, _) => Ask();
         Loaded += (_, _) => Run();
         Unloaded += (_, _) => Run();
@@ -72,14 +83,14 @@ public sealed partial class LevelMeter : UserControl
     /// <summary>The level that the meter got last.</summary>
     public double Level { get; private set; }
 
-    /// <summary>Shows only the part of a strip between two places, with round ends.</summary>
-    void Strip(UIElement strip, float height, string from, string to)
+    /// <summary>Shows only the part of a strip between two places, with round ends. An upright meter counts them from the bottom.</summary>
+    void Strip(UIElement strip, double thick, string from, string to)
     {
         var visual = ElementCompositionPreview.GetElementVisual(strip);
         var clip = visual.Compositor.CreateRectangleClip();
-        clip.Bottom = height;
-        clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius = new Vector2(Math.Min(height, MarkWidth) / 2);
-        foreach (var (side, place) in new[] { ("Left", from), ("Right", to) })
+        if (_upright) clip.Right = (float)thick; else clip.Bottom = (float)thick;
+        clip.TopLeftRadius = clip.TopRightRadius = clip.BottomLeftRadius = clip.BottomRightRadius = new Vector2((float)Math.Min(thick, MarkWidth) / 2);
+        foreach (var (side, place) in _upright ? new[] { ("Top", $"s.Length - ({to})"), ("Bottom", $"s.Length - ({from})") } : new[] { ("Left", from), ("Right", to) })
         {
             var e = visual.Compositor.CreateExpressionAnimation(place);
             e.SetReferenceParameter("s", _shown);
@@ -88,7 +99,7 @@ public sealed partial class LevelMeter : UserControl
         visual.Clip = clip;
     }
 
-    void OnSize(object sender, SizeChangedEventArgs e) => _shown.InsertScalar("Width", (float)e.NewSize.Width);
+    void OnSize(object sender, SizeChangedEventArgs e) => _shown.InsertScalar("Length", (float)(_upright ? e.NewSize.Height : e.NewSize.Width));
 
     void Run()
     {
@@ -139,6 +150,7 @@ public sealed partial class LevelMeter : UserControl
     sealed partial class Peer(LevelMeter meter) : FrameworkElementAutomationPeer(meter), IRangeValueProvider
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ProgressBar;
+        protected override AutomationOrientation GetOrientationCore() => meter._upright ? AutomationOrientation.Vertical : AutomationOrientation.Horizontal;
         protected override string GetClassNameCore() => nameof(LevelMeter);
         protected override object? GetPatternCore(PatternInterface pattern) => pattern == PatternInterface.RangeValue ? this : base.GetPatternCore(pattern);
         public double Value => Math.Round(meter.Level);

@@ -215,7 +215,7 @@ Main is the sound of the room. In Settings > Audio, "Add output" adds another de
 - Each output has its own volume, mute, delay and channel routing. A video keeps its sound in time on all of them.
 - While its device is gone, Main plays on the Windows default. Every other output is silent then, so its sound never comes into the room.
 - **Listen on Preview:** right-click a song, a video or an audio input to hear it in your headphones before the room does. It plays nowhere until you choose a device for Preview.
-- **Sound on the Show page:** while something plays on Main, a line under the preview shows how loud it is. The microphone button beside the screen picker mutes the audio inputs that are on, and its arrow opens each one.
+- **Sound on the Show page:** while something plays on Main, the preview shows how loud it is, with one meter for each channel that Main sends to its device. The routing of Main in Settings > Audio decides which channels these are. The microphone button beside the screen picker mutes the audio inputs that are on, and its arrow opens each one.
 - A recording or a stream has what Main plays, and not the sound of the other outputs, of Preview or of other programs.
 
 ## Recording and streaming

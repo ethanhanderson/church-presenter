@@ -6,6 +6,7 @@
     <!--
         The line and the bar of ProgressBar. The colors belong to the places of the scale and not to the level, so the bar and the mark
         both show a part of the same strip: -60 dB at the left end, yellow from -12 dB, red from -5 dB, and 0 dB at the right end.
+        An upright meter has -60 dB at the bottom, and a line as wide as its bar, so it is a column also in silence.
         The caution color of Windows is brown in light theme, and its critical color is pink in dark theme, so those two have their own.
     -->
     <UserControl.Resources>
@@ -13,6 +14,12 @@
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
                     <LinearGradientBrush x:Key="LevelScaleBrush" StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="{StaticResource SystemFillColorSuccess}" Offset="0.72" />
+                        <GradientStop Color="#FFC27800" Offset="0.8" />
+                        <GradientStop Color="#FFC27800" Offset="0.86" />
+                        <GradientStop Color="{StaticResource SystemFillColorCritical}" Offset="0.92" />
+                    </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="LevelScaleUpBrush" StartPoint="0,1" EndPoint="0,0">
                         <GradientStop Color="{StaticResource SystemFillColorSuccess}" Offset="0.72" />
                         <GradientStop Color="#FFC27800" Offset="0.8" />
                         <GradientStop Color="#FFC27800" Offset="0.86" />
@@ -26,16 +33,29 @@
                         <GradientStop Color="{StaticResource SystemFillColorCaution}" Offset="0.86" />
                         <GradientStop Color="#FFFF5A5F" Offset="0.92" />
                     </LinearGradientBrush>
+                    <LinearGradientBrush x:Key="LevelScaleUpBrush" StartPoint="0,1" EndPoint="0,0">
+                        <GradientStop Color="{StaticResource SystemFillColorSuccess}" Offset="0.72" />
+                        <GradientStop Color="{StaticResource SystemFillColorCaution}" Offset="0.8" />
+                        <GradientStop Color="{StaticResource SystemFillColorCaution}" Offset="0.86" />
+                        <GradientStop Color="#FFFF5A5F" Offset="0.92" />
+                    </LinearGradientBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="LevelScaleBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="LevelScaleUpBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
+            <Style x:Key="UprightStrip" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource LevelScaleUpBrush}" />
+            </Style>
+            <Style x:Key="FlatStrip" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource LevelScaleBrush}" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Grid Height="8" SizeChanged="OnSize">
-        <Rectangle Height="1" RadiusX="0.5" RadiusY="0.5" Fill="{ThemeResource ControlStrongFillColorDefaultBrush}" />
-        <Border x:Name="Bar" Height="4" Background="{ThemeResource LevelScaleBrush}" />
-        <Border x:Name="Mark" Background="{ThemeResource LevelScaleBrush}" />
+    <Grid x:Name="Place" Height="8" SizeChanged="OnSize">
+        <Rectangle x:Name="Line" Height="1" RadiusX="0.5" RadiusY="0.5" Fill="{ThemeResource ControlStrongFillColorDefaultBrush}" />
+        <Border x:Name="Bar" Height="4" Style="{StaticResource FlatStrip}" />
+        <Border x:Name="Mark" Style="{StaticResource FlatStrip}" />
     </Grid>
 </UserControl>

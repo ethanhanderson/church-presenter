@@ -92,7 +92,9 @@ public sealed partial record Follow(FollowSource Source, double From, double To,
 /// </summary>
 public static class LiveSignals
 {
-    static readonly ConcurrentDictionary<object, double> _loud = new(), _room = new();
+    static readonly ConcurrentDictionary<object, double> _loud = new();
+    /// <summary>What each sound on Main plays: how loud its two sides are, and the channels of the app that they go to.</summary>
+    static readonly ConcurrentDictionary<object, (double Left, double Right, (int Side, int Channel)[] Into)> _room = new();
 
     /// <summary>How loud it is now, from 0 to 1.</summary>
     public static double Sound
@@ -106,11 +108,17 @@ public static class LiveSignals
         }
     }
 
-    /// <summary>
-    /// The level of the loudest sound on Main, from 0 (-60 dB) to 100 (0 dB). Null while nothing plays there. A sound that is silent now,
-    /// or an input that is muted, has a level of 0.
-    /// </summary>
-    public static double? RoomLevel => _room.IsEmpty ? null : Scale(_room.Values.DefaultIfEmpty().Max());
+    /// <summary>Something plays on Main, also when it is silent now or muted.</summary>
+    public static bool IsRoomOn => !_room.IsEmpty;
+    /// <summary>The level of the loudest sound in one channel of the app on Main, from 0 (-60 dB) to 100 (0 dB). The channels count from 1.</summary>
+    public static double RoomLevel(int channel)
+    {
+        double most = 0;
+        foreach (var (_, sound) in _room)
+            foreach (var (side, into) in sound.Into)
+                if (into == channel) most = Math.Max(most, side == 0 ? sound.Left : sound.Right);
+        return Scale(most);
+    }
     /// <summary>A sound on Main started or ended. It comes on the thread of that sound.</summary>
     public static event Action? RoomChanged;
 
@@ -118,16 +126,17 @@ public static class LiveSignals
     public static double Scale(double peak) => Math.Clamp(100 + 100 / 60.0 * 20 * Math.Log10(Math.Max(1e-6, peak)), 0, 100);
 
     /// <summary>Requires: one thread for each source, which calls <see cref="End"/> after its last sample.</summary>
-    /// <param name="peak">The largest sample that a sound plays now, from 0 to 1.</param>
-    /// <param name="inRoom">The sound plays on Main.</param>
-    public static void Loud(object source, double peak, bool inRoom)
+    /// <param name="left">The largest sample that its left side plays now, from 0 to 1.</param>
+    /// <param name="room">The channels of the app that each side goes to on Main, or null when it does not play on Main. A side is 0 for left and 1 for right.</param>
+    public static void Loud(object source, double left, double right, (int Side, int Channel)[]? room)
     {
+        double peak = Math.Max(left, right);
         if (peak >= 0.001) _loud[source] = peak; else _loud.TryRemove(source, out _);
         bool was = _room.ContainsKey(source);
-        if (inRoom) _room[source] = peak; else _room.TryRemove(source, out _);
-        if (was != inRoom) RoomChanged?.Invoke();
+        if (room is not null) _room[source] = (left, right, room); else _room.TryRemove(source, out _);
+        if (was != room is not null) RoomChanged?.Invoke();
     }
-    public static void End(object source) => Loud(source, 0, false);
+    public static void End(object source) => Loud(source, 0, 0, null);
 
     /// <summary>A timer at one moment, and how it goes on from there.</summary>
     readonly record struct Way(double Part, double At, double PerSecond) { public double Of(double time) => Math.Clamp(Part + (time - At) * PerSecond, 0, 1); }

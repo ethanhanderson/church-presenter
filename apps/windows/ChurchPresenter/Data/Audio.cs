@@ -271,6 +271,9 @@ public sealed class AudioSetup : Observable
 
     public ObservableCollection<AudioChannel> Channels { get; } = [];
     public ObservableCollection<AudioOutput> Outputs { get; } = [];
+    /// <summary>The channels that Main sends to its device, so the ones that the room can hear. They are the first two while Main sends none.</summary>
+    public IReadOnlyList<AudioChannel> RoomChannels =>
+        Output("main").Routes.Select(r => r.App).Distinct().Order().ToArray() is { Length: > 0 } heard ? heard.Select(n => Channels[n - 1]).ToArray() : Channels.Take(2).ToArray();
     readonly Dictionary<string, AudioSource> _sources = [];
     // The stored choices of sources that no page asked for yet.
     readonly Dictionary<string, int> _savedPairs = [];

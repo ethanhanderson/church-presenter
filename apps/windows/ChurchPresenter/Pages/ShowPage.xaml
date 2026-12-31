@@ -889,27 +889,22 @@
             </Grid.RowDefinitions>
             <StackPanel x:Name="LiveTop" Padding="12" Spacing="12">
                 <!--
-                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. In the space under it is the sound that
-                    the room hears, while there is some. The dropdown picks the screen, and the button beside it has the audio inputs.
+                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. At its right side is the sound that the
+                    room hears, while there is some. The dropdown under it picks the screen, and the button beside it has the audio inputs.
                 -->
-                <Grid Margin="0,0,0,-12">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="12" />
-                    </Grid.RowDefinitions>
-                    <controls:RoomMeter Grid.Row="1" />
-                    <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview">
-                        <controls:OutputView.ContextFlyout>
-                            <MenuFlyout>
-                                <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Text="Configure screens…" Click="OnConfigureScreens">
-                                    <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                            </MenuFlyout>
-                        </controls:OutputView.ContextFlyout>
-                    </controls:OutputView>
+                <Grid>
+                    <Grid.ContextFlyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8A7;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem Text="Configure screens…" Click="OnConfigureScreens">
+                                <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F4;" /></MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Grid.ContextFlyout>
+                    <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview" />
+                    <controls:RoomMeter Margin="8" HorizontalAlignment="Right" />
                     <Border x:Name="Flash" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,8" CornerRadius="8" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1">
                         <TextBlock x:Name="FlashText" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
                     </Border>

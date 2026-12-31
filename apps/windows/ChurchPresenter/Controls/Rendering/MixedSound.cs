@@ -17,14 +17,28 @@ sealed record SoundPath(string? Device, (int Side, int Channel)[] Routes, string
     /// <summary>Only the operator hears it, so it moves nothing on the screens.</summary>
     public bool IsPrivate => Output == "preview";
 
+    /// <summary>The channels of the app that the sides go to, for the meters. Only those that reach a channel of the device.</summary>
+    public (int Side, int Channel)[] Into { get; init; } = [];
+    /// <summary>The same for a sound on Main, else null.</summary>
+    public (int Side, int Channel)[]? InRoom => IsMain ? Into : null;
+
+    static SoundPath From(AudioOutput output, IEnumerable<(int Side, int Device)> to, IEnumerable<(int Side, int App)> into) =>
+        new(SoundDevices.IdOf(output), [.. to], output.Key) { Into = [.. into.Distinct()] };
+
     /// <summary>The path of a source that plays into a pair of app channels. An app channel with mute, or without the solo of another one, sends nothing, and a device channel with mute gets nothing.</summary>
-    public static SoundPath Of(AudioOutput output, int pair) =>
-        new(SoundDevices.IdOf(output), [.. output.Routes.Where(r => pair >= 0 && (r.App - 1) / 2 == pair && output.IsHeard(r.App) && !output.IsDeviceMuted(r.Device)).Select(r => ((r.App - 1) % 2, r.Device))], output.Key);
+    public static SoundPath Of(AudioOutput output, int pair)
+    {
+        var routes = output.Routes.Where(r => pair >= 0 && (r.App - 1) / 2 == pair && output.IsHeard(r.App) && !output.IsDeviceMuted(r.Device)).ToArray();
+        return From(output, routes.Select(r => ((r.App - 1) % 2, r.Device)), routes.Select(r => ((r.App - 1) % 2, r.App)));
+    }
 
     /// <summary>The path of the test tone: from each app channel that has it on, and to each device channel that has it on. Mute and solo are true for the tone too.</summary>
-    public static SoundPath OfTone(AudioOutput output) =>
-        new(SoundDevices.IdOf(output), [.. output.Routes.Where(r => output.IsChannelTone(r.App) && output.IsHeard(r.App)).Select(r => r.Device)
-            .Union(Enumerable.Range(1, output.DeviceChannels).Where(output.IsDeviceTone)).Where(d => !output.IsDeviceMuted(d)).Select(d => (0, d))], output.Key);
+    public static SoundPath OfTone(AudioOutput output)
+    {
+        var routes = output.Routes.Where(r => output.IsChannelTone(r.App) && output.IsHeard(r.App)).ToArray();
+        return From(output, routes.Select(r => r.Device).Union(Enumerable.Range(1, output.DeviceChannels).Where(output.IsDeviceTone)).Where(d => !output.IsDeviceMuted(d)).Select(d => (0, d)),
+            routes.Where(r => !output.IsDeviceMuted(r.Device)).Select(r => (0, r.App)));
+    }
 
     /// <summary>
     /// How loud each channel of a sound is on each channel of the device: first all channels of the sound for the first channel of the
@@ -115,10 +129,10 @@ sealed class MixedSound : IDisposable
     long _found;
     bool _isOver, _isFull, _saidStart, _saidDevice;
     double _error, _level;
-    /// <summary>How loud the blocks are that the voice has: the largest sample of each short part, and the sample of the voice where the part ends.</summary>
-    readonly Queue<(long End, float Peak)> _peaks = new();
+    /// <summary>How loud the blocks are that the voice has: the largest sample of each side in each short part, and the sample of the voice where the part ends.</summary>
+    readonly Queue<(long End, float Left, float Right)> _peaks = new();
     long _given;
-    double _loud;
+    double _left, _right;
     const int PartsOfBlock = 5;
     SoundPath? _path;
     VoiceTap _tap = new(0);
@@ -199,7 +213,7 @@ sealed class MixedSound : IDisposable
             if (!wish.Loops) { Finish(); return; }
             _anchor %= round;
         }
-        (_next, _end, _isFull, _error, _path, _level, _played, _given, _loud) = (_anchor, Round, false, 0, null, 0, 0, 0, 0);
+        (_next, _end, _isFull, _error, _path, _level, _played, _given, _left, _right) = (_anchor, Round, false, 0, null, 0, 0, 0, 0, 0);
         _peaks.Clear();
         _voice = new(_engine!, _samples!.Channels, Blocks + 2, _block.Length);
         _tap = new(_block.Length / _samples.Channels);
@@ -276,21 +290,31 @@ sealed class MixedSound : IDisposable
             }
             _voice.Add(_block);
             int part = all / PartsOfBlock * channels;
-            for (int i = 0; i < PartsOfBlock; i++) _peaks.Enqueue((_given += all / PartsOfBlock, Loudest(_block.AsSpan(i * part, part))));
+            for (int i = 0; i < PartsOfBlock; i++)
+            {
+                var (left, right) = Loudest(_block.AsSpan(i * part, part), channels);
+                _peaks.Enqueue((_given += all / PartsOfBlock, left, right));
+            }
         }
         // What the room hears now is behind what the voice took.
-        double peak = 0;
+        (_left, _right) = (_left * 0.94, _right * 0.94);
         long heard = _voice!.Played - (long)(_engine!.Latency * _rate);
-        while (_peaks.TryPeek(out var next) && next.End <= heard) peak = Math.Max(peak, _peaks.Dequeue().Peak);
-        _loud = Math.Max(peak, _loud * 0.94);
-        LiveSignals.Loud(this, wish.Path.IsPrivate ? 0 : _loud * wish.Level, wish.Path.IsMain);
+        while (_peaks.TryPeek(out var next) && next.End <= heard)
+        {
+            _peaks.Dequeue();
+            (_left, _right) = (Math.Max(_left, next.Left), Math.Max(_right, next.Right));
+        }
+        double level = wish.Path.IsPrivate ? 0 : wish.Level;
+        LiveSignals.Loud(this, _left * level, _right * level, wish.Path.InRoom);
     }
 
-    static float Loudest(ReadOnlySpan<float> samples)
+    /// <summary>The largest sample of each side. A sound with one channel has it on both sides, and nobody hears more than two.</summary>
+    internal static (float Left, float Right) Loudest(ReadOnlySpan<float> samples, int channels)
     {
-        float most = 0;
-        foreach (float s in samples) most = Math.Max(most, Math.Abs(s));
-        return most;
+        float left = 0, right = 0;
+        int other = Math.Min(1, channels - 1);
+        for (int i = 0; i + other < samples.Length; i += channels) (left, right) = (Math.Max(left, Math.Abs(samples[i])), Math.Max(right, Math.Abs(samples[i + other])));
+        return (left, right);
     }
 
     void Apply(SoundWish wish)

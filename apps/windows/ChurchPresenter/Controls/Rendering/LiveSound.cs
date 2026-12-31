@@ -186,6 +186,8 @@ sealed class LiveSound : IDisposable
     int _rate, _channels;
     /// <summary>The least time that a sample waits, so that the next packet is there before the player needs it.</summary>
     double _hold = 0.025;
+    /// <summary>How loud each side is now, before the level and the mute.</summary>
+    double _left, _right;
     double _fade, _level, _speed, _delay, _stepped, _packet, _first, _began, _moved, _gap, _triedDevice = double.NegativeInfinity;
     long _played;
     bool _saidDevice;
@@ -223,10 +225,12 @@ sealed class LiveSound : IDisposable
 
     void Hear(ILiveSource source, double now, double passed)
     {
-        double peak = 0;
+        double falls = Math.Pow(10, -30 * passed / 20);
+        (_left, _right) = (_left * falls, _right * falls);
         while (source.Take(out double end) is { IsEmpty: false } samples)
         {
-            foreach (float s in samples) peak = Math.Max(peak, Math.Abs(s));
+            var (left, right) = MixedSound.Loudest(samples, _channels);
+            (_left, _right) = (Math.Max(_left, left), Math.Max(_right, right));
             _buffer.Write(samples, end);
             // The first packets show how late they come: the packet before this one was the newest sound until now.
             if (_hasPackets && now - _first < Learns) _hold = Math.Clamp(now - end + samples.Length / _channels / (double)_rate + 0.015, _hold, 0.1);
@@ -236,7 +240,7 @@ sealed class LiveSound : IDisposable
             Came?.Invoke();
         }
         // The meter goes up at once and down by 30 dB each second, so the eye can follow it.
-        Volatile.Write(ref _peak, Math.Max(peak, _peak * Math.Pow(10, -30 * passed / 20)));
+        Volatile.Write(ref _peak, Math.Max(_left, _right));
     }
 
     void Play(LiveWish wish, double now, double passed)
@@ -312,7 +316,8 @@ sealed class LiveSound : IDisposable
         double level = _engine!.IsSubstitute && !wish.Path.IsMain ? 0 : wish.Level * Math.Sin(_fade * Math.PI / 2);
         if (_path is null || _level != level) _voice!.Volume = level;
         (_path, _level) = (wish.Path, level);
-        LiveSignals.Loud(this, wish.Path.IsPrivate ? 0 : _peak * level, wish.Path.IsMain);
+        if (wish.Path.IsPrivate) level = 0;
+        LiveSignals.Loud(this, _left * level, _right * level, wish.Path.InRoom);
     }
 
     void EndVoice()
