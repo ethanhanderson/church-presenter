@@ -190,7 +190,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <SelectorBar x:Name="InsTabs" Margin="8,4,8,0" SelectionChanged="OnInspectorTab">
+                    <SelectorBar x:Name="InsTabs" AutomationProperties.Name="Properties of" Margin="8,4,8,0" SelectionChanged="OnInspectorTab">
                         <SelectorBarItem x:Name="InsPresentationTab" Text="Presentation" IsSelected="True" AutomationProperties.AutomationId="InsPresentationTab" />
                         <SelectorBarItem x:Name="InsSlideTab" Text="Slide" AutomationProperties.AutomationId="InsSlideTab" />
                     </SelectorBar>
@@ -297,7 +297,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="14" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1" Text="{x:Bind data:SlideActions.Label(Summary, IsEnabled), Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="OnActionMore" Tag="{x:Bind}" AutomationProperties.Name="More options" ToolTipService.ToolTip="More options">
+                                                <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" Click="OnActionMore" Tag="{x:Bind}" AutomationProperties.Name="{x:Bind data:SlideActions.MoreName(Summary), Mode=OneWay}" ToolTipService.ToolTip="More options">
                                                     <FontIcon Glyph="&#xE712;" FontSize="12" />
                                                 </Button>
                                             </Grid>

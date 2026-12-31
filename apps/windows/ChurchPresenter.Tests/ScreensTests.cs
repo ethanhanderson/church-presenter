@@ -78,6 +78,18 @@ public sealed class ScreensTests
 
     /// <summary>A library from before screens could be added has rows with a key, a look and a switch only.</summary>
     [TestMethod]
+    public void AnUndoGivesEveryScreenItsOutputsBack()
+    {
+        Live.SetOutputs(Screen("lobby"), [On(Side)]);
+        Live.SetOutputs(Screen("main"), [On(Wall)]);
+        var before = Shown();
+        Live.EditOutputs("Add output", Screen("main"), [On(Wall), On(Side)]);
+        Assert.IsEmpty(Screen("lobby").Outputs, "one display shows one screen");
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(before, Shown());
+    }
+
+    [TestMethod]
     public void AnOldLibraryKeepsItsScreens()
     {
         Assert.IsTrue(AppLibrary.SaveNow());

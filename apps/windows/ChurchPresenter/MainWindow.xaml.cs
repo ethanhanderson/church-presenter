@@ -75,7 +75,7 @@ public sealed partial class MainWindow : Window
         int w = Math.Min((int)(1600 * scale), (int)(work.Width * 0.94));
         int h = Math.Min((int)(960 * scale), (int)(work.Height * 0.94));
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
-        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = (int)(1100 * scale); p.PreferredMinimumHeight = (int)(700 * scale); }
+        if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = Math.Min((int)(1100 * scale), work.Width); p.PreferredMinimumHeight = Math.Min((int)(700 * scale), work.Height); }
 
         _keys = new(Root, Keys);
         _keys.Attach();
@@ -97,6 +97,37 @@ public sealed partial class MainWindow : Window
         .. _live.Macros.Select(m => new KeyAction(m.Shortcut, () => _live.RunShortcut(m.Shortcut))),
     ];
 
+    // ---- Messages ----
+    DispatcherTimer? _noteEnds;
+    readonly Windows.UI.ViewManagement.UISettings _windows = new();
+
+    void OnNoted(string text) => DispatcherQueue.TryEnqueue(() => ShowNote(text));
+
+    /// <summary>Shows one line over the page for as long as a person needs to read it, and gives it to a screen reader.</summary>
+    void ShowNote(string text)
+    {
+        NoteText.Text = text;
+        NoteBox.OpacityTransition = _windows.AnimationsEnabled ? new ScalarTransition { Duration = TimeSpan.FromMilliseconds(150) } : null;
+        NoteBox.Opacity = 1;
+        _noteEnds ??= Ui.Pause(2000, () => NoteBox.Opacity = 0);
+        _noteEnds.Stop();
+        _noteEnds.Interval = TimeSpan.FromMilliseconds(Math.Min(9000, 1800 + 65 * text.Length));
+        _noteEnds.Start();
+        Speak(text);
+    }
+
+    void Speak(string text) => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(Nav)?.RaiseNotificationEvent(
+        Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other, Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.MostRecent, text, "ChurchPresenterNote");
+
+    readonly Dictionary<InfoBar, string> _barSaid = [];
+    /// <summary>A bar speaks for itself when it opens. When its text changes while it is open, this says the new text.</summary>
+    void SpeakBar(InfoBar bar, bool wasOpen)
+    {
+        var text = $"{bar.Title}. {bar.Message}";
+        if (wasOpen && _barSaid.GetValueOrDefault(bar) != text) Speak(text);
+        _barSaid[bar] = text;
+    }
+
     readonly HashSet<Data.Macro> _watched = [];
     void WatchMacros()
     {
@@ -110,6 +141,11 @@ public sealed partial class MainWindow : Window
         _live.Macros.CollectionChanged += (_, _) => WatchMacros();
         Shortcuts.Changed += () => { foreach (var l in _live.Layers) l.KeyChanged(); };
         WatchMacros();
+        _live.Noted += OnNoted;
+        void ShowSearchTip() => ToolTipService.SetToolTip(Search, Shortcuts.Tip("Search songs, verses, media, and commands", "Search"));
+        ShowSearchTip();
+        Shortcuts.Changed += ShowSearchTip;
+        Closed += (_, _) => { _live.Noted -= OnNoted; Shortcuts.Changed -= ShowSearchTip; };
         _live.OutputChanged += UpdateGroupTips;
         _live.OutputChanged += ShowScreensState;
         OutputWindows.Changed += ShowScreensState;
@@ -142,7 +178,9 @@ public sealed partial class MainWindow : Window
             if (Nav.SettingsItem is not NavigationViewItem item) return;
             int found = SetupChecks.Found.Count;
             item.InfoBadge = found == 0 ? null : new InfoBadge { Style = (Style)Application.Current.Resources["CautionDotInfoBadgeStyle"] };
-            ToolTipService.SetToolTip(item, found == 0 ? "Settings" : found == 1 ? $"Settings. {SetupChecks.Found[0].Text}." : $"Settings. {found} things need attention.");
+            var tip = found == 0 ? "Settings" : $"Settings. {found switch { 1 => "1 thing needs", _ => $"{found} things need" }} attention: {string.Join(". ", SetupChecks.Found.Take(4).Select(f => f.Text))}{(found > 4 ? ", and more" : "")}.";
+            ToolTipService.SetToolTip(item, tip);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, tip);
         }
         SetupChecks.Changed += Show;
         MediaBin.Changed += Soon;
@@ -240,6 +278,7 @@ public sealed partial class MainWindow : Window
             CaptureBar.Message = $"{Ui.Sentence(bad.Trouble)}.{(bad.IsRunning ? bad.Settings.IsStream ? " The app keeps trying." : "" : bad.Settings.IsStream || bad.Place.Length == 0 ? "" : $" The file is in {bad.Settings.Place}.")}";
             CaptureBarButton.Visibility = Ui.Vis(!bad.IsRunning && Captures.All.Contains(bad.Preset));
         }
+        if (show) SpeakBar(CaptureBar, CaptureBar.IsOpen);
         if (CaptureBar.IsOpen != show) CaptureBar.IsOpen = show;
         CaptureBar.Visibility = Ui.Vis(show);
     }
@@ -281,12 +320,13 @@ public sealed partial class MainWindow : Window
             LibraryBarButton.Content = action;
             LibraryBarButton.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
             LibraryBar.Visibility = Visibility.Visible;
+            SpeakBar(LibraryBar, LibraryBar.IsOpen);
             LibraryBar.IsOpen = true;
         }
         LibraryBarFolder.Visibility = Ui.Vis(AppLibrary.Store is null && Directory.Exists(AppLibrary.Folder));
         if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, "Your library did not open", $"{AppLibrary.Problem} The app is empty until then, and it saves nothing.", "Try again", false); return; }
         if (AppLibrary.SaveError.Length > 0) { Say(InfoBarSeverity.Error, "Your changes are not saved", $"{AppLibrary.SaveError} The app tries again every few seconds. Do not close it until this message goes away.", "Library settings", false); return; }
-        if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, "No backup was made today", $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
+        if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, AppLibrary.BackupErrorTitle, $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
         if (!_reportRead)
         {
             var from = store.Report.RestoredFrom is { } at ? $"The app went back to the backup of {at:MMM d, h:mm tt}. Changes made after that are not in it." : "The app found no backup, so it started a new library.";
@@ -336,9 +376,11 @@ public sealed partial class MainWindow : Window
         else if (show)
         {
             (ScreensBar.Severity, ScreensBar.Title, ScreensBar.IsClosable) = (InfoBarSeverity.Error, $"{string.Join(" and ", lost.Select(s => s.Name))} lost {(lost.Count == 1 ? "its" : "their")} display", true);
-            ScreensBar.Message = $"{string.Join(", ", lost.Select(s => s.MissingDisplays).Distinct())} is not connected. The picture comes back when the display does.";
+            var gone = lost.SelectMany(s => s.Outputs.Where(o => o.IsMissing).Select(o => o.DisplayName)).Distinct().ToList();
+            ScreensBar.Message = $"{string.Join(" and ", gone)} {(gone.Count == 1 ? "is" : "are")} not connected. The picture comes back when the display does.";
             ScreensBarButton.Content = "Screens";
         }
+        if (show) SpeakBar(ScreensBar, ScreensBar.IsOpen);
         if (ScreensBar.IsOpen != show) ScreensBar.IsOpen = show;
         ScreensBar.Visibility = Ui.Vis(show);
     }

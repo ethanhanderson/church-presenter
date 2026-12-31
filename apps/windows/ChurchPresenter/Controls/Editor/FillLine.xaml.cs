@@ -66,8 +66,8 @@ public sealed partial class FillLine : UserControl
             if (tip is not null) ToolTipService.SetToolTip(on, tip);
         }
         Named(Open, $"{row.List.Thing} {row.Place}, {use.Title}", "", null);
-        Named(Eye, use.IsOn ? "Hide" : "Show", "On", use.IsOn ? "Hide" : "Show");
-        Named(Gone, "Remove", "Remove", "Remove");
+        Named(Eye, $"{(use.IsOn ? "Hide" : "Show")} {row.List.Thing.ToLowerInvariant()} {row.Place}", "On", use.IsOn ? "Hide" : "Show");
+        Named(Gone, $"Remove {row.List.Thing.ToLowerInvariant()} {row.Place}", "Remove", "Remove");
         if (!Opacity100.IsLoaded) AutomationProperties.SetAutomationId(Opacity100, $"{row.List.Id}{row.Place}Opacity");
     }
 

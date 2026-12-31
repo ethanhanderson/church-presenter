@@ -7,6 +7,8 @@ namespace ChurchPresenter.Data;
 /// </summary>
 public sealed partial class LiveState
 {
+    public static string SlidesText(int count) => count == 1 ? "1 slide" : $"{count} slides";
+
     /// <summary>The seconds that a slide stays, or 0 when it waits for the operator.</summary>
     public static int SecondsOf(Slide slide) => slide.Item is { HasWords: true } item ? slide.Seconds ?? item.Seconds : 0;
 

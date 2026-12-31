@@ -39,7 +39,8 @@ public sealed class PropItem : Observable, ISelectable, IContent
     /// <summary>Drawn behind the prop in the editor only, to see it better. Never on a screen.</summary>
     public Color EditorBackground { get => _editorBackground; set => Set(ref _editorBackground, value); }
     bool _live;
-    [JsonIgnore] public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(Tip)); Raise(nameof(Status)); Raise(nameof(Counting)); } } }
+    [JsonIgnore] public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(SpokenName)); Raise(nameof(Tip)); Raise(nameof(Status)); Raise(nameof(Counting)); } } }
+    public string SpokenName => IsLive ? $"{Name}, on screen" : Name;
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
     public string Tip => Counting ? $"{Name} is on and clears in {Span(ClearsIn)}. Click to clear it now." : IsLive ? $"{Name} is on. Click to clear it."
         : ClearsAtEnd && VideoSeconds > 0 ? $"Show {Name} until its video ends" : AutoClear > 0 ? $"Show {Name} for {Span(AutoClear)}" : $"Show {Name}";

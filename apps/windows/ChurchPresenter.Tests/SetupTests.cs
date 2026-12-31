@@ -200,6 +200,19 @@ public sealed class SetupTests
     }
 
     [TestMethod]
+    public void TheRowOfAStepSaysThatItDoesNothing()
+    {
+        var step = new RunMacroStep { Macro = "Nobody" };
+        var row = Pages.Macros.StepRow.For(step);
+        row.Warn();
+        Assert.AreEqual("This step does nothing: there is no macro Nobody.", row.Warning);
+        StringAssert.EndsWith(row.RowName, ", does nothing");
+        Live.Macros.Add(new Macro { Name = "Nobody" });
+        row.Warn();
+        Assert.AreEqual("", row.Warning, "the macro is there now");
+    }
+
+    [TestMethod]
     public void AMacroThatCannotRunAndAKeyWithTwoUses()
     {
         var m = new Macro { Name = "Broken" };
@@ -209,6 +222,7 @@ public sealed class SetupTests
         Live.Macros.Add(m);
         var found = Of(SetupArea.Macros).Single();
         Assert.AreEqual(("Broken has a step that cannot run", (object)m), (found.Text, found.Item));
+        Assert.AreEqual(1, found.Step, "the page opens at this step");
         StringAssert.StartsWith(found.Detail, "Step 2: ");
         m.Steps[1].IsEnabled = false;
         Assert.IsEmpty(Of(SetupArea.Macros), "a step that is off does not run");

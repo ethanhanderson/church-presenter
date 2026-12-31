@@ -88,10 +88,10 @@
                                 <FontIcon Glyph="&#xE72E;" FontSize="14" />
                             </ToggleButton>
                             <ToggleButton Width="32" Height="32" Padding="0" IsChecked="{x:Bind IsOn, Mode=OneWay}" Click="OnToggleOn" Visibility="{x:Bind local:Ui.Vis(TakesContent)}"
-                                          ToolTipService.ToolTip="Show or clear" AutomationProperties.Name="Show or clear">
+                                          ToolTipService.ToolTip="Show or clear" AutomationProperties.Name="{x:Bind local:LayersPanel.RowName(Name, 'show or clear'), Mode=OneWay}">
                                 <FontIcon Glyph="&#xE7B3;" FontSize="14" />
                             </ToggleButton>
-                            <Button Width="32" Height="32" Padding="0" Click="OnRemove" Visibility="{x:Bind local:Ui.Vis(IsCustom)}" ToolTipService.ToolTip="Remove layer" AutomationProperties.Name="Remove layer">
+                            <Button Width="32" Height="32" Padding="0" Click="OnRemove" Visibility="{x:Bind local:Ui.Vis(IsCustom)}" ToolTipService.ToolTip="Remove layer" AutomationProperties.Name="{x:Bind local:LayersPanel.RowName(Name, 'remove'), Mode=OneWay}">
                                 <FontIcon Glyph="&#xE74D;" FontSize="14" />
                             </Button>
                         </StackPanel>
@@ -103,9 +103,9 @@
                             <TextBox Text="{x:Bind Content, Mode=OneWay}" Visibility="{x:Bind local:Ui.Vis(IsText)}" LostFocus="OnTextCommit" KeyDown="OnTextKey" PlaceholderText="Text to show" AutomationProperties.Name="Layer text" />
                             <ComboBox ItemsSource="{x:Bind local:LayersPanel.ShaderNames}" SelectedItem="{x:Bind Content, Mode=OneWay}" Visibility="{x:Bind local:Ui.Vis(IsShader)}" SelectionChanged="OnPick" Loaded="OnPickLoaded" HorizontalAlignment="Stretch" AutomationProperties.Name="Shader" />
                             <ComboBox ItemsSource="{x:Bind local:LayersPanel.VideoNames}" SelectedItem="{x:Bind Content, Mode=OneWay}" Visibility="{x:Bind local:Ui.Vis(IsVideo)}" SelectionChanged="OnPick" Loaded="OnPickLoaded" HorizontalAlignment="Stretch" PlaceholderText="Pick a video" AutomationProperties.Name="Video" />
-                            <DropDownButton Visibility="{x:Bind local:Ui.Vis(IsColor)}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="Wash color">
+                            <DropDownButton Visibility="{x:Bind local:Ui.Vis(IsColor)}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="{x:Bind local:LayersPanel.RowName(Name, 'color'), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Border Width="16" Height="16" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" Background="{x:Bind local:LayersPanel.Swatch(Content), Mode=OneWay}" />
+                                    <Border Width="16" Height="16" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" Background="{x:Bind local:LayersPanel.Swatch(Content), Mode=OneWay}" />
                                     <TextBlock Text="{x:Bind Content, Mode=OneWay}" />
                                 </StackPanel>
                                 <DropDownButton.Flyout>

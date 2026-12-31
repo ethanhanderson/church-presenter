@@ -27,6 +27,7 @@ public sealed partial class LayersPanel : UserControl
     public static double Percent(double opacity) => Math.Round(opacity * 100);
     public static string OpacityName(string name) => $"{name} opacity";
     public static string LockName(string name) => $"Lock {name}";
+    public static string RowName(string name, string what) => $"{name}, {what}";
     public static string PlaceName(string name) => $"Place and blend of {name}";
 
     void OnToggleLock(object sender, RoutedEventArgs e)

@@ -87,10 +87,31 @@ public sealed class CueSelection
         }
         else if (e.Key == VirtualKey.Delete && _delete is not null && Current is { } item)
         {
+            // The item takes the focus with it, so the item beside it gets that. Else the arrows and the next Delete would go somewhere else.
+            var options = new FindNextElementOptions { SearchRoot = _list };
+            var beside = new[] { FocusNavigationDirection.Right, FocusNavigationDirection.Down, FocusNavigationDirection.Left, FocusNavigationDirection.Up }
+                .Select(d => FocusManager.FindNextElement(d, options)).OfType<Control>().Select(ItemOf).FirstOrDefault(i => i is not null && !ReferenceEquals(i, item));
             Select(null);
             _delete(item);
             e.Handled = true;
+            if (beside is null || !_list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Focus(beside))) return;
         }
+    }
+
+    /// <summary>Gives the focus to the control that shows this item, if there is one.</summary>
+    void Focus(ISelectable item)
+    {
+        Control? Find(DependencyObject at)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++)
+            {
+                var child = VisualTreeHelper.GetChild(at, i);
+                if (child is Control { IsTabStop: true } c && ReferenceEquals(ItemOf(c), item)) return c;
+                if (Find(child) is { } found) return found;
+            }
+            return null;
+        }
+        if (_list.IsLoaded) Find(_list)?.Focus(FocusState.Keyboard);
     }
 
     static FocusNavigationDirection? Arrow(VirtualKey key) => key switch

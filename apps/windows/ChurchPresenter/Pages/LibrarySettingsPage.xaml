@@ -37,7 +37,10 @@
                 <TextBlock Text="Media files" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
                 <tk:SettingsExpander x:Name="MissingCard" Header="Missing files" AutomationProperties.AutomationId="MissingFiles">
                     <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE7BA;" /></tk:SettingsExpander.HeaderIcon>
-                    <Button Content="Check now" Click="OnCheck" AutomationProperties.AutomationId="CheckFiles" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="FindInButton" Content="Find in a folder…" Click="OnFindIn" ToolTipService.ToolTip="Looks in a folder, a USB drive, or a disk for the same files, also when they have other names now" AutomationProperties.AutomationId="FindInFolder" />
+                        <Button Content="Check now" Click="OnCheck" AutomationProperties.AutomationId="CheckFiles" />
+                    </StackPanel>
                     <tk:SettingsExpander.ItemTemplate>
                         <DataTemplate x:DataType="local:LibraryLine">
                             <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail}">
@@ -75,7 +78,10 @@
                 <TextBlock Text="Backups" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
                 <tk:SettingsExpander x:Name="BackupCard" Header="Backups" AutomationProperties.AutomationId="LibraryBackups">
                     <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE81C;" /></tk:SettingsExpander.HeaderIcon>
-                    <Button Content="Back up now" Click="OnBackUp" AutomationProperties.AutomationId="BackUpNow" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="RestoreFileButton" Content="Restore from a file…" Click="OnRestoreFile" ToolTipService.ToolTip="For a backup from the second folder, or from another PC" AutomationProperties.AutomationId="RestoreFromFile" />
+                        <Button Content="Back up now" Click="OnBackUp" AutomationProperties.AutomationId="BackUpNow" />
+                    </StackPanel>
                     <tk:SettingsExpander.ItemTemplate>
                         <DataTemplate x:DataType="local:LibraryLine">
                             <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail}">
@@ -84,6 +90,14 @@
                         </DataTemplate>
                     </tk:SettingsExpander.ItemTemplate>
                 </tk:SettingsExpander>
+
+                <tk:SettingsCard x:Name="SecondCard" Header="Second backup folder" AutomationProperties.AutomationId="SecondBackup">
+                    <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B7;" /></tk:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="SecondStop" Content="Stop" Click="OnSecondStop" AutomationProperties.Name="Stop the second backup" AutomationProperties.AutomationId="SecondBackupStop" />
+                        <Button Content="Choose a folder…" Click="OnSecondFolder" AutomationProperties.AutomationId="SecondBackupChoose" />
+                    </StackPanel>
+                </tk:SettingsCard>
 
                 <StackPanel x:Name="UnreadableBlock" Spacing="4" Visibility="Collapsed">
                     <TextBlock Text="Items that cannot be read" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />

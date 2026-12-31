@@ -22,10 +22,11 @@
         <StackPanel x:Name="GradientPanel" Spacing="8">
             <editor:GradientBar x:Name="Bar" Changed="OnStops" ChosenChanged="OnChosen" />
             <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <editor:NumberField x:Name="At" Sign="&#xE819;" Label="Place of this color" Minimum="0" Maximum="100" Unit="%" AutomationProperties.AutomationId="FillAt" />
-                <Button Grid.Column="1" Style="{StaticResource EditorPanelButtonStyle}" Click="OnReverse" ToolTipService.ToolTip="Turn the colors around" AutomationProperties.Name="Turn the colors around" AutomationProperties.AutomationId="FillReverse"><FontIcon Glyph="&#xE8AB;" FontSize="14" /></Button>
-                <Button x:Name="RemoveStop" Grid.Column="2" Style="{StaticResource EditorPanelButtonStyle}" Click="OnRemoveStop" ToolTipService.ToolTip="Remove this color" AutomationProperties.Name="Remove this color" AutomationProperties.AutomationId="FillRemoveStop"><FontIcon Glyph="&#xE74D;" FontSize="14" /></Button>
+                <Button Grid.Column="1" Style="{StaticResource EditorPanelButtonStyle}" Click="OnAddStop" ToolTipService.ToolTip="Add a color. A click on the bar does that too" AutomationProperties.Name="Add a color" AutomationProperties.AutomationId="FillAddStop"><FontIcon Glyph="&#xE710;" FontSize="14" /></Button>
+                <Button Grid.Column="2" Style="{StaticResource EditorPanelButtonStyle}" Click="OnReverse" ToolTipService.ToolTip="Turn the colors around" AutomationProperties.Name="Turn the colors around" AutomationProperties.AutomationId="FillReverse"><FontIcon Glyph="&#xE8AB;" FontSize="14" /></Button>
+                <Button x:Name="RemoveStop" Grid.Column="3" Style="{StaticResource EditorPanelButtonStyle}" Click="OnRemoveStop" ToolTipService.ToolTip="Remove this color" AutomationProperties.Name="Remove this color" AutomationProperties.AutomationId="FillRemoveStop"><FontIcon Glyph="&#xE74D;" FontSize="14" /></Button>
             </Grid>
             <Grid ColumnSpacing="8" RowSpacing="8">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>

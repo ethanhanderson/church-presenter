@@ -485,7 +485,7 @@ public sealed class MacroTrigger : Observable
         TriggerKind.LookLive => Value.Length == 0 ? "When the look changes" : $"When look {Value} goes live",
         TriggerKind.VariableChanges => $"When variable {Value} changes",
         TriggerKind.Midi => Value.Length == 0 ? "When a MIDI signal comes: choose it" : $"When MIDI {Value} comes",
-        _ => $"When a {Value} slide goes live",
+        _ => $"When {(Value.Length > 0 && "AEIOUaeiou".Contains(Value[0]) ? "an" : "a")} {Value} slide goes live",
     };
     public static string KindName(TriggerKind k) => k switch
     {

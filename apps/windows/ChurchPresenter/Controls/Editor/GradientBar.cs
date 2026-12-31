@@ -117,6 +117,14 @@ public sealed partial class GradientBar : Grid
         ChosenChanged?.Invoke();
     }
 
+    /// <summary>Adds a color in the largest gap, for a person who does not click on the bar.</summary>
+    public void Add()
+    {
+        var places = _stops.Select(s => s.At).Append(0).Append(1).Order().ToList();
+        int widest = Enumerable.Range(0, places.Count - 1).MaxBy(i => places[i + 1] - places[i]);
+        Insert((places[widest] + places[widest + 1]) / 2);
+    }
+
     public void Remove()
     {
         if (_stops.Count <= 2) return;

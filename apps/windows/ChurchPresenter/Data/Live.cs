@@ -278,7 +278,7 @@ public sealed class ServiceItem : Observable, IContent
     public ItemKind Kind { get; init; }
     string _arrangement = "";
     /// <summary>The arrangement the Show page plays, by name. It belongs to the service: each service can play the same song its own way.</summary>
-    [JsonIgnore] public string Arrangement { get => _arrangement; set { if (Set(ref _arrangement, value)) Raise(nameof(OutlineDetail)); } }
+    [JsonIgnore] public string Arrangement { get => _arrangement; set { if (Set(ref _arrangement, value)) { Raise(nameof(OutlineDetail)); Raise(nameof(SpokenName)); } } }
     /// <summary>The arrangement a service plays when it did not choose one: the one marked in the library.</summary>
     public Guid? DefaultArrangement { get; set; }
     /// <summary>The item's arrangements; empty until <see cref="SongEdit.EnsureArrangements"/> makes them.</summary>
@@ -330,7 +330,7 @@ public sealed class ServiceItem : Observable, IContent
     public bool IsElsewhere => OtherLayer is not null;
     public string PlaceGlyph => OtherLayer?.Glyph ?? "";
     public string PlaceTip => OtherLayer is not { } l ? "" : l.Kind == LayerKind.Stage ? "Shows on the stage screens only" : $"Shows on the layer {l.Name}";
-    internal void RaisePlace() { foreach (var name in new[] { nameof(IsAnnouncements), nameof(IsElsewhere), nameof(PlaceGlyph), nameof(PlaceTip) }) Raise(name); }
+    internal void RaisePlace() { foreach (var name in new[] { nameof(IsAnnouncements), nameof(IsElsewhere), nameof(PlaceGlyph), nameof(PlaceTip), nameof(SpokenName) }) Raise(name); }
     double _textScale = 1;
     /// <summary>
     /// The item's text size against its theme, from the item menu. ProPresenter's Text button formats selected slides;
@@ -343,9 +343,11 @@ public sealed class ServiceItem : Observable, IContent
     /// Slide and verse counts are left out; the run header gives them.
     /// </summary>
     public string OutlineDetail => Kind switch { ItemKind.Song => Arrangement, ItemKind.Media => Detail, _ => "" };
+    /// <summary>What a screen reader says for its row in the outline: all that the row shows with icons and small text.</summary>
+    public string SpokenName => string.Join(", ", new[] { Title, OutlineDetail, HasMissingFile && !IsMissing ? "a file is missing" : "", PlaceTip, IsLive ? "on screen" : "" }.Where(t => t.Length > 0));
     bool _live;
     /// <summary>True for an item that holds a live slide. The outline shows it as the selected row.</summary>
-    [JsonIgnore] public bool IsLive { get => _live; set => Set(ref _live, value); }
+    [JsonIgnore] public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(SpokenName)); } }
 
     /// <summary>The arrangement that the library marks for this song, else the one named "Default", else the first one.</summary>
     internal SongArrangement? MarkedArrangement =>
@@ -428,6 +430,8 @@ public sealed class ServiceSection : List<ServiceItem>
     public Color? Color { get; set; }
     /// <summary>The same for a binding: transparent for a plain header.</summary>
     public Color Tint => Color ?? default;
+    /// <summary>A screen reader takes the name of a group from here.</summary>
+    public override string ToString() => Name;
 }
 
 /// <summary>
@@ -1064,10 +1068,11 @@ public sealed partial class LiveState : Observable
     /// edit of the same presentation. A second use in one service gets its own object, with its own arrangement.
     /// </summary>
     /// <param name="under">The header that gets it as its last item; null for the last header.</param>
-    public ServiceItem AddToService(LibraryEntry e, ServiceSection? under = null)
+    /// <param name="index">The place under the header; null for its end.</param>
+    public ServiceItem AddToService(LibraryEntry e, ServiceSection? under = null, int? index = null)
     {
         var item = Library.ForService(e.Id, e.Title);
-        AddItem(item, under);
+        AddItem(item, under, index);
         return item;
     }
 
@@ -1089,12 +1094,12 @@ public sealed partial class LiveState : Observable
         }
     }
 
-    /// <summary>Puts a planned passage at the end of the service, as its own item.</summary>
-    public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null, ServiceSection? under = null)
+    /// <summary>Puts a planned passage in the service, as its own item. No header gives the last one, and no index the end.</summary>
+    public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null, ServiceSection? under = null, int? index = null)
     {
         var section = under is not null && Service.Contains(under) ? under : LastSection;
         var placed = ThemeCatalog.DressNew(ScriptureItem(Scripture.Match(reference, out _) ?? throw new ArgumentException($"{reference} is not in this app"), translation, verses, options ?? ScriptureOptions.Last, section.Name));
-        AddItem(placed, section);
+        AddItem(placed, section, index);
         Scripture.Remember(placed.Scripture!.Reference);
         return placed;
     }
@@ -1143,7 +1148,7 @@ public sealed partial class LiveState : Observable
             {
                 if (there) target.Slides.InsertRange(Math.Min(at, target.Slides.Count), added); else target.Slides.RemoveAll(added.Contains);
                 for (int i = 0; i < target.Slides.Count; i++) target.Slides[i].Number = i + 1;
-                target.Detail = $"{target.Slides.Count} slides";
+                target.Detail = SlidesText(target.Slides.Count);
                 RebuildSlides();
             }
             UndoStack.Edit.Do($"Add {Scripture.Reference(passage, verses)}", () => Put(true), () => Put(false));

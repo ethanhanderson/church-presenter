@@ -17,7 +17,7 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Ellipse x:Name="Dot" Width="10" Height="10" VerticalAlignment="Center" />
-            <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock x:Name="TitleText" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
             <StackPanel x:Name="LiveMark" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="Collapsed">
                 <Ellipse Width="8" Height="8" Fill="{ThemeResource LiveBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="On screen now" Style="{StaticResource CaptionTextBlockStyle}" />

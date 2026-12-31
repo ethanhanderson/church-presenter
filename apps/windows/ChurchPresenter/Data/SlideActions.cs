@@ -109,6 +109,8 @@ public sealed record SlideActionChoice(SlideActionGroup Group, IReadOnlyList<str
 
 public static class SlideActions
 {
+    public static string MoreName(string action) => $"More options, {action}";
+
     /// <summary>
     /// The add menu, built from what the show has now: layers to clear, media and audio files, timers, props, looks,
     /// stage layouts, messages and macros.

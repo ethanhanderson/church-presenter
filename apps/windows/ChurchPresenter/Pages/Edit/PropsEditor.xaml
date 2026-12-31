@@ -51,7 +51,7 @@
                     <FontIcon Glyph="&#xE7A6;" FontSize="16" />
                 </Button>
                 <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />
-                <Button x:Name="PropShow" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="PropShow">
+                <Button x:Name="PropShow" Style="{StaticResource BarButtonStyle}" AutomationProperties.Name="{x:Bind PropShowText.Text, Mode=OneWay}" AutomationProperties.AutomationId="PropShow">
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon x:Name="PropShowIcon" Glyph="&#xE768;" FontSize="16" /><TextBlock x:Name="PropShowText" Text="Show prop" /></StackPanel>
                 </Button>
             </StackPanel>

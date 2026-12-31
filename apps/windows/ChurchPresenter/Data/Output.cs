@@ -90,6 +90,12 @@ public sealed record OutputSnapshot(
 /// ProPresenter undoes only the last clear; here every change is a point to return to.
 /// A macro run also keeps the moment before it, so the whole run undoes in one step.
 /// </summary>
+public sealed record NoteLine(DateTime Time, string Text)
+{
+    public string TimeText => Time.ToString("T", System.Globalization.CultureInfo.CurrentCulture);
+    public override string ToString() => $"{Text}, {TimeText}";
+}
+
 public sealed class HistoryEntry
 {
     public DateTime Time { get; init; } = DateTime.Now;

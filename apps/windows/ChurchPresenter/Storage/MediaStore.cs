@@ -324,6 +324,47 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
         return Organize();
     }
 
+    /// <summary>
+    /// Looks for the missing files in a folder outside the library, by content, and copies each one in. Returns how many it found. The folder
+    /// stays as it is, and a name counts for nothing: another video with the same name is not the one that a slide plays.
+    /// </summary>
+    public int FindIn(string folder, Func<string, MediaFacts>? probe = null, CancellationToken cancel = default)
+    {
+        var gone = store.Read(db => db.Files.ToList()).Where(r => !IsHere(r)).ToList();
+        int found = 0;
+        foreach (var at in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 24 }))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (gone.Count == 0) break;
+            StoredFile? row;
+            try
+            {
+                // To read each file of a large disk takes hours, so only one with the length of a missing file is read.
+                long length = new FileInfo(at).Length;
+                if (!gone.Any(r => r.Bytes == length)) continue;
+                var hash = MediaFiles.Hash(at);
+                row = gone.Find(r => r.Sha256 == hash);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; } // Another program has it open.
+            if (row is null) continue;
+            // The type is the one of the row, because the file can have lost its extension.
+            var file = Take("found" + row.Extension, to => files.Copy(at, to, null, cancel), probe);
+            try
+            {
+                lock (_gate)
+                {
+                    bool stored = IsStored(file);
+                    store.Write(db => { Own(db, file, stored); });
+                }
+            }
+            finally { Discard(file); }
+            gone.Remove(row);
+            found++;
+        }
+        if (found > 0) Organize();
+        return found;
+    }
+
     // ---- Organize ----
 
     /// <summary>

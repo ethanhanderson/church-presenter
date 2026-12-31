@@ -5,6 +5,7 @@ using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace ChurchPresenter.Pages;
 
@@ -68,6 +69,7 @@ public sealed partial class LibrarySettingsPage : Page
         _ = MeasureAsync(store.Paths);
 
         Set(MissingCard, MediaBin.Items.Where(i => i.IsMissing).Select(i => new LibraryLine(i.Name, i.Folder.Length > 0 ? $"{(i.IsAudio ? "Audio" : "Media")} · {i.Folder}" : i.IsAudio ? "Audio" : "Media", i)), "Every media file is in the library.");
+        FindInButton.Visibility = Ui.Vis(MediaBin.Items.Any(i => i.IsMissing));
         _ = LookForUnknownAsync(AppLibrary.Media!);
 
         var deleted = AppLibrary.RecentlyDeleted();
@@ -77,6 +79,8 @@ public sealed partial class LibrarySettingsPage : Page
 
         Set(BackupCard, store.Backups().Select(b => new LibraryLine(char.ToUpper(When(b.Time)[0], CultureInfo.CurrentCulture) + When(b.Time)[1..], Size(new FileInfo(b.File).Length) + (b.File.Contains("before", StringComparison.Ordinal) ? $" · made {Path.GetFileNameWithoutExtension(b.File)[(Path.GetFileNameWithoutExtension(b.File).IndexOf("before", StringComparison.Ordinal))..]}" : ""), b.File)),
             "No backup yet.", "One each day, for the last 10 days. A backup has all content but not the media files, which stay in the library folder.", "backup");
+
+        ShowSecond();
 
         var bad = AppLibrary.Unreadable;
         UnreadableBlock.Visibility = Ui.Vis(bad.Count > 0);
@@ -144,6 +148,23 @@ public sealed partial class LibrarySettingsPage : Page
                 found > 0 ? $"{(found == 1 ? "1 file that was" : $"{found} files that were")} moved or renamed went back to {(found == 1 ? "its" : "their")} place." : "");
     }
 
+    async void OnFindIn(object sender, RoutedEventArgs e)
+    {
+        if (!FindInButton.IsEnabled || await Ask.FolderAsync(this, PickerLocationId.ComputerFolder) is not { } folder) return;
+        int before = MediaBin.Items.Count(i => i.IsMissing), found;
+        FindInButton.IsEnabled = false;
+        Say(InfoBarSeverity.Informational, "Looking for the missing files", $"In {folder}. A large disk takes some minutes.");
+        try { found = await MediaBin.FindInAsync(folder); }
+        // The library closed meanwhile, or the disk is gone.
+        catch (Exception x) when (AppLibrary.IsDiskError(x) || x is ObjectDisposedException or InvalidOperationException) { Say(InfoBarSeverity.Error, "The search did not finish", (x.InnerException ?? x).Message); return; }
+        finally { FindInButton.IsEnabled = true; }
+        if (!AppLibrary.IsOpen) return;
+        int left = MediaBin.Items.Count(i => i.IsMissing);
+        Say(found == 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, found == 0 ? "None of the missing files is in that folder" : before - left == 1 ? "1 media item has its file again" : $"{before - left} media items have their files again",
+            left == 0 ? "" : $"{(left == 1 ? "1 is" : $"{left} are")} still missing. “Find file…” gives an item another file.");
+        Fill();
+    }
+
     async void OnFindFile(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LibraryLine { Item: BinItem i } }) return;
@@ -198,9 +219,41 @@ public sealed partial class LibrarySettingsPage : Page
 
     void OnBackUp(object sender, RoutedEventArgs e) => Do("The library is backed up", "No backup was made", () =>
     {
-        if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
-        AppLibrary.Store!.Backup();
+        AppLibrary.BackUpNow();
     });
+
+    async void OnRestoreFile(object sender, RoutedEventArgs e)
+    {
+        if (await Ask.BackupAsync(this) is not { } file || !AppLibrary.IsOpen) return;
+        Ask.Confirm(RestoreFileButton, $"Go back to the library in “{Path.GetFileName(file)}”? The library of now is backed up first. Screens go blank.", "Restore", () => Do("This is the library of that file", "The backup was not restored", () => AppLibrary.Restore(file)));
+    }
+
+    void ShowSecond()
+    {
+        bool on = AppLibrary.BackupFolder.Length > 0;
+        SecondCard.Description = on ? $"{AppLibrary.BackupFolder}\nEach backup goes there too. Media files are not in it."
+            : "A copy of each backup on another disk, a USB drive, or a network folder. The library stays safe when the disk of this PC fails.";
+        SecondStop.Visibility = Ui.Vis(on);
+    }
+
+    async void OnSecondFolder(object sender, RoutedEventArgs e)
+    {
+        if (await Ask.FolderAsync(this, PickerLocationId.ComputerFolder) is not { } folder || AppLibrary.Store is not { } store) return;
+        // A folder that Windows does not let the app write to must show now, not at the next backup.
+        try { await Task.Run(() => { if (store.Backups().Count == 0) store.Backup(); store.CopyBackup(folder); }); }
+        catch (Exception x) when (AppLibrary.IsDiskError(x)) { Say(InfoBarSeverity.Error, "That folder cannot have the backups", (x.InnerException ?? x).Message); return; }
+        if (AppLibrary.Store != store) return;
+        AppLibrary.SetBackupFolder(folder);
+        ShowSecond();
+        Say(InfoBarSeverity.Success, "The backups go to a second folder", folder);
+    }
+
+    void OnSecondStop(object sender, RoutedEventArgs e)
+    {
+        AppLibrary.SetBackupFolder("");
+        ShowSecond();
+        Say(InfoBarSeverity.Informational, "The backups stay in the library folder", "The copies that are in the second folder stay there.");
+    }
 
     void OnRestoreBackup(object sender, RoutedEventArgs e)
     {

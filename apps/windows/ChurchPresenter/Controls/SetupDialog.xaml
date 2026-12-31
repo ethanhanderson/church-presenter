@@ -44,7 +44,7 @@
                     <StackPanel x:Name="DisplayRows" Spacing="4" />
                     <InfoBar x:Name="OneDisplay" IsClosable="False" Severity="Informational" Title="Only this display is connected"
                              Message="Connect the projector now, and it shows here. You can also do it later, in Settings › Screens." />
-                    <Button x:Name="IdentifyButton" Margin="0,8,0,0" Click="OnIdentify" AutomationProperties.AutomationId="SetupIdentify" ToolTipService.ToolTip="Shows on each display its number and what it is for">
+                    <Button x:Name="IdentifyButton" Margin="0,8,0,0" Click="OnIdentify" AutomationProperties.Name="Identify the displays" AutomationProperties.AutomationId="SetupIdentify" ToolTipService.ToolTip="Shows on each display its number and what it is for">
                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE7B5;" FontSize="16" /><TextBlock Text="Identify" /></StackPanel>
                     </Button>
                 </StackPanel>

@@ -132,6 +132,14 @@ public static class Ask
         return (await picker.PickSingleFileAsync())?.Path;
     });
 
+    /// <summary>The Windows file picker for one backup of a library. Returns its path; null when the user cancels.</summary>
+    public static Task<string?> BackupAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.ComputerFolder, CommitButtonText = "Use this backup" };
+        picker.FileTypeChoices.Add("Library backups", new List<string> { ".db" });
+        return (await picker.PickSingleFileAsync())?.Path;
+    });
+
     /// <summary>The Windows file picker for one package. Returns its path; null when the user cancels.</summary>
     public static Task<string?> PackageAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
     {

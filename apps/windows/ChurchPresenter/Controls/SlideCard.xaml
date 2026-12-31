@@ -62,7 +62,7 @@
                 <TextBlock Text="{x:Bind Item.NumberText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind Item.MissingVisibility, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" MaxWidth="150" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" MaxWidth="150" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     <!-- The group key, on the group's first card: pressing it on the Show page jumps here. -->
                     <Border x:Name="GroupKeyCap" Visibility="{x:Bind KeyVisibility(Item.GroupKey, ShowGroupKey), Mode=OneWay}" BorderBrush="#99FFFFFF" BorderThickness="1" CornerRadius="3" Padding="4,0" MinWidth="18" VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind Item.GroupKey, Mode=OneWay}">
@@ -75,7 +75,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="{x:Bind Item.CardFileName, Mode=OneWay}" MaxWidth="120" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Text="{x:Bind Item.CardFileName, Mode=OneWay}" MaxWidth="120" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#CCFFFFFF" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                     <!-- The slide label. The light edge keeps it apart from a card in the same color. -->
                     <Border Grid.Column="1" Visibility="{x:Bind Item.LabelVisibility, Mode=OneWay}" Background="{x:Bind Item.LabelBrush, Mode=OneWay}" BorderBrush="#99FFFFFF" BorderThickness="1" CornerRadius="3" Padding="5,0" MaxWidth="110">
                         <TextBlock Text="{x:Bind Item.LabelText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />

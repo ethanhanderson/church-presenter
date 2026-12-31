@@ -146,7 +146,11 @@ public sealed partial class ScreenPage : Page
             row.Children.Add(open);
         }
         if (_s.IsWall && o.Kind == OutputKind.Display) Action("\uE72B", "Move to the left", "MoveOutput", () => MoveLeft(o), _s.Outputs.First(x => x.Kind == OutputKind.Display) != o);
-        Action("\uE74D", "Remove this output", "RemoveOutput", () => Put(_s.Outputs.Where(x => x.Id != o.Id)));
+        Action("\uE74D", "Remove this output", "RemoveOutput", () =>
+        {
+            _live.EditOutputs($"Remove {o.ShortName}", _s, _s.Outputs.Where(x => x.Id != o.Id));
+            _live.Announce($"{o.ShortName} is not an output of {_s.Name} any more. Press Ctrl+Z to undo.");
+        });
         var card = new NavCard();
         card.Header = o.Label;
         card.Description = state switch

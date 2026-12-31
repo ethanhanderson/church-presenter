@@ -27,7 +27,8 @@
             <MenuFlyout x:Name="ItemMenu" Opening="OnMenuOpening" />
         </StackPanel.ContextFlyout>
         <controls:HeaderRow>
-            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap">
+            <!-- The reading order stays that of the app, so the summary also comes after an Arabic or a Hebrew title. -->
+            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" TextReadingOrder="UseFlowDirection">
                 <Run x:Name="TitleRun" FontSize="15" FontWeight="SemiBold" /><Run Text="   " /><Run x:Name="SummaryRun" FontSize="12" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
             </TextBlock>
             <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">

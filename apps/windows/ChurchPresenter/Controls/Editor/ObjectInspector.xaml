@@ -185,10 +185,10 @@
                             </Grid>
                             <StackPanel Orientation="Horizontal" Spacing="16">
                                 <controls:ButtonGroup x:Name="InsAlign" AutomationProperties.AutomationId="InsAlign" AutomationProperties.Name="Alignment">
-                                    <ToggleButton ToolTipService.ToolTip="Align left" AutomationProperties.Name="Align left" AutomationProperties.AutomationId="InsAlignLeft"><FontIcon Glyph="&#xE8E4;" FontSize="16" /></ToggleButton>
-                                    <ToggleButton ToolTipService.ToolTip="Center" AutomationProperties.Name="Center" AutomationProperties.AutomationId="InsAlignCenter"><FontIcon Glyph="&#xE8E3;" FontSize="16" /></ToggleButton>
-                                    <ToggleButton ToolTipService.ToolTip="Align right" AutomationProperties.Name="Align right" AutomationProperties.AutomationId="InsAlignRight"><FontIcon Glyph="&#xE8E2;" FontSize="16" /></ToggleButton>
-                                    <ToggleButton ToolTipService.ToolTip="Justify" AutomationProperties.Name="Justify" AutomationProperties.AutomationId="InsAlignJustify"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,2H15V3H1Z M1,6H15V7H1Z M1,10H15V11H1Z M1,14H10V15H1Z" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Align the text left" AutomationProperties.Name="Align the text left" AutomationProperties.AutomationId="InsAlignLeft"><FontIcon Glyph="&#xE8E4;" FontSize="16" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Center the text" AutomationProperties.Name="Center the text" AutomationProperties.AutomationId="InsAlignCenter"><FontIcon Glyph="&#xE8E3;" FontSize="16" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Align the text right" AutomationProperties.Name="Align the text right" AutomationProperties.AutomationId="InsAlignRight"><FontIcon Glyph="&#xE8E2;" FontSize="16" /></ToggleButton>
+                                    <ToggleButton ToolTipService.ToolTip="Justify the text" AutomationProperties.Name="Justify the text" AutomationProperties.AutomationId="InsAlignJustify"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,2H15V3H1Z M1,6H15V7H1Z M1,10H15V11H1Z M1,14H10V15H1Z" /></ToggleButton>
                                 </controls:ButtonGroup>
                                 <controls:ButtonGroup x:Name="InsVAlign" AutomationProperties.AutomationId="InsVAlign" AutomationProperties.Name="Place in the box">
                                     <ToggleButton ToolTipService.ToolTip="Top of the box" AutomationProperties.Name="Top of the box" AutomationProperties.AutomationId="InsVAlignTop"><PathIcon Style="{StaticResource EditorPathIconStyle}" Data="M1,1H15V2H1Z M4,5H12V6H4Z M4,8H12V9H4Z" /></ToggleButton>

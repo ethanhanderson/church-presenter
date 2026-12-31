@@ -32,26 +32,32 @@ public sealed partial class ColorWell : UserControl
     {
         InitializeComponent();
         Loaded += (_, _) => ForwardAutomation();
-        RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) => AutomationProperties.SetName(Button, AutomationProperties.GetName(this)));
+        RegisterPropertyChangedCallback(AutomationProperties.NameProperty, (_, _) => ShowName());
         ShowColor();
     }
 
     /// <summary>The owner sets the AutomationId on the well; the button inside is what UI Automation can invoke.</summary>
     void ForwardAutomation()
     {
+        ShowName();
         var id = AutomationProperties.GetAutomationId(this);
         if (id.Length == 0) return;
         AutomationProperties.SetAutomationId(Button, id);
         AutomationProperties.SetAutomationId(this, "");
-        var name = AutomationProperties.GetName(this);
-        if (name.Length > 0) AutomationProperties.SetName(Button, name);
+    }
+
+    /// <summary>A screen reader says what the color is for, and then the color.</summary>
+    void ShowName()
+    {
+        if (AutomationProperties.GetName(this) is { Length: > 0 } name) AutomationProperties.SetName(Button, $"{name}, {Hex.Text}");
     }
 
     void ShowColor()
     {
         var c = Color;
         Swatch.Background = _mixed ? null : new SolidColorBrush(c);
-        Hex.Text = _mixed ? "Mixed" : c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+        Hex.Text = _mixed ? "Mixed" : c.A == 0 ? "Transparent" : $"#{c.R:X2}{c.G:X2}{c.B:X2}" + (c.A == 255 ? "" : $" {Math.Max(1, Math.Round(c.A / 2.55)):0}%");
+        ShowName();
     }
 
     void OnOpening(object? sender, object e)

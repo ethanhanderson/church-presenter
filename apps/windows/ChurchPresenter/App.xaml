@@ -34,10 +34,11 @@
                     <SolidColorBrush x:Key="OnGroupBrush" Color="#FFFFFFFF" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="LiveBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="LiveHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="LivePressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-                    <SolidColorBrush x:Key="OnLiveBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <!-- The color of a link, so what is live never looks like what is selected. -->
+                    <SolidColorBrush x:Key="LiveBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+                    <SolidColorBrush x:Key="LiveHoverBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+                    <SolidColorBrush x:Key="LivePressedBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+                    <SolidColorBrush x:Key="OnLiveBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.16" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="{ThemeResource SystemColorHighlightColor}" />

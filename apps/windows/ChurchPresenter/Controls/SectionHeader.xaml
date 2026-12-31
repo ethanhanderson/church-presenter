@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- Transparent and not empty without a color, so a right-click lands on the whole row. -->
-    <Grid Height="32" Padding="12,0,2,0" ColumnSpacing="8" Background="Transparent" CornerRadius="{StaticResource ControlCornerRadius}" PointerEntered="OnPointerEntered" PointerExited="OnPointerExited">
+    <Grid MinHeight="32" Padding="12,0,2,0" ColumnSpacing="8" Background="Transparent" CornerRadius="{StaticResource ControlCornerRadius}" PointerEntered="OnPointerEntered" PointerExited="OnPointerExited">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
@@ -14,7 +14,7 @@
             <Border x:Name="Fill" CornerRadius="{StaticResource ControlCornerRadius}" />
             <Border BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}" />
         </Grid>
-        <TextBlock x:Name="Label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Style="{StaticResource BodyStrongTextBlockStyle}" />
+        <TextBlock x:Name="Label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
         <!-- Comes with the pointer or the focus, so the list stays calm. -->
         <Button x:Name="More" Grid.Column="1" Width="28" Height="28" Opacity="0" Style="{StaticResource IconButtonStyle}" Click="OnMore" GotFocus="OnMoreFocus" LostFocus="OnMoreFocus" ToolTipService.ToolTip="Header options" AutomationProperties.Name="Header options">
             <FontIcon Glyph="&#xE712;" FontSize="14" />

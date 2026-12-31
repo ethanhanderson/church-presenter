@@ -6,7 +6,7 @@
     <!-- A color well: a swatch and its hex value that open a ColorPicker, as the Show page's thumbnail color does. -->
     <DropDownButton x:Name="Button" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,4" ToolTipService.ToolTip="Choose the color">
         <StackPanel Orientation="Horizontal" Spacing="8">
-            <Border x:Name="Swatch" Width="28" Height="16" CornerRadius="2" BorderThickness="1" BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}" />
+            <Border x:Name="Swatch" Width="28" Height="16" CornerRadius="2" BorderThickness="1" BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
             <TextBlock x:Name="Hex" VerticalAlignment="Center" />
         </StackPanel>
         <DropDownButton.Flyout>

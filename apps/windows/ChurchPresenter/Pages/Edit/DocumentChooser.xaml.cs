@@ -60,7 +60,7 @@ public sealed partial class DocumentChooser : UserControl
             await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
             Fill(); // The library can rename, copy and delete.
         };
-        NewPresentation.Click += (_, _) => Pick(AddToService(ThemeCatalog.DressNew(LiveState.Make("New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")])), "New presentation"));
+        NewPresentation.Click += (_, _) => Pick(AddToService(NewItem(), "New presentation"));
         NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
@@ -131,14 +131,19 @@ public sealed partial class DocumentChooser : UserControl
         Pick(shader);
     }
 
-    /// <summary>Puts a new item in the library and at the end of the service, as one undo step. A title in use gets a number.</summary>
-    internal static ServiceItem AddToService(ServiceItem item, string step)
+    internal static ServiceItem NewItem() => ThemeCatalog.DressNew(LiveState.Make("New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]));
+
+    /// <summary>
+    /// Puts a new item in the library and in the service, as one undo step. No header gives the last one, and no index the end. A title in
+    /// use gets a number.
+    /// </summary>
+    internal static ServiceItem AddToService(ServiceItem item, string step, ServiceSection? under = null, int? index = null)
     {
         var live = LiveState.Current;
         item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));
         var entry = Library.Add(item);
-        var section = live.LastSection;
-        void Join() { Library.Join(item, ""); item.Section = section.Name; section.Add(item); live.RebuildSlides(); }
+        var section = under is not null && live.Service.Contains(under) ? under : live.LastSection;
+        void Join() { Library.Join(item, ""); item.Section = section.Name; section.Insert(Trash.At(index ?? section.Count, section.Count), item); live.RebuildSlides(); }
         Join();
         UndoStack.Edit.Record(step,
             () => { Library.PutBack(entry); Join(); },

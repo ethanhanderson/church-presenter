@@ -17,7 +17,7 @@ public sealed partial class SectionHeader : UserControl
     /// <summary>The user asks for the commands of the header. The sender is this row, and the argument is the button to open them at.</summary>
     public event Action<SectionHeader, FrameworkElement>? MenuRequested;
 
-    public string Title { get => Label.Text; set => Label.Text = value; }
+    public string Title { get => Label.Text; set { Label.Text = value.Trim().Length == 0 ? "No name" : value; Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(More, $"Header options, {value}"); } }
 
     /// <summary>The color of the header. Transparent for a header without one.</summary>
     public Color Tint

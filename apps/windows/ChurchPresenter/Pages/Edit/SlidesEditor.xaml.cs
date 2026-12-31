@@ -333,6 +333,13 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         return string.Join(" · ", reasons);
     }
 
+    /// <summary>Shows the choice on a button, and names the button with its label, which is only a text above it.</summary>
+    static void Say(ContentControl button, string label, string choice)
+    {
+        button.Content = choice;
+        AutomationProperties.SetName(button, $"{label}: {choice}");
+    }
+
     // ---- Notes ----
 
     /// <summary>The slide whose notes the user types, with its notes from before. A pause of the typing ends the step.</summary>
@@ -533,7 +540,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
             SongEdit.EnsureArrangements(item);
             SetChoices(PresArrangement, item.Arrangements.Select(a => a.Name).ToList(), item.Arrangement);
         }
-        PresTheme.Content = ThemeCatalog.TextOf(item.Theme);
+        Say(PresTheme, "Theme", ThemeCatalog.TextOf(item.Theme));
         PresTextScale.Value = Math.Round(item.TextScale * 100);
         PresTextScale.Header = $"Text size · {PresTextScale.Value}%";
         _scaleStart = item.TextScale;
@@ -580,13 +587,13 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         if (SlideLabelBox.Text != label) SlideLabelBox.Text = label;
         SetChoices(SlideGroupBox, GroupCatalog.Choices(item), slide.Group);
         SlideThemePanel.Visibility = Vis(item.HasWords);
-        SlideTheme.Content = slide.Theme.Length > 0 ? ThemeCatalog.TextOf(slide.Theme) : ThemeCatalog.For(item.Theme, slide) is { } match ? $"As the presentation ({match.Name})" : "No theme";
+        Say(SlideTheme, "Theme slide", slide.Theme.Length > 0 ? ThemeCatalog.TextOf(slide.Theme) : ThemeCatalog.For(item.Theme, slide) is { } match ? $"As the presentation ({match.Name})" : "No theme");
         SlideEnabled.IsOn = slide.IsEnabled;
         if (SlideHotKey.Text != slide.KeyText) SlideHotKey.Text = slide.KeyText;
         HotKeyNote.Text = Shortcuts.SlideNote(slide) ?? "";
         HotKeyWarning.Visibility = Ui.Has(HotKeyNote.Text);
         HotKeyHelp.Visibility = HotKeyNote.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-        SlideBackground.Content = BackgroundOf(slide);
+        Say(SlideBackground, "Background", BackgroundOf(slide));
         SlideTransition.Place = TransitionPlace.Of(new[] { slide });
         FillActions(slide);
     }

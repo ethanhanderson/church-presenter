@@ -9,7 +9,7 @@
     <Page.Resources>
         <!-- One row for groups and labels. The name and the color change in place, because every slide that uses the item follows. -->
         <DataTemplate x:Key="MarkRow" x:DataType="data:SlideMark">
-            <Grid ColumnSpacing="12" Height="48">
+            <Grid ColumnSpacing="12" MinHeight="48">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="16" />
                     <ColumnDefinition Width="132" />
@@ -57,7 +57,7 @@
                     <SelectorBarItem x:Name="GroupsTab" Text="Groups" IsSelected="True" AutomationProperties.AutomationId="GroupsTab" />
                     <SelectorBarItem x:Name="LabelsTab" Text="Labels" AutomationProperties.AutomationId="LabelsTab" />
                 </SelectorBar>
-                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnAdd" AutomationProperties.AutomationId="AddMark">
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center" Click="OnAdd" AutomationProperties.Name="{x:Bind AddText.Text, Mode=OneWay}" AutomationProperties.AutomationId="AddMark">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE710;" FontSize="14" />
                         <TextBlock x:Name="AddText" />

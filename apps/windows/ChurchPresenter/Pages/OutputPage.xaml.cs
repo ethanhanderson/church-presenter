@@ -169,6 +169,13 @@ public sealed partial class OutputPage : Page
     void OnBits(object sender, SelectionChangedEventArgs e) { if (!_filling && BitsBox.SelectedIndex >= 0 && _of.Output is { } o) Put(o with { Bits = ScreenOutput.Depths[BitsBox.SelectedIndex] }); }
     void OnKey(object sender, SelectionChangedEventArgs e) { if (!_filling && KeyBox.SelectedIndex >= 0 && _of.Output is { } o) Put(o with { Key = (OutputKey)KeyBox.SelectedIndex }); }
     void OnDelay(NumberBox sender, NumberBoxValueChangedEventArgs e) { if (!_filling && _of.Output is { } o) Put(o with { DelayMs = double.IsNaN(sender.Value) ? 0 : (int)Math.Round(sender.Value) }); }
-    void OnResetCorners(object sender, RoutedEventArgs e) { if (_of.Output is { } o) Put(o with { Corners = null }); }
-    void OnResetColor(object sender, RoutedEventArgs e) { if (_of.Output is { } o) Put(o with { Color = null }); }
+    void OnResetCorners(object sender, RoutedEventArgs e) { if (_of.Output is { Corners: not null } o) Reset("corners", o with { Corners = null }); }
+    void OnResetColor(object sender, RoutedEventArgs e) { if (_of.Output is { Color: not null } o) Reset("color", o with { Color = null }); }
+
+    /// <summary>A reset throws away work that takes minutes in the room, so Ctrl+Z brings it back.</summary>
+    void Reset(string what, ScreenOutput next)
+    {
+        _live.EditOutputs($"Reset the {what} of {next.ShortName}", _of.Screen, _of.Screen.Outputs.Select(o => o.Id == next.Id ? next : o));
+        _live.Announce($"The {what} of {next.ShortName} {(what == "color" ? "is" : "are")} reset. Press Ctrl+Z to undo.");
+    }
 }

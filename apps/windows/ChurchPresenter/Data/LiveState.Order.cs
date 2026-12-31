@@ -27,21 +27,29 @@ public sealed partial class LiveState
     }
 
     /// <summary>Moves an item to a place in the running order, as one undo step. Index counts without the item itself.</summary>
-    public void MoveItem(ServiceItem item, ServiceSection section, int index)
+    public void MoveItem(ServiceItem item, ServiceSection section, int index) => MoveItems(new[] { item }, section, index);
+
+    /// <summary>Moves items to one place, one after the other in the order of the list, as one undo step. Index counts without the items themselves.</summary>
+    public void MoveItems(IReadOnlyList<ServiceItem> items, ServiceSection section, int index)
     {
-        if (SectionOf(item) is not { } from) return;
-        int at = from.IndexOf(item);
-        if (from == section && at == index) return;
-        UndoStack.Edit.Do($"Move {item.Title}", () => PlaceItem(item, section, index), () => PlaceItem(item, from, at));
+        var from = items.Distinct().Where(i => SectionOf(i) is not null).Select(i => (Item: i, Section: SectionOf(i)!, Index: SectionOf(i)!.IndexOf(i))).ToList();
+        var to = from.Select((f, n) => (f.Item, Section: section, Index: index + n)).ToList();
+        if (from.SequenceEqual(to)) return;
+        UndoStack.Edit.Do($"Move {NameOf(from.Select(f => f.Item).ToList())}", () => PlaceItems(to), () => PlaceItems([.. from.OrderBy(f => f.Index)]));
     }
 
-    // An undo can run after the item was removed or another service was opened; then there is nothing to move.
-    void PlaceItem(ServiceItem item, ServiceSection section, int index)
+    static string NameOf(IReadOnlyList<ServiceItem> items) => items.Count == 1 ? items[0].Title : $"{items.Count} items";
+
+    // An undo can run after an item was removed or another service was opened; then there is nothing to move.
+    void PlaceItems(List<(ServiceItem Item, ServiceSection Section, int Index)> places)
     {
-        if (SectionOf(item) is not { } from || !Service.Contains(section)) return;
-        from.Remove(item);
-        section.Insert(Trash.At(index, section.Count), item);
-        item.Section = section.Name;
+        var now = places.Where(p => SectionOf(p.Item) is not null && Service.Contains(p.Section)).ToList();
+        foreach (var p in now) SectionOf(p.Item)!.Remove(p.Item);
+        foreach (var p in now)
+        {
+            p.Section.Insert(Trash.At(p.Index, p.Section.Count), p.Item);
+            p.Item.Section = p.Section.Name;
+        }
         RebuildSlides();
     }
 
@@ -171,24 +179,39 @@ public sealed partial class LiveState
     /// False while the item is on screen, because the output would go blank, and for the last item with words, because the
     /// editors always need one.
     /// </summary>
-    public bool CanRemoveItem(ServiceItem item) =>
-        !IsOnAir(item) && (!item.HasWords || Items.Any(i => i != item && i.HasWords));
+    public bool CanRemoveItem(ServiceItem item) => Removable(new[] { item }).Count > 0;
+
+    /// <summary>Those of the items that <see cref="RemoveItems"/> can take out together, by the rule of <see cref="CanRemoveItem"/>.</summary>
+    public List<ServiceItem> Removable(IEnumerable<ServiceItem> items)
+    {
+        var go = items.Distinct().Where(i => !IsOnAir(i)).ToList();
+        if (go.Find(i => i.HasWords) is { } words && !Items.Any(i => i.HasWords && !go.Contains(i))) go.Remove(words);
+        return go;
+    }
 
     /// <summary>Takes the item out of the service. Ctrl+Z on the Show page puts it back in its place.</summary>
-    public void RemoveItem(ServiceItem item)
+    public void RemoveItem(ServiceItem item) => RemoveItems(new[] { item });
+
+    /// <summary>Takes the items that can go out of the service, as one delete. Ctrl+Z on the Show page puts all of them back in their places.</summary>
+    public void RemoveItems(IEnumerable<ServiceItem> items)
     {
-        if (!CanRemoveItem(item) || SectionOf(item) is not { } section) return;
-        int at = section.IndexOf(item);
-        var arrangement = item.Arrangement;
-        section.RemoveAt(at);
-        Library.LeaveService(item);
-        RebuildSlides();
-        Trash.Push("service", item.Title, () =>
+        var gone = Removable(items).Where(i => SectionOf(i) is not null).Select(i => (Item: i, Section: SectionOf(i)!, Index: SectionOf(i)!.IndexOf(i), i.Arrangement)).OrderBy(g => g.Index).ToList();
+        if (gone.Count == 0) return;
+        foreach (var g in gone)
         {
-            if (!Service.Contains(section) || section.Contains(item)) return;
-            Library.Join(item, arrangement);
-            section.Insert(Trash.At(at, section.Count), item);
-            item.Section = section.Name;
+            g.Section.Remove(g.Item);
+            Library.LeaveService(g.Item);
+        }
+        RebuildSlides();
+        Trash.Push("service", NameOf(gone.Select(g => g.Item).ToList()), () =>
+        {
+            foreach (var (item, section, at, arrangement) in gone)
+            {
+                if (!Service.Contains(section) || section.Contains(item)) continue;
+                Library.Join(item, arrangement);
+                section.Insert(Trash.At(at, section.Count), item);
+                item.Section = section.Name;
+            }
             RebuildSlides();
         });
     }

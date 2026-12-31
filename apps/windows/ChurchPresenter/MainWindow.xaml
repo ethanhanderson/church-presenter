@@ -46,6 +46,7 @@
                     VerticalAlignment="Center"
                     PlaceholderText="Search songs, verses, media, commands"
                     QueryIcon="Find"
+                    AutomationProperties.Name="Search songs, verses, media, commands"
                     UpdateTextOnSelect="False"
                     PreviewKeyDown="OnSearchKey" GettingFocus="OnSearchGettingFocus"
                     TextChanged="OnSearchTextChanged"
@@ -201,6 +202,13 @@
             </NavigationView.MenuItems>
             <Frame x:Name="ContentFrame" />
         </NavigationView>
+
+        <!-- What the app did, or did not do and why, in one line over each page. It takes no clicks and goes away by itself. A screen reader gets it as a notification. -->
+        <Border x:Name="NoteBox" Grid.Row="2" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="64,0,24,32" Padding="16,10" MaxWidth="640"
+                CornerRadius="{StaticResource OverlayCornerRadius}" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"
+                AutomationProperties.AccessibilityView="Raw" AutomationProperties.AutomationId="NoteBox">
+            <TextBlock x:Name="NoteText" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw" />
+        </Border>
 
     </Grid>
 </Window>

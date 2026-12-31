@@ -107,4 +107,5 @@ public sealed class StepKind(string key, string group, string name, string glyph
 public sealed class StepKindGroup(string name, IEnumerable<StepKind> kinds) : List<StepKind>(kinds)
 {
     public string Name { get; } = name;
+    public override string ToString() => Name;
 }

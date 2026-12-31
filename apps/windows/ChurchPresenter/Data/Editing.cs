@@ -753,7 +753,7 @@ public static partial class SongEdit
         for (int i = 0; i < item.Slides.Count; i++) { item.Slides[i].Number = i + 1; item.Slides[i].Item = item; }
         if (item.KnownGroups is { } known && item.Arrangements.FirstOrDefault(a => a.Name == item.Arrangement) is { } playing) AddNewGroups(item, playing, known);
         item.KnownGroups = Groups(item);
-        if (item.Kind == ItemKind.Presentation && item.Detail.EndsWith("slides", StringComparison.Ordinal)) item.Detail = $"{item.Slides.Count} slides";
+        if (item.Kind == ItemKind.Presentation && (item.Detail.EndsWith("slides", StringComparison.Ordinal) || item.Detail.EndsWith("slide", StringComparison.Ordinal))) item.Detail = LiveState.SlidesText(item.Slides.Count);
         LiveState.Current.RebuildSlides();
         item.RaiseSlidesChanged();
     }

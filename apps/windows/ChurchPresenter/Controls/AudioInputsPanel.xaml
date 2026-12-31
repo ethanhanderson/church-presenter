@@ -46,7 +46,7 @@
                 <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                 <ItemsRepeater.ItemTemplate>
                     <DataTemplate x:DataType="local:AudioInputRow">
-                        <Grid ColumnSpacing="8" Height="32" Background="Transparent">
+                        <Grid ColumnSpacing="8" MinHeight="32" Background="Transparent">
                             <Grid.ContextFlyout>
                                 <MenuFlyout>
                                     <MenuFlyoutItem Text="Listen on Preview…" Click="OnListen" Tag="{x:Bind}"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE7F6;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>

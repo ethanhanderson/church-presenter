@@ -29,7 +29,7 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock x:Name="WordsLabel" Text="Text" VerticalAlignment="Center" />
-                <Button x:Name="OpenFile" HorizontalAlignment="Right" Click="OnOpenFile" AutomationProperties.AutomationId="FromTextOpenFile">
+                <Button x:Name="OpenFile" HorizontalAlignment="Right" Click="OnOpenFile" AutomationProperties.Name="Open a text file" AutomationProperties.AutomationId="FromTextOpenFile">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE8E5;" FontSize="16" />
                         <TextBlock Text="Open a text file…" />

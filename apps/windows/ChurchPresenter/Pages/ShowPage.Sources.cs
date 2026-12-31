@@ -27,6 +27,8 @@ public sealed class BinSection : List<BinFolder>
 {
     public BinSection(string name, IEnumerable<BinFolder> folders) : base(folders) => Name = name;
     public string Name { get; }
+    /// <summary>A screen reader takes the name of a group from here.</summary>
+    public override string ToString() => Name;
 }
 
 public sealed partial class ShowPage

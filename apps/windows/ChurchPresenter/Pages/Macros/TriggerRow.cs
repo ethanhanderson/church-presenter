@@ -39,6 +39,8 @@ public sealed class TriggerRow : Observable
     public bool IsClock => Trigger.Kind == TriggerKind.ClockTime;
     public Visibility ClockVisibility => IsClock ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MidiVisibility => Trigger.Kind == TriggerKind.Midi ? Visibility.Visible : Visibility.Collapsed;
+    public static string OnName(string summary) => $"Trigger on: {summary}";
+    public static string RemoveName(string summary) => $"Remove trigger: {summary}";
     public static string SignalText(string signal) => signal.Length == 0 ? "Choose a signal…" : signal;
     public Visibility ListVisibility => IsClock || !Trigger.HasValue || Trigger.Kind == TriggerKind.Midi ? Visibility.Collapsed : Visibility.Visible;
     public string Glyph => Trigger.Glyph;

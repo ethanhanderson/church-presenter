@@ -330,6 +330,84 @@ public sealed class CueTests
         Assert.IsTrue(Live.CanRemoveItem(card));
     }
 
+    static string Order() => string.Join("|", Live.Service.Select(s => string.Join(",", s.Select(i => i.Title))));
+
+    [TestMethod]
+    public void SeveralItemsMoveAsOneStep()
+    {
+        var end = Live.AddSection("End");
+        var made = new[] { "A", "B", "C", "D" }.Select(n => { var i = LiveState.CueItem(n); Live.AddItem(i, end); return i; }).ToList();
+        var first = Live.Service[0];
+        var before = Order();
+        Live.MoveItems([made[0], made[2]], first, 1);
+        Assert.AreEqual((made[0], made[2]), (first[1], first[2]));
+        Assert.AreEqual("B,D", string.Join(",", end.Select(i => i.Title)));
+        Assert.AreEqual(first.Name, made[2].Section);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(before, Order());
+        UndoStack.Edit.Redo();
+        Assert.AreEqual(made[2], first[2]);
+        UndoStack.Edit.Undo();
+        // The index counts without the items that move, so these stay where they are.
+        var steps = UndoStack.Edit.UndoTime;
+        Live.MoveItems([made[1], made[2]], end, 1);
+        Assert.AreEqual((before, steps), (Order(), UndoStack.Edit.UndoTime));
+        Live.MoveItems([made[0], made[1]], end, 2);
+        Assert.AreEqual("C,D,A,B", string.Join(",", end.Select(i => i.Title)));
+    }
+
+    [TestMethod]
+    public void SeveralItemsGoAndComeBackTogether()
+    {
+        var before = Order();
+        var all = Live.Items.ToList();
+        var onAir = Song;
+        Live.TakeItem(onAir);
+        var go = Live.Removable(all);
+        Assert.IsFalse(go.Contains(onAir), "it is on the screens");
+        Live.RemoveItems(all);
+        Assert.AreEqual(onAir, Live.Items.Single());
+        Assert.AreEqual("Deleted " + go.Count + " items. Press Ctrl+Z to undo.", Live.RecentNotes[0].Text);
+        Trash.Undo("service");
+        Assert.AreEqual(before, Order());
+        Live.ClearAll();
+        Live.RemoveItems(all);
+        Assert.IsTrue(Live.Items.Single().HasWords, "the editors need an item with words");
+        Trash.Undo("service");
+        Assert.AreEqual(before, Order());
+    }
+
+    [TestMethod]
+    public void ANewItemGoesRightAfterAnother()
+    {
+        var section = Live.SectionOf(Song)!;
+        int at = section.IndexOf(Song) + 1;
+        var added = Live.AddToService(Library.All.First(e => e.Kind == ItemKind.Song), section, at);
+        Assert.AreEqual(added, section[at]);
+        var verse = Live.AddScripture("John 3:16", "KJV", [new() { Number = 16, Text = "For God so loved the world" }], null, section, at);
+        Assert.AreEqual((verse, added), (section[at], section[at + 1]));
+        var made = Pages.Edit.DocumentChooser.AddToService(Pages.Edit.DocumentChooser.NewItem(), "New presentation", section, at);
+        Assert.AreEqual(made, section[at]);
+        UndoStack.Edit.Undo();
+        Assert.IsNull(Live.SectionOf(made));
+        UndoStack.Edit.Redo();
+        Assert.AreEqual(made, section[at]);
+    }
+
+    [TestMethod]
+    public void ACueWithNoActionsIsAReminder()
+    {
+        var cue = CueAfterSong();
+        Restart();
+        cue = Live.Items.Single(i => i.Title == "Test cue");
+        Live.TakeSlide(At(cue) - 1);
+        var words = Live.L("slide").Content;
+        Live.TakeSlide(Live.TakenIndex + 1, step: true);
+        Assert.AreEqual((cue, words), (Live.TakenItem, Live.L("slide").Content));
+        Live.TakeSlide(Live.TakenIndex + 1, step: true);
+        Assert.AreEqual(At(cue) + 1, Live.TakenIndex);
+    }
+
     [TestMethod]
     public void HeadersKeepTheirColorAndGiveTheirItemsAway()
     {

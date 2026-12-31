@@ -87,7 +87,7 @@ public static class SettingsNav
     public static void Open(Frame frame, SetupProblem problem)
     {
         if (problem.Item is ServiceItem item) { EditPage.Open(item); return; }
-        if (problem.Item is Macro m) MacrosSettingsPage.PendingMacro = m;
+        if (problem.Item is Macro m) (MacrosSettingsPage.PendingMacro, MacrosSettingsPage.PendingStep) = (m, problem.Step);
         var to = problem switch
         {
             { Item: Screen s } => Screen(s), { Item: CapturePreset c } => Capture(c), { Item: AudioOutput o } => Output(o), { Item: AudioInput i } => Input(i), { Item: VideoInput i } => Input(i),

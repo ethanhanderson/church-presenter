@@ -57,6 +57,9 @@ The Show page can change slides without a visit to the editor. Ctrl+Z takes each
 - **More slides at once:** Ctrl+click, Shift+click and Ctrl+A select slides, and none of them takes a slide live. The menu of a selected slide is for all of them: action, group, label, theme slide, transition, copy, duplicate, disable, delete. A slide that is on the screens cannot be deleted.
 - **Order:** drag a slide or the selection. Whole groups of a song, dropped between two groups, change their place in the arrangement. Other slides join the group where they land, and the text beside the pointer says which one.
 - **Media:** drag a picture or a video from the media bin to a slide, and it plays each time the slide comes. A sound becomes one of its actions, so it plays beside a picture.
+- **Items:** Ctrl+click and Shift+click also select items in the service list. Drag them, or use the menu, to move, export or remove all of them as one step. What is on the screens stays, and the app says why.
+- **A new item in its place:** "Add after this…" in the menu of an item puts the next song, scripture, cue or presentation right after it. In "Add", type a name and press Enter for the first result. "From text…" makes a song or a presentation from words. A cue with no actions is a reminder for the operator.
+- **What did it say?** Messages of the app go away by themselves. "Recent messages…", in the More menu beside the clear buttons, has the last 50 with their time.
 
 ## Move content to another PC
 
@@ -81,10 +84,12 @@ The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
 | `library.db` | A SQLite database (EF Core): each content item, the links between items, folders, media cues and settings. |
 | `Media` | The media files. The folders and file names follow the bins: a rename or a move in the app renames or moves the file. |
 | `Trash` | Files of deleted media. They go for good after 30 days, with the deleted items in the database. |
-| `Backups` | Copies of the database, one for each day that the app runs, and one with Settings > Library > Back up now. They have no media files. |
+| `Backups` | Copies of the database, one for each day that the app runs, and one with Settings > Library > Back up now. They have no media files. Settings > Library can restore one of them, or a backup file from another place. |
 | `Incoming`, `Cache` | Files during an import, and the pictures of videos. The app makes them again. |
 
 - An import copies the file into the library. The app never moves or deletes a file that it did not put there.
+- **Second backup folder** in Settings > Library puts a copy of each backup on another disk, a USB drive or a network folder, in a subfolder with the name of the PC. It keeps the last 10. When a copy fails, "Needs attention" says so.
+- When media files are missing, "Find in a folder…" looks through a folder and brings back each file with the same content, also when it has another name there.
 - Content refers to other content by id, so a rename reaches every use. The app asks before it deletes something that other content uses.
 - Slide groups and labels are content too. A new name or color reaches every slide that uses the item. After a delete, the slides keep the name; a group's slides keep their color too.
 - Only one window opens for a library. A second start brings the open window to the front.
@@ -152,7 +157,7 @@ A slide, a theme slide and a prop can look different for each layer set. In the 
 
 ## What needs attention
 
-The app looks for problems that a person often sees too late: a media file, a display, a camera, an audio device or a MIDI device that is gone, a stream without its key, a remote control that cannot start, a macro with a step that cannot run, a key with two uses, and a library that is not saved or backed up. Settings lists them first, and a click opens the place to put each one right. While there is a problem, the Settings icon has a badge. `cpres status` lists them under `problems`. The rules are in `Data/SetupChecks.cs`.
+The app looks for problems that a person often sees too late: a media file, a display, a camera, an audio device or a MIDI device that is gone, a stream without its key, a remote control that cannot start, a macro with a step that cannot run, a key with two uses, and a library that is not saved or backed up. Settings lists them first, and a click opens the place to put each one right, for a macro at the step itself. While there is a problem, the Settings icon has a badge. `cpres status` lists them under `problems`. The rules are in `Data/SetupChecks.cs`.
 
 The search in the title bar also finds settings, by their name and by other words, such as "backup" or "microphone".
 

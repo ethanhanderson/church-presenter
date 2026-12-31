@@ -31,9 +31,25 @@ public sealed partial class ShowPage
         if (d is not ListViewItem row || ServiceList.ItemFromContainer(row) is not ServiceItem item) return;
         e.Handled = true;
         var menu = new MenuFlyout();
-        FillItemMenu(menu, item, row);
+        if (Chosen(item) is { Count: > 1 } items) FillItemsMenu(menu.Items, items);
+        else FillItemMenu(menu, item, row);
         if (e.TryGetPosition(row, out var at)) menu.ShowAt(row, new FlyoutShowOptions { Position = at });
         else menu.ShowAt(row);
+    }
+
+    /// <summary>The commands for several selected items.</summary>
+    void FillItemsMenu(IList<MenuFlyoutItemBase> menu, List<ServiceItem> items)
+    {
+        var sections = AddSub(menu, $"Move {items.Count} items to", "\uE8DE");
+        foreach (var section in _live.Service)
+            sections.Add(MenuCommand(section.Name, null, !items.All(section.Contains), () => _live.MoveItems(items, section, section.Count(i => !items.Contains(i)))));
+        menu.Add(MenuCommand("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, items.Select(i => i.Id).Distinct().Select(id => ((Commands.Kind)Commands.Kinds.Presentation, id.ToString())).ToArray())));
+        menu.Add(new MenuFlyoutSeparator());
+        int go = _live.Removable(items).Count;
+        // The text gives the reason, because a disabled menu item shows no tooltip.
+        var remove = MenuCommand(go == items.Count ? $"Remove {go} items from service" : $"Remove {go} of {items.Count} items (the rest must stay now)", "\uE74D", go > 0, () => RemoveRows(items));
+        remove.KeyboardAcceleratorTextOverride = "Delete";
+        menu.Add(remove);
     }
 
     void OnHeaderMenu(SectionHeader header, FrameworkElement at)
@@ -93,6 +109,7 @@ public sealed partial class ShowPage
         if (!cue) items.Add(MenuCommand(item.Transition is { } own ? $"Transition: {own.Text}…" : "Transition…", Edit.Glyphs.Transition, true, () => TransitionPicker.Open(at, TransitionPlace.Of(item))));
         if (words) items.Add(MenuCommand(item.Seconds > 0 ? $"Timing: {item.Seconds} s{(item.Loops ? ", again and again" : "")}…" : "Timing…", "\uE916", true, () => TimingPicker.Open(at, item)));
         items.Add(new MenuFlyoutSeparator());
+        items.Add(MenuCommand("Add after this…", "\uE710", true, () => { _addAfter = item; AddFlyout.ShowAt(AddButton); }));
         items.Add(MoveCommand("Move up", "\uE74A", item, -1));
         items.Add(MoveCommand("Move down", "\uE74B", item, 1));
         var sections = AddSub(items, "Move to", "\uE8DE");
@@ -105,7 +122,7 @@ public sealed partial class ShowPage
         items.Add(new MenuFlyoutSeparator());
         // The text gives the reason, because a disabled menu item shows no tooltip.
         var why = _live.IsOnAir(item) ? " (on screen now)" : _live.CanRemoveItem(item) ? "" : " (the only item with words)";
-        var remove = MenuCommand($"Remove from service{why}", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item));
+        var remove = MenuCommand($"Remove from service{why}", "\uE74D", _live.CanRemoveItem(item), () => RemoveRows([item]));
         remove.KeyboardAcceleratorTextOverride = "Delete";
         items.Add(remove);
     }
@@ -146,7 +163,7 @@ public sealed partial class ShowPage
     }
 
     void AddPlaces(IList<MenuFlyoutItemBase> items, ServiceItem item, FrameworkElement at) =>
-        PlaceMenu.Fill(items, item, at, layer => ShowFlash($"{item.Title}: {(layer.Kind == LayerKind.Stage ? "stage screens only" : $"layer {layer.Name}")}"));
+        PlaceMenu.Fill(items, item, at, layer => _live.Announce($"{item.Title}: {(layer.Kind == LayerKind.Stage ? "stage screens only" : $"layer {layer.Name}")}"));
 
     static readonly (string Name, double Scale)[] TextSizes = [("Smaller", 0.8), ("Default", 1), ("Larger", 1.25)];
 
@@ -158,7 +175,7 @@ public sealed partial class ShowPage
                 double before = item.TextScale;
                 void Set(double to) { item.TextScale = to; _live.NotifyOutput(); }
                 UndoStack.Edit.Do("Text size", () => Set(scale), () => Set(before));
-                ShowFlash($"{item.Title}: {name.ToLowerInvariant()} text");
+                _live.Announce($"{item.Title}: {name.ToLowerInvariant()} text");
             });
     }
 
@@ -178,7 +195,7 @@ public sealed partial class ShowPage
         var before = item.Slides.Select(s => (Slide: s, s.Shader)).ToList();
         UndoStack.Edit.Do("Background shader", () => { foreach (var (slide, _) in before) slide.Shader = shader; _live.NotifyOutput(); },
             () => { foreach (var (slide, old) in before) slide.Shader = old; _live.NotifyOutput(); });
-        ShowFlash(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
+        _live.Announce(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
     }
 
     async void RenameItem(ServiceItem item)

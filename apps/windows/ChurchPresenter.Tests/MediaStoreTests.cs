@@ -37,6 +37,32 @@ public class MediaStoreTests
     }
 
     [TestMethod]
+    public void MissingFilesComeFromAnotherFolder()
+    {
+        using var l = new TestLibrary();
+        var a = Add(l, "a.mp4", "first");
+        Add(l, "b.jpg", "second");
+        Add(l, "c.mp4", "third");
+        foreach (var name in new[] { "a", "b", "c" }) File.Delete(l.Paths.Full(At(l, name)));
+        foreach (var f in Directory.GetFiles(Path.Combine(l.Folder, "usb"))) File.Delete(f);
+        // Another name, another folder, no extension; and a file with the right name and the right length but other content.
+        l.Source(@"old disk\x\renamed", "first");
+        l.Source(@"old disk\b.jpg", "sEcond");
+        var from = Path.Combine(l.Folder, "usb");
+        Assert.AreEqual(1, l.Media.FindIn(from));
+        Assert.AreEqual(@"Media\Media\Unfiled\a.mp4", At(l, "a"));
+        Assert.AreEqual("first", File.ReadAllText(l.Paths.Full(At(l, "a"))));
+        Assert.HasCount(2, l.Media.Missing());
+        Assert.IsTrue(File.Exists(Path.Combine(from, @"old disk\x\renamed")), "the folder stays as it is");
+        Assert.HasCount(1, l.Disk());
+        Assert.AreEqual(0, l.Media.FindIn(from));
+        l.Source("b.jpg", "second");
+        l.Source("c.mp4", "third");
+        Assert.AreEqual(2, l.Media.FindIn(from));
+        l.CheckMedia();
+    }
+
+    [TestMethod]
     public void DeleteRestoreAndPurge()
     {
         using var l = new TestLibrary();

@@ -23,6 +23,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
 {
     /// <summary>Set before navigating here to open that macro, as the Show page's macro cards do.</summary>
     public static Macro? PendingMacro { get; set; }
+    /// <summary>The number of the step that the page brings into view, from 0; -1 for none.</summary>
+    public static int PendingStep { get; set; } = -1;
 
     public LiveState Live { get; } = LiveState.Current;
 
@@ -59,6 +61,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     bool _syncingRows;
     readonly List<MacroStep> _watchedSteps = [];
     readonly List<MacroTrigger> _watchedTriggers = [];
+    bool? _hadTriggers;
     readonly List<Macro> _watchedMacros = [];
 
     public MacrosSettingsPage()
@@ -79,6 +82,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
 
     // ---- x:Bind helpers ----
     public static SolidColorBrush Brush(Color c) => new(c);
+    public static string ByItself(string summary) => summary.Length == 0 ? "Only by hand" : summary;
     public static Visibility Shown(string text) => string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility Hidden(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static string DeleteName(string name) => $"Delete variable {name}";
@@ -105,6 +109,22 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         RebuildList();
         MacroList.SelectedItem = open;
         if (open is not null && Current != open) Open(open);
+        if (PendingStep >= 0) ShowStep(PendingStep);
+        PendingStep = -1;
+    }
+
+    /// <summary>Selects a step and gives it the focus, once the list has its rows.</summary>
+    void ShowStep(int step)
+    {
+        if (StepRows.ElementAtOrDefault(step) is not { } row) return;
+        StepList.SelectedItems.Clear();
+        StepList.SelectedItems.Add(row);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (StepList.ContainerFromItem(row) is not Control at) return;
+            at.Focus(FocusState.Programmatic);
+            at.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.3 });
+        });
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -599,6 +619,8 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     {
         var m = Current;
         int on = m?.Triggers.Count(t => t.IsEnabled) ?? 0, all = m?.Triggers.Count ?? 0;
+        // An open box with nothing in it says nothing. After that the user's own choice stays.
+        if (_hadTriggers != all > 0) TriggerExpander.IsExpanded = (_hadTriggers = all > 0).Value;
         TriggerCount.Text = all == 0 ? "Only by hand" : on == all ? $"{all} on" : $"{on} of {all} on";
     }
 
@@ -684,6 +706,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     void RecomputeDryRun()
     {
         if (Current is not { } m) return;
+        foreach (var row in StepRows) row.Warn();
         var (after, changes, notes) = Live.DryRun(m);
 
         var screen = Live.PreviewScreen;
@@ -693,11 +716,11 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
 
         DryChanges.ItemsSource = changes;
         NoChanges.Visibility = changes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        DryNotes.ItemsSource = notes;
+        DryNotes.ItemsSource = notes.Select(Ui.Sentence).ToList();
         NotesHeader.Visibility = notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         var skipped = notes.Where(IsSkip).ToList();
-        SkipInfo.Message = string.Join("\n", skipped);
+        SkipInfo.Message = string.Join("\n", skipped.Select(Ui.Sentence));
         SkipInfo.IsOpen = skipped.Count > 0;
     }
 

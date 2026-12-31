@@ -68,7 +68,7 @@ public sealed class BinItem : Observable, ISelectable
 
     bool _selected, _live;
     public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
-    public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
+    public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(SpokenName)); } } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
 
     public string Folder => Library.FolderName(FolderId);
@@ -89,7 +89,7 @@ public sealed class BinItem : Observable, ISelectable
     /// <summary>The file is here, but Windows finds no picture and no sound in it: it is damaged, or it needs a codec.</summary>
     public bool IsUnreadable => Content is null && Input.Length == 0 && !IsMissing && File.Length > 0 && (IsAudio ? FileSeconds <= 0 : Width == 0 && Picture.Length == 0);
     public Visibility MissingVisibility => IsMissing ? Visibility.Visible : Visibility.Collapsed;
-    public string SpokenName => IsMissing ? $"{Name}, file missing" : IsUnreadable ? $"{Name}, cannot be read" : Name;
+    public string SpokenName => IsMissing ? $"{Name}, file missing" : IsUnreadable ? $"{Name}, cannot be read" : IsLive ? $"{Name}, {(IsAudio ? "playing" : "on screen")}" : Name;
 
     public Brush Fill => Picture.Length > 0 ? new ImageBrush { ImageSource = Controls.Pictures.Load(Picture, 360), Stretch = Stretch.UniformToFill } : new LinearGradientBrush
     {
@@ -358,6 +358,18 @@ public static class MediaBin
         if (!IsShown(store)) return;
         Reload();
         _ = AppLibrary.RefreshStillsAsync();
+    }
+
+    /// <summary>Looks for the missing files in a folder outside the library, and copies them in. Returns how many it found.</summary>
+    public static async Task<int> FindInAsync(string folder)
+    {
+        var store = Store;
+        var paths = AppLibrary.Store!.Paths;
+        int found = await Task.Run(() => store.FindIn(folder, f => MediaProbe.Read(f, paths, out _)));
+        if (!IsShown(store) || found == 0) return found;
+        Reload();
+        _ = AppLibrary.RefreshStillsAsync();
+        return found;
     }
 
     /// <summary>

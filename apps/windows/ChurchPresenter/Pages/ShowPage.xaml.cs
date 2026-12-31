@@ -24,7 +24,8 @@ public sealed class SlideItem : Observable
     bool? _start;
     /// <summary>True for the first slide of a group. On the Show page, that is each time the arrangement plays the group.</summary>
     public bool IsGroupStart { get => _start ?? Slide.IsGroupStart; init => _start = value; }
-    public string Name => IsCue ? $"{Slide.Item.Title}, cue: {ActionsTip}" : Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}{(Slide.IsEnabled ? "" : ", disabled")}: {Slide.Text.Replace('\n', ' ')}";
+    public string Name => IsLive ? $"{PlainName}, on screen" : PlainName;
+    string PlainName => IsCue ? $"{Slide.Item.Title}, cue: {ActionsTip}" : Slide.IsMedia ? $"{Slide.Item.Title}, {Slide.Group}" : $"{Slide.Item.Title}, slide {Number}, {Slide.Group}{(LabelText.Length > 0 ? $", {LabelText}" : "")}{(Slide.KeyText.Length > 0 ? $", hot key {Slide.KeyText}" : "")}{(Slide.IsEnabled ? "" : ", disabled")}: {Slide.Text.Replace('\n', ' ')}";
     /// <summary>The slide's label, with the color that the library gives it. A label of this slide only has a neutral color.</summary>
     public string LabelText => Slide.SlideLabel;
     public Visibility LabelVisibility => LabelText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -134,7 +135,7 @@ public sealed class SlideItem : Observable
     /// <summary>Table text: the words, or for media its length (the header already names it).</summary>
     public string TableText => IsCue ? ActionsTip : Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Media?.Length ?? "") : Slide.Text;
     bool _live;
-    public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(LiveVisibility)); } }
+    public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(Name)); } } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
     bool _place;
     /// <summary>Taken last but not live now. A quiet frame shows where the arrow keys go on.</summary>
@@ -183,6 +184,8 @@ public sealed class RunGroup : List<SlideItem>
         GroupHeadingVisibility = groupHeading ? Visibility.Visible : Visibility.Collapsed;
     }
     public ServiceItem Item { get; }
+    /// <summary>A screen reader takes the name of a group from here.</summary>
+    public override string ToString() => Item.Title;
     /// <summary>The header that this item is the first one of, or null.</summary>
     public ServiceSection? Section { get; }
     public bool IsFirstOfItem { get; }
@@ -197,11 +200,11 @@ public sealed class RunGroup : List<SlideItem>
     /// <summary>What the item is, for the header. The layer of announcements has its own button there.</summary>
     public string Summary => Item.Kind switch
     {
-        ItemKind.Song => $"Song · {SongEdit.Playing(Item).Count} slides",
+        ItemKind.Song => $"Song · {LiveState.SlidesText(SongEdit.Playing(Item).Count)}",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
         ItemKind.Cue => $"Cue · {(this[0].Slide.Actions.Count == 1 ? "1 action" : $"{this[0].Slide.Actions.Count} actions")}{(Item.HasMissingFile ? " · a file is missing" : "")}",
-        _ => $"Presentation · {Item.Slides.Count} slides",
+        _ => $"Presentation · {LiveState.SlidesText(Item.Slides.Count)}",
     };
 }
 
@@ -230,22 +233,12 @@ public sealed partial class ShowPage : Page
     /// <summary>True while a rebuild refreshes: the live slide did not move, so the outline keeps the row the operator picked.</summary>
     bool _keepOutline;
     ScrollViewer? _runScroll;
-    readonly Storyboard _flash = new();
 
     public ShowPage()
     {
         InitializeComponent();
         SetupThumbOptions();
         InitSources();
-
-        var fade = new DoubleAnimationUsingKeyFrames();
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(0), Value = 0 });
-        fade.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(150), Value = 1, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-        fade.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(1200), Value = 1 });
-        fade.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(1600), Value = 0, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } });
-        Storyboard.SetTarget(fade, Flash);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        _flash.Children.Add(fade);
 
         KeyDown += OnPageKeyDown;
         PreviewKeyDown += OnPagePreviewKeyDown;
@@ -282,7 +275,6 @@ public sealed partial class ShowPage : Page
             _live.OutputChanged += Refresh;
             _live.ServiceChanged += Rebuild;
             _live.PropertyChanged += OnLivePropertyChanged;
-            _live.Noted += OnNoted;
             _live.Layers.CollectionChanged += OnLayersChanged;
             _live.ClearGroupsChanged += OnClearGroupsChanged;
             UndoStack.Edit.Changed += RefreshCardActions;
@@ -307,7 +299,6 @@ public sealed partial class ShowPage : Page
             _live.OutputChanged -= Refresh;
             _live.ServiceChanged -= Rebuild;
             _live.PropertyChanged -= OnLivePropertyChanged;
-            _live.Noted -= OnNoted;
             _live.Layers.CollectionChanged -= OnLayersChanged;
             _live.ClearGroupsChanged -= OnClearGroupsChanged;
             UndoStack.Edit.Changed -= RefreshCardActions;
@@ -354,6 +345,7 @@ public sealed partial class ShowPage : Page
         // this page anew. A new scenario has none of the old rows, so SelectedItem gives the live item.
         // It is read here, because the list selects its first row by itself when it gets the new rows.
         var selected = ServiceList.SelectedItem is ServiceItem row && _live.Items.Contains(row) ? row : _live.SelectedItem;
+        var several = ServiceList.SelectedItems.OfType<ServiceItem>().Where(_live.Items.Contains).ToList();
         var place = PlaceNow();
         // A rebuild makes new cards. Those that show the same as before stay selected.
         var were = CardKeys();
@@ -398,6 +390,7 @@ public sealed partial class ShowPage : Page
         ShowProps();
         UpdatePlanButton();
         ServiceList.SelectedItem = selected;
+        if (several.Count > 1) foreach (var i in several.Where(i => i != selected)) ServiceList.SelectedItems.Add(i);
         _syncingOutline = false;
         _shownLive = -1;
         BuildClearBar();
@@ -477,7 +470,9 @@ public sealed partial class ShowPage : Page
             if (follows) KeepLiveInView();
             // The selected row is the active item: it moves with the live slide, and a click picks another item to look at. A slide that
             // comes by itself does not take that away.
-            if (!_keepOutline && !_live.CameByClock)
+            // Someone who has several rows selected with the focus on them is about to move or remove them.
+            bool busy = ServiceList.SelectedItems.Count > 1 && Within(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject, ServiceList);
+            if (!_keepOutline && !_live.CameByClock && !busy)
             {
                 _syncingOutline = true;
                 ServiceList.SelectedItem = _live.TakenItem;
@@ -593,19 +588,12 @@ public sealed partial class ShowPage : Page
         if (!e.KeyStatus.WasKeyDown && Step(by)) FocusLiveCard();
     }
 
-    /// <summary>Delete takes the item with the focus out of the service, as in every other list. Ctrl+Z puts it back.</summary>
+    /// <summary>Delete takes the selected items, or the one with the focus, out of the service, as in every other list. Ctrl+Z puts it back.</summary>
     void OnServiceListKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key != VirtualKey.Delete || HasModifier() || e.OriginalSource is not ListViewItem row || ServiceList.ItemFromContainer(row) is not ServiceItem item) return;
         e.Handled = true;
-        if (e.KeyStatus.WasKeyDown) return; // A held key must not empty the service.
-        if (!_live.CanRemoveItem(item)) { _live.Announce(_live.IsOnAir(item) ? $"{item.Title} is on screen now" : $"{item.Title} is the only item with words"); return; }
-        var all = _live.Items.ToList();
-        int at = all.IndexOf(item);
-        _live.RemoveItem(item);
-        var next = all.ElementAtOrDefault(at + 1) ?? all.ElementAtOrDefault(at - 1);
-        ServiceList.SelectedItem = next;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (ServiceList.ContainerFromItem(next) as Control)?.Focus(FocusState.Keyboard));
+        if (!e.KeyStatus.WasKeyDown) RemoveRows(Chosen(item)); // A held key must not empty the service.
     }
 
     /// <summary>Tab into the run list lands on the live card, so the keys start from what is on screen.</summary>
@@ -793,7 +781,7 @@ public sealed partial class ShowPage : Page
 
     /// <summary>
     /// A bar that is not wide enough drops the labels of the transitions first, then the names of their effects, then the size slider,
-    /// and in the smallest window the word on the media button, the view options and the media transition (the open media pane has it too).
+    /// and in the smallest window the word on the media button and the media transition (the open media pane has it too).
     /// The media bar is as wide as the show bar, so it follows the same rule and the two bars space alike.
     /// </summary>
     void FitBars(double width)
@@ -802,8 +790,7 @@ public sealed partial class ShowPage : Page
         foreach (var t in new[] { SlideTransition, ShowMediaTransition, BinMediaTransition }) (t.Compact, t.HidesName) = (noLabel, noName);
         _sizeFits = width >= (two ? 860 : 700);
         MediaToggleText.Visibility = Ui.Vis(width >= (two ? 760 : 560));
-        ThumbOptions.Visibility = Ui.Vis(width >= (two ? 700 : 500));
-        ShowMediaTransition.Visibility = ShowMediaSeparator.Visibility = Ui.Vis(two && width >= 640);
+        ShowMediaTransition.Visibility = ShowMediaSeparator.Visibility = Ui.Vis(two && width >= 700);
         BinFilter.Width = width < 560 ? 120 : 220;
         ShowSizes();
     }
@@ -981,6 +968,7 @@ public sealed partial class ShowPage : Page
     {
         // Search adds a passage to this item, so the live state knows which item is selected.
         if (ServiceList.SelectedItem is ServiceItem selected) _live.SelectedItem = selected;
+        if (ServiceList.SelectedItems.Count > 1) return; // To pick more rows is not to look at one of them.
         if (ServiceList.SelectedItem is not ServiceItem item) return;
         if (_syncingOutline) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ShowOutlineRow);
         else ScrollToItem(item);
@@ -1047,16 +1035,50 @@ public sealed partial class ShowPage : Page
     {
         AddSearch.Text = "";
         ShowAddResults("");
-        var under = _addUnder ?? (_live.SelectedItem is { } item ? _live.SectionOf(item) : null);
-        _addUnder = null;
-        AddUnder.ItemsSource = _live.Service.Select(s => s.Name).ToList();
-        AddUnder.SelectedIndex = under is null ? _live.Service.Count - 1 : _live.Service.IndexOf(under);
-        AddUnder.Visibility = Ui.Vis(_live.Service.Count > 1);
+        var item = _addAfter ?? _live.SelectedItem;
+        var its = item is null ? null : _live.SectionOf(item);
+        var under = _addUnder ?? its;
+        _addPlaces = [.. _live.Service.Select(s => new AddPlace(s, null))];
+        if (its is not null) _addPlaces.Insert(0, new(its, item));
+        AddUnder.ItemsSource = _addPlaces.Select(p => p.After is { } a ? $"After {a.Title}" : $"Last under {p.Section.Name}").ToList();
+        AddUnder.SelectedIndex = _addAfter is not null ? 0 : under is null ? _addPlaces.Count - 1 : _addPlaces.FindIndex(p => p.After is null && p.Section == under);
+        AddUnder.Visibility = Ui.Vis(_addPlaces.Count > 1);
+        (_addUnder, _addAfter) = (null, null);
     }
 
-    /// <summary>The header that the menu of a header opened "Add" for.</summary>
+    /// <summary>Where a new item goes: right after an item, or at the end of a header.</summary>
+    sealed record AddPlace(ServiceSection Section, ServiceItem? After)
+    {
+        /// <summary>Null for the end of the header, also when the item is gone by now.</summary>
+        public int? Index => After is not null && Section.IndexOf(After) is >= 0 and var at ? at + 1 : null;
+    }
+
+    List<AddPlace> _addPlaces = [];
+    /// <summary>The header or the item that a menu opened "Add" for.</summary>
     ServiceSection? _addUnder;
-    ServiceSection? Under => AddUnder.SelectedIndex is >= 0 and var at && at < _live.Service.Count ? _live.Service[at] : null;
+    ServiceItem? _addAfter;
+    AddPlace? Place => _addPlaces.ElementAtOrDefault(AddUnder.SelectedIndex);
+
+    /// <summary>Shows a new item. One that went after another becomes the selected one, so the next goes after it in its turn.</summary>
+    void ShowAdded(ServiceItem item, AddPlace? place) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (place?.After is not null && ServiceList.SelectedItem != item) ServiceList.SelectedItem = item; // This scrolls to it too.
+        else ScrollToItem(item);
+    });
+
+    void OnAddNew(object sender, RoutedEventArgs e)
+    {
+        var place = Place;
+        AddFlyout.Hide();
+        EditPage.Open(Edit.DocumentChooser.AddToService(Edit.DocumentChooser.NewItem(), "New presentation", place?.Section, place?.Index));
+    }
+
+    async void OnAddFromText(object sender, RoutedEventArgs e)
+    {
+        var place = Place;
+        AddFlyout.Hide();
+        if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } item) ShowAdded(Edit.DocumentChooser.AddToService(item, "New from text", place?.Section, place?.Index), place);
+    }
 
     /// <summary>The library and the media bin in one list: a video or an image can be an item of the service too.</summary>
     void ShowAddResults(string q)
@@ -1073,9 +1095,9 @@ public sealed partial class ShowPage : Page
 
     async void OnAddScripture(object sender, RoutedEventArgs e)
     {
-        var under = Under;
+        var place = Place;
         AddFlyout.Hide();
-        if (await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName, under) is { } item) DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
+        if (await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName, place?.Section, place?.Index) is { } item) ShowAdded(item, place);
     }
 
     async void OnFirstFromText(object sender, RoutedEventArgs e)
@@ -1087,25 +1109,35 @@ public sealed partial class ShowPage : Page
 
     async void OnAddCue(object sender, RoutedEventArgs e)
     {
-        var under = Under;
+        var place = Place;
         AddFlyout.Hide();
-        if (await CueDialog.AddAsync(XamlRoot, under) is { } item) DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
+        if (await CueDialog.AddAsync(XamlRoot, place?.Section, place?.Index) is { } item) ShowAdded(item, place);
     }
 
     async void OnAddHeader(object sender, RoutedEventArgs e)
     {
-        var under = Under;
+        var under = Place?.Section;
         AddFlyout.Hide();
         await HeaderDialog.AddAsync(XamlRoot, under);
     }
 
-    void OnAddResult(object sender, ItemClickEventArgs e)
+    /// <summary>The words can come at once: the first key goes to the search.</summary>
+    void OnAddFlyoutOpened(object? sender, object e) => AddSearch.Focus(FocusState.Programmatic);
+
+    /// <summary>Enter adds the first result. With no words there is no first choice of the user.</summary>
+    void OnAddSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
     {
-        if (e.ClickedItem is not AddChoice choice) return;
-        var under = Under;
+        if (sender.Text.Trim().Length > 0 && AddResults.Items.FirstOrDefault() is AddChoice first) AddChosen(first);
+    }
+
+    void OnAddResult(object sender, ItemClickEventArgs e) { if (e.ClickedItem is AddChoice choice) AddChosen(choice); }
+
+    void AddChosen(AddChoice choice)
+    {
+        if (!AddFlyout.IsOpen) return; // The second click of a double click.
+        var place = Place;
         AddFlyout.Hide();
-        var item = choice.Target is BinItem media ? _live.AddMedia(media, under) : _live.AddToService((LibraryEntry)choice.Target, under);
-        DispatcherQueue.TryEnqueue(() => ScrollToItem(item));
+        ShowAdded(choice.Target is BinItem media ? _live.AddMedia(media, place?.Section, place?.Index) : _live.AddToService((LibraryEntry)choice.Target, place?.Section, place?.Index), place);
     }
 
     // ---- Preview ----
@@ -1151,6 +1183,7 @@ public sealed partial class ShowPage : Page
         if (ClearPanel.ContextFlyout is null)
         {
             ClearPanel.ContextFlyout = PanelMenu();
+            ClearMoreButton.Flyout = PanelMenu();
             DimOnHover(ClearAllButton, () => _live.WouldClear(_ => true));
         }
         UpdateClearBar();
@@ -1187,7 +1220,9 @@ public sealed partial class ShowPage : Page
         }
     }
 
-    /// <summary>Right-click on the panel: set-up commands, kept off the face of the panel so a show runner never meets them.</summary>
+    void OnUndoClear(object sender, RoutedEventArgs e) => _live.Undo();
+
+    /// <summary>The set-up commands of the panel, for its More button and a right-click, so a show runner does not press one by mistake.</summary>
     MenuFlyout PanelMenu()
     {
         var menu = new MenuFlyout();
@@ -1197,13 +1232,9 @@ public sealed partial class ShowPage : Page
             ShowGroupEditor(_live.AddClearGroup());
         }));
         menu.Items.Add(new MenuFlyoutSeparator());
-        var undo = MenuCommand("Undo clear", "\uE7A7", true, _live.Undo);
-        undo.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = Windows.System.VirtualKey.Z, Modifiers = Windows.System.VirtualKeyModifiers.Control, IsEnabled = false });
-        menu.Items.Add(undo);
-        menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuCommand("Edit layers\u2026", "\uE81E", true, () => LayersFlyout.ShowAt(ClearPanel)));
         menu.Items.Add(MenuCommand("Output history\u2026", "\uE81C", true, () => HistoryFlyout.ShowAt(ClearPanel)));
-        menu.Opening += (_, _) => undo.IsEnabled = _live.CanUndo;
+        menu.Items.Add(MenuCommand("Recent messages\u2026", "\uE8BD", true, () => NotesFlyout.ShowAt(ClearPanel)));
         return menu;
     }
 
@@ -1236,7 +1267,6 @@ public sealed partial class ShowPage : Page
         return new LayerSlot(layer, root, b, sibling, status, hidden);
     }
 
-    /// <summary>A click clears a layer on air; on an empty layer whose lock held a cue, it plays that cue.</summary>
     /// <summary>
     /// While the pointer is on a clear button, or keyboard focus is, the preview fades exactly what a click would clear,
     /// so the operator sees the result before committing. Pointer focus (after a click) does not dim.
@@ -1249,6 +1279,7 @@ public sealed partial class ShowPage : Page
         b.LostFocus += (_, _) => _live.Undim(b);
     }
 
+    /// <summary>A click clears a layer on air; on an empty layer whose lock held a cue, it plays that cue.</summary>
     void LayerAction(Layer layer)
     {
         if (layer.IsOn) _live.Clear(layer.Key);
@@ -1289,6 +1320,13 @@ public sealed partial class ShowPage : Page
     }
 
     // ---- Output history ----
+    void OnNotesOpening(object? sender, object e)
+    {
+        var notes = _live.RecentNotes;
+        NotesList.ItemsSource = notes;
+        NoNotes.Visibility = Ui.Vis(notes.Count == 0);
+    }
+
     void OnHistoryOpening(object? sender, object e)
     {
         HistoryList.ItemsSource = _live.History;
@@ -1311,7 +1349,7 @@ public sealed partial class ShowPage : Page
         if (HistoryList.SelectedItem is not HistoryEntry entry) return;
         _live.Restore(entry);
         HistoryFlyout.Hide();
-        ShowFlash($"Back to {entry.TimeText}");
+        _live.Announce($"Back to {entry.TimeText}");
     }
 
     void OnHistoryUndoMacro(object sender, RoutedEventArgs e)
@@ -1319,17 +1357,8 @@ public sealed partial class ShowPage : Page
         if (HistoryList.SelectedItem is not HistoryEntry entry) return;
         _live.UndoMacro(entry);
         HistoryFlyout.Hide();
-        ShowFlash($"Undid {entry.Summary}");
+        _live.Announce($"Undid {entry.Summary}");
     }
-
-    void ShowFlash(string text)
-    {
-        FlashText.Text = text;
-        _flash.Stop();
-        _flash.Begin();
-    }
-
-    void OnNoted(string text) => DispatcherQueue.TryEnqueue(() => ShowFlash(text));
 
     void UpdateClearBar()
     {
@@ -1362,12 +1391,13 @@ public sealed partial class ShowPage : Page
             var members = _live.Layers.Where(l => g.Keys.Contains(l.Key)).ToList();
             var clears = members.Where(l => l.IsOn && !l.IsLocked).ToList();
             b.IsEnabled = clears.Count > 0;
-            var tip = $"Clear {g.Name}\n{(members.Count == 0 ? "No layers yet. Right-click to edit." : string.Join(", ", members.Select(l => l.Name)))}";
+            var tip = $"Clear {g.Name}\n{(members.Count == 0 ? "No layers yet. Edit it in its menu." : string.Join(", ", members.Select(l => l.Name)))}";
             ToolTipService.SetToolTip(b, tip);
             AutomationProperties.SetName(b, $"Clear {g.Name}: {(clears.Count == 0 ? "nothing live" : string.Join(", ", clears.Select(l => l.Name)))}");
         }
         int live = _live.Layers.Count(l => l.IsOn);
-        AutomationProperties.SetName(ClearAllButton, live > 0 ? $"Clear all, {live} layers live" : "Clear all, nothing live");
+        AutomationProperties.SetName(ClearAllButton, live > 0 ? $"Clear all, {live} {(live == 1 ? "layer" : "layers")} live" : "Clear all, nothing live");
+        UndoClearButton.IsEnabled = _live.CanUndo;
     }
 
     void OnClearAll(object sender, RoutedEventArgs e) => _live.ClearAll();

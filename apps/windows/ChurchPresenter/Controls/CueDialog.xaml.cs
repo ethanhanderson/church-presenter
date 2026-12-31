@@ -27,12 +27,12 @@ public sealed partial class CueDialog : ContentDialog
     }
 
     /// <summary>Asks for a new cue and puts it under a header. Returns null when the operator cancels.</summary>
-    public static async Task<ServiceItem?> AddAsync(XamlRoot root, ServiceSection? under)
+    public static async Task<ServiceItem?> AddAsync(XamlRoot root, ServiceSection? under, int? index = null)
     {
         var dialog = new CueDialog(root, "New cue", "Add cue", Library.FreeName("Cue", LiveState.Current.Items.Select(i => i.Title)), []);
         if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
         var item = LiveState.CueItem(dialog.NameBox.Text.Trim(), dialog.Rows.Select(r => r.Step).ToArray());
-        LiveState.Current.AddItem(item, under);
+        LiveState.Current.AddItem(item, under, index);
         return item;
     }
 
@@ -49,7 +49,7 @@ public sealed partial class CueDialog : ContentDialog
     {
         for (int i = 0; i < Rows.Count; i++) Rows[i].Number = i + 1;
         NoSteps.Visibility = Ui.Vis(Rows.Count == 0);
-        IsPrimaryButtonEnabled = Rows.Count > 0 && NameBox.Text.Trim().Length > 0;
+        IsPrimaryButtonEnabled = NameBox.Text.Trim().Length > 0;
     }
 
     void OnNameChanged(object sender, TextChangedEventArgs e) => Check();

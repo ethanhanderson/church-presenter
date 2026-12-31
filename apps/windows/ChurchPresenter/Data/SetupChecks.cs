@@ -5,8 +5,8 @@ namespace ChurchPresenter.Data;
 /// <summary>The settings page where a problem can be put right.</summary>
 public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts, Midi, Remote, Service }
 
-/// <summary>Something that would go wrong in a service. Text is one short line, and Detail says what it means. Item is what the page shows, if it has a page of its own.</summary>
-public sealed record SetupProblem(SetupArea Area, string Text, string Detail, object? Item = null);
+/// <summary>Something that would go wrong in a service. Text is one short line, and Detail says what it means. Item is what the page shows, if it has a page of its own, and Step is the step of a macro.</summary>
+public sealed record SetupProblem(SetupArea Area, string Text, string Detail, object? Item = null, int Step = -1);
 
 /// <summary>
 /// Looks for problems that a person sees only when it is too late: a file, a display or a camera that is gone, a stream without its key, a
@@ -53,7 +53,7 @@ public static class SetupChecks
     static IEnumerable<SetupProblem> OfLibrary()
     {
         if (AppLibrary.SaveError.Length > 0) yield return new(SetupArea.Library, "Your changes are not saved", AppLibrary.SaveError);
-        if (AppLibrary.BackupError.Length > 0) yield return new(SetupArea.Library, "No backup was made today", AppLibrary.BackupError);
+        if (AppLibrary.BackupError.Length > 0) yield return new(SetupArea.Library, AppLibrary.BackupErrorTitle, AppLibrary.BackupError);
         if (AppLibrary.Unreadable.Count is > 0 and var bad) yield return new(SetupArea.Library, bad == 1 ? "1 item of the library cannot be read" : $"{bad} items of the library cannot be read", "The app does not show them.");
         var gone = MediaBin.Items.Where(i => i.IsMissing).Select(i => i.Name).ToList();
         if (gone.Count == 0) yield break;
@@ -96,7 +96,7 @@ public static class SetupChecks
             for (int i = 0; i < m.Steps.Count; i++)
             {
                 if (m.Steps[i].Rests || (ProblemOf(m.Steps[i]) ?? Gone(m.Steps[i])) is not { } why || why.EndsWith("Division by zero", StringComparison.Ordinal)) continue;
-                yield return new(SetupArea.Macros, $"{m.Name} has a step that cannot run", $"Step {i + 1}: {why.TrimEnd('.')}.", m);
+                yield return new(SetupArea.Macros, $"{m.Name} has a step that cannot run", $"Step {i + 1}: {why.TrimEnd('.')}.", m, i);
                 break;
             }
         }

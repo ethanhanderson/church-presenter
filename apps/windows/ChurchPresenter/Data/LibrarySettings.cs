@@ -16,6 +16,8 @@ sealed record ScreenSetting(string Key, string Look, bool Enabled, string? Name 
 sealed record ComputerScreens(bool OnAtStart, Dictionary<string, ScreenOutput[]> Outputs, Dictionary<string, Arrangement>? Arrangements = null);
 /// <summary>The MIDI devices of this computer. Another computer has other ones, as with <see cref="ComputerScreens"/>.</summary>
 sealed record ComputerMidi(string[] Inputs, string[] Outputs);
+/// <summary>The second folder for backups, on the computer that has it.</summary>
+sealed record ComputerBackup(string Computer, string Folder);
 /// <param name="Name">Only for an output that the user added.</param>
 sealed record OutputSetting(string Key, string Device, double Volume = 100, double Delay = 0, bool On = true, string[]? Routes = null, string? Name = null);
 /// <param name="Plays">The keys of the outputs of each source that does not play on Main alone.</param>
@@ -65,6 +67,7 @@ static class LibrarySettings
         yield return Row("shortcuts", Shortcuts.Changes.OrderBy(c => c.Key, StringComparer.Ordinal).ToDictionary(c => c.Key, c => c.Value));
         yield return Row("midi", Midi.Controls);
         yield return Row("mididevices", new ComputerMidi([.. Midi.Inputs], [.. Midi.Outputs]));
+        yield return Row("backup", new ComputerBackup(Environment.MachineName, AppLibrary.BackupFolder));
         yield return Row("groups", "made"); // An update of the library sets this to "make": see AppLibrary.
         yield return Row("shaders", "made");
         yield return Row("setup", Setup.IsWaiting ? "wait" : "done");
@@ -97,6 +100,8 @@ static class LibrarySettings
         // A library from before the setup has no row, and its user has made these choices long ago.
         Setup.IsWaiting = Get<string>("setup") == "wait";
         CanvasGuides.Now = Get<CanvasGuides.Setting>("canvas") ?? new(false, null);
+        // A library that came from another PC names a folder of that PC.
+        AppLibrary.SetBackupFolder(Get<ComputerBackup>("backup") is { Folder: { } folder } b && b.Computer == Environment.MachineName ? folder : "");
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
         Remote.Now = Get<Remote.Setting>("remote") ?? Remote.Usual;
         if (Get<ShowSettings>("show") is not { } show) return null;

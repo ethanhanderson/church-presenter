@@ -48,7 +48,7 @@ public sealed class LibraryRow
         _ => Kind.ToString(),
     };
     public Visibility MissingVisibility => Missing ? Visibility.Visible : Visibility.Collapsed;
-    public string SpokenName => Missing ? $"{Title}, file missing" : Title;
+    public string SpokenName => string.Join(", ", new[] { Title, KindName, Length, Missing ? "file missing" : "" }.Where(t => t.Length > 0));
     /// <summary>Items that can join a service as their own item: songs, scripture and presentations.</summary>
     public bool CanAdd => Target is LibraryEntry;
     /// <summary>Everything but media and audio files opens in an editor. A shader is a media item without a file.</summary>

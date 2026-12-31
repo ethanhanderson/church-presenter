@@ -86,7 +86,7 @@
                     <Border Grid.RowSpan="2" Width="36" Height="36" CornerRadius="6" VerticalAlignment="Center" Background="{x:Bind Brush, Mode=OneWay}">
                         <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="18" Foreground="White" />
                     </Border>
-                    <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <FontIcon Glyph="{x:Bind TriggerGlyph, Mode=OneWay}" FontSize="12" Style="{StaticResource SecondaryIconStyle}"
                                   Visibility="{x:Bind local:Ui.Has(TriggerGlyph), Mode=OneWay}" ToolTipService.ToolTip="{x:Bind TriggerSummary, Mode=OneWay}" />

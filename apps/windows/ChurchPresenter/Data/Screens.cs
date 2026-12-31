@@ -244,6 +244,14 @@ public sealed partial class LiveState
         s.Outputs = next;
     }
 
+    /// <summary>SetOutputs as one step that Ctrl+Z takes back. Another screen can lose a display by it, so the step holds the outputs of all screens.</summary>
+    public void EditOutputs(string name, Screen s, IEnumerable<ScreenOutput> outputs)
+    {
+        var next = outputs.ToList();
+        var before = Screens.Select(x => (Screen: x, x.Outputs)).ToList();
+        UndoStack.Edit.Do(name, () => SetOutputs(s, next), () => { foreach (var (screen, had) in before) if (Screens.Contains(screen)) screen.Outputs = had; });
+    }
+
     /// <summary>A display came, went or changed: every view and the output windows look again.</summary>
     internal void NotifyDisplays()
     {

@@ -2,6 +2,7 @@ using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -13,7 +14,7 @@ namespace ChurchPresenter.Pages;
 /// </summary>
 public sealed partial class ShowPage
 {
-    /// <summary>What the pointer drags in the outline: an item or a header; null for none.</summary>
+    /// <summary>What the pointer drags in the outline: a list of items in their order, or a header; null for none.</summary>
     object? _dragged;
 
     /// <summary>A row of the outline that is on screen. Index is -1 for a header.</summary>
@@ -24,10 +25,50 @@ public sealed partial class ShowPage
 
     void OnServiceDragStarting(object sender, DragItemsStartingEventArgs e)
     {
-        if (e.Items is not [ServiceItem item]) { e.Cancel = true; return; }
-        _dragged = item;
+        var items = InOrder(e.Items.OfType<ServiceItem>());
+        if (items.Count == 0) { e.Cancel = true; return; }
+        _dragged = items;
         e.Data.RequestedOperation = DataPackageOperation.Move;
-        e.Data.SetText(item.Title); // The system starts no drag without data.
+        e.Data.SetText(string.Join("\n", items.Select(i => i.Title))); // The system starts no drag without data.
+    }
+
+    /// <summary>The items in the running order. A list gives a selection in the order of the clicks.</summary>
+    List<ServiceItem> InOrder(IEnumerable<ServiceItem> items)
+    {
+        var some = items.ToHashSet();
+        return [.. _live.Items.Where(some.Contains)];
+    }
+
+    /// <summary>What a command on a row is for: all the selected items when the row is one of them, else its item.</summary>
+    List<ServiceItem> Chosen(ServiceItem item)
+    {
+        var all = ServiceList.SelectedItems.OfType<ServiceItem>().ToList();
+        return all.Count > 1 && all.Contains(item) ? InOrder(all) : [item];
+    }
+
+    /// <summary>The index of a place once these items are out of the way.</summary>
+    int Without(List<ServiceItem> items, OutlinePlace to) => to.Index - items.Count(i => to.Section.IndexOf(i) is >= 0 and var at && at < to.Index);
+
+    bool StaysAt(List<ServiceItem> items, OutlinePlace to)
+    {
+        int first = Without(items, to);
+        return items.Select((i, n) => to.Section.IndexOf(i) == first + n).All(same => same);
+    }
+
+    /// <summary>Takes items out of the service, and says which ones stay and why. The selection goes to the item beside them.</summary>
+    void RemoveRows(List<ServiceItem> items)
+    {
+        string Why(ServiceItem i) => _live.IsOnAir(i) ? $"{i.Title} is on screen now" : $"{i.Title} is the only item with words";
+        var go = _live.Removable(items);
+        if (go.Count == 0) { _live.Announce(Why(items[0])); return; }
+        var all = _live.Items.ToList();
+        int at = all.FindLastIndex(go.Contains);
+        var next = all.Skip(at + 1).Concat(all.Take(at).Reverse()).FirstOrDefault(i => !go.Contains(i));
+        bool focused = Within(FocusManager.GetFocusedElement(XamlRoot) as DependencyObject, ServiceList);
+        ServiceList.SelectedItem = next;
+        _live.RemoveItems(go);
+        if (items.Find(i => !go.Contains(i)) is { } kept) _live.Announce($"Removed {(go.Count == 1 ? go[0].Title : $"{go.Count} items")}. {Why(kept)}, so it stays.");
+        if (focused && next is not null) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (ServiceList.ContainerFromItem(next) as Control)?.Focus(FocusState.Keyboard));
     }
 
     void OnHeaderDragStarting(UIElement sender, DragStartingEventArgs e)
@@ -97,7 +138,7 @@ public sealed partial class ShowPage
         if (_dragged is null && place is { } p) e.DragUIOverride.Caption = $"Add to {p.Section.Name}";
         else e.DragUIOverride.IsCaptionVisible = false;
         // A drop beside its own place changes nothing, so no line shows there.
-        bool stays = place is { } to && (_dragged is ServiceItem item && _live.SectionOf(item) == to.Section && to.Index - to.Section.IndexOf(item) is 0 or 1 || _dragged is ServiceSection s && StepsTo(s, to) == 0);
+        bool stays = place is { } to && (_dragged is List<ServiceItem> items && StaysAt(items, to) || _dragged is ServiceSection s && StepsTo(s, to) == 0);
         OutlineLine.Visibility = Ui.Vis(place is not null && !stays);
         if (place is { } at) OutlineLine.Margin = new(12, Math.Clamp(at.Line - 1, 0, Math.Max(0, ServiceList.ActualHeight - 2)), 8, 0);
     }
@@ -119,11 +160,7 @@ public sealed partial class ShowPage
         // The change makes the rows anew, so it waits until the list has ended its drag.
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (dragged is ServiceItem item)
-            {
-                int at = _live.SectionOf(item) == to.Section ? to.Section.IndexOf(item) : -1;
-                _live.MoveItem(item, to.Section, at >= 0 && at < to.Index ? to.Index - 1 : to.Index);
-            }
+            if (dragged is List<ServiceItem> items) _live.MoveItems(items, to.Section, Without(items, to));
             else if (dragged is ServiceSection section) _live.MoveSection(section, StepsTo(section, to));
             else for (int i = 0; i < media.Count; i++) _live.AddMedia(media[i], to.Section, to.Index + i);
         });

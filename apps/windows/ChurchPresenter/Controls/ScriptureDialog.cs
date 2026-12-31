@@ -10,7 +10,7 @@ namespace ChurchPresenter.Controls;
 /// </summary>
 public static class ScriptureDialog
 {
-    public static async Task<ServiceItem?> AddAsync(XamlRoot root, string service, ServiceSection? under = null)
+    public static async Task<ServiceItem?> AddAsync(XamlRoot root, string service, ServiceSection? under = null, int? index = null)
     {
         var lookup = new ScriptureLookup { Width = 460, Height = 440 };
         var dialog = new ContentDialog
@@ -27,6 +27,6 @@ public static class ScriptureDialog
         };
         lookup.SelectionChanged += () => dialog.IsPrimaryButtonEnabled = lookup.HasSelection;
         if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
-        return LiveState.Current.AddScripture(lookup.Reference, lookup.TranslationName, lookup.SelectedVerses, lookup.Options, under);
+        return LiveState.Current.AddScripture(lookup.Reference, lookup.TranslationName, lookup.SelectedVerses, lookup.Options, under, index);
     }
 }

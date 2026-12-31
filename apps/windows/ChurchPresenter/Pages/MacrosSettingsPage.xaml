@@ -140,12 +140,12 @@
                             <Border Grid.RowSpan="2" Width="36" Height="36" CornerRadius="6" VerticalAlignment="Top" Background="{x:Bind local:MacrosSettingsPage.Brush(Color), Mode=OneWay}">
                                 <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="18" Foreground="White" />
                             </Border>
-                            <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             <Border Grid.Column="2" Style="{StaticResource KeyCapStyle}" VerticalAlignment="Top" Visibility="{x:Bind local:MacrosSettingsPage.Shown(Shortcut), Mode=OneWay}">
                                 <TextBlock Text="{x:Bind Shortcut, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontSize="11" />
                             </Border>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind TriggerSummary, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:MacrosSettingsPage.Hidden(IsRunning), Mode=OneWay}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind local:MacrosSettingsPage.ByItself(TriggerSummary), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="{x:Bind local:MacrosSettingsPage.Hidden(IsRunning), Mode=OneWay}" />
                             <ProgressBar Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" VerticalAlignment="Center" Margin="0,6,0,0"
                                          Visibility="{x:Bind IsRunning, Mode=OneWay}" AutomationProperties.Name="{x:Bind StatusText, Mode=OneWay}" />
                         </Grid>
@@ -296,9 +296,14 @@
                                             </Grid>
                                             <TextBlock Text="{x:Bind Step.Error, Mode=OneWay}" Visibility="{x:Bind local:MacrosSettingsPage.Shown(Step.Error), Mode=OneWay}" TextWrapping="Wrap"
                                                        Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                                            <Grid ColumnSpacing="6" Visibility="{x:Bind local:MacrosSettingsPage.Shown(Warning), Mode=OneWay}">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="&#xE7BA;" FontSize="12" Margin="0,2,0,0" VerticalAlignment="Top" Foreground="{ThemeResource SystemFillColorCautionBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Warning, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" AutomationProperties.AutomationId="StepWarning" />
+                                            </Grid>
                                         </StackPanel>
                                         <Button Grid.Column="4" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" Tag="{x:Bind}" Click="OnStepMore"
-                                                ToolTipService.ToolTip="More options" AutomationProperties.Name="More options" AutomationProperties.AutomationId="StepMore">
+                                                ToolTipService.ToolTip="More options" AutomationProperties.Name="{x:Bind mac:StepRow.MoreName(RowName), Mode=OneWay}" AutomationProperties.AutomationId="StepMore">
                                             <FontIcon Glyph="&#xE712;" FontSize="14" />
                                         </Button>
                                     </Grid>
@@ -359,9 +364,9 @@
                                             <Button Tag="{x:Bind}" Content="{x:Bind mac:TriggerRow.SignalText(Trigger.Value), Mode=OneWay}" Click="OnMidiSignal" Visibility="{x:Bind MidiVisibility}" MinWidth="200" VerticalAlignment="Center"
                                                     AutomationProperties.Name="MIDI signal" AutomationProperties.AutomationId="TriggerSignal" ToolTipService.ToolTip="Learn it by a press on the device, or set it by hand" />
                                             <ToggleSwitch IsOn="{x:Bind Trigger.IsEnabled, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
-                                                          AutomationProperties.Name="Trigger on" ToolTipService.ToolTip="Turn this trigger on or off" />
+                                                          AutomationProperties.Name="{x:Bind mac:TriggerRow.OnName(Trigger.Summary), Mode=OneWay}" ToolTipService.ToolTip="Turn this trigger on or off" />
                                             <Button Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" Tag="{x:Bind}" Click="OnRemoveTrigger"
-                                                    ToolTipService.ToolTip="Remove trigger" AutomationProperties.Name="Remove trigger">
+                                                    ToolTipService.ToolTip="Remove trigger" AutomationProperties.Name="{x:Bind mac:TriggerRow.RemoveName(Trigger.Summary), Mode=OneWay}">
                                                 <FontIcon Glyph="&#xE74D;" FontSize="14" />
                                             </Button>
                                         </StackPanel>

@@ -20,10 +20,17 @@ public abstract class StepRow : Observable
     /// <summary>True while the macro runs and this step is the one it is on or waits in.</summary>
     public bool IsCurrent { get => _current; set => Set(ref _current, value); }
 
-    public string RowName => $"Step {Number}, {Step.Kind}{(Step.Rests ? ", off" : "")}";
+    string _warning = "";
+    /// <summary>What this step uses that is not there now, so a run skips it. Empty when it has all that it needs, and while the step is off or has an error.</summary>
+    public string Warning { get => _warning; private set { if (Set(ref _warning, value)) Raise(nameof(RowName)); } }
+
+    public void Warn() => Warning = Step.Rests || Step.Error.Length > 0 || SetupChecks.Gone(Step) is not { } why ? "" : $"This step does nothing: {why.TrimEnd('.')}.";
+
+    public string RowName => $"Step {Number}, {Step.Kind}{(Step.Rests ? ", off" : "")}{(Warning.Length > 0 ? ", does nothing" : "")}";
 
     // ---- For x:Bind ----
     /// <summary>The kind, and why the step does not run. A step in a block that is off is not off itself.</summary>
+    public static string MoreName(string row) => $"More options, {row}";
     public static string Title(string kind, bool on, bool rests) => !on ? $"{kind} · Off" : rests ? $"{kind} · Off with its block" : kind;
     /// <summary>A step that does not run is paler. Its fields work all the same.</summary>
     public static double Strength(bool rests) => rests ? 0.5 : 1;

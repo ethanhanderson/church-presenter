@@ -177,6 +177,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         {
             _slideName.Show(_slide.Name);
             ThemeUse.Content = _slide.UseText;
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ThemeUse, $"Use for: {_slide.UseText}");
             ThemeBackground.Color = _slide.Background;
             var action = _slide.MediaAction;
             List<string> choices = ["None", .. MediaBin.Items.Where(i => !i.IsAudio).Select(i => i.Name)];

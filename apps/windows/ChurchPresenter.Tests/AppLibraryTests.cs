@@ -314,6 +314,39 @@ public sealed class AppLibraryTests
         Assert.AreEqual("", AppLibrary.BackupError);
     }
 
+    [TestMethod]
+    public void BackupsGoToASecondFolderToo()
+    {
+        var disk = Path.Combine(_root, "other disk");
+        string[] Copies() => Directory.Exists(disk) ? Directory.GetFiles(disk, "*", SearchOption.AllDirectories).Select(f => Path.GetFileName(f)).Order().ToArray() : [];
+        void Tick() { for (int n = 0; n < 3; n++) { AppLibrary.SaveNow(); AppLibrary.Tick(); } }
+        AppLibrary.SetBackupFolder(disk);
+        Tick();
+        Assert.AreEqual("The second backup was not made", AppLibrary.BackupErrorTitle);
+        StringAssert.Contains(AppLibrary.BackupError, "is not there now");
+        Directory.CreateDirectory(disk);
+        AppLibrary.BackUpNow();
+        Assert.AreEqual("", AppLibrary.BackupError);
+        Assert.AreEqual(Path.GetFileName(AppLibrary.Store!.Backups()[0].File), Copies().Single());
+        Restart();
+        Assert.AreEqual(disk, AppLibrary.BackupFolder);
+        for (int n = 0; n < 12; n++) AppLibrary.BackUpNow();
+        Assert.HasCount(10, Copies());
+        // The copy brings the library back, and any other file is refused.
+        var copy = Directory.GetFiles(disk, "*.db", SearchOption.AllDirectories).Order().Last();
+        var name = Live.Items.First().Title;
+        Live.RenameItem(Live.Items.First(), "Changed since");
+        AppLibrary.Restore(copy);
+        Assert.AreEqual(name, Live.Items.First().Title);
+        var strange = Path.Combine(_root, "strange.db");
+        using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={strange}")) { c.Open(); using var q = c.CreateCommand(); q.CommandText = "CREATE TABLE T(x)"; q.ExecuteNonQuery(); }
+        Assert.ThrowsExactly<InvalidDataException>(() => AppLibrary.Restore(strange));
+        Assert.AreEqual(name, Live.Items.First().Title);
+        AppLibrary.SetBackupFolder("");
+        Restart();
+        Assert.AreEqual("", AppLibrary.BackupFolder);
+    }
+
     /// <summary>Recently deleted brings an item back, and then Ctrl+Z must not add it a second time.</summary>
     [TestMethod]
     public void AnItemComesBackOnce()

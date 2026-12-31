@@ -117,6 +117,13 @@ public sealed class LibraryStore : IDisposable
         catch (SqliteException e) when (e.SqliteErrorCode is 11 or 26) { return false; } // SQLITE_CORRUPT, SQLITE_NOTADB
     }
 
+    /// <summary>Any program can write an SQLite file. This looks for the tables of a library.</summary>
+    static bool IsLibrary(string file)
+    {
+        using var c = Connect(file, readOnly: true);
+        return Scalar(c, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('Documents', 'Settings', 'Cues')") is 3L;
+    }
+
     bool Upgrade(bool created)
     {
         using var db = Context();
@@ -214,6 +221,24 @@ public sealed class LibraryStore : IDisposable
     }
 
     /// <summary>
+    /// Puts a copy of the newest backup in a folder outside the library, in a folder of its own with the name of this PC. Ensures: a copy with
+    /// the name of a backup is complete; the oldest copies over the limit go. Throws when the folder is not there.
+    /// </summary>
+    public void CopyBackup(string folder)
+    {
+        if (Backups() is not [var last, ..]) return;
+        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException($"The folder {folder} is not there now.");
+        var own = Path.Combine(folder, $"ChurchPresenter backups {Environment.MachineName}");
+        var copy = Path.Combine(own, Path.GetFileName(last.File));
+        if (File.Exists(copy)) return;
+        Directory.CreateDirectory(own);
+        CopyDurably(last.File, copy + ".part");
+        File.Move(copy + ".part", copy);
+        // The name begins with the time.
+        foreach (var old in Directory.GetFiles(own, "library *.db").Order(StringComparer.Ordinal).SkipLast(KeepBackups)) File.Delete(old);
+    }
+
+    /// <summary>
     /// Puts a backup in place of the database. Ensures: the content of now is first saved as its own backup, so the restore
     /// can be undone. When any step fails, the library of now is back before the exception goes to the caller.
     /// </summary>
@@ -222,6 +247,7 @@ public sealed class LibraryStore : IDisposable
         lock (_gate)
         {
             if (!IsHealthy(backup)) throw new InvalidDataException("That backup is damaged.");
+            if (!IsLibrary(backup)) throw new InvalidDataException("That file is not a backup of a ChurchPresenter library.");
             var safe = Path.Combine(Paths.Root, "restore.tmp");
             CopyDurably(backup, safe); // The next line can remove the oldest backup, which may be this one.
             var now = Backup("before restore");

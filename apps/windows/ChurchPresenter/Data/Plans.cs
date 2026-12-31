@@ -25,6 +25,9 @@ public sealed class ServicePlan : IContent
     /// <summary>The name with its date, because most services have the same name every week.</summary>
     public string ShortName => IsTemplate ? Name : $"{Name} · {Date.ToString("MMM d", CultureInfo.CurrentCulture)}";
 
+    /// <summary>What a screen reader says for its row.</summary>
+    public string SpokenName => $"{Name}, {DateText}, {ItemsText}{(IsCurrent ? ", open" : "")}";
+
     public string MoreName => $"More options for {ShortName}";
     public string Month => IsTemplate ? "Templates" : Date.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
     public string DayText => IsTemplate ? "" : Date.Day.ToString();
@@ -43,6 +46,8 @@ public sealed class PlanMonth : List<ServicePlan>
 {
     public PlanMonth(string name, IEnumerable<ServicePlan> plans) : base(plans) => Name = name;
     public string Name { get; }
+    /// <summary>A screen reader takes the name of a group from here.</summary>
+    public override string ToString() => Name;
 }
 
 public static class Plans

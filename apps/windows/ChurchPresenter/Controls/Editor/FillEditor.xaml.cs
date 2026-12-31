@@ -121,6 +121,7 @@ public sealed partial class FillEditor : UserControl
     void OnStops(IReadOnlyList<ColorStop> stops, bool done) => Stops(stops, done);
     void OnChosen() { if (_use.IsGradient) ShowStop(); }
     void OnReverse(object s, RoutedEventArgs e) => Stops(_use.Stops.Select(x => x with { At = Math.Round(1 - x.At, 3) }).ToArray(), true);
+    void OnAddStop(object s, RoutedEventArgs e) => Bar.Add();
     void OnRemoveStop(object s, RoutedEventArgs e) => Bar.Remove();
     void OnColor(Color c) => Set(_use.IsGradient ? _use with { Stops = Moved(s => s with { Color = c }) } : _use with { Color = c }, false);
     void OnBlend(object s, SelectionChangedEventArgs e) { if (Blend.SelectedIndex is >= 0 and var v) Set(_use with { Blend = (PictureBlend)v }, true); }

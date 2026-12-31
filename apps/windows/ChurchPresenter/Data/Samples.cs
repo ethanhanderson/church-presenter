@@ -342,7 +342,7 @@ static class Samples
             return read;
         }
         bool song = i.Kind == ItemKind.Song;
-        var item = LiveState.Make(i.Title, i.Kind, Library.SectionName, song ? "" : $"{i.Parts.Length} slides", i.Parts, GroupPalette.Slate, C(0x1f2937), C(0x0b1220),
+        var item = LiveState.Make(i.Title, i.Kind, Library.SectionName, song ? "" : LiveState.SlidesText(i.Parts.Length), i.Parts, GroupPalette.Slate, C(0x1f2937), C(0x0b1220),
             song ? i.Parts.Select(p => GroupCatalog.ColorOf(p.Group)).ToArray() : null);
         item.Theme = ThemeCatalog.Exists(i.Theme) ? i.Theme : ""; // The user can have deleted it.
         if (i.Folder == "Announcements") item.Destination = Destination.Announcements;

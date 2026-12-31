@@ -46,6 +46,10 @@ public static class AppLibrary
     public static string SaveError { get; private set; } = "";
     /// <summary>Why the last automatic backup was not made; empty when it was.</summary>
     public static string BackupError { get; private set; } = "";
+    /// <summary>What failed, for the title above <see cref="BackupError"/>.</summary>
+    public static string BackupErrorTitle { get; private set; } = "";
+    /// <summary>A folder outside the library, on another disk for example, that gets a copy of each backup; empty for none.</summary>
+    public static string BackupFolder { get; private set; } = "";
     /// <summary>Raised on any thread when an error changes, and when the library was read again.</summary>
     public static event Action? StatusChanged;
 
@@ -410,9 +414,33 @@ public static class AppLibrary
     {
         _backupCheck = DateTime.Now.AddHours(1);
         var error = "";
-        try { store.BackupIfDue(); } catch (Exception e) when (IsDiskError(e)) { error = e.Message; }
+        BackupErrorTitle = "No backup was made today";
+        try
+        {
+            store.BackupIfDue();
+            if (BackupFolder.Length > 0) { BackupErrorTitle = "The second backup was not made"; store.CopyBackup(BackupFolder); }
+        }
+        catch (Exception e) when (IsDiskError(e)) { error = e.Message; }
         if (BackupError == error) return;
         BackupError = error;
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>Gives the backups a second folder, or none for "". The next tick puts the newest backup there.</summary>
+    internal static void SetBackupFolder(string folder)
+    {
+        BackupFolder = folder;
+        _backupCheck = default;
+    }
+
+    /// <summary>Makes a backup of now, also in the second folder. Throws when one of the two fails.</summary>
+    public static void BackUpNow()
+    {
+        if (!SaveNow()) throw new IOException(SaveError);
+        Store!.Backup();
+        if (BackupFolder.Length > 0) Store.CopyBackup(BackupFolder);
+        if (BackupError.Length == 0) return;
+        BackupError = "";
         StatusChanged?.Invoke();
     }
 
@@ -858,5 +886,6 @@ public static class AppLibrary
         Store?.Dispose();
         Store = null;
         Media = null;
+        BackupFolder = ""; // The next library has its own.
     }
 }

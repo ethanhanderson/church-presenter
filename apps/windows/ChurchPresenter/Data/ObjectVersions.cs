@@ -75,15 +75,6 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
         return new(next);
     }
 
-    /// <summary>With the values that another object has for a layer set, in place of the ones here.</summary>
-    public ObjectVersions Taking(string set, ObjectVersions from)
-    {
-        var next = Copy(set);
-        next.Remove(set);
-        if (from._sets.TryGetValue(set, out var own)) next[set] = own;
-        return new(next);
-    }
-
     /// <summary>With other names, for a rename. Value gets the other values of the same version, the name of the property, and what it is now.</summary>
     internal ObjectVersions Mapped(Func<string, string> set, Func<IReadOnlyDictionary<string, object?>, string, object?, object?> value)
     {

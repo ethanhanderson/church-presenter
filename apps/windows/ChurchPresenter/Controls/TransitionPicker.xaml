@@ -35,7 +35,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="TransitionName" />
+                        <TextBlock x:Name="NameText" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.AutomationId="TransitionName" />
                         <TextBlock x:Name="NoteText" Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleButton x:Name="Star" Grid.Column="1" Style="{StaticResource BarToggleStyle}" Click="OnStar" VerticalAlignment="Top" AutomationProperties.AutomationId="TransitionFavorite" AutomationProperties.Name="Favorite" ToolTipService.ToolTip="Favorite">

@@ -101,6 +101,9 @@ public sealed partial class ItemHeader : UserControl
         Fact(TransitionFact, TransitionText, item.Transition?.Text ?? "", "Transition");
         ArrangementButton.Visibility = Ui.Vis(item.IsSong);
         ArrangementButton.Content = item.Arrangement;
+        AutomationProperties.SetName(ArrangementButton, $"Arrangement: {item.Arrangement}, {item.Title}");
+        AutomationProperties.SetName(MoreButton, $"More options, {item.Title}");
+        AutomationProperties.SetName(OrderToggle, $"Play order, {item.Title}");
         ShowTiming();
         ShowOrder();
     }
