@@ -119,8 +119,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         var f = p.Frame;
         double shape = f.FrameWidth / f.FrameHeight;
-        double high = p.IsWindow ? Math.Min(h, w / shape) : h, wide = high * shape;
-        double left = p.IsWindow ? (w - wide) / 2 : -p.Slice.X * h, top = (h - high) / 2;
+        double high = p.IsWindow ? Math.Min(h, w / shape) : h * p.Slice.High, wide = high * shape;
+        double left = p.IsWindow ? (w - wide) / 2 : -p.Slice.X * h, top = p.IsWindow ? (h - high) / 2 : -p.Slice.Y * h;
         // The picture on the frame: the same size, in the middle with bars, or pulled to fill it.
         double sx = wide / f.Width, sy = high / f.Height;
         if (f.Fit == PictureFit.Bars) sx = sy = Math.Min(sx, sy);
@@ -208,8 +208,13 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             ds.Transform = Matrix3x2.Identity;
         }
         if (plan.IsWindow) return;
-        Fade(ds, plan.Slice.FadeLeft * _place.H, 0, true, plan.Curve);
-        Fade(ds, plan.Slice.FadeRight * _place.H, _place.W - plan.Slice.FadeRight * _place.H, false, plan.Curve);
+        var s = plan.Slice;
+        double w = _place.W, h = _place.H;
+        Fade(ds, new(0, 0, s.FadeLeft * h, h), new(0, 0), new(1, 0), plan.Curve);
+        Fade(ds, new(w - s.FadeRight * h, 0, s.FadeRight * h, h), new(1, 0), new(0, 0), plan.Curve);
+        // In a corner the two fades multiply, so the four displays that meet there still give the full light.
+        Fade(ds, new(0, 0, w, s.FadeTop * h), new(0, 0), new(0, 1), plan.Curve);
+        Fade(ds, new(0, h - s.FadeBottom * h, w, s.FadeBottom * h), new(0, 1), new(0, 0), plan.Curve);
     }
 
     /// <summary>Puts the layers on one picture, one after the other, so each one can read what is below it.</summary>
@@ -266,14 +271,16 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     /// Half of the light at the middle of an overlap comes from each projector. The eye and the projector do not work in light but
     /// in a curve, so the fade follows that curve, or the overlap would be a dark band.
     /// </summary>
-    void Fade(CanvasDrawingSession ds, double wide, double x, bool toRight, double curve)
+    /// <param name="from">The dark side of the area, as a part of its size, and "to" is the side where all of the picture shows.</param>
+    void Fade(CanvasDrawingSession ds, Rect area, Vector2 from, Vector2 to, double curve)
     {
-        if (wide <= 0) return;
+        if (area.Width <= 0 || area.Height <= 0) return;
+        Vector2 At(Vector2 v) => new((float)(area.X + v.X * area.Width), (float)(area.Y + v.Y * area.Height));
         const int steps = 24;
         var stops = new CanvasGradientStop[steps + 1];
         for (int i = 0; i <= steps; i++) stops[i] = new((float)i / steps, Color.FromArgb((byte)Math.Round(255 * (1 - Math.Pow(i / (double)steps, 1 / curve))), 0, 0, 0));
-        using var brush = new CanvasLinearGradientBrush(device, stops) { StartPoint = new((float)(toRight ? x : x + wide), 0), EndPoint = new((float)(toRight ? x + wide : x), 0) };
-        ds.FillRectangle(new Rect(x, 0, wide, _place.H), brush);
+        using var brush = new CanvasLinearGradientBrush(device, stops) { StartPoint = At(from), EndPoint = At(to) };
+        ds.FillRectangle(area, brush);
     }
 
     /// <summary>One bad item, such as a font that Windows cannot read, must not take the picture off the display.</summary>

@@ -32,7 +32,7 @@ sealed class SettingKind : Kind
     static LiveState Live => LiveState.Current;
     static readonly Part[] Parts =
     [
-        new("screens", "The audience and stage screens. Look is a layer set, or a stage layout on a stage screen. Outputs says where the screen shows: Kind Display with the number, name or identity of a display in Display, or Kind Window for a rehearsal window. Add a screen without a Key; leave one out to remove it. Corners moves the corners of the picture on a display, as a part of its width and height, and Color sets Red, Green and Blue (0 to 1), Gamma and Black. Bits is 8, or 10 for softer gradients on a display that gets 10 bits from Windows. Arrangement says how the displays share the picture: Fit is Fill, Bars or Stretch; IsWide makes one wide picture with an Overlap of 0 to 0.5. OnAtStart false starts the app with every screen off", typeof(ScreensPart),
+        new("screens", "The audience and stage screens. Look is a layer set, or a stage layout on a stage screen. Outputs says where the screen shows: Kind Display with the number, name or identity of a display in Display, or Kind Window for a rehearsal window. Add a screen without a Key; leave one out to remove it. Corners moves the corners of the picture on a display, as a part of its width and height, and Color sets Red, Green and Blue (0 to 1), Gamma and Black. Bits is 8, or 10 for softer gradients on a display that gets 10 bits from Windows. Arrangement says how the displays share the picture: Fit is Fill, Bars or Stretch; IsWide makes one large picture of the displays, with an Overlap of 0 to 0.5, in 1 to 4 Rows that the outputs fill from left to right and from the top down. OnAtStart false starts the app with every screen off", typeof(ScreensPart),
             ScreensNow, CheckScreens, next =>
             {
                 var part = (ScreensPart)next;
@@ -161,6 +161,7 @@ sealed class SettingKind : Kind
             // The look of now can be one that was deleted. That is no reason to refuse another change.
             if (!looks.Contains(look) && look != now?.Look) wrong($"content.Screens[{name}].Look: \"{look}\" is not one of {string.Join(", ", looks)}");
             var arrangement = s.Arrangement ?? now?.Arrangement ?? new();
+            if (arrangement.Rows is < 1 or > Arrangement.MaxRows) wrong($"content.Screens[{name}].Arrangement: Rows goes from 1 to {Arrangement.MaxRows}");
             if (arrangement is not { Overlap: >= 0 and <= Arrangement.MaxOverlap, Curve: >= Arrangement.MinCurve and <= Arrangement.MaxCurve }) wrong($"content.Screens[{name}].Arrangement: Overlap goes from 0 to {Arrangement.MaxOverlap} and Curve from {Arrangement.MinCurve} to {Arrangement.MaxCurve}");
             var background = (s.Background ?? now?.Background ?? "#000000").ToUpperInvariant();
             if (!(background.Length == 7 && background[0] == '#' && background[1..].All(char.IsAsciiHexDigit))) wrong($"content.Screens[{name}].Background: \"{background}\" is not a color. Write #RRGGBB");

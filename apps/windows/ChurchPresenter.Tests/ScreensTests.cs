@@ -285,6 +285,43 @@ public sealed class ScreensTests
         Assert.AreEqual(a, main.Slice(main.Outputs[0]));
     }
 
+    /// <summary>A wall of 2 × 2: every edge meets the next display, and all of the picture shows. An odd number leaves a short row in the middle.</summary>
+    [TestMethod]
+    public void AWallCanHaveRows()
+    {
+        var all = Enumerable.Range(0, 5).Select(i => new Display($"d{i}", $"Panel {i}", i + 1, new(i % 2 * 1920, i / 2 * 1080, 1920, 1080), false)).ToArray();
+        Displays.Set(all);
+        var main = Screen("main");
+        const double one = 16 / 9.0;
+        // They stand as 2 × 2 in Windows, in another order than they were added.
+        Live.SetOutputs(main, [On(all[3]), On(all[0]), On(all[2]), On(all[1])]);
+        var (outputs, rows) = main.AsTheyStand();
+        Assert.AreEqual("d0 d1 d2 d3, 2", $"{string.Join(" ", outputs.Select(o => o.Display))}, {rows}");
+        Live.SetOutputs(main, outputs);
+        main.Arrangement = new(IsWide: true, Rows: 2);
+        Assert.AreEqual(new PictureSlice(one, High: 2), main.Slice(main.Outputs[0]));
+        Assert.AreEqual(new PictureSlice(one, one, Y: 1, High: 2), main.Slice(main.Outputs[3]));
+        Assert.AreEqual((1, 0), main.PlaceOf(main.Outputs[2]));
+
+        main.Arrangement = new(IsWide: true, Overlap: 0.25, Rows: 2);
+        var last = main.Slice(main.Outputs[3]);
+        Assert.AreEqual((one, 0.75, 0.25, 0d, 1.75), (Math.Round(last.Shape, 9) == Math.Round(one, 9) ? one : 0, last.Y, last.FadeTop, last.FadeBottom, last.High));
+        Assert.AreEqual((last.FadeLeft, 0d), (one * 0.25, last.FadeRight));
+
+        // Five displays in two rows are three and two, and the two are in the middle.
+        Live.SetOutputs(main, [.. all.Select(On)]);
+        main.Arrangement = new(IsWide: true, Rows: 2);
+        Assert.AreEqual(one * 0.5, main.Slice(main.Outputs[3]).X, 1e-9);
+        Assert.AreEqual(one * 1.5, main.Slice(main.Outputs[0]).Shape, 1e-9);
+        // Displays that do not make even rows are one row, and more rows than displays are as many rows as displays.
+        Assert.AreEqual(3, main.AsTheyStand().Rows);
+        Live.SetOutputs(main, [On(all[4]), On(all[0]), On(all[2]), On(all[3])]);
+        Assert.AreEqual(1, main.AsTheyStand().Rows);
+        Live.SetOutputs(main, [On(all[0]), On(all[1])]);
+        main.Arrangement = new(IsWide: true, Rows: 4);
+        Assert.AreEqual(new PictureSlice(one / 2, Y: 1, High: 2), main.Slice(main.Outputs[1]));
+    }
+
     /// <summary>Every mix of corners at their limits gives a real picture: each corner lands on its place, and nothing turns over.</summary>
     [TestMethod]
     public void TheCornersLandWhereTheyArePut()
@@ -325,6 +362,7 @@ public sealed class ScreensTests
         StringAssert.Contains(await Refused("invalid", () => Set("""Screens[main].Outputs=[{"Display":"2","Corners":{"TopLeft":{"X":0.5,"Y":0}}}]""")), "corner");
         StringAssert.Contains(await Refused("invalid", () => Set("""Screens[main].Outputs=[{"Display":"2","Color":{"Gamma":9}}]""")), "Gamma");
         StringAssert.Contains(await Refused("invalid", () => Set("""Screens[main].Arrangement={"Overlap":0.9}""")), "Overlap");
+        StringAssert.Contains(await Refused("invalid", () => Set("""Screens[main].Arrangement={"IsWide":true,"Rows":5}""")), "Rows");
         StringAssert.Contains(await Refused("invalid", () => Set("Screens[main].Background=green")), "#RRGGBB");
         AgentAccess.CanGoLive = false;
         await Refused("denied", () => Set("""Screens[main].Outputs=[{"Display":"2"},{"Display":"3"}]"""));

@@ -69,7 +69,7 @@ public sealed class Screen : Observable
     Arrangement _arrangement = new();
     /// <summary>How the displays share the picture. It belongs to this computer, as the outputs do.</summary>
     public Arrangement Arrangement { get => _arrangement; set => Set(ref _arrangement, value); }
-    /// <summary>The displays make one wide picture now.</summary>
+    /// <summary>The displays make one large picture now.</summary>
     public bool IsWall => Arrangement.IsWide && Outputs.Count(o => o.Kind == OutputKind.Display) > 1;
 
     string _background = "#000000";
@@ -79,20 +79,56 @@ public sealed class Screen : Observable
     /// <summary>The shape of the whole picture: of the wall, or of the first display. A screen without a display is 16:9.</summary>
     public double Shape => IsWall ? Slice(Outputs.First(o => o.Kind == OutputKind.Display)).Shape : ShapeOf(Outputs.FirstOrDefault(o => o.Connected is not null) ?? Outputs.FirstOrDefault());
 
-    static double ShapeOf(ScreenOutput? o) => o?.Connected is { Bounds: { Height: > 0 } b } ? (double)b.Width / b.Height : o?.Shape > 0 ? o.Shape : PictureSlice.Normal;
+    internal static double ShapeOf(ScreenOutput? o) => o?.Connected is { Bounds: { Height: > 0 } b } ? (double)b.Width / b.Height : o?.Shape > 0 ? o.Shape : PictureSlice.Normal;
 
     /// <summary>
     /// The part of the picture on this display. A display that is not connected keeps its place and its shape, so the others do not
-    /// move.
+    /// move. Each display is as high as its row, and a row that is less wide than the widest one is in the middle.
     /// </summary>
     public PictureSlice Slice(ScreenOutput output)
     {
         if (!IsWall || output.Kind != OutputKind.Display) return new(output.Kind == OutputKind.Window ? Shape : ShapeOf(output));
         var displays = Outputs.Where(o => o.Kind == OutputKind.Display).ToList();
         var shapes = displays.Select(ShapeOf).ToList();
-        double overlap = Arrangement.Overlap * shapes.Min();
-        int at = displays.FindIndex(o => o.Id == output.Id);
-        return new(shapes.Sum() - (shapes.Count - 1) * overlap, shapes.Take(at).Sum() - at * overlap, at > 0 ? overlap : 0, at < shapes.Count - 1 ? overlap : 0);
+        double overlap = Arrangement.Overlap * shapes.Min(), down = Arrangement.Overlap;
+        var (row, at) = PlaceOf(output);
+        var rows = new List<List<double>>();
+        foreach (int count in Arrangement.Split(shapes.Count)) rows.Add(shapes.Skip(rows.Sum(r => r.Count)).Take(count).ToList());
+        double Wide(List<double> r) => r.Sum() - (r.Count - 1) * overlap;
+        double wide = rows.Max(Wide), high = rows.Count - (rows.Count - 1) * down;
+        return new(wide / high, (wide - Wide(rows[row])) / 2 + rows[row].Take(at).Sum() - at * overlap, at > 0 ? overlap : 0, at < rows[row].Count - 1 ? overlap : 0,
+            row * (1 - down), row > 0 ? down : 0, row < rows.Count - 1 ? down : 0, high);
+    }
+
+    /// <summary>The row of this display on the wall, and its place in that row, both from 0. Requires: it is a display of this screen.</summary>
+    public (int Row, int At) PlaceOf(ScreenOutput output)
+    {
+        int at = Outputs.Where(o => o.Kind == OutputKind.Display).ToList().FindIndex(o => o.Id == output.Id), row = 0;
+        foreach (int count in Arrangement.Split(Outputs.Count(o => o.Kind == OutputKind.Display)))
+        {
+            if (at < count) break;
+            at -= count;
+            row++;
+        }
+        return (row, at);
+    }
+
+    /// <summary>
+    /// The outputs and the number of rows as the displays stand in Windows: row by row, each from left to right. Displays that do not
+    /// make even rows there are one row.
+    /// </summary>
+    public (List<ScreenOutput> Outputs, int Rows) AsTheyStand()
+    {
+        var here = Outputs.Where(o => o is { Kind: OutputKind.Display, Connected: not null }).OrderBy(o => o.Connected!.Bounds.Y).ToList();
+        var rows = new List<List<ScreenOutput>>();
+        foreach (var o in here)
+            // A display is in a row when its middle is beside the first display of that row.
+            if (rows.LastOrDefault() is { } last && o.Connected!.Bounds is var b && last[0].Connected!.Bounds is var f && b.Y + b.Height / 2 < f.Y + f.Height) last.Add(o);
+            else rows.Add([o]);
+        bool isEven = rows.Count is > 1 and <= Arrangement.MaxRows && here.Count == Outputs.Count(o => o.Kind == OutputKind.Display)
+            && rows.Select(r => r.Count).SequenceEqual(new Arrangement(Rows: rows.Count).Split(here.Count));
+        if (!isEven) return (Outputs.OrderBy(o => o.Connected?.Bounds.X ?? int.MaxValue).ToList(), 1);
+        return ([.. rows.SelectMany(r => r.OrderBy(o => o.Connected!.Bounds.X)), .. Outputs.Except(here)], rows.Count);
     }
 
     string _look = "";

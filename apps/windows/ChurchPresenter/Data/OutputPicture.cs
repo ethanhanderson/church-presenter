@@ -15,13 +15,25 @@ public enum PictureFit
 }
 
 /// <summary>
-/// How a screen uses its displays. IsWide false: each display shows the same picture. IsWide true: the displays stand side by side,
-/// in the order of the outputs, and make one wide picture. Overlap is the part of a display that its neighbor also covers, 0 to 0.5;
-/// there the two pictures fade into each other. Curve is the gamma of the projectors: a higher value makes the overlap brighter.
+/// How a screen uses its displays. IsWide false: each display shows the same picture. IsWide true: the displays make one large
+/// picture. They fill its Rows in the order of the outputs, from left to right and from the top down. Overlap is the part of a
+/// display that its neighbor also covers, 0 to 0.5; there the two pictures fade into each other. Curve is the gamma of the
+/// projectors: a higher value makes the overlap brighter.
 /// </summary>
-public sealed record Arrangement(PictureFit Fit = PictureFit.Fill, bool IsWide = false, double Overlap = 0, double Curve = 2.2)
+public sealed record Arrangement(PictureFit Fit = PictureFit.Fill, bool IsWide = false, double Overlap = 0, double Curve = 2.2, int Rows = 1)
 {
     public const double MaxOverlap = 0.5, MinCurve = 1, MaxCurve = 4;
+    public const int MaxRows = 4;
+
+    /// <summary>
+    /// How many displays each row has. Ensures: no row is empty, and a row has at most one more than the next. So 5 displays in 2
+    /// rows are 3 and 2.
+    /// </summary>
+    public int[] Split(int displays)
+    {
+        int rows = Math.Clamp(Rows, 1, Math.Max(1, displays));
+        return Enumerable.Range(0, rows).Select(r => displays / rows + (r < displays % rows ? 1 : 0)).ToArray();
+    }
 }
 
 /// <summary>How far a corner moves from the corner of the display, as a part of its width and height. Right and down are positive.</summary>
@@ -85,9 +97,10 @@ public sealed record OutputColor(double Red = 1, double Green = 1, double Blue =
 
 /// <summary>
 /// The part of a screen's picture that one display shows. Shape is the width of the whole picture divided by its height. The other
-/// values use that height as 1: X is where the display starts, and FadeLeft and FadeRight are how wide the overlaps are.
+/// values use the height of the display as 1: X and Y are where the display starts, FadeLeft, FadeRight, FadeTop and FadeBottom are
+/// how wide the overlaps are, and High is the height of the whole picture.
 /// </summary>
-public sealed record PictureSlice(double Shape, double X = 0, double FadeLeft = 0, double FadeRight = 0)
+public sealed record PictureSlice(double Shape, double X = 0, double FadeLeft = 0, double FadeRight = 0, double Y = 0, double FadeTop = 0, double FadeBottom = 0, double High = 1)
 {
     public const double Normal = 16 / 9.0;
 }

@@ -70,10 +70,13 @@
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE9A6;" /></tk:SettingsCard.HeaderIcon>
                 <ComboBox x:Name="FitBox" MinWidth="240" SelectionChanged="OnArrangement" AutomationProperties.Name="On a display that is not 16:9" AutomationProperties.AutomationId="ScreenFit" />
             </tk:SettingsCard>
-            <tk:SettingsExpander x:Name="WallCard" Header="Displays side by side" Description="One wide picture over all displays, from left to right in the order above. Off: each display shows the same picture.">
+            <tk:SettingsExpander x:Name="WallCard" Header="One picture over all displays" Description="Each display shows its part, in the order above. Off: each display shows the same picture.">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE89A;" /></tk:SettingsExpander.HeaderIcon>
-                <ToggleSwitch x:Name="WallSwitch" Toggled="OnArrangement" AutomationProperties.Name="Displays side by side" AutomationProperties.AutomationId="ScreenWall" />
+                <ToggleSwitch x:Name="WallSwitch" Toggled="OnArrangement" AutomationProperties.Name="One picture over all displays" AutomationProperties.AutomationId="ScreenWall" />
                 <tk:SettingsExpander.Items>
+                    <tk:SettingsCard Header="Rows" Description="The displays fill the rows from left to right, and from the top down.">
+                        <ComboBox x:Name="RowsBox" MinWidth="200" SelectionChanged="OnArrangement" AutomationProperties.Name="Rows" AutomationProperties.AutomationId="ScreenRows" />
+                    </tk:SettingsCard>
                     <tk:SettingsCard Header="Overlap" Description="How much two projectors cover the same place. There the pictures fade into each other.">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <Slider x:Name="OverlapSlider" Width="200" Minimum="0" Maximum="50" StepFrequency="0.5" ValueChanged="OnSlider" VerticalAlignment="Center" AutomationProperties.Name="Overlap" AutomationProperties.AutomationId="ScreenOverlap" />

@@ -75,6 +75,11 @@ public sealed partial class ScreenPage : Page
         FitCard.Description = FitHelp[(int)a.Fit];
         WallCard.Visibility = Ui.Vis(_s.Outputs.Count(o => o.Kind == OutputKind.Display) > 1);
         WallSwitch.IsOn = a.IsWide;
+        int count = _s.Outputs.Count(o => o.Kind == OutputKind.Display);
+        var rows = Enumerable.Range(1, Math.Clamp(count, 1, Arrangement.MaxRows)).Select(r => RowsText(new Arrangement(Rows: r).Split(count))).ToArray();
+        if (RowsBox.ItemsSource is not string[] had || !had.SequenceEqual(rows)) RowsBox.ItemsSource = rows;
+        RowsBox.SelectedIndex = Math.Min(a.Rows, rows.Length) - 1;
+        RowsBox.IsEnabled = a.IsWide;
         OverlapSlider.Value = a.Overlap * 100;
         OverlapText.Text = $"{a.Overlap * 100:0.#} %";
         CurveSlider.Value = a.Curve;
@@ -88,6 +93,11 @@ public sealed partial class ScreenPage : Page
         ShowOutputs();
     }
 
+    /// <summary>"1 row of 4", "2 rows of 2", or "2 rows: 3 and 2".</summary>
+    static string RowsText(int[] rows) => rows.Length == 1 ? $"1 row of {rows[0]}"
+        : rows.Distinct().Count() == 1 ? $"{rows.Length} rows of {rows[0]}"
+        : $"{rows.Length} rows: {string.Join(", ", rows[..^1])}{(rows.Length > 2 ? "," : "")} and {rows[^1]}";
+
     void ShowPreview()
     {
         double shape = _s.Shape, w = Math.Min(900, 220 * shape), h = w / shape;
@@ -97,9 +107,10 @@ public sealed partial class ScreenPage : Page
         foreach (var o in _s.Outputs.Where(o => o.Kind == OutputKind.Display))
         {
             var slice = _s.Slice(o);
-            double end = _s.Outputs.Where(x => x.Kind == OutputKind.Display).Select(x => _s.Slice(x)).Where(x => x.X > slice.X).Select(x => x.X + x.FadeLeft).DefaultIfEmpty(slice.Shape).Min();
-            var edge = new Rectangle { Width = (end - slice.X) * h, Height = h, Style = (Style)Application.Current.Resources["WallEdgeStyle"] };
-            Canvas.SetLeft(edge, slice.X * h);
+            double one = h / slice.High;
+            var edge = new Rectangle { Width = Screen.ShapeOf(o) * one, Height = one, Style = (Style)Application.Current.Resources["WallEdgeStyle"] };
+            Canvas.SetLeft(edge, slice.X * one);
+            Canvas.SetTop(edge, slice.Y * one);
             WallEdges.Children.Add(edge);
         }
     }
@@ -109,7 +120,7 @@ public sealed partial class ScreenPage : Page
     /// <summary>One card for each output: what it is, its state, and what can be done with it. A display opens its own page.</summary>
     void ShowOutputs()
     {
-        var now = string.Join("|", _s.Outputs.Select(o => $"{o.Id}{o.Label}{OutputWindows.StateOf(_s, o)}{Adjusted(o)}")) + _s.IsWall;
+        var now = string.Join("|", _s.Outputs.Select(o => $"{o.Id}{o.Label}{OutputWindows.StateOf(_s, o)}{Adjusted(o)}")) + _s.IsWall + _s.Arrangement.Rows;
         if (now == _shownOutputs) return;
         _shownOutputs = now;
         NoOutputs.Visibility = Ui.Vis(_s.Outputs.Count == 0);
@@ -145,7 +156,7 @@ public sealed partial class ScreenPage : Page
             open.Click += (_, _) => OutputWindows.OpenAgain(o);
             row.Children.Add(open);
         }
-        if (_s.IsWall && o.Kind == OutputKind.Display) Action("\uE72B", "Move to the left", "MoveOutput", () => MoveLeft(o), _s.Outputs.First(x => x.Kind == OutputKind.Display) != o);
+        if (_s.IsWall && o.Kind == OutputKind.Display) Action("\uE72B", _s.PlaceOf(o).Row == 0 ? "Move to the left" : "Move back one place", "MoveOutput", () => MoveBack(o), _s.Outputs.First(x => x.Kind == OutputKind.Display) != o);
         Action("\uE74D", "Remove this output", "RemoveOutput", () =>
         {
             _live.EditOutputs($"Remove {o.ShortName}", _s, _s.Outputs.Where(x => x.Id != o.Id));
@@ -159,7 +170,7 @@ public sealed partial class ScreenPage : Page
             OutputState.Waits => "Not connected. The picture comes when this display does",
             OutputState.Closed => "You closed this window",
             _ => o.Kind == OutputKind.Window ? "A window to rehearse with. Move it anywhere" : "Shows the screen now",
-        } + Adjusted(o);
+        } + PlaceText(o) + Adjusted(o);
         card.HeaderIcon = new FontIcon { Glyph = state == OutputState.Waits ? "\uE7BA" : o.Kind == OutputKind.Window ? "\uE737" : "\uE7F4" };
         card.Content = row;
         AutomationProperties.SetName(card, o.Label);
@@ -168,7 +179,10 @@ public sealed partial class ScreenPage : Page
         return card;
     }
 
-    void MoveLeft(ScreenOutput o)
+    /// <summary>Where a display is on a wall with rows.</summary>
+    string PlaceText(ScreenOutput o) => _s.IsWall && _s.Arrangement.Rows > 1 && o.Kind == OutputKind.Display && _s.PlaceOf(o) is var (row, at) ? $" · row {row + 1}, place {at + 1}" : "";
+
+    void MoveBack(ScreenOutput o)
     {
         var list = _s.Outputs.ToList();
         int at = list.IndexOf(o), before = list.FindLastIndex(Math.Max(0, at - 1), x => x.Kind == OutputKind.Display);
@@ -189,13 +203,16 @@ public sealed partial class ScreenPage : Page
 
     void OnArrangement(object sender, RoutedEventArgs e)
     {
-        if (_filling || _s is null || FitBox.SelectedIndex < 0) return;
+        if (_filling || _s is null || FitBox.SelectedIndex < 0 || RowsBox.SelectedIndex < 0) return;
         // Read the controls first: each change of the screen fills them again.
-        var next = new Arrangement((PictureFit)FitBox.SelectedIndex, WallSwitch.IsOn, OverlapSlider.Value / 100, CurveSlider.Value);
+        var next = new Arrangement((PictureFit)FitBox.SelectedIndex, WallSwitch.IsOn, OverlapSlider.Value / 100, CurveSlider.Value, RowsBox.SelectedIndex + 1);
+        // Fewer displays now than rows: the number stays, for when the others come back.
+        if (_s.Arrangement.Rows > RowsBox.Items.Count && next.Rows == RowsBox.Items.Count) next = next with { Rows = _s.Arrangement.Rows };
         if (next.IsWide && !_s.Arrangement.IsWide)
         {
-            // The displays start in the order in which they stand in Windows.
-            Put(_s.Outputs.OrderBy(o => o.Connected?.Bounds.X ?? int.MaxValue).ToList());
+            var (outputs, rows) = _s.AsTheyStand();
+            next = next with { Rows = rows };
+            Put(outputs);
             WallCard.IsExpanded = true;
         }
         _s.Arrangement = next;

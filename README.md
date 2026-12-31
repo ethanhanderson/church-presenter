@@ -164,8 +164,9 @@ A screen is what an audience or the stage sees. Its outputs are the displays and
 - An output can show the fill or the key for a video mixer, and can be up to 500 ms late. Use two outputs of one screen for fill and key.
 - A layer set can give each layer a mask, and can show the slides as a lower third. A layer has a place, a size and a blend mode in the Layers panel.
 - A camera or a capture card is a video input (Settings > Video inputs). It is in the media bin, and it is on only while something shows it. Show it there once before a service, because Windows can ask for permission.
+- The displays of a screen can make one large picture, in up to 4 rows. Settings > Screens starts with the rows that the displays have in Windows. Two projectors that cover the same place fade into each other.
 - A display shows one screen at a time. On the display of the app window, the output stays below that window.
-- The name and the look of a screen are part of the show. The outputs, corners, color and wide picture belong to the computer.
+- The name and the look of a screen are part of the show. The outputs, corners, color and large picture belong to the computer.
 - An agent reads and changes all of it with `cpres get setting screens` and `cpres set setting screens`. A screen that is on also needs "Control the live output".
 
 ## Looks

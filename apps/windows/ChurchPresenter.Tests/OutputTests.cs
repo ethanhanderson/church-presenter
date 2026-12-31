@@ -477,6 +477,24 @@ public sealed class OutputTests
         Assert.AreEqual((255, 255), (left(100, 90).G, right(200, 90).G));
     }
 
+    /// <summary>Four displays in two rows: each shows its quarter, and in the corner where all four meet their light adds up to one.</summary>
+    [TestMethod]
+    public void FourDisplaysShareAPictureInTwoRows()
+    {
+        double one = 16 / 9.0, side = one * 0.2, down = 0.2, wide = one * 2 - side, high = 2 - down;
+        var frame = Frame([new("a", 1, 0, [new BoxItem(new(0, 0, 1920, 1080), new(Colors.White)), new BoxItem(new(0, 0, 400, 1080), new(Colors.Red)), new BoxItem(new(1000, 700, 920, 380), new(Colors.Blue))])]);
+        // An overlap of 64 by 36 pixels on displays of 320 by 180.
+        Func<int, int, Color> At(int column, int row) => Draw(Plan(frame, new(wide / high, column * (one - side), column == 0 ? 0 : side, column == 0 ? side : 0, row * (1 - down), row == 0 ? 0 : down, row == 0 ? down : 0, high)), 320, 180);
+        var (a, b, c, d) = (At(0, 0), At(1, 0), At(0, 1), At(1, 1));
+        Assert.AreEqual((255, 0), (a(20, 90).R, a(20, 90).G), "red at the left");
+        Assert.AreEqual((255, 0), (c(20, 90).R, c(20, 90).G), "red at the left of the second row");
+        Assert.AreEqual((255, 255), (b(200, 60).R, b(200, 60).B), "white at the top right");
+        Assert.AreEqual((0, 255), (d(200, 100).R, d(200, 100).B), "blue at the bottom right");
+        Near(255, a(200, 144 + 10).G + c(200, 10).G, "light between the rows", 8);
+        foreach (var (x, y) in new[] { (6, 8), (12, 18), (20, 30) })
+            Near(255, a(256 + x, 144 + y).G + b(x, 144 + y).G + c(256 + x, y).G + d(x, y).G, $"light in the corner at {x}, {y}", 10);
+    }
+
     [TestMethod]
     public async Task AFlippedPictureIsAMirrorImage()
     {
