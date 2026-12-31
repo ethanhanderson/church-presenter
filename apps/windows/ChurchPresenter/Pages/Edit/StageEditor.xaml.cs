@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
@@ -19,6 +20,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
     StageLayout? _layout;
     CanvasObject? _selected;
     bool _hooked, _filling;
+    readonly TypedText _name;
 
     static LiveState Live => LiveState.Current;
 
@@ -33,8 +35,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
         Canvas.Behind = _ => PlanBuilder.Behind(Colors.Black);
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(ObjectRows, Ins, Zoom, Tools);
-        LayoutName.LostFocus += (_, _) => CommitName();
-        LayoutName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
+        _name = TypedText.Name(LayoutName, () => _layout?.Name, to => StageLayout.All.Any(x => x != _layout && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase)), Rename);
         Insert.Inserted += Add;
         Loaded += (_, _) => Hook();
         Unloaded += (_, _) => Unhook();
@@ -62,8 +63,9 @@ public sealed partial class StageEditor : UserControl, IEditorView
     public StageEditor Open(StageLayout layout)
     {
         if (ReferenceEquals(layout, _layout)) return this;
+        _name.Commit();
         (_layout, _selected) = (layout, null);
-        LayoutName.Text = layout.Name;
+        _name.Reset(layout.Name);
         if (_hooked) _objects.Objects = layout.Objects;
         return this;
     }
@@ -74,7 +76,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
     {
         if (_layout is not { } l) return;
         if (_selected is not null && !l.Objects.Contains(_selected)) _selected = null;
-        if (LayoutName.FocusState == FocusState.Unfocused) LayoutName.Text = l.Name;
+        _name.Show(l.Name);
         StageDelete.IsEnabled = StageLayout.All.Count > 1;
         if (!ReferenceEquals(ObjectRows.Objects, l.Objects)) ObjectRows.Objects = l.Objects;
         if (!ReferenceEquals(Canvas.Objects, l.Objects)) Canvas.Objects = l.Objects;
@@ -134,12 +136,10 @@ public sealed partial class StageEditor : UserControl, IEditorView
         Canvas.TypeNew(o);
     }
 
-    void CommitName()
+    void Rename(string to)
     {
         if (_layout is not { } l) return;
-        var (to, from) = (LayoutName.Text.Trim(), l.Name);
-        if (to.Length == 0 || to == from) { LayoutName.Text = from; return; }
-        if (StageLayout.All.Any(x => x != l && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { LayoutName.Text = from; Live.Announce($"The name {to} is in use"); return; }
+        var from = l.Name;
         // The stage screens name their layout, and they follow the new name.
         ContentLists.Edit("Rename stage layout", l, () => l.Name = to, () => l.Name = from);
     }

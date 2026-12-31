@@ -150,6 +150,45 @@ public static class SlideEdits
     public static void Delete(IReadOnlyList<Slide> slides, string verb = "Delete") =>
         Do(Label(verb, slides.Count), slides.Select(s => s.Item), () => { foreach (var s in slides) s.Item.Slides.Remove(s); });
 
+    // ---- The order in the editor ----
+
+    /// <summary>Gives the slides of an item this order. Requires: they are the same slides.</summary>
+    public static void Arrange(ServiceItem item, IReadOnlyList<Slide> order, int moved)
+    {
+        if (!order.SequenceEqual(item.Slides)) Do(Label("Move", moved), new[] { item }, () => { item.Slides.Clear(); item.Slides.AddRange(order); });
+    }
+
+    /// <summary>Moves slides of one item by one place, over the slide before them or after them.</summary>
+    public static void Shift(IReadOnlyList<Slide> slides, bool up)
+    {
+        if (slides.Count == 0) return;
+        var item = slides[0].Item;
+        var order = item.Slides.ToList();
+        // The first one in the direction goes first, so that two selected ones do not pass each other.
+        foreach (var s in up ? order.Where(slides.Contains).ToList() : order.Where(slides.Contains).Reverse().ToList())
+        {
+            int at = order.IndexOf(s), to = at + (up ? -1 : 1);
+            if (to >= 0 && to < order.Count && !slides.Contains(order[to])) (order[at], order[to]) = (order[to], order[at]);
+        }
+        Arrange(item, order, slides.Count);
+    }
+
+    /// <summary>Joins slides that follow each other, or one slide with the slide before it. Returns the slide kept, or null with the reason why not.</summary>
+    public static Slide? Merge(IReadOnlyList<Slide> slides, out string? why)
+    {
+        why = null;
+        var item = slides[0].Item;
+        var all = item.Slides.Where(slides.Contains).ToList();
+        int first = item.Slides.IndexOf(all[0]);
+        if (all.Count == 1) { if (first == 0) { why = "no slide is before it"; return null; } all.Insert(0, item.Slides[--first]); }
+        if (item.Slides.IndexOf(all[^1]) != first + all.Count - 1) why = "the slides do not follow each other";
+        else if (all.Any(s => s.IsMedia)) why = "not a slide with words";
+        else if (all.Skip(1).Any(LiveState.Current.IsOnAir)) why = "on screen now";
+        if (why is not null) return null;
+        Do(all.Count == 2 ? "Merge slides" : $"Merge {all.Count} slides", new[] { item }, () => { for (int i = 1; i < all.Count; i++) SongEdit.MergeWithPrevious(item, all[i]); });
+        return all[0];
+    }
+
     // ---- Media and actions ----
 
     static bool IsSound(string name) => SourceCatalog.Find(name)?.Layer == "audio";

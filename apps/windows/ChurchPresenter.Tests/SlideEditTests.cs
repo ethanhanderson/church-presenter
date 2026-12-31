@@ -69,6 +69,99 @@ public sealed class SlideEditTests
         move.Run();
     }
 
+    static string Notes(ServiceItem item) => string.Join(" ", item.Slides.Select(s => $"{s.Text}{(s.Notes.Length > 0 ? $"({s.Notes})" : "")}"));
+
+    /// <summary>A text from an agent or a file: a slide whose words are the same keeps what it has, also when slides come or go before it.</summary>
+    [TestMethod]
+    public void NewWordsFindTheirOldSlides()
+    {
+        var item = Song();
+        foreach (var s in item.Slides) s.Notes = s.Text.ToUpperInvariant();
+        SongEdit.ApplyReflow(item, "[Verse 1]\nnew\n\na\n\n[Chorus]\nc\n\nd\n\n[Verse 2]\nother");
+        Assert.AreEqual("new a(A) c(C) d(D) other(E)", Notes(item), "b went, and the last one has new words");
+        SongEdit.ApplyReflow(item, "[Verse 1]\na\n\n[Chorus]\nd");
+        Assert.AreEqual("a(A) d(D)", Notes(item));
+        SongEdit.ApplyReflow(item, "");
+        Assert.HasCount(1, item.Slides);
+    }
+
+    [TestMethod]
+    public void ASlideWithoutWordsStaysWhenItHasSomethingElse()
+    {
+        var item = Item(ItemKind.Song, "Verse_1:a,b,c");
+        var picture = item.Slides[1];
+        (picture.Text, picture.Notes) = ("", "a picture");
+        SongEdit.ApplyReflow(item, "[Verse 1]\na2\n\nc");
+        Assert.AreEqual("a2 (a picture) c", Notes(item));
+        SongEdit.ApplyReflow(item, "[Verse 1]\nx\n\na2\n\nc");
+        Assert.AreEqual("x a2 (a picture) c", Notes(item), "it stays behind its slide");
+
+        // The same from the boxes of the Reflow editor.
+        var made = SongEdit.ApplyWords(item, new Dictionary<Slide, string> { [item.Slides[1]] = "", [item.Slides[3]] = "c1\n\nc2\n\n[Chorus]\nc3" });
+        Assert.AreEqual("Verse 1:xc1c2 Chorus:c3", Stored(item));
+        Assert.AreEqual("0 3", string.Join(" ", made.Values.Select(v => v.Count)));
+        Assert.HasCount(5, item.Slides, "the picture is there");
+        SongEdit.ApplyWords(item, new Dictionary<Slide, string> { [picture] = "" });
+        Assert.Contains(picture, item.Slides, "its notes keep it");
+        SongEdit.ApplyWords(item, item.Slides.Where(s => s != picture).ToDictionary(s => s, _ => " "));
+        Assert.AreEqual("(a picture)", Notes(item));
+    }
+
+    /// <summary>A group line in a box is for the rest of the run, as it was when all words were one text.</summary>
+    [TestMethod]
+    public void AGroupLineInABoxGoesOnToTheNextSlides()
+    {
+        var item = Song();
+        SongEdit.ApplyWords(item, new Dictionary<Slide, string> { [item.Slides[0]] = "[Bridge]\na" });
+        Assert.AreEqual("Bridge:ab Chorus:cd Verse 2:e", Stored(item));
+        SongEdit.ApplyWords(item, new Dictionary<Slide, string> { [item.Slides[1]] = "b\n\n[Tag]" });
+        Assert.AreEqual("Bridge:ab Chorus:cd Verse 2:e", Stored(item), "the run ends here");
+    }
+
+    [TestMethod]
+    public void AMergeKeepsWhatBothSlidesHave()
+    {
+        var item = Song();
+        Slide a = item.Slides[0], b = item.Slides[1];
+        (a.Notes, b.Notes) = ("one", "two");
+        b.Media = new(MediaKind.Image, "Sky");
+        b.Actions.Add(new StageMessageStep { Text = "Hello" });
+        b.Objects.Add(new() { Kind = CanvasKind.Shape, Name = "Box" });
+        Assert.IsNull(SlideEdits.Merge(new[] { a }, out var why));
+        Assert.AreEqual("no slide is before it", why);
+        Assert.IsNull(SlideEdits.Merge(new[] { a, item.Slides[2] }, out why));
+        Assert.AreEqual("the slides do not follow each other", why);
+        Assert.AreEqual(a, SlideEdits.Merge(new[] { b }, out _));
+        string All(Slide s) => $"{s.Text.Replace('\n', '/')} {s.Notes.Replace('\n', '/')} {s.Media?.Name} {s.Actions.Count} {s.Objects.Count(o => o.Name == "Box")}";
+        Assert.AreEqual("a/b one/two Sky 1 1", All(a));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual("a one  0 0|b two Sky 1 1", $"{All(a)}|{All(b)}");
+        UndoStack.Edit.Redo();
+        Assert.AreEqual("a/b one/two Sky 1 1", All(item.Slides[0]));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(a, SlideEdits.Merge(item.Slides.Take(3).ToList(), out _));
+        Assert.AreEqual("a/b/c", a.Text.Replace('\n', '/'));
+    }
+
+    [TestMethod]
+    public void SeveralSlidesMoveTogether()
+    {
+        var item = Item(ItemKind.Song, "V:a,b,c,d,e");
+        string Now() => string.Concat(item.Slides.Select(s => s.Text));
+        SlideEdits.Shift(Of(item, "bd"), up: true);
+        Assert.AreEqual("badce", Now());
+        SlideEdits.Shift(Of(item, "bd"), up: true);
+        Assert.AreEqual("bdace", Now(), "b is at the top already");
+        SlideEdits.Shift(Of(item, "bd"), up: true);
+        Assert.AreEqual("bdace", Now());
+        SlideEdits.Shift(Of(item, "bd"), up: false);
+        Assert.AreEqual("abdce", Now());
+        SlideEdits.Arrange(item, item.Slides.AsEnumerable().Reverse().ToList(), 1);
+        Assert.AreEqual("ecdba", Now());
+        for (int i = 0; i < 4; i++) UndoStack.Edit.Undo();
+        Assert.AreEqual("abcde", Now());
+    }
+
     [TestMethod]
     public void NewWordsReachTheScreensAndKeepTheRunningOrder()
     {

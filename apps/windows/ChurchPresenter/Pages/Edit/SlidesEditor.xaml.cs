@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
@@ -22,7 +23,9 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     Slide? _slide;
     CanvasObject? _obj;
     int _index;
-    List<SlideItem> _rows = [];
+    /// <summary>A drag in the list changes the order here first, and then the slides follow.</summary>
+    System.Collections.ObjectModel.ObservableCollection<SlideItem> _rows = [];
+    readonly TypedText _title;
     // Set while code fills a control, so the control's own events do not write back.
     bool _syncing, _hooked, _scaleDirty;
     double _scaleStart = 1;
@@ -34,14 +37,10 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
         SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Tools, Versions, HoldTo.Middle);
         Versions.Picked += ShowObjects;
-        SlideList.KeyDown += (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Delete) return;
-            e.Handled = true;
-            if (!SlideDelete.IsEnabled || e.KeyStatus.WasKeyDown) return;
-            OnSlideDelete(this, new());
-            DispatcherQueue.TryEnqueue(() => (SlideList.ContainerFromItem(SlideList.SelectedItem) as Control)?.Focus(FocusState.Programmatic));
-        };
+        // Before the list, which has its own use for the arrow keys.
+        SlideList.PreviewKeyDown += OnSlideKey;
+        _notesRest = Ui.Pause(1000, KeepNotes);
+        _title = TypedText.Name(PresTitle, () => _item?.Title, _ => false, to => { if (_item is { } item) Commit("Rename", item.Title, to, v => Library.Rename(item, v)); });
         Insert.Inserted += AddObject;
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
         PresTextScale.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => CommitScale()), true);
@@ -61,6 +60,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _hooked = true;
         EditSession.CurrentItemChanged += OnItemChanged;
         UndoStack.Edit.Changed += OnUndoChanged;
+        UndoStack.Edit.Settling += KeepNotes;
     }
 
     // Events from shared singletons would keep this editor alive and run for a page that is gone.
@@ -68,8 +68,10 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (!_hooked) return;
         _hooked = false;
+        KeepNotes();
         EditSession.CurrentItemChanged -= OnItemChanged;
         UndoStack.Edit.Changed -= OnUndoChanged;
+        UndoStack.Edit.Settling -= KeepNotes;
         AttachItem(null);
         AttachSlide(null);
     }
@@ -119,6 +121,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void AttachItem(ServiceItem? item)
     {
         if (ReferenceEquals(_item, item)) return;
+        _title.Commit();
+        KeepNotes();
         if (_item is not null) { _item.SlidesChanged -= OnSlidesChanged; _item.PropertyChanged -= OnItemChanged; }
         _item = item;
         if (item is not null) { item.SlidesChanged += OnSlidesChanged; item.PropertyChanged += OnItemChanged; }
@@ -127,6 +131,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void AttachSlide(Slide? slide)
     {
         if (ReferenceEquals(_slide, slide)) return;
+        KeepNotes();
         if (_slide is not null) _slide.PropertyChanged -= OnSlideProperty;
         _slide = slide;
         if (slide is not null) slide.PropertyChanged += OnSlideProperty;
@@ -150,6 +155,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         RefreshSlideButtons();
         UpdateFit();
         FillInspector();
+        ShowNotes(_slide);
         // An undone text size changes no object, so the canvas does not redraw by itself.
         SlideCanvas.Redraw();
     }
@@ -182,15 +188,24 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void RebuildRows(Slide? keep)
     {
         if (_item is not { Slides.Count: > 0 } item) return;
+        var picked = Picked;
+        // New rows drop the focus, and the keys must go on in the list, for example after an undo.
+        bool keys = SlideList.FocusState != FocusState.Unfocused || XamlRoot is { } root && FocusManager.GetFocusedElement(root) is ListViewItem { Content: SlideItem };
         _syncing = true;
-        _rows = item.Slides.Select(s => new SlideItem { Slide = s }).ToList();
+        _rows = new(item.Slides.Select(s => new SlideItem { Slide = s }));
         SlideList.ItemsSource = _rows;
         _syncing = false;
         var pick = keep is not null && item.Slides.Contains(keep) ? keep : item.Slides[Math.Clamp(_index, 0, item.Slides.Count - 1)];
-        SelectSlide(pick);
+        SelectSlide(pick, picked.Contains(pick) ? picked : null);
+        if (keys) FocusRow();
     }
 
-    void SelectSlide(Slide slide)
+    /// <summary>The selected slides, in the order of the presentation. The commands of the list are for all of them.</summary>
+    List<Slide> Picked => SlideList.SelectedItems.OfType<SlideItem>().Select(r => r.Slide).OrderBy(s => _item?.Slides.IndexOf(s) ?? 0).ToList();
+
+    /// <summary>Shows a slide in the editor.</summary>
+    /// <param name="with">All slides that are selected then, this one too; null for only this one.</param>
+    void SelectSlide(Slide slide, IReadOnlyCollection<Slide>? with = null)
     {
         if (_item is null) return;
         bool same = ReferenceEquals(slide, _slide);
@@ -198,13 +213,31 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _index = _item.Slides.IndexOf(slide);
         var row = _rows.FirstOrDefault(r => ReferenceEquals(r.Slide, slide));
         _syncing = true;
-        SlideList.SelectedItem = row;
+        // A list with several selected rows has the first of them as its selected one, so the others come after it.
+        if (with is null || with.Count < 2) { if (SlideList.SelectedItems.Count != 1 || SlideList.SelectedItem != row) SlideList.SelectedItem = row; }
+        else if (!Picked.ToHashSet().SetEquals(with)) { SlideList.SelectedItems.Clear(); foreach (var r in _rows.Where(r => with.Contains(r.Slide))) SlideList.SelectedItems.Add(r); }
         _syncing = false;
-        foreach (var r in _rows) r.IsSelected = ReferenceEquals(r, row);
+        MarkRows();
         UpdateLive();
         if (row is not null) SlideList.ScrollIntoView(row);
         BindSlide(slide, same);
     }
+
+    void MarkRows()
+    {
+        var picked = SlideList.SelectedItems.OfType<SlideItem>().ToHashSet();
+        foreach (var r in _rows) r.IsSelected = picked.Contains(r);
+    }
+
+    /// <summary>Selects what an edit made or moved, and the keys stay in the list.</summary>
+    void Pick(IReadOnlyList<Slide> slides)
+    {
+        if (slides.Count == 0 || _item?.Slides.Contains(slides[0]) != true) return;
+        SelectSlide(slides[0], slides);
+        FocusRow();
+    }
+
+    void FocusRow() => DispatcherQueue.TryEnqueue(() => (_rows.FirstOrDefault(r => r.Slide == _slide) is { } row ? SlideList.ContainerFromItem(row) as Control : null)?.Focus(FocusState.Programmatic));
 
     /// <summary>Shows the objects as the chosen screens have them. The same object stays selected.</summary>
     void ShowObjects()
@@ -222,9 +255,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SlideCanvas.Behind = b => b.Behind(slide, Versions.Set);
         ShowObjects();
         if (!same) SetObject(null);
-        _syncing = true;
-        if (SlideNotes.Text != slide.Notes) SlideNotes.Text = slide.Notes;
-        _syncing = false;
+        ShowNotes(slide);
         RefreshUndoButtons();
         RefreshSlideButtons();
         RefreshPosition();
@@ -240,8 +271,11 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void OnSlideSelected(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing || SlideList.SelectedItem is not SlideItem row) return;
-        SelectSlide(row.Slide);
+        if (_syncing || SlideList.SelectedItems.Count == 0) return;
+        // The editor shows the slide that was picked last. It goes to another one only when that is not selected any more.
+        var picked = Picked;
+        var show = e.AddedItems.OfType<SlideItem>().LastOrDefault()?.Slide ?? (_slide is { } now && picked.Contains(now) ? now : picked[0]);
+        if (show != _slide) SelectSlide(show, picked); else { MarkRows(); RefreshSlideButtons(); }
     }
 
     // ---- Slide commands ----
@@ -251,11 +285,19 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         if (_item is null || _slide is null) return;
         int count = _item.Slides.Count;
         bool words = !_slide.IsMedia;
-        SlideSplit.IsEnabled = words && MiddleLine(_slide.Text) > 0;
-        SlideMerge.IsEnabled = words && _index > 0;
-        SlideUp.IsEnabled = _index > 0;
-        SlideDown.IsEnabled = _index < count - 1;
-        SlideDelete.IsEnabled = count > 1;
+        var picked = Picked;
+        bool many = picked.Count > 1;
+        SlideSplit.IsEnabled = words && !many && MiddleLine(_slide.Text) > 0;
+        SlideMerge.IsEnabled = words && (many || _index > 0);
+        SlideUp.IsEnabled = !picked.Contains(_item.Slides[0]);
+        SlideDown.IsEnabled = !picked.Contains(_item.Slides[^1]);
+        SlideDelete.IsEnabled = count > Math.Max(1, picked.Count);
+        void Say(Button b, string one, string all) { var text = many ? string.Format(all, picked.Count) : one; ToolTipService.SetToolTip(b, text); AutomationProperties.SetName(b, text); }
+        Say(SlideDuplicate, "Duplicate slide (Ctrl+D)", "Duplicate {0} slides (Ctrl+D)");
+        Say(SlideMerge, "Merge with the slide before", "Merge {0} slides");
+        Say(SlideUp, "Move up (Alt+Up)", "Move {0} slides up (Alt+Up)");
+        Say(SlideDown, "Move down (Alt+Down)", "Move {0} slides down (Alt+Down)");
+        Say(SlideDelete, "Delete slide (Delete)", "Delete {0} slides (Delete)");
         SlideDuplicate.IsEnabled = words;
         EdShowSlide.IsEnabled = LiveState.Current.Slides.Contains(_slide);
     }
@@ -270,7 +312,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void RefreshPosition()
     {
         if (_item is null || _slide is null) return;
-        PositionText.Text = $"Slide {_index + 1} of {_item.Slides.Count} · {_slide.Group}";
+        PositionText.Text = $"Slide {_index + 1} of {_item.Slides.Count} · {_slide.Group}{(SlideList.SelectedItems.Count is > 1 and var n ? $" · {n} selected" : "")}";
     }
 
     void UpdateFit()
@@ -291,11 +333,37 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         return string.Join(" · ", reasons);
     }
 
+    // ---- Notes ----
+
+    /// <summary>The slide whose notes the user types, with its notes from before. A pause of the typing ends the step.</summary>
+    (Slide Slide, string Was)? _noted;
+    readonly DispatcherTimer _notesRest;
+
+    // A TextBox has "\r" for a line break.
+    string NotesText => SlideNotes.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+
+    void ShowNotes(Slide slide) { if (NotesText != slide.Notes) SlideNotes.Text = slide.Notes; }
+
+    /// <summary>The event comes a moment after the change, also when another slide shows here, so it says nothing when the slide has these notes.</summary>
     void OnNotesChanged(object sender, TextChangedEventArgs e)
     {
-        if (!_syncing && _slide is not null) _slide.Notes = SlideNotes.Text;
+        if (_slide is not { } slide || SlideNotes.FocusState == FocusState.Unfocused || NotesText is var text && text == slide.Notes) return;
+        _noted ??= (slide, slide.Notes);
+        slide.Notes = text;
+        _notesRest.Stop();
+        _notesRest.Start();
     }
 
+    void OnNotesLeft(object sender, RoutedEventArgs e) => KeepNotes();
+
+    void KeepNotes()
+    {
+        _notesRest.Stop();
+        if (_noted is not var (slide, was)) return;
+        _noted = null;
+        var now = slide.Notes;
+        if (now != was) UndoStack.Edit.Record("Change notes", () => slide.Notes = now, () => slide.Notes = was);
+    }
 
     // Slide edits change order and groups, so one snapshot before and one after make each a single undo step.
     void Edit(string name, Func<Slide?> op)
@@ -316,12 +384,91 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     }
 
     void OnSlideNew(object sender, RoutedEventArgs e) => OnSlideOp("New slide", SongEdit.InsertAfter);
-    void OnSlideDuplicate(object sender, RoutedEventArgs e) => OnSlideOp("Duplicate slide", SongEdit.Duplicate);
+    void OnSlideDuplicate(object sender, RoutedEventArgs e) => Pick(SlideEdits.Duplicate(Picked));
     void OnSlideSplit(object sender, RoutedEventArgs e) => OnSlideOp("Split slide", (i, s) => SongEdit.Split(i, s, MiddleLine(s.Text)));
-    void OnSlideMerge(object sender, RoutedEventArgs e) => OnSlideOp("Merge slides", SongEdit.MergeWithPrevious);
-    void OnSlideUp(object sender, RoutedEventArgs e) => OnSlideOp("Move slide up", (i, s) => { SongEdit.Move(i, s, -1); return s; });
-    void OnSlideDown(object sender, RoutedEventArgs e) => OnSlideOp("Move slide down", (i, s) => { SongEdit.Move(i, s, 1); return s; });
-    void OnSlideDelete(object sender, RoutedEventArgs e) => OnSlideOp("Delete slide", (i, s) => { SongEdit.Remove(i, s); return null; });
+    void OnSlideUp(object sender, RoutedEventArgs e) => SlideEdits.Shift(Picked, up: true);
+    void OnSlideDown(object sender, RoutedEventArgs e) => SlideEdits.Shift(Picked, up: false);
+    void OnSlideDelete(object sender, RoutedEventArgs e) => DeleteSlides("Delete");
+
+    void OnSlideMerge(object sender, RoutedEventArgs e)
+    {
+        if (Picked is not { Count: > 0 } picked) return;
+        if (SlideEdits.Merge(picked, out var why) is { } kept) SelectSlide(kept); else LiveState.Current.Announce($"Merge did nothing: {why}");
+    }
+
+    void DeleteSlides(string verb)
+    {
+        if (_item is not { } item || Picked is not { Count: > 0 } picked) return;
+        if (SlideEdits.WhyKeep(picked) is { } why) { LiveState.Current.Announce($"{verb} did nothing: {why}"); return; }
+        if (verb == "Cut" && !SlideClipboard.Copy(picked)) return;
+        // The next slide comes in their place, or at the end the one before them.
+        int at = item.Slides.IndexOf(picked[^1]);
+        var next = item.Slides.Skip(at + 1).FirstOrDefault() ?? item.Slides.Take(at).Last(s => !picked.Contains(s));
+        SlideEdits.Delete(picked, verb);
+        Pick(new[] { next });
+    }
+
+    async void PasteSlides()
+    {
+        if (Picked is [.., var after] && after.Item.HasWords) Pick(await SlideClipboard.PasteAsync(after));
+    }
+
+    void OnSlideKey(object sender, KeyRoutedEventArgs e)
+    {
+        var (key, held) = (e.Key, Ui.HeldModifiers());
+        Action? act = held switch
+        {
+            0 when key == Windows.System.VirtualKey.Delete => () => DeleteSlides("Delete"),
+            Windows.System.VirtualKeyModifiers.Menu when key == Windows.System.VirtualKey.Up => () => { SlideEdits.Shift(Picked, up: true); FocusRow(); },
+            Windows.System.VirtualKeyModifiers.Menu when key == Windows.System.VirtualKey.Down => () => { SlideEdits.Shift(Picked, up: false); FocusRow(); },
+            Windows.System.VirtualKeyModifiers.Control => key switch
+            {
+                Windows.System.VirtualKey.C => () => SlideClipboard.Copy(Picked), Windows.System.VirtualKey.X => () => DeleteSlides("Cut"), Windows.System.VirtualKey.V => PasteSlides,
+                Windows.System.VirtualKey.D => () => Pick(SlideEdits.Duplicate(Picked)), _ => null,
+            },
+            _ => null,
+        };
+        if (act is null || _item?.HasWords != true || SlideList.SelectedItems.Count == 0) return;
+        e.Handled = true;
+        // A held key must not delete slide after slide.
+        if (!e.KeyStatus.WasKeyDown || held == Windows.System.VirtualKeyModifiers.Menu) act();
+    }
+
+    void OnSlidesReordered(ListViewBase sender, DragItemsCompletedEventArgs e)
+    {
+        if (_item is not { } item) return;
+        var order = _rows.Select(r => r.Slide).ToList();
+        if (e.DropResult == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move && order.Count == item.Slides.Count && order.All(item.Slides.Contains)) SlideEdits.Arrange(item, order, e.Items.Count);
+        else RebuildRows(_slide);
+    }
+
+    void OnSlideMenu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (_item is not { HasWords: true }) return;
+        for (var at = e.OriginalSource as DependencyObject; at is not null; at = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(at))
+            if (at is ListViewItem { Content: SlideItem row }) { if (!SlideList.SelectedItems.Contains(row)) SelectSlide(row.Slide); break; }
+        if (Picked is not { Count: > 0 } picked) return;
+        e.Handled = true;
+        string Of(string text) => picked.Count == 1 ? text : $"{text} {picked.Count} slides";
+        MenuFlyoutItem One(string text, string glyph, string key, bool enabled, Action act) { var item = BinMenu.Command(text, glyph, enabled, act); item.KeyboardAcceleratorTextOverride = key; return item; }
+        var why = SlideEdits.WhyKeep(picked);
+        var menu = new MenuFlyout();
+        menu.Items.Add(One(why is null ? Of("Cut") : $"{Of("Cut")} ({why})", "\uE8C6", "Ctrl+X", why is null, () => DeleteSlides("Cut")));
+        menu.Items.Add(One(Of("Copy"), "\uE8C8", "Ctrl+C", true, () => SlideClipboard.Copy(picked)));
+        menu.Items.Add(One("Paste after", "\uE77F", "Ctrl+V", SlideClipboard.HasSlides, PasteSlides));
+        menu.Items.Add(One(Of("Duplicate"), "\uF413", "Ctrl+D", true, () => OnSlideDuplicate(this, new())));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(One("New slide after", "\uE710", "", true, () => OnSlideNew(this, new())));
+        menu.Items.Add(One(picked.Count > 1 ? Of("Merge") : "Merge with the slide before", "\uEA3C", "", SlideMerge.IsEnabled, () => OnSlideMerge(this, new())));
+        menu.Items.Add(One("Move up", "\uE74A", "Alt+Up", SlideUp.IsEnabled, () => OnSlideUp(this, new())));
+        menu.Items.Add(One("Move down", "\uE74B", "Alt+Down", SlideDown.IsEnabled, () => OnSlideDown(this, new())));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        bool on = picked.Any(s => s.IsEnabled);
+        menu.Items.Add(BinMenu.Command(Of(on ? "Disable" : "Enable"), on ? "\uE733" : "\uE73E", true, () => SlideEdits.SetEnabled(picked, !on)));
+        menu.Items.Add(One(why is null ? Of("Delete") : $"{Of("Delete")} ({why})", "\uE74D", "Delete", why is null, () => DeleteSlides("Delete")));
+        var spot = e.TryGetPosition(SlideList, out var p) ? p : new(24, 24);
+        menu.ShowAt(SlideList, new FlyoutShowOptions { Position = spot });
+    }
 
     // ---- Objects ----
 
@@ -379,7 +526,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void FillPresentation(ServiceItem item)
     {
-        if (PresTitle.Text != item.Title) PresTitle.Text = item.Title;
+        _title.Show(item.Title);
         ArrangementPanel.Visibility = Vis(item.IsSong);
         if (item.IsSong)
         {
@@ -489,14 +636,6 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (EqualityComparer<T>.Default.Equals(before, after)) return;
         UndoStack.Edit.Do(name, () => set(after), () => set(before));
-    }
-
-    void OnTitleLostFocus(object sender, RoutedEventArgs e)
-    {
-        if (_item is { } item) {
-            if (PresTitle.Text.Trim().Length == 0) { PresTitle.Text = item.Title; return; }
-            Commit("Rename", item.Title, PresTitle.Text.Trim(), v => Library.Rename(item, v));
-        }
     }
 
     void OnArrangementChanged(object sender, SelectionChangedEventArgs e)

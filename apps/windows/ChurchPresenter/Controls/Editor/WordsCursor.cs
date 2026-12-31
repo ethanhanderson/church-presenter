@@ -32,6 +32,24 @@ static class WordsCursor
         };
     }
 
+    static bool IsStrong(char c) => char.IsLetter(c);
+    static bool IsFromRight(char c) => c is >= '\u0590' and <= '\u08FF' or >= '\uFB1D' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
+
+    /// <summary>The words at a place go from right to left, as in Arabic and Hebrew. There, the left arrow goes on in the words and not back.</summary>
+    internal static bool RunsLeft(string text, int index)
+    {
+        var (start, length) = LineAt(text, index);
+        for (int i = index - 1; i >= start; i--) if (IsStrong(text[i])) return IsFromRight(text[i]);
+        for (int i = index; i < start + length; i++) if (IsStrong(text[i])) return IsFromRight(text[i]);
+        return false;
+    }
+
+    /// <summary>The step that an arrow key means in words from right to left.</summary>
+    internal static CursorStep Mirrored(CursorStep step) => step switch
+    {
+        CursorStep.Left => CursorStep.Right, CursorStep.Right => CursorStep.Left, CursorStep.WordLeft => CursorStep.WordRight, CursorStep.WordRight => CursorStep.WordLeft, _ => step,
+    };
+
     /// <summary>A letter can have several parts, such as an accent, and the cursor does not go between them.</summary>
     static int Before(string text, int index)
     {

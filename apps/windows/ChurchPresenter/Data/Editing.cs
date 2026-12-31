@@ -289,31 +289,122 @@ public static partial class SongEdit
     /// <summary>
     /// Rebuilds the slides from Reflow text. A "[Name]" line starts a group; a blank line starts a slide; other lines are words.
     /// Text before any group line goes in a group named "Verse 1" if the item has no group yet.
-    /// Ensures: existing slides are reused in order, so their style, notes and media stay; a known group keeps its color and a new
-    /// group takes the color of the library's group, or the next palette color; a new slide has the word style of the slide before it; empty slides are dropped.
+    /// Ensures: a slide whose words did not change stays, with its style, notes and media, also when slides come or go before it. Between
+    /// two of these, the slides take the new words in order. A known group keeps its color and a new
+    /// group takes the color of the library's group, or the next palette color; a new slide has the word style of the slide before it. A slide
+    /// without words goes, unless it has something else to show or to do.
     /// </summary>
     public static void ApplyReflow(ServiceItem item, string text)
     {
         var colors = item.Slides.GroupBy(s => s.Group).ToDictionary(g => g.Key, g => g.First().GroupColor);
         var parsed = ParseReflow(text, item.Slides.Count > 0 ? item.Slides[0].Group : "Verse 1");
-        if (parsed.Count == 0) parsed.Add((item.Slides.Count > 0 ? item.Slides[0].Group : "Verse 1", ""));
-        var old = item.Slides.ToList();
-        var template = old.Count > 0 ? old[0] : null;
+        var all = item.Slides.ToList();
+        var silent = all.Where(s => s.Text.Trim().Length == 0 && HasMore(s)).ToHashSet();
+        if (parsed.Count == 0 && silent.Count == 0) parsed.Add((all.Count > 0 ? all[0].Group : "Verse 1", ""));
+        var old = all.Where(s => !silent.Contains(s)).ToList();
+        var uses = Reuse(old.Select(s => s.Text.TrimEnd()).ToList(), parsed.Select(p => p.Text).ToList());
         var result = new List<Slide>();
         for (int i = 0; i < parsed.Count; i++)
         {
             var (group, words) = parsed[i];
-            if (!colors.TryGetValue(group, out var color)) colors[group] = color = GroupCatalog.Find(group)?.Color ?? GroupPalette.Next(colors.Values);
-            var slide = i < old.Count ? old[i] : NewSlide(item, template, group, color);
-            if (i >= old.Count && old.Count > 0) ThemeCatalog.CopyLook(old[^1], slide);
+            var color = ColorIn(colors, group);
+            var slide = uses[i] >= 0 ? old[uses[i]] : NewSlide(item, all.FirstOrDefault(), group, color);
+            if (uses[i] < 0 && (result.LastOrDefault() ?? old.FirstOrDefault()) is { } like) ThemeCatalog.CopyLook(like, slide);
             ThemeCatalog.Regroup(slide, group);
             slide.GroupColor = color;
             slide.Text = words;
             result.Add(slide);
         }
+        // A slide without words is not in the text, so it stays behind the slide that it was behind.
+        for (int i = 0, at = 0; i < all.Count; i++)
+        {
+            if (silent.Contains(all[i])) result.Insert(at++, all[i]);
+            else if (result.IndexOf(all[i]) is >= 0 and var here) at = here + 1;
+        }
         item.Slides.Clear();
         item.Slides.AddRange(result);
         Finish(item);
+    }
+
+    static Color ColorIn(Dictionary<string, Color> colors, string group) =>
+        colors.TryGetValue(group, out var color) ? color : colors[group] = GroupCatalog.Find(group)?.Color ?? GroupPalette.Next(colors.Values);
+
+    /// <summary>The slide has something that is not words, so it does not go only because its words do.</summary>
+    static bool HasMore(Slide s) => s.IsMedia || s.Media is not null || s.Actions.Count > 0 || s.Notes.Trim().Length > 0 || s.Objects.Any(o => o is { IsSlideText: false, FromTheme: false });
+
+    /// <summary>
+    /// For each new text, the old one whose place it takes, or -1. Ensures: the most texts that did not change keep their own, in order; the
+    /// texts between two of them take the old ones between these, in order.
+    /// </summary>
+    static int[] Reuse(IReadOnlyList<string> old, IReadOnlyList<string> now)
+    {
+        var uses = new int[now.Count];
+        Array.Fill(uses, -1);
+        int head = 0, tail = 0, most = Math.Min(old.Count, now.Count);
+        while (head < most && old[head] == now[head]) { uses[head] = head; head++; }
+        while (tail < most - head && old[old.Count - 1 - tail] == now[now.Count - 1 - tail]) { tail++; uses[now.Count - tail] = old.Count - tail; }
+        int n = old.Count - tail - head, m = now.Count - tail - head;
+        var same = new ushort[n + 1, m + 1];
+        for (int i = n - 1; i >= 0; i--)
+            for (int j = m - 1; j >= 0; j--)
+                same[i, j] = old[head + i] == now[head + j] ? (ushort)(same[i + 1, j + 1] + 1) : Math.Max(same[i + 1, j], same[i, j + 1]);
+        for (int i = 0, j = 0; i < n || j < m;)
+        {
+            // The texts up to the next one that did not change.
+            int a = i, b = j;
+            while (a < n && b < m && old[head + a] != now[head + b]) if (same[a + 1, b] >= same[a, b + 1]) a++; else b++;
+            if (a == n || b == m) (a, b) = (n, m);
+            for (int k = 0; j + k < b && i + k < a; k++) uses[head + j + k] = head + i + k;
+            if (a < n && b < m) uses[head + b] = head + a;
+            (i, j) = (a + 1, b + 1);
+        }
+        return uses;
+    }
+
+    /// <summary>
+    /// Puts words on slides, as a text box for each slide gives them. An empty line in them starts a new slide, and a "[Name]" line starts a group,
+    /// which goes on through the slides of the same run. Ensures: the other slides stay as they are, also those without words. A slide that has no
+    /// words any more goes, unless it has something else, is on a screen, or is the only one.
+    /// </summary>
+    /// <returns>The slides that each of the given ones is now, in order; none when it went.</returns>
+    public static IReadOnlyDictionary<Slide, IReadOnlyList<Slide>> ApplyWords(ServiceItem item, IReadOnlyDictionary<Slide, string> typed)
+    {
+        var colors = item.Slides.GroupBy(s => s.Group).ToDictionary(g => g.Key, g => g.First().GroupColor);
+        var made = new Dictionary<Slide, IReadOnlyList<Slide>>();
+        var result = new List<Slide>();
+        string? run = null;
+        var group = "";
+        foreach (var slide in item.Slides.ToList())
+        {
+            if (slide.Group != run) group = run = slide.Group;
+            if (!typed.TryGetValue(slide, out var words))
+            {
+                if (slide.Group != group) (_, slide.GroupColor) = (Into(slide, group), ColorIn(colors, group));
+                result.Add(slide);
+                continue;
+            }
+            var parts = ParseReflow(words, group);
+            if (parts.Count == 0 && (HasMore(slide) || item.Slides.Count == 1 || LiveState.Current.IsOnAir(slide))) parts.Add((group, ""));
+            var mine = new List<Slide>();
+            foreach (var (name, text) in parts)
+            {
+                var s = mine.Count == 0 ? slide : CopyOf(item, slide, text, full: false);
+                if (s.Group != name) Into(s, name);
+                s.GroupColor = ColorIn(colors, name);
+                if (s.Text != text) s.Text = text;
+                mine.Add(s);
+            }
+            made[slide] = mine;
+            result.AddRange(mine);
+            if (words.Replace('\r', '\n').Split('\n').LastOrDefault(IsGroupLine) is { } last) group = last.Trim()[1..^1].Trim();
+        }
+        if (result.Count == 0) { item.Slides[0].Text = ""; result.Add(item.Slides[0]); }
+        item.Slides.Clear();
+        item.Slides.AddRange(result);
+        Finish(item);
+        return made;
+
+        static bool Into(Slide s, string name) { ThemeCatalog.Regroup(s, name); return true; }
     }
 
     /// <summary>
@@ -448,7 +539,10 @@ public static partial class SongEdit
         return added;
     }
 
-    /// <summary>Joins a slide's words onto the slide before it and removes it. Requires: slide is not the first. Returns the slide kept.</summary>
+    /// <summary>
+    /// Joins a slide's words onto the slide before it and removes it. Requires: slide is not the first. Returns the slide kept. Ensures: it also has
+    /// the notes, the actions and the own objects of both; what it can have only once, such as media, is its own, or else that of the other.
+    /// </summary>
     public static Slide MergeWithPrevious(ServiceItem item, Slide slide)
     {
         int index = item.Slides.IndexOf(slide);
@@ -457,6 +551,12 @@ public static partial class SongEdit
         var marks = TextMarks.Clean(MarksOf(previous), first.Length).Concat(TextMarks.Later(MarksOf(slide), all.Length - slide.Text.Length)).ToList();
         previous.Text = all;
         WordsOf(previous).Marks = TextMarks.Clean(marks, all.Length);
+        previous.Media ??= slide.Media;
+        previous.Notes = string.Join("\n", new[] { previous.Notes, slide.Notes }.Where(n => n.Trim().Length > 0));
+        if (previous.SlideLabel.Length == 0) previous.SlideLabel = slide.SlideLabel;
+        if (previous.HotKey.Length == 0) previous.HotKey = slide.HotKey;
+        foreach (var step in slide.Actions.Steps) previous.Actions.InsertExisting(previous.Actions.Count, step.Copy());
+        foreach (var o in slide.Objects.Where(IsOwn).ToList()) previous.Objects.Add(o.Clone());
         item.Slides.RemoveAt(index);
         Finish(item);
         return previous;
@@ -515,11 +615,20 @@ public static partial class SongEdit
     {
         /// <summary>The look of each slide, for a theme that matches by itself: a slide in another group has another look. Null for other presentations.</summary>
         internal IReadOnlyList<ThemeCatalog.SlideLook>? Looks { get; init; }
+        /// <summary>What a slide has with its words. A merge brings these of two slides together.</summary>
+        internal IReadOnlyList<(string Notes, string HotKey, SlideMedia? Media, IReadOnlyList<MacroStep> Actions, IReadOnlyList<CanvasObject> Own)> Extras { get; init; } = Array.Empty<(string, string, SlideMedia?, IReadOnlyList<MacroStep>, IReadOnlyList<CanvasObject>)>();
     }
+
+    /// <summary>An object that the user put on the slide. The others are its words and those of its theme.</summary>
+    static bool IsOwn(CanvasObject o) => o is { IsSlideText: false, FromTheme: false };
 
     public static Snapshot Take(ServiceItem item) =>
         new(item.Slides.ToList(), item.Slides.Select(s => (s.Text, s.Marks, s.Group, s.GroupColor, s.SlideLabel, s.IsEnabled)).ToList(),
-            item.Arrangements.Select(a => (a, (IReadOnlyList<string>)a.Order.ToList())).ToList()) { Looks = ThemeCatalog.Matches(item.Theme) ? item.Slides.Select(ThemeCatalog.LookOf).ToList() : null };
+            item.Arrangements.Select(a => (a, (IReadOnlyList<string>)a.Order.ToList())).ToList())
+        {
+            Looks = ThemeCatalog.Matches(item.Theme) ? item.Slides.Select(ThemeCatalog.LookOf).ToList() : null,
+            Extras = item.Slides.Select(s => (s.Notes, s.HotKey, s.Media, (IReadOnlyList<MacroStep>)s.Actions.Steps.ToList(), (IReadOnlyList<CanvasObject>)s.Objects.Where(IsOwn).ToList())).ToList(),
+        };
 
     /// <summary>Puts the item back as the snapshot had it: the same slide objects, in that order, with those words and groups.</summary>
     public static void Restore(ServiceItem item, Snapshot snapshot)
@@ -534,6 +643,16 @@ public static partial class SongEdit
             slide.Text = text;
             if (marks is not null) WordsOf(slide).Marks = marks;
             slide.Group = group; slide.GroupColor = color; slide.SlideLabel = label; slide.IsEnabled = enabled;
+            if (i >= snapshot.Extras.Count) continue;
+            var (notes, key, media, actions, own) = snapshot.Extras[i];
+            (slide.Notes, slide.HotKey, slide.Media) = (notes, key, media);
+            if (!slide.Actions.Steps.SequenceEqual(actions))
+            {
+                foreach (var step in slide.Actions.Steps.ToList()) slide.Actions.Remove(step);
+                foreach (var step in actions) slide.Actions.InsertExisting(slide.Actions.Count, step);
+            }
+            foreach (var o in slide.Objects.Where(IsOwn).Except(own).ToList()) slide.Objects.Remove(o);
+            foreach (var o in own) if (!slide.Objects.Contains(o)) slide.Objects.Add(o);
         }
         foreach (var (arrangement, order) in snapshot.Orders)
         {
@@ -777,10 +896,11 @@ public sealed class UndoStack : Observable
     /// <summary>When the last new step came, also when it was taken back since.</summary>
     public DateTime LastTime { get; private set; }
 
-    /// <summary>Does a step. One that throws is not recorded.</summary>
+    /// <summary>Does a step. One that throws is not recorded. A change that still waits for a pause of the user becomes a step before it.</summary>
     public void Do(string name, Action redo, Action undo, object? by = null, object? about = null)
     {
         bool nested = _running;
+        Settle();
         Run(redo);
         if (!nested) Push(name, redo, undo, by, about);
     }
@@ -793,8 +913,16 @@ public sealed class UndoStack : Observable
     }
 
     /// <summary>Asks the editors for the changes that still wait for a pause of the user. Each one becomes a step now.</summary>
-    public void Settle() { if (!_running) Settling?.Invoke(); }
-    /// <summary>Raised before Undo and Redo. An editor that records its step later, such as for a slider, records it here.</summary>
+    public void Settle()
+    {
+        // An editor can do a step of its own here.
+        if (_running || _settles) return;
+        _settles = true;
+        try { Settling?.Invoke(); }
+        finally { _settles = false; }
+    }
+    bool _settles;
+    /// <summary>Raised before each step, Undo and Redo. An editor that records its step later, such as for a slider, records it here.</summary>
     public event Action? Settling;
 
     public void Undo()

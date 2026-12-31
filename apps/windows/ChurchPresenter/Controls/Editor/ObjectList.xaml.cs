@@ -188,8 +188,8 @@ public sealed partial class ObjectList : UserControl
         ObjDelete.IsEnabled = Selection?.CanDelete == true;
     }
 
-    void OnHide(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: ObjectRow row } t) Selection?.Flag(row.Object, hide: t.IsChecked == true); }
-    void OnLock(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: ObjectRow row } t) Selection?.Flag(row.Object, locks: t.IsChecked == true); }
+    void OnHide(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: ObjectRow row } t) Selection?.Flag(new[] { row.Object }, hide: t.IsChecked == true); }
+    void OnLock(object sender, RoutedEventArgs e) { if (sender is ToggleButton { Tag: ObjectRow row } t) Selection?.Flag(new[] { row.Object }, locks: t.IsChecked == true); }
     void OnGroup(object sender, RoutedEventArgs e) => Selection?.Group();
     void OnForward(object sender, RoutedEventArgs e) => Selection?.Order(true, false);
     void OnBackward(object sender, RoutedEventArgs e) => Selection?.Order(false, false);

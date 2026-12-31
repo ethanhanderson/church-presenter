@@ -31,6 +31,8 @@ public sealed partial class EditorCanvas
         public HashSet<CanvasObject> Open { get; init; } = [];
         public bool Moved { get; set; }
         public List<CanvasObject> Copies { get; set; } = [];
+        /// <summary>What was selected before the copies were made.</summary>
+        public List<CanvasObject> Copied { get; set; } = [];
         public Snapping? Snaps { get; set; }
     }
 
@@ -214,7 +216,7 @@ public sealed partial class EditorCanvas
         {
             d.Moved = true;
             (_hover, _turnAt) = (null, null);
-            if (d.Kind == DragKind.Move && Alt) { d.Copies = Selection.Copies(); d.Places.Clear(); d.Places.AddRange(Selection.Places()); }
+            if (d.Kind == DragKind.Move && Alt) { d.Copied = [.. Selection.All]; d.Copies = Selection.Copies(); d.Places.Clear(); d.Places.AddRange(Selection.Places()); }
             var moving = d.Places.Select(x => x.Object).ToHashSet();
             d.Snaps = new(Drawn.Where(o => !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom, d.Kind == DragKind.Guide ? null : CanvasGuides.For(GuideSet).ToList());
         }
@@ -317,13 +319,22 @@ public sealed partial class EditorCanvas
         else if (d.Places.Count > 0) Selection.Record(d.Kind switch { DragKind.Size => "Resize", DragKind.Turn => "Rotate", _ => "Move" }, d.Places);
     }
 
+    /// <summary>An undo or another step comes now, so what the hand did up to now is a step before it.</summary>
+    void SettleHand()
+    {
+        EndNudge();
+        EndFade();
+        if (_drag is not { Kind: DragKind.Move or DragKind.Size or DragKind.Turn } d) return;
+        if (d.Moved) EndDrag(); else Leave();
+    }
+
     /// <summary>Takes the drag back.</summary>
     void Cancel()
     {
         if (_drag is not { } d) return;
         Leave();
         View.ReleasePointerCaptures();
-        if (d.Copies.Count > 0) { foreach (var o in d.Copies) Objects?.Remove(o); Selection.Clear(); }
+        if (d.Copies.Count > 0) { foreach (var o in d.Copies) Objects?.Remove(o); Selection.Set(d.Copied); }
         else foreach (var (o, was) in d.Places) was.To(o);
     }
 

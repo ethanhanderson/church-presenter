@@ -47,7 +47,7 @@
                     <FontIcon Glyph="&#xE7A7;" FontSize="16" />
                 </Button>
                 <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
-                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /><KeyboardAccelerator Key="Z" Modifiers="Control,Shift" /></Button.KeyboardAccelerators>
                     <FontIcon Glyph="&#xE7A6;" FontSize="16" />
                 </Button>
                 <Rectangle Width="1" Height="20" Fill="{ThemeResource CardStrokeColorDefaultBrush}" Margin="4,0" />

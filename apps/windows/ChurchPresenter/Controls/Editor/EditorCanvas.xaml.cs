@@ -116,8 +116,9 @@ public sealed partial class EditorCanvas : UserControl
     {
         if (IsLoaded == _following) return;
         _following = IsLoaded;
+        if (_following) UndoStack.Edit.Settling += SettleHand; else UndoStack.Edit.Settling -= SettleHand;
         if (_following) { SourceCatalog.Changed += DrawPicture; ThumbView.Changed += DrawPicture; CanvasGuides.Changed += DrawMarks; }
-        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; CanvasGuides.Changed -= DrawMarks; EndDrag(); EndTyping(); }
+        else { SourceCatalog.Changed -= DrawPicture; ThumbView.Changed -= DrawPicture; CanvasGuides.Changed -= DrawMarks; EndNudge(); EndFade(); EndDrag(); EndTyping(); }
         _objects.Objects = _following ? Objects : null;
         Redraw();
     }

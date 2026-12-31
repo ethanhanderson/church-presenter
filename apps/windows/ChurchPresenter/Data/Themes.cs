@@ -34,8 +34,9 @@ public sealed class ThemeSlide : Observable
     /// <summary>Call after a change of any slide of the theme, because the default can be another one then.</summary>
     internal void RaiseUse() => Raise(nameof(UseText));
     [Stored] public ObservableCollection<CanvasObject> Objects { get; } = [];
-    /// <summary>The text object whose style slides take. Requires: Objects has a text object.</summary>
-    public CanvasObject TextBox => Objects.First(o => o.Kind == CanvasKind.Text);
+    static readonly CanvasObject s_plain = new() { Kind = CanvasKind.Text, X = 160, Y = 240, W = 1600, H = 600, FontSize = 72 };
+    /// <summary>The text object whose style slides take. The editor keeps one; a theme slide from elsewhere that has none gives a plain one.</summary>
+    public CanvasObject TextBox => Objects.FirstOrDefault(o => o.Kind == CanvasKind.Text) ?? s_plain;
 
     /// <summary>The place for a new background: over the backgrounds that are there, and below all other objects, so it hides no words.</summary>
     public int BackgroundPlace => CanvasObject.BackgroundPlace(Objects);
@@ -44,7 +45,7 @@ public sealed class ThemeSlide : Observable
     /// <summary>The objects that slides get with the style, in order: those below the words and those above them. A background color is the lowest one.</summary>
     internal (IEnumerable<CanvasObject> Below, IEnumerable<CanvasObject> Above) Layers()
     {
-        int at = Objects.IndexOf(TextBox);
+        int at = Objects.IndexOf(TextBox) is >= 0 and var words ? words : Objects.Count;
         var below = Objects.Take(at);
         if (Background.A > 0)
         {

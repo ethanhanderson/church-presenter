@@ -82,7 +82,7 @@ public sealed class ShortcutTests
 
     /// <summary>Two pages can use one key, because only one of them is open.</summary>
     [TestMethod]
-    [DataRow("Ctrl+K", "Ctrl+Shift+C", "Ctrl+Tab", "Ctrl+Shift+Z", "F12", "Shift+F1", "PageUp", "Ctrl+Num5", "Ctrl+`")]
+    [DataRow("Ctrl+K", "Ctrl+Shift+C", "Ctrl+Tab", "Ctrl+Shift+Q", "F12", "Shift+F1", "PageUp", "Ctrl+Num5", "Ctrl+`")]
     public void AFreeKeyIsGood(params string[] keys)
     {
         Shortcuts.Assign(Command("Search"), "");

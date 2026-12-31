@@ -4,7 +4,7 @@ namespace ChurchPresenter.Data;
 public readonly record struct TurnedBox(double X, double Y, double W, double H, double Angle = 0)
 {
     public static readonly TurnedBox Frame = new(0, 0, 1920, 1080);
-    /// <summary>The smallest side that a drag can make.</summary>
+    /// <summary>The smallest side that a drag can make. A line that is thinner keeps its width.</summary>
     const double Smallest = 16;
 
     public double Right => X + W;
@@ -64,7 +64,7 @@ public readonly record struct TurnedBox(double X, double Y, double W, double H, 
             double k = sy == 0 || sx != 0 && Math.Abs(w - W) / W > Math.Abs(h - H) / H ? w / W : h / H;
             (w, h) = (W * k, H * k);
         }
-        (w, h) = (Math.Max(Smallest, Math.Round(w)), Math.Max(Smallest, Math.Round(h)));
+        (w, h) = (Math.Max(Math.Clamp(Math.Round(W), 1, Smallest), Math.Round(w)), Math.Max(Math.Clamp(Math.Round(H), 1, Smallest), Math.Round(h)));
         double ax = fromCenter ? 0.5 : 1 - handle.X, ay = fromCenter ? 0.5 : 1 - handle.Y;
         var fixedAt = Out(ax * W, ay * H);
         var (ox, oy) = Turn((ax - 0.5) * w, (ay - 0.5) * h, Angle);

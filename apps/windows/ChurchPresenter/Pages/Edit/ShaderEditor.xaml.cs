@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
@@ -27,15 +28,16 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
     (Shader Shader, string Step, IReadOnlyList<FilterUse> Before)? _changing;
     readonly DispatcherTimer _rest;
 
+    readonly TypedText _name, _note;
+
     public ShaderEditor()
     {
         InitializeComponent();
         _layers = new(OnLayers);
         // Words without a slide on the screens show a sample, so an empty layer is not a riddle.
         Canvas.Behind = _ => PlanBuilder.Empty();
-        ShaderName.LostFocus += (_, _) => CommitName();
-        ShaderName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
-        ShaderNote.LostFocus += (_, _) => { if (_shader is { } s && s.Note != ShaderNote.Text) { var (to, from) = (ShaderNote.Text, s.Note); ContentLists.Edit("Change shader note", s, () => s.Note = to, () => s.Note = from); } };
+        _name = TypedText.Name(ShaderName, () => _shader?.Name, to => _shader is { } s && ShaderCatalog.Taken(s.Use, s).Contains(to, StringComparer.OrdinalIgnoreCase), Rename);
+        _note = new(ShaderNote, to => { if (_shader is { } s && s.Note != to) { var from = s.Note; ContentLists.Edit("Change shader note", s, () => s.Note = to, () => s.Note = from); } });
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(LayerList, Ins, Zoom, Tools);
         ShaderFlyout.Opening += (_, _) => { ShaderGallery.Within = _shader; ShaderGallery.Fill(); };
@@ -90,10 +92,13 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         if (ReferenceEquals(shader, _shader)) return this;
         Code.Leave();
         KeepFilters();
+        _name.Commit();
+        _note.Commit();
         (_shader, _try) = (shader, ShaderValues.None);
         _selected = shader.Layers.Count == 1 ? shader.Layers[0] : null;
         Ins.Within = shader;
-        ShaderName.Text = shader.Name;
+        _name.Reset(shader.Name);
+        _note.Reset(shader.Note);
         Follow(shader);
         return this;
     }
@@ -121,8 +126,8 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         bool layers = s.Use == ShaderUse.Background;
         var kind = s.Use switch { ShaderUse.Filter => "Filter", ShaderUse.Transition => "Transition", ShaderUse.Shape => "Shape material", _ => "Shader" };
         if (s.IsPreset) kind = "Preset of filters";
-        if (ShaderName.FocusState == FocusState.Unfocused) ShaderName.Text = s.Name;
-        if (ShaderNote.FocusState == FocusState.Unfocused) ShaderNote.Text = s.Note;
+        _name.Show(s.Name);
+        _note.Show(s.Note);
         (UseText.Text, ShaderTitle.Text) = (kind, kind);
         Navigator.Visibility = InsertButtons.Visibility = Canvas.Visibility = ShaderTransition.Visibility = UsedPanel.Visibility = Ui.Vis(layers);
         TryBox.Visibility = Ui.Vis(!layers);
@@ -231,12 +236,10 @@ public sealed partial class ShaderEditor : UserControl, IEditorView
         foreach (var t in LiveState.Current.Timers) Item($"Timer: {t.Name}", $"{{timer:{t.Name}}}", 240);
     }
 
-    void CommitName()
+    void Rename(string to)
     {
         if (_shader is not { } s) return;
-        var (to, from) = (ShaderName.Text.Trim(), s.Name);
-        if (to.Length == 0 || to == from) { ShaderName.Text = from; return; }
-        if (ShaderCatalog.Taken(s.Use, s).Contains(to, StringComparer.OrdinalIgnoreCase)) { ShaderName.Text = from; LiveState.Current.Announce($"The name {to} is in use"); return; }
+        var from = s.Name;
         ContentLists.Edit("Rename shader", s, () => s.Name = to, () => s.Name = from);
     }
 }

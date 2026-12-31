@@ -69,6 +69,8 @@ public sealed partial class CodeBox : UserControl
             async Task Finish()
             {
                 if ((await ShaderCode.Compile(text)).Error is not null) return;
+                // Someone opened it again meanwhile, and the box writes the code itself then.
+                if (Drafts.TryGetValue(owner, out var draft) && draft.Text == text) Drafts.Remove(owner); else return;
                 set(text);
                 UndoStack.Edit.Record("Change shader code", () => set(text), () => set(code));
             }

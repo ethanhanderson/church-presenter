@@ -138,8 +138,8 @@ public sealed partial class ShowPage
         Line();
         var why = SlideEdits.WhyKeep(words);
         items.Add(WithKey(MenuCommand(why is null ? Of("Cut") : $"{Of("Cut")} ({why})", "\uE8C6", why is null, () => Cut(words)), "Ctrl+X"));
-        items.Add(WithKey(MenuCommand(Of("Copy"), "\uE8C8", true, () => Copy(words)), "Ctrl+C"));
-        items.Add(WithKey(MenuCommand("Paste after", "\uE77F", CanPaste, () => Paste(cards[^1].Slide)), "Ctrl+V"));
+        items.Add(WithKey(MenuCommand(Of("Copy"), "\uE8C8", true, () => SlideClipboard.Copy(words)), "Ctrl+C"));
+        items.Add(WithKey(MenuCommand("Paste after", "\uE77F", SlideClipboard.HasSlides, () => Paste(cards[^1].Slide)), "Ctrl+V"));
         items.Add(WithKey(MenuCommand(Of("Duplicate"), "\uF413", true, () => Pick(SlideEdits.Duplicate(words))), "Ctrl+D"));
         Line();
         bool on = words.Any(s => s.IsEnabled);
@@ -182,7 +182,7 @@ public sealed partial class ShowPage
         if (e.KeyStatus.WasKeyDown || words.Count == 0) return; // A held key must not delete slide after slide.
         switch (e.Key)
         {
-            case VirtualKey.C: Copy(words); break;
+            case VirtualKey.C: SlideClipboard.Copy(words); break;
             case VirtualKey.D: Pick(SlideEdits.Duplicate(words)); break;
             case var key when SlideEdits.WhyKeep(words) is { } why: _live.Announce($"{(key == VirtualKey.X ? "Cut" : "Delete")} did nothing: {why}"); break;
             case VirtualKey.X: Cut(words); break;
@@ -206,29 +206,8 @@ public sealed partial class ShowPage
 
     // ---- The clipboard ----
 
-    const string SlidesFormat = "ChurchPresenter slides";
-
-    /// <summary>Another app that takes the slides gets their words. Returns false when an app holds the clipboard open.</summary>
-    bool Copy(List<Slide> slides)
-    {
-        var data = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
-        data.SetData(SlidesFormat, SlideEdits.Copy(slides));
-        data.SetText(string.Join("\r\n\r\n", slides.Select(s => s.Text.Replace("\n", "\r\n"))));
-        try { Clipboard.SetContent(data); return true; }
-        catch (System.Runtime.InteropServices.COMException) { _live.Announce("Another app uses the clipboard. Nothing was copied"); return false; }
-    }
-
-    void Cut(List<Slide> slides) { if (!Copy(slides)) return; SlideEdits.Delete(slides, "Cut"); FocusPicked(); }
-
-    static bool CanPaste { get { try { return Clipboard.GetContent().Contains(SlidesFormat); } catch (System.Runtime.InteropServices.COMException) { return false; } } }
-
-    async void Paste(Slide after)
-    {
-        if (!CanPaste || !after.Item.HasWords) return;
-        // The service can change while the clipboard answers.
-        try { if (await Clipboard.GetContent().GetDataAsync(SlidesFormat) is string text && after.Item.Slides.Contains(after)) Pick(SlideEdits.Paste(text, after)); }
-        catch (System.Runtime.InteropServices.COMException) { /* Another app changed the clipboard. */ }
-    }
+    void Cut(List<Slide> slides) { if (!SlideClipboard.Copy(slides)) return; SlideEdits.Delete(slides, "Cut"); FocusPicked(); }
+    async void Paste(Slide after) => Pick(await SlideClipboard.PasteAsync(after));
 
     // ---- Drag ----
 

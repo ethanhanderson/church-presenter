@@ -26,14 +26,14 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <FontIcon x:Name="KindIcon" FontSize="16" VerticalAlignment="Center" />
-            <TextBox x:Name="NameBox" Grid.Column="1" LostFocus="OnNameLost" KeyDown="OnNameKey" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
+            <TextBox x:Name="NameBox" Grid.Column="1" AutomationProperties.AutomationId="LayerName" AutomationProperties.Name="Object name" ToolTipService.ToolTip="Object name" />
             <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" AutomationProperties.AutomationId="InsCount" />
             <Button x:Name="StyleMenu" Grid.Column="2" Style="{StaticResource EditorPanelButtonStyle}" AutomationProperties.AutomationId="InsMore" AutomationProperties.Name="More" ToolTipService.ToolTip="Copy or paste the style">
                 <FontIcon Glyph="&#xE712;" FontSize="14" />
                 <Button.Flyout>
                     <MenuFlyout Placement="BottomEdgeAlignedRight" Opening="OnStyleMenu">
-                        <MenuFlyoutItem x:Name="InsCopyStyle" Text="Copy style" Click="OnCopyStyle" AutomationProperties.AutomationId="InsCopyStyle"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
-                        <MenuFlyoutItem x:Name="InsPasteStyle" Text="Paste style" Click="OnPasteStyle" AutomationProperties.AutomationId="InsPasteStyle"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="InsCopyStyle" Text="Copy style" KeyboardAcceleratorTextOverride="Ctrl+Alt+C" Click="OnCopyStyle" AutomationProperties.AutomationId="InsCopyStyle"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem x:Name="InsPasteStyle" Text="Paste style" KeyboardAcceleratorTextOverride="Ctrl+Alt+V" Click="OnPasteStyle" AutomationProperties.AutomationId="InsPasteStyle"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE77F;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                     </MenuFlyout>
                 </Button.Flyout>
             </Button>

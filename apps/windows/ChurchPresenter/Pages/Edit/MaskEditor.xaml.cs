@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
@@ -17,14 +18,14 @@ public sealed partial class MaskEditor : UserControl, IEditorView
     Mask? _mask;
     CanvasObject? _selected;
     bool _hooked, _filling;
+    readonly TypedText _name;
 
     public MaskEditor()
     {
         InitializeComponent();
         _objects = new(LiveState.Current.NotifyOutput);
         Canvas.Plan = b => _mask is { } m ? b.Sample(m, m.Objects.Where(o => !o.IsHidden)) : null;
-        MaskName.LostFocus += (_, _) => CommitName();
-        MaskName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
+        _name = TypedText.Name(MaskName, () => _mask?.Name, to => MaskCatalog.All.Any(x => x != _mask && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase)), Rename);
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(ObjectRows, Ins, Zoom, Tools);
         foreach (var form in Enum.GetValues<ShapeForm>())
@@ -64,8 +65,9 @@ public sealed partial class MaskEditor : UserControl, IEditorView
     public MaskEditor Open(Mask mask)
     {
         if (ReferenceEquals(mask, _mask)) return this;
+        _name.Commit();
         (_mask, _selected) = (mask, null);
-        MaskName.Text = mask.Name;
+        _name.Reset(mask.Name);
         if (_hooked) _objects.Objects = mask.Objects;
         return this;
     }
@@ -76,7 +78,7 @@ public sealed partial class MaskEditor : UserControl, IEditorView
     {
         if (_mask is not { } m) return;
         if (_selected is not null && !m.Objects.Contains(_selected)) _selected = null;
-        if (MaskName.FocusState == FocusState.Unfocused) MaskName.Text = m.Name;
+        _name.Show(m.Name);
         (_filling, Inverted.IsOn, _filling) = (true, m.Inverted, false);
         if (!ReferenceEquals(ObjectRows.Objects, m.Objects)) ObjectRows.Objects = m.Objects;
         if (!ReferenceEquals(Canvas.Objects, m.Objects)) Canvas.Objects = m.Objects;
@@ -106,12 +108,10 @@ public sealed partial class MaskEditor : UserControl, IEditorView
         Canvas.TypeNew(o);
     }
 
-    void CommitName()
+    void Rename(string to)
     {
         if (_mask is not { } m) return;
-        var (to, from) = (MaskName.Text.Trim(), m.Name);
-        if (to.Length == 0 || to == from) { MaskName.Text = from; return; }
-        if (MaskCatalog.All.Any(x => x != m && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { MaskName.Text = from; LiveState.Current.Announce($"The name {to} is in use"); return; }
+        var from = m.Name;
         ContentLists.Edit("Rename mask", m, () => m.Name = to, () => m.Name = from);
     }
 }

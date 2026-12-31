@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
@@ -22,6 +23,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     CanvasObject? _selected, _previewObj;
     List<(string Label, string? Words)> _choices = [];
     bool _syncing, _hooked;
+    readonly TypedText _themeName, _slideName;
 
     public ThemesEditor()
     {
@@ -30,6 +32,20 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         Canvas.Connect(ObjList, Ins, Zoom, Tools, Versions, HoldTo.Middle);
         // The words of the slides come into this box, so what is there is only a sample.
         Ins.IsSample = o => o.Whole == TextBoxOf(_slide)?.Whole;
+        // The slides take the look of their words from this box.
+        Canvas.Selection.NeedsText = true;
+        _themeName = TypedText.Name(ThemeName, () => _theme?.Name, to => ThemeCatalog.All.Any(t => t != _theme && t.Name == to), to =>
+        {
+            if (_theme is not { } theme) return;
+            var from = theme.Name;
+            UndoStack.Edit.Do("Rename theme", () => Rename(theme, to), () => Rename(theme, from));
+        });
+        _slideName = TypedText.Name(ThemeSlideName, () => _slide?.Name, to => _theme?.Slides.Any(s => s != _slide && s.Name == to) == true, to =>
+        {
+            if (_slide is not { } slide) return;
+            var from = slide.Name;
+            UndoStack.Edit.Do("Rename theme slide", () => Rename(slide, to), () => Rename(slide, from));
+        });
         Versions.Picked += Refresh;
         WireEvents();
         Loaded += (_, _) => Hook();
@@ -38,12 +54,8 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => OnVisibilityChanged());
     }
 
-    /// <summary>The backdrop of a theme slide: its background color, or the checkerboard when it is transparent.</summary>
-
     void WireEvents()
     {
-        ThemeName.LostFocus += (_, _) => CommitThemeName();
-        ThemeName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitThemeName(); };
         ThemeSlideList.SelectionChanged += OnSlidePicked;
         ThemeInsertText.Click += (_, _) => Insert("Insert text", new CanvasObject { Kind = CanvasKind.Text, Name = "Text", Text = "Text", X = 160, Y = 120, W = 800, H = 160, FontSize = 64 });
         ShapeFlyout.Opening += (_, _) => ShapeGallery.Fill();
@@ -73,9 +85,9 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ThemeApply.Flyout.Opening += (_, _) => ThemeForNew.IsChecked = _theme is { ForNew: true };
         ThemePreviewWords.SelectionChanged += (_, _) => { if (!_syncing) Refresh(); };
         Canvas.SelectionChanged += (_, o) => Select(o);
-        ThemeSlideName.LostFocus += (_, _) => CommitName();
-        ThemeSlideName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
-        ThemeBackground.ColorChanged += (_, c) => CommitBackground(c);
+        // The canvas follows the pointer, and the step comes when the color is chosen.
+        ThemeBackground.ColorChanged += (_, c) => { if (_slide is { } s) { s.Background = c; Canvas.DrawPicture(); } };
+        ThemeBackground.Committed += (_, was) => { if (_slide is { } s) Edit("Change theme background", was, s.Background, (x, v) => x.Background = v); };
         ThemeMedia.SelectionChanged += (_, _) => CommitMedia();
     }
 
@@ -106,8 +118,10 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     {
         if (ReferenceEquals(theme, _theme)) return this;
         RestorePreview();
+        _themeName.Commit();
+        _slideName.Commit();
         (_theme, _slide, _selected) = (theme, null, null);
-        ThemeName.Text = theme.Name;
+        _themeName.Reset(theme.Name);
         return this;
     }
 
@@ -142,7 +156,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
 
     void SyncNavigator()
     {
-        if (ThemeName.FocusState == FocusState.Unfocused) ThemeName.Text = _theme?.Name ?? "";
+        _themeName.Show(_theme?.Name ?? "");
         foreach (var s in _theme?.Slides ?? []) s.RaiseUse();
         if (!ReferenceEquals(ThemeSlideList.ItemsSource, _theme?.Slides)) ThemeSlideList.ItemsSource = _theme?.Slides;
         if (!ReferenceEquals(ThemeSlideList.SelectedItem, _slide)) ThemeSlideList.SelectedItem = _slide;
@@ -161,7 +175,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         _syncing = true;
         try
         {
-            if (ThemeSlideName.Text != _slide.Name) ThemeSlideName.Text = _slide.Name;
+            _slideName.Show(_slide.Name);
             ThemeUse.Content = _slide.UseText;
             ThemeBackground.Color = _slide.Background;
             var action = _slide.MediaAction;
@@ -209,16 +223,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ToolTipService.SetToolTip(EdRedo, u.CanRedo ? $"Redo {u.RedoName} (Ctrl+Y)" : "Redo (Ctrl+Y)");
     }
 
-    /// <summary>Renames the theme as one undo step. A blank or taken name is refused, because slides find theme slides by "Theme/Slide".</summary>
-    void CommitThemeName()
-    {
-        if (_theme is not { } theme) return;
-        var name = ThemeName.Text.Trim();
-        var before = theme.Name;
-        if (name.Length == 0 || name == before || ThemeCatalog.All.Any(t => t != theme && t.Name == name)) { ThemeName.Text = before; return; }
-        UndoStack.Edit.Do("Rename theme", () => Rename(theme, name), () => Rename(theme, before));
-    }
-
     // An item names its theme slide as "Theme/Slide", so everything that uses the theme follows its new name.
     static void Rename(Theme theme, string to)
     {
@@ -229,6 +233,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
     void OnSlidePicked(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing || ThemeSlideList.SelectedItem is not ThemeSlide s || ReferenceEquals(s, _slide)) return;
+        _slideName.Commit();
         (_slide, _selected) = (s, null);
         Refresh();
     }
@@ -335,17 +340,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         UndoStack.Edit.Do(name, () => set(s, to), () => set(s, from));
     }
 
-    void CommitName()
-    {
-        if (_syncing || _theme is not { } theme || _slide is not { } slide) return;
-        var to = ThemeSlideName.Text.Trim();
-        var taken = theme.Slides.Any(o => !ReferenceEquals(o, slide) && o.Name == to);
-        if (to.Length == 0 || taken) { ThemeSlideName.Text = slide.Name; return; }
-        var from = slide.Name;
-        if (from == to) return;
-        UndoStack.Edit.Do("Rename theme slide", () => Rename(slide, to), () => Rename(slide, from));
-    }
-
     static void Rename(ThemeSlide slide, string to)
     {
         slide.Name = to;
@@ -394,8 +388,6 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         Say();
         UseFlyout.Content = new ScrollViewer { Content = form, MaxHeight = 520 };
     }
-
-    void CommitBackground(Color c) => Edit("Change theme background", _slide?.Background ?? default, c, (s, v) => s.Background = v);
 
     void CommitMedia()
     {

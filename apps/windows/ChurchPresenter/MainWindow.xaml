@@ -20,6 +20,7 @@
             <!-- The fixed keys. The others come from Shortcuts, because the user can change them. -->
             <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
             <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
+            <KeyboardAccelerator Key="Z" Modifiers="Control,Shift" Invoked="OnRedoKey" />
             <KeyboardAccelerator Key="Number1" Modifiers="Control" Invoked="OnPageKey" />
             <KeyboardAccelerator Key="Number2" Modifiers="Control" Invoked="OnPageKey" />
         </Grid.KeyboardAccelerators>

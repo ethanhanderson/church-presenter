@@ -24,15 +24,22 @@ public sealed partial class NumberField : UserControl
 {
     double _shown = double.NaN, _start, _from, _step = 1;
     bool _loading, _keys, _drags, _moved;
+    /// <summary>The box in the NumberBox, from the first time that it has the focus.</summary>
+    TextBox? _input;
 
     public NumberField()
     {
         InitializeComponent();
         Box.NumberFormatter = new DecimalFormatter { IntegerDigits = 1, FractionDigits = 0, IsGrouped = false, NumberRounder = new IncrementNumberRounder { Increment = 0.01 } };
         Loaded += (_, _) => ForwardAutomation();
+        Box.GotFocus += (_, e) => _input = e.OriginalSource as TextBox ?? _input;
+        // LostFocus comes too late: a click on another object has selected it by then, and the number would go there.
+        Box.LosingFocus += (_, _) => Commit();
     }
 
     public event Action<double, bool>? Changed;
+    /// <summary>The user typed a change and not a value, such as "+10" or "*2". Without a handler, the field does it to the value that it shows.</summary>
+    public event Action<Func<double, double>>? Stepped;
 
     /// <summary>A letter or two, or one icon of the symbol font.</summary>
     public string Sign
@@ -85,6 +92,25 @@ public sealed partial class NumberField : UserControl
         AutomationProperties.SetAutomationId(this, "");
     }
 
+    /// <summary>Writes what the user typed and did not enter yet.</summary>
+    public void Commit()
+    {
+        if (_input is not { } input || input.Text == Box.Text) return;
+        if (StepOf(input.Text) is not { } by) { Box.Text = input.Text; return; }
+        if (Stepped is { } step) step(v => Math.Clamp(Math.Round(by(v), 2), Minimum, Maximum));
+        else if (!double.IsNaN(_shown)) { var value = Math.Clamp(Math.Round(by(_shown), 2), Minimum, Maximum); Show(value); Report(value, true); }
+        input.Text = Box.Text;
+    }
+
+    /// <summary>What "+10", "+=10", "-=10", "*2" and "/2" do; null for other texts. "-10" is a value.</summary>
+    internal static Func<double, double>? StepOf(string text)
+    {
+        text = text.Trim();
+        var sign = new[] { "+=", "-=", "*=", "/=", "+", "*", "/" }.FirstOrDefault(text.StartsWith);
+        if (sign is null || !double.TryParse(text[sign.Length..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var by) || !double.IsFinite(by)) return null;
+        return sign[0] switch { '+' => v => v + by, '-' => v => v - by, '*' => v => v * by, _ => by == 0 ? null : v => v / by };
+    }
+
     void Report(double value, bool done) { _shown = value; Changed?.Invoke(value, done); }
 
     void OnValue(NumberBox sender, NumberBoxValueChangedEventArgs e)
@@ -99,6 +125,16 @@ public sealed partial class NumberField : UserControl
 
     void OnPreviewKey(object sender, KeyRoutedEventArgs e)
     {
+        bool typed = _input is { } input && input.Text != Box.Text;
+        var held = Ui.HeldModifiers();
+        // The box only knows its own letters. With nothing typed, the keys are for the step before.
+        if (!typed && e.Key is VirtualKey.Z or VirtualKey.Y && held is VirtualKeyModifiers.Control or (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift))
+        {
+            e.Handled = true;
+            if (e.Key == VirtualKey.Z && held == VirtualKeyModifiers.Control) Data.UndoStack.Edit.Undo(); else Data.UndoStack.Edit.Redo();
+            return;
+        }
+        if (e.Key == VirtualKey.Enter && typed && StepOf(_input!.Text) is not null) { e.Handled = true; Commit(); _input.SelectAll(); return; }
         _keys = e.Key is VirtualKey.Up or VirtualKey.Down or VirtualKey.PageUp or VirtualKey.PageDown;
         Box.SmallChange = Shift ? _step * 10 : _step;
     }

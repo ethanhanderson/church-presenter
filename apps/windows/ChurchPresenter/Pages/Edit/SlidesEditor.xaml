@@ -37,7 +37,7 @@
                 </Button>
                 <Button x:Name="EdRedo" Style="{StaticResource BarButtonStyle}" Click="OnRedo" AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
                     <FontIcon Glyph="&#xE7A6;" FontSize="16" />
-                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /></Button.KeyboardAccelerators>
+                    <Button.KeyboardAccelerators><KeyboardAccelerator Key="Y" Modifiers="Control" /><KeyboardAccelerator Key="Z" Modifiers="Control,Shift" /></Button.KeyboardAccelerators>
                 </Button>
                 <Rectangle Width="1" Height="20" Margin="4,0" Fill="{ThemeResource CardStrokeColorDefaultBrush}" />
                 <Button x:Name="EdAddToService" Style="{StaticResource BarButtonStyle}" Click="OnAddToService" Visibility="Collapsed"
@@ -74,7 +74,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" MinHeight="120" MaxHeight="240" />
                 </Grid.RowDefinitions>
-                <ListView x:Name="SlideList" SelectionMode="Single" Padding="0,6" ItemContainerStyle="{StaticResource ThumbListItemStyle}"
+                <ListView x:Name="SlideList" SelectionMode="Extended" CanDragItems="True" CanReorderItems="True" AllowDrop="True" DragItemsCompleted="OnSlidesReordered" ContextRequested="OnSlideMenu" Padding="0,6" ItemContainerStyle="{StaticResource ThumbListItemStyle}"
                           AutomationProperties.AutomationId="SlideList" AutomationProperties.Name="Slides" SelectionChanged="OnSlideSelected">
                     <!-- The card draws its own selection, so the list adds no fill on hover or select. -->
                     <ListView.Resources>
@@ -129,7 +129,7 @@
                     </Button>
                     <Button x:Name="SlideMerge" Grid.Column="3" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideMerge"
                             AutomationProperties.AutomationId="SlideMerge" AutomationProperties.Name="Merge slide" ToolTipService.ToolTip="Merge with the slide before">
-                        <FontIcon Glyph="&#xE8C5;" FontSize="16" />
+                        <FontIcon Glyph="&#xEA3C;" FontSize="16" />
                     </Button>
                     <Button x:Name="SlideUp" Grid.Column="4" Style="{StaticResource BarButtonStyle}" MinWidth="0" Padding="0" HorizontalAlignment="Stretch" Click="OnSlideUp"
                             AutomationProperties.AutomationId="SlideUp" AutomationProperties.Name="Move slide up" ToolTipService.ToolTip="Move up">
@@ -161,7 +161,7 @@
                 <Grid Grid.Row="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Background="{ThemeResource LayerFillColorDefaultBrush}">
                     <TextBox x:Name="SlideNotes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxHeight="120" BorderThickness="0" Background="Transparent" Padding="16,10"
                              PlaceholderText="Notes for the operator and the stage screen" AutomationProperties.AutomationId="SlideNotes" AutomationProperties.Name="Slide notes"
-                             TextChanged="OnNotesChanged" />
+                             TextChanged="OnNotesChanged" LostFocus="OnNotesLeft" />
                 </Grid>
                 <Grid Grid.Row="3" Style="{StaticResource EditorBottomBarStyle}">
                     <Grid.ColumnDefinitions>
@@ -196,7 +196,7 @@
                     </SelectorBar>
                     <ScrollViewer x:Name="PresScroll" Grid.Row="1">
                         <StackPanel Padding="16,8,16,16" Spacing="14">
-                            <TextBox x:Name="PresTitle" Header="Title" LostFocus="OnTitleLostFocus" AutomationProperties.AutomationId="PresTitle" />
+                            <TextBox x:Name="PresTitle" Header="Title" AutomationProperties.AutomationId="PresTitle" />
                             <StackPanel x:Name="ArrangementPanel" Spacing="4">
                                 <ComboBox x:Name="PresArrangement" Header="Arrangement" HorizontalAlignment="Stretch" SelectionChanged="OnArrangementChanged" AutomationProperties.AutomationId="PresArrangement" />
                                 <HyperlinkButton x:Name="PresEditArrangements" Content="Edit arrangements in Reflow" Padding="0" Click="OnEditArrangements" AutomationProperties.AutomationId="PresEditArrangements" />

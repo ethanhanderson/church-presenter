@@ -154,6 +154,8 @@ public sealed partial class EditorCanvas
     /// <summary>The cursor shows at once after each change, and then it blinks.</summary>
     void Shine()
     {
+        // A drag can still select letters while the typing ends, and then no cursor is there.
+        if (_typing is null) return;
         _shines = true;
         _blink.Stop();
         _blink.Start();
@@ -172,6 +174,7 @@ public sealed partial class EditorCanvas
         e.Handled = true;
         if (step is { } go)
         {
+            if (WordsCursor.RunsLeft(o.Text, _cursorAt)) go = WordsCursor.Mirrored(go);
             // Without Shift, an arrow goes to the end of the selection on its side.
             int to = !Shift && Count > 0 && (go is CursorStep.Left or CursorStep.Right) ? go == CursorStep.Left ? First : First + Count : WordsCursor.Go(o.Text, Letters(o), _cursorAt, go, ref _goal);
             var goal = _goal;

@@ -29,6 +29,9 @@ public sealed class EditorTests
         Assert.AreEqual(new TurnedBox(50, 100, 300, 100), box.Resized((1, 0.5), 50, 0, false, true), "from the center");
         Assert.AreEqual(new TurnedBox(100, 100, 400, 200), box.Resized((1, 1), 200, 20, true, false), "the same shape");
         Assert.AreEqual(16, box.Resized((1, 0.5), -900, 0, false, false).W, "never away");
+        var line = new TurnedBox(100, 100, 200, 4);
+        Assert.AreEqual((250, 4), (line.Resized((1, 0.5), 50, 0, false, false) is var longer ? (longer.W, longer.H) : default), "a line stays thin");
+        Assert.AreEqual(4, line.Resized((0.5, 1), 0, -900, false, false).H);
 
         // On a turned box, the corner that is across from the handle stays at its place on the screen.
         var turned = box with { Angle = 30 };
@@ -51,6 +54,145 @@ public sealed class EditorTests
         Assert.AreEqual(170, new TurnedBox(0, 0, 10, 10, -170).Turned(-20, 5, 5).Angle);
         var round = new TurnedBox(0, 0, 100, 100).Turned(90, 200, 50);
         Assert.AreEqual((150d, -150d), (round.X, round.Y), "it goes around the point");
+    }
+
+    [TestMethod]
+    public void ANumberCanBeAChange()
+    {
+        double? Do(string text, double from) => NumberField.StepOf(text)?.Invoke(from);
+        Assert.AreEqual("50 30 80 20 20 30", string.Join(" ", Do("+10", 40), Do("-=10", 40), Do(" *2", 40), Do("/2", 40), Do("/=2", 40), Do("+ -10", 40)));
+        foreach (var value in new[] { "-10", "10+5", "", "+", "+x", "*1e999" }) Assert.IsNull(NumberField.StepOf(value), value);
+        Assert.AreEqual(40, Do("/0", 40) ?? 40);
+        Assert.AreEqual("50 45 100 5 0", string.Join(" ", EditorCanvas.Percent(null, 5), EditorCanvas.Percent(4, 5), EditorCanvas.Percent(null, 0), EditorCanvas.Percent(0, 5), EditorCanvas.Percent(0, 0)));
+    }
+
+    [TestMethod]
+    public void TheArrowsFollowTheDirectionOfTheWords()
+    {
+        const string mixed = "Amen\n\u05D0\u05DE\u05DF 12\nPeace";
+        Assert.AreEqual("False False True True True False", string.Join(" ", new[] { 0, 4, 5, 8, 11, 12 }.Select(i => WordsCursor.RunsLeft(mixed, i))));
+        Assert.AreEqual((CursorStep.Right, CursorStep.WordLeft, CursorStep.Up), (WordsCursor.Mirrored(CursorStep.Left), WordsCursor.Mirrored(CursorStep.WordRight), WordsCursor.Mirrored(CursorStep.Up)));
+    }
+
+    [TestMethod]
+    public void HideAndLockAreSteps()
+    {
+        CanvasObject a = Shape("a", 0, 0), b = Shape("b", 200, 0);
+        var (edit, _) = Canvas(a, b);
+        b.IsHidden = true;
+        edit.Flag(new[] { a, b }, hide: true);
+        Assert.AreEqual((true, true), (a.IsHidden, b.IsHidden));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((false, true), (a.IsHidden, b.IsHidden), "b was hidden before");
+        edit.Flag(new[] { a }, locks: true);
+        Assert.AreEqual("Lock a", UndoStack.Edit.UndoName);
+        UndoStack.Edit.Undo();
+        Assert.IsFalse(a.IsLocked);
+        edit.Flag(new[] { a }, locks: false);
+        Assert.AreNotEqual("Unlock a", UndoStack.Edit.UndoName, "nothing changed, so no step");
+    }
+
+    /// <summary>The slides of a theme take the look of their words from its box, so that box cannot go.</summary>
+    [TestMethod]
+    public void AThemeSlideKeepsItsWords()
+    {
+        CanvasObject words = new() { Kind = CanvasKind.Text, Name = "Words" }, more = new() { Kind = CanvasKind.Text, Name = "More" }, box = Shape("box", 0, 0);
+        var (edit, all) = Canvas(words, more, box);
+        edit.NeedsText = true;
+        edit.Set(words);
+        Assert.IsTrue(edit.CanDelete, "another object has words");
+        edit.SelectAll();
+        edit.Delete();
+        Assert.AreEqual("Words", Names(all));
+        edit.Set(words);
+        Assert.IsFalse(edit.CanDelete);
+        edit.Cut();
+        Assert.AreEqual("Words", Names(all));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual("Words More box", Names(all));
+    }
+
+    [TestMethod]
+    public void TheKeysGoThroughTheObjects()
+    {
+        CanvasObject a = Shape("a", 0, 0), b = Shape("b", 200, 0), c = Shape("c", 400, 0);
+        b.IsLocked = true;
+        var (edit, _) = Canvas(a, b, c);
+        Assert.IsFalse(edit.Next(true), "nothing is selected, so the key goes on");
+        edit.Set(a);
+        Assert.IsTrue(edit.Next(true));
+        Assert.AreEqual("c", edit.Main!.Name, "not the locked one");
+        Assert.IsFalse(edit.Next(true), "the last one");
+        Assert.IsTrue(edit.Next(false));
+        Assert.AreEqual("a", edit.Main!.Name);
+    }
+
+    [TestMethod]
+    public void AStyleGoesFromOneCanvasToAnother()
+    {
+        var from = Shape("from", 0, 0);
+        from.StrokeWidth = 7;
+        var (one, _) = Canvas(from);
+        one.Set(from);
+        one.CopyStyle();
+        CanvasObject to = Shape("to", 5, 5);
+        var (two, _) = Canvas(to);
+        Assert.IsFalse(two.CanPasteStyle, "nothing is selected");
+        two.Set(to);
+        two.PasteStyle();
+        Assert.AreEqual((7, 5), (to.StrokeWidth, to.X));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(0, to.StrokeWidth);
+    }
+
+    [TestMethod]
+    public void APasteInPlaceDoesNotMove()
+    {
+        var (edit, all) = Canvas(Shape("a", 100, 100));
+        edit.SelectAll();
+        var text = edit.Copy();
+        edit.Paste(text, inPlace: true);
+        edit.Paste(text);
+        Assert.AreEqual("100 100 140", string.Join(" ", all.Select(o => o.X)));
+        Assert.IsNull(EditorCanvas.WordsOf(" \r\n "));
+        Assert.AreEqual("a\nb", EditorCanvas.WordsOf("a\r\nb\r\n")!.Text);
+    }
+
+    [TestMethod]
+    public void BoldGoesOnForAllAndThenOffForAll()
+    {
+        CanvasObject a = new() { Kind = CanvasKind.Text, Name = "a" }, b = new() { Kind = CanvasKind.Text, Name = "b" };
+        (a.ShownWeight, b.ShownWeight) = (900, 300);
+        var (edit, _) = Canvas(a, b);
+        edit.SelectAll();
+        void Bold() => edit.Turn("Change weight", o => o.ShownWeight, (o, v) => o.ShownWeight = v, w => w >= 600, 600, 400);
+        Bold();
+        Assert.AreEqual((600, 600), (a.ShownWeight, b.ShownWeight));
+        Bold();
+        Assert.AreEqual((400, 400), (a.ShownWeight, b.ShownWeight));
+        UndoStack.Edit.Undo();
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((900, 300), (a.ShownWeight, b.ShownWeight));
+    }
+
+    /// <summary>What waits for a pause is a step before the next one, and it does not get lost.</summary>
+    [TestMethod]
+    public void AWaitingChangeIsAStepBeforeTheNextOne()
+    {
+        var a = Shape("a", 0, 0);
+        bool waits = true;
+        a.X = 50;
+        void Settle() { if (waits) { waits = false; UndoStack.Edit.Record("Move a", () => a.X = 50, () => a.X = 0); } }
+        UndoStack.Edit.Settling += Settle;
+        try { UndoStack.Edit.Do("Rename", () => a.Name = "b", () => a.Name = "a"); }
+        finally { UndoStack.Edit.Settling -= Settle; }
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("a", 50), (a.Name, a.X));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(0, a.X);
+        UndoStack.Edit.Redo();
+        UndoStack.Edit.Redo();
+        Assert.AreEqual(("b", 50), (a.Name, a.X));
     }
 
     [TestMethod]

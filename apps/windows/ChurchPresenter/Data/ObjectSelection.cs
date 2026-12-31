@@ -14,13 +14,16 @@ public sealed class ObjectSelection
     readonly List<CanvasObject> _all = [];
 
     /// <summary>All objects of the editor, the lowest first.</summary>
-    public ObservableCollection<CanvasObject>? Objects { get; set { field = value; Set(_all.Select(Here)); Keep(); } }
+    public ObservableCollection<CanvasObject>? Objects { get; set { if (!ReferenceEquals(field, value)) Changing?.Invoke(); field = value; Set(_all.Select(Here)); Keep(); } }
 
     /// <summary>The same object as this editor shows it now: another version when the editor shows the slide for other screens.</summary>
     CanvasObject Here(CanvasObject o) => Objects is null || Objects.Contains(o) ? o : Objects.FirstOrDefault(x => x.Whole == o.Whole) ?? o;
 
     /// <summary>What a paste can put in this editor; null for everything.</summary>
     public Func<CanvasObject, bool>? Takes { get; set; }
+
+    /// <summary>One object with words must stay, because the slides of a theme take their look from it.</summary>
+    public bool NeedsText { get; set; }
 
     /// <summary>The selected objects, in the order in which they were picked.</summary>
     public IReadOnlyList<CanvasObject> All => _all;
@@ -47,12 +50,15 @@ public sealed class ObjectSelection
     public HashSet<CanvasObject> Open { get { var tree = Tree; return _all.SelectMany(tree.Above).ToHashSet(); } }
 
     public event Action? Changed;
+    /// <summary>Raised before the selection changes. A panel writes here what the user typed and did not enter, while it is still about the right objects.</summary>
+    public event Action? Changing;
 
     public void Set(params CanvasObject[] objects) => Set(objects.AsEnumerable());
     public void Set(IEnumerable<CanvasObject> objects)
     {
         var next = objects.Select(Here).Distinct().ToList();
         if (next.SequenceEqual(_all)) return;
+        Changing?.Invoke();
         _all.Clear();
         _all.AddRange(next);
         Changed?.Invoke();
@@ -81,6 +87,18 @@ public sealed class ObjectSelection
     }
     /// <summary>Goes out of a group: the group is selected then. Outside of a group nothing is.</summary>
     public void Leave() => Only(Main is { } main ? Tree.Parent(main) : null);
+    /// <summary>Selects the next object, or the one before, beside the last picked one. Returns false at the end, and when nothing is selected.</summary>
+    public bool Next(bool forward)
+    {
+        var tree = Tree;
+        if (Main is not { } main || !tree.All.Contains(main)) return false;
+        var row = tree.Kids(tree.Parent(main)).Where(o => o == main || o is { IsLocked: false, IsOnCanvas: true }).ToList();
+        int to = row.IndexOf(main) + (forward ? 1 : -1);
+        if (to < 0 || to >= row.Count) return false;
+        Only(row[to]);
+        return true;
+    }
+
     /// <summary>Drops what is not in the editor any more.</summary>
     public void Keep() => Set(_all.Where(o => Objects?.Contains(o) == true));
 
@@ -92,15 +110,25 @@ public sealed class ObjectSelection
     public void Delete() => Delete("Delete");
 
     /// <summary>Whether a delete does something: it can take the words of a slide off some screens, but not off all of them.</summary>
-    public bool CanDelete => FreeWithGroups.Exists(CanGo);
+    public bool CanDelete => Going().Count > 0;
     bool CanGo(CanvasObject o) => Objects is VersionList && (o.IsSlideText || o.ShowsElsewhere) ? o.Show != ShowRule.Never : !o.IsSlideText;
+
+    /// <summary>What a delete takes out.</summary>
+    List<CanvasObject> Going()
+    {
+        var gone = FreeWithGroups.Where(CanGo).ToList();
+        if (!NeedsText || Objects is not { } shown) return gone;
+        var words = ((shown as VersionList)?.Whole ?? shown).Where(o => o.Kind == CanvasKind.Text).ToList();
+        if (words.Count > 0 && words.TrueForAll(o => gone.Exists(g => g.Whole == o && !(shown is VersionList && g.ShowsElsewhere)))) gone.RemoveAll(g => g.Whole == words[0]);
+        return gone;
+    }
 
     /// <summary>On a slide for some screens, an object that others show too only goes from these.</summary>
     void Delete(string verb)
     {
-        var gone = FreeWithGroups.Where(CanGo).ToList();
+        var gone = Going();
         if (gone.Count == 0 || Objects is not { } list) return;
-        var named = Units is { Count: > 0 } units ? units : gone;
+        var named = Units is { Count: > 0 } units && units.Count <= gone.Count ? units : gone;
         var off = list is VersionList ? gone.Where(o => o.IsSlideText || o.ShowsElsewhere).Select(o => (Object: o, o.Show)).ToList() : [];
         // A group with nothing in it goes too.
         var tree = Tree;
@@ -164,21 +192,25 @@ public sealed class ObjectSelection
 
     public void Cut() => Delete("Cut");
 
+    /// <summary>Puts a new object on top, such as a picture from another app, and selects it.</summary>
+    public void Insert(string verb, CanvasObject o) { if (Objects is { } list && Takes?.Invoke(o) != false) Add(verb, new[] { o }, list.Count); }
+
     /// <summary>Puts objects from <see cref="Copy"/> on top. Text that is something else does nothing.</summary>
-    public void Paste(string text)
+    /// <param name="inPlace">They go where they were, also when something is there. Otherwise they move a little, so the user sees them.</param>
+    public void Paste(string text, bool inPlace = false)
     {
         CanvasObject[] made;
         try { made = ContentJson.Read<CanvasObject[]>(text); } catch (System.Text.Json.JsonException) { return; }
         if (Takes is { } takes) made = Array.FindAll(made, o => takes(o));
-        if (made.Length > 0 && Objects is { } list) Add("Paste", Rekeyed([.. made], _ => ""), list.Count);
+        if (made.Length > 0 && Objects is { } list) Add("Paste", Rekeyed([.. made], _ => ""), list.Count, inPlace);
     }
 
-    void Add(string verb, IReadOnlyList<CanvasObject> made, int at)
+    void Add(string verb, IReadOnlyList<CanvasObject> made, int at, bool inPlace = false)
     {
         if (Objects is not { } list) return;
         // All of them move by the same distance, so a group keeps its form.
         double by = 0;
-        while (by < 400 && made.Any(m => !(m.W >= 1920 && m.H >= 1080) && list.Any(o => o.X == m.X + by && o.Y == m.Y + by && o.W == m.W && o.H == m.H))) by += 40;
+        while (!inPlace && by < 400 && made.Any(m => !(m.W >= 1920 && m.H >= 1080) && list.Any(o => o.X == m.X + by && o.Y == m.Y + by && o.W == m.W && o.H == m.H))) by += 40;
         var names = list.Select(o => o.Name).ToList();
         foreach (var m in made)
         {
@@ -352,10 +384,43 @@ public sealed class ObjectSelection
         MoveTo(objects, group, tree.Above(above).Prepend(above).FirstOrDefault(o => tree.Parent(o) == group));
     }
 
-    /// <summary>Hides or locks an object. A group does it for all that is in it.</summary>
-    public void Flag(CanvasObject o, bool? hide = null, bool? locks = null)
+    /// <summary>Hides or locks objects, or shows or unlocks them, as one step. A group does it for all that is in it.</summary>
+    public void Flag(IReadOnlyList<CanvasObject> on, bool? hide = null, bool? locks = null)
     {
-        foreach (var x in Tree.Under(o)) { if (hide is { } h) x.IsHidden = h; if (locks is { } l) x.IsLocked = l; }
+        var tree = Tree;
+        var all = on.SelectMany(tree.Under).Distinct().ToList();
+        if (hide is { } h) SetAll(Label(h ? "Hide" : "Show", on), all, o => o.IsHidden, (o, v) => o.IsHidden = v, h);
+        if (locks is { } l) SetAll(Label(l ? "Lock" : "Unlock", on), all, o => o.IsLocked, (o, v) => o.IsLocked = v, l);
+    }
+
+    /// <summary>Gives a property of objects a value, as one step. Nothing happens when all of them have it.</summary>
+    public void SetAll<T>(string name, IReadOnlyList<CanvasObject> on, Func<CanvasObject, T> get, Action<CanvasObject, T> set, T value)
+    {
+        var was = on.Select(o => (Object: o, Was: get(o))).Where(o => !EqualityComparer<T>.Default.Equals(o.Was, value)).ToList();
+        if (was.Count == 0 || Objects is not { } list) return;
+        ObjectPlaces.Do(list, name, () => was.ForEach(o => set(o.Object, value)), () => was.ForEach(o => set(o.Object, o.Was)));
+    }
+
+    /// <summary>Gives the selected words one of two values: the second one when all of them have the first.</summary>
+    public void Turn<T>(string name, Func<CanvasObject, T> get, Action<CanvasObject, T> set, Func<T, bool> isOn, T on, T off)
+    {
+        var words = FreeWithGroups.Where(o => o.Kind == CanvasKind.Text).ToList();
+        SetAll(name, words, get, set, words.TrueForAll(o => isOn(get(o))) ? off : on);
+    }
+
+    // ---- The style ----
+
+    /// <summary>The style that was copied last. All editors share it, so a style can go from a slide to a prop.</summary>
+    static CanvasObject? s_style;
+    public bool CanCopyStyle => Units is [{ Kind: not CanvasKind.Group }] || Units.Count == 0 && All is [{ Kind: not CanvasKind.Group }];
+    public bool CanPasteStyle => s_style is not null && Free.Count > 0;
+    public void CopyStyle() { if (CanCopyStyle) s_style = Main?.Clone(); }
+
+    public void PasteStyle()
+    {
+        if (s_style?.Clone() is not { } style || Free is not { Count: > 0 } all) return;
+        var before = all.Select(o => (Object: o, Was: o.Clone())).ToList();
+        UndoStack.Edit.Do("Paste style", () => all.ForEach(o => o.CopyStyleFrom(style, false)), () => before.ForEach(b => b.Object.CopyStyleFrom(b.Was, false)));
     }
 
     // ---- Where they are ----

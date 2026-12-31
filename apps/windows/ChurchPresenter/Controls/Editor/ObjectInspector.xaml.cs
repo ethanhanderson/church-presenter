@@ -29,6 +29,7 @@ public sealed partial class ObjectInspector : UserControl
     readonly List<Field> _table = [];
     readonly PropertySteps _steps;
     readonly DispatcherTimer _settle;
+    readonly TypedText _name;
     /// <summary>The objects that the panel shows: the selected ones that are not locked, or else all of them. With a group come the objects in it, so their words and fills can change together.</summary>
     List<CanvasObject> _shown = [], _followed = [];
     /// <summary>What the user picked of these: objects, and groups as a whole.</summary>
@@ -40,6 +41,7 @@ public sealed partial class ObjectInspector : UserControl
         InitializeComponent();
         _steps = new(() => Selection?.Objects);
         _settle = Ui.Pause(500, Flush);
+        _name = TypedText.Name(NameBox, () => _units is [var o] ? o.Name : null, _ => false, Rename);
         InsFont.Changed += OnFont;
         InsFont.Used = FontsInUse;
         InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
@@ -54,9 +56,9 @@ public sealed partial class ObjectInspector : UserControl
         get;
         set
         {
-            if (field is not null) field.Changed -= OnSelection;
+            if (field is not null) { field.Changing -= CommitTyped; field.Changed -= OnSelection; }
             field = value;
-            if (field is not null) field.Changed += OnSelection;
+            if (field is not null) { field.Changing += CommitTyped; field.Changed += OnSelection; }
             OnSelection();
         }
     }
@@ -130,7 +132,7 @@ public sealed partial class ObjectInspector : UserControl
             NameBox.Visibility = Ui.Vis(one);
             CountText.Visibility = Ui.Hide(one);
             CountText.Text = $"{_units.Count} objects";
-            if (NameBox.FocusState == FocusState.Unfocused) NameBox.Text = _units[0].Name;
+            _name.Show(_units[0].Name);
             ShowSections(t, one);
             foreach (var f in _table) if (_shown.Where(f.On).ToList() is { Count: > 0 } on) f.Show(on);
         }
@@ -186,6 +188,8 @@ public sealed partial class ObjectInspector : UserControl
         Number(InsX, "x", "Change X", Unit, o => o.X, (o, v) => Put(o, TurnedBox.Of(o) with { X = v }));
         Number(InsY, "y", "Change Y", Unit, o => o.Y, (o, v) => Put(o, TurnedBox.Of(o) with { Y = v }));
         _table.Add(new(Unit, on => { InsW.Show(Same(on, o => o.W) ? on[0].W : double.NaN); InsH.Show(Same(on, o => o.H) ? on[0].H : double.NaN); }));
+        InsW.Stepped += by => { Flush(); Resize("w", "Change width", was => (by(was.W), InsKeepRatio.IsChecked == true ? Math.Round(by(was.W) * was.H / was.W) : was.H), true); };
+        InsH.Stepped += by => { Flush(); Resize("h", "Change height", was => (InsKeepRatio.IsChecked == true ? Math.Round(by(was.H) * was.W / was.H) : was.W, by(was.H)), true); };
         InsW.Changed += (v, done) => Resize("w", "Change width", was => (v, InsKeepRatio.IsChecked == true ? Math.Round(v * was.H / was.W) : was.H), done);
         InsH.Changed += (v, done) => Resize("h", "Change height", was => (InsKeepRatio.IsChecked == true ? Math.Round(v * was.W / was.H) : was.W, v), done);
         Number(InsRotation, "rot", "Change rotation", CanTurn, o => o.Rotation, (o, v) => o.Rotation = v);
@@ -239,6 +243,8 @@ public sealed partial class ObjectInspector : UserControl
     void Number(NumberField f, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, double> get, Action<CanvasObject, double> set)
     {
         f.Changed += (v, done) => Change(key, label, on, get, set, (_, _) => v, done);
+        // Each object goes on from its own value, so this also works where they differ.
+        f.Stepped += by => { Flush(); Change(key, label, on, get, set, (_, was) => by(was), true); };
         _table.Add(new(on, all => f.Show(Same(all, get) ? get(all[0]) : double.NaN)));
     }
 
@@ -309,16 +315,19 @@ public sealed partial class ObjectInspector : UserControl
 
     void OnDone(object s, RoutedEventArgs e) => Selection?.Clear();
 
-    void OnNameKey(object s, KeyRoutedEventArgs e) { if (e.Key == VirtualKey.Enter) Rename(); }
-    void OnNameLost(object s, RoutedEventArgs e) => Rename();
-
-    void Rename()
+    void Rename(string to)
     {
         if (_units is not [var o]) return;
-        var (to, from) = (NameBox.Text.Trim(), o.Name);
-        if (to.Length == 0 || to == from) { NameBox.Text = from; return; }
-        Flush();
+        var from = o.Name;
         UndoStack.Edit.Do("Rename object", () => o.Name = to, () => o.Name = from);
+    }
+
+    /// <summary>The selection changes in a moment. What the user typed and did not enter is for the objects that are selected now.</summary>
+    void CommitTyped()
+    {
+        _name.Commit();
+        for (var e = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null; e is not null; e = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(e))
+            if (e is NumberField field) { field.Commit(); return; }
     }
 
     void OnAlignObjects(object s, RoutedEventArgs e)
@@ -329,19 +338,9 @@ public sealed partial class ObjectInspector : UserControl
 
     void OnDistribute(object s, RoutedEventArgs e) { Flush(); Selection?.Distribute(ReferenceEquals(s, InsAcross)); }
 
-    /// <summary>The style that Copy style took, shared by every panel, so a style can move from a slide to a prop.</summary>
-    static CanvasObject? s_copied;
-
-    void OnStyleMenu(object? s, object e) => (InsCopyStyle.IsEnabled, InsPasteStyle.IsEnabled) = (_units is [{ Kind: not CanvasKind.Group }], s_copied is not null && Fields.IsEnabled);
-    void OnCopyStyle(object s, RoutedEventArgs e) => s_copied = Target?.Clone();
-
-    void OnPasteStyle(object s, RoutedEventArgs e)
-    {
-        if (s_copied?.Clone() is not { } style || Selection?.Free is not { Count: > 0 } all) return;
-        Flush();
-        var before = all.Select(o => (Object: o, Was: o.Clone())).ToList();
-        UndoStack.Edit.Do("Paste style", () => all.ForEach(o => o.CopyStyleFrom(style, false)), () => before.ForEach(b => b.Object.CopyStyleFrom(b.Was, false)));
-    }
+    void OnStyleMenu(object? s, object e) => (InsCopyStyle.IsEnabled, InsPasteStyle.IsEnabled) = (Selection?.CanCopyStyle == true, Selection?.CanPasteStyle == true);
+    void OnCopyStyle(object s, RoutedEventArgs e) => Selection?.CopyStyle();
+    void OnPasteStyle(object s, RoutedEventArgs e) => Selection?.PasteStyle();
 
     // ---- What an object can have or not ----
 

@@ -69,7 +69,7 @@
                         AutomationProperties.AutomationId="EdRedo" AutomationProperties.Name="Redo">
                     <FontIcon Glyph="&#xE7A6;" FontSize="16" />
                     <Button.KeyboardAccelerators>
-                        <KeyboardAccelerator Key="Y" Modifiers="Control" />
+                        <KeyboardAccelerator Key="Y" Modifiers="Control" /><KeyboardAccelerator Key="Z" Modifiers="Control,Shift" />
                     </Button.KeyboardAccelerators>
                 </Button>
             </StackPanel>

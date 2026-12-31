@@ -1,3 +1,4 @@
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
@@ -23,6 +24,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     PropItem? _prop;
     CanvasObject? _selected;
     bool _hooked, _filling;
+    readonly TypedText _name;
 
     static LiveState Live => LiveState.Current;
 
@@ -33,6 +35,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropClears.ItemsSource = Clears;
         PropPreviewBehind.ItemsSource = Behind;
         PropPreviewBehind.SelectedIndex = 0;
+        _name = TypedText.Name(PropName, () => _prop?.Name, to => PropCatalog.All.Any(x => x != _prop && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase)), Rename);
         MapAnchors();
         WireEvents();
         Loaded += (_, _) => Hook();
@@ -62,8 +65,6 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         Canvas.SelectionChanged += (_, o) => Select(o);
         Canvas.Connect(ObjectRows, Ins, Zoom, Tools, Versions, HoldTo.Usual);
         Versions.Picked += Refresh;
-        PropName.LostFocus += (_, _) => CommitName();
-        PropName.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) CommitName(); };
         Insert.Inserted += Add;
         PropClears.SelectionChanged += (_, _) => { if (!_filling && _prop is { } p) SetClears(PropClears.SelectedIndex == 1 ? p.AutoClear > 0 ? p.AutoClear : 30 : 0, PropClears.SelectedIndex == 2); };
         PropClearAfter.ValueChanged += (_, e) =>
@@ -76,7 +77,9 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         PropCollection.SelectionChanged += (_, _) => { if (PropCollection.SelectedItem is string name) SetCollection(name); };
         PropCollection.TextSubmitted += (_, e) => { e.Handled = true; SetCollection(e.Text); };
         PropCollection.LostFocus += (_, _) => SetCollection(PropCollection.Text);
-        PropEditorBg.ColorChanged += (_, c) => { if (_prop is { } p) Edit("Change prop editor background", p.EditorBackground, c, (x, v) => x.EditorBackground = v); };
+        // The picture follows the pointer, and the step comes when the color is chosen.
+        PropEditorBg.ColorChanged += (_, c) => { if (_prop is { } p) { p.EditorBackground = c; Canvas.DrawPicture(); } };
+        PropEditorBg.Committed += (_, was) => { if (_prop is { } p) Edit("Change prop editor background", was, p.EditorBackground, (x, v) => x.EditorBackground = v); };
         foreach (var (key, a) in _anchors) AnchorButton(key).Click += (_, _) => SetAnchor(a);
     }
 
@@ -104,8 +107,9 @@ public sealed partial class PropsEditor : UserControl, IEditorView
     public PropsEditor Open(PropItem prop)
     {
         if (ReferenceEquals(prop, _prop)) return this;
+        _name.Commit();
         (_prop, _selected) = (prop, null);
-        PropName.Text = prop.Name;
+        _name.Reset(prop.Name);
         if (_hooked) _objects.Objects = prop.Objects;
         return this;
     }
@@ -127,7 +131,7 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (_prop is not { } p) return;
         Versions.Show(p, p.Objects);
         _selected = Versions.Here(_selected);
-        if (PropName.FocusState == FocusState.Unfocused) PropName.Text = p.Name;
+        _name.Show(p.Name);
         Fill();
         PropDelete.IsEnabled = PropCatalog.All.Count > 1;
         if (!ReferenceEquals(ObjectRows.Objects, Versions.Objects)) ObjectRows.Objects = Versions.Objects;
@@ -226,12 +230,10 @@ public sealed partial class PropsEditor : UserControl, IEditorView
         if (_prop is { } p) Edit("Change prop collection", p.Collection, name.Equals(NoCollection, StringComparison.OrdinalIgnoreCase) ? "" : name, (x, v) => x.Collection = v);
     }
 
-    void CommitName()
+    void Rename(string to)
     {
         if (_prop is not { } p) return;
-        var (to, from) = (PropName.Text.Trim(), p.Name);
-        if (to.Length == 0 || to == from) { PropName.Text = from; return; }
-        if (PropCatalog.All.Any(x => x != p && x.Name.Equals(to, StringComparison.OrdinalIgnoreCase))) { PropName.Text = from; Live.Announce($"The name {to} is in use"); return; }
+        var from = p.Name;
         ContentLists.Edit("Rename prop", p, () => p.Name = to, () => p.Name = from);
     }
 }

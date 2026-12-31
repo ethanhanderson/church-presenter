@@ -343,7 +343,9 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         menu.Items.Add(Item("Insert slide break at the caret", "\uE8C6", "ReflowMenuBreak", canSplit, () => InsertBreak(slide, caret)));
         menu.Items.Add(Item("Add slide after", "\uE710", "ReflowMenuAdd", true, () => EditSlides("Add slide", () => SongEdit.InsertAfter(item, slide))));
         menu.Items.Add(Item("Duplicate slide", "\uE8C8", "ReflowMenuDuplicate", true, () => EditSlides("Duplicate slide", () => SongEdit.Duplicate(item, slide))));
-        menu.Items.Add(Item("Merge with the slide above", "\uE8C4", "ReflowMenuMerge", canMerge, () => EditSlides("Merge slides", () => SongEdit.MergeWithPrevious(item, slide))));
+        // The text gives the reason, because a disabled menu item shows no tooltip.
+        var live = LiveState.Current.IsOnAir(slide) ? " (on screen now)" : "";
+        menu.Items.Add(Item($"Merge with the slide above{live}", "\uEA3C", "ReflowMenuMerge", canMerge && live.Length == 0, () => EditSlides("Merge slides", () => SongEdit.MergeWithPrevious(item, slide))));
 
         var group = new MenuFlyoutSubItem { Text = "Group", Icon = new FontIcon { Glyph = "\uE8EC" } };
         AutomationProperties.SetAutomationId(group, "ReflowMenuGroup");
@@ -356,7 +358,8 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         }
         menu.Items.Add(group);
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Item("Delete slide", "\uE74D", "ReflowMenuDelete", item.Slides.Count > 1, () => EditSlides("Delete slide", () =>
+        var why = SlideEdits.WhyKeep(new[] { slide });
+        menu.Items.Add(Item(why is null ? "Delete slide" : $"Delete slide ({why})", "\uE74D", "ReflowMenuDelete", why is null, () => EditSlides("Delete slide", () =>
         {
             SongEdit.Remove(item, slide);
             return row + 1 < _rows.Count ? _rows[row + 1].Slide : _rows[row - 1].Slide;
@@ -436,15 +439,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         ApplyTyped();
     }
 
-    /// <summary>
-    /// The words as Reflow text, in the song's own slide order, because ApplyReflow puts them on the slides in that order:
-    /// each run starts with its "[Group]" line. A blank line or a "[Group]" line typed inside a box still splits or
-    /// regroups, because the whole text goes through ApplyReflow.
-    /// </summary>
-    static string Compose(ServiceItem item, Func<Slide, string> words) =>
-        string.Join("\n\n", item.Slides.Select((s, i) => i == 0 || item.Slides[i - 1].Group != s.Group ? $"[{s.Group}]\n{words(s)}" : words(s)));
-
-    /// <summary>Builds the slides from the typed words and records one undo step for it.</summary>
+    /// <summary>Puts the typed words on their slides and records one undo step for it. An empty line in a box starts a new slide, and a "[Group]" line a group.</summary>
     void ApplyTyped()
     {
         if (_item is not { } item || _typed.Count == 0) return;
@@ -453,19 +448,17 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         var focused = Focused;
         // An emptied box removes its slide, but only once the operator leaves it, so retyping a slide does not lose the box.
         if (focused is not null && WordsOf(focused.Slide).Trim().Length == 0) return;
-        // Where the caret's slide ends up: emptied slides before it move it up, and blank lines before the caret split it.
-        int target = -1;
-        if (focused is not null)
+        // Blank lines before the caret split its slide, so the caret can be on a new one.
+        Slide? target = null;
+        int part = focused is null ? 0 : WordsOf(focused.Slide) is var words ? words[..Math.Min(focused.Box.SelectionStart, words.Length)].Split("\n\n").Length - 1 : 0;
+        RecordEdit(item, "Typing", () =>
         {
-            var words = WordsOf(focused.Slide);
-            var before = words[..Math.Min(focused.Box.SelectionStart, words.Length)];
-            int at = item.Slides.IndexOf(focused.Slide);
-            target = at - item.Slides.Take(at).Count(s => WordsOf(s).Trim().Length == 0) + before.Split("\n\n").Length - 1;
-        }
-        RecordEdit(item, "Typing", () => SongEdit.ApplyReflow(item, Compose(item, WordsOf)));
+            var made = SongEdit.ApplyWords(item, new Dictionary<Slide, string>(_typed));
+            if (focused is not null) target = made.TryGetValue(focused.Slide, out var parts) ? parts.ElementAtOrDefault(Math.Min(part, parts.Count - 1)) : focused.Slide;
+        });
         _typed.Clear();
         if (RowsMatch()) RefreshBoxes(typing: true);
-        else RebuildBoxes(target < 0 ? null : item.Slides[Math.Min(target, item.Slides.Count - 1)]);
+        else RebuildBoxes(target);
     }
 
     void RunOwn(Action change)
@@ -516,8 +509,8 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         // AltGr also counts as Ctrl, and some keyboards type a letter with AltGr+Z.
         var alt = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (e.Key == VirtualKey.Enter && ctrl) InsertBreak(words.Slide, box.SelectionStart);
-        else if (e.Key == VirtualKey.Z && ctrl && !alt) UndoInBox(words.Slide);
-        else if (e.Key == VirtualKey.Y && ctrl && !alt) UndoStack.Edit.Redo();
+        else if (e.Key == VirtualKey.Z && ctrl && !alt && !Ui.KeyHeld(VirtualKey.Shift)) UndoInBox(words.Slide);
+        else if (e.Key is VirtualKey.Y or VirtualKey.Z && ctrl && !alt) UndoStack.Edit.Redo();
         else if (e.Key == VirtualKey.Up && !ctrl && box.SelectionLength == 0 && box.SelectionStart == 0 && row > 0) FocusBox(_rows[row - 1].Slide, atEnd: true, FocusState.Keyboard);
         else if (e.Key == VirtualKey.Down && !ctrl && box.SelectionLength == 0 && box.SelectionStart == box.Text.Length && row >= 0 && row < _rows.Count - 1) FocusBox(_rows[row + 1].Slide, atEnd: false, FocusState.Keyboard);
         else return;
