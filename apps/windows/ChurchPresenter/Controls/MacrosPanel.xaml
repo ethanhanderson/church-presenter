@@ -140,6 +140,8 @@
                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                         <MenuFlyoutItem Text="New macro" Click="OnNewMacroItem"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE945;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                         <MenuFlyoutItem Text="New collection" Click="OnNewCollectionItem"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F4;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Stop all macros" Click="OnStopAll"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE71A;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                     </MenuFlyout>
                 </SplitButton.Flyout>
                 <FlyoutBase.AttachedFlyout>

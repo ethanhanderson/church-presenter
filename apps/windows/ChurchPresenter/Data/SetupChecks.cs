@@ -1,7 +1,9 @@
+using ChurchPresenter.Storage;
+
 namespace ChurchPresenter.Data;
 
 /// <summary>The settings page where a problem can be put right.</summary>
-public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts, Midi, Remote }
+public enum SetupArea { Library, Screens, Captures, Audio, Inputs, Macros, Shortcuts, Midi, Remote, Service }
 
 /// <summary>Something that would go wrong in a service. Text is one short line, and Detail says what it means. Item is what the page shows, if it has a page of its own.</summary>
 public sealed record SetupProblem(SetupArea Area, string Text, string Detail, object? Item = null);
@@ -45,7 +47,7 @@ public static class SetupChecks
     {
         if (AppLibrary.Store is null) return AppLibrary.Problem.Length > 0 ? [new(SetupArea.Library, "Your library did not open", AppLibrary.Problem)] : [];
         if (!AppLibrary.IsOpen) return [];
-        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMidi(), .. OfRemote(), .. OfMacros(), .. OfKeys()];
+        return [.. OfLibrary(), .. OfScreens(), .. OfCaptures(), .. OfSound(sounds), .. OfCameras(cameras), .. OfMidi(), .. OfRemote(), .. OfMacros(), .. OfActions(), .. OfKeys()];
     }
 
     static IEnumerable<SetupProblem> OfLibrary()
@@ -72,6 +74,7 @@ public static class SetupChecks
 
     static IEnumerable<SetupProblem> OfSound(IReadOnlyList<SoundInputDevice>? devices) =>
         AudioSetup.Current.Outputs.Where(o => o.IsOn && !o.Device.IsConnected).Select(o => new SetupProblem(SetupArea.Audio, $"{o.Device.Name} is not connected", o.IsMain ? "Main plays on the Windows default until it is back." : $"{o.Title} is silent until it is back.", o))
+            .Concat(AudioSetup.Current.Outputs.Where(o => o.IsOn && o.HasDevice && (o.AnyMuted || o.AnySolo)).Select(o => new SetupProblem(SetupArea.Audio, $"Some channels of {o.Title} are muted", "A mute or a solo under Channel routing is on.", o)))
             .Concat(AudioInputs.All.Where(i => i.Source == SoundSource.Device && devices is not null && SoundInputDevices.Match(devices, i) is null).Select(i => Unplugged(SetupArea.Audio, i.Name, i.DeviceName, "audio", i)));
 
     static IEnumerable<SetupProblem> OfCameras(IReadOnlyList<VideoDevice>? devices) =>
@@ -99,6 +102,16 @@ public static class SetupChecks
         }
     }
 
+    /// <summary>The actions on the slides of the open service, one line for each presentation.</summary>
+    static IEnumerable<SetupProblem> OfActions()
+    {
+        foreach (var item in LiveState.Current.Items.DistinctBy(i => i.Id))
+        {
+            var bad = item.Slides.SelectMany(s => s.Actions.Steps.Select(a => (Slide: s, Why: ProblemOf(a) ?? Gone(a, files: false)))).FirstOrDefault(x => x.Why is not null);
+            if (bad.Why is not null) yield return new(SetupArea.Service, $"{item.Title} has an action that does nothing", $"{(item.Kind == ItemKind.Cue ? "" : $"Slide {bad.Slide.Number}: ")}{bad.Why.TrimEnd('.')}.", item);
+        }
+    }
+
     /// <summary>What is wrong with a step as it is written; null when it is good.</summary>
     public static string? ProblemOf(MacroStep step)
     {
@@ -121,13 +134,41 @@ public static class SetupChecks
     }
 
     /// <summary>What a step uses that is not there now.</summary>
-    static string? Gone(MacroStep step) => step switch
+    /// <param name="files">Also a media item whose file is missing. The page of the library lists those already.</param>
+    internal static string? Gone(MacroStep step, bool files = true)
     {
-        CueStep { Source.Length: > 0 } s when SourceCatalog.Find(s.Source) is not { Missing: false } => $"{s.Source} has no file",
-        MidiStep s => Midi.WhyNot(s.Output),
-        RunMacroStep { Macro.Length: > 0 } s when LiveState.Current.Macros.All(m => !m.Name.Equals(s.Macro, StringComparison.OrdinalIgnoreCase)) => $"there is no macro {s.Macro}",
-        _ => null,
-    };
+        switch (step)
+        {
+            case CueStep { Source.Length: > 0 } s when files && SourceCatalog.Find(s.Source) is not { Missing: false }: return $"{s.Source} has no file";
+            case MidiStep s: return Midi.WhyNot(s.Output);
+            case LookStep { Screen.Length: > 0 } s when LiveState.Current.FindScreen(s.Screen) is null: return "its screen is deleted";
+            case LayerStep: return null; // Its content can be words or a color.
+        }
+        var gone = new List<(ContentKind Kind, string Name)>();
+        var here = new HashSet<string>();
+        ContentLinks.Visit(step, (kind, name) =>
+        {
+            // The content of a layer in a script can be words or a color too.
+            if (kind == ContentKind.MediaCue && step is not CueStep) here.Add(name);
+            else if (ContentNames.Find(kind, name) is { } t && ContentNames.NameOf(kind, t.Id, t.Part) is not null || Same(kind, name)) here.Add(name); else gone.Add((kind, name));
+            return name;
+        });
+        // A script does not say if a name is a group or a label, so one of the two is enough.
+        return gone.FirstOrDefault(g => !here.Contains(g.Name)) is { Name: not null } first ? $"there is no {Word(first.Kind)} {first.Name}" : null;
+
+        // Macros and media find each other without a look at small and capital letters.
+        static bool Same(ContentKind kind, string name) => kind switch
+        {
+            ContentKind.Macro => LiveState.Current.Macros.Any(m => m.Name.Equals(name, StringComparison.OrdinalIgnoreCase)),
+            ContentKind.MediaCue => SourceCatalog.Find(name) is not null,
+            _ => false,
+        };
+        static string Word(ContentKind kind) => kind switch
+        {
+            ContentKind.ClearGroup => "clear group", ContentKind.AudioInput => "audio input", ContentKind.Capture => "recording or stream", ContentKind.LayerSet => "layer set", ContentKind.StageLayout => "stage layout",
+            ContentKind.MediaCue => "media with the name", _ => kind.ToString().ToLowerInvariant(),
+        };
+    }
 
     static IEnumerable<SetupProblem> OfKeys()
     {

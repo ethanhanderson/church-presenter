@@ -144,5 +144,7 @@ public sealed partial class CapturePage : Page
         if (at >= 0 && at <= AudioInputs.All.Count) Change("Change audio input", _c.Input, at == 0 ? "" : AudioInputs.All[at - 1].Name, v => _c.Input = v);
     }
 
+    void OnDuplicate(object sender, RoutedEventArgs e) { if (!Ui.IsTwice(sender)) SettingsNav.Open(Frame, typeof(CapturePage), ContentLists.Duplicate(_c)); }
+
     void OnDelete(object sender, RoutedEventArgs e) => Ask.Delete(DeleteButton, _c, () => ContentLists.Delete(_c));
 }

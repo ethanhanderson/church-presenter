@@ -503,6 +503,27 @@ public sealed partial class LiveState : Observable
     public void NotifyClearGroups() => ClearGroupsChanged?.Invoke();
 
     /// <summary>Removes a clear group. Ctrl+Z or "Undo delete" on a clear group's menu puts it back in its place.</summary>
+    /// <summary>Changes the clear groups as a step that Undo takes back. The buttons of the panel follow at once.</summary>
+    public void EditClearGroups(string name, Action redo, Action undo) => UndoStack.Edit.Do(name, () => { redo(); NotifyClearGroups(); }, () => { undo(); NotifyClearGroups(); });
+
+    /// <summary>Adds an empty clear group with a free name.</summary>
+    public ClearGroup AddClearGroup()
+    {
+        var g = Data.ClearGroups.Create(this);
+        EditClearGroups("New clear group", () => { if (!ClearGroups.Contains(g)) ClearGroups.Add(g); }, () => ClearGroups.Remove(g));
+        return g;
+    }
+
+    /// <summary>Renames a clear group. Two groups never have one name, because a step finds a group by its name.</summary>
+    public void RenameClearGroup(ClearGroup g, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name == g.Name) return;
+        var was = g.Name;
+        name = Library.FreeName(name, ClearGroups.Where(x => x != g).Select(x => x.Name));
+        EditClearGroups($"Rename {was}", () => { g.Name = name; ContentNames.Sync(); }, () => { g.Name = was; ContentNames.Sync(); });
+    }
+
     public void RemoveClearGroup(ClearGroup g)
     {
         int at = ClearGroups.IndexOf(g);
@@ -512,6 +533,7 @@ public sealed partial class LiveState : Observable
         Trash.Push("cleargroups", $"clear group {g.Name}", () =>
         {
             if (ClearGroups.Contains(g)) return;
+            g.Name = Library.FreeName(g.Name, ClearGroups.Select(x => x.Name));
             foreach (var k in g.Keys.Where(k => Layers.All(l => l.Key != k)).ToList()) g.Keys.Remove(k);
             ClearGroups.Insert(Trash.At(at, ClearGroups.Count), g);
             NotifyClearGroups();
@@ -637,7 +659,24 @@ public sealed partial class LiveState : Observable
 
     // ---- Slides ----
     /// <summary>Where a live slide stood: the slide, how many times it had already played in its item, and its place in the item.</summary>
-    sealed record LivePlace(Slide Slide, int Nth, int At);
+    internal sealed record LivePlace(Slide Slide, int Nth, int At);
+
+    /// <summary>What to find the slide at a place again by, when the running order is another one; null for no slide.</summary>
+    LivePlace? PlaceAt(int index)
+    {
+        if (SlideAt(index) is not { } slide) return null;
+        int start = index;
+        while (start > 0 && Slides[start - 1].Item == slide.Item) start--;
+        return new(slide, Slides.GetRange(start, index - start).Count(s => s == slide), index - start);
+    }
+
+    /// <summary>The present index of a slide that stood at this index once; -1 when the show does not play it any more.</summary>
+    internal int IndexOf(LivePlace stood, int index)
+    {
+        if (SlideAt(index) == stood.Slide) return index;
+        var at = Enumerable.Range(0, Slides.Count).Where(i => Slides[i] == stood.Slide).ToList();
+        return at.Count == 0 ? -1 : at[Math.Min(stood.Nth, at.Count - 1)];
+    }
 
     /// <summary>The live slide of one layer.</summary>
     sealed class LiveSpot(string layer)
@@ -647,6 +686,8 @@ public sealed partial class LiveState : Observable
         public int Index = -1;
         /// <summary>A live slide that an edit or another arrangement removed. An undo can bring it back, and then it goes on screen again.</summary>
         public LivePlace? Wanted;
+        /// <summary>The items that came after the live one when it left the service. The show goes on with the first of them that is still there.</summary>
+        public IReadOnlyList<ServiceItem>? After;
         /// <summary>
         /// The slide on the screens when it is not the one at the place: it is from the service that was open before, or the place is a
         /// media card with no file, which cannot replace it. It stays up until the next slide is taken.
@@ -656,7 +697,7 @@ public sealed partial class LiveState : Observable
         public int? Left;
         /// <summary>The presentation that the operator paused.</summary>
         public ServiceItem? Held;
-        public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted, Left) = (index, carried, null, null);
+        public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted, Left, After) = (index, carried, null, null, null);
     }
     readonly LiveSpot _words = new("slide"), _announced = new("ann"), _staged = new("stage");
     /// <summary>The live slides of the layers that the user added.</summary>
@@ -747,6 +788,8 @@ public sealed partial class LiveState : Observable
     public string Scenario { get => _scenario; private set => Set(ref _scenario, value); }
 
     List<string>? _lastClear;
+    /// <summary>The message that the last clear took off, so that its undo gives it back with its timer and its time to hide.</summary>
+    ShowMessage? _clearedMessage;
     public bool CanUndo => _lastClear is { Count: > 0 };
 
     public Layer L(string key) => Layers.First(l => l.Key == key);
@@ -832,6 +875,8 @@ public sealed partial class LiveState : Observable
         RaiseOutput();
     }
     public void NotifyOutput() => RaiseOutput();
+    /// <summary>True while a layer shows or plays something.</summary>
+    public bool IsAnythingOn => Layers.Any(l => l.IsOn);
 
     LiveState() => _place = _layered = _words;
 
@@ -856,11 +901,11 @@ public sealed partial class LiveState : Observable
 
     void ClearCore(string[] keys, bool skipLocked)
     {
-        var cleared = keys.Where(k => L(k).IsOn && !(skipLocked && L(k).IsLocked)).ToList();
+        var cleared = keys.Where(k => Layers.FirstOrDefault(l => l.Key == k) is { IsOn: true } l && !(skipLocked && l.IsLocked)).ToList();
         if (cleared.Count == 0) return;
         // A clear by hand is quick, even after a macro faded that layer slowly.
         foreach (var k in cleared) { if (_inMacro == 0) L(k).FadeSeconds = 0; L(k).IsOn = false; }
-        if (cleared.Contains("msg")) foreach (var m in Messages) m.IsShowing = false;
+        if (cleared.Contains("msg")) { _clearedMessage = Messages.FirstOrDefault(m => m.IsShowing); foreach (var m in Messages) m.IsShowing = false; }
         _lastClear = cleared;
         LastClearTime = DateTime.Now;
         _dimmed.Clear();
@@ -907,8 +952,11 @@ public sealed partial class LiveState : Observable
     public void Undo()
     {
         if (_lastClear is null) return;
-        foreach (var k in _lastClear) L(k).IsOn = true;
+        // A layer can be gone since the clear.
+        foreach (var k in _lastClear) if (Layers.FirstOrDefault(l => l.Key == k) is { } layer) layer.IsOn = true;
+        if (_lastClear.Contains("msg") && _clearedMessage is { } m && Messages.Contains(m)) m.IsShowing = true;
         _lastClear = null;
+        MarkLiveItem();
         Raise(nameof(CanUndo));
         Commit("Undid the clear", "\uE7A7");
         RaiseOutput();
@@ -1045,7 +1093,7 @@ public sealed partial class LiveState : Observable
     public ServiceItem AddScripture(string reference, string translation, IList<Verse> verses, ScriptureOptions? options = null, ServiceSection? under = null)
     {
         var section = under is not null && Service.Contains(under) ? under : LastSection;
-        var placed = ThemeCatalog.DressNew(ScriptureItem(Scripture.Find(reference).passage, translation, verses, options ?? ScriptureOptions.Last, section.Name));
+        var placed = ThemeCatalog.DressNew(ScriptureItem(Scripture.Match(reference, out _) ?? throw new ArgumentException($"{reference} is not in this app"), translation, verses, options ?? ScriptureOptions.Last, section.Name));
         AddItem(placed, section);
         Scripture.Remember(placed.Scripture!.Reference);
         return placed;
@@ -1128,20 +1176,19 @@ public sealed partial class LiveState : Observable
     /// <summary>Rebuilds the flat slide list after the running order or an item's slides change. The live slides keep their places.</summary>
     public void RebuildSlides()
     {
-        var kept = Spots.Select(spot =>
-        {
-            var live = SlideAt(spot.Index);
-            if (spot.Wanted is not null || live is null) return (Spot: spot, spot.Wanted, WasOn: live is not null);
-            int start = FirstOf(live.Item);
-            return (Spot: spot, Wanted: new(live, Slides.GetRange(start, spot.Index - start).Count(s => s == live), spot.Index - start), WasOn: true);
-        }).ToList();
+        var kept = Spots.Select(spot => (Spot: spot, Wanted: spot.Wanted ?? PlaceAt(spot.Index), WasOn: SlideAt(spot.Index) is not null)).ToList();
+        var after = _place.Index >= 0 && TakenItem is { } taken ? ItemsAfter(taken) : null;
         Slides.Clear();
         Slides.AddRange(Items.SelectMany(SongEdit.Playing));
         foreach (var (spot, wanted, wasOn) in kept) if (wanted is not null) KeepLive(spot, wanted, wasOn);
+        if (_place.Index >= 0) _place.After = null; else _place.After ??= after;
         FollowDestination();
         ServiceChanged?.Invoke();
         RaiseOutput();
     }
+
+    /// <summary>The items that play after this one, in order.</summary>
+    List<ServiceItem> ItemsAfter(ServiceItem item) => Slides.Skip(FirstOf(item)).Select(s => s.Item).Distinct().Skip(1).ToList();
 
     /// <summary>
     /// Keeps the screen on the live slide after an edit, on the same repeat of it. If an edit removed the slide (typing in
@@ -1161,7 +1208,8 @@ public sealed partial class LiveState : Observable
     static string VerseCount(int n) => n == 1 ? "1 verse" : $"{n} verses";
 
 
-    public void Tick() { EngineTick(DateTime.Now); Ticked?.Invoke(); }
+    /// <param name="seconds">The whole seconds since the last tick: more than one after a stall, or after the PC slept.</param>
+    public void Tick(int seconds = 1) { EngineTick(DateTime.Now, seconds); Ticked?.Invoke(); }
     /// <summary>Raised each second, after the timers moved. A stage screen draws its clock again.</summary>
     public event Action? Ticked;
 

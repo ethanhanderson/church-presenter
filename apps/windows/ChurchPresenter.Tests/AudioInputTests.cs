@@ -259,6 +259,46 @@ public sealed class AudioInputTests
 
     /// <summary>A mute of a device channel takes it from each sound, and a tone on one needs no route.</summary>
     [TestMethod]
+    public void AShortLookAtAnotherDeviceKeepsTheRoutes()
+    {
+        var audio = AudioSetup.Current;
+        AudioDevice desk = new("Desk", 8), phones = new("Phones", 2);
+        audio.SetHardware(new[] { desk, phones });
+        int channels = audio.ChannelCount;
+        audio.ChannelCount = 2;
+        var o = audio.Add("Band", desk);
+        try
+        {
+            o.ClearRoutes();
+            o.EditRoutes("Route", () => { o.SetRoute(1, 5, true); o.SetRoute(2, 6, true); });
+            o.Choose(phones);
+            Assert.AreEqual(2, o.RouteCount, "the usual ones");
+            o.Choose(desk);
+            CollectionAssert.AreEquivalent(new[] { (1, 5), (2, 6) }, o.Routes.ToArray());
+            audio.ChannelCount = 4;
+            o.SetRoute(4, 8, true);
+            audio.ChannelCount = 2;
+            Assert.IsFalse(o.IsRouted(4, 8));
+            audio.ChannelCount = 4;
+            Assert.IsTrue(o.IsRouted(4, 8));
+            audio.ChannelCount = 2;
+            o.EditRoutes("Clear", o.ClearRoutes);
+            UndoStack.Edit.Undo();
+            CollectionAssert.AreEquivalent(new[] { (1, 5), (2, 6) }, o.Routes.ToArray());
+
+            o.SetChannelTone(1, true);
+            o.SetDeviceTone(3, true);
+            Assert.Contains("test tone", o.Summary);
+            o.StopTones();
+            Assert.IsFalse(o.AnyTone);
+            o.SetChannelMuted(1, true);
+            Assert.Contains("muted", o.Summary);
+            Assert.IsTrue(SetupChecks.Find().Any(p => p.Item == o));
+        }
+        finally { audio.Remove(o); audio.ChannelCount = channels; audio.SetHardware(Array.Empty<AudioDevice>()); }
+    }
+
+    [TestMethod]
     public void AChannelOfTheDeviceHasItsOwnMuteAndTone()
     {
         var audio = AudioSetup.Current;

@@ -526,7 +526,7 @@ public sealed partial class ShowPage : Page
         {
             ClearSelection();
             _anchor = item;
-            _live.TakeSlide(_slides.IndexOf(item));
+            if (!Controls.Ui.IsTwice(item)) _live.TakeSlide(_slides.IndexOf(item));
             return;
         }
         // The keys of the slides, such as Delete, are for the selection now, also when the focus was somewhere else.
@@ -589,7 +589,8 @@ public sealed partial class ShowPage : Page
         if (e.Key == VirtualKey.A && OnlyCtrl) { e.Handled = true; SelectPresentation(e.OriginalSource as DependencyObject); return; }
         if (HasModifier() || Direction(e.Key) is not { } by) return;
         e.Handled = true;
-        if (Step(by)) FocusLiveCard();
+        // A key that stays down takes one slide. The room must not see the whole song go by.
+        if (!e.KeyStatus.WasKeyDown && Step(by)) FocusLiveCard();
     }
 
     /// <summary>Delete takes the item with the focus out of the service, as in every other list. Ctrl+Z puts it back.</summary>
@@ -647,7 +648,7 @@ public sealed partial class ShowPage : Page
         if (HasModifier() || Direction(e.Key) is not { } by || !SlideKeysApply(e.OriginalSource as DependencyObject) && !(e.OriginalSource is ButtonBase and not RadioButton or NavigationViewItem && e.Key is VirtualKey.Left or VirtualKey.Right)) return;
         // Up and Down belong to the outline: they pick the item to look at, as in any list.
         if (Within(e.OriginalSource as DependencyObject, ServiceList) && e.Key is VirtualKey.Up or VirtualKey.Down) return;
-        Step(by);
+        if (!e.KeyStatus.WasKeyDown) Step(by);
         e.Handled = true;
     }
 
@@ -1110,10 +1111,20 @@ public sealed partial class ShowPage : Page
     // ---- Preview ----
     void OnConfigureScreens(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(ScreensSettingsPage));
 
+    static Window? _popOut;
+
+    /// <summary>The preview in a small window that stays on top. It shows the screen that is chosen under the preview, with its sound.</summary>
     void OnPopOut(object sender, RoutedEventArgs e)
     {
-        var w = new Window { Title = "Program preview", ExtendsContentIntoTitleBar = true };
-        w.Content = new Grid { Background = new SolidColorBrush(Colors.Black), Children = { new Controls.OutputView { Screen = _live.PreviewScreen, IsMain = true } } };
+        // One is enough: the next click brings it to the front.
+        if (_popOut is { } open) { open.Activate(); return; }
+        var w = _popOut = new Window { Title = "Program preview", ExtendsContentIntoTitleBar = true };
+        w.Closed += (_, _) => _popOut = null;
+        var view = new Controls.OutputView { Screen = _live.PreviewScreen, IsMain = true };
+        void Follow() { if (view.Screen != _live.PreviewScreen) view.Screen = _live.PreviewScreen; }
+        _live.OutputChanged += Follow;
+        w.Closed += (_, _) => _live.OutputChanged -= Follow;
+        w.Content = new Grid { Background = new SolidColorBrush(Colors.Black), Children = { view, new Controls.RoomMeter { Margin = new(8), HorizontalAlignment = HorizontalAlignment.Right } } };
         w.AppWindow.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay);
         w.AppWindow.Resize(new Windows.Graphics.SizeInt32(640, 360));
         w.Activate();
@@ -1183,10 +1194,7 @@ public sealed partial class ShowPage : Page
         menu.Items.Add(MenuCommand("Edit clear groups\u2026", "\uE70F", true, () => ShowGroupEditor(null)));
         menu.Items.Add(MenuCommand("New clear group", "\uE710", true, () =>
         {
-            var g = Data.ClearGroups.Create(_live);
-            _live.ClearGroups.Add(g);
-            _live.NotifyClearGroups();
-            ShowGroupEditor(g);
+            ShowGroupEditor(_live.AddClearGroup());
         }));
         menu.Items.Add(new MenuFlyoutSeparator());
         var undo = MenuCommand("Undo clear", "\uE7A7", true, _live.Undo);
@@ -1447,7 +1455,7 @@ public sealed partial class ShowPage : Page
         foreach (var l in StageLayout.All)
         {
             var item = new RadioMenuFlyoutItem { Text = l.Name, GroupName = "Stage" + sc.Key, IsChecked = l.Name == sc.Look };
-            item.Click += (_, _) => { sc.Look = l.Name; UpdateStagePanel(); };
+            item.Click += (_, _) => { _live.UseLook(sc, l.Name); UpdateStagePanel(); };
             menu.Items.Add(item);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -1504,6 +1512,7 @@ public sealed partial class ShowPage : Page
 
     void OnStageShow(object sender, RoutedEventArgs e)
     {
+        if (Controls.Ui.IsTwice(StageShowButton)) return;
         bool hide = (string)StageShowButton.Content == "Hide";
         _live.SetStageMessage(hide ? "" : StageMessageBox.Text);
         PaintStageButtons();

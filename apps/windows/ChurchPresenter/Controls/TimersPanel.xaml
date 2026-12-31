@@ -22,7 +22,7 @@
                         <!-- Per-timer options. Right-click or Shift+F10 on the card. -->
                         <Border.ContextFlyout>
                             <MenuFlyout Opening="OnCardMenuOpening">
-                                <ToggleMenuFlyoutItem Text="Count past zero" IsChecked="{x:Bind AllowOverrun, Mode=OneWay}" IsEnabled="{x:Bind HasEnd}" Click="OnOverrunToggled" Tag="{x:Bind}"
+                                <ToggleMenuFlyoutItem Text="Count past zero" IsChecked="{x:Bind AllowOverrun, Mode=OneWay}" IsEnabled="{x:Bind HasEnd, Mode=OneWay}" Click="OnOverrunToggled" Tag="{x:Bind}"
                                                       ToolTipService.ToolTip="On: the timer keeps going below zero, in red. Off: it holds at 00:00.">
                                     <ToggleMenuFlyoutItem.Icon><FontIcon Glyph="&#xE916;" /></ToggleMenuFlyoutItem.Icon>
                                 </ToggleMenuFlyoutItem>
@@ -38,17 +38,30 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{x:Bind Name}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="WrapWholeWords" TextTrimming="CharacterEllipsis" MaxLines="2" ToolTipService.ToolTip="{x:Bind Name}" />
-                                <TextBlock Text="{x:Bind TargetText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:Ui.Has(TargetText)}" />
+                                <TextBlock Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="WrapWholeWords" TextTrimming="CharacterEllipsis" MaxLines="2" ToolTipService.ToolTip="{x:Bind Name, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind TargetText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind local:Ui.Has(TargetText), Mode=OneWay}" />
                             </StackPanel>
-                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                            <!-- The time is a button: a click gives the timer more or less time while it runs. -->
+                            <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="Auto" Height="Auto" Padding="6,3" VerticalAlignment="Center"
+                                    ToolTipService.ToolTip="More or less time" AutomationProperties.Name="{x:Bind local:TimersPanel.TimeName(Name), Mode=OneWay}">
+                            <Button.Flyout>
+                                <Flyout Placement="Bottom">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Content="−1 min" Tag="{x:Bind}" CommandParameter="-60" Click="OnAddTime" AutomationProperties.Name="1 minute less" />
+                                        <Button Content="+1 min" Tag="{x:Bind}" CommandParameter="60" Click="OnAddTime" AutomationProperties.Name="1 minute more" />
+                                        <Button Content="+5 min" Tag="{x:Bind}" CommandParameter="300" Click="OnAddTime" AutomationProperties.Name="5 minutes more" />
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                            <Grid>
                                 <!-- Invisible width holder: the widest common value. Right alignment keeps the digits fixed beside the controls. -->
                                 <TextBlock Text="−00:00" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" Opacity="0" AutomationProperties.AccessibilityView="Raw" />
                                 <!-- Two text blocks keep both colors theme resources: the critical one shows only when the timer is over time. -->
                                 <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" Visibility="{x:Bind local:Ui.Hide(IsOverrun), Mode=OneWay}" />
                                 <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind IsOverrun, Mode=OneWay}" />
                             </Grid>
+                            </Button>
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                 <ToggleButton Width="32" Height="32" Padding="0" Click="OnToggle" Tag="{x:Bind}"
                                               IsChecked="{x:Bind IsRunning, Mode=OneWay}"
@@ -56,7 +69,7 @@
                                     <FontIcon Glyph="{x:Bind PlayGlyph, Mode=OneWay}" FontSize="14" />
                                 </ToggleButton>
                                 <Button Style="{StaticResource IconButtonStyle}" Width="32" Height="32" Click="OnReset" Tag="{x:Bind}" IsEnabled="{x:Bind CanReset, Mode=OneWay}"
-                                        ToolTipService.ToolTip="Reset" AutomationProperties.Name="{x:Bind local:TimersPanel.ResetName(Name)}">
+                                        ToolTipService.ToolTip="Reset" AutomationProperties.Name="{x:Bind local:TimersPanel.ResetName(Name), Mode=OneWay}">
                                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                                 </Button>
                             </StackPanel>

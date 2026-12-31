@@ -296,7 +296,7 @@ public sealed partial class LibraryBrowser : UserControl
         else if (r.CanEdit) Edit(r);
     }
 
-    void OnAdd(object sender, RoutedEventArgs e) { if (Selected is { } r) Add(r); }
+    void OnAdd(object sender, RoutedEventArgs e) { if (Selected is { } r && !Ui.IsTwice(sender)) Add(r); }
     void OnEdit(object sender, RoutedEventArgs e) { if (Selected is { } r) Edit(r); }
 
     void OnPlay(object sender, RoutedEventArgs e) { if (Selected is { } r) Play(r); }
@@ -313,8 +313,10 @@ public sealed partial class LibraryBrowser : UserControl
     {
         if (r.Target is not LibraryEntry entry) return;
         LiveState.Current.AddToService(entry);
+        var step = UndoStack.Edit.UndoTime;
         Refresh();
-        Done($"Added to {OpenService}", "It is the last item of the service.");
+        int uses = LiveState.Current.Items.Count(i => i.Id == entry.Id);
+        Done($"Added to {OpenService}", uses < 2 ? "It is the last item of the service." : $"{entry.Title} is in the service {uses} times now.", step);
     }
 
     /// <summary>Edits the item where it is: the service copy of an entry if the service has one, otherwise the library item alone.</summary>
@@ -430,6 +432,14 @@ public sealed partial class LibraryBrowser : UserControl
 
     void OnUndo(object sender, RoutedEventArgs e)
     {
+        if (UndoButton.Tag is DateTime step)
+        {
+            // Another edit came since, so the step of this button is not the one that Undo would take.
+            if (UndoStack.Edit.UndoTime == step) UndoStack.Edit.Undo();
+            DoneBar.IsOpen = false;
+            Refresh();
+            return;
+        }
         if (UndoButton.Tag is not Deleted d || !ReferenceEquals(Trash.LatestIn(d.Scope), d)) { DoneBar.IsOpen = false; return; }
         if (Trash.Undo(d.Scope) is null) return; // The app says why, and the button stays.
         Done($"{d.Name} is back", "");
@@ -496,7 +506,8 @@ public sealed partial class LibraryBrowser : UserControl
     /// <summary>Deletes the folder only. What was in it stays in the library, in no folder.</summary>
     static void DeleteFolder(StoredFolder f) => Ask.Try("Delete folder", () => Library.DeleteFolder(f));
 
-    void Done(string title, string message, Deleted? undo = null)
+    /// <param name="undo">The delete that the button takes back, or the time of the edit; null for no button.</param>
+    void Done(string title, string message, object? undo = null)
     {
         UndoButton.Tag = undo;
         UndoButton.Visibility = Vis(undo is not null);

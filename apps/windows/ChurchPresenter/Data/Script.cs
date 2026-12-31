@@ -193,16 +193,28 @@ public static class Script
         object Or()
         {
             var a = And();
-            while (IsOp("or", "||")) { Next(); var b = And(); a = Truthy(a) || Truthy(b); }
+            while (IsOp("or", "||")) { Next(); bool yes = Truthy(a); var b = Read(And, use: !yes); a = yes || Truthy(b); }
             return a;
         }
 
         object And()
         {
             var a = Compare();
-            while (IsOp("and", "&&")) { Next(); var b = Compare(); a = Truthy(a) && Truthy(b); }
+            while (IsOp("and", "&&")) { Next(); bool yes = Truthy(a); var b = Read(Compare, use: yes); a = yes && Truthy(b); }
             return a;
         }
+
+        /// <summary>Reads the right side. When the left side has decided already, it is only read past: "x != 0 and 10 / x > 2" is no mistake for 0.</summary>
+        object Read(Func<object> part, bool use)
+        {
+            if (use) return part();
+            var now = host;
+            host = new NullHost();
+            _past++;
+            try { return part(); }
+            finally { host = now; _past--; }
+        }
+        int _past;
 
         object Compare()
         {
@@ -237,24 +249,31 @@ public static class Script
             {
                 var op = Next().Text;
                 var b = Num(Unary());
-                a = op switch { "*" => Num(a) * b, "/" => b == 0 ? throw new ScriptError("Division by zero") : Num(a) / b, _ => b == 0 ? 0.0 : Num(a) % b };
+                a = op switch { "*" => Num(a) * b, "/" => b == 0 ? _past > 0 ? 0.0 : throw new ScriptError("Division by zero") : Num(a) / b, _ => b == 0 ? 0.0 : Num(a) % b };
             }
             return a;
         }
 
         object Unary()
         {
-            if (IsOp("-")) { Next(); return -Num(Unary()); }
-            if (IsOp("!", "not")) { Next(); return !Truthy(Unary()); }
-            return Primary();
+            // Each open bracket is one call deeper, and a stack that is full ends the app.
+            if (++_depth > 100) throw new ScriptError("Too many brackets in each other");
+            try
+            {
+                if (IsOp("-")) { Next(); return -Num(Unary()); }
+                if (IsOp("!", "not")) { Next(); return !Truthy(Unary()); }
+                return Primary();
+            }
+            finally { _depth--; }
         }
+        int _depth;
 
         object Primary()
         {
             var t = Next();
             switch (t.Kind)
             {
-                case T.Num: return double.Parse(t.Text, CultureInfo.InvariantCulture);
+                case T.Num: return double.TryParse(t.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : throw new ScriptError($"\"{t.Text}\" is not a number");
                 case T.Str: return t.Text;
                 case T.LParen:
                     var v = Expr();

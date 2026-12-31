@@ -86,18 +86,18 @@ public sealed partial class MacrosPanel : UserControl
 
     void OnMemberChanged(object? sender, NotifyCollectionChangedEventArgs e) => Rebuild();
 
-    /// <summary>Ensures: Shown holds, in engine order, every macro in the chosen collection, or every macro, whose name has the typed text.</summary>
+    /// <summary>Ensures: Shown holds, in engine order, every macro in the chosen collection, or every macro, that has the typed words.</summary>
     void Rebuild()
     {
         var c = Collection;
         var typed = FilterBox.Text.Trim();
-        var want = Live.Macros.Where(m => (c is null || m.Collections.Contains(c)) && m.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var want = MacroCommands.Matching(c, typed);
         if (!want.SequenceEqual(Shown))
         {
             Shown.Clear();
             foreach (var m in want) Shown.Add(m);
         }
-        EmptyText.Text = typed.Length > 0 ? "No macro has this name" : c is null ? "No macros yet" : "No macros in this collection";
+        EmptyText.Text = typed.Length > 0 ? "No macro has these words" : c is null ? "No macros yet" : "No macros in this collection";
         EmptyText.Visibility = Shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -107,7 +107,7 @@ public sealed partial class MacrosPanel : UserControl
     void OnMacroInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
         if (args.InvokedItem is not Macro m) return;
-        if (CueSelection.CtrlDown()) _sel.Toggle(m); else Live.RunMacro(m, "Run by hand");
+        if (CueSelection.CtrlDown()) _sel.Toggle(m); else if (!Ui.IsTwice(m)) Live.RunMacro(m, "Run by hand");
     }
 
     /// <summary>The newest history entry for a whole run of this macro. The engine names those entries "Macro {name}".</summary>
@@ -152,6 +152,8 @@ public sealed partial class MacrosPanel : UserControl
     void OnMenuRun(object sender, RoutedEventArgs e) { if (_menuMacro is { } m) Live.RunMacro(m, "Run by hand"); }
 
     void OnMenuStop(object sender, RoutedEventArgs e) { if (_menuMacro is { } m) Live.StopMacro(m); }
+
+    void OnStopAll(object sender, RoutedEventArgs e) => Live.StopMacros();
 
     void OnMenuUndo(object sender, RoutedEventArgs e)
     {
@@ -235,8 +237,7 @@ public sealed partial class MacrosPanel : UserControl
     Macro? Create()
     {
         if (_draft is not { } m) return null;
-        m.Name = MacroCommands.UniqueMacroName(m.Name);
-        Live.Macros.Add(m);
+        MacroCommands.Add(m);
         _created = true;
         NewFlyout.Hide();
         return m;

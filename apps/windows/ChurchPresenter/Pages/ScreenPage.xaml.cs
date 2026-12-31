@@ -177,7 +177,7 @@ public sealed partial class ScreenPage : Page
 
     void OnOnToggled(object sender, RoutedEventArgs e) { if (!_filling) _s.IsEnabled = OnSwitch.IsOn; }
 
-    void OnLookChanged(object sender, SelectionChangedEventArgs e) { if (!_filling && LookBox.SelectedItem is string look) _s.Look = look; }
+    void OnLookChanged(object sender, SelectionChangedEventArgs e) { if (!_filling && LookBox.SelectedItem is string look) _live.UseLook(_s, look); }
 
     void OnBackgroundPicked(ColorPicker sender, ColorChangedEventArgs e) { if (!_filling) _s.Background = $"#{e.NewColor.R:X2}{e.NewColor.G:X2}{e.NewColor.B:X2}"; }
 

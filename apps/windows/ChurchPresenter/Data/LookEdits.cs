@@ -47,6 +47,32 @@ public static class LookEdits
     }
 
     /// <summary>
+    /// Adds a look with what the screens show now, on layer sets of its own. Ensures: no screen changes, and no edit of the new look reaches
+    /// a screen or another look before it goes live. One undo step takes all of it back.
+    /// </summary>
+    public static LookPreset Add()
+    {
+        var name = Library.FreeName("New look", LookPresets.All.Select(l => l.Name));
+        var screens = Live.ScreensIn(ScreenGroup.Audience).ToList();
+        var copies = new Dictionary<string, Look>();
+        foreach (var set in screens.Select(s => s.Look).Distinct().Select(n => LookCatalog.All.FirstOrDefault(l => l.Name == n)).OfType<Look>())
+        {
+            var with = screens.Where(s => s.Look == set.Name).ToList();
+            var copy = new Look(Library.FreeName(with.Count == screens.Count ? name : $"{(with.Count == 1 ? with[0].Name : set.Name)} in {name}", LookCatalog.All.Concat(copies.Values).Select(l => l.Name)), "");
+            State.Of(set).To(copy);
+            copies[set.Name] = copy;
+        }
+        var look = new LookPreset(name, "", screens.ToDictionary(s => s.Key, s => copies.TryGetValue(s.Look, out var own) ? own.Name : s.Look));
+        ContentLists.Edit("New look", look, () => { LookCatalog.All.AddRange(copies.Values); LookPresets.All.Add(look); }, () =>
+        {
+            AppLibrary.SaveNow();
+            LookPresets.All.Remove(look);
+            LookCatalog.All.RemoveAll(l => copies.ContainsValue(l) && ContentLists.Kept(l).Length == 0);
+        });
+        return look;
+    }
+
+    /// <summary>
     /// Gives the screens copies of their layer sets, so that a change of them reaches no other screen and no other look. Nothing on the
     /// screens changes.
     /// </summary>

@@ -62,14 +62,15 @@ public sealed partial class LayersPanel : UserControl
     void OnToggleOn(object sender, RoutedEventArgs e)
     {
         if (Of(sender) is not { } l) return;
-        if (l.IsOn) Live.Clear(l.Key);
+        if (Ui.IsTwice(l)) { }
+        else if (l.IsOn) Live.Clear(l.Key);
         else if (l.Content.Length > 0) Live.SetLayer(l.Key, l.Content);
         if (sender is ToggleButton t) t.IsChecked = l.IsOn;
     }
 
     void OnTextCommit(object sender, RoutedEventArgs e)
     {
-        if (sender is TextBox { DataContext: Layer l } box && box.Text != l.Content) Live.SetLayer(l.Key, box.Text);
+        if (sender is TextBox { DataContext: Layer l } box && box.Text != l.Content) Live.PrepareLayer(l.Key, box.Text);
     }
 
     void OnTextKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -79,7 +80,7 @@ public sealed partial class LayersPanel : UserControl
 
     void OnPick(object sender, SelectionChangedEventArgs e)
     {
-        if (sender is ComboBox { DataContext: Layer l, SelectedItem: string v } && v != l.Content) Live.SetLayer(l.Key, v);
+        if (sender is ComboBox { DataContext: Layer l, SelectedItem: string v } && v != l.Content) Live.PrepareLayer(l.Key, v);
     }
 
     // A drag rebuilds the row, and the binding can set the choice before the list: select it again once loaded.
@@ -93,7 +94,7 @@ public sealed partial class LayersPanel : UserControl
         if (sender.Tag is not string key) return;
         var c = args.NewColor;
         var hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-        if (Live.L(key).Content != hex) Live.SetLayer(key, hex);
+        if (Live.L(key).Content != hex) Live.PrepareLayer(key, hex);
     }
 
     void OnOpacity(object sender, RangeBaseValueChangedEventArgs e)

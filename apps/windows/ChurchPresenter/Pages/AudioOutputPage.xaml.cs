@@ -155,6 +155,8 @@ public sealed partial class AudioOutputPage : Page
             : !_o.Device.IsConnected ? (InfoBarSeverity.Warning, $"{_o.Device.Name} is not connected", _o.IsMain ? "The sound comes from the Windows default until the device is back." : $"{_o.Title} is silent until the device is back. It never plays on another device.")
             : _o.Device == AudioDevice.None ? _o.IsPreview ? (InfoBarSeverity.Informational, "Preview has no device", "Choose headphones here. Then right-click a song, a video or an audio input and choose “Listen on Preview”.")
                 : (InfoBarSeverity.Warning, $"{_o.Title} has no device", "Nothing is heard. Choose a device.")
+            : _o.AnyMuted || _o.AnySolo ? (InfoBarSeverity.Warning, "Some channels are muted", "A mute or a solo under Channel routing is on. It ends when the app closes.")
+            : _o.RouteCount == 0 ? (InfoBarSeverity.Warning, $"Nothing is heard on {_o.Title}", "No channel has a route to the device. Choose “Usual routes” under Channel routing.")
             : _o.TakesSources && Players.Length == 0 ? (InfoBarSeverity.Informational, $"Nothing plays on {_o.Title}", "Choose what plays here.")
             : !_o.IsMain && Controls.Rendering.SoundDevices.SharedWith(_o) is { } other ? (InfoBarSeverity.Warning, $"{other.Title} plays on the same channels", _o.IsPreview ? "Others hear what you listen to. Choose another device, or route Preview to channels of its own." : "Who hears one hears the other too. Choose another device, or other channels under Channel routing.")
             : (InfoBarSeverity.Success, "", "");

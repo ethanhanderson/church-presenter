@@ -8,16 +8,14 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 namespace ChurchPresenter.Controls;
 
 /// <summary>
-/// The show controls' messages panel. A field edit renders the preview at once; if that message is on screen, the
-/// panel shows it again a moment after typing stops, so the screen updates without a history entry per key press.
+/// The show controls' messages panel. A field edit renders the preview at once, and also the screen when that message shows,
+/// without a history entry per key press.
 /// </summary>
 public sealed partial class MessagesPanel : UserControl
 {
     public LiveState Live => LiveState.Current;
 
     readonly Dictionary<MessageField, ShowMessage> _owners = [];
-    readonly HashSet<ShowMessage> _pending = [];
-    readonly DispatcherTimer _reshow = new() { Interval = TimeSpan.FromMilliseconds(600) };
 
     const string Scope = "messages";
     readonly CueSelection _sel;
@@ -27,17 +25,17 @@ public sealed partial class MessagesPanel : UserControl
         InitializeComponent();
         _sel = new CueSelection(MessageList, item => Delete((ShowMessage)item));
         Root.ContextFlyout = UndoMenu.Background(Scope);
-        _reshow.Tick += (_, _) => ReshowPending();
         Loaded += (_, _) =>
         {
             Live.Messages.CollectionChanged += OnMessagesChanged;
+            UndoStack.Edit.Changed += WatchAgain;
             Watch();
         };
         Unloaded += (_, _) =>
         {
             Live.Messages.CollectionChanged -= OnMessagesChanged;
+            UndoStack.Edit.Changed -= WatchAgain;
             Unwatch();
-            ReshowPending();
         };
     }
 
@@ -45,7 +43,10 @@ public sealed partial class MessagesPanel : UserControl
     public static Visibility HasFields(int count) => Ui.Vis(count > 0);
 
     // ---- Field edits ----
-    void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e) { Unwatch(); Watch(); }
+    void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e) => WatchAgain();
+
+    /// <summary>An edit, or its undo, can give a message other fields.</summary>
+    void WatchAgain() { Unwatch(); Watch(); }
 
     void Watch()
     {
@@ -69,13 +70,6 @@ public sealed partial class MessagesPanel : UserControl
         // A field edit changes the message on screen at once; RefreshMessage writes no history, so no delay is needed.
         m.Render(Live.TimerText);
         Live.RefreshMessage(m);
-    }
-
-    void ReshowPending()
-    {
-        _reshow.Stop();
-        foreach (var m in _pending.ToList()) if (m.IsShowing) Live.ShowMessage(m);
-        _pending.Clear();
     }
 
     void OnChoiceChanged(object sender, SelectionChangedEventArgs e)
@@ -104,17 +98,14 @@ public sealed partial class MessagesPanel : UserControl
     {
         // ItemsRepeater can leave a realized card without a DataContext, so the button carries its message in Tag.
         if ((sender as FrameworkElement)?.Tag is not ShowMessage m) return;
-        if (m.IsShowing)
+        if (Ui.IsTwice(m)) { }
+        else if (m.IsShowing)
         {
             Live.HideMessage();
             // HideMessage does nothing when the layer is already off; the flag must still follow the screen.
             if (m.IsShowing && !Live.L("msg").IsOn) m.IsShowing = false;
         }
-        else
-        {
-            _pending.Remove(m);
-            Live.ShowMessage(m);
-        }
+        else Live.ShowMessage(m);
         // A locked layer can stop the change; the button then goes back to what the screen shows.
         if (sender is ToggleButton b) b.IsChecked = m.IsShowing;
     }
@@ -189,19 +180,18 @@ public sealed partial class MessagesPanel : UserControl
 
     void OnSave(object sender, RoutedEventArgs e)
     {
+        if (!Editor.IsOpen) return; // The second click of a double click comes while the editor closes.
         var text = EditText.Text.Trim();
         if (text.Length == 0) { EditText.Focus(FocusState.Programmatic); return; }
-        var m = _editing ?? new ShowMessage();
-        m.Name = UniqueName(EditName.Text.Trim(), m);
-        m.AutoHide = HideChoices[Math.Max(0, EditHide.SelectedIndex)];
-        m.SetTemplate(text);
-        m.Render(Live.TimerText);
-        if (_editing is null) Live.Messages.Add(m);
+        double hide = HideChoices[Math.Max(0, EditHide.SelectedIndex)];
+        if (_editing is { } old && Live.Messages.Contains(old)) Live.EditMessage(old, UniqueName(EditName.Text.Trim(), old), text, hide);
         else
         {
-            // Fields may have changed: watch the new ones, and update the screen if this message is up.
-            Unwatch(); Watch();
-            if (m.IsShowing) Live.RefreshMessage(m);
+            var m = new ShowMessage { AutoHide = hide };
+            m.Name = UniqueName(EditName.Text.Trim(), m);
+            m.SetTemplate(text);
+            m.Render(Live.TimerText);
+            Live.AddMessage(m);
         }
         Editor.Hide();
     }

@@ -23,17 +23,18 @@ public sealed class ClearGroup : Observable, IContent
 public static class ClearGroups
 {
     /// <summary>Icons an operator can give a group. Segoe Fluent glyphs, chosen to read at 16 px.</summary>
-    public static readonly string[] Glyphs =
+    public static readonly (string Glyph, string Name)[] Icons =
     [
-        "\uE8D2", "\uE8BD", "\uECA5", "\uE8A5", "\uE714", "\uEC4F", "\uE789", "\uE706",
-        "\uE790", "\uEB9F", "\uE734", "\uE8F2", "\uE81E", "\uE7C3", "\uE8B9", "\uE80F",
+        ("\uE8D2", "Text"), ("\uE8BD", "Message"), ("\uECA5", "Tiles"), ("\uE8A5", "Document"), ("\uE714", "Video"), ("\uEC4F", "Music"), ("\uE789", "Announcement"), ("\uE706", "Light"),
+        ("\uE790", "Colors"), ("\uEB9F", "Picture"), ("\uE734", "Star"), ("\uE8F2", "Chat"), ("\uE81E", "Layers"), ("\uE7C3", "Page"), ("\uE8B9", "Pictures"), ("\uE80F", "Home"),
     ];
+    public static readonly string[] Glyphs = Icons.Select(i => i.Glyph).ToArray();
 
     /// <summary>A new, empty group with an icon no other group uses yet, so its button can be told apart at once.</summary>
     public static ClearGroup Create(LiveState live)
     {
         var used = live.ClearGroups.Select(g => g.Glyph).ToHashSet();
-        return new ClearGroup { Name = "New group", Glyph = Glyphs.FirstOrDefault(g => !used.Contains(g)) ?? Glyphs[^1] };
+        return new ClearGroup { Name = Library.FreeName("New group", live.ClearGroups.Select(g => g.Name)), Glyph = Glyphs.FirstOrDefault(g => !used.Contains(g)) ?? Glyphs[^1] };
     }
 
     /// <summary>The groups a new install starts with: the three the old Clear all menu had, kept as data now.</summary>

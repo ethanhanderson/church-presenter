@@ -60,7 +60,29 @@ public sealed class AudioOutput : Observable
     public AudioDevice Device
     {
         get => _device;
-        set { if (value is not null && Set(ref _device, value)) { TrimRoutes(); Raise(nameof(Summary)); Raise(nameof(DeviceChannels)); } }
+        set
+        {
+            var was = _device;
+            if (value is null || !Set(ref _device, value)) return;
+            if (was is not null) KeepRoutes(was, Setup.ChannelCount);
+            if (was?.Name == value.Name || !BringRoutes()) TrimRoutes();
+            Raise(nameof(Summary)); Raise(nameof(DeviceChannels));
+        }
+    }
+
+    // The routes that this output had on another device or with another number of channels, until the app closes. A short look at another
+    // choice must not cost the work of an evening.
+    readonly Dictionary<(string Device, int DeviceChannels, int AppChannels), (int App, int Device)[]> _kept = [];
+    internal void KeepRoutes(AudioDevice device, int appChannels) { if (_routes.Count > 0) _kept[(device.Name, device.Channels, appChannels)] = [.. _routes]; }
+    /// <summary>Takes back the routes that it had with this device and this number of channels. Returns false when it had none.</summary>
+    internal bool BringRoutes()
+    {
+        if (!_kept.TryGetValue((Device.Name, DeviceChannels, Setup.ChannelCount), out var had)) return false;
+        _routes.Clear();
+        _routes.UnionWith(had);
+        TrimRoutes();
+        RoutesChanged?.Invoke();
+        return true;
     }
     /// <summary>
     /// Offers the devices that are there now. Ensures: the output still wants the device it had, connected or not, with its routes.
@@ -118,6 +140,8 @@ public sealed class AudioOutput : Observable
             var parts = new List<string> { Device == AudioDevice.None ? IsPreview ? "No device. Choose headphones to listen before the room does" : "No device" : Device.IsConnected ? Device.Name
                 : $"{Device.Name} is not connected, so {(IsMain ? "the Windows default plays" : "it is silent")}" };
             if (IsMuted) parts.Add("muted");
+            if (AnyMuted || AnySolo) parts.Add("some channels are muted");
+            if (AnyTone) parts.Add("a test tone plays");
             if (DelayMs > 0) parts.Add($"{DelayMs:0} ms delay");
             return string.Join(" · ", parts);
         }
@@ -159,6 +183,16 @@ public sealed class AudioOutput : Observable
     }
 
     public void ClearRoutes() { _routes.Clear(); RoutesChanged?.Invoke(); }
+    /// <summary>Changes the routes as a step that Undo takes back.</summary>
+    public void EditRoutes(string name, Action change)
+    {
+        var before = _routes.ToArray();
+        change();
+        var after = _routes.ToArray();
+        if (_routes.SetEquals(before)) return;
+        void Put((int, int)[] all) { _routes.Clear(); _routes.UnionWith(all); TrimRoutes(); RoutesChanged?.Invoke(); }
+        UndoStack.Edit.Record($"{name} of {Title}", () => Put(after), () => Put(before));
+    }
 
     /// <summary>Drops routes to channels that no longer exist after a device or channel count change.</summary>
     public void TrimRoutes()
@@ -186,10 +220,13 @@ public sealed class AudioOutput : Observable
     public bool AnyTone => _tone.Count + _deviceTone.Count > 0;
     public bool AnyMuted => _mute.Count + _deviceMute.Count > 0;
     public bool AnySolo => _solo.Count > 0;
-    public void UnmuteAll() { _mute.Clear(); _deviceMute.Clear(); RoutesChanged?.Invoke(); }
-    public void ClearSolo() { _solo.Clear(); RoutesChanged?.Invoke(); }
+    public void UnmuteAll() { _mute.Clear(); _deviceMute.Clear(); RoutesChanged?.Invoke(); Raise(nameof(Summary)); }
+    public void ClearSolo() { _solo.Clear(); RoutesChanged?.Invoke(); Raise(nameof(Summary)); }
 
-    void Flip(HashSet<int> set, int ch, bool on) { if (on ? set.Add(ch) : set.Remove(ch)) RoutesChanged?.Invoke(); }
+    /// <summary>Ends all test tones, because nobody sees any more that they play.</summary>
+    public void StopTones() { if (!AnyTone) return; _tone.Clear(); _deviceTone.Clear(); RoutesChanged?.Invoke(); Raise(nameof(Summary)); }
+
+    void Flip(HashSet<int> set, int ch, bool on) { if (on ? set.Add(ch) : set.Remove(ch)) { RoutesChanged?.Invoke(); Raise(nameof(Summary)); } }
 }
 
 /// <summary>
@@ -369,9 +406,10 @@ public sealed class AudioSetup : Observable
         {
             int before = _count;
             if (!ChannelCounts.Contains(value) || !Set(ref _count, value)) return;
+            foreach (var o in Outputs) o.KeepRoutes(o.Device, before);
             while (Channels.Count < value) Channels.Add(new AudioChannel(Channels.Count + 1));
             while (Channels.Count > value) Channels.RemoveAt(Channels.Count - 1);
-            foreach (var o in Outputs) { o.TrimRoutes(); if (value > before) o.Widen(before); }
+            foreach (var o in Outputs.Where(o => !o.BringRoutes())) { o.TrimRoutes(); if (value > before) o.Widen(before); }
             foreach (var s in _sources.Values) if (s.Pair >= PairCount) s.Pair = PairCount - 1;
             Raise(nameof(PairNames));
         }

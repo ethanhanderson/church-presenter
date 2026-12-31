@@ -13,6 +13,24 @@ public sealed class ShortcutTests
     static AppCommand Command(string id) => Shortcuts.Find(id)!;
     static SlideGroup Group(string name) => GroupCatalog.Find(name)!;
 
+    [TestMethod]
+    public void ANewKeyOfAMacroUndoes()
+    {
+        Macro a = new() { Name = "One", Shortcut = "Ctrl+Shift+F9" }, b = new() { Name = "Two" };
+        Live.Macros.Add(a);
+        Live.Macros.Add(b);
+        Shortcuts.Assign(b, "Ctrl+Shift+F9");
+        Assert.AreEqual(("", "Ctrl+Shift+F9"), (a.Shortcut, b.Shortcut));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("Ctrl+Shift+F9", ""), (a.Shortcut, b.Shortcut));
+        var command = Shortcuts.Commands.First(c => !c.IsFixed);
+        var was = Shortcuts.KeyOf(command);
+        Shortcuts.Assign(command, "Ctrl+Shift+F9");
+        Assert.AreEqual("", a.Shortcut);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("Ctrl+Shift+F9", was), (a.Shortcut, Shortcuts.KeyOf(command)));
+    }
+
     [TestInitialize]
     public void Start()
     {

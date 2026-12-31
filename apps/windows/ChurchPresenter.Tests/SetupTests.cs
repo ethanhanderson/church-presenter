@@ -144,6 +144,8 @@ public sealed class SetupTests
         Assert.AreSame(clean, ThemeCatalog.All.Single(t => t.ForNew));
         Assert.IsFalse(ContentLists.Duplicate(clean).ForNew);
         UndoStack.Edit.Undo();
+        Assert.AreSame(clean, ThemeCatalog.ForNew, "only the copy is gone");
+        UndoStack.Edit.Undo();
         Assert.AreSame(worship, ThemeCatalog.ForNew);
         AppLibrary.SaveNow();
         Again();
@@ -226,6 +228,40 @@ public sealed class SetupTests
         var key = Of(SetupArea.Shortcuts).Single();
         Assert.AreEqual("Ctrl+Shift+F11 has two uses", key.Text);
         StringAssert.Contains(key.Detail, "Other");
+    }
+
+    [TestMethod]
+    public void AStepThatNamesADeletedThingIsFound()
+    {
+        var m = new Macro { Name = "Old names" };
+        Live.Macros.Add(m);
+        void Finds(MacroStep step, string? why)
+        {
+            m.Steps.Clear();
+            m.Steps.Add(step);
+            ContentNames.Sync();
+            var found = Of(SetupArea.Macros).ToList();
+            if (why is null) Assert.IsEmpty(found, string.Join("|", found.Select(f => f.Detail))); else StringAssert.Contains(found.Single().Detail, why);
+        }
+        Finds(new TimerStep { Timer = Live.Timers[0].Name }, null);
+        Finds(new TimerStep { Timer = "Old timer" }, "there is no timer Old timer");
+        Finds(new LookStep { Look = "Old look" }, "there is no look Old look");
+        Finds(new LookStep { Screen = "old-screen", Look = LookCatalog.All[0].Name }, "its screen is deleted");
+        Finds(new ClearGroupStep { Group = "Old group" }, "there is no clear group Old group");
+        Finds(new ScriptStep { Code = "show(\"Old message\")" }, "there is no message Old message");
+        var song = Live.Items.First(i => i.IsSong);
+        Finds(new ScriptStep { Code = $"goto(\"{song.Title}\", \"{GroupCatalog.All[0].Name}\")" }, null);
+        Finds(new ScriptStep { Code = "layer(\"color\", \"#000000\")" }, null);
+        // A deleted item keeps its name for an undo, and it is still gone.
+        var message = new ShowMessage { Name = "Nursery" };
+        Live.Messages.Add(message);
+        Finds(new MessageStep { Message = message.Name }, null);
+        Live.Messages.Remove(message);
+        Finds(new MessageStep { Message = message.Name }, "there is no message");
+        m.Steps.Clear();
+        song.Slides[0].Actions.Add(new PropStep { Prop = "Old prop" });
+        var action = Of(SetupArea.Service).Single();
+        Assert.AreEqual((song.Title + " has an action that does nothing", (object)song), (action.Text, action.Item));
     }
 
     [TestMethod]

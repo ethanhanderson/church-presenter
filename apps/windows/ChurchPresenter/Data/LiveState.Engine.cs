@@ -39,9 +39,9 @@ public sealed partial class LiveState : IScriptHost
 
     public OutputSnapshot Snapshot() => new(
         Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>(),
-            Index = l.TakesSlides ? SpotOf(l.Key).Index : -1, Carried = l.TakesSlides ? SpotOf(l.Key).Carried : null }),
+            Index = l.TakesSlides ? SpotOf(l.Key).Index : -1, Carried = l.TakesSlides ? SpotOf(l.Key).Carried : null, Stood = l.TakesSlides ? PlaceAt(SpotOf(l.Key).Index) : null }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
-            Taken = _layered.Layer, Cued = _cued.Index, InCue = _place == _cued };
+            Taken = _layered.Layer, Cued = _cued.Index, InCue = _place == _cued, CueStood = PlaceAt(_cued.Index), Message = Messages.FirstOrDefault(m => m.IsShowing) };
 
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
@@ -66,7 +66,7 @@ public sealed partial class LiveState : IScriptHost
             l.FadeSeconds = st.Fade;
             (l.Area, l.Blend) = (st.Area, st.Blend);
             if (l.Kind == LayerKind.Props) { _props.Clear(); _props.AddRange(st.Props); }
-            if (l.TakesSlides && l.Kind != LayerKind.Slide) SpotOf(l.Key).Set(st.Index, st.Carried);
+            if (l.TakesSlides) PutBack(SpotOf(l.Key), l.Kind == LayerKind.Slide ? o.LiveSlide : st.Index, st.Stood, l.Kind == LayerKind.Slide ? o.Carried : st.Carried);
             if (st.Cue is { } c)
             {
                 bool changed = !_cues.TryGetValue(l.Key, out var old) || old.Title != c.Title;
@@ -75,15 +75,31 @@ public sealed partial class LiveState : IScriptHost
             }
             else _cues.Remove(l.Key);
         }
-        _words.Set(o.LiveSlide, o.Carried);
-        _cued.Set(o.Cued);
+        PutBack(_cued, o.Cued, o.CueStood, null);
+        _cued.Carried = null; // A cue shows nothing.
         _layered = Layers.FirstOrDefault(l => l.Key == o.Taken && l.TakesSlides) is { } taken ? SpotOf(taken.Key) : _words;
         _place = o.InCue ? _cued : _layered;
         _stageMessage = o.StageMessage;
         foreach (var sc in Screens) if (o.Looks.TryGetValue(sc.Key, out var look)) sc.Look = look;
         foreach (var sc in Screens) if (o.Enabled.TryGetValue(sc.Key, out var on)) sc.IsEnabled = on;
         var msg = L("msg");
-        foreach (var m in Messages) if (m.IsShowing && !(msg.IsOn && msg.Content == m.Preview)) { m.IsShowing = false; m.HideLeft = 0; }
+        foreach (var m in Messages)
+        {
+            bool shows = msg.IsOn && m == o.Message;
+            if (m.IsShowing == shows) continue;
+            m.IsShowing = shows;
+            m.HideLeft = shows ? m.AutoHide : 0;
+        }
+    }
+
+    /// <summary>
+    /// Puts a slide back at its place of that moment. The running order can be another one since then, so the slide counts, not the number.
+    /// A slide that is not in the service any more comes back with no place.
+    /// </summary>
+    void PutBack(LiveSpot spot, int index, LivePlace? stood, Slide? carried)
+    {
+        int now = stood is null ? index : IndexOf(stood, index);
+        spot.Set(now, carried ?? (now < 0 ? stood?.Slide : null));
     }
 
 
@@ -298,7 +314,28 @@ public sealed partial class LiveState : IScriptHost
         l.IsOn = true;
         _lastClear?.Remove(key);
         Log($"{l.Name}: {content}");
-        Commit($"{l.Name}: {content}", l.Glyph);
+        // A drag in the color field sends many colors.
+        if (l.Kind == LayerKind.Color) CommitLast($"{l.Name}: #", content.TrimStart('#'), l.Glyph); else Commit($"{l.Name}: {content}", l.Glyph);
+        RaiseOutput();
+    }
+
+    /// <summary>
+    /// Changes what a layer of the user shows, from its row in the list of layers. A layer that is off stays off: the operator can prepare
+    /// it, and shows it with its own button.
+    /// </summary>
+    public void PrepareLayer(string key, string content)
+    {
+        var l = L(key);
+        if (l.IsOn) SetLayer(key, content);
+        else if (l.TakesContent && l.Content != content) l.Content = content;
+    }
+
+    /// <summary>Gives a screen another layer set or stage layout.</summary>
+    public void UseLook(Screen screen, string look)
+    {
+        if (screen.Look == look) return;
+        screen.Look = look;
+        Commit($"{screen.Name}: {look}", "\uE7F8");
         RaiseOutput();
     }
 
@@ -329,6 +366,37 @@ public sealed partial class LiveState : IScriptHost
         Log($"{l.Name} opacity {l.Opacity:P0}{(seconds > 0 ? $" over {seconds:0.#} s" : "")}");
         CommitLast($"{l.Name} opacity", $" {l.Opacity:P0}", l.Glyph);
         RaiseOutput();
+    }
+
+    // ---- Edits of timers and messages ----
+    /// <summary>Adds a timer, as one undo step. Requires: no timer has its name.</summary>
+    public void AddTimer(ShowTimer t) => UndoStack.Edit.Do($"Add timer {t.Name}",
+        () => { if (!Timers.Contains(t)) Timers.Add(t); }, () => { t.Stop(); Timers.Remove(t); });
+
+    /// <summary>
+    /// Changes the settings of a timer, as one undo step. A timer that runs goes on: a longer countdown has the more minutes left.
+    /// Requires: no other timer has the name.
+    /// </summary>
+    public void EditTimer(ShowTimer t, TimerSetup to)
+    {
+        var before = t.Setup;
+        if (before == to) return;
+        // It keeps its id, so messages and triggers that name the timer follow a new name.
+        void Set(TimerSetup s) { t.Setup = s; ContentNames.Sync(); }
+        UndoStack.Edit.Do($"Edit timer {before.Name}", () => Set(to), () => Set(before));
+    }
+
+    /// <summary>Adds a message, as one undo step. Requires: no message has its name.</summary>
+    public void AddMessage(ShowMessage m) => UndoStack.Edit.Do($"Add message {m.Name}",
+        () => { if (!Messages.Contains(m)) Messages.Add(m); }, () => { if (m.IsShowing) HideMessage(); Messages.Remove(m); });
+
+    /// <summary>Changes a message, as one undo step. One that shows changes on the screens at once.</summary>
+    public void EditMessage(ShowMessage m, string name, string template, double autoHide)
+    {
+        var before = m.Setup;
+        void Set(Action change) { change(); m.Render(TimerText); RefreshMessage(m); ContentNames.Sync(); }
+        UndoStack.Edit.Do($"Edit message {before.Name}",
+            () => Set(() => { (m.Name, m.AutoHide) = (name, autoHide); m.SetTemplate(template); }), () => Set(() => m.Setup = before));
     }
 
     // ---- Deletes that the panels and the commands share ----
@@ -739,10 +807,13 @@ public sealed partial class LiveState : IScriptHost
     /// <summary>The slide that Next (1) or Previous (-1) takes, without the disabled ones; null at either end. With no slide taken, Next is the first one.</summary>
     public int? SlideBeside(int by)
     {
-        int at = TakenIndex >= 0 ? TakenIndex + by : by > 0 ? 0 : -1;
+        int at = TakenIndex >= 0 ? TakenIndex + by : Gap is { } gap ? by > 0 ? gap : gap - 1 : by > 0 ? 0 : -1;
         while (at >= 0 && at < Slides.Count && !Slides[at].IsEnabled) at += by;
         return at >= 0 && at < Slides.Count ? at : null;
     }
+
+    /// <summary>Where the item of the last slide stood before it left the service: the place of what came after it. Null when it did not leave.</summary>
+    int? Gap => _place is { Index: < 0, After: { } after } ? after.Select(FirstOf).FirstOrDefault(i => i >= 0, Slides.Count) : null;
 
     /// <summary>Takes the next or the previous slide, as the arrow keys do.</summary>
     void Step(int by)
@@ -798,8 +869,10 @@ public sealed partial class LiveState : IScriptHost
                 else Skip("Play step has no file: skipped");
                 break;
             case ClearStep c:
-                foreach (var k in c.Layers.Where(k => L(k).IsOn && L(k).IsLocked)) Log($"{L(k).Name} is locked: not cleared");
-                var clearing = c.Layers.Where(k => L(k).IsOn && !L(k).IsLocked).ToArray();
+                // The user can remove a layer that a step names.
+                foreach (var k in c.Layers.Where(k => Layers.All(l => l.Key != k))) Skip($"No layer {k} to clear any more");
+                foreach (var k in c.Layers.Where(k => Layers.Any(l => l.Key == k && l.IsOn && l.IsLocked))) Log($"{L(k).Name} is locked: not cleared");
+                var clearing = c.Layers.Where(k => Layers.Any(l => l.Key == k && l.IsOn && !l.IsLocked)).ToArray();
                 if (clearing.Length > 0) { ClearCore(clearing, skipLocked: true); Log("Cleared " + string.Join(", ", clearing.Select(k => L(k).Name))); }
                 if (clearing.Contains("msg")) foreach (var msg in Messages) msg.IsShowing = false;
                 break;
@@ -853,8 +926,9 @@ public sealed partial class LiveState : IScriptHost
                 else Skip($"No screen named {l.Screen}");
                 break;
             case LockStep l:
-                L(l.Layer).IsLocked = l.Lock && L(l.Layer).CanLock;
-                Log($"{(l.Lock ? "Locked" : "Unlocked")} {L(l.Layer).Name}");
+                if (Layers.FirstOrDefault(x => x.Key == l.Layer) is not { } kept) { Skip("The layer of a lock step is not there any more"); break; }
+                kept.IsLocked = l.Lock && kept.CanLock;
+                Log($"{(l.Lock ? "Locked" : "Unlocked")} {kept.Name}");
                 break;
             case GoToStep g:
                 Take(g);
@@ -883,24 +957,24 @@ public sealed partial class LiveState : IScriptHost
     /// it, the tick counts the seconds, so a macro that waits for the end goes on also when the file is missing.
     /// </summary>
     public Func<TransportSource, double?>? PlayedTo { get; set; }
-    void EngineTick(DateTime now)
+    void EngineTick(DateTime now, int seconds)
     {
         var ended = new List<(string Layer, int Cue)>();
         foreach (var t in Transport.Where(t => t.IsPlaying && L(t.LayerKey).IsOn))
         {
-            var next = PlayedTo?.Invoke(t) ?? t.Position + 1;
+            var next = PlayedTo?.Invoke(t) ?? t.Position + seconds;
             if (next >= t.Duration) { if (t.IsLooping) next = 0; else { next = t.Duration; t.IsPlaying = false; ended.Add((t.LayerKey, t.CueOrder)); } }
             t.GoOn(next);
         }
 
-        var timersEnded = Timers.Where(t => t.Tick(now)).Select(t => t.Name).ToList();
+        var timersEnded = Timers.Where(t => t.Tick(now, seconds)).Select(t => t.Name).ToList();
 
         bool changed = false;
         // A clear stops the countdowns, and an undo brings a prop back with the seconds that it had.
         if (L("props").IsOn)
             foreach (var p in _props.Where(p => p is { IsOn: true, Left: > 0 }).ToList())
             {
-                if (p.Left <= 1) ClearProp(p.Name); else _props[_props.IndexOf(p)] = p with { Left = p.Left - 1 };
+                if (p.Left <= seconds) ClearProp(p.Name); else _props[_props.IndexOf(p)] = p with { Left = p.Left - seconds };
                 changed = true;
             }
         foreach (var m in Messages.Where(m => m.IsShowing).ToList())
@@ -910,7 +984,7 @@ public sealed partial class LiveState : IScriptHost
                 var text = m.Render(TimerText);
                 if (L("msg").Content != text) { L("msg").Content = text; changed = true; }
             }
-            if (m.HideLeft > 0 && --m.HideLeft <= 0) HideMessage();
+            if (m.HideLeft > 0 && (m.HideLeft = Math.Max(0, m.HideLeft - seconds)) <= 0) HideMessage();
         }
         changed |= L("props").IsOn && _props.Exists(p => p.IsOn && PropCatalog.Find(p.Name) is { } prop && ShaderCatalog.ShowsTimer(prop.Objects));
         changed |= Layers.Any(l => l.IsOn && SlideOn(l) is { } words && ShaderCatalog.ShowsTimer(words.Objects));

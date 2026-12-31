@@ -193,7 +193,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     {
         var f = Filter;
         var typed = MacroFilter.Text.Trim();
-        var want = Live.Macros.Where(m => (f is null || m.Collections.Contains(f)) && m.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var want = MacroCommands.Matching(f, typed);
         if (want.SequenceEqual(Listed)) return;
         _loading = true;
         Listed.Clear();
@@ -313,7 +313,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         var m = new Macro { Name = MacroCommands.UniqueMacroName("New macro"), Glyph = GlyphOption.All[0].Glyph, Color = MacroSwatch.All[Live.Macros.Count % MacroSwatch.All.Count].Color };
         // A new macro joins the collection the list shows, so it appears where the operator is looking.
         if (Filter is { } f) m.Collections.Add(f);
-        Live.Macros.Add(m);
+        MacroCommands.Add(m);
         MacroFilter.Text = ""; // It could hide the new macro.
         RebuildList();
         MacroList.SelectedItem = m;
@@ -337,9 +337,49 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     /// <summary>The context menu needs a mouse, so the Delete key on the list does the same.</summary>
     void OnMacroListKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
-        if (e.Key != Windows.System.VirtualKey.Delete || MacroList.SelectedItem is not Macro m) return;
+        if (MacroList.SelectedItem is not Macro m) return;
+        switch (e.Key)
+        {
+            case Windows.System.VirtualKey.Delete: Delete(m); break;
+            case Windows.System.VirtualKey.F2: Rename(m); break;
+            case Windows.System.VirtualKey.D when CueSelection.CtrlDown(): MacroList.SelectedItem = MacroCommands.Duplicate(m); break;
+            default: return;
+        }
         e.Handled = true;
-        Delete(m);
+    }
+
+    /// <summary>Alt with an arrow moves the macro. The list itself takes the arrows, so this looks at them first.</summary>
+    void OnMacroListPreviewKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (!Ui.AltDown() || e.Key is not (Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down) || MacroList.SelectedItem is not Macro m) return;
+        e.Handled = true;
+        Move(m, e.Key == Windows.System.VirtualKey.Up ? -1 : 1);
+    }
+
+    void Move(Macro m, int by)
+    {
+        int at = Listed.IndexOf(m), to = at + by;
+        if (at < 0 || to < 0 || to >= Listed.Count) return;
+        _loading = true;
+        Listed.Move(at, to);
+        MacroList.SelectedItem = m;
+        _loading = false;
+        MacroCommands.MoveAsShown(m, Listed);
+        MacroList.ScrollIntoView(m);
+        (MacroList.ContainerFromItem(m) as Control)?.Focus(FocusState.Keyboard);
+    }
+
+    void OnMacroDropped(ListViewBase sender, DragItemsCompletedEventArgs args) { if (args.Items.FirstOrDefault() is Macro m) MacroCommands.MoveAsShown(m, Listed); }
+
+    void OnMoveUpFromMenu(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.Tag is Macro m) Move(m, -1); }
+    void OnMoveDownFromMenu(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.Tag is Macro m) Move(m, 1); }
+    void OnRenameFromMenu(object sender, RoutedEventArgs e) { if ((sender as FrameworkElement)?.Tag is Macro m) Rename(m); }
+
+    /// <summary>Opens the macro with its name ready to be typed over.</summary>
+    void Rename(Macro m)
+    {
+        MacroList.SelectedItem = m;
+        DispatcherQueue.TryEnqueue(() => { MacroName.Focus(FocusState.Programmatic); MacroName.SelectAll(); });
     }
 
     const string MacroScope = MacroCommands.Scope;
@@ -425,6 +465,9 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
             case nameof(Macro.Name):
                 Current?.Touch();
                 break;
+            case nameof(Macro.Color) or nameof(Macro.Glyph):
+                PaintTile();
+                break;
             case nameof(Macro.Shortcut):
                 ShowShortcut();
                 break;
@@ -442,32 +485,13 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     void OnColorPicked(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not MacroSwatch s || Current is not { } m) return;
-        m.Color = s.Color;
-        AfterTileChange(m);
+        MacroCommands.Dress(m, s.Color, m.Glyph);
     }
 
     void OnGlyphPicked(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not GlyphOption g || Current is not { } m) return;
-        m.Glyph = g.Glyph;
-        AfterTileChange(m);
-    }
-
-    /// <summary>
-    /// Macro.Color and Macro.Glyph raise no change, so the list tile cannot follow them by binding.
-    /// Replacing the item with itself makes every list of macros draw it again, the Show page cards included.
-    /// </summary>
-    void AfterTileChange(Macro m)
-    {
-        PaintTile();
-        ShowMembership();
-        int at = Live.Macros.IndexOf(m);
-        if (at < 0) return;
-        _loading = true;
-        Live.Macros[at] = m;
-        MacroList.SelectedItem = m;
-        _loading = false;
-        m.Touch();
+        MacroCommands.Dress(m, m.Color, g.Glyph);
     }
 
     void ShowShortcut()

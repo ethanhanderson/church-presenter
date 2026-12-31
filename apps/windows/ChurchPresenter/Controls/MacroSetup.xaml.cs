@@ -70,14 +70,14 @@ public sealed partial class MacroSetup : UserControl
     void OnColorChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_sync || _macro is not { } m || ColorGrid.SelectedItem is not MacroSwatch s) return;
-        m.Color = s.Color;
+        MacroCommands.Dress(m, s.Color, m.Glyph);
         Paint();
     }
 
     void OnIconChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_sync || _macro is not { } m || IconGrid.SelectedItem is not GlyphOption g) return;
-        m.Glyph = g.Glyph;
+        MacroCommands.Dress(m, m.Color, g.Glyph);
         Paint();
     }
 }

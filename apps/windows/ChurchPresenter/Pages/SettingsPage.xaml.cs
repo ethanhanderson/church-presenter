@@ -139,6 +139,12 @@ public sealed partial class SettingsPage : Page
     void OnScenarioChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ScenarioBox.SelectedItem is not string s || s == Live.Scenario) return;
+        if (Live.IsAnythingOn && Live.Scenario == LiveState.Scenarios[0])
+        {
+            ScenarioBox.SelectedItem = Live.Scenario;
+            Ask.Confirm(ScenarioBox, "The samples replace what is on the screens now.", "Show samples", () => { Live.ClearAll(); ScenarioBox.SelectedItem = s; });
+            return;
+        }
         Live.Load(s);
         // A library that cannot save stays open, so the box goes back to what is shown.
         ScenarioBox.SelectedItem = Live.Scenario;

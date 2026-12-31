@@ -406,7 +406,7 @@ public sealed partial class MainWindow : Window
 
     void OnGroupClick(object sender, RoutedEventArgs e)
     {
-        _live.Toggle(ReferenceEquals(sender, AudienceButton) ? ScreenGroup.Audience : ScreenGroup.Stage);
+        if (!Controls.Ui.IsTwice(sender)) _live.Toggle(ReferenceEquals(sender, AudienceButton) ? ScreenGroup.Audience : ScreenGroup.Stage);
         UpdateGroupTips();
     }
 
@@ -477,6 +477,7 @@ public sealed partial class MainWindow : Window
     void OnPageKey(KeyboardAccelerator s, KeyboardAcceleratorInvokedEventArgs a) { if (Search.Text.Length > 0) CloseSearch(); Nav.SelectedItem = Nav.MenuItems[s.Key - VirtualKey.Number1]; a.Handled = true; }
     void ShowNextSample()
     {
+        if (_live.IsAnythingOn) { _live.Announce("The samples replace what is on the screens. Clear all first."); return; }
         int i = Array.IndexOf(LiveState.Scenarios, _live.Scenario);
         _live.Load(LiveState.Scenarios[(i + 1) % LiveState.Scenarios.Length]);
     }

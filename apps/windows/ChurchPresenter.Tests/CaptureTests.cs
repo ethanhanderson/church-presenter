@@ -300,6 +300,21 @@ public sealed class CaptureTests
     }
 
     [TestMethod]
+    public void AStreamIsLiveOnlyWhenItReachedItsServer()
+    {
+        var preset = Add(new() { Name = "Stream", To = CaptureTo.File });
+        Live.StartCapture(preset);
+        var run = Live.CaptureRuns.Single();
+        run.Settings.To = CaptureTo.Stream;
+        Live.CaptureSays(run, new(false, false, "", "example.com does not answer", "", 12, 0));
+        Assert.AreEqual((CaptureState.Starting, "Connects… · example.com does not answer"), (run.State, run.Line));
+        Live.CaptureSays(run, new(true, false, "", "", "", 15, 0));
+        Assert.AreEqual((CaptureState.On, "Live · 0:15"), (run.State, run.Line));
+        Live.CaptureSays(run, new(true, false, "", "the connection broke", "", 20, 0));
+        Assert.AreEqual("Live · 0:20 · the connection broke", run.Line);
+    }
+
+    [TestMethod]
     public void ADoubleClickOnStartDoesNotStopTheRecording()
     {
         var preset = Add(new() { Name = "Recording" });
@@ -317,6 +332,8 @@ public sealed class CaptureTests
         StringAssert.Contains(preset.Missing(), "server address");
         preset.Server = "https://example.com/live";
         StringAssert.Contains(preset.Missing(), "server address");
+        preset.Server = "rtmp://example.com";
+        StringAssert.Contains(preset.Missing(), "the part after the name of the server");
         preset.Server = "rtmps://example.com/live";
         StringAssert.Contains(preset.Missing(), "stream key");
         preset.Screen = "no-such-screen";

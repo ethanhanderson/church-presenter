@@ -38,9 +38,13 @@ sealed class CommandKeys(UIElement host, Func<KeyAction[]> actions)
         host.PreviewKeyDown -= OnPreviewKeyDown;
     }
 
+    /// <summary>True while the key repeats because it stays down. A cue, a clear or the next slide must come once for one press.</summary>
+    static bool _isHeld;
+
     /// <summary>A list takes PageUp and PageDown, and a text box takes Ctrl+Tab, before an accelerator gets them. So these run here first.</summary>
     void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        _isHeld = e.KeyStatus.WasKeyDown;
         if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown or VirtualKey.Tab)) return;
         var chord = new KeyChord(e.Key, Ui.HeldModifiers());
         if (Run(chord.ToString(), chord)) e.Handled = true;
@@ -71,7 +75,7 @@ sealed class CommandKeys(UIElement host, Func<KeyAction[]> actions)
         // PageUp and PageDown alone also move in a text box, a list of choices and a slider.
         bool isAlone = !chord.HasCommandModifier && !chord.IsFunctionKey;
         if (isAlone && focus is TextBox or PasswordBox or RichEditBox or ComboBox or Slider or AutoSuggestBox or NumberBox) return false;
-        action.Run();
+        if (!_isHeld) action.Run();
         return true;
     }
 }

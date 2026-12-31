@@ -30,11 +30,18 @@ public sealed partial class TimersPanel : UserControl
     }
 
     public static string ResetName(string name) => $"Reset {name}";
+    public static string TimeName(string name) => $"Give {name} more or less time";
+
+    /// <summary>The buttons beside the time: a speaker who needs two minutes more must not cost the operator an edit of the timer.</summary>
+    void OnAddTime(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: ShowTimer t, CommandParameter: string seconds }) t.AddTime(double.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture));
+    }
 
     void OnToggle(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not ShowTimer t) return;
-        t.Toggle();
+        if (!Ui.IsTwice(t)) t.Toggle();
         // The click flips the button by itself; put it back to the timer's state in case the timer did not change.
         if (sender is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton b) b.IsChecked = t.IsRunning;
     }
@@ -120,26 +127,25 @@ public sealed partial class TimersPanel : UserControl
 
     void OnAddTimer(object sender, RoutedEventArgs e)
     {
+        // The second click of a double click comes while the flyout closes.
+        if (!NewTimerFlyout.IsOpen) return;
         double minutes = double.IsNaN(NewMinutes.Value) ? 0 : Math.Max(0, NewMinutes.Value);
-        var id = _editing?.Id ?? Guid.CreateVersion7();
-        var timer = NewKind.SelectedIndex switch
+        var old = _editing?.Setup ?? new("", TimerKind.Countdown, 0, default, 0, true);
+        var next = old with { Name = UniqueName(), AllowOverrun = NewOverrun.IsChecked == true };
+        var setup = NewKind.SelectedIndex switch
         {
-            1 => new ShowTimer { Id = id, Name = UniqueName(), Kind = TimerKind.CountdownTo, Target = NewTime.SelectedTime ?? DateTime.Now.AddMinutes(10).TimeOfDay },
-            2 => new ShowTimer { Id = id, Name = UniqueName(), Kind = TimerKind.Elapsed, CueAt = minutes * 60 },
-            _ => new ShowTimer { Id = id, Name = UniqueName(), Kind = TimerKind.Countdown, Duration = Math.Max(1, minutes * 60) },
+            1 => next with { Kind = TimerKind.CountdownTo, Target = NewTime.SelectedTime ?? DateTime.Now.AddMinutes(10).TimeOfDay },
+            2 => next with { Kind = TimerKind.Elapsed, CueAt = minutes * 60 },
+            _ => next with { Kind = TimerKind.Countdown, Duration = Math.Max(1, minutes * 60) },
         };
-        timer.AllowOverrun = NewOverrun.IsChecked == true;
-        // Reset paints the first value without a tick, so the card does not show 00:00 for a second.
-        timer.Reset();
-        if (_editing is { } old && Live.Timers.IndexOf(old) is var at and >= 0)
+        if (_editing is { } t && Live.Timers.Contains(t)) Live.EditTimer(t, setup);
+        else
         {
-            // The timer's settings are fixed when it is made, so an edit puts a new timer in the old one's place.
-            Live.Timers[at] = timer;
-            if (old.IsRunning) timer.Start();
-            // It has the old id, so messages and triggers that name the timer follow a new name.
-            ContentNames.Sync();
+            var timer = new ShowTimer { Setup = setup };
+            // Reset paints the first value without a tick, so the card does not show 00:00 for a second.
+            timer.Reset();
+            Live.AddTimer(timer);
         }
-        else Live.Timers.Add(timer);
         NewTimerFlyout.Hide();
     }
 

@@ -26,7 +26,7 @@ sealed record LiveText(string Words, string Next, string Notes, string Title, st
     internal static LiveText Of(OutputSnapshot o, string layer, double slideOpacity)
     {
         var live = LiveState.Current;
-        int at = layer == "slide" ? o.LiveSlide : o.Layer(layer).Index;
+        int at = o.PlaceOf(layer);
         var slide = o.SlideOn(layer);
         bool shown = slideOpacity > 0;
         // A cue leaves the words as they are, but the show has gone on. So what comes next is what comes after the cue, also before the first slide.

@@ -3,7 +3,7 @@ using Microsoft.Graphics.Canvas;
 
 namespace ChurchPresenter.Controls.Rendering;
 
-/// <summary>What a capture tells about itself. Problem ends it; Trouble goes away again. Both are empty when all is well.</summary>
+/// <summary>What a capture tells about itself. IsRunning is false until a stream reached its server. Problem ends it; Trouble goes away again. Both are empty when all is well.</summary>
 sealed record CaptureReport(bool IsRunning, bool IsOver, string Problem, string Trouble, string Place, double Seconds, long Lost);
 
 /// <summary>
@@ -137,7 +137,7 @@ sealed class CaptureWorker
             if (FrameClock.Now - _said > Tells)
             {
                 _said = FrameClock.Now;
-                _say(new(true, false, "", string.Join(". ", new[] { target.Trouble, sound.Trouble }.Where(t => t.Length > 0)), target.Place, _seconds, _lost));
+                _say(new(target.IsReady, false, "", string.Join(". ", new[] { target.Trouble, sound.Trouble }.Where(t => t.Length > 0)), target.Place, _seconds, _lost));
             }
             clock.Wait();
         }

@@ -182,8 +182,8 @@ public sealed partial class LiveState
             Look = (group == ScreenGroup.Stage ? StageLayout.All.FirstOrDefault()?.Name : LookCatalog.All.FirstOrDefault()?.Name) ?? "",
         };
         s.PropertyChanged += OnScreenChanged;
-        Screens.Add(s);
-        AfterScreens();
+        // Undo closes its outputs. Redo brings it back dark, because another screen can have its display then.
+        UndoStack.Edit.Do($"New screen {s.Name}", () => { if (!Screens.Contains(s)) Screens.Add(s); AfterScreens(); }, () => { if (Screens.Count < 2 || !Screens.Remove(s)) return; (s.IsEnabled, s.Outputs) = (false, []); AfterScreens(); });
         return s;
     }
 
@@ -212,10 +212,16 @@ public sealed partial class LiveState
     {
         name = name.Trim();
         if (name.Length == 0 || name == s.Name) return s.Name;
-        name = Library.FreeName(name, Screens.Where(x => x != s).Select(x => x.Name));
-        s.OldNames.Remove(name);
-        if (!s.OldNames.Contains(s.Name)) s.OldNames.Add(s.Name);
-        return s.Name = name;
+        var was = s.Name;
+        void Put(string to)
+        {
+            to = Library.FreeName(to, Screens.Where(x => x != s).Select(x => x.Name));
+            s.OldNames.Remove(to);
+            if (!s.OldNames.Contains(s.Name)) s.OldNames.Add(s.Name);
+            s.Name = to;
+        }
+        UndoStack.Edit.Do($"Rename {was}", () => Put(name), () => Put(was));
+        return s.Name;
     }
 
     /// <summary>The screen that has this display, or null.</summary>

@@ -86,6 +86,7 @@ public static class SettingsNav
     /// <summary>Opens the page where a problem can be put right, on the item that has it.</summary>
     public static void Open(Frame frame, SetupProblem problem)
     {
+        if (problem.Item is ServiceItem item) { EditPage.Open(item); return; }
         if (problem.Item is Macro m) MacrosSettingsPage.PendingMacro = m;
         var to = problem switch
         {

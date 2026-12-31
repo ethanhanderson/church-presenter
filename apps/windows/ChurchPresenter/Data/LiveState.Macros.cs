@@ -12,11 +12,15 @@ public sealed partial class LiveState
     sealed class MacroRun
     {
         public Macro M = null!;
+        /// <summary>The steps as they were at the start. An edit of the list while the macro waits must not skip a step or do one twice.</summary>
+        public required IReadOnlyList<MacroStep> Steps;
         /// <summary>The place of the step that runs or waits; -1 before the first one.</summary>
         public int At = -1;
         public int Next;
         /// <summary>The seconds left of a Wait step, or of the longest wait of a Wait until step.</summary>
         public double WaitLeft;
+        /// <summary>When a Wait step is over, by the clock. Null in a test, where the ticks count.</summary>
+        public DateTime? Ends;
         public string? WaitLayer;
         public WaitUntilStep? Until;
         public MacroRun? Other;
@@ -54,9 +58,11 @@ public sealed partial class LiveState
         bool both = old.Count > 0 && m.WhenRunning == RunAgain.Both;
         if (old.Count > 0 && m.WhenRunning == RunAgain.Ignore) { Note($"{m.Name} runs already, so it did not start again"); return null; }
         if (both && old.Count >= MostRuns) { Note($"{m.Name} runs {MostRuns} times already, so it did not start again"); return null; }
-        var run = new MacroRun { M = m, Before = Snapshot(), Reason = reason, Chain = chain };
+        var run = new MacroRun { M = m, Steps = m.Steps.ToList(), Before = Snapshot(), Reason = reason, Chain = chain };
         if (!both)
         {
+            // One undo takes back the run that this one replaces too.
+            if (old.Count > 0) run.Before = old[0].Before;
             foreach (var r in old) { _runs.Remove(r); r.IsOver = true; }
             // What waited for the end of the old run now waits for the new one.
             foreach (var r in _runs) if (r.Other is { } other && old.Contains(other)) r.Other = run;
@@ -71,6 +77,14 @@ public sealed partial class LiveState
 
     /// <summary>Stops every run of a macro. What the steps did already stays.</summary>
     public void StopMacro(Macro m) => Stop(m, "Stopped by hand");
+
+    /// <summary>Stops all macros that run. Nothing goes off the screens.</summary>
+    public void StopMacros()
+    {
+        var all = _runs.Select(r => r.M).Distinct().ToList();
+        foreach (var m in all) StopMacro(m);
+        Announce(all.Count switch { 0 => "No macro runs", 1 => $"Stopped {all[0].Name}", var n => $"Stopped {n} macros" });
+    }
 
     void Stop(Macro m, string why)
     {
@@ -100,14 +114,17 @@ public sealed partial class LiveState
         var mine = _runs.FindAll(r => r.M == m);
         var newest = mine.LastOrDefault();
         m.IsRunning = newest is not null;
-        m.CurrentStep = newest?.At ?? -1;
+        m.CurrentStep = newest is { At: >= 0 } run ? m.Steps.IndexOf(run.Steps[run.At]) : -1;
         m.WaitText = newest is null ? "" : newest.WaitText + (mine.Count > 1 ? $"{(newest.WaitText.Length > 0 ? " · " : "")}runs {mine.Count} times" : "");
     }
+
+    /// <summary>What to tell the operator when the steps that run now are through.</summary>
+    string? _failed;
 
     void Advance(MacroRun r)
     {
         var m = r.M;
-        (r.WaitLeft, r.WaitLayer, r.Until, r.Other, r.WaitText) = (0, null, null, null, "");
+        (r.WaitLeft, r.Ends, r.WaitLayer, r.Until, r.Other, r.WaitText, r.Passes) = (0, null, null, null, null, "", 0);
         // A Run-a-macro step starts the other macro inside this one, so keep the outer log and put it back after.
         var (outer, chain) = (_runLog, _chain);
         _batch++; _inMacro++; _runLog = [.. m.Log]; _active.Push(m); _chain = r.Chain; r.IsActive = true;
@@ -115,6 +132,14 @@ public sealed partial class LiveState
         {
             Interpret(r, dry: false);
             if (r.Stopping is { } why) Log($"{why} after step {r.At + 1}");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // One step that does not work must not leave a macro that runs for ever, or keep the slide that started it off the screens.
+            App.LogCrash($"Macro {m.Name}, step {r.At + 1}", e);
+            r.Stopping = "Stopped by a mistake";
+            Log($"Step {r.At + 1} did not work, so the macro stopped: {e.Message}");
+            _failed = $"{m.Name}: step {r.At + 1} did not work, so the macro stopped";
         }
         finally
         {
@@ -124,8 +149,9 @@ public sealed partial class LiveState
             foreach (var line in log) m.Log.Add(line);
         }
         if (r.Stopping is not null) Finish(r, stopped: true);
-        else if (!r.Waiting && r.Next >= m.Steps.Count) Finish(r, stopped: false);
+        else if (!r.Waiting && r.Next >= r.Steps.Count) Finish(r, stopped: false);
         else Show(m);
+        if (_inMacro == 0 && _failed is { } failed) { _failed = null; Announce(failed); }
         RaiseOutput();
         FireDue();
     }
@@ -137,18 +163,19 @@ public sealed partial class LiveState
     void Interpret(MacroRun r, bool dry)
     {
         var m = r.M;
-        while (r.Next < m.Steps.Count && !r.Waiting && r.Stopping is null && !r.IsOver)
+        var steps = r.Steps;
+        while (r.Next < steps.Count && !r.Waiting && r.Stopping is null && !r.IsOver)
         {
             int at = r.Next;
-            var step = m.Steps[at];
+            var step = steps[at];
             r.Next++;
             if (!step.IsEnabled && !step.IsStructural)
             {
-                if (step is IfStep or RepeatStep) r.Next = m.BlockAt(at).End + 1;
+                if (step is IfStep or RepeatStep) r.Next = Macro.BlockAt(steps, at).End + 1;
                 continue;
             }
             r.At = at;
-            if (!dry) { m.IsRunning = true; m.CurrentStep = at; }
+            if (!dry) { m.IsRunning = true; m.CurrentStep = m.Steps.IndexOf(step); }
             switch (step)
             {
                 case WaitUntilStep wu when dry:
@@ -159,9 +186,11 @@ public sealed partial class LiveState
                     Log(step.Summary);
                     break;
                 case WaitStep w:
+                    if (w.Seconds <= 0) break;
                     r.WaitLeft = Math.Max(1, Math.Round(w.Seconds));
-                    r.WaitText = $"waiting {r.WaitLeft:0} s";
+                    r.WaitText = $"waiting {w.Seconds:0.#} s";
                     Log($"Waiting {w.Seconds:0.#} s");
+                    WakeAfter(r, w.Seconds);
                     break;
                 case WaitMediaStep wm when MediaPlaying(wm.Layer) is { } t:
                     r.WaitLayer = wm.Layer;
@@ -183,24 +212,31 @@ public sealed partial class LiveState
                 case IfStep i:
                     bool yes = Script.Truthy(Eval(i.Condition, at));
                     Log($"If {i.Condition}: {(yes ? "yes" : "no")}");
-                    if (!yes) r.Next = (m.BlockAt(at) is var block && block.Else is { } other ? other : block.End) + 1;
+                    if (!yes) r.Next = (Macro.BlockAt(steps, at) is var block && block.Else is { } other ? other : block.End) + 1;
                     break;
                 case ElseStep:
                     // Reached by finishing the true branch: skip the false branch.
-                    r.Next = m.BlockAt(at).End + 1;
+                    r.Next = Macro.BlockAt(steps, at).End + 1;
                     break;
                 case RepeatStep rp:
-                    int times = (int)Math.Floor(Script.Truthy(Eval(rp.Times, at)) ? ToNumber(Eval(rp.Times, at)) : 0);
-                    if (times <= 0) { r.Next = m.BlockAt(at).End + 1; Log("Repeat 0 times: skipped"); }
+                    int times = (int)Math.Clamp(Math.Floor(Eval(rp.Times, at) is var asked && Script.Truthy(asked) ? ToNumber(asked) : 0), 0, int.MaxValue);
+                    if (times <= 0) { r.Next = Macro.BlockAt(steps, at).End + 1; Log("Repeat 0 times: skipped"); }
                     else r.Loops.Push((at, times));
                     break;
                 case EndStep:
-                    if (r.Loops.Count > 0 && m.BlockAt(r.Loops.Peek().Start).End == at)
+                    if (r.Loops.Count > 0 && Macro.BlockAt(steps, r.Loops.Peek().Start).End == at)
                     {
                         var (start, left) = r.Loops.Pop();
                         if (left > 1)
                         {
-                            if (++r.Passes > 500) { Log("Stopped: more than 500 repeats"); r.Next = m.Steps.Count; break; }
+                            // A loop that waits on each pass can go on all day. One that does not would stop the app.
+                            if (++r.Passes > MostPasses)
+                            {
+                                Skip($"More than {MostPasses} repeats without a wait: stopped");
+                                if (!dry) _failed = $"{m.Name} stopped: more than {MostPasses} repeats without a wait";
+                                r.Next = steps.Count;
+                                break;
+                            }
                             r.Loops.Push((start, left - 1));
                             r.Next = start + 1;
                         }
@@ -222,7 +258,7 @@ public sealed partial class LiveState
                     break;
                 case StopMacroStep { Macro: var name } when name == m.Name:
                     Log("Stopped by its own step");
-                    r.Next = m.Steps.Count;
+                    r.Next = steps.Count;
                     break;
                 default:
                     Execute(step);
@@ -231,10 +267,28 @@ public sealed partial class LiveState
         }
     }
 
+    /// <summary>The most repeats between two waits.</summary>
+    const int MostPasses = 500;
+
     // ---- Waits ----
-    /// <summary>The transport that will end on a layer, or null when the layer is off, still, or looping.</summary>
+    /// <summary>
+    /// The transport that will end on a layer, or null when the layer is off, still, looping, or at its end. One that the operator paused
+    /// did not end, so a wait for it goes on.
+    /// </summary>
     TransportSource? MediaPlaying(string key) =>
-        L(key).IsOn && Transport.FirstOrDefault(t => t.LayerKey == key) is { IsPlaying: true, IsLooping: false } t ? t : null;
+        Layers.Any(l => l.Key == key && l.IsOn) && Transport.FirstOrDefault(t => t.LayerKey == key) is { IsLooping: false, Duration: > 0 } t && (t.IsPlaying || t.Position < t.Duration) ? t : null;
+
+    /// <summary>
+    /// Goes on with a run after exactly these seconds; the tick would do it up to a second early or late. Without a message loop, as in a
+    /// test, the tick counts.
+    /// </summary>
+    void WakeAfter(MacroRun r, double seconds)
+    {
+        if (SynchronizationContext.Current is not { } loop) return;
+        var ends = DateTime.Now.AddSeconds(seconds);
+        r.Ends = ends;
+        _ = Task.Delay(TimeSpan.FromSeconds(seconds)).ContinueWith(_ => loop.Post(_ => { if (!r.IsOver && r.Ends == ends) Advance(r); }, null), TaskScheduler.Default);
+    }
 
     /// <summary>A condition with a mistake can never become true, so the macro goes on and says why.</summary>
     bool IsTrue(WaitUntilStep s, int at)
@@ -261,6 +315,11 @@ public sealed partial class LiveState
                 return;
             }
             r.WaitText = UntilText(r);
+        }
+        else if (r.Ends is { } ends)
+        {
+            if (ends - DateTime.Now is var left && left <= TimeSpan.Zero) { Advance(r); return; }
+            r.WaitText = $"waiting {Math.Ceiling(left.TotalSeconds):0} s";
         }
         else if (r.WaitLeft > 0)
         {
@@ -297,7 +356,7 @@ public sealed partial class LiveState
     /// <summary>Runs a macro from a step of another one. Returns its run; null when it did not start, and in a dry run.</summary>
     MacroRun? RunNested(Macro? caller, string name, bool dry)
     {
-        if (Macros.FirstOrDefault(x => x.Name == name) is not { } other) { Skip($"No macro named {name}"); return null; }
+        if ((Macros.FirstOrDefault(x => x.Name == name) ?? Macros.FirstOrDefault(x => x.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase))) is not { } other) { Skip($"No macro named {name}"); return null; }
         if (other == caller || _active.Contains(other) || _callDepth >= 4) { Skip($"Skipped {name}: a macro cannot run itself or nest more than 4 deep"); return null; }
         _callDepth++;
         try
@@ -305,7 +364,7 @@ public sealed partial class LiveState
             if (!dry) { Log($"Started macro {name}"); return Start(other, $"run by {caller?.Name ?? "a macro"}", _chain); }
             Log($"Runs {name}:");
             _active.Push(other);
-            try { Interpret(new MacroRun { M = other }, dry: true); } finally { _active.Pop(); }
+            try { Interpret(new MacroRun { M = other, Steps = other.Steps.ToList() }, dry: true); } finally { _active.Pop(); }
             return null;
         }
         finally { _callDepth--; }
@@ -367,6 +426,8 @@ public sealed partial class LiveState
         var lastClear = _lastClear?.ToList();
         var lastLook = _lastLook;
         var variables = Variables.Select(v => (v.Name, v.Value)).ToList();
+        // The slides that go on by themselves must not start their seconds again.
+        var spots = Spots.Select(spot => (Spot: spot, spot.Index, spot.Carried, spot.Wanted, spot.Left, spot.Held, spot.After)).ToList();
         _drySkips.Clear();
         var notes = new List<string>();
         OutputSnapshot after;
@@ -375,12 +436,13 @@ public sealed partial class LiveState
         {
             if (m.Reindent() is { } problem) notes.Add(problem);
             _active.Push(m);
-            try { Interpret(new MacroRun { M = m }, dry: true); } finally { _active.Pop(); }
+            try { Interpret(new MacroRun { M = m, Steps = m.Steps.ToList() }, dry: true); } finally { _active.Pop(); }
             after = Snapshot();
         }
         finally
         {
             RestoreCore(before);
+            foreach (var s in spots) (s.Spot.Index, s.Spot.Carried, s.Spot.Wanted, s.Spot.Left, s.Spot.Held, s.Spot.After) = (s.Index, s.Carried, s.Wanted, s.Left, s.Held, s.After);
             foreach (var l in Layers) (l.IsLocked, l.Held) = locks[l.Key];
             foreach (var (msg, showing, left) in messages) { msg.IsShowing = showing; msg.HideLeft = left; }
             (_lastClear, _lastLook) = (lastClear, lastLook);

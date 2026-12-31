@@ -67,7 +67,7 @@ public partial class LiveState
         }
         else
         {
-            if (run.State == CaptureState.Starting) run.State = CaptureState.On;
+            if (run.State == CaptureState.Starting && said.IsRunning) run.State = CaptureState.On;
             run.Trouble = said.Trouble;
         }
         run.Said();

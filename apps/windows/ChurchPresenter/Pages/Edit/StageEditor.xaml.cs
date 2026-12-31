@@ -109,7 +109,7 @@ public sealed partial class StageEditor : UserControl, IEditorView
             foreach (var s in screens)
             {
                 var check = new CheckBox { Tag = s };
-                check.Checked += (_, _) => { if (!_filling && _layout is { } now) s.Look = now.Name; };
+                check.Checked += (_, _) => { if (!_filling && _layout is { } now) Live.UseLook(s, now.Name); };
                 ScreenChecks.Children.Add(check);
             }
         }

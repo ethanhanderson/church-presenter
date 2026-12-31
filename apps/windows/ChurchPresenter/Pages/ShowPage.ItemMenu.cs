@@ -104,7 +104,8 @@ public sealed partial class ShowPage
         items.Add(MenuCommand("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Presentation, item.Id.ToString()))));
         items.Add(new MenuFlyoutSeparator());
         // The text gives the reason, because a disabled menu item shows no tooltip.
-        var remove = MenuCommand(_live.IsOnAir(item) ? "Remove from service (on screen now)" : "Remove from service", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item));
+        var why = _live.IsOnAir(item) ? " (on screen now)" : _live.CanRemoveItem(item) ? "" : " (the only item with words)";
+        var remove = MenuCommand($"Remove from service{why}", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item));
         remove.KeyboardAcceleratorTextOverride = "Delete";
         items.Add(remove);
     }
@@ -154,8 +155,9 @@ public sealed partial class ShowPage
         foreach (var (name, scale) in TextSizes)
             AddChoice(items, name, "textsize", Math.Abs(item.TextScale - scale) < 0.01, () =>
             {
-                item.TextScale = scale;
-                _live.NotifyOutput();
+                double before = item.TextScale;
+                void Set(double to) { item.TextScale = to; _live.NotifyOutput(); }
+                UndoStack.Edit.Do("Text size", () => Set(scale), () => Set(before));
                 ShowFlash($"{item.Title}: {name.ToLowerInvariant()} text");
             });
     }
@@ -173,8 +175,9 @@ public sealed partial class ShowPage
 
     void SetItemShader(ServiceItem item, string shader)
     {
-        foreach (var sl in item.Slides) sl.Shader = shader;
-        _live.NotifyOutput();
+        var before = item.Slides.Select(s => (Slide: s, s.Shader)).ToList();
+        UndoStack.Edit.Do("Background shader", () => { foreach (var (slide, _) in before) slide.Shader = shader; _live.NotifyOutput(); },
+            () => { foreach (var (slide, old) in before) slide.Shader = old; _live.NotifyOutput(); });
         ShowFlash(shader.Length == 0 ? $"{item.Title}: no shader" : $"{item.Title}: {shader} shader");
     }
 

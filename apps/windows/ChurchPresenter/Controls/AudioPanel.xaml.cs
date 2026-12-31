@@ -92,7 +92,7 @@ public sealed partial class AudioPanel : UserControl
 
     void Refresh() { foreach (var r in Rows) r.IsPlaying = IsOnAir(r.Name); }
 
-    bool IsOnAir(string name) => Live.L("audio") is { IsOn: true } l && l.Content.StartsWith(name, StringComparison.Ordinal);
+    bool IsOnAir(string name) => Live.L("audio") is { IsOn: true } l && l.Content == name;
 
     string Filter => FilterBox.Text.Trim();
 
@@ -285,7 +285,7 @@ public sealed partial class AudioPanel : UserControl
     void OnPlaylistClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not PlaylistRow r) return;
-        if (CueSelection.CtrlDown()) _sel.Toggle(r); else Play(r);
+        if (CueSelection.CtrlDown()) _sel.Toggle(r); else if (!Ui.IsTwice(r.Name)) Play(r);
     }
     void OnRowPlay(object sender, RoutedEventArgs e) { if (Row(sender) is { } r) Play(r); }
     void OnRowListen(object sender, RoutedEventArgs e)

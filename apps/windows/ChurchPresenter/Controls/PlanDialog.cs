@@ -24,12 +24,15 @@ public static class PlanDialog
         return Plans.Create(name, when, starts[start.SelectedIndex].Plan);
     }
 
-    /// <summary>Changes the name and the date of a service, or the name of a template. Returns false when the user cancels.</summary>
+    /// <summary>Changes the name and the date of a service, or the name of a template, as one undo step. Returns false when nothing changed.</summary>
     public static async Task<bool> EditAsync(XamlRoot root, ServicePlan plan)
     {
         if (await AskAsync(root, plan.IsTemplate ? "Rename template" : "Name and date", "Save", plan.Name, plan.IsTemplate ? null : plan.Date) is not var (name, when)) return false;
-        plan.Name = name;
-        if (!plan.IsTemplate) plan.Date = when;
+        var (oldName, oldDate) = (plan.Name, plan.Date);
+        if (plan.IsTemplate) when = oldDate;
+        if ((name, when) == (oldName, oldDate)) return false;
+        void Set(string n, DateTime d) { (plan.Name, plan.Date) = (n, d); Library.RaiseChanged(); }
+        UndoStack.Edit.Do(plan.IsTemplate ? "Rename template" : "Name and date of the service", () => Set(name, when), () => Set(oldName, oldDate), about: plan);
         return true;
     }
 

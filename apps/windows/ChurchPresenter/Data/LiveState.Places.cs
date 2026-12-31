@@ -45,7 +45,7 @@ public sealed partial class LiveState
     /// <summary>Moves a live slide to the layer that its presentation has now. A locked layer keeps what it shows.</summary>
     void FollowDestination()
     {
-        foreach (var from in Spots)
+        foreach (var from in SlideSpots)
         {
             if (On(from) is not { } slide || SpotOf(slide.Item) is var to && to == from || L(from.Layer).IsLocked || L(to.Layer).IsLocked) continue;
             var (index, carried, on) = (from.Index, from.Carried, L(from.Layer).IsOn);

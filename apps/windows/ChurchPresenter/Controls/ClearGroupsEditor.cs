@@ -24,8 +24,21 @@ public sealed partial class ClearGroupsEditor : UserControl
 
     public ClearGroupsEditor()
     {
-        Loaded += (_, _) => Build();
+        Loaded += (_, _) => { Build(); _live.ClearGroupsChanged += OnChanged; };
+        Unloaded += (_, _) => _live.ClearGroupsChanged -= OnChanged;
     }
+
+    // A click in a card already shows its own state: a rebuild would only move the keyboard focus away.
+    bool _own;
+    void Own(string name, Action redo, Action undo)
+    {
+        _own = true;
+        try { _live.EditClearGroups(name, redo, undo); }
+        finally { _own = false; }
+    }
+
+    /// <summary>An undo or another editor changed the groups.</summary>
+    void OnChanged() { if (!_own) Rebuild(); }
 
     static Style Res(string key) => (Style)Application.Current.Resources[key];
 
@@ -42,14 +55,7 @@ public sealed partial class ClearGroupsEditor : UserControl
         root.Children.Add(_list);
         var add = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new FontIcon { Glyph = "", FontSize = 14 }, new TextBlock { Text = "Add group" } } } };
         AutomationProperties.SetAutomationId(add, "AddClearGroup");
-        add.Click += (_, _) =>
-        {
-            var g = ClearGroups.Create(_live);
-            _live.ClearGroups.Add(g);
-            _live.NotifyClearGroups();
-            FocusGroup = g;
-            Rebuild();
-        };
+        add.Click += (_, _) => { FocusGroup = _live.AddClearGroup(); Rebuild(); };
         if (!OnlyFocus) root.Children.Add(add);
         Content = root;
         Rebuild();
@@ -82,11 +88,25 @@ public sealed partial class ClearGroupsEditor : UserControl
         AutomationProperties.SetName(pick, $"Icon for {g.Name}");
         var name = new TextBox { Text = g.Name, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(name, "Group name");
-        name.TextChanged += (_, _) => { g.Name = name.Text.Trim().Length > 0 ? name.Text.Trim() : "Group"; _live.NotifyClearGroups(); };
+        void Rename()
+        {
+            _own = true;
+            try { _live.RenameClearGroup(g, name.Text); }
+            finally { _own = false; }
+            name.Text = g.Name;
+        }
+        name.LostFocus += (_, _) => Rename();
+        name.KeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Enter) Rename();
+            else if (e.Key == Windows.System.VirtualKey.Escape && name.Text != g.Name) name.Text = g.Name;
+            else return;
+            e.Handled = true;
+        };
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         tools.Children.Add(Tool("", "Move up", index > 0, () => Move(index, index - 1)));
         tools.Children.Add(Tool("", "Move down", index < _live.ClearGroups.Count - 1, () => Move(index, index + 1)));
-        tools.Children.Add(Tool("", "Remove group", true, () => { _live.RemoveClearGroup(g); Rebuild(); }));
+        tools.Children.Add(Tool("", "Remove group", true, () => _live.RemoveClearGroup(g)));
         Grid.SetColumn(name, 1);
         Grid.SetColumn(tools, 2);
         top.Children.Add(pick);
@@ -107,16 +127,16 @@ public sealed partial class ClearGroupsEditor : UserControl
             AutomationProperties.SetName(chip, $"{l.Name} in {g.Name}");
             chip.Click += (_, _) =>
             {
-                if (chip.IsChecked == true) { if (!g.Keys.Contains(key)) g.Keys.Add(key); }
-                else g.Keys.Remove(key);
-                _live.NotifyClearGroups();
+                void Put(bool on) { if (!on) g.Keys.Remove(key); else if (!g.Keys.Contains(key)) g.Keys.Add(key); }
+                bool now = chip.IsChecked == true;
+                Own($"Layers of {g.Name}", () => Put(now), () => Put(!now));
             };
             chips.Children.Add(chip);
         }
         body.Children.Add(chips);
 
         var takesNew = new CheckBox { Content = "Add new visual layers to this group", IsChecked = g.TakesNewLayers };
-        takesNew.Click += (_, _) => g.TakesNewLayers = takesNew.IsChecked == true;
+        takesNew.Click += (_, _) => { bool now = takesNew.IsChecked == true; Own($"Layers of {g.Name}", () => g.TakesNewLayers = now, () => g.TakesNewLayers = !now); };
         body.Children.Add(takesNew);
 
         card.Child = body;
@@ -136,20 +156,21 @@ public sealed partial class ClearGroupsEditor : UserControl
 
     void Move(int from, int to)
     {
-        _live.ClearGroups.Move(from, to);
-        _live.NotifyClearGroups();
-        Rebuild();
+        var g = _live.ClearGroups[from];
+        void Put(int at) { if (_live.ClearGroups.IndexOf(g) is >= 0 and var now) _live.ClearGroups.Move(now, Trash.At(at, _live.ClearGroups.Count - 1)); }
+        _live.EditClearGroups($"Move {g.Name}", () => Put(to), () => Put(from));
     }
 
     Flyout GlyphPicker(ClearGroup g, FontIcon shown)
     {
         var flyout = new Flyout();
         var grid = new FlowPanel { Spacing = 4, Width = 4 * 36 + 3 * 4 };
-        foreach (var glyph in ClearGroups.Glyphs)
+        foreach (var (glyph, title) in ClearGroups.Icons)
         {
             var b = new Button { Width = 36, Height = 36, Padding = new Thickness(0), Content = new FontIcon { Glyph = glyph, FontSize = 16 } };
-            AutomationProperties.SetName(b, $"Icon {Array.IndexOf(ClearGroups.Glyphs, glyph) + 1}");
-            b.Click += (_, _) => { g.Glyph = glyph; shown.Glyph = glyph; _live.NotifyClearGroups(); flyout.Hide(); };
+            AutomationProperties.SetName(b, title);
+            ToolTipService.SetToolTip(b, title);
+            b.Click += (_, _) => { var was = g.Glyph; Own($"Icon of {g.Name}", () => g.Glyph = glyph, () => g.Glyph = was); shown.Glyph = glyph; flyout.Hide(); };
             grid.Children.Add(b);
         }
         flyout.Content = grid;

@@ -54,6 +54,19 @@ public sealed partial class ShowMessage : Observable, ISelectable, IContent
     }
     [Stored] public ObservableCollection<MessageField> Fields { get; } = [];
 
+    /// <summary>What the editor changes, for an undo step. The fields are the same objects, so what was typed in one that an edit removed comes back.</summary>
+    internal (string Name, string Template, double AutoHide, IReadOnlyList<MessageField> Fields) Setup
+    {
+        get => (Name, Template, AutoHide, Fields.ToList());
+        set
+        {
+            (Name, Template, AutoHide) = (value.Name, value.Template, value.AutoHide);
+            if (Fields.SequenceEqual(value.Fields)) return;
+            Fields.Clear();
+            foreach (var f in value.Fields) Fields.Add(f);
+        }
+    }
+
     bool _showing;
     [JsonIgnore] public bool IsShowing { get => _showing; set { if (Set(ref _showing, value)) { Raise(nameof(ShowLabel)); Raise(nameof(StateName)); Raise(nameof(Footer)); } } }
     public string ShowLabel => IsShowing ? "Hide" : "Show";

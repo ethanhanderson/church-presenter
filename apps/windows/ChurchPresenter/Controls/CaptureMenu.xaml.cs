@@ -53,7 +53,7 @@ public sealed partial class CaptureMenu : UserControl
         Dot.Style = (Style)Application.Current.Resources[bad ? "SignalSomeStyle" : "SignalRecordStyle"];
         // A stream is what others see, so it has the text when both run.
         var first = runs.Find(r => r.Settings.IsStream) ?? runs.FirstOrDefault();
-        Text.Text = first is null ? "Record" : first.State switch { CaptureState.Starting => "Starts…", CaptureState.Stopping => "Finishes…", _ => $"{(first.Settings.IsStream ? "Live" : "Rec")} {first.Time}" };
+        Text.Text = first is null ? "Record" : first.State switch { CaptureState.Starting => first.Settings.IsStream ? "Connects…" : "Starts…", CaptureState.Stopping => "Finishes…", _ => $"{(first.Settings.IsStream ? "Live" : "Rec")} {first.Time}" };
         var all = string.Join("\n", Live.CaptureRuns.Select(r => $"{r.Preset.Name}: {r.Line}"));
         ToolTipService.SetToolTip(Button, all.Length > 0 ? all : "Record or stream");
         AutomationProperties.SetName(Button, all.Length > 0 ? all : "Record or stream");

@@ -18,6 +18,42 @@ public sealed class LayerTests
     static Screen Main => Live.ScreensIn(ScreenGroup.Audience).First();
     string _root = "";
 
+    [TestMethod]
+    public void TwoClearGroupsNeverHaveOneName()
+    {
+        var (a, b) = (Live.AddClearGroup(), Live.AddClearGroup());
+        Assert.AreNotEqual(a.Name, b.Name);
+        Live.RenameClearGroup(a, "Band");
+        Live.RenameClearGroup(b, " Band ");
+        Assert.AreEqual(("Band", "Band 2"), (a.Name, b.Name));
+        Live.RenameClearGroup(b, "  ");
+        Assert.AreEqual("Band 2", b.Name);
+        UndoStack.Edit.Undo();
+        Assert.AreNotEqual("Band 2", b.Name);
+        Live.RemoveClearGroup(a);
+        Live.RenameClearGroup(b, "Band");
+        Trash.Undo("cleargroups");
+        Assert.AreEqual("Band 2", a.Name);
+    }
+
+    [TestMethod]
+    public void ANewLookTouchesNoScreenUntilItIsLive()
+    {
+        var (was, sets) = (Live.LiveLookName, LookCatalog.All.Count);
+        var look = LookEdits.Add();
+        Assert.AreEqual(was, Live.LiveLookName);
+        var audience = Live.ScreensIn(ScreenGroup.Audience).ToList();
+        var shown = audience.Select(s => string.Join(",", s.Hides.Order())).ToList();
+        LookEdits.Change("Hide words", look, audience, s => s.Set("slide", false));
+        CollectionAssert.AreEqual(shown, audience.Select(s => string.Join(",", s.Hides.Order())).ToList());
+        Live.ApplyLook(look.Name);
+        Assert.IsTrue(audience.All(s => s.Hides.Contains("slide")));
+        Live.ApplyLook(was);
+        UndoStack.Edit.Undo(); UndoStack.Edit.Undo();
+        Assert.IsFalse(LookPresets.All.Contains(look));
+        Assert.AreEqual(sets, LookCatalog.All.Count);
+    }
+
     [TestInitialize]
     public void Start()
     {

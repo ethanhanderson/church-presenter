@@ -109,6 +109,24 @@ public static class Ui
     public static Windows.System.VirtualKeyModifiers HeldModifiers() => (KeyHeld(Windows.System.VirtualKey.Control) ? Windows.System.VirtualKeyModifiers.Control : 0)
         | (KeyHeld(Windows.System.VirtualKey.Menu) ? Windows.System.VirtualKeyModifiers.Menu : 0) | (KeyHeld(Windows.System.VirtualKey.Shift) ? Windows.System.VirtualKeyModifiers.Shift : 0);
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+    static object? _clicked;
+    static long _clickedAt;
+    /// <summary>
+    /// True for the second click of a double click on the same thing. Many people double click everything. On a button that turns something
+    /// on and off, the second click would take back the first one, and on a card it would play the start again.
+    /// </summary>
+    public static bool IsTwice(object target)
+    {
+        long now = Environment.TickCount64;
+        bool twice = Equals(_clicked, target) && now - _clickedAt < GetDoubleClickTime();
+        (_clicked, _clickedAt) = (target, now);
+        return twice;
+    }
+
+    public static bool AltDown() => KeyHeld(Windows.System.VirtualKey.Menu);
+
     /// <summary>Ctrl or Shift: a click with either selects and never cues.</summary>
     public static bool SelectModifier() => KeyHeld(Windows.System.VirtualKey.Control) || KeyHeld(Windows.System.VirtualKey.Shift);
 }

@@ -99,7 +99,7 @@ public static class Shortcuts
         new("ScreensAudience", "Turn audience screens on or off", KeyArea.Everywhere),
         new("ScreensStage", "Turn stage screens on or off", KeyArea.Everywhere),
         new("Search", "Search", KeyArea.Everywhere, "Ctrl+K"),
-        new("SampleNext", "Show the next sample content", KeyArea.Everywhere, "Ctrl+Shift+D"),
+        new("SampleNext", "Show the next sample content", KeyArea.Everywhere),
         new("PageShow", "Show page", KeyArea.Everywhere, "Ctrl+1", IsFixed: true),
         new("PageEdit", "Edit page", KeyArea.Everywhere, "Ctrl+2", IsFixed: true),
         new("Undo", "Undo a clear, a delete or an edit", KeyArea.Everywhere, "Ctrl+Z", IsFixed: true),
@@ -196,7 +196,7 @@ public static class Shortcuts
 
     /// <summary>
     /// Gives a key, or none, to a command, a macro or a group. What had the key loses it. Requires: nothing fixed has it.
-    /// For a group it is one step that Undo takes back.
+    /// It is one step that Undo takes back.
     /// </summary>
     public static void Assign(object source, string key)
     {
@@ -208,12 +208,16 @@ public static class Shortcuts
             ContentLists.Edit($"Change key of {g.Name}", g, () => { foreach (var o in lose) o.Shortcut = ""; g.Shortcut = key; }, () => { g.Shortcut = was; foreach (var o in lose) o.Shortcut = key; });
             return;
         }
-        foreach (var o in others.Append(source))
+        var all = others.Append(source).Select(o => (Of: o, Was: KeyOf(o), Now: o == source ? key : "")).Where(x => x.Was != x.Now).ToList();
+        if (all.Count == 0) return;
+        static void Give(object to, string next)
         {
-            var next = o == source ? key : "";
-            if (o is AppCommand c) Set(c, next);
-            else if (o is Macro m && m.Shortcut != next) { m.Shortcut = next; m.Touch(); }
+            if (to is AppCommand c) Set(c, next);
+            else if (to is Macro m) { m.Shortcut = next; m.Touch(); }
         }
+        var name = source switch { AppCommand c => c.Name, Macro m => m.Name, _ => "" };
+        // First the keys that go, so two never have one key.
+        UndoStack.Edit.Do($"Change key of {name}", () => { foreach (var x in all) Give(x.Of, x.Now); }, () => { foreach (var x in all.AsEnumerable().Reverse()) Give(x.Of, x.Was); }, about: source as IContent);
     }
 
     // ---- The keys of slides ----

@@ -246,13 +246,13 @@ public sealed partial class ShowPage
     void CueBinItem(BinItem i, bool ready = false)
     {
         if (i.IsMissing) _live.Announce($"{i.Name}: file missing, nothing played");
-        else _live.Cue(i.Layer, i.ToCue(), ready);
+        else if (!Controls.Ui.IsTwice(i)) _live.Cue(i.Layer, i.ToCue(), ready);
     }
 
     // ---- Props ----
     void OnPropInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItem is not PropItem p || CtrlSelect(_propSel, p)) return;
+        if (args.InvokedItem is not PropItem p || CtrlSelect(_propSel, p) || Controls.Ui.IsTwice(p)) return;
         _live.ToggleProp(p.Name);
     }
 

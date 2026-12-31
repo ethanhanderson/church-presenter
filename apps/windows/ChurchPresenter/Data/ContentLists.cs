@@ -25,17 +25,17 @@ public static class ContentLists
         return free;
     }
 
-    /// <summary>Renames an item, and everything that uses it follows. A name in use gets a number.</summary>
+    /// <summary>Renames an item as a step that Undo takes back, and everything that uses it follows. A name in use gets a number.</summary>
     public static void Rename(IContent item, string name)
     {
         // "Theme/Slide" is how a slide names its theme, so a theme's own name has no slash.
         name = item is Theme ? name.Replace('/', '-').Trim() : name.Trim();
         if (name.Length == 0 || name == item.Name) return;
-        item.Name = FreeName(item, name);
-        Publish(item);
+        var was = item.Name;
+        Edit($"Rename {was}", item, () => item.Name = FreeName(item, name), () => item.Name = FreeName(item, was));
     }
 
-    /// <summary>Puts a copy after the item. Ensures: the copy shares no id with it, so each one saves on its own.</summary>
+    /// <summary>Puts a copy after the item, as a step that Undo takes back. Ensures: the copy shares no id with it, so each one saves on its own.</summary>
     public static T Duplicate<T>(T item) where T : class, IContent
     {
         var list = ListOf(item);
@@ -47,8 +47,8 @@ public static class ContentLists
         copy.Name = FreeName(copy, $"{item.Name} copy");
         if (copy is SlideGroup g) g.Shortcut = "";
         if (copy is Theme made) made.ForNew = false;
-        list.Insert(list.IndexOf(item) + 1, copy);
-        Publish(copy);
+        int at = list.IndexOf(item) + 1;
+        Edit($"Duplicate {item.Name}", copy, () => { if (!list.Contains(copy)) list.Insert(Trash.At(at, list.Count), copy); }, () => { AppLibrary.SaveNow(); list.Remove(copy); });
         return copy;
     }
 

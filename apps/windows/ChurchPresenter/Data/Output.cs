@@ -12,6 +12,10 @@ public sealed record LayerState(bool On, string Content, LayerCue? Cue, double O
     public int Index { get; init; } = -1;
     /// <summary>The slide itself, when it has no place in the show.</summary>
     public Slide? Carried { get; init; }
+    /// <summary>What finds the slide again after a change of the running order, where Index is the place of another one.</summary>
+    internal LiveState.LivePlace? Stood { get; init; }
+    /// <summary>The slide at the place, also when the running order is another one now.</summary>
+    internal Slide? Slide => Carried ?? Stood?.Slide ?? LiveState.Current.SlideAt(Index);
 }
 
 /// <summary>
@@ -35,12 +39,17 @@ public sealed record OutputSnapshot(
     /// <summary>The slide of the service before, when that is still on the screens. It has no place in the show, so LiveSlide is -1.</summary>
     public Slide? Carried { get; init; }
     /// <summary>The slide of a layer that takes slides, also while it is off; null for none.</summary>
-    internal Slide? SlideOn(string key) => key == "slide" ? Carried ?? LiveState.Current.SlideAt(LiveSlide) : Layer(key) is var l ? l.Carried ?? LiveState.Current.SlideAt(l.Index) : null;
+    internal Slide? SlideOn(string key) => key == "slide" ? Carried ?? Layer(key).Stood?.Slide ?? LiveState.Current.SlideAt(LiveSlide) : Layer(key).Slide;
+    /// <summary>The present place in the show of the slide of a layer that takes slides, or -1.</summary>
+    internal int PlaceOf(string key) => (Layer(key).Stood, key == "slide" ? LiveSlide : Layer(key).Index) is var (stood, at) && stood is not null ? LiveState.Current.IndexOf(stood, at) : at;
     /// <summary>The key of the layer of the last slide that the operator took.</summary>
     public string Taken { get; init; } = "slide";
     /// <summary>The place of the last cue in the show, or -1, and whether the operator took it last.</summary>
     public int Cued { get; init; } = -1;
     public bool InCue { get; init; }
+    internal LiveState.LivePlace? CueStood { get; init; }
+    /// <summary>The message on the messages layer; null for none.</summary>
+    internal ShowMessage? Message { get; init; }
     public string LookOf(Screen s) => Looks.TryGetValue(s.Key, out var l) ? l : s.Look;
 
     /// <summary>Follows renamed items, so that going back to this moment still finds them.</summary>

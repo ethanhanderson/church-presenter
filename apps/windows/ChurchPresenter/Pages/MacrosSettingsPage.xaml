@@ -111,7 +111,8 @@
                     </FlyoutBase.AttachedFlyout>
                 </ComboBox>
             </StackPanel>
-            <ListView x:Name="MacroList" Grid.Row="1" SelectionMode="Single" KeyDown="OnMacroListKey" Padding="0,0,0,8"
+            <ListView x:Name="MacroList" Grid.Row="1" SelectionMode="Single" KeyDown="OnMacroListKey" PreviewKeyDown="OnMacroListPreviewKey" Padding="0,0,0,8"
+                      CanReorderItems="True" CanDragItems="True" AllowDrop="True" DragItemsCompleted="OnMacroDropped"
                       SelectionChanged="OnMacroSelected" ContainerContentChanging="OnMacroContainerChanging" AutomationProperties.Name="Macros">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="data:Macro">
@@ -120,7 +121,10 @@
                                 <MenuFlyout Opening="OnMacroMenuOpening">
                                     <MenuFlyoutItem Text="Run" Tag="{x:Bind}" Click="OnRunFromMenu"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE768;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                     <MenuFlyoutSeparator />
-                                    <MenuFlyoutItem Text="Duplicate" Tag="{x:Bind}" Click="OnDuplicateFromMenu"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Rename" Tag="{x:Bind}" Click="OnRenameFromMenu" KeyboardAcceleratorTextOverride="F2"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8AC;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Move up" Tag="{x:Bind}" Click="OnMoveUpFromMenu" KeyboardAcceleratorTextOverride="Alt+Up"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74A;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Move down" Tag="{x:Bind}" Click="OnMoveDownFromMenu" KeyboardAcceleratorTextOverride="Alt+Down"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74B;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                    <MenuFlyoutItem Text="Duplicate" Tag="{x:Bind}" Click="OnDuplicateFromMenu" KeyboardAcceleratorTextOverride="Ctrl+D"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C8;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                     <MenuFlyoutItem Text="Delete" Tag="{x:Bind}" Click="OnDeleteMacroFromMenu" KeyboardAcceleratorTextOverride="Delete"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE74D;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
                                 </MenuFlyout>
                             </Grid.ContextFlyout>
@@ -133,8 +137,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Border Grid.RowSpan="2" Width="36" Height="36" CornerRadius="6" VerticalAlignment="Top" Background="{x:Bind local:MacrosSettingsPage.Brush(Color)}">
-                                <FontIcon Glyph="{x:Bind Glyph}" FontSize="18" Foreground="White" />
+                            <Border Grid.RowSpan="2" Width="36" Height="36" CornerRadius="6" VerticalAlignment="Top" Background="{x:Bind local:MacrosSettingsPage.Brush(Color), Mode=OneWay}">
+                                <FontIcon Glyph="{x:Bind Glyph, Mode=OneWay}" FontSize="18" Foreground="White" />
                             </Border>
                             <TextBlock Grid.Column="1" Text="{x:Bind Name, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                             <Border Grid.Column="2" Style="{StaticResource KeyCapStyle}" VerticalAlignment="Top" Visibility="{x:Bind local:MacrosSettingsPage.Shown(Shortcut), Mode=OneWay}">

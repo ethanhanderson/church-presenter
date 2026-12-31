@@ -128,10 +128,19 @@ public partial class App : Application
         LiveState.Current.IsAttended = true;
     }
 
+    static readonly System.Diagnostics.Stopwatch _since = System.Diagnostics.Stopwatch.StartNew();
+    static long _counted;
+
     /// <summary>The one clock of the app: timers, macros and the automatic save go on also with no window.</summary>
     static void Tick()
     {
-        LiveState.Current.Tick();
+        // A timer comes a little late each time, and not at all while the PC sleeps. So the seconds that passed count, not the ticks.
+        var passed = _since.Elapsed;
+        int seconds = (int)Math.Min((long)passed.TotalSeconds - _counted, int.MaxValue);
+        _clock!.Interval = TimeSpan.FromMilliseconds(1005 - passed.Milliseconds);
+        if (seconds <= 0) return;
+        _counted += seconds;
+        LiveState.Current.Tick(seconds);
         AppLibrary.Tick();
         // Nobody closes an app with no window, so it ends itself, but never with changes that are only in memory.
         if (Window is null && !AgentServer.IsBusy && DateTime.Now - AgentServer.LastUsed > IdleEnd && AppLibrary.SaveNow()) End();

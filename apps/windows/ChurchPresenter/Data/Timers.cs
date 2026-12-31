@@ -4,6 +4,9 @@ namespace ChurchPresenter.Data;
 
 public enum TimerKind { Countdown, CountdownTo, Elapsed }
 
+/// <summary>What the user sets for a timer.</summary>
+public sealed record TimerSetup(string Name, TimerKind Kind, double Duration, TimeSpan Target, double CueAt, bool AllowOverrun);
+
 /// <summary>
 /// A show timer: a countdown of a set length, a countdown to a time of day, or a count up.
 /// LiveState.Tick drives it, so it keeps time on every page. When a countdown reaches zero it raises its end once:
@@ -16,8 +19,7 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     [JsonIgnore] public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
     string _name = "";
-    /// <summary>Set only before the timer is in the list: a restore renames it when its name was taken meanwhile.</summary>
-    public string Name { get => _name; set => Set(ref _name, value); }
+    public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(PlayTip)); Raise(nameof(StateName)); } } }
     public TimerKind Kind { get; set; }
     /// <summary>Countdown length in seconds.</summary>
     public double Duration { get; set; }
@@ -44,7 +46,23 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     public bool HasEnd => Kind != TimerKind.Elapsed;
     public string Shows { get; set; } = "";
 
+    /// <summary>All settings together. A new kind starts from the beginning; else the timer keeps what it has counted.</summary>
+    internal TimerSetup Setup
+    {
+        get => new(Name, Kind, Duration, Target, CueAt, AllowOverrun);
+        set
+        {
+            bool otherKind = Kind != value.Kind;
+            (Name, Kind, Duration, Target, CueAt) = (value.Name, value.Kind, value.Duration, value.Target, value.CueAt);
+            AllowOverrun = value.AllowOverrun;
+            if (otherKind) Reset();
+            Edited();
+        }
+    }
+
     double _elapsed;
+    /// <summary>Countdown to a time only: the seconds that the operator gave or took. A reset ends them.</summary>
+    double _shift;
     bool _running, _ended;
     /// <summary>
     /// Countdown to a time only: the value shown while stopped. Null until the first stop or reset, so a new timer
@@ -64,8 +82,8 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     public bool CanReset => _ended || Kind switch
     {
         TimerKind.CountdownTo => !IsRunning && _held is { } h && Math.Abs(h - Live(DateTime.Now)) >= 1,
-        _ => _elapsed > 0,
-    };
+        _ => _elapsed != 0,
+    } || _shift != 0;
 
     /// <summary>
     /// Seconds to the target time by the clock, before any hold at zero. The target is the nearest time of day with that
@@ -78,7 +96,7 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
         var left = now.Date + Target - now;
         if (left < TimeSpan.FromHours(-12)) left += TimeSpan.FromDays(1);
         else if (left > TimeSpan.FromHours(12)) left -= TimeSpan.FromDays(1);
-        return left.TotalSeconds;
+        return left.TotalSeconds + _shift;
     }
 
     /// <summary>
@@ -105,7 +123,7 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     /// </summary>
     public string TargetText => Kind switch
     {
-        TimerKind.CountdownTo => $"Until {DateTime.Today.Add(Target):h:mm tt}",
+        TimerKind.CountdownTo => $"Until {DateTime.Today.Add(Target).AddSeconds(_shift):h:mm tt}",
         TimerKind.Elapsed when CueAt > 0 => $"Up to {Format(CueAt)}",
         _ => "",
     };
@@ -138,17 +156,34 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     /// </summary>
     public void Reset()
     {
-        _elapsed = 0;
+        _elapsed = _shift = 0;
         _ended = false;
         if (Kind == TimerKind.CountdownTo) _held = Live(DateTime.Now);
+        Raise(nameof(TargetText));
         Paint(DateTime.Now);
     }
 
-    /// <summary>Moves the timer one second. Returns true once, on the tick that reaches zero.</summary>
-    public bool Tick(DateTime now)
+    /// <summary>
+    /// Gives a timer more seconds, or takes some with a minus, until its next reset. A countdown that has reached zero and stopped goes on
+    /// when it gets time again.
+    /// </summary>
+    public void AddTime(double seconds)
+    {
+        bool stoppedAtEnd = !IsRunning && _ended && !AllowOverrun;
+        if (Kind == TimerKind.CountdownTo) { _shift += seconds; if (!IsRunning) _held = (_held ?? Live(DateTime.Now) - seconds) + seconds; }
+        else if (Kind == TimerKind.Countdown) _elapsed -= seconds;
+        else _elapsed = Math.Max(0, _elapsed + seconds);
+        if (HasEnd && Value(DateTime.Now) > 0) { _ended = false; if (stoppedAtEnd) IsRunning = true; }
+        Raise(nameof(TargetText));
+        Paint(DateTime.Now);
+    }
+
+    /// <summary>Moves the timer on. Returns true once, on the tick that reaches zero.</summary>
+    /// <param name="seconds">The seconds since the last tick.</param>
+    public bool Tick(DateTime now, int seconds = 1)
     {
         bool counting = IsRunning;
-        if (IsRunning && Kind != TimerKind.CountdownTo) _elapsed++;
+        if (IsRunning && Kind != TimerKind.CountdownTo) _elapsed += seconds;
         var v = Value(now);
         // A countdown that may not pass zero stops there, holding 00:00.
         if (IsRunning && !AllowOverrun && v <= 0 && Kind != TimerKind.Elapsed)
@@ -164,7 +199,14 @@ public sealed class ShowTimer : Observable, ISelectable, IContent
     }
 
     /// <summary>Call after a change to the kind, the length or the target. The timer keeps what it has counted.</summary>
-    public void Edited() { Raise(nameof(HasEnd)); Raise(nameof(TargetText)); Paint(DateTime.Now); }
+    public void Edited()
+    {
+        // A new target shows its real time, not the time that the old one stopped at.
+        if (!IsRunning) _held = null;
+        if (Value(DateTime.Now) > 0) _ended = false;
+        Raise(nameof(HasEnd)); Raise(nameof(TargetText));
+        Paint(DateTime.Now);
+    }
 
     /// <summary>The seconds that a running countdown to a time had at its start, because nothing else says what the whole way is.</summary>
     double _whole;

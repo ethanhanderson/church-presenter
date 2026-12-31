@@ -15,6 +15,8 @@ abstract class CaptureTarget : Stream
 
     /// <summary>Why the capture cannot go on, in words for the operator. Empty while it can.</summary>
     public string Problem { get => _problem; protected set => _problem = value; }
+    /// <summary>Something can arrive: a stream reached its server.</summary>
+    public virtual bool IsReady => true;
     /// <summary>Why nothing arrives now. The target tries again by itself. Empty while all is well.</summary>
     public virtual string Trouble => "";
     /// <summary>What the operator can look for later: the file.</summary>
@@ -138,9 +140,10 @@ sealed class StreamTarget : CaptureTarget
     readonly CancellationTokenSource _stop = new();
     readonly Task _work;
     Mp4Fragments _from = new();
-    volatile string _trouble = "it connects";
-    volatile bool _sends, _ended;
+    volatile string _trouble = "";
+    volatile bool _sends, _ended, _worked;
 
+    public override bool IsReady => _worked;
     public override string Trouble => _trouble;
     /// <summary>Raised on any thread when <see cref="Trouble"/> or the problem changed.</summary>
     public event Action? Changed;
@@ -148,7 +151,7 @@ sealed class StreamTarget : CaptureTarget
     /// <exception cref="InputFeed.Problem">The address is none of RTMP.</exception>
     public StreamTarget(string server, string key, CaptureFormat format)
     {
-        _server = Check(server) ?? throw new InputFeed.Problem("the server address must start with rtmp:// or rtmps://");
+        _server = Check(server) ?? throw new InputFeed.Problem($"it needs {WhyNot(server)}");
         if (key.Trim().Length == 0) throw new InputFeed.Problem("the stream key is missing");
         (_key, _format) = (key.Trim(), format);
         _work = Task.Run(WorkAsync);
@@ -157,6 +160,16 @@ sealed class StreamTarget : CaptureTarget
     /// <summary>The address when it is one that a stream can go to, or null.</summary>
     public static Uri? Check(string server) =>
         Uri.TryCreate(server.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "rtmp" or "rtmps" && uri!.Host.Length > 0 && uri.AbsolutePath.Trim('/').Length > 0 ? uri : null;
+
+    /// <summary>What is wrong with an address, in words that follow "needs"; empty when it is good.</summary>
+    public static string WhyNot(string server)
+    {
+        server = server.Trim();
+        if (Check(server) is not null) return "";
+        if (server.Length == 0) return "a server address";
+        if (!server.StartsWith("rtmp://", StringComparison.OrdinalIgnoreCase) && !server.StartsWith("rtmps://", StringComparison.OrdinalIgnoreCase)) return "a server address that starts with rtmp:// or rtmps://";
+        return "the whole server address, with the part after the name of the server, such as /live2 or /app";
+    }
 
     // ---- The thread of the capture ----
 
@@ -200,7 +213,6 @@ sealed class StreamTarget : CaptureTarget
     async Task WorkAsync()
     {
         double pause = FirstPause;
-        bool worked = false;
         while (!_ended && !_stop.IsCancellationRequested)
         {
             try
@@ -222,15 +234,15 @@ sealed class StreamTarget : CaptureTarget
                 using var session = new Session(link, _stop.Token);
                 await session.PublishAsync(_server, _key, over.Token);
                 over.CancelAfter(Timeout.InfiniteTimeSpan);
-                (worked, pause) = (true, FirstPause);
+                (_worked, pause) = (true, FirstPause);
                 _sends = true;
                 Say("");
                 await SendAsync(session);
                 await session.LeaveAsync(_key);
                 return;
             }
-            catch (Refused e) when (!worked) { Problem = Hide($"the server refused the stream: {e.Message}"); Changed?.Invoke(); return; }
-            catch (AuthenticationException) when (!worked) { Problem = "the server has no valid certificate"; Changed?.Invoke(); return; }
+            catch (Refused e) when (!_worked) { Problem = Hide($"the server refused the stream: {e.Message}"); Changed?.Invoke(); return; }
+            catch (AuthenticationException) when (!_worked) { Problem = "the server has no valid certificate"; Changed?.Invoke(); return; }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
             catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or InvalidDataException or Refused or AuthenticationException or ArgumentException or IndexOutOfRangeException)
             {
@@ -238,7 +250,7 @@ sealed class StreamTarget : CaptureTarget
                 {
                     SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain } => $"there is no server {_server.Host}, or no internet",
                     Refused => $"the server refused the stream: {e.Message}",
-                    _ => worked ? "the connection broke" : $"{_server.Host} does not answer",
+                    _ => _worked ? "the connection broke" : $"{_server.Host} does not answer",
                 }));
             }
             _sends = false;

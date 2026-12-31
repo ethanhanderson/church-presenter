@@ -198,10 +198,11 @@ public sealed partial class LooksSettingsPage : Page
 
     void OnMakeLive(object sender, RoutedEventArgs e) { if (_look is not null) { _live.ApplyLook(_look.Name); FillBar(); } }
 
-    /// <summary>A new look holds what the screens show now, so adding one changes no screen.</summary>
+    /// <summary>A new look holds what the screens show now, on layer sets of its own. It goes live when the operator says so.</summary>
     void OnAddLook(object sender, RoutedEventArgs e)
     {
-        _look = _live.SaveLook(Library.FreeName("New look", LookPresets.All.Select(l => l.Name)));
+        if (Ui.IsTwice(sender)) return;
+        _look = LookEdits.Add();
         Fill();
     }
 

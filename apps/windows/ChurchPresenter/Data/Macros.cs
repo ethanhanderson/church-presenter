@@ -605,13 +605,15 @@ public sealed class Macro : Observable, ISelectable, IContent
     /// The steps from an If or a Repeat to its End, by their places. Requires: open is the place of an If or a Repeat. Else is the place of
     /// the If's own Else, or null. Without an End, the block goes to the last step and is not closed.
     /// </summary>
-    public (int? Else, int End, bool IsClosed) BlockAt(int open)
+    public (int? Else, int End, bool IsClosed) BlockAt(int open) => BlockAt(Steps, open);
+
+    internal static (int? Else, int End, bool IsClosed) BlockAt(IReadOnlyList<MacroStep> steps, int open)
     {
         int depth = 0;
         int? other = null;
-        for (int j = open + 1; j < Steps.Count; j++)
+        for (int j = open + 1; j < steps.Count; j++)
         {
-            switch (Steps[j])
+            switch (steps[j])
             {
                 case IfStep or RepeatStep: depth++; break;
                 case ElseStep when depth == 0: other ??= j; break;
@@ -619,7 +621,7 @@ public sealed class Macro : Observable, ISelectable, IContent
                 case EndStep: depth--; break;
             }
         }
-        return (other, Steps.Count - 1, false);
+        return (other, steps.Count - 1, false);
     }
 
     /// <summary>Sets each step's depth from the If, Repeat, Else and End steps, and which steps are off. Returns a structure problem, or null.</summary>

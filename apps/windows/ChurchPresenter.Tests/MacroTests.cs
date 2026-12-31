@@ -87,6 +87,134 @@ public sealed class MacroTests
     }
 
     [TestMethod]
+    public void AnEditWhileAMacroWaitsSkipsNoStep()
+    {
+        var m = Add("Edited", Say("one"), new WaitStep { Seconds = 1 }, Put("two", "1"), Put("three", "1"));
+        Live.RunMacro(m);
+        m.Steps.RemoveAt(0);
+        m.Steps.Insert(0, Say("new")); m.Steps.Insert(0, Say("new"));
+        Assert.AreEqual(2, m.Steps.IndexOf(m.Steps.OfType<WaitStep>().Single()));
+        Live.Tick();
+        Assert.AreEqual((1.0, 1.0, "one"), (Number("two"), Number("three"), Live.StageMessage));
+    }
+
+    [TestMethod]
+    public void OneUndoTakesBackAMacroThatStartedAgain()
+    {
+        var m = Add("Twice", Say("one"), new WaitStep { Seconds = 1 }, Say("two"));
+        Live.SetStageMessage("before");
+        Live.RunMacro(m);
+        Live.RunMacro(m);
+        Live.Tick();
+        Assert.AreEqual("two", Live.StageMessage);
+        Live.UndoMacro(Live.History.First(h => h.IsMacro));
+        Assert.AreEqual("before", Live.StageMessage);
+    }
+
+    [TestMethod]
+    public void APausedVideoDidNotEnd()
+    {
+        Live.Cue("media", new LayerCue("Clip", MediaKind.Video, Duration: 5));
+        var m = Add("After", new WaitMediaStep { Layer = "media" }, Say("ended"));
+        Live.RunMacro(m);
+        var t = Live.Transport.First(t => t.LayerKey == "media");
+        t.IsPlaying = false;
+        Live.Tick(); Live.Tick();
+        Assert.IsTrue(m.IsRunning);
+        t.IsPlaying = true;
+        for (int i = 0; i < 6; i++) Live.Tick();
+        Assert.AreEqual((false, "ended"), (m.IsRunning, Live.StageMessage));
+    }
+
+    [TestMethod]
+    public void ALoopThatWaitsGoesOnAndOneThatDoesNotStops()
+    {
+        var waits = Add("Waits", new RepeatStep { Times = "600" }, new WaitStep { Seconds = 1 }, Put("passes", "passes + 1"), new EndStep());
+        Live.SetVariable("passes", 0.0);
+        Live.RunMacro(waits);
+        for (int i = 0; i < 600; i++) Live.Tick();
+        Assert.AreEqual((600.0, false), (Number("passes"), waits.IsRunning));
+        var fast = Add("Fast", new RepeatStep { Times = "1000000000000" }, Put("fast", "fast + 1"), new EndStep());
+        Live.SetVariable("fast", 0.0);
+        Live.RunMacro(fast);
+        Assert.IsFalse(fast.IsRunning);
+        Assert.IsTrue(fast.Log.Any(l => l.StartsWith("More than", StringComparison.Ordinal)), string.Join("|", fast.Log));
+    }
+
+    [TestMethod]
+    public void ADryRunLeavesTheClocksOfTheSlidesAlone()
+    {
+        var item = Song;
+        item.Seconds = 30;
+        Live.TakeItem(item);
+        for (int i = 0; i < 6; i++) Live.Tick();
+        int? left = Live.SecondsLeft(item);
+        Assert.IsTrue(left is < 30, $"{left}");
+        Live.DryRun(Add("Looks", new GoToStep { Pick = SlidePick.Next }));
+        Assert.AreEqual(left, Live.SecondsLeft(item));
+    }
+
+    [TestMethod]
+    public void ChangesOfTheMacroListUndo()
+    {
+        var (a, b, c) = (Add("A"), Add("B"), Add("C"));
+        a.Collections.Add("Band");
+        Live.MacroCollections.Add("Band");
+        var caller = Add("Caller", new RunMacroStep { Macro = "A" });
+        ContentNames.Sync();
+        int count = Live.Macros.Count;
+
+        var copy = MacroCommands.Duplicate(a);
+        Assert.AreEqual(Live.Macros.IndexOf(a) + 1, Live.Macros.IndexOf(copy));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(count, Live.Macros.Count);
+
+        MacroCommands.BeginName(a);
+        a.Name = "First";
+        MacroCommands.EndName();
+        Assert.AreEqual("First", ((RunMacroStep)caller.Steps[0]).Macro);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("A", "A"), (a.Name, ((RunMacroStep)caller.Steps[0]).Macro));
+
+        // The list shows only B and C, and C goes before B.
+        MacroCommands.MoveAsShown(c, new[] { c, b });
+        Assert.AreEqual(Live.Macros.IndexOf(b) - 1, Live.Macros.IndexOf(c));
+        UndoStack.Edit.Undo();
+        Assert.IsLessThan(Live.Macros.IndexOf(c), Live.Macros.IndexOf(b));
+
+        MacroCommands.RemoveCollection("Band");
+        Assert.IsEmpty(a.Collections);
+        Trash.Undo("macros");
+        Assert.IsTrue(Live.MacroCollections.Contains("Band") && a.Collections.Contains("Band"));
+        Assert.IsTrue(MacroCommands.RenameCollection("Band", "Music"));
+        UndoStack.Edit.Undo();
+        Assert.IsTrue(Live.MacroCollections.Contains("Band") && a.Collections.Contains("Band"));
+
+        a.Shortcut = "Ctrl+Shift+F9";
+        CollectionAssert.AreEqual(new[] { a }, MacroCommands.Matching("Band", "shift+f9"));
+    }
+
+    [TestMethod]
+    public void AStepOfALayerThatIsGoneDoesNotHoldTheMacro()
+    {
+        var m = Add("Old layer", new LockStep { Layer = "gone", Lock = true }, new ClearStep { Layers = ["gone"] }, new WaitMediaStep { Layer = "gone" }, Say("after"));
+        Live.RunMacro(m);
+        Assert.AreEqual((false, "after"), (m.IsRunning, Live.StageMessage));
+        Assert.AreEqual(2, Live.DryRun(m).Notes.Count(Live.DrySkips.Contains));
+    }
+
+    [TestMethod]
+    public void AConditionReadsOnlyWhatItNeeds()
+    {
+        Live.SetVariable("x", 0.0);
+        Assert.AreEqual(false, Script.Evaluate("x != 0 and 10 / x > 2", Live));
+        Assert.AreEqual(true, Script.Evaluate("x == 0 or 10 / x > 2", Live));
+        Assert.ThrowsExactly<ScriptError>(() => Script.Evaluate("x == 0 or (", Live));
+        Assert.ThrowsExactly<ScriptError>(() => Script.Evaluate(new string('(', 100_000), Live), "a full stack would end the app");
+        Assert.ThrowsExactly<ScriptError>(() => Script.Evaluate(new string('-', 100_000) + "1", Live));
+    }
+
+    [TestMethod]
     public void AMacroWaitsForTheEndOfAnother()
     {
         var other = Add("Other", new WaitStep { Seconds = 2 }, Say("other"));

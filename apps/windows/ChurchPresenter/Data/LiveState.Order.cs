@@ -142,9 +142,10 @@ public sealed partial class LiveState
             if (SectionOf(item) is not { } now) return;
             var held = Spots.Where(spot => On(spot) is { } s && s.Item == item && Shows(spot, s)).Select(spot => (Spot: spot, Slide: On(spot))).ToList();
             arrangement = item.Arrangement;
+            var after = ItemsAfter(item);
             now.Remove(item);
             Library.LeaveService(item);
-            foreach (var (spot, slide) in held) spot.Set(-1, slide);
+            foreach (var (spot, slide) in held) { spot.Set(-1, slide); spot.After = after; }
             RebuildSlides();
         });
     }

@@ -18,7 +18,7 @@ public sealed partial class AudioRoutingPage : Page
     public AudioRoutingPage()
     {
         InitializeComponent();
-        Unloaded += (_, _) => { if (_o is not null) _o.RoutesChanged -= Build; };
+        Unloaded += (_, _) => { if (_o is null) return; _o.RoutesChanged -= Build; _o.StopTones(); };
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -31,8 +31,8 @@ public sealed partial class AudioRoutingPage : Page
         Build();
     }
 
-    void OnAuto(object sender, RoutedEventArgs e) => _o.AutoRoute();
-    void OnClear(object sender, RoutedEventArgs e) => _o.ClearRoutes();
+    void OnAuto(object sender, RoutedEventArgs e) => _o.EditRoutes("Usual routes", _o.AutoRoute);
+    void OnClear(object sender, RoutedEventArgs e) => _o.EditRoutes("Clear the routes", _o.ClearRoutes);
     void OnUnmuteAll(object sender, RoutedEventArgs e) => _o.UnmuteAll();
     void OnClearSolo(object sender, RoutedEventArgs e) => _o.ClearSolo();
 
@@ -84,7 +84,7 @@ public sealed partial class AudioRoutingPage : Page
                 int dev = d;
                 var cell = new CheckBox { Style = Res<Style>("RouteCellStyle"), IsChecked = _o.IsRouted(ch, dev) };
                 AutomationProperties.SetName(cell, $"{name} to {_o.Device.Name} channel {dev}");
-                cell.Click += (_, _) => Quiet(() => _o.SetRoute(ch, dev, cell.IsChecked == true));
+                cell.Click += (_, _) => Quiet(() => _o.EditRoutes("Route", () => _o.SetRoute(ch, dev, cell.IsChecked == true)));
                 Put(cell, row, FirstCell + d - 1);
             }
         }

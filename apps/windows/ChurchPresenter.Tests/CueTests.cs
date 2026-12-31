@@ -98,6 +98,140 @@ public sealed class CueTests
     }
 
     [TestMethod]
+    public void TheHistoryGoesBackToASlideNotToAPlace()
+    {
+        var song = Song;
+        Live.TakeItem(song);
+        var (slide, before) = (Live.LiveSlide, Live.History[0]);
+        var other = Live.Items.Last(i => i.HasWords && i != song);
+        Live.TakeItem(other);
+        Live.MoveItem(other, Live.Service[0], 0);
+        Assert.AreEqual(other, Live.LiveItem, "the live slide stays through an edit");
+        Assert.AreEqual(slide, before.After.SlideOn("slide"), "the picture of that moment has the same words");
+        Live.Restore(before);
+        Assert.AreEqual((slide, At(song)), (Live.LiveSlide, Live.TakenIndex));
+
+        // It is not in the service any more: it comes back, and Next goes on after its old place.
+        Live.TakeItem(other);
+        Live.RemoveItem(song);
+        Live.Restore(before);
+        Assert.AreEqual((slide, -1), (Live.LiveSlide, Live.TakenIndex));
+    }
+
+    [TestMethod]
+    public void NextGoesOnWhereTheRemovedItemStood()
+    {
+        var items = Live.Items.Where(i => i.HasWords).ToList();
+        var (gone, after) = (items[^2], Live.Items.SkipWhile(i => i != items[^2]).Skip(1).First());
+        Live.TakeItem(gone);
+        Live.Clear("slide");
+        Live.RemoveItem(gone);
+        Assert.AreEqual(after, Live.Slides[Live.SlideBeside(1)!.Value].Item);
+        Assert.AreEqual(Live.SlideBeside(1) - 1, Live.SlideBeside(-1));
+        // Another edit in between does not lose the place, and an undo brings the item back as the place.
+        Live.MoveItem(Live.Items.First(), Live.Service[0], 1);
+        Assert.AreEqual(after, Live.Slides[Live.SlideBeside(1)!.Value].Item);
+        Trash.Undo("service");
+        Assert.AreEqual(gone, Live.TakenItem);
+    }
+
+    [TestMethod]
+    public void AMessageComesBackAsAMessage()
+    {
+        var m = Live.Messages[0];
+        m.AutoHide = 20;
+        Live.ShowMessage(m);
+        var up = Live.History[0];
+        Live.Clear("msg");
+        Assert.IsFalse(m.IsShowing);
+        Live.Undo();
+        Assert.IsTrue(m.IsShowing, "undo of the clear");
+        Live.Tick();
+        Assert.AreEqual(19, m.HideLeft);
+        Live.HideMessage();
+        Live.Restore(up);
+        Assert.AreEqual((true, 20.0), (m.IsShowing, m.HideLeft), "the history");
+    }
+
+    [TestMethod]
+    public void ALayerThatIsGoneStopsNoUndoAndNoStep()
+    {
+        var layer = Live.AddLayer("Note", LayerKind.Text);
+        Live.SetLayer(layer.Key, "Hello");
+        Live.TakeItem(Song);
+        Live.Clear("slide", layer.Key);
+        Live.RemoveLayer(layer.Key);
+        Live.Undo();
+        Assert.IsTrue(Live.L("slide").IsOn);
+
+        var cue = CueAfterSong(new ClearStep { Layers = [layer.Key, "slide"] }, new StageMessageStep { Text = "After" });
+        Live.TakeItem(cue);
+        Assert.AreEqual((false, "After"), (Live.L("slide").IsOn, Live.StageMessage));
+        // A layer that is off is prepared, and does not come on by itself.
+        var next = Live.AddLayer("Next", LayerKind.Text);
+        Live.PrepareLayer(next.Key, "Soon");
+        Assert.AreEqual((false, "Soon"), (next.IsOn, next.Content));
+    }
+
+    [TestMethod]
+    public void TimersKeepTheirCountThroughAnEditAndAStall()
+    {
+        var t = new ShowTimer { Name = "Sermon", Duration = 300 };
+        Live.AddTimer(t);
+        t.Start();
+        Live.Tick(seconds: 60);
+        Assert.AreEqual("04:00", t.Text, "a stall costs no time");
+        Live.EditTimer(t, new("Message", TimerKind.Countdown, 600, default, 0, false));
+        Assert.AreEqual(("Message", "09:00", true), (t.Name, t.Text, t.IsRunning));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("Sermon", "04:00"), (t.Name, t.Text));
+        t.AddTime(120);
+        Assert.AreEqual("06:00", t.Text);
+        t.Reset();
+        Assert.AreEqual("05:00", t.Text, "the length itself did not change");
+        t.AllowOverrun = false;
+        Live.Tick(seconds: 400);
+        Assert.IsFalse(t.IsRunning);
+        t.AddTime(60);
+        Assert.AreEqual(("01:00", true), (t.Text, t.IsRunning));
+
+        var until = new ShowTimer { Name = "Start", Kind = TimerKind.CountdownTo, Target = DateTime.Now.AddMinutes(10).TimeOfDay };
+        until.AddTime(-60);
+        Assert.AreEqual(540, until.Value(DateTime.Now), 2);
+        until.Reset();
+        Assert.AreEqual(600, until.Value(DateTime.Now), 2);
+        UndoStack.Edit.Undo();
+        Assert.IsFalse(Live.Timers.Contains(t));
+    }
+
+    [TestMethod]
+    public void AnEditOfAMessageUndoesWithWhatWasTyped()
+    {
+        var m = new ShowMessage { Name = "Child" };
+        m.SetTemplate("Child {Number} please");
+        Live.AddMessage(m);
+        m.Fields[0].Value = "42";
+        Live.ShowMessage(m);
+        Live.EditMessage(m, "Parents", "Come to the {Place}", 10);
+        Assert.AreEqual("Come to the …", Live.L("msg").Content);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("Child", "Child 42 please", 0.0), (m.Name, Live.L("msg").Content, m.AutoHide));
+        UndoStack.Edit.Undo();
+        Assert.IsFalse(Live.L("msg").IsOn || Live.Messages.Contains(m));
+    }
+
+    [TestMethod]
+    public void AReferenceNeverBecomesAnotherOne()
+    {
+        Assert.IsNull(Scripture.Match("Isaiah 9:6", out _));
+        Assert.IsNull(Scripture.Match("John 3:99", out _));
+        var p = Scripture.Match("jn3:16, 18-19", out var verses)!;
+        CollectionAssert.AreEqual(new[] { 16, 18, 19 }, verses.Select(v => v.Number).ToArray());
+        Assert.AreEqual("John 3:16, 18–19", Scripture.Reference(p, verses));
+        Assert.ThrowsExactly<ArgumentException>(() => Live.AddScripture("Isaiah 9:6", "KJV", verses));
+    }
+
+    [TestMethod]
     public void ACuePlaysMediaAndStaysAfterARestart()
     {
         var name = MediaBin.Items.First(i => i is { Kind: MediaKind.Image, IsMissing: false }).Name;

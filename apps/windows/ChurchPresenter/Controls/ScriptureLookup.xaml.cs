@@ -35,17 +35,25 @@ public sealed partial class ScriptureLookup : UserControl
     public ScriptureOptions Options => new(
         Per3.IsChecked ? 3 : Per2.IsChecked ? 2 : 1, NumbersItem.IsChecked, ReferenceItem.IsChecked);
 
-    /// <summary>Opens a chapter and selects the verses in the reference, or the whole chapter when it names none.</summary>
+    /// <summary>
+    /// Opens a chapter and selects the verses in the reference, or the whole chapter when it names none. A reference that the app has not
+    /// shows no verses, so nobody adds another passage than the typed one.
+    /// </summary>
     public void Load(string reference)
     {
-        RefBox.Text = reference;
-        var (p, from, to) = Scripture.Find(reference);
-        _passage = p;
-        Heading.Text = p.Heading;
-        VerseList.ItemsSource = p.Verses;
+        if (RefBox.Text != reference) RefBox.Text = reference;
+        Show(reference);
+    }
+
+    void Show(string reference)
+    {
+        var p = Scripture.Match(reference, out var verses);
+        if (p is null) Heading.Text = reference.Trim().Length == 0 ? "Type a reference" : $"“{reference.Trim()}” is not in this app";
+        else (_passage, Heading.Text) = (p, p.Heading);
+        VerseList.ItemsSource = p?.Verses;
         VerseList.SelectedItems.Clear();
-        foreach (var v in p.Verses)
-            if (from is null || (v.Number >= from && v.Number <= (to ?? from))) VerseList.SelectedItems.Add(v);
+        foreach (var v in verses) VerseList.SelectedItems.Add(v);
+        if (verses.Count > 0) VerseList.ScrollIntoView(verses[0]);
         UpdateCount();
     }
 
@@ -75,7 +83,10 @@ public sealed partial class ScriptureLookup : UserControl
 
     void OnRefTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
-        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput) sender.ItemsSource = Scripture.Suggestions(sender.Text.Trim()).ToList();
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        sender.ItemsSource = Scripture.Suggestions(sender.Text.Trim()).ToList();
+        // The verses follow the typing, so the button under them always adds what the box says.
+        Show(sender.Text);
     }
 
     void OnRefSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) => Load(args.ChosenSuggestion as string ?? args.QueryText);

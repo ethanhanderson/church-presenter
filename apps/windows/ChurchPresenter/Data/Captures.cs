@@ -63,7 +63,7 @@ public sealed class CapturePreset : Observable, IContent
     /// <summary>Why it cannot start, in words that follow its name, or empty.</summary>
     public string Missing() =>
         Screen.Length > 0 && LiveState.Current.Screens.All(s => s.Key != Screen) ? "needs a screen, because its screen is deleted" :
-        !IsStream ? "" : Controls.Rendering.StreamTarget.Check(Server) is null ? "needs a server address that starts with rtmp:// or rtmps://" : StreamKeys.Has(this) ? "" : "needs its stream key";
+        !IsStream ? "" : Controls.Rendering.StreamTarget.WhyNot(Server) is { Length: > 0 } why ? $"needs {why}" : StreamKeys.Has(this) ? "" : "needs its stream key";
 }
 
 /// <summary>The recordings and streams of the open library.</summary>
@@ -124,7 +124,7 @@ public sealed class CaptureRun(CapturePreset preset, CapturePreset settings) : O
     /// <summary>For a line under its name.</summary>
     public string Line => State switch
     {
-        CaptureState.Starting => "Starts…",
+        CaptureState.Starting => Settings.IsStream ? $"Connects…{(Trouble.Length > 0 ? $" · {Trouble}" : "")}" : "Starts…",
         CaptureState.Stopping => "Finishes…",
         CaptureState.Failed => $"Stopped: {Trouble}",
         _ => $"{(Settings.IsStream ? "Live" : "Recording")} · {Time}{(Trouble.Length > 0 ? $" · {Trouble}" : "")}",

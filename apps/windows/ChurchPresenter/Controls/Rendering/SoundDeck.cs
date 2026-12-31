@@ -189,6 +189,9 @@ static class SoundDeck
     /// </summary>
     public static async Task<string> Test(AudioOutput output)
     {
+        var why = !output.IsOn ? $"{output.Title} is off." : output.IsMuted ? $"{output.Title} is muted." : output.Volume <= 0 ? $"The volume of {output.Title} is 0." : output.RouteCount == 0 ? "No channel has a route to the device. Look at Channel routing."
+            : Enumerable.Range(1, Setup.ChannelCount).All(c => !output.IsHeard(c) || !output.Routes.Any(r => r.App == c && !output.IsDeviceMuted(r.Device))) ? "All channels with a route are muted under Channel routing." : "";
+        if (why.Length > 0) return why;
         var item = new BinItem { IsAudio = true, Name = "The test sound", Kind = MediaKind.Audio, File = Path.Combine(AppContext.BaseDirectory, "Assets", "Samples", "Soft chime.m4a") };
         // The first channels that go to the device, because the first pair can have no route.
         int pair = Enumerable.Range(0, Setup.PairCount).FirstOrDefault(p => SoundPath.Of(output, p).Routes.Length > 0);
