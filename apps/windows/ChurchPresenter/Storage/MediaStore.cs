@@ -31,6 +31,9 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
         [".mp3"] = MediaType.Audio, [".wav"] = MediaType.Audio, [".m4a"] = MediaType.Audio, [".aac"] = MediaType.Audio, [".flac"] = MediaType.Audio, [".wma"] = MediaType.Audio, [".ogg"] = MediaType.Audio,
     };
 
+    /// <summary>Up to here it takes no time to read a file whole.</summary>
+    const long SmallFile = 4 << 20;
+
     // One pass at a time: two passes would choose the same free name. A new cue for a known file also waits, or a cleanup that
     // runs at that moment could delete the file.
     readonly Lock _gate = new();
@@ -66,7 +69,7 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
                     db.Cues.Add(cue);
                     return cue;
                 });
-                Organize();
+                Organize(new[] { cue.FileId });
                 return cue;
             }
         }
@@ -94,16 +97,18 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
             lock (_gate)
             {
                 bool stored = file is not null && IsStored(file);
-                store.Write(db =>
+                var added = store.Write(db =>
                 {
                     var now = DateTime.UtcNow;
-                    db.Cues.Add(new StoredCue
+                    var cue = new StoredCue
                     {
                         Id = id, IsAudio = isAudio, FileId = file is not null ? Own(db, file, stored).Id : here ? known!.Id : null,
                         Name = Path.GetFileNameWithoutExtension(name), CreatedAt = now, ModifiedAt = now, DeletedAt = now, Order = (db.Cues.Max(c => (int?)c.Order) ?? 0) + 1,
-                    });
+                    };
+                    db.Cues.Add(cue);
+                    return cue;
                 });
-                Organize();
+                Organize(new[] { added.FileId });
             }
         }
         finally { if (file is not null) Discard(file); }
@@ -112,6 +117,7 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
     /// <summary>Brings back deleted cues with other settings, all in one pass. Requires: each of them is in the store.</summary>
     public void Arrive(IReadOnlyList<(Guid Id, Action<StoredCue> SetUp)> cues)
     {
+        var changed = new List<Guid?>();
         store.Write(db =>
         {
             foreach (var (id, setUp) in cues)
@@ -121,10 +127,11 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
                 if (c.FolderId is { } folder && db.Folders.Find(folder) is null) c.FolderId = null;
                 c.Name = UniqueName(db, c.Name, id);
                 (c.DeletedAt, c.ModifiedAt) = (null, DateTime.UtcNow);
+                changed.Add(c.FileId);
                 db.SaveChanges();
             }
         });
-        Organize();
+        Organize(changed);
     }
 
     /// <summary>
@@ -248,18 +255,22 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
     // ---- Changes to cues ----
 
     /// <summary>Changes one cue and moves its file to match. Ensures: the name is not empty and no other cue has it. Returns the stored cue.</summary>
-    public StoredCue Update(Guid id, Action<StoredCue> change)
+    public StoredCue Update(Guid id, Action<StoredCue> change) => Update(new[] { id }, change)[0];
+
+    /// <summary>The same change to several cues, in one pass over the files.</summary>
+    public IReadOnlyList<StoredCue> Update(IReadOnlyCollection<Guid> ids, Action<StoredCue> change)
     {
-        var cue = store.Write(db =>
+        var cues = store.Write(db => ids.Select(id =>
         {
             var c = db.Cues.Single(c => c.Id == id);
+            var name = c.Name;
             change(c);
-            c.Name = UniqueName(db, c.Name, id);
+            if (c.Name != name) c.Name = UniqueName(db, c.Name, id);
             c.ModifiedAt = DateTime.UtcNow;
             return c;
-        });
-        Organize();
-        return cue;
+        }).ToList());
+        Organize(cues.Select(c => c.FileId).ToList());
+        return cues;
     }
 
     /// <summary>A second cue for the same file, with the same settings.</summary>
@@ -274,15 +285,20 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
             db.Cues.Add(c);
             return c;
         });
-        Organize();
+        Organize(new[] { copy.FileId });
         return copy;
     }
 
     /// <summary>Deletes cues, so their files go to Trash; Restore brings them back.</summary>
     public void Delete(params IReadOnlyCollection<Guid> ids)
     {
-        store.Write(db => { foreach (var c in db.Cues.Where(c => ids.Contains(c.Id) && c.DeletedAt == null)) c.DeletedAt = DateTime.UtcNow; });
-        Organize();
+        var gone = store.Write(db =>
+        {
+            var cues = db.Cues.Where(c => ids.Contains(c.Id) && c.DeletedAt == null).ToList();
+            foreach (var c in cues) c.DeletedAt = DateTime.UtcNow;
+            return cues;
+        });
+        Organize(gone.Select(c => c.FileId).ToList());
     }
 
     /// <summary>Returns the cues that came back. One that was removed for good meanwhile is not in it.</summary>
@@ -294,7 +310,7 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
             foreach (var c in cues) { c.Name = UniqueName(db, c.Name, c.Id); c.DeletedAt = null; db.SaveChanges(); }
             return cues;
         });
-        Organize();
+        Organize(back.Select(c => c.FileId).ToList());
         return back;
     }
 
@@ -314,7 +330,8 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
     /// Moves every file to its place, and deletes each file that no cue is left for. Ensures: safe to repeat, and to run after a
     /// stop at any point; a second pass with no change between does nothing.
     /// </summary>
-    public OrganizeResult Organize()
+    /// <param name="only">The files to look at; none for all of them.</param>
+    public OrganizeResult Organize(params IReadOnlyCollection<Guid?> only)
     {
         lock (_gate)
         {
@@ -324,7 +341,7 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
             var folders = store.Read(db => db.Folders.ToDictionary(f => f.Id, f => f.Name));
             // The names in use. A row's own path is not in the way of that row.
             var taken = rows.ToDictionary(r => r.Path, r => r.Id, StringComparer.OrdinalIgnoreCase);
-            foreach (var r in rows)
+            foreach (var r in only.Count == 0 ? rows : rows.Where(r => only.Contains(r.Id)).ToList())
             {
                 try
                 {
@@ -421,7 +438,16 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
         {
             bool old = store.PlacesAreOld;
             var rows = store.Read(db => db.Files.ToList());
-            var gone = rows.Where(r => !IsHere(r) || old && before?.GetValueOrDefault(r.Id) != r.Path && !Holds(r)).ToList();
+            // To read each video takes minutes, and the window waits for this. A large file with the length of its row is another file only when
+            // two files have that length.
+            Dictionary<long, int>? lengths = null;
+            bool IsItsOwn(StoredFile r)
+            {
+                try { if (new FileInfo(Paths.Full(r.Path)).Length != r.Bytes) return false; } catch (IOException) { return false; }
+                lengths ??= rows.Select(x => Paths.Full(x.Path)).Concat(Strangers(rows).Select(Paths.Full)).Where(files.Exists).Select(f => new FileInfo(f).Length).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+                return r.Bytes > SmallFile && lengths.GetValueOrDefault(r.Bytes) == 1 && rows.Count(x => x.Bytes == r.Bytes) == 1 || Holds(r);
+            }
+            var gone = rows.Where(r => !IsHere(r) || old && before?.GetValueOrDefault(r.Id) != r.Path && !IsItsOwn(r)).ToList();
             var places = new Dictionary<Guid, string>();
             if (gone.Count > 0)
                 foreach (var stranger in Strangers(rows.Except(gone)).ToList())

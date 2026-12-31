@@ -23,14 +23,17 @@ public sealed record Request(string Command, string[] Args, Dictionary<string, s
 public static class AgentCommands
 {
     static LiveState Live => LiveState.Current;
-    static readonly SemaphoreSlim _one = new(1);
+    /// <summary>One command at a time.</summary>
+    internal static readonly SemaphoreSlim One = new(1);
 
     /// <summary>These answer also when agents may not edit, so that an agent can tell the user why it cannot work.</summary>
     static readonly string[] Free = ["status", "show", "stop"];
 
     public static async Task<JsonNode> Run(Request r)
     {
-        await _one.WaitAsync();
+        // The operator pressed Next now, not after a long import. So a live command that must wait is dropped.
+        if (r.Command != "live") await One.WaitAsync();
+        else if (!await One.WaitAsync(TimeSpan.FromSeconds(2))) throw new CommandException("conflict", "The app is busy with a long command, so nothing was done. Try again when it is over.");
         Caller.Set(r.By);
         try
         {
@@ -44,7 +47,7 @@ public static class AgentCommands
                 "status" => Status(),
                 "kinds" => List(Kinds.All, k => new() { ["kind"] = k.Key, ["count"] = k.List().Count(), ["help"] = k.Help }),
                 "describe" => Describe(r),
-                "list" => ListItems(r),
+                "list" => await ListItems(r),
                 "get" => Get(r),
                 "apply" => await Apply(Editor.Parse(r.Inputs), r),
                 "set" => await Set(r),
@@ -66,7 +69,7 @@ public static class AgentCommands
                 _ => throw new InvalidOperationException($"{info.Name} has no code."),
             };
         }
-        finally { Caller.Set(null); _one.Release(); }
+        finally { Caller.Set(null); One.Release(); }
     }
 
     static JsonArray List<T>(IEnumerable<T> items, Func<T, JsonObject> item) => new(items.Select(i => (JsonNode?)item(i)).ToArray());
@@ -137,7 +140,7 @@ public static class AgentCommands
         return result;
     }
 
-    static JsonArray ListItems(Request r)
+    static async Task<JsonNode> ListItems(Request r)
     {
         var kind = KindArg(r);
         NeedLibrary();
@@ -145,7 +148,7 @@ public static class AgentCommands
         if (r.Has("unused"))
         {
             if (kind.Key != "media") throw CommandException.Usage("Only media has --unused.");
-            var unused = UnusedMedia.Find();
+            var unused = await UnusedMedia.FindAsync();
             if (unused.Problem.Length > 0) throw new CommandException("conflict", unused.Problem);
             var ids = unused.Items.Select(i => i.Id.ToString()).ToHashSet();
             items = items.Where(i => ids.Contains(i.Id));

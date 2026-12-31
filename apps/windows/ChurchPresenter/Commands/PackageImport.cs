@@ -47,12 +47,15 @@ sealed partial class PackageImport
         internal Guid NewId { get; } = Guid.CreateVersion7();
     }
 
+    Dictionary<string, Item> _byId = [];
     readonly HashSet<string> _used = new(StringComparer.OrdinalIgnoreCase);
 
     public string File { get; }
     public long Bytes { get; }
     /// <summary>The macros that come in with a trigger, so they can run without a click.</summary>
     public IReadOnlyList<string> Starts { get; private set; } = [];
+    /// <summary>The items are in the app. When <see cref="RunAsync"/> threw all the same, only the save of them failed, and the app tries that again.</summary>
+    public bool IsIn { get; private set; }
     /// <summary>The service that somebody chose for the package, after it came in.</summary>
     public ServicePlan? Service { get; private set; }
     public Package.Head Head { get; }
@@ -85,11 +88,13 @@ sealed partial class PackageImport
         _used.Clear();
         _used.UnionWith(times.Keys.Concat(cues.Keys).Concat(Library.Folders.Select(f => f.Id.ToString())));
 
-        var lists = Items.Select(i => i.Kind).Distinct().ToDictionary(k => k, k => k.List().ToList());
+        var lists = Items.Select(i => i.Kind).Distinct().ToDictionary(k => k, k => k.List().ToLookup(l => l.Name, StringComparer.OrdinalIgnoreCase));
+        var ids = lists.ToDictionary(l => l.Key, l => l.Value.SelectMany(g => g).ToDictionary(i => i.Id, StringComparer.OrdinalIgnoreCase));
+        _byId = Items.ToDictionary(i => i.Entry.Id, StringComparer.OrdinalIgnoreCase);
         var claimed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var i in Items)
         {
-            (i.Here, i.IsById, i.HereModified, i.OnAir, i.Problem) = (lists[i.Kind].Find(l => l.Id.Equals(i.Entry.Id, StringComparison.OrdinalIgnoreCase)), false, null, null, "");
+            (i.Here, i.IsById, i.HereModified, i.OnAir, i.Problem) = (ids[i.Kind].GetValueOrDefault(i.Entry.Id), false, null, null, "");
             if (i.Here is not null) { i.IsById = true; claimed.Add(i.Here.Id); }
         }
         // The presentations go before the services, because a service is the same only with the same presentations.
@@ -98,7 +103,7 @@ sealed partial class PackageImport
             if (!i.IsById)
             {
                 // Two songs can have one title. The one that is the same goes before the one that is not.
-                var named = lists[i.Kind].Where(l => !claimed.Contains(l.Id) && l.Name.Equals(i.Name, StringComparison.OrdinalIgnoreCase) && IsSamePlace(i, l)).ToList();
+                var named = lists[i.Kind][i.Name].Where(l => !claimed.Contains(l.Id) && IsSamePlace(i, l)).ToList();
                 i.Here = named.Find(l => IsSame(i, l, cues)) ?? named.FirstOrDefault();
                 if (i.Here is not null) claimed.Add(i.Here.Id);
                 // Only a service that is not open has it, so no list shows it.
@@ -143,7 +148,7 @@ sealed partial class PackageImport
     static (string?, string?) DateOf(JsonObject plan) => (plan["Date"]?.ToString(), plan["IsTemplate"]?.ToString());
 
     bool IsSame(Item i, Listed here, Dictionary<string, StoredCue> cues) => here.Name == i.Name
-        && (i.Kind.Key != "playlist" || Shows(i.Packed.Content).Select(id => Items.FirstOrDefault(p => p.Entry.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is { Here: { } one } p && (p.IsById || p.State == PackageState.Same) ? one.Id : id)
+        && (i.Kind.Key != "playlist" || Shows(i.Packed.Content).Select(id => _byId.GetValueOrDefault(id) is { Here: { } one } p && (p.IsById || p.State == PackageState.Same) ? one.Id : id)
             .SequenceEqual(Shows(i.Kind.Content(here.Id)), StringComparer.OrdinalIgnoreCase))
         && (i.Kind.Key != "media" || i.Entry.File?.Sha256 == cues.GetValueOrDefault(here.Id)?.File?.Sha256)
         && Plain(i.Packed.Content) == Plain(Package.Strip(i.Kind, i.Kind.Content(here.Id)));
@@ -330,6 +335,7 @@ sealed partial class PackageImport
     /// <param name="by">Who imports; null is the caller of the command that runs.</param>
     public async Task<JsonObject> RunAsync(IProgress<(string File, double Part)>? progress = null, CancellationToken cancel = default, Caller? by = null)
     {
+        using var job = LongJobs.Begin("An import of a package");
         Check();
         Editor.SaveFirst();
         var caller = by ?? Caller.Now;
@@ -345,7 +351,10 @@ sealed partial class PackageImport
             if (!ReferenceEquals(store, AppLibrary.Media)) throw new CommandException("not-open", "Another library is open now, so nothing was imported.");
             var batch = new Batch { Force = true, KeepsIds = true, Map = MapOf(out var names) };
             var changes = Prepare(batch, names, (_, e) => throw e);
-            var result = Caller.As(caller, () => Editor.Commit(changes, batch, false, $"Import {Head.Title}"));
+            var before = UndoStack.Edit.UndoTime;
+            JsonObject result;
+            try { result = Caller.As(caller, () => Editor.Commit(changes, batch, false, $"Import {Head.Title}")); }
+            finally { IsIn = UndoStack.Edit.UndoTime != before; }
             Service = Items.FirstOrDefault(i => i.Comes && i.Entry.IsRoot && i.Kind.Key == "playlist") is { } plan
                 ? Plans.All.FirstOrDefault(p => p.Id.ToString() == (plan.Choice == PackageChoice.Replace ? plan.Here!.Id : IdOf(plan).ToString())) : null;
             return result;

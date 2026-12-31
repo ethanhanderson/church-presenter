@@ -244,7 +244,7 @@ public static class ShaderCatalog
 
     /// <summary>The effects of one use, by name. Those of the library come with those of the app. A background of the library is a media item, so it is not here.</summary>
     public static IReadOnlyList<Effect> Effects(ShaderUse use) =>
-        Built(use).Concat(use == ShaderUse.Background ? [] : All.Where(s => s.Use == use).Select(Of)).OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        Built(use).Concat(use == ShaderUse.Background ? [] : All.Where(s => s.Use == use).Select(Of)).OrderBy(e => e.Name, Library.ByName).ToArray();
     static Effect Of(Shader s) => new(s.Name, s.Use, s.IsPreset ? Presets : Mine, s.Code, s.Note) { Filters = s.Filters };
     public static Effect? FindEffect(ShaderUse use, string name) =>
         use != ShaderUse.Background && All.FirstOrDefault(s => s.Use == use && s.Name == name) is { } own ? Of(own) : Built(use).FirstOrDefault(e => e.Name.Equals(name, StringComparison.OrdinalIgnoreCase));

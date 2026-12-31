@@ -43,7 +43,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <AutoSuggestBox x:Name="Filter" PlaceholderText="Filter" QueryIcon="Find" TextChanged="OnFilterChanged"
+            <AutoSuggestBox x:Name="Filter" PlaceholderText="Filter" QueryIcon="Find" TextChanged="OnFilterChanged" PreviewKeyDown="OnFilterKey"
                             AutomationProperties.Name="Filter the library" AutomationProperties.AutomationId="LibraryFilter" />
             <ListView x:Name="Rows" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnRowChanged" DoubleTapped="OnRowDoubleTapped" ContextRequested="OnRowMenu" KeyDown="OnRowKey" Margin="-12,0"
                       AutomationProperties.Name="Library items" AutomationProperties.AutomationId="LibraryRows">

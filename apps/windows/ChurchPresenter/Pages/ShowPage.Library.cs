@@ -26,12 +26,16 @@ public sealed partial class ShowPage
     /// <summary>Imports into the open folder; a file of the other kind goes to the other bin, in no folder. Then it shows the first new item.</summary>
     async Task Import(IReadOnlyList<string> files, BinFolder? into = null)
     {
+        // A package is not a file for the bins. It has a page that shows what is in it first.
+        if (files.FirstOrDefault(f => Path.GetExtension(f).Equals(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase)) is { } package) { MainWindow.Current?.OpenSettings(typeof(ImportPage), package); return; }
         if (files.Count == 0) return;
         into ??= BinFolders.SelectedItem as BinFolder;
         var folder = into?.Folder;
         var added = await MediaImport.RunAsync(files, folder?.Kind == FolderKind.Media ? folder.Id : null, folder?.Kind == FolderKind.Audio ? folder.Id : null);
         if (added.Count == 0) return;
-        _live.Announce(added.Count == 1 ? $"Imported {added[0].Name}" : $"Imported {added.Count} files");
+        // The stills of the new files are not there yet, so only a file with no size and no length counts.
+        int bad = added.Count(i => i.IsUnreadable);
+        _live.Announce((added.Count == 1 ? $"Imported {added[0].Name}" : $"Imported {added.Count} files") + (bad == 0 ? "" : bad == added.Count ? ", but Windows cannot read what is in it" : $", but Windows cannot read {bad} of them"));
         if (BinFolders.SelectedItem is BinFolder open && !added.Any(open.Holds))
             BinFolders.SelectedItem = _mediaFolders.Concat(_audioFolders).FirstOrDefault(f => f.Folder is not null == added[0].FolderId is not null && f.Holds(added[0]));
     }

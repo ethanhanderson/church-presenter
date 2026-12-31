@@ -160,6 +160,7 @@
             <InfoBar.ActionButton>
                 <Button x:Name="LibraryBarButton" Click="OnLibraryBarAction" AutomationProperties.AutomationId="LibraryBarAction" />
             </InfoBar.ActionButton>
+            <HyperlinkButton x:Name="LibraryBarFolder" Content="Open the library folder" Click="OnLibraryBarFolder" Margin="-12,-4,0,8" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryBarFolder" />
         </InfoBar>
         <InfoBar x:Name="ScreensBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnScreensBarClosed" AutomationProperties.AutomationId="ScreensBar">
             <InfoBar.ActionButton>

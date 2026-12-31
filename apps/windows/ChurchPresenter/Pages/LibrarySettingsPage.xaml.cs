@@ -68,9 +68,7 @@ public sealed partial class LibrarySettingsPage : Page
         _ = MeasureAsync(store.Paths);
 
         Set(MissingCard, MediaBin.Items.Where(i => i.IsMissing).Select(i => new LibraryLine(i.Name, i.Folder.Length > 0 ? $"{(i.IsAudio ? "Audio" : "Media")} · {i.Folder}" : i.IsAudio ? "Audio" : "Media", i)), "Every media file is in the library.");
-        var unknown = AppLibrary.Media!.Unknown();
-        Set(UnknownCard, unknown.Select(f => new LibraryLine(Path.GetFileName(f), Path.GetDirectoryName(f)!, new object())), "None. ChurchPresenter does not move or delete a file that it did not put there.");
-        AdoptButton.IsEnabled = unknown.Count > 0;
+        _ = LookForUnknownAsync(AppLibrary.Media!);
 
         var deleted = AppLibrary.RecentlyDeleted();
         Set(DeletedCard, deleted.Select(d => new LibraryLine(d.Name, string.Join(" · ", new[] { Kind(d.Kind), $"deleted {When(d.At.ToLocalTime())}", d.UsedBy > 0 ? $"used in {(d.UsedBy == 1 ? "1 item" : $"{d.UsedBy} items")}" : "" }.Where(x => x.Length > 0)), d)),
@@ -83,6 +81,18 @@ public sealed partial class LibrarySettingsPage : Page
         var bad = AppLibrary.Unreadable;
         UnreadableBlock.Visibility = Ui.Vis(bad.Count > 0);
         Set(UnreadableCard, bad.Select(u => new LibraryLine(u.Name, $"{Kind(u.Kind)} · {u.Problem}", u)), "", "They stay in the library as they are. A newer version of the app, or a backup, may be able to read them.");
+    }
+
+    /// <summary>Looks at each file in the folder, so not on the thread of the window.</summary>
+    async Task LookForUnknownAsync(MediaStore media)
+    {
+        IReadOnlyList<string> unknown;
+        try { unknown = await Task.Run(media.Unknown); }
+        // The library closed meanwhile, or the disk is gone. Another line of this page says so.
+        catch (Exception e) when (AppLibrary.IsDiskError(e) || e is ObjectDisposedException or InvalidOperationException) { return; }
+        if (AppLibrary.Media != media) return;
+        Set(UnknownCard, unknown.Select(f => new LibraryLine(Path.GetFileName(f), Path.GetDirectoryName(f)!, new object())), "None. ChurchPresenter does not move or delete a file that it did not put there.");
+        AdoptButton.IsEnabled = unknown.Count > 0;
     }
 
     /// <summary>Fills an expander, and says in its header line how many rows it has.</summary>
@@ -117,10 +127,17 @@ public sealed partial class LibrarySettingsPage : Page
 
     void OnOpenFolder(object sender, RoutedEventArgs e) => Ask.ShowInExplorer(AppLibrary.Store!.Paths.Root);
 
-    void OnCheck(object sender, RoutedEventArgs e)
+    async void OnCheck(object sender, RoutedEventArgs e)
     {
+        if (AppLibrary.Media is not { } media || sender is not Button { IsEnabled: true } button) return;
         int found = 0;
-        Do("", "The check did not finish", () => { found = AppLibrary.Media!.Find(); AppLibrary.Media.Organize(); MediaBin.Reload(); });
+        button.IsEnabled = false;
+        try { found = await Task.Run(() => { int n = media.Find(); media.Organize(); return n; }); }
+        catch (Exception x) when (AppLibrary.IsDiskError(x)) { Say(InfoBarSeverity.Error, "The check did not finish", (x.InnerException ?? x).Message); return; }
+        finally { button.IsEnabled = true; }
+        if (AppLibrary.Media != media || !AppLibrary.IsOpen) return;
+        Result.Severity = InfoBarSeverity.Success;
+        MediaBin.Reload();
         int missing = MediaBin.Items.Count(i => i.IsMissing);
         if (Result.Severity == InfoBarSeverity.Success)
             Say(missing > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, missing > 0 ? missing == 1 ? "1 file is missing" : $"{missing} files are missing" : "Every media file is in the library",

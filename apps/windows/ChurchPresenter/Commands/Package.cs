@@ -22,6 +22,8 @@ static class Package
     const string HeadFile = "package.json", ContentFile = "content.json";
     const int MostItems = 20_000;
     const long MostText = 256L << 20;
+    /// <summary>Of one file: more than any disk of a church has, and few enough that a sum of them is a number.</summary>
+    const long MostBytes = 1L << 42;
 
     /// <summary>The kinds that go along. The others describe the screens, the layers and the devices of one PC.</summary>
     static readonly string[] Portable = ["style", "shader", "media", "theme", "group", "label", "presentation", "prop", "mask", "stage-layout", "timer", "message", "audio-playlist", "macro", "playlist"];
@@ -114,8 +116,8 @@ static class Package
         {
             using var zip = Open(file);
             var head = ContentJson.Read<Head>(Text(zip, HeadFile));
-            if (head.Format > Format) throw CommandException.Invalid("A newer version of ChurchPresenter made this package. Update the app on this PC first.");
-            if (Json.Parse(Text(zip, ContentFile)) is not JsonArray docs || head.Items is null || head.Format < 1 || docs.Count != head.Items.Length) throw new JsonException("The two lists differ.");
+            if (head?.Format > Format) throw CommandException.Invalid("A newer version of ChurchPresenter made this package. Update the app on this PC first.");
+            if (Json.Parse(Text(zip, ContentFile)) is not JsonArray docs || head is null || head.Items is null || head.Items.Any(i => i is null || i.Kind is null || i.Id is null) || head.Format < 1 || docs.Count != head.Items.Length) throw new JsonException("The two lists differ.");
             if (docs.Count > MostItems) throw CommandException.Invalid($"The package has {docs.Count} items. The app can read {MostItems}.");
             var items = new List<Packed>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -130,7 +132,7 @@ static class Package
                 doc.Remove("content");
                 items.Add(new(e, Kinds.Of(e.Kind), OneLine(name), OneLine(Word("folder") ?? ""), content));
             }
-            return (head, items);
+            return (head with { Title = OneLine(head.Title ?? "") }, items);
         }
         catch (Exception e) when (e is JsonException or InvalidDataException or NotSupportedException or InvalidOperationException or DecoderFallbackException or ArgumentException)
         {
@@ -139,7 +141,7 @@ static class Package
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw CommandException.Invalid($"The app cannot read {Path.GetFileName(file)}. {e.Message}"); }
 
         static string OneLine(string text) => text.ReplaceLineEndings(" ").Replace('\t', ' ').Trim();
-        static bool IsGood(MediaFile f, MediaType? type) => f.Name is { Length: > 0 } && f.Bytes >= 0 && f.Sha256 is { Length: 64 } && f.Sha256.All(char.IsAsciiHexDigitLower)
+        static bool IsGood(MediaFile f, MediaType? type) => f.Name is { Length: > 0 } && f.Bytes is >= 0 and <= MostBytes && f.Sha256 is { Length: 64 } && f.Sha256.All(char.IsAsciiHexDigitLower)
             && MediaStore.Types.GetValueOrDefault(Path.GetExtension(f.Name)) == type;
     }
 

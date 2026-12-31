@@ -177,7 +177,7 @@ public sealed partial class ImportPage : Page
         catch (OperationCanceledException) { failed = ""; }
         catch (CommandException x) { failed = x.Message; }
         finally { _stop = null; Wait(false); }
-        if (failed is null) Done(import, count);
+        if (failed is null || import.IsIn) Done(import, count, failed ?? "");
         else
         {
             if (failed.Length == 0) Say(InfoBarSeverity.Informational, "Nothing was imported", "You stopped the import.");
@@ -198,14 +198,16 @@ public sealed partial class ImportPage : Page
         if (on) { FootText.Text = ""; OtherButton.Content = "Cancel"; Result.IsOpen = false; }
     }
 
-    void Done(PackageImport import, int count)
+    /// <param name="notSaved">Why the disk did not take it yet; empty when it did.</param>
+    void Done(PackageImport import, int count, string notSaved)
     {
         _done = $"Imported {PackageText.Items(count)}";
-        if (!_here) { LiveState.Current.Announce($"{_done} from {import.Head.Title}"); return; }
+        if (!_here) { LiveState.Current.Announce(notSaved.Length > 0 ? $"{_done} from {import.Head.Title}, but they are not saved yet" : $"{_done} from {import.Head.Title}"); return; }
         _step = UndoStack.Edit.UndoName;
         _service = import.Service;
         Body.Visibility = Visibility.Collapsed;
-        Say(InfoBarSeverity.Success, _done, _service is null ? "" : $"{_service.ShortName} is in the list of services.");
+        if (notSaved.Length > 0) Say(InfoBarSeverity.Warning, $"{_done}, but they are not saved yet", notSaved);
+        else Say(InfoBarSeverity.Success, _done, _service is null ? "" : $"{_service.ShortName} is in the list of services.");
         FootText.Text = "";
         (MainButton.Content, MainButton.Visibility, MainButton.IsEnabled) = ("Open service", Ui.Vis(_service is not null), true);
         OtherButton.Content = "Undo";

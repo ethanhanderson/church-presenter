@@ -67,10 +67,11 @@ public sealed class LibraryRow
                 // A song's arrangements stay in view: the operator checks them before the service.
                 Detail = e.Kind == ItemKind.Song ? e.Folder.Length > 0 ? $"{e.Folder} · {e.Detail}" : e.Detail : e.Kind == ItemKind.Cue ? e.KindName : $"{e.KindName} · {e.SlidesText}",
             });
+        var bin = MediaBin.Items.DistinctBy(i => i.Name).ToDictionary(i => i.Name);
         foreach (var s in SourceCatalog.All)
             rows.Add(new()
             {
-                Title = s.Name, Folder = s.Folder, Target = s, Bin = MediaBin.Find(s.Name), Missing = s.Missing, Length = s.Length,
+                Title = s.Name, Folder = s.Folder, Target = s, Bin = bin.GetValueOrDefault(s.Name), Missing = s.Missing, Length = s.Length,
                 Kind = s.Layer == "audio" ? LibraryKind.Audio : LibraryKind.Media,
                 Detail = s.Detail.Length > 0 ? s.Detail : s.Folder,
             });
@@ -184,9 +185,14 @@ public sealed partial class LibraryBrowser : UserControl
         }
         // A folder holds songs, scripture and presentations together, so the folders have a node of their own, also the empty ones.
         // A service lists the library items that it uses.
-        _servicesNode = N("services", "Services", r => UsedIn(r).Count > 0);
+        static HashSet<Guid> Of(IEnumerable<ServicePlan> plans) => plans.SelectMany(p => p.Sections).SelectMany(s => s.Items).Select(i => i.Presentation).ToHashSet();
+        var used = Of(Plans.All.Where(p => !p.IsTemplate && p.Date >= DateTime.Today));
+        _servicesNode = N("services", "Services", r => r.Target is LibraryEntry e && used.Contains(e.Id));
         foreach (var p in Plans.All.Where(p => !p.IsTemplate && (p.Date >= Plans.Today || p.IsCurrent)).OrderBy(p => p.Date))
-            _servicesNode.Children.Add(N($"service:{p.Id}", p.ShortName, r => r.Target is LibraryEntry e && p.Sections.Any(s => s.Items.Any(i => i.Presentation == e.Id))));
+        {
+            var its = new Lazy<HashSet<Guid>>(() => Of(new[] { p }));
+            _servicesNode.Children.Add(N($"service:{p.Id}", p.ShortName, r => r.Target is LibraryEntry e && its.Value.Contains(e.Id)));
+        }
         var all = N("all", "All content", _ => true);
         foreach (var n in new[]
         {
@@ -219,23 +225,28 @@ public sealed partial class LibraryBrowser : UserControl
         if (args.InvokedItem is TreeViewNode { Content: LibraryNode n }) Show(n);
     }
 
-    void OnFilterChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Show(_node);
+    // With other words, the best match is meant, and not the row that was chosen before.
+    void OnFilterChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => Show(_node, first: args.Reason == AutoSuggestionBoxTextChangeReason.UserInput && Filter.Text.Trim().Length > 0);
 
-    void Show(LibraryNode n)
+    void Show(LibraryNode n, bool first = false)
     {
         _node = n;
         var q = Filter.Text.Trim();
         var keep = _select ?? (Rows.SelectedItem as LibraryRow)?.Key;
         int at = Rows.SelectedIndex;
         _select = null;
-        var rows = _all.Where(n.Match).Where(r => q.Length == 0 || r.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || r.Detail.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        // Each word can be in the title or in the detail, in any order.
+        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var rows = _all.Where(n.Match).Where(r => words.All(w => r.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) || r.Detail.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
+        // The title that starts with what was typed is most often the one that is meant.
+        if (q.Length > 0) rows = rows.OrderBy(r => !r.Title.StartsWith(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
         Rows.ItemsSource = rows;
         Empty.Text = q.Length > 0 ? "Nothing matches the filter" : n.Folder is not null ? "This folder is empty" : "Nothing here yet";
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (rows.Count == 0) return;
         // After a delete the row that takes its place is selected; in another folder it is the first row.
-        Rows.SelectedItem = rows.FirstOrDefault(r => r.Key.Equals(keep)) ?? rows[_refreshing ? Math.Clamp(at, 0, rows.Count - 1) : 0];
+        Rows.SelectedItem = (first ? null : rows.FirstOrDefault(r => r.Key.Equals(keep))) ?? rows[_refreshing ? Math.Clamp(at, 0, rows.Count - 1) : 0];
         Rows.ScrollIntoView(Rows.SelectedItem);
     }
 
@@ -270,16 +281,19 @@ public sealed partial class LibraryBrowser : UserControl
         LibraryEntry e => (
             e.Kind == ItemKind.Song ? $"{e.SlidesText} · groups {e.Groups} · {e.Arrangements} arrangement{(e.Arrangements == 1 ? "" : "s")}" : e.Kind == ItemKind.Cue ? string.Join(", ", Library.Look(e).CueSteps.Select(s => s.Summary)) : e.SlidesText,
             e.ThemeText,
-            (UsedIn(r) is { Count: > 0 } u ? string.Join(", ", u) : "Not in a service") + (e.Modified.Length > 0 ? $"\nChanged {e.Modified}" : "")),
+            (UsedIn(r) is { Count: > 0 } u ? Some(u) : "Not in a service") + (e.Modified.Length > 0 ? $"\nChanged {e.Modified}" : "")),
         SourceCatalog.Entry s => (string.Join(" · ", new[] { s.Detail, s.Length }.Where(x => x.Length > 0)), "", ""),
         Theme t => (string.Join(", ", t.Slides.Select(x => x.Name)), "",
             Library.All.Where(e => ThemeCatalog.ThemeOf(e.Theme) == t).Select(e => e.Title).ToList() is { Count: > 0 } users
-                ? string.Join(", ", users) : "No library item uses it"),
+                ? Some(users) : "No library item uses it"),
         PropItem p => (p.Meta, "", ""),
         StageLayout l => (string.Join(", ", l.Objects.Select(x => x.Name)), "",
             string.Join(", ", LiveState.Current.ScreensIn(ScreenGroup.Stage).Where(sc => sc.Look == l.Name).Select(sc => sc.Name)) is { Length: > 0 } screens ? screens : "No stage screen uses it"),
         _ => ("", "", ""),
     };
+
+    /// <summary>The first names of a list that can have thousands.</summary>
+    static string Some(IReadOnlyList<string> names) => names.Count <= 14 ? string.Join(", ", names) : $"{string.Join(", ", names.Take(12))}, and {names.Count - 12} more";
 
     /// <summary>A first look at the item: the first slide of a presentation, or a stage layout. Media and props show no preview.</summary>
     void Preview(LibraryRow r)
@@ -291,9 +305,7 @@ public sealed partial class LibraryBrowser : UserControl
 
     void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (Selected is not { } r) return;
-        if (Host == LibraryHost.Show && r.CanAdd) Add(r);
-        else if (r.CanEdit) Edit(r);
+        if (Selected is { } r) Main(r);
     }
 
     void OnAdd(object sender, RoutedEventArgs e) { if (Selected is { } r && !Ui.IsTwice(sender)) Add(r); }
@@ -355,9 +367,39 @@ public sealed partial class LibraryBrowser : UserControl
         if (Selected is not { } r) return;
         if (e.Key == Windows.System.VirtualKey.Delete) Delete(r, RowOf(r));
         else if (e.Key == Windows.System.VirtualKey.F2) Rename(r, RowOf(r));
+        else if (e.Key == Windows.System.VirtualKey.Enter) { if (!e.KeyStatus.WasKeyDown) Main(r); }
         else return;
         e.Handled = true;
     }
+
+    /// <summary>What a double click and Enter do: Show adds to the service, Edit opens the item.</summary>
+    void Main(LibraryRow r)
+    {
+        if (Host == LibraryHost.Show && r.CanAdd) Add(r);
+        else if (r.CanEdit) Edit(r);
+    }
+
+    /// <summary>The filter keeps the keyboard, so several items go in one after another: type, Enter, type, Enter.</summary>
+    void OnFilterKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is Windows.System.VirtualKey.Down or Windows.System.VirtualKey.Up)
+        {
+            int to = Rows.SelectedIndex + (e.Key == Windows.System.VirtualKey.Down ? 1 : -1);
+            if (to < 0 || to >= Rows.Items.Count) return;
+            Rows.SelectedIndex = to;
+            Rows.ScrollIntoView(Rows.SelectedItem);
+        }
+        else if (e.Key == Windows.System.VirtualKey.Enter && Selected is { } r)
+        {
+            if (!e.KeyStatus.WasKeyDown) Main(r);
+            (e.OriginalSource as TextBox)?.SelectAll(); // The next title replaces this one.
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    /// <summary>Puts the keyboard in the filter, because the user who opens a large library looks for something.</summary>
+    public void FocusFilter() => Filter.Focus(FocusState.Programmatic);
 
     /// <summary>The commands for one row. They are the same in the context menu and in the More menu of the details.</summary>
     void FillMenu(MenuFlyout menu, LibraryRow r, FrameworkElement at)
@@ -548,6 +590,7 @@ public static class LibraryDialog
         dialog.Resources["ContentDialogMaxHeight"] = 860.0;
         browser.Opened += dialog.Hide;
         if (services) browser.Loaded += (_, _) => browser.ShowServices();
+        dialog.Opened += (_, _) => browser.FocusFilter();
         _open = true;
         try { await dialog.AskAsync(); }
         finally { _open = false; }

@@ -180,7 +180,7 @@ public sealed partial class ScreensSettingsPage : Page
         if (p is not null && PatternTextBox.Text != p.Text) PatternTextBox.Text = p.Text;
         const string noLogo = "No logo";
         var logo = p is not null ? p.Logo : PatternLogoBox.SelectedItem as string ?? "";
-        var logos = MediaBin.Items.Where(i => i.Kind == MediaKind.Image && !i.IsMissing).Select(i => i.Name).Order(StringComparer.CurrentCultureIgnoreCase).Prepend(noLogo).ToArray();
+        var logos = MediaBin.Items.Where(i => i.Kind == MediaKind.Image && !i.IsMissing).Select(i => i.Name).Order(Library.ByName).Prepend(noLogo).ToArray();
         if (PatternLogoBox.ItemsSource is not string[] before || !before.SequenceEqual(logos)) PatternLogoBox.ItemsSource = logos;
         PatternLogoBox.SelectedIndex = Math.Max(0, Array.IndexOf(logos, logo));
         PatternSwitch.IsOn = p is not null;

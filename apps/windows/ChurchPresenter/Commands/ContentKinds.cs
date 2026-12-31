@@ -29,7 +29,8 @@ sealed class ListKind<T> : Kind where T : class, IContent
 
     public override Type ContentType => typeof(T);
     IEnumerable<T> All => Items().Cast<T>();
-    T Of(string id) => All.First(i => i.Id.ToString() == id);
+    T Of(string id) => All.First(i => i.Id == Guid.Parse(id));
+    public override Listed? Item(string id) => Guid.TryParse(id, out var guid) && All.FirstOrDefault(i => i.Id == guid) is { } i ? new(i.Id.ToString(), i.Name, "", Detail(i)) : null;
 
     public override IEnumerable<Listed> List() => All.Select(i => new Listed(i.Id.ToString(), i.Name, "", Detail(i)));
     public override JsonObject Content(string id) => View(Of(id));
@@ -97,11 +98,13 @@ sealed class PresentationKind : Kind
 
     /// <summary>Those in the library, and those that only the open service has.</summary>
     public override IEnumerable<Listed> List() =>
-        Library.All.Select(e => new Listed(e.Id.ToString(), e.Title, e.Folder, $"{e.KindName}, {e.SlidesText}"))
-            .Concat(Live.Items.Where(i => Library.Find(i.Id) is null).DistinctBy(i => i.Id).Select(i => new Listed(i.Id.ToString(), i.Title, "", "Only in the open service")));
+        Library.All.Select(Line).Concat(Live.Items.Where(i => Library.Find(i.Id) is null).DistinctBy(i => i.Id).Select(Line));
 
     /// <summary>With one that only a service has which is not open. No list shows it.</summary>
-    public override Listed? Item(string id) => base.Item(id) ?? (Guid.TryParse(id, out var guid) && Library.IsLoaded(guid) && !Library.Deleted.ContainsKey(guid) ? new(id, Open(id).Title) : null);
+    public override Listed? Item(string id) => !Guid.TryParse(id, out var guid) ? null : Library.Find(guid) is { } e ? Line(e)
+        : Live.Items.FirstOrDefault(i => i.Id == guid) is { } only ? Line(only) : Library.IsLoaded(guid) && !Library.Deleted.ContainsKey(guid) ? new(guid.ToString(), Open(id).Title) : null;
+    static Listed Line(LibraryEntry e) => new(e.Id.ToString(), e.Title, e.Folder, $"{e.KindName}, {e.SlidesText}");
+    static Listed Line(ServiceItem i) => new(i.Id.ToString(), i.Title, "", "Only in the open service");
 
     public static ServiceItem Open(string id)
     {
@@ -395,7 +398,7 @@ sealed class PlaylistKind : Kind
                 throw CommandException.Invalid($"{where}: the Title is \"{said}\", but the Presentation id is \"{title}\". Leave out one of the two.");
             if (batch.Presentations.FirstOrDefault(p => p.Value == id).Key is { } now) title = now;
         }
-        else if (e.Title is { Length: > 0 } said)
+        else if (e.Title?.Trim() is { Length: > 0 } said)
         {
             if (batch.Presentations.TryGetValue(said, out id)) title = said;
             else
@@ -455,8 +458,10 @@ sealed class MediaKindOfAgents : Kind
     static Media Now(BinItem i) => new(i.Detail, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Speed, i.Flip, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
 
     public override Type ContentType => typeof(Media);
-    static BinItem Of(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
-    public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Content is null).Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
+    static BinItem Of(string id) => MediaBin.Items.First(i => i.Id == Guid.Parse(id));
+    static Listed Line(BinItem i) => new(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta);
+    public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Content is null).Select(Line);
+    public override Listed? Item(string id) => Guid.TryParse(id, out var guid) && MediaBin.Items.FirstOrDefault(i => i.Id == guid && i.Content is null) is { } i ? Line(i) : null;
     public override JsonObject Content(string id) => Json.Of(Now(Of(id)));
     public override JsonObject? Info(string id)
     {

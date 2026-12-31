@@ -82,6 +82,9 @@ public static class Library
 {
     public const string SectionName = "Library";
 
+    /// <summary>The order of names in a list: letter case does not count, and "Psalm 2" goes before "Psalm 10".</summary>
+    public static StringComparer ByName { get; } = StringComparer.Create(CultureInfo.CurrentCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+
     /// <summary>In title order.</summary>
     public static List<LibraryEntry> All { get; } = [];
     /// <summary>The folders for presentations, media and audio.</summary>
@@ -105,8 +108,19 @@ public static class Library
     public static void Insert(LibraryEntry e)
     {
         if (!_index.TryAdd(e.Id, e)) return;
-        int at = All.FindIndex(x => string.Compare(x.Title, e.Title, StringComparison.CurrentCultureIgnoreCase) > 0);
-        All.Insert(at < 0 ? All.Count : at, e);
+        // After the last title that is not greater.
+        int low = 0, high = All.Count;
+        while (low < high) { int mid = (low + high) / 2; if (ByName.Compare(All[mid].Title, e.Title) > 0) high = mid; else low = mid + 1; }
+        All.Insert(low, e);
+    }
+
+    /// <summary>The same for all entries of a library that opens.</summary>
+    internal static void InsertAll(IEnumerable<LibraryEntry> entries)
+    {
+        foreach (var e in entries) if (_index.TryAdd(e.Id, e)) All.Add(e);
+        var sorted = All.OrderBy(e => e.Title, ByName).ToList();
+        All.Clear();
+        All.AddRange(sorted);
     }
 
     static void Take(LibraryEntry e) { All.Remove(e); _index.Remove(e.Id); }

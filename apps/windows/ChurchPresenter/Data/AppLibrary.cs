@@ -165,6 +165,8 @@ public static class AppLibrary
     }
 
     static LibraryPaths? _paths;
+    /// <summary>The folder of the library, also when it did not open; empty before the first try.</summary>
+    public static string Folder => _paths?.Root ?? "";
     static bool _samples = true;
 
     /// <summary>Tries to open the library again, for example after the other window that had it is closed.</summary>
@@ -228,7 +230,7 @@ public static class AppLibrary
     }
 
     /// <summary>
-    /// Reads all of the library. When that fails, the library is closed as it is on the disk, the app shows samples, and
+    /// Reads all of the library. When that fails, the library is closed as it is on the disk, the app is empty, and
     /// Problem says why: a half-loaded library that stays open would be saved as if the rest was deleted.
     /// </summary>
     static void LoadAll(Guid? plan, Rows? rows = null)
@@ -254,11 +256,8 @@ public static class AppLibrary
 
         Library.Folders.AddRange(read.Folders);
         var rows = read.Documents;
-        foreach (var h in read.Heads)
-        {
-            if (h.DeletedAt is { } gone) { Library.Deleted[h.Id] = gone; continue; }
-            Library.Insert(HeadOf(h.Id, h.Name, h.FolderId, h.Summary, h.ModifiedAt));
-        }
+        foreach (var h in read.Heads) if (h.DeletedAt is { } gone) Library.Deleted[h.Id] = gone;
+        Library.InsertAll(read.Heads.Where(h => h.DeletedAt is null).Select(h => HeadOf(h.Id, h.Name, h.FolderId, h.Summary, h.ModifiedAt)));
 
         // A stop while someone retyped a name can leave it empty, and content that uses the item then has no name to find it by.
         foreach (var r in rows.Where(r => r.Name.Length == 0)) r.Name = "No name";
@@ -323,8 +322,10 @@ public static class AppLibrary
             ContentKind.AudioInput => Into<AudioInput>(AudioInputs.All),
             ContentKind.Capture => Into<CapturePreset>(Captures.All),
             ContentKind.Style => Into<SavedStyle>(SavedStyles.All),
-            _ => null,
+            _ => NotKnown(),
         };
+        // A newer version of the app made it. It stays as it is, or this version would delete it with the next save.
+        IContent? NotKnown() { _unreadable.Add(new(row.Id, row.Kind, row.Name, "This version of the app does not know this kind of item.")); return null; }
         IContent? Into<T>(ICollection<T> list) where T : class, IContent
         {
             if (Try<T>(row.Id, row.Kind, row.Name, row.Json) is not { } item) return null;
@@ -606,9 +607,19 @@ public static class AppLibrary
             [.. s.Select(i => new PlanEntry(i.Id, i.Title, i.Arrangements.FirstOrDefault(a => a.Name == i.Arrangement)?.Id))], s.Color))];
     }
 
+    // To look at each presentation that was ever open takes longer with each one. So the save of each second takes some of them in turn, and all of
+    // them after a step of the undo list.
+    const int Turn = 40;
+    static bool _edited = true;
+    static int _turn;
+    static AppLibrary() => UndoStack.Edit.Changed += () => _edited = true;
+
     /// <summary>Everything that differs from what the database has.</summary>
-    static Batch Compare()
+    /// <param name="quick">Of the presentations that are open and in no service, only those whose turn it is, unless there was an edit.</param>
+    static Batch Compare(bool quick = false)
     {
+        quick &= !_edited;
+        _edited = false;
         ContentNames.Sync();
         ReadCurrentPlan();
         var live = LiveState.Current;
@@ -636,9 +647,18 @@ public static class AppLibrary
         }
 
         MatchTwins(live);
+        HashSet<Guid> rest = [];
+        if (quick && Library.Loaded.Count > Turn)
+        {
+            var shown = live.Items.Select(i => i.Id).ToHashSet();
+            var idle = Library.Loaded.Select(i => i.Id).Where(id => !shown.Contains(id)).ToList();
+            if (_turn >= idle.Count) _turn = 0;
+            rest = [.. idle.Take(_turn), .. idle.Skip(_turn + Turn)];
+            _turn += Turn;
+        }
         foreach (var item in live.Items.Concat(Library.Loaded))
         {
-            if (seen.Contains(item.Id) || bad.Contains(item.Id)) continue;
+            if (rest.Contains(item.Id) || seen.Contains(item.Id) || bad.Contains(item.Id)) continue;
             var entry = Library.Find(item.Id);
             var (json, links) = PackPresentation(item);
             var summary = PresentationSummary.Of(item);
@@ -652,7 +672,7 @@ public static class AppLibrary
             }
             Add(item.Id, new(ContentKind.Presentation, item.Title, json, text, entry is not null ? entry.FolderId : _saved.GetValueOrDefault(item.Id)?.FolderId, entry is not null || deleted, 0, deleted ? at : null), links);
         }
-        foreach (var (row, item) in Users(seen))
+        foreach (var (row, item) in Users([.. seen, .. rest]))
         {
             var (json, links) = ContentLinks.Repack(row.Json, item);
             var summary = PresentationSummary.Of(item);
@@ -803,7 +823,7 @@ public static class AppLibrary
     public static void Tick()
     {
         if (!IsOpen || _writing is { IsCompleted: false } || DateTime.Now < _retryAt) return;
-        var batch = Compare();
+        var batch = Compare(quick: true);
         if (!batch.IsEmpty) { _writing = Task.Run(() => TryWrite(batch)); return; }
         SetError("");
         if (DateTime.Now >= _backupCheck && Store is { } store) _writing = Task.Run(() => Backup(store));
@@ -815,7 +835,7 @@ public static class AppLibrary
         // The database refused: a full disk, a folder that is gone. What the pages show stays, and the next try is soon.
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            _retryAt = DateTime.Now.AddSeconds(5);
+            (_retryAt, _edited) = (DateTime.Now.AddSeconds(5), true);
             SetError((e as DbUpdateException)?.InnerException?.Message ?? e.Message);
             return false;
         }

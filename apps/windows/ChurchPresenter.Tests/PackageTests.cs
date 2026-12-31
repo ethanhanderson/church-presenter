@@ -379,6 +379,69 @@ public sealed class PackageTests
         Assert.IsTrue(Has("macro", "Start"));
     }
 
+    /// <summary>The disk can be full when the content is in the app already. Then the page must not say that nothing came.</summary>
+    [TestMethod]
+    public async Task AnImportThatIsNotSavedYetSaysSo()
+    {
+        On("a");
+        await MakeService();
+        var file = await Export("playlist", "Morning");
+        On("b");
+        var import = await PackageImport.OpenAsync(file);
+        using (var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(File("b"), "library.db")};Pooling=False"))
+        {
+            other.Open();
+            void Run(string sql) { using var q = other.CreateCommand(); q.CommandText = sql; q.ExecuteNonQuery(); }
+            Run("CREATE TRIGGER full BEFORE INSERT ON Documents BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+            Assert.AreEqual("not-saved", (await Assert.ThrowsExactlyAsync<CommandException>(() => import.RunAsync())).Code);
+            Assert.IsTrue(import.IsIn);
+            Assert.IsTrue(Has("presentation", "Doxology"));
+            Run("DROP TRIGGER full");
+        }
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        Restart(() => On("b"));
+        Assert.IsTrue(Has("playlist", "Morning"));
+    }
+
+    /// <summary>
+    /// A package is a file from somewhere else. Whatever stands in it, the app opens it or says what is wrong, and never fails in another way.
+    /// </summary>
+    [TestMethod]
+    public async Task ADamagedPackageIsAlwaysRefusedInWords()
+    {
+        On("a");
+        await MakeService();
+        var good = await Export("playlist", "Morning", media: false);
+        On("b");
+        var r = new Random(7);
+        int opened = 0, refused = 0;
+        for (int n = 0; n < 250; n++)
+        {
+            int n1 = n;
+            Change(good, $"{n}.cppackage", (name, bytes) =>
+            {
+                if (name != "content.json" && (name != "package.json" || n1 % 5 > 0)) return bytes;
+                var root = JsonNode.Parse(bytes)!;
+                var spots = new List<(JsonNode In, object At)>();
+                void Walk(JsonNode? x)
+                {
+                    if (x is JsonObject o) foreach (var (k, v) in o) { spots.Add((o, k)); Walk(v); }
+                    else if (x is JsonArray a) for (int i = 0; i < a.Count; i++) { spots.Add((a, i)); Walk(a[i]); }
+                }
+                Walk(root);
+                var (at, key) = spots[r.Next(spots.Count)];
+                JsonNode? put = r.Next(8) switch { 0 => null, 1 => -1, 2 => 1e300, 3 => "", 4 => new JsonArray(), 5 => new JsonObject(), 6 => new string('x', 5000), _ => "../../x" };
+                if (key is string s) at[s] = put; else at[(int)key] = put;
+                return System.Text.Encoding.UTF8.GetBytes(root.ToJsonString());
+            });
+            try { var import = await PackageImport.OpenAsync(File($"{n}.cppackage")); import.Check(); _ = import.Items.Count(i => i.Problem.Length > 0); opened++; }
+            catch (CommandException) { refused++; }
+            catch (Exception e) { Assert.Fail($"file {n1}: {e}"); }
+        }
+        Assert.IsGreaterThan(150, opened, "one wrong value is a problem of its item, and not of the package");
+        Assert.IsGreaterThan(5, refused);
+    }
+
     [TestMethod]
     public async Task TwoLibrariesWithTheSamplesAgree()
     {

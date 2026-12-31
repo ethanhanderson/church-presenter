@@ -48,6 +48,16 @@ public sealed class AgentCommandsTests
         return e.Message;
     }
 
+    /// <summary>A live command counts for this moment. One that comes while a long command runs must not happen when that one is over.</summary>
+    [TestMethod]
+    public async Task ALiveCommandDoesNotRunLate()
+    {
+        AgentAccess.CanGoLive = true;
+        await AgentCommands.One.WaitAsync();
+        try { await Refused("conflict", () => Run("live", "clear(\"Slides\")")); }
+        finally { AgentCommands.One.Release(); }
+    }
+
     static IEnumerable<string> Writable => Kinds.All.Where(k => k.Key != "effect").Select(k => k.Key);
 
     /// <summary>Everything that agents can read, by kind and id. Two equal results mean that nothing changed.</summary>

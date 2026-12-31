@@ -48,6 +48,8 @@ public sealed class LibraryStore : IDisposable
         catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33) { throw new LibraryInUseException(e); }
         try
         {
+            // A restore that was stopped leaves its copies. The backups have the same.
+            foreach (var left in new[] { "restore.tmp", "marked.tmp" }.SelectMany(n => Directory.GetFiles(paths.Root, n + "*"))) File.Delete(left);
             string? damaged = null;
             DateTime? restored = null;
             bool existed = File.Exists(paths.Database);

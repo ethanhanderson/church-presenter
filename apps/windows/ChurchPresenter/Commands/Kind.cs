@@ -113,7 +113,7 @@ public abstract class Kind
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{item.Name}\n{item.Folder}\n{Content(id).ToJsonString()}")).AsSpan(0, 6));
     }
 
-    /// <summary>The line of an item; null when it is not there.</summary>
+    /// <summary>The line of an item; null when it is not there. A kind with many items finds it without the whole list.</summary>
     public virtual Listed? Item(string id) => List().FirstOrDefault(i => i.Id == id);
 
     public JsonObject Read(string id)
@@ -129,6 +129,7 @@ public abstract class Kind
     /// <summary>The item with this id or name. Throws when there is none, or more than one.</summary>
     public virtual Listed Find(string idOrName)
     {
+        idOrName = idOrName.Trim();
         var all = List().ToList();
         if (all.Find(i => i.Id.Equals(idOrName, StringComparison.OrdinalIgnoreCase)) is { } exact) return exact;
         var named = all.Where(i => i.Name.Equals(idOrName, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -150,7 +151,7 @@ public abstract class Kind
     {
         Listed? now = null;
         if (doc.Id is { } id)
-            now = List().FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? (batch.KeepsIds && CanCreate ? null : throw CommandException.NotFound($"{doc.Where}: no {Key} has the id {id}. Leave out the id to make a new item, or use restore if it was deleted."));
+            now = Item(id) is { } its && (this is not PresentationKind || Library.Find(Guid.Parse(its.Id)) is not null || List().Any(i => i.Id == its.Id)) ? its : (batch.KeepsIds && CanCreate ? null : throw CommandException.NotFound($"{doc.Where}: no {Key} has the id {id}. Leave out the id to make a new item, or use restore if it was deleted."));
         else if (doc.Name is { } name && (doc.Revision is not null || !CanCreate || Key is not ("presentation" or "playlist")))
             now = List().Any(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? Find(name) : null;
         if (now is null)
@@ -225,6 +226,7 @@ public abstract class Kind
             var path = (e as JsonException)?.Path is { Length: > 1 } p ? $"content{p[1..]}" : "content";
             var text = e.Message.Split(" Path: ")[0];
             if (text.Contains("could not be mapped")) text = "there is no property with this name. See describe.";
+            else if (text.Contains("null value")) text = "this cannot be null. Leave it out for the usual value.";
             else if (text.Contains("could not be converted to ")) text = $"this is not a {Plain(text[(text.IndexOf("converted to ") + 13)..].TrimEnd('.'))}.";
             else if (text.Contains("type discriminator") || e is NotSupportedException) text = "a step needs \"$type\". See describe for the types.";
             throw CommandException.Invalid($"{where}: {path}: {text}");

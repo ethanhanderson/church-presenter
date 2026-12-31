@@ -53,8 +53,22 @@ public static class ContentJson
     static readonly JsonSerializerOptions Strict = new(Options)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, PropertyNameCaseInsensitive = true, AllowDuplicateProperties = false,
-        AllowOutOfOrderMetadataProperties = true, NumberHandling = JsonNumberHandling.Strict,
+        AllowOutOfOrderMetadataProperties = true, NumberHandling = JsonNumberHandling.Strict, RespectNullableAnnotations = true,
     };
+
+    /// <summary>More than any size, time or volume in the app. A picture with such a number cannot be drawn.</summary>
+    const double MostNumber = 1e9;
+
+    /// <summary>Refuses what the types cannot say: an empty place in a list, and a number without meaning.</summary>
+    static void CheckValues(JsonNode? node, string path)
+    {
+        if (node is JsonObject o) foreach (var (name, value) in o) { if (value is not null) CheckValues(value, $"{path}.{name}"); }
+        else if (node is JsonArray list)
+            for (int i = 0; i < list.Count; i++)
+                if (list[i] is { } item) CheckValues(item, $"{path}[{i}]"); else throw new JsonException("a list cannot have an empty place.", $"{path}[{i}]", null, null);
+        else if (node is JsonValue v && v.GetValueKind() == JsonValueKind.Number && !(v.TryGetValue<double>(out var n) && Math.Abs(n) <= MostNumber || v.TryGetValue<int>(out _) || v.TryGetValue<long>(out var l) && Math.Abs(l) <= MostNumber))
+            throw new JsonException("this number is too large.", path, null, null);
+    }
 
     static void KeepStored(JsonTypeInfo type)
     {
@@ -73,7 +87,11 @@ public static class ContentJson
     public static JsonElement Element(object value) => JsonSerializer.SerializeToElement(value, value.GetType(), Options);
     public static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Options) ?? throw new JsonException("The content is empty.");
     /// <summary>Reads content that a person or an agent wrote. Throws a JsonException with the path of what is wrong.</summary>
-    public static object ReadStrict(JsonNode json, Type type) => json.Deserialize(type, Strict) ?? throw new JsonException("The content is empty.");
+    public static object ReadStrict(JsonNode json, Type type)
+    {
+        CheckValues(json, "$");
+        return json.Deserialize(type, Strict) ?? throw new JsonException("The content is empty.");
+    }
     /// <summary>What is stored of a type.</summary>
     public static JsonTypeInfo Info(Type type) => Options.GetTypeInfo(type);
 

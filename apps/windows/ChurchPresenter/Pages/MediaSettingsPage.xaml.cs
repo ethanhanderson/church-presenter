@@ -88,7 +88,7 @@ public sealed partial class MediaSettingsPage : Page
         CleanUpButton.IsEnabled = false; // A double click asks once.
         try
         {
-            if (UnusedMedia.Find().Items is { Count: > 0 } items && await AskAsync(items) is { Count: > 0 } chosen) Delete(chosen);
+            if ((await UnusedMedia.FindAsync()).Items is { Count: > 0 } items && await AskAsync(items) is { Count: > 0 } chosen) Delete(chosen);
         }
         finally { Fill(); }
     }

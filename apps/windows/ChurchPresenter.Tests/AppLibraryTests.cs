@@ -161,6 +161,54 @@ public sealed class AppLibraryTests
         Assert.IsTrue(Library.All.Any(e => e.Title == "Kept through a full disk"));
     }
 
+    /// <summary>A newer version of the app can add a kind of content. This one shows none of it, and must not delete it.</summary>
+    [TestMethod]
+    public void AKindOfANewerVersionStays()
+    {
+        var id = Guid.CreateVersion7();
+        AppLibrary.Store!.Write(db => { db.Documents.Add(new() { Id = id, Kind = (ContentKind)97, Name = "From later", Json = "{\"New\":1}", CreatedAt = DateTime.UtcNow, ModifiedAt = DateTime.UtcNow }); });
+        AppLibrary.Close();
+        AppLibrary.Open(new LibraryPaths(_root));
+        Assert.AreEqual("From later", AppLibrary.Unreadable.Single().Name);
+        Library.Rename(Library.All[0], "A change");
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        AppLibrary.Close();
+        AppLibrary.Open(new LibraryPaths(_root));
+        var row = AppLibrary.Store!.Read(db => db.Documents.Single(d => d.Id == id));
+        Assert.IsNull(row.DeletedAt);
+        Assert.AreEqual("{\"New\":1}", row.Json);
+    }
+
+    /// <summary>With many open presentations, the save of each second looks at some of them. An edit of any one is saved all the same.</summary>
+    [TestMethod]
+    public void AnEditOfOneOfManyOpenItemsIsSaved()
+    {
+        var made = Enumerable.Range(1, 90).Select(n => Library.Add(new ServiceItem { Title = $"Song {n}", Slides = { new Slide() } })).ToList();
+        foreach (var e in made) Library.Open(e);
+        Assert.IsTrue(AppLibrary.SaveNow(), AppLibrary.SaveError);
+        for (int i = 0; i < 3; i++) AppLibrary.Tick();
+        bool Has(LibraryEntry e, string text) => AppLibrary.Store!.Read(db => db.Documents.Single(d => d.Id == e.Id).Json.Contains(text));
+        // A step of the undo list is saved with the next tick, and a change that nothing announces a little later.
+        var slide = Library.Open(made[77]).Slides[0];
+        UndoStack.Edit.Do("Edit", () => slide.Text = "Grace", () => slide.Text = "");
+        AppLibrary.Tick();
+        Assert.IsTrue(TickUntil(() => Has(made[77], "Grace")));
+        Library.Open(made[88]).Slides[0].Text = "Mercy";
+        Assert.IsTrue(TickUntil(() => Has(made[88], "Mercy")));
+    }
+
+    [TestMethod]
+    public void NumbersInTitlesCount()
+    {
+        foreach (var t in new[] { "Zz Psalm 10", "zz psalm 2", "Zz Psalm 1" }) Library.Add(new ServiceItem { Title = t, Slides = { new Slide() } });
+        string[] Order() => Library.All.Select(e => e.Title).Where(t => t.StartsWith("zz", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var wanted = new[] { "Zz Psalm 1", "zz psalm 2", "Zz Psalm 10" };
+        CollectionAssert.AreEqual(wanted, Order());
+        Restart();
+        CollectionAssert.AreEqual(wanted, Order());
+        CollectionAssert.AreEqual(Library.All.Select(e => e.Title).Order(Library.ByName).ToList(), Library.All.Select(e => e.Title).ToList());
+    }
+
     /// <summary>The timer of the window saves by itself, also after a save failed.</summary>
     [TestMethod]
     public void TheTimerTriesARefusedSaveAgain()
@@ -296,7 +344,7 @@ public sealed class AppLibraryTests
         Trash.Push("messages", message.Name, () => Live.Messages.Add(message), message.Id);
 
         timer.Name = "Renamed timer";
-        ContentLists.Rename(theme, "Renamed theme");
+        theme.Name = "Renamed theme"; // As another PC or an agent does it: no step of its own.
         Assert.IsTrue(AppLibrary.SaveNow());
         Trash.Undo();
         Assert.AreEqual("We start in {timer:Renamed timer}", message.Template);

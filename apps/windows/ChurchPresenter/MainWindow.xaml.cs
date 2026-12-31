@@ -176,6 +176,16 @@ public sealed partial class MainWindow : Window
         try
         {
             await LeaveBox();
+            if (LongJobs.Now is { Count: > 0 } jobs)
+            {
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot, Title = $"{jobs[0]} is not finished", Content = new TextBlock { Text = "It stops when you close ChurchPresenter now, and you must start it again.", TextWrapping = TextWrapping.Wrap },
+                    PrimaryButtonText = "Stop and close", CloseButtonText = "Keep open", DefaultButton = ContentDialogButton.Close,
+                    Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
+                };
+                if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return;
+            }
             while (!AppLibrary.SaveNow())
             {
                 var dialog = new ContentDialog
@@ -273,7 +283,8 @@ public sealed partial class MainWindow : Window
             LibraryBar.Visibility = Visibility.Visible;
             LibraryBar.IsOpen = true;
         }
-        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, "Your library did not open", $"{AppLibrary.Problem} The app shows samples now, and saves nothing.", "Try again", false); return; }
+        LibraryBarFolder.Visibility = Ui.Vis(AppLibrary.Store is null && Directory.Exists(AppLibrary.Folder));
+        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, "Your library did not open", $"{AppLibrary.Problem} The app is empty until then, and it saves nothing.", "Try again", false); return; }
         if (AppLibrary.SaveError.Length > 0) { Say(InfoBarSeverity.Error, "Your changes are not saved", $"{AppLibrary.SaveError} The app tries again every few seconds. Do not close it until this message goes away.", "Library settings", false); return; }
         if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, "No backup was made today", $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
         if (!_reportRead)
@@ -292,6 +303,8 @@ public sealed partial class MainWindow : Window
         if (AppLibrary.BackupError != _backupErrorRead) _backupErrorRead = AppLibrary.BackupError; else _reportRead = true;
         ShowLibraryState();
     }
+
+    void OnLibraryBarFolder(object sender, RoutedEventArgs e) => Ask.ShowInExplorer(AppLibrary.Folder);
 
     void OnLibraryBarAction(object sender, RoutedEventArgs e)
     {

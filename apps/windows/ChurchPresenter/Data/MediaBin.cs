@@ -84,10 +84,12 @@ public sealed class BinItem : Observable, ISelectable
     string Size => Height switch { 0 => "", >= 2160 => "4K", 1080 => "1080p", 720 => "720p", _ => $"{Width}×{Height}" };
     /// <summary>The line under the name in the media bin. A missing file says so there, in place of its size.</summary>
     public string Meta => Shader is not null ? "Shader" : Input.Length > 0 ? Input
-        : string.Join(" · ", new[] { Kind == MediaKind.Image ? "Image" : Loop ? "Loop" : "Video", IsMissing ? "file missing" : Size }.Where(x => x.Length > 0));
-    public string Line => IsMissing ? "File missing" : Detail;
+        : string.Join(" · ", new[] { Kind == MediaKind.Image ? "Image" : Loop ? "Loop" : "Video", IsMissing ? "file missing" : IsUnreadable ? "cannot be read" : Size }.Where(x => x.Length > 0));
+    public string Line => IsMissing ? "File missing" : IsUnreadable ? "Cannot be read" : Detail;
+    /// <summary>The file is here, but Windows finds no picture and no sound in it: it is damaged, or it needs a codec.</summary>
+    public bool IsUnreadable => Content is null && Input.Length == 0 && !IsMissing && File.Length > 0 && (IsAudio ? FileSeconds <= 0 : Width == 0 && Picture.Length == 0);
     public Visibility MissingVisibility => IsMissing ? Visibility.Visible : Visibility.Collapsed;
-    public string SpokenName => IsMissing ? $"{Name}, file missing" : Name;
+    public string SpokenName => IsMissing ? $"{Name}, file missing" : IsUnreadable ? $"{Name}, cannot be read" : Name;
 
     public Brush Fill => Picture.Length > 0 ? new ImageBrush { ImageSource = Controls.Pictures.Load(Picture, 360), Stretch = Stretch.UniformToFill } : new LinearGradientBrush
     {
@@ -133,20 +135,41 @@ public static class MediaBin
         {
             var file = c.FileId is { } id ? files.GetValueOrDefault(id) : null;
             var i = known.GetValueOrDefault(c.Id) ?? new BinItem { Id = c.Id, IsAudio = c.IsAudio };
-            (i.Name, i.Detail, i.FolderId, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
-            (i.Speed, i.Flip) = (Math.Clamp(c.Speed, BinItem.Slowest, BinItem.Fastest), c.Flip);
-            i.Transition = Read<Transition>(c.Transition);
-            i.Filters = Read<FilterUse[]>(c.Filters) ?? [];
-            i.Kind = c.IsAudio ? MediaKind.Audio : file?.Type == MediaType.Image ? MediaKind.Image : MediaKind.Video;
-            i.File = file is null ? "" : store.Paths.Full(file.Path);
-            i.IsMissing = c.Input.Length == 0 && !System.IO.File.Exists(i.File);
-            (i.FileSeconds, i.Width, i.Height, i.Bytes) = file is null ? (0, 0, 0, 0) : (file.Seconds, file.Width, file.Height, file.Bytes);
-            i.Picture = file is not null && MediaProbe.StillOf(store.Paths, file.Sha256) is var still && System.IO.File.Exists(still) ? still : "";
-            (i.TintA, i.TintB) = Tints(c.Id);
+            Fill(i, c, file, store.Paths);
             _items.Add(i);
         }
         _items.AddRange(content);
         Publish();
+    }
+
+    /// <summary>Reads these items again, and the others that play the same files. Ensures: it does not look at the other files.</summary>
+    static void Reload(IReadOnlyCollection<StoredCue> changed)
+    {
+        var store = AppLibrary.Store!;
+        var ids = changed.Select(c => c.FileId).Distinct().ToList();
+        var cues = store.Read(db => db.Cues.Where(c => c.DeletedAt == null && ids.Contains(c.FileId)).ToList()).UnionBy(changed, c => c.Id);
+        var files = store.Read(db => db.Files.Where(f => ids.Contains(f.Id)).ToDictionary(f => f.Id));
+        var known = _items.ToDictionary(i => i.Id);
+        foreach (var c in cues)
+        {
+            if (!known.TryGetValue(c.Id, out var i)) { Reload(); return; }
+            Fill(i, c, c.FileId is { } id ? files.GetValueOrDefault(id) : null, store.Paths);
+        }
+        Publish();
+    }
+
+    static void Fill(BinItem i, StoredCue c, StoredFile? file, LibraryPaths paths)
+    {
+        (i.Name, i.Detail, i.FolderId, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Input) = (c.Name, c.Detail, c.FolderId, c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale, c.Input);
+        (i.Speed, i.Flip) = (Math.Clamp(c.Speed, BinItem.Slowest, BinItem.Fastest), c.Flip);
+        i.Transition = Read<Transition>(c.Transition);
+        i.Filters = Read<FilterUse[]>(c.Filters) ?? [];
+        i.Kind = c.IsAudio ? MediaKind.Audio : file?.Type == MediaType.Image ? MediaKind.Image : MediaKind.Video;
+        i.File = file is null ? "" : paths.Full(file.Path);
+        i.IsMissing = c.Input.Length == 0 && !System.IO.File.Exists(i.File);
+        (i.FileSeconds, i.Width, i.Height, i.Bytes) = file is null ? (0, 0, 0, 0) : (file.Seconds, file.Width, file.Height, file.Bytes);
+        i.Picture = file is not null && MediaProbe.StillOf(paths, file.Sha256) is var still && System.IO.File.Exists(still) ? still : "";
+        (i.TintA, i.TintB) = Tints(c.Id);
     }
 
     static T? Read<T>(string json) where T : class
@@ -249,7 +272,7 @@ public static class MediaBin
     public static StoredCue Change(BinItem item, Action<StoredCue> change)
     {
         var cue = Store.Update(item.Id, change);
-        Reload();
+        Reload(new[] { cue });
         return cue;
     }
 
@@ -284,9 +307,10 @@ public static class MediaBin
     {
         if (items.Count == 0 || !CanChange) return;
         AppLibrary.SaveNow(); // A new folder must have its row before an item can be in it.
-        foreach (var i in items) if (i.Content is { } c) c.FolderId = folder; else Store.Update(i.Id, x => x.FolderId = folder);
-        ShowContent();
-        Reload();
+        foreach (var i in items) if (i.Content is { } c) c.FolderId = folder;
+        var files = items.Where(i => i.Content is null).Select(i => i.Id).ToList();
+        if (files.Count > 0) Reload(Store.Update(files, x => x.FolderId = folder));
+        if (files.Count < items.Count) ShowContent();
     }
 
     public static BinItem Duplicate(BinItem item)

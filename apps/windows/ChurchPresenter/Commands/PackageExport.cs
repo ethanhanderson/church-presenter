@@ -74,13 +74,13 @@ sealed class PackageExport
         var kind = link.Kind == ContentKind.MediaCue && ShaderCatalog.All.Any(s => s.Id == link.Id) ? Kinds.Of("shader") : Kinds.Of(link.Kind);
         if (!Package.Moves(kind)) return null;
         // A service can play a presentation that is not in the list, or one that was deleted from it.
-        return kind == Kinds.Presentation || kind.List().Any(i => i.Id == link.Id.ToString()) ? kind : null;
+        return kind == Kinds.Presentation || kind.Item(link.Id.ToString()) is not null ? kind : null;
     }
 
     Item? Take(Kind kind, string id, string name, bool isRoot, LibraryPaths paths)
     {
         var guid = Guid.Parse(id);
-        var listed = kind.List().FirstOrDefault(i => i.Id == id);
+        var listed = kind.Item(id);
         bool only = kind == Kinds.Presentation && Library.Find(guid) is null;
         // The slides load here with the right title, before something else asks for them without one.
         if (only) name = listed?.Name ?? Library.Open(guid, name).Title;
@@ -95,8 +95,9 @@ sealed class PackageExport
     }
 
     /// <summary>Writes the package on another thread. Throws what a disk throws; the file is then not there.</summary>
-    public Task WriteAsync(string file, bool withMedia = true, IProgress<double>? progress = null, CancellationToken cancel = default)
+    public async Task WriteAsync(string file, bool withMedia = true, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
+        using var job = LongJobs.Begin("An export");
         var media = withMedia ? _items.Where(i => i.File.Length > 0).DistinctBy(i => i.Media!.Sha256).ToDictionary(i => i.Media!.Sha256, i => i.File) : [];
         var head = new Package.Head(Package.Format, Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "", Title, DateTime.UtcNow, _items.Select(i => new Package.Entry(i.Kind.Key, i.Id, i.IsRoot, i.Modified, i.OnlyInService, i.Type,
             i.Media is { } m ? media.ContainsKey(m.Sha256) ? m with { Path = $"media/{m.Sha256}{Path.GetExtension(m.Name).ToLowerInvariant()}" } : m : null)).ToArray());
@@ -107,6 +108,6 @@ sealed class PackageExport
             doc["content"] = Json.Copy(i.Content);
             return (JsonNode?)doc;
         }).ToArray());
-        return Task.Run(() => Package.Write(file, head, content, media, progress, cancel), cancel);
+        await Task.Run(() => Package.Write(file, head, content, media, progress, cancel), cancel);
     }
 }
