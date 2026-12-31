@@ -69,6 +69,10 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        _contrast = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
+        _contrast.Changed += (_, _) => ShowButtons();
+        Root.ActualThemeChanged += (_, _) => ShowButtons();
+        ShowButtons();
         // AppWindow sizes are physical pixels: scale the DIP target and keep it inside the work area.
         double scale = GetDpiForWindow(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
@@ -83,6 +87,27 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
         // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
         if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";
+    }
+
+    /// <summary>It tells of a change only while something holds it.</summary>
+    readonly Microsoft.UI.System.ThemeSettings _contrast;
+
+    /// <summary>
+    /// Gives the minimize, maximize and close buttons the colors of the theme. They are not XAML. Do not set AppWindowTitleBar.PreferredTheme
+    /// in a window that draws its own title bar: Windows App SDK 2.7.2 then draws these buttons on another thread at each change of
+    /// a Windows color, also of the accent color, and that can end the app in a service (microsoft/WindowsAppSDK issue 7084).
+    /// </summary>
+    void ShowButtons()
+    {
+        // In a contrast theme, the buttons get the colors of Windows.
+        bool own = !_contrast.HighContrast;
+        byte ink = Root.ActualTheme == ElementTheme.Dark ? (byte)255 : (byte)0;
+        Windows.UI.Color? Ink(byte alpha) => own ? Windows.UI.Color.FromArgb(alpha, ink, ink, ink) : null;
+        var bar = AppWindow.TitleBar;
+        (bar.ButtonBackgroundColor, bar.ButtonInactiveBackgroundColor) = (Ink(0), Ink(0));
+        (bar.ButtonForegroundColor, bar.ButtonHoverForegroundColor, bar.ButtonPressedForegroundColor, bar.ButtonInactiveForegroundColor) = (Ink(255), Ink(255), Ink(158), Ink(93));
+        // The fills that WinUI gives a subtle button.
+        (bar.ButtonHoverBackgroundColor, bar.ButtonPressedBackgroundColor) = (Ink(15), Ink(10));
     }
 
     /// <summary>The keys that work on every page. A key that a macro and a command both have runs the command.</summary>

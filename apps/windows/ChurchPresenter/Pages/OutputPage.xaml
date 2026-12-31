@@ -16,7 +16,7 @@
                     <ControlTemplate TargetType="Thumb">
                         <Grid Background="Transparent">
                             <Ellipse Width="18" Height="18" Fill="{ThemeResource ControlSolidFillColorDefaultBrush}" Stroke="{ThemeResource ControlStrongStrokeColorDefaultBrush}" />
-                            <Ellipse Width="10" Height="10" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                            <Ellipse Width="10" Height="10" Fill="{ThemeResource MarkBrush}" />
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>

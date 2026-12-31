@@ -197,7 +197,7 @@
                             <tk:WrapPanel x:Name="ReflowSlides" HorizontalSpacing="20" VerticalSpacing="20" XYFocusKeyboardNavigation="Enabled"
                                           AutomationProperties.AutomationId="ReflowSlides" AutomationProperties.Name="Slides in the arrangement" />
                             <Canvas IsHitTestVisible="False">
-                                <Rectangle x:Name="DropLine" Width="3" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed" Fill="{ThemeResource AccentFillColorDefaultBrush}" />
+                                <Rectangle x:Name="DropLine" Width="3" RadiusX="1.5" RadiusY="1.5" Visibility="Collapsed" Fill="{ThemeResource MarkBrush}" />
                             </Canvas>
                         </Grid>
                     </ScrollViewer>

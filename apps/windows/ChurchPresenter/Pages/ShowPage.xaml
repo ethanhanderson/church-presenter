@@ -121,12 +121,12 @@
                     It sits above the live outline, as in ProPresenter, and selecting never takes a slide live.
                 -->
                 <Grid IsHitTestVisible="False" Visibility="{x:Bind SelectionVisibility, Mode=OneWay}">
-                    <Border Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.2" CornerRadius="{StaticResource OverlayCornerRadius}" />
+                    <Border Background="{ThemeResource MarkTintBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" />
                     <!-- Two rings, as a WinUI focus visual has: the accent outside, a 1 px ring in the window color inside it, so the accent stands apart from any group color. -->
-                    <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" CornerRadius="{StaticResource OverlayCornerRadius}" />
+                    <Border BorderBrush="{ThemeResource MarkBrush}" BorderThickness="3" CornerRadius="{StaticResource OverlayCornerRadius}" />
                     <Border Margin="3" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1" CornerRadius="5" />
-                    <Border Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                        <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+                    <Border Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource MarkBrush}">
+                        <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource OnMarkBrush}" />
                     </Border>
                 </Grid>
             </Grid>
@@ -362,7 +362,7 @@
                 </ListView.ItemTemplate>
             </ListView>
             <!-- Where a drop puts what is dragged. -->
-            <Border x:Name="OutlineLine" Grid.Row="1" Height="2" CornerRadius="1" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
+            <Border x:Name="OutlineLine" Grid.Row="1" Height="2" CornerRadius="1" VerticalAlignment="Top" Background="{ThemeResource MarkBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
             </Grid>
 
         </Grid>
@@ -464,8 +464,8 @@
                 
             </GridView>
             <!-- Where a drop puts the slides, and the card that gets the media. -->
-            <Border x:Name="RunLine" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
-            <Border x:Name="RunFrame" CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="3" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
+            <Border x:Name="RunLine" CornerRadius="1.5" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{ThemeResource MarkBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
+            <Border x:Name="RunFrame" CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="3" BorderBrush="{ThemeResource MarkBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" />
             <!-- Placed and shown by UpdateStickyFade while a slide crosses the stuck header's bottom edge. The right margin keeps the scroll bar clear. -->
             <Rectangle x:Name="StickyFade" Height="16" Margin="0,0,14,0" VerticalAlignment="Top" Fill="{ThemeResource StickyFadeBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
             <!-- A service with no items says what to do first. The commands are also in "+" below. -->
@@ -645,7 +645,7 @@
         -->
         <Rectangle x:Name="SplitLine" Grid.Row="2" Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Canvas.ZIndex="9" Fill="{ThemeResource CardStrokeColorDefaultBrush}" IsHitTestVisible="False" />
         <!-- Accent on hover and while dragging, as the WinUI Profiler's splitter does. In high contrast the accent brush is the system highlight. -->
-        <Rectangle x:Name="SplitLineActive" Grid.Row="2" Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Canvas.ZIndex="9" Fill="{ThemeResource AccentFillColorDefaultBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
+        <Rectangle x:Name="SplitLineActive" Grid.Row="2" Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Canvas.ZIndex="9" Fill="{ThemeResource MarkBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
         <tk:GridSplitter x:Name="BinSplitter" Grid.Row="1" Grid.ColumnSpan="2" Height="9" Margin="0,-4,0,-5" Canvas.ZIndex="10" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" IsThumbVisible="False" Background="Transparent"
                          PointerEntered="OnSplitterEnter" PointerExited="OnSplitterExit" PointerPressed="OnSplitterDown" PointerReleased="OnSplitterUp" PointerCaptureLost="OnSplitterUp"
                          AutomationProperties.Name="Resize the media pane">
@@ -856,7 +856,7 @@
                     <Button x:Name="BinEmptyImport" Content="Import files…" HorizontalAlignment="Center" Click="OnImport" />
                 </StackPanel>
                 <!-- Shown while files from File Explorer are over the pane. -->
-                <Border x:Name="DropHint" Grid.RowSpan="2" Margin="8" Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
+                <Border x:Name="DropHint" Grid.RowSpan="2" Margin="8" Visibility="Collapsed" IsHitTestVisible="False" CornerRadius="{StaticResource OverlayCornerRadius}" BorderThickness="2" BorderBrush="{ThemeResource MarkBrush}" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}">
                     <TextBlock x:Name="DropHintText" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
             </Grid>

@@ -85,12 +85,12 @@
         </Grid>
         <Border BorderThickness="2" BorderBrush="{ThemeResource TextFillColorSecondaryBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind Item.PlaceVisibility, Mode=OneWay}" />
         <Grid IsHitTestVisible="False" Visibility="{x:Bind Item.SelectionVisibility, Mode=OneWay}">
-            <Border Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.2" CornerRadius="{StaticResource OverlayCornerRadius}" />
+            <Border Background="{ThemeResource MarkTintBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" />
             <!-- Two rings, as a WinUI focus visual has: the accent outside, a 1 px ring in the window color inside it. -->
-            <Border BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" CornerRadius="{StaticResource OverlayCornerRadius}" />
+            <Border BorderBrush="{ThemeResource MarkBrush}" BorderThickness="3" CornerRadius="{StaticResource OverlayCornerRadius}" />
             <Border Margin="3" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1" CornerRadius="5" />
-            <Border Visibility="{x:Bind controls:Ui.Vis(ShowCheck), Mode=OneWay}" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+            <Border Visibility="{x:Bind controls:Ui.Vis(ShowCheck), Mode=OneWay}" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource MarkBrush}">
+                <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource OnMarkBrush}" />
             </Border>
         </Grid>
         <Border BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" CornerRadius="{StaticResource OverlayCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind Item.LiveVisibility, Mode=OneWay}" />

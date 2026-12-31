@@ -17,7 +17,12 @@
                     <SolidColorBrush x:Key="LivePressedBrush" Color="#FFC93C41" />
                     <SolidColorBrush x:Key="OnLiveBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="#0DFFFFFF" />
+                    <!-- What is selected, and where a drag goes: rings, lines and handles. In a contrast theme, the accent brushes of WinUI have the color of the window, and an Opacity of an element does nothing. -->
                     <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.16" />
+                    <SolidColorBrush x:Key="MarkBrush" Color="{ThemeResource SystemAccentColorLight2}" />
+                    <SolidColorBrush x:Key="OnMarkBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="MarkTintBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.2" />
+                    <SolidColorBrush x:Key="SelectedWordsBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.5" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="#FF4C8DF6" />
                     <SolidColorBrush x:Key="StageGroupBrush" Color="#FF2BB39A" />
                     <SolidColorBrush x:Key="OnGroupBrush" Color="#FFFFFFFF" />
@@ -29,6 +34,10 @@
                     <SolidColorBrush x:Key="OnLiveBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="#80FFFFFF" />
                     <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.16" />
+                    <SolidColorBrush x:Key="MarkBrush" Color="{ThemeResource SystemAccentColorDark1}" />
+                    <SolidColorBrush x:Key="OnMarkBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="MarkTintBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.2" />
+                    <SolidColorBrush x:Key="SelectedWordsBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.5" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="#FF1F64D6" />
                     <SolidColorBrush x:Key="StageGroupBrush" Color="#FF0B7A67" />
                     <SolidColorBrush x:Key="OnGroupBrush" Color="#FFFFFFFF" />
@@ -41,6 +50,11 @@
                     <SolidColorBrush x:Key="OnLiveBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="PaneBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="EditorMarqueeBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.16" />
+                    <SolidColorBrush x:Key="MarkBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="OnMarkBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <!-- The rings show the selection. A tint would only take contrast from the slide. -->
+                    <SolidColorBrush x:Key="MarkTintBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="SelectedWordsBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.5" />
                     <SolidColorBrush x:Key="AudienceGroupBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="StageGroupBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="OnGroupBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
@@ -198,7 +212,7 @@
                 <Setter Property="MaxWidth" Value="560" />
             </Style>
             <Style x:Key="MapThisDisplayStyle" TargetType="Rectangle">
-                <Setter Property="Fill" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="Fill" Value="{ThemeResource MarkBrush}" />
                 <Setter Property="RadiusX" Value="2" />
                 <Setter Property="RadiusY" Value="2" />
             </Style>
@@ -209,7 +223,7 @@
                 <Setter Property="RadiusY" Value="2" />
             </Style>
             <Style x:Key="WallEdgeStyle" TargetType="Rectangle">
-                <Setter Property="Stroke" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+                <Setter Property="Stroke" Value="{ThemeResource MarkBrush}" />
                 <Setter Property="StrokeThickness" Value="2" />
             </Style>
         </ResourceDictionary>

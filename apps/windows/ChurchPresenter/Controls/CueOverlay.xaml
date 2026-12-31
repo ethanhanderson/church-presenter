@@ -12,12 +12,12 @@
     <Grid>
         <Border x:Name="LiveRing" BorderThickness="2" BorderBrush="{ThemeResource LiveBrush}" Visibility="Collapsed" />
         <Grid x:Name="SelectedLayer" Visibility="Collapsed">
-            <Border x:Name="Tint" Background="{ThemeResource AccentFillColorDefaultBrush}" Opacity="0.2" />
+            <Border x:Name="Tint" Background="{ThemeResource MarkTintBrush}" />
             <!-- Two rings, as a WinUI focus visual has: the accent outside, a 1 px ring in the window color inside it. -->
-            <Border x:Name="OuterRing" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="3" />
+            <Border x:Name="OuterRing" BorderBrush="{ThemeResource MarkBrush}" BorderThickness="3" />
             <Border x:Name="InnerRing" Margin="3" BorderBrush="{ThemeResource SolidBackgroundFillColorBaseBrush}" BorderThickness="1" />
-            <Border x:Name="Check" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource AccentFillColorDefaultBrush}">
-                <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
+            <Border x:Name="Check" Width="20" Height="20" Margin="8" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Top" Background="{ThemeResource MarkBrush}">
+                <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource OnMarkBrush}" />
             </Border>
         </Grid>
     </Grid>

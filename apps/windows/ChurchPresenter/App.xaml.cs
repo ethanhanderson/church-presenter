@@ -66,17 +66,8 @@ public partial class App : Application
     /// <summary>The app theme chosen in Settings. Default follows the Windows app mode.</summary>
     public static ElementTheme Theme { get; set { field = value; if (Window is { } w) ShowTheme(w); } } = ElementTheme.Default;
 
-    /// <summary>Gives a window the chosen theme. The minimize, maximize and close buttons are not XAML, so they need it apart.</summary>
-    internal static void ShowTheme(Window window)
-    {
-        if (window.Content is FrameworkElement root) root.RequestedTheme = Theme;
-        window.AppWindow.TitleBar.PreferredTheme = Theme switch
-        {
-            ElementTheme.Light => TitleBarTheme.Light,
-            ElementTheme.Dark => TitleBarTheme.Dark,
-            _ => TitleBarTheme.UseDefaultAppMode,
-        };
-    }
+    /// <summary>Gives a window the chosen theme.</summary>
+    internal static void ShowTheme(Window window) { if (window.Content is FrameworkElement root) root.RequestedTheme = Theme; }
 
     /// <summary>
     /// Brings the window to the front, also when it is minimized. An app that runs without one gets its window now. Returns false

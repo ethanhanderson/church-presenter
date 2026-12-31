@@ -51,6 +51,8 @@ public sealed partial class EditorCanvas
             View.Clip = new RectangleGeometry { Rect = new(0, 0, e.NewSize.Width, e.NewSize.Height) };
             if (_fits) Fit(); else Place(_zoom, _x, _y);
         };
+        // The picture draws the space around it in this color. A contrast theme changes the brush and not the theme.
+        View.RegisterPropertyChangedCallback(Panel.BackgroundProperty, (_, _) => ShowPicture());
         ActualThemeChanged += (_, _) => ShowPicture();
         Picture.PixelScaleChanged += () => { _drawn = null; Moved(); };
     }
