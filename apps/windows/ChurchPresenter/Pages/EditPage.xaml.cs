@@ -105,7 +105,7 @@ public sealed partial class EditPage : Page
     void OnServiceChanged() { EditSession.Prune(); RefreshHeaders(); }
 
     /// <summary>The library dialog over this page can delete what a tab shows. An edit there would then be lost, so the tab closes.</summary>
-    void OnDeleted() => DispatcherQueue.TryEnqueue(EditSession.Prune);
+    void OnDeleted() => DispatcherQueue.TryEnqueue(() => { EditSession.Prune(); Chooser.Refresh(); });
 
     /// <summary>Makes the TabView match the open documents. Tabs are few, so the strip is rebuilt; kept tabs keep their item.</summary>
     void RebuildTabs()
@@ -203,6 +203,7 @@ public sealed partial class EditPage : Page
     {
         EditSession.Prune();
         RefreshHeaders();
+        Chooser.Refresh();
     }
 
     T Editor<T>() where T : UserControl, new()

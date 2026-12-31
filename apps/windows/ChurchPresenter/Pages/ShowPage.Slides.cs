@@ -176,7 +176,7 @@ public sealed partial class ShowPage
     void OnRunListKeyDown(object sender, KeyRoutedEventArgs e)
     {
         bool ctrl = OnlyCtrl;
-        if (e.Key == VirtualKey.V && ctrl && !e.KeyStatus.WasKeyDown) { e.Handled = true; if ((Picked.LastOrDefault() ?? _anchor)?.Slide is { } after) Paste(after); return; }
+        if (e.Key == VirtualKey.V && ctrl && !e.KeyStatus.WasKeyDown) { e.Handled = true; PasteHere(); return; }
         if (_selection.Count == 0 || !(e.Key == VirtualKey.Delete && !HasModifier() || ctrl && e.Key is VirtualKey.C or VirtualKey.X or VirtualKey.D)) return;
         e.Handled = true;
         var words = SlidesOf(Picked).Where(s => s.Item.HasWords).ToList();
@@ -207,7 +207,31 @@ public sealed partial class ShowPage
 
     // ---- The clipboard ----
 
-    void Cut(List<Slide> slides) { if (!SlideClipboard.Copy(slides)) return; SlideEdits.Delete(slides, "Cut"); FocusPicked(); }
+    /// <summary>
+    /// The slide before the last cut. A cut selects nothing here, because a second Delete must not take one more slide out of the show, so a
+    /// paste right after it needs this place. The first slide of a presentation has none before it, and the next one takes its part.
+    /// </summary>
+    Slide? _cutPlace;
+
+    void Cut(List<Slide> slides)
+    {
+        if (!SlideClipboard.Copy(slides)) return;
+        var all = slides[0].Item.Slides;
+        _cutPlace = all.Take(all.IndexOf(slides[0])).LastOrDefault(s => !slides.Contains(s)) ?? all.FirstOrDefault(s => !slides.Contains(s));
+        SlideEdits.Delete(slides, "Cut");
+        _anchor = null;
+        FocusPicked();
+    }
+
+    /// <summary>Ctrl+V: after the selected slides, the slide that was picked last, or where the last cut was.</summary>
+    void PasteHere()
+    {
+        if (!SlideClipboard.HasSlides) return;
+        var after = (Picked.LastOrDefault() ?? _anchor)?.Slide ?? _cutPlace;
+        if (after is not null && after.Item.Slides.Contains(after)) Paste(after);
+        else _live.Announce("Ctrl+click the slide that the pasted slides come after");
+    }
+
     async void Paste(Slide after) => Pick(await SlideClipboard.PasteAsync(after));
 
     // ---- Drag ----

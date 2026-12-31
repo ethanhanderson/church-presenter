@@ -86,13 +86,27 @@ public sealed partial class DocumentChooser : UserControl
     void Pick(object target, PresentationView? view = null) => Picked?.Invoke(target, view);
     void Choose(ChooserEntry e) => Pick(e.Open());
 
-    void Fill()
+    void Fill() => Show(Rows());
+
+    List<ChooserEntry> Rows()
     {
         var source = Filter.Items.IndexOf(Filter.SelectedItem);
         var q = Search.Text.Trim();
-        var rows = Entries().Where(e => (source <= 0 || (int)e.Source == source) && (q.Length == 0 || e.Title.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+        return Entries().Where(e => (source <= 0 || (int)e.Source == source) && (q.Length == 0 || e.Title.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+    }
+
+    void Show(List<ChooserEntry> rows)
+    {
         Results.ItemsSource = rows;
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Follows an edit from outside, such as the undo of an import. The list keeps its place when it has the same rows.</summary>
+    public void Refresh()
+    {
+        if (Visibility != Visibility.Visible) return;
+        var rows = Rows();
+        if (Results.ItemsSource is not List<ChooserEntry> was || !was.Select(e => (e.Title, e.Detail)).SequenceEqual(rows.Select(e => (e.Title, e.Detail)))) Show(rows);
     }
 
     /// <summary>The first slide that an item plays, as its preview.</summary>

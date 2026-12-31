@@ -70,9 +70,18 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         _contrast = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
-        _contrast.Changed += (_, _) => ShowButtons();
+        bool contrast = _contrast.HighContrast;
+        var reopen = Ui.Pause(400, ReopenEditor);
+        _contrast.Changed += (_, _) =>
+        {
+            ShowButtons();
+            if (contrast == _contrast.HighContrast) return;
+            contrast = _contrast.HighContrast;
+            reopen.Stop(); reopen.Start();
+        };
         Root.ActualThemeChanged += (_, _) => ShowButtons();
         ShowButtons();
+        Root.PreviewKeyDown += OnUndoInSearch;
         // AppWindow sizes are physical pixels: scale the DIP target and keep it inside the work area.
         double scale = GetDpiForWindow(Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id)) / 96.0;
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
@@ -108,6 +117,18 @@ public sealed partial class MainWindow : Window
         (bar.ButtonForegroundColor, bar.ButtonHoverForegroundColor, bar.ButtonPressedForegroundColor, bar.ButtonInactiveForegroundColor) = (Ink(255), Ink(255), Ink(158), Ink(93));
         // The fills that WinUI gives a subtle button.
         (bar.ButtonHoverBackgroundColor, bar.ButtonPressedBackgroundColor) = (Ink(15), Ink(10));
+    }
+
+    /// <summary>
+    /// Makes the Edit page again after a contrast theme goes on or off. A text box that was made before the change and shows after it, as in
+    /// the panel of an object, keeps the old text color in WinUI, whatever its Foreground says. The open documents stay.
+    /// </summary>
+    void ReopenEditor()
+    {
+        if (ContentFrame.Content is not EditPage) return;
+        // What an open dialog gives back goes to the page that opened it.
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Content.XamlRoot).Any(p => p.Child is ContentDialog)) return;
+        ContentFrame.Navigate(typeof(EditPage), null, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
     }
 
     /// <summary>The keys that work on every page. A key that a macro and a command both have runs the command.</summary>
@@ -563,6 +584,24 @@ public sealed partial class MainWindow : Window
     }
 
     bool InTextBox() => FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox;
+
+    /// <summary>
+    /// Undoes and redoes from an empty search box, as the one that has the focus in a new tab. A text box takes Ctrl+Z and Ctrl+Y before an
+    /// accelerator gets them, also when it has nothing to undo. With typing of its own it keeps them.
+    /// </summary>
+    void OnUndoInSearch(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (VirtualKey.Z or VirtualKey.Y) || Ui.HeldModifiers() is not (VirtualKeyModifiers.Control or (VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift))) return;
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox { Text.Length: 0, CanUndo: false, CanRedo: false } box || !IsSearch(box)) return;
+        e.Handled = true;
+        if (e.Key == VirtualKey.Z && Ui.HeldModifiers() == VirtualKeyModifiers.Control) _live.UndoLast(); else _live.RedoLast();
+    }
+
+    static bool IsSearch(DependencyObject? o)
+    {
+        while (o is not (null or AutoSuggestBox)) o = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(o);
+        return o is not null;
+    }
 
     void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
