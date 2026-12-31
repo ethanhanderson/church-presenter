@@ -52,6 +52,31 @@ public class SlideSizeTests
         Assert.IsFalse(UndoStack.Edit.CanUndo, "it was one step");
     }
 
+    [TestMethod]
+    public void SeveralSizesInARowLoseNothing()
+    {
+        CanvasObject photo = new() { Kind = CanvasKind.Media, X = 1500, W = 400, H = 400 }, line = new() { Kind = CanvasKind.Text, X = 192, Y = 100, W = 960, H = 200, FontSize = 80 };
+        var item = Talk(SlideSize.Normal, photo, line);
+        var words = item.Slides[0].Objects[0];
+        var usual = item.Slides[1].Objects[0];
+        double was = usual.FontSize;
+        foreach (var size in new[] { Standard, Portrait, new SlideSize(3000, 240), SlideSize.Normal }) SlideSize.Change(item, size);
+        Assert.AreEqual(("1500 0 400 400", "192 100 960 200", 80.0), (Box(photo), Box(line), line.FontSize), "the first size brings all back");
+        Assert.AreEqual(("160 300 1600 480", was), (Box(words), usual.FontSize));
+
+        SlideSize.Change(item, new(3000, 240));
+        Assert.IsNull(item.Slides[1].StoredObjects, "words that nobody changed stay the usual ones");
+        SlideSize.Change(item, Standard);
+        Assert.AreEqual(("144 100 720 200", 60.0), (Box(line), line.FontSize), "a size does not depend on the ones before it");
+        line.FontSize = 90;
+        SlideSize.Change(item, SlideSize.Normal);
+        Assert.AreEqual(90.0, line.FontSize, "an edit counts");
+        UndoStack.Edit.Undo();
+        UndoStack.Edit.Undo();
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((SlideSize.Normal, 80.0), (item.Size, line.FontSize));
+    }
+
     /// <summary>A shape can stick out of its slide. Beside a slide that is narrower than the screen it must not show.</summary>
     [TestMethod]
     public void WhatSticksOutOfASlideDoesNotShowBesideIt()

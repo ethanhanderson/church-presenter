@@ -448,7 +448,12 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     {
         if (_item is not { } item) return;
         var order = _rows.Select(r => r.Slide).ToList();
-        if (e.DropResult == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move && order.Count == item.Slides.Count && order.All(item.Slides.Contains)) SlideEdits.Arrange(item, order, e.Items.Count);
+        if (e.DropResult == Windows.ApplicationModel.DataTransfer.DataPackageOperation.Move && order.Count == item.Slides.Count && order.All(item.Slides.Contains))
+        {
+            var moved = e.Items.OfType<SlideItem>().Select(r => r.Slide).OrderBy(order.IndexOf).ToList();
+            SlideEdits.Arrange(item, order, moved.Count);
+            Pick(moved); // The list shows the selected slide, so what the user moved stays in view.
+        }
         else RebuildRows(_slide);
     }
 

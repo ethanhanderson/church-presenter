@@ -360,6 +360,7 @@ public sealed partial class ShowPage : Page
         var were = CardKeys();
         var picked = were.Where((_, i) => _selection.Contains(_slides[i])).ToHashSet();
         int anchor = _anchor is null ? -1 : _slides.IndexOf(_anchor);
+        int focused = XamlRoot is { } root && FocusManager.GetFocusedElement(root) is GridViewItem { Content: SlideItem on } ? _slides.IndexOf(on) : -1;
         _slides.Clear();
         _groups = [];
         _selection.Clear();
@@ -408,7 +409,21 @@ public sealed partial class ShowPage : Page
         _keepOutline = false;
         _shownPlan = Plans.All.FirstOrDefault(p => p.IsCurrent);
         if (place is not null) GoTo(place);
+        if (focused >= 0) KeepFocus(focused);
     }
+
+    /// <summary>
+    /// New cards drop the focus, for example after an undo, and it would go to a button that the next Space presses. So it goes to the
+    /// card in the same place. The list does not scroll for it: when that card is not in view, the first one in view gets the focus.
+    /// </summary>
+    void KeepFocus(int index) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    {
+        RunList.UpdateLayout(); // Until then, the old card still has the focus.
+        if (InEditor() || FocusManager.GetFocusedElement(XamlRoot) is GridViewItem { Content: SlideItem on } && _slides.Contains(on)) return;
+        int at = Math.Min(index, _slides.Count - 1);
+        var card = InView(at) ? _slides[at] : CardBoxes().FirstOrDefault().Card;
+        ((card is null ? null : RunList.ContainerFromItem(card) as Control) ?? RunList).Focus(FocusState.Programmatic);
+    });
 
     /// <summary>
     /// Where the operator looks in the run list: the cards from the first one in view to the end, then the ones before it, and where the

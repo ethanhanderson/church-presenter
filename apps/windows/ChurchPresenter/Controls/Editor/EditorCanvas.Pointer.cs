@@ -182,12 +182,13 @@ public sealed partial class EditorCanvas
             return;
         }
 
-        if (!Shift && HandleAt(at) is { } handle && Handles is { } box)
+        var under = HitTest(p);
+        if (HandleAt(at) is { } handle && Handles is { } box)
         {
-            _drag = new(handle.Turns ? DragKind.Turn : DragKind.Size, at, p, box, Selection.Places()) { Handle = handle.Handle };
+            // The handles of a small object cover it, so a click with Shift still picks the object under the handle.
+            _drag = new(handle.Turns ? DragKind.Turn : DragKind.Size, at, p, box, Selection.Places(), Shift && under is not null ? Reach(under) : null) { Handle = handle.Handle };
             return;
         }
-        var under = HitTest(p);
         // A press on what is selected keeps the selection, also when that is a group around the object.
         var hit = under is null ? null : Selection.Holds(under) && !Shift ? Selection.Tree.Above(under).Prepend(under).First(Selection.Contains) : Reach(under);
         if (hit is null || FillsFrame(under!) && !Selection.Contains(hit))
@@ -313,6 +314,7 @@ public sealed partial class EditorCanvas
             // A click on one of several selected objects picks only that one, and a click on nothing picks nothing.
             if (d.Kind == DragKind.Marquee && !(Shift && d.Hit is null)) { if (Shift) Selection.Toggle(d.Hit!); else Selection.Only(d.Hit); }
             else if (d.Kind == DragKind.Move && !Shift) Selection.Set(d.Hit!);
+            else if (d.Kind is DragKind.Size or DragKind.Turn && d.Hit is { } shifted) Selection.Toggle(shifted);
             return;
         }
         if (d.Copies.Count > 0) Selection.KeepCopies(d.Copies);

@@ -30,7 +30,8 @@ public sealed partial class EditorCanvas
         set
         {
             if (field == value) return;
-            (field, Selection.Size, _drawn) = (value, value, null);
+            // The picture that is there has the old size. Without it, the view waits for the new one and keeps nothing of it.
+            (field, Selection.Size, _drawn, _frame) = (value, value, null, null);
             EndDrag();
             Fit();
             DrawLater();

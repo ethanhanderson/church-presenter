@@ -86,34 +86,59 @@ public readonly record struct SlideSize(double W, double H)
         foreach (var o in Made(copy)) Fit(o, from, to);
     }
 
-    /// <summary>Gives a presentation slides of another size, as one undo step. Its objects go to where they were, in the new proportions.</summary>
+    /// <summary>All of an object that <see cref="Fit"/> changes.</summary>
+    readonly record struct Form(TurnedBox Box, double Text, double Corner, double Inset, double Gap, double Stroke, ObjectVersions Versions)
+    {
+        public static Form Of(CanvasObject o) => new(TurnedBox.Of(o), o.FontSize, o.CornerRadius, o.Inset, o.Gap, o.StrokeWidth, o.Versions);
+        public void To(CanvasObject o) { Box.To(o); (o.FontSize, o.CornerRadius, o.Inset, o.Gap, o.StrokeWidth, o.Versions) = (Text, Corner, Inset, Gap, Stroke, Versions); }
+    }
+
+    /// <summary>How an object was before the first of several changes of the size, and what the last one made of it.</summary>
+    sealed record Origin(SlideSize Size, Form Was, Form Now);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CanvasObject, Origin> Origins = [];
+
+    /// <summary>
+    /// Gives a presentation slides of another size, as one undo step. Its objects go to where they were, in the new proportions.
+    /// Ensures: a user can try sizes one after the other. While nobody edits an object, each size starts from what it was at first, so
+    /// it does not get smaller each time, and the first size brings it back as it was.
+    /// </summary>
     public static void Change(ServiceItem item, SlideSize to)
     {
         var from = item.Size;
         to = Of(to.W, to.H);
         if (from == to) return;
-        Dictionary<CanvasObject, Action<CanvasObject>> before = [];
+        Dictionary<CanvasObject, (Form Form, Origin? Origin)> before = [];
         UndoStack.Edit.Do("Change slide size", () =>
         {
             var objects = Made(item);
-            before = objects.ToDictionary(o => o, Values);
+            before = objects.ToDictionary(o => o, o => (Form.Of(o), Origins.TryGetValue(o, out var origin) ? origin : null));
+            var usual = item.Slides.Where(s => s.HasObjects && s.StoredObjects is null).ToList();
             item.Size = to;
-            foreach (var o in objects) Fit(o, from, to);
+            foreach (var o in objects)
+            {
+                var (now, known) = before[o];
+                var (size, was) = known is not null && known.Now == now ? (known.Size, known.Was) : (from, now);
+                was.To(o);
+                Fit(o, size, to);
+                Origins.AddOrUpdate(o, new(size, was, Form.Of(o)));
+            }
+            // Words that nobody changed are the usual ones of the new size too.
+            foreach (var s in usual) { Form.Of(CanvasObject.SlideText(s)).To(s.Objects[0]); Origins.Remove(s.Objects[0]); }
             Show();
         }, () =>
         {
             item.Size = from;
             // A picture of a slide can make its usual words after the change.
-            foreach (var o in Made(item)) if (before.TryGetValue(o, out var was)) was(o); else Fit(o, to, from);
+            foreach (var o in Made(item))
+            {
+                Origins.Remove(o);
+                if (!before.TryGetValue(o, out var was)) { Fit(o, to, from); continue; }
+                was.Form.To(o);
+                if (was.Origin is { } origin) Origins.Add(o, origin);
+            }
             Show();
         });
 
         void Show() { item.RaiseSlidesChanged(); LiveState.Current.NotifyOutput(); }
-
-        static Action<CanvasObject> Values(CanvasObject o)
-        {
-            var (box, size, radius, inset, gap, stroke, versions) = (TurnedBox.Of(o), o.FontSize, o.CornerRadius, o.Inset, o.Gap, o.StrokeWidth, o.Versions);
-            return x => { box.To(x); (x.FontSize, x.CornerRadius, x.Inset, x.Gap, x.StrokeWidth, x.Versions) = (size, radius, inset, gap, stroke, versions); };
-        }
     }
 }
