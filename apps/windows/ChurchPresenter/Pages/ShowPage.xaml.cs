@@ -94,6 +94,7 @@ public sealed class SlideItem : Observable
     {
         get
         {
+            if (Slide.Item.IsToDo) return new[] { new CueLine(ServiceItem.ToDoGlyph, "To do") };
             var steps = Slide.Actions.Steps;
             var lines = steps.Take(steps.Count > 5 ? 4 : 5).Select(s => new CueLine(s.Glyph, SlideActions.TextOf(s))).ToList();
             if (steps.Count > 5) lines.Add(new("\uE712", $"{steps.Count - 4} more"));
@@ -133,7 +134,7 @@ public sealed class SlideItem : Observable
     public Visibility ActionLineVisibility => Slide.Media is not null && !Slide.IsMedia ? Visibility.Visible : Visibility.Collapsed;
     public string ActionLine => Slide.Media is { } m ? string.Join(" · ", new[] { m.KindName, m.Name, m.Length }.Where(x => x.Length > 0)) : "";
     /// <summary>Table text: the words, or for media its length (the header already names it).</summary>
-    public string TableText => IsCue ? ActionsTip : Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Media?.Length ?? "") : Slide.Text;
+    public string TableText => Slide.Item.IsToDo ? "To do" : IsCue ? ActionsTip : Slide.IsMedia ? (Slide.Item.IsMissing ? "File missing" : Slide.Media?.Length ?? "") : Slide.Text;
     bool _live;
     public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(Name)); } } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
@@ -203,6 +204,7 @@ public sealed class RunGroup : List<SlideItem>
         ItemKind.Song => $"Song · {LiveState.SlidesText(SongEdit.Playing(Item).Count)}",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
+        ItemKind.Cue when Item.IsToDo => "To do · nothing to show yet",
         ItemKind.Cue => $"Cue · {(this[0].Slide.Actions.Count == 1 ? "1 action" : $"{this[0].Slide.Actions.Count} actions")}{(Item.HasMissingFile ? " · a file is missing" : "")}",
         _ => $"Presentation · {LiveState.SlidesText(Item.Slides.Count)}",
     };
@@ -1039,15 +1041,16 @@ public sealed partial class ShowPage : Page
         var its = item is null ? null : _live.SectionOf(item);
         var under = _addUnder ?? its;
         _addPlaces = [.. _live.Service.Select(s => new AddPlace(s, null))];
-        if (its is not null) _addPlaces.Insert(0, new(its, item));
-        AddUnder.ItemsSource = _addPlaces.Select(p => p.After is { } a ? $"After {a.Title}" : $"Last under {p.Section.Name}").ToList();
-        AddUnder.SelectedIndex = _addAfter is not null ? 0 : under is null ? _addPlaces.Count - 1 : _addPlaces.FindIndex(p => p.After is null && p.Section == under);
+        if (its is not null) _addPlaces.InsertRange(0, new[] { new AddPlace(its, item), new AddPlace(its, item, Replaces: true) });
+        AddUnder.ItemsSource = _addPlaces.Select(p => p.Replaces ? $"In place of {p.After!.Title}" : p.After is { } a ? $"After {a.Title}" : $"Last under {p.Section.Name}").ToList();
+        // The one who picks something to do, and then "+", has that something now.
+        AddUnder.SelectedIndex = its is not null && (_replaces || _addAfter is null && _addUnder is null && item!.IsToDo) ? 1 : _addAfter is not null ? 0 : under is null ? _addPlaces.Count - 1 : _addPlaces.FindIndex(p => p.After is null && p.Section == under);
         AddUnder.Visibility = Ui.Vis(_addPlaces.Count > 1);
-        (_addUnder, _addAfter) = (null, null);
+        (_addUnder, _addAfter, _replaces) = (null, null, false);
     }
 
-    /// <summary>Where a new item goes: right after an item, or at the end of a header.</summary>
-    sealed record AddPlace(ServiceSection Section, ServiceItem? After)
+    /// <summary>Where a new item goes: right after an item, in place of it, or at the end of a header.</summary>
+    sealed record AddPlace(ServiceSection Section, ServiceItem? After, bool Replaces = false)
     {
         /// <summary>Null for the end of the header, also when the item is gone by now.</summary>
         public int? Index => After is not null && Section.IndexOf(After) is >= 0 and var at ? at + 1 : null;
@@ -1057,20 +1060,41 @@ public sealed partial class ShowPage : Page
     /// <summary>The header or the item that a menu opened "Add" for.</summary>
     ServiceSection? _addUnder;
     ServiceItem? _addAfter;
+    /// <summary>The menu of that item said "Replace with".</summary>
+    bool _replaces;
     AddPlace? Place => _addPlaces.ElementAtOrDefault(AddUnder.SelectedIndex);
 
-    /// <summary>Shows a new item. One that went after another becomes the selected one, so the next goes after it in its turn.</summary>
-    void ShowAdded(ServiceItem item, AddPlace? place) => DispatcherQueue.TryEnqueue(() =>
+    /// <summary>Shows a new item, and takes the one out that it replaces. One that went after another becomes the selected one, so the next goes after it in its turn.</summary>
+    void ShowAdded(ServiceItem item, AddPlace? place)
     {
-        if (place?.After is not null && ServiceList.SelectedItem != item) ServiceList.SelectedItem = item; // This scrolls to it too.
-        else ScrollToItem(item);
-    });
+        if (place is { Replaces: true, After: { } old }) _live.Replace(old, item);
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (place?.After is not null && ServiceList.SelectedItem != item) ServiceList.SelectedItem = item; // This scrolls to it too.
+            else ScrollToItem(item);
+        });
+    }
 
     void OnAddNew(object sender, RoutedEventArgs e)
     {
         var place = Place;
         AddFlyout.Hide();
-        EditPage.Open(Edit.DocumentChooser.AddToService(Edit.DocumentChooser.NewItem(), "New presentation", place?.Section, place?.Index));
+        var item = Edit.DocumentChooser.AddToService(Edit.DocumentChooser.NewItem(), "New presentation", place?.Section, place?.Index);
+        ShowAdded(item, place);
+        EditPage.Open(item);
+    }
+
+    /// <summary>Keeps a place for something that comes later: only a name is needed.</summary>
+    void OnAddToDo(object sender, RoutedEventArgs e)
+    {
+        var place = Place;
+        AddFlyout.Hide();
+        Ask.Name(AddButton, "What is still to do", "", "Add", name =>
+        {
+            var item = LiveState.ToDoItem(name);
+            _live.AddItem(item, place?.Section, place?.Index);
+            ShowAdded(item, place);
+        });
     }
 
     async void OnAddFromText(object sender, RoutedEventArgs e)

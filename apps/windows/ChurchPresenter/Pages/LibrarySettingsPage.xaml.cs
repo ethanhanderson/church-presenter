@@ -3,6 +3,7 @@ using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Windows.Storage.Pickers;
@@ -154,7 +155,17 @@ public sealed partial class LibrarySettingsPage : Page
         int before = MediaBin.Items.Count(i => i.IsMissing), found;
         FindInButton.IsEnabled = false;
         Say(InfoBarSeverity.Informational, "Looking for the missing files", $"In {folder}. A large disk takes some minutes.");
-        try { found = await MediaBin.FindInAsync(folder); }
+        var named = new List<NameMatch>();
+        try
+        {
+            found = await MediaBin.FindInAsync(folder, named);
+            if (named.Count > 0 && AppLibrary.IsOpen && await AskNamed(named) is { Count: > 0 } use)
+            {
+                var failed = await MediaBin.UseAsync(use);
+                found += use.Count - failed.Count;
+                if (failed.Count > 0) { Say(InfoBarSeverity.Error, failed.Count == 1 ? "1 file could not be used" : $"{failed.Count} files could not be used", string.Join("\n", failed)); Fill(); return; }
+            }
+        }
         // The library closed meanwhile, or the disk is gone.
         catch (Exception x) when (AppLibrary.IsDiskError(x) || x is ObjectDisposedException or InvalidOperationException) { Say(InfoBarSeverity.Error, "The search did not finish", (x.InnerException ?? x).Message); return; }
         finally { FindInButton.IsEnabled = true; }
@@ -163,6 +174,33 @@ public sealed partial class LibrarySettingsPage : Page
         Say(found == 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, found == 0 ? "None of the missing files is in that folder" : before - left == 1 ? "1 media item has its file again" : $"{before - left} media items have their files again",
             left == 0 ? "" : $"{(left == 1 ? "1 is" : $"{left} are")} still missing. “Find file…” gives an item another file.");
         Fill();
+    }
+
+    /// <summary>
+    /// Files with the right name and other content: a video that somebody exported again, or another video. Only a person knows, so each has a
+    /// check box with its place, size and date. Returns the ones to use.
+    /// </summary>
+    async Task<List<NameMatch>> AskNamed(List<NameMatch> files)
+    {
+        var rows = files.Select(f =>
+        {
+            var text = new StackPanel { Children = { new TextBlock { Text = f.Name, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = $"{f.File}\n{Size(f.Bytes)} · changed {f.Changed.ToString("d", CultureInfo.CurrentCulture)}", TextWrapping = TextWrapping.Wrap, Style = (Style)Application.Current.Resources["SecondaryCaptionTextStyle"] } } };
+            var box = new CheckBox { IsChecked = true, Content = text, HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(box, $"{f.Name}, {f.File}");
+            return (File: f, Box: box);
+        }).ToList();
+        var list = new StackPanel { Spacing = 8 };
+        foreach (var r in rows) list.Children.Add(r.Box);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, RequestedTheme = ActualTheme, Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
+            Title = files.Count == 1 ? "Use this file?" : "Use these files?", PrimaryButtonText = "Use", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+            Content = new StackPanel { Spacing = 12, Children = {
+                new TextBlock { Text = $"{(files.Count == 1 ? "It has the name of a missing file" : "They have the names of missing files")}, but not the same content. It can be a newer version, or something else.", TextWrapping = TextWrapping.Wrap },
+                new ScrollViewer { MaxHeight = 320, Content = list } } },
+        };
+        return await dialog.AskAsync() == ContentDialogResult.Primary ? rows.Where(r => r.Box.IsChecked == true).Select(r => r.File).ToList() : [];
     }
 
     async void OnFindFile(object sender, RoutedEventArgs e)

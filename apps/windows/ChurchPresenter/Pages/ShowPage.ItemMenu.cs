@@ -93,8 +93,10 @@ public sealed partial class ShowPage
         var items = menu.Items;
         items.Clear();
         bool words = item.HasWords, cue = item.Kind == ItemKind.Cue;
-        items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeItem(item)));
-        if (cue) items.Add(MenuCommand("Edit cue…", "\uE70F", true, () => _ = CueDialog.EditAsync(XamlRoot, item)));
+        void Replace() { (_addAfter, _replaces) = (item, true); AddFlyout.ShowAt(AddButton); }
+        if (item.IsToDo) items.Add(MenuCommand("Replace with…", "\uE8AB", true, Replace));
+        else items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeItem(item)));
+        if (cue && !item.IsToDo) items.Add(MenuCommand("Edit cue…", "\uE70F", true, () => _ = CueDialog.EditAsync(XamlRoot, item)));
         if (words)
         {
             items.Add(MenuCommand("Edit", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Slides)));
@@ -110,6 +112,7 @@ public sealed partial class ShowPage
         if (words) items.Add(MenuCommand(item.Seconds > 0 ? $"Timing: {item.Seconds} s{(item.Loops ? ", again and again" : "")}…" : "Timing…", "\uE916", true, () => TimingPicker.Open(at, item)));
         items.Add(new MenuFlyoutSeparator());
         items.Add(MenuCommand("Add after this…", "\uE710", true, () => { _addAfter = item; AddFlyout.ShowAt(AddButton); }));
+        if (!item.IsToDo) items.Add(MenuCommand("Replace with…", "\uE8AB", true, Replace));
         items.Add(MoveCommand("Move up", "\uE74A", item, -1));
         items.Add(MoveCommand("Move down", "\uE74B", item, 1));
         var sections = AddSub(items, "Move to", "\uE8DE");

@@ -263,7 +263,7 @@ public sealed class ServiceItem : Observable, IContent
     /// <summary>The icon that older versions stored. Nothing shows it: <see cref="Icon"/> does. It stays as it was read, or an item would count as edited when it opens.</summary>
     public string Glyph { get; init; } = "";
     /// <summary>The icon of its kind; for a media item, the one of its file.</summary>
-    public string Icon => IsUnreadable ? "\uE7BA" : Kind == ItemKind.Media && Slides.FirstOrDefault()?.Media is { } media ? media.Glyph : IconOf(Kind);
+    public string Icon => IsUnreadable ? "\uE7BA" : IsToDo ? ToDoGlyph : Kind == ItemKind.Media && Slides.FirstOrDefault()?.Media is { } media ? media.Glyph : IconOf(Kind);
     public static string IconOf(ItemKind kind) => kind switch { ItemKind.Song => "\uEC4F", ItemKind.Scripture => "\uE82D", ItemKind.Cue => "\uE945", _ => "\uE8A5" };
     /// <summary>True for an item that stands in the place of one that the library cannot read. It is not public, so it is not stored.</summary>
     internal bool IsUnreadable { get; init; }
@@ -297,6 +297,9 @@ public sealed class ServiceItem : Observable, IContent
     [SkipUsual(0)] public int Seconds { get; set => Set(ref field, value); }
     /// <summary>After the last slide the first one comes again, when the slides go on by themselves.</summary>
     [SkipUsual(false)] public bool Loops { get; set => Set(ref field, value); }
+    /// <summary>A cue that only keeps the place of something that is not ready, such as the song of a guest. It does nothing, and the arrow keys pass it.</summary>
+    [SkipUsual(false)] public bool IsToDo { get; set; }
+    internal const string ToDoGlyph = "\uE9D5";
     /// <summary>The longest time of a slide, one hour.</summary>
     public const int LongestSeconds = 3600;
     /// <summary>Raised after an edit changes the item's slides, their order or their words.</summary>
@@ -342,7 +345,7 @@ public sealed class ServiceItem : Observable, IContent
     /// What the operator checks before going live, for the outline: a song's arrangement, a media item's length or "Missing".
     /// Slide and verse counts are left out; the run header gives them.
     /// </summary>
-    public string OutlineDetail => Kind switch { ItemKind.Song => Arrangement, ItemKind.Media => Detail, _ => "" };
+    public string OutlineDetail => Kind switch { ItemKind.Song => Arrangement, ItemKind.Media => Detail, _ => IsToDo ? "To do" : "" };
     /// <summary>What a screen reader says for its row in the outline: all that the row shows with icons and small text.</summary>
     public string SpokenName => string.Join(", ", new[] { Title, OutlineDetail, HasMissingFile && !IsMissing ? "a file is missing" : "", PlaceTip, IsLive ? "on screen" : "" }.Where(t => t.Length > 0));
     bool _live;
@@ -362,7 +365,7 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public void CopyFrom(ServiceItem other)
     {
-        Title = other.Title; Detail = other._detail; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
+        Title = other.Title; Detail = other._detail; IsToDo = other.IsToDo; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
         Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();
@@ -990,6 +993,7 @@ public sealed partial class LiveState : Observable
         CameByClock = byClock;
         var s = Slides[index];
         var spot = SpotOf(s.Item);
+        if (s.Item.IsToDo) { Note($"{s.Item.Title} is still to do, so nothing changed"); return; }
         if (spot == _cued) { TakeCue(index, s); return; }
         var layer = L(spot.Layer);
         var before = On(spot);
@@ -1480,6 +1484,14 @@ public sealed partial class LiveState : Observable
         return item;
     }
     internal const string CueGroup = "Cue";
+
+    /// <summary>An item that keeps the place of something that comes later.</summary>
+    internal static ServiceItem ToDoItem(string title)
+    {
+        var item = CueItem(title);
+        (item.IsToDo, item.Slides[0].IsEnabled) = (true, false);
+        return item;
+    }
 
     static (Color, Color) Bg(Color c) => (Color.FromArgb(255, (byte)(c.R * 0.3), (byte)(c.G * 0.3), (byte)(c.B * 0.35)), Color.FromArgb(255, 0x1b, 0x16, 0x2b));
 

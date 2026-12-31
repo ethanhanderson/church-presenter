@@ -86,6 +86,8 @@ public static class SettingsNav
     /// <summary>Opens the page where a problem can be put right, on the item that has it.</summary>
     public static void Open(Frame frame, SetupProblem problem)
     {
+        // A cue and an item to do have no slides to edit: their menu in the service has what they need.
+        if (problem.Item is ServiceItem { HasWords: false } row) { LiveState.Current.SelectedItem = row; MainWindow.Current?.GoTo("show"); return; }
         if (problem.Item is ServiceItem item) { EditPage.Open(item); return; }
         if (problem.Item is Macro m) (MacrosSettingsPage.PendingMacro, MacrosSettingsPage.PendingStep) = (m, problem.Step);
         var to = problem switch

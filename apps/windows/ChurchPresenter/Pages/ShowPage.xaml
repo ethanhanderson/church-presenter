@@ -534,7 +534,10 @@
                                 <!-- What is made here, and is not in the library yet. -->
                                 <Grid ColumnSpacing="8" RowSpacing="8">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                                    <Button Grid.Row="3" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnAddToDo" AutomationProperties.Name="To do" AutomationProperties.AutomationId="AddToDo" ToolTipService.ToolTip="Keeps the place of something that comes later">
+                                        <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE9D5;" FontSize="14" /><TextBlock Text="To do…" /></StackPanel>
+                                    </Button>
                                     <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnAddNew" AutomationProperties.Name="New presentation" AutomationProperties.AutomationId="AddNew" ToolTipService.ToolTip="An empty presentation, open on the Edit page">
                                         <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8A5;" FontSize="14" /><TextBlock Text="Presentation" /></StackPanel>
                                     </Button>

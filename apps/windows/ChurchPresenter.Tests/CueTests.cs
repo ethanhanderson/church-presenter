@@ -119,6 +119,54 @@ public sealed class CueTests
     }
 
     [TestMethod]
+    public void AnItemToDoKeepsAPlaceAndARealItemTakesIt()
+    {
+        var song = Song;
+        var section = Live.SectionOf(song)!;
+        var todo = LiveState.ToDoItem("Special music");
+        Live.AddItem(todo, section, section.IndexOf(song) + 1);
+        Live.TakeSlide(At(todo) - 1);
+        Assert.AreNotEqual(todo, Live.Slides[Live.SlideBeside(1)!.Value].Item, "Next passes it");
+        Live.TakeItem(todo);
+        Assert.AreEqual(song, Live.TakenItem, "a click on it changes nothing");
+        Assert.IsTrue(SetupChecks.Find().Any(p => p.Item == todo), "the Settings page names it");
+        Restart();
+        var kept = Live.Items.Single(i => i.Title == "Special music");
+        Assert.IsTrue(kept.IsToDo && !kept.Slides[0].IsEnabled);
+
+        // The real one takes its place, and one Undo brings the first back.
+        section = Live.SectionOf(kept)!;
+        int at = section.IndexOf(kept), count = Live.Items.Count();
+        var real = LiveState.CueItem("Solo", new ClearStep { Layers = ["slide"] });
+        Live.AddItem(real, Live.Service[^1]);
+        Live.Replace(kept, real);
+        Assert.AreEqual((real, count), (section[at], Live.Items.Count()));
+        Assert.IsNull(Live.SectionOf(kept));
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((kept, count), (section[at], Live.Items.Count()));
+        Assert.IsNull(Live.SectionOf(real));
+        UndoStack.Edit.Redo();
+        Assert.AreEqual((real, count), (section[at], Live.Items.Count()));
+    }
+
+    [TestMethod]
+    public void TheWordsOfAReplacedItemStayUntilNext()
+    {
+        var song = Song;
+        var section = Live.SectionOf(song)!;
+        int at = section.IndexOf(song);
+        Live.TakeItem(song);
+        var slide = Live.LiveSlide;
+        var cue = LiveState.CueItem("Solo", new StageMessageStep { Text = "Go" });
+        Live.AddItem(cue, section, 0);
+        Live.Replace(song, cue);
+        Assert.AreEqual(cue, section[at]);
+        Assert.AreEqual(slide, Live.LiveSlide);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((song, song, slide), (section[at], Live.TakenItem, Live.LiveSlide));
+    }
+
+    [TestMethod]
     public void NextGoesOnWhereTheRemovedItemStood()
     {
         var items = Live.Items.Where(i => i.HasWords).ToList();

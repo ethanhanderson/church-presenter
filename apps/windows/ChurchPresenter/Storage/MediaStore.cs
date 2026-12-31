@@ -5,6 +5,11 @@ namespace ChurchPresenter.Storage;
 /// <summary>What a probe reads from a media file.</summary>
 public sealed record MediaFacts(double Seconds = 0, int Width = 0, int Height = 0);
 
+/// <summary>A file that has the name of a missing one, but other content, such as a video that somebody exported again.</summary>
+/// <param name="Cue">One cue that plays the missing file.</param>
+/// <param name="File">The full path of what was found.</param>
+public sealed record NameMatch(Guid Cue, string Name, string File, long Bytes, DateTime Changed);
+
 /// <summary>
 /// The result of one <see cref="MediaStore.Organize"/> pass. Waiting counts files that another program holds open; the next
 /// pass tries them again.
@@ -328,15 +333,18 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
     /// Looks for the missing files in a folder outside the library, by content, and copies each one in. Returns how many it found. The folder
     /// stays as it is, and a name counts for nothing: another video with the same name is not the one that a slide plays.
     /// </summary>
-    public int FindIn(string folder, Func<string, MediaFacts>? probe = null, CancellationToken cancel = default)
+    /// <param name="others">Gets the newest file with the name of each one that is still missing. The user decides about these.</param>
+    public int FindIn(string folder, Func<string, MediaFacts>? probe = null, CancellationToken cancel = default, List<NameMatch>? others = null)
     {
-        var gone = store.Read(db => db.Files.ToList()).Where(r => !IsHere(r)).ToList();
+        var gone = store.Read(db => db.Files.Include(f => f.Cues).ToList()).Where(r => !IsHere(r)).ToList();
+        var named = new Dictionary<Guid, NameMatch>();
         int found = 0;
         foreach (var at in Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MaxRecursionDepth = 24 }))
         {
             cancel.ThrowIfCancellationRequested();
             if (gone.Count == 0) break;
             StoredFile? row;
+            if (others is not null && Types.TryGetValue(System.IO.Path.GetExtension(at), out var type)) Look(at, type);
             try
             {
                 // To read each file of a large disk takes hours, so only one with the length of a missing file is read.
@@ -362,7 +370,24 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
             found++;
         }
         if (found > 0) Organize();
+        others?.AddRange(gone.Where(r => named.ContainsKey(r.Id)).Select(r => named[r.Id]));
         return found;
+
+        void Look(string at, MediaType type)
+        {
+            var name = System.IO.Path.GetFileNameWithoutExtension(at);
+            foreach (var r in gone.Where(r => r.Type == type))
+            {
+                if (r.Cues.Find(c => c.DeletedAt is null) is not { } cue) continue;
+                if (!new[] { System.IO.Path.GetFileNameWithoutExtension(r.OriginalName), System.IO.Path.GetFileNameWithoutExtension(r.Path), cue.Name }.Contains(name, StringComparer.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    var info = new FileInfo(at);
+                    if (info.Length > 0 && (!named.TryGetValue(r.Id, out var known) || info.LastWriteTime > known.Changed)) named[r.Id] = new(cue.Id, cue.Name, at, info.Length, info.LastWriteTime);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        }
     }
 
     // ---- Organize ----

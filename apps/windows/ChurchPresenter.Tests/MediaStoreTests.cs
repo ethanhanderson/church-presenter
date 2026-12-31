@@ -63,6 +63,30 @@ public class MediaStoreTests
     }
 
     [TestMethod]
+    public void AFileWithTheNameOfAMissingOneIsOnlyOffered()
+    {
+        using var l = new TestLibrary();
+        var a = Add(l, "a.mp4", "first");
+        Add(l, "b.jpg", "second");
+        foreach (var name in new[] { "a", "b" }) File.Delete(l.Paths.Full(At(l, name)));
+        var from = Path.Combine(l.Folder, "usb");
+        foreach (var f in Directory.GetFiles(from)) File.Delete(f);
+        File.SetLastWriteTimeUtc(l.Source(@"old\A.mov", "an older cut"), DateTime.UtcNow.AddDays(-9));
+        var newest = l.Source(@"new\a.mp4", "a newer cut");
+        l.Source("a.txt", "no video");
+        l.Source("a.jpg", "another type");
+        l.Source("b.jpg", "second");
+        var named = new List<NameMatch>();
+        Assert.AreEqual(1, l.Media.FindIn(from, others: named), "b has the same content");
+        var match = named.Single();
+        Assert.AreEqual((a, newest), (match.Cue, match.File));
+        Assert.HasCount(1, l.Media.Missing(), "nothing is taken without a yes");
+        l.Media.Relink(match.Cue, match.File);
+        Assert.IsEmpty(l.Media.Missing());
+        Assert.AreEqual("a newer cut", File.ReadAllText(l.Paths.Full(At(l, "a"))));
+    }
+
+    [TestMethod]
     public void DeleteRestoreAndPurge()
     {
         using var l = new TestLibrary();

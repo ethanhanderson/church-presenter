@@ -912,6 +912,16 @@ public sealed class UndoStack : Observable
         Push(name, redo, undo);
     }
 
+    /// <summary>Makes the last two steps one, with this name. Requires: both are done, and nobody took one back.</summary>
+    public void Join(string name)
+    {
+        if (_running || _undo.Count < 2) return;
+        var (first, second) = (_undo[^2], _undo[^1]);
+        _undo.RemoveRange(_undo.Count - 2, 2);
+        _undo.Add((name, () => { first.Redo(); second.Redo(); }, () => { second.Undo(); first.Undo(); }, second.By, second.About, second.Time));
+        Notify();
+    }
+
     /// <summary>Asks the editors for the changes that still wait for a pause of the user. Each one becomes a step now.</summary>
     public void Settle()
     {

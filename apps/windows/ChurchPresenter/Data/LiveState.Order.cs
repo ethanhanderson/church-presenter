@@ -147,15 +147,52 @@ public sealed partial class LiveState
             RebuildSlides();
         }, () =>
         {
-            if (SectionOf(item) is not { } now) return;
-            var held = Spots.Where(spot => On(spot) is { } s && s.Item == item && Shows(spot, s)).Select(spot => (Spot: spot, Slide: On(spot))).ToList();
+            if (SectionOf(item) is null) return;
             arrangement = item.Arrangement;
-            var after = ItemsAfter(item);
-            now.Remove(item);
-            Library.LeaveService(item);
-            foreach (var (spot, slide) in held) { spot.Set(-1, slide); spot.After = after; }
+            TakeOut(item);
             RebuildSlides();
         });
+    }
+
+    /// <summary>
+    /// A new item takes the place of another one, as one undo step together with the step that added it. A slide of the old item stays on the screens
+    /// until the next one is taken. Requires: the new item was added right before this.
+    /// </summary>
+    public void Replace(ServiceItem old, ServiceItem added)
+    {
+        if (old == added || SectionOf(old) is not { } section || SectionOf(added) is not { } into) return;
+        int from = into.IndexOf(added), at = section.IndexOf(old), to = section == into && from < at ? at - 1 : at;
+        string arrangement = old.Arrangement;
+        UndoStack.Edit.Do("Replace", () =>
+        {
+            if (SectionOf(old) is null || SectionOf(added) is not { } now) return;
+            TakeOut(old);
+            now.Remove(added);
+            section.Insert(Trash.At(to, section.Count), added);
+            added.Section = section.Name;
+            RebuildSlides();
+        }, () =>
+        {
+            if (!Service.Contains(section) || SectionOf(old) is not null || SectionOf(added) is not { } now) return;
+            now.Remove(added);
+            Library.Join(old, arrangement);
+            section.Insert(Trash.At(to, section.Count), old); // Before the new one goes back to its first place.
+            old.Section = section.Name;
+            into.Insert(Trash.At(from, into.Count), added);
+            added.Section = into.Name;
+            RebuildSlides();
+        });
+        UndoStack.Edit.Join($"Replace {old.Title}");
+    }
+
+    /// <summary>Takes an item out of the service. What the screens show of it stays. Requires: the item is in the service, and the slides are built again after this.</summary>
+    void TakeOut(ServiceItem item)
+    {
+        var held = Spots.Where(spot => On(spot) is { } s && s.Item == item && Shows(spot, s)).Select(spot => (Spot: spot, Slide: On(spot))).ToList();
+        var after = ItemsAfter(item);
+        SectionOf(item)!.Remove(item);
+        Library.LeaveService(item);
+        foreach (var (spot, slide) in held) { spot.Set(-1, slide); spot.After = after; }
     }
 
     /// <summary>Puts an independent copy of the item right after it, as one undo step. Returns the copy.</summary>

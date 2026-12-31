@@ -63,6 +63,7 @@ public sealed partial class ShowPage
     /// <summary>Opens the slide's presentation on the Edit page with the slide picked and the Slide inspector showing. A cue has its own dialog.</summary>
     void OpenSlideInEditor(Slide slide)
     {
+        if (slide.Item.IsToDo) { (_addAfter, _replaces) = (slide.Item, true); AddFlyout.ShowAt(AddButton); return; }
         if (slide.Item.Kind == ItemKind.Cue) { _ = CueDialog.EditAsync(XamlRoot, slide.Item); return; }
         Edit.SlidesEditor.PendingSlide = slide;
         EditPage.Open(slide.Item, Edit.PresentationView.Slides);

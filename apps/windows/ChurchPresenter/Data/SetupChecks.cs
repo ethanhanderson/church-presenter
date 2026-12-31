@@ -105,6 +105,7 @@ public static class SetupChecks
     /// <summary>The actions on the slides of the open service, one line for each presentation.</summary>
     static IEnumerable<SetupProblem> OfActions()
     {
+        foreach (var item in LiveState.Current.Items.Where(i => i.IsToDo)) yield return new(SetupArea.Service, $"{item.Title} is still to do", $"It is under {item.Section} in {LiveState.Current.ServiceName}. “Replace with…” in its menu puts the real item there.", item);
         foreach (var item in LiveState.Current.Items.DistinctBy(i => i.Id))
         {
             var bad = item.Slides.SelectMany(s => s.Actions.Steps.Select(a => (Slide: s, Why: ProblemOf(a) ?? Gone(a, files: false)))).FirstOrDefault(x => x.Why is not null);

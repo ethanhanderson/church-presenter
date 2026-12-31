@@ -59,6 +59,7 @@ The Show page can change slides without a visit to the editor. Ctrl+Z takes each
 - **Media:** drag a picture or a video from the media bin to a slide, and it plays each time the slide comes. A sound becomes one of its actions, so it plays beside a picture.
 - **Items:** Ctrl+click and Shift+click also select items in the service list. Drag them, or use the menu, to move, export or remove all of them as one step. What is on the screens stays, and the app says why.
 - **A new item in its place:** "Add after this…" in the menu of an item puts the next song, scripture, cue or presentation right after it. In "Add", type a name and press Enter for the first result. "From text…" makes a song or a presentation from words. A cue with no actions is a reminder for the operator.
+- **Something that is not ready:** "To do…" in "Add" keeps a place in the service, such as for the song of a guest. Settings names it under what needs attention, and the arrow keys pass it. "Replace with…" in the menu of any item puts another one in its place, as one step.
 - **What did it say?** Messages of the app go away by themselves. "Recent messages…", in the More menu beside the clear buttons, has the last 50 with their time.
 
 ## Move content to another PC
@@ -89,7 +90,7 @@ The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
 
 - An import copies the file into the library. The app never moves or deletes a file that it did not put there.
 - **Second backup folder** in Settings > Library puts a copy of each backup on another disk, a USB drive or a network folder, in a subfolder with the name of the PC. It keeps the last 10. When a copy fails, "Needs attention" says so.
-- When media files are missing, "Find in a folder…" looks through a folder and brings back each file with the same content, also when it has another name there.
+- When media files are missing, "Find in a folder…" looks through a folder and brings back each file with the same content, also when it has another name there. A file that has only the name of a missing one can be another version, so the app shows it and asks.
 - Content refers to other content by id, so a rename reaches every use. The app asks before it deletes something that other content uses.
 - Slide groups and labels are content too. A new name or color reaches every slide that uses the item. After a delete, the slides keep the name; a group's slides keep their color too.
 - Only one window opens for a library. A second start brings the open window to the front.

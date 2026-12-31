@@ -48,6 +48,7 @@ static class Kinds
             "Media of a slide is its media action: it plays on the media layer, below the slides, and the operator can clear it alone. Use it for a background picture or video, with no opaque box over it. An object of the Kind Media is a part of the slide.",
             "Theme only names the theme. Use apply-theme to give the slides its style. \"Theme\" gives each slide the theme slide that is for its Group or for the Kind, and \"Theme/Slide\" gives all of them this one. The Theme of a slide is \"Theme/Slide\" too, and goes before that.",
             "HotKey is one letter or digit that takes this slide live on the Show page, or empty. It works in its own presentation only, and there it goes before the key of a group. Two slides can share one: each press goes to the next.",
+            "IsToDo true on a cue without Actions keeps the place of something that is not ready, such as the song of a guest. It does nothing, and the arrow keys pass it.",
             "Actions run when the slide goes live. Each one has a $type, as in a macro, but no waits and no logic.",
         ],
     };

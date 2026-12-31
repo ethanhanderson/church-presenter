@@ -361,15 +361,33 @@ public static class MediaBin
     }
 
     /// <summary>Looks for the missing files in a folder outside the library, and copies them in. Returns how many it found.</summary>
-    public static async Task<int> FindInAsync(string folder)
+    /// <param name="others">Gets the files that have only the name of a missing one.</param>
+    public static async Task<int> FindInAsync(string folder, List<NameMatch>? others = null)
     {
         var store = Store;
         var paths = AppLibrary.Store!.Paths;
-        int found = await Task.Run(() => store.FindIn(folder, f => MediaProbe.Read(f, paths, out _)));
+        int found = await Task.Run(() => store.FindIn(folder, f => MediaProbe.Read(f, paths, out _), others: others));
         if (!IsShown(store) || found == 0) return found;
         Reload();
         _ = AppLibrary.RefreshStillsAsync();
         return found;
+    }
+
+    /// <summary>Gives missing items the files that have their names. Returns a line for each that failed.</summary>
+    public static async Task<List<string>> UseAsync(IReadOnlyList<NameMatch> files)
+    {
+        var store = Store;
+        var paths = AppLibrary.Store!.Paths;
+        var failed = new List<string>();
+        foreach (var f in files)
+        {
+            try { await Task.Run(() => store.Relink(f.Cue, f.File, x => MediaProbe.Read(x, paths, out _))); }
+            catch (Exception e) when (AppLibrary.IsDiskError(e)) { failed.Add($"{f.Name}: {(e.InnerException ?? e).Message}"); }
+        }
+        if (!IsShown(store)) return failed;
+        Reload();
+        _ = AppLibrary.RefreshStillsAsync();
+        return failed;
     }
 
     /// <summary>
