@@ -222,13 +222,14 @@ readonly record struct PictureView(int W, int H, double X, double Y, double Scal
     /// <summary>The most pixels of a line, as on a 4K screen. More of them would only cost graphics power.</summary>
     const double Most = 3840;
 
-    /// <param name="scale">The pixels of the output for one unit of a 1920×1080 frame.</param>
+    /// <param name="scale">The pixels of the output for one unit of the frame.</param>
+    /// <param name="size">The size of the frame.</param>
     /// <param name="drawn">The view before, to keep its pixels while the zoom moves, or null to draw as sharp as it can.</param>
-    public static PictureView Of(double x, double y, double scale, Color around, PictureView? drawn = null)
+    public static PictureView Of(double x, double y, double scale, Color around, SlideSize size, PictureView? drawn = null)
     {
-        double wide = 1920 * scale;
-        var (w, h) = drawn is { } d ? (d.W, d.H) : ((int)Math.Clamp(Math.Round(wide), 16, Most), (int)Math.Clamp(Math.Round(wide * 9 / 16), 9, Most * 9 / 16));
-        return new(w, h, Math.Round(x), Math.Round(y), wide <= Most && drawn is null ? 1 : wide / w, around);
+        double wide = size.W * scale, high = size.H * scale, k = Math.Min(1, Most / Math.Max(wide, high));
+        var (w, h) = drawn is { } d ? (d.W, d.H) : ((int)Math.Max(Math.Round(wide * k), 9), (int)Math.Max(Math.Round(high * k), 9));
+        return new(w, h, Math.Round(x), Math.Round(y), k >= 1 && drawn is null ? 1 : wide / w, around);
     }
 }
 

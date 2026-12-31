@@ -1,0 +1,18 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.SizeField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The size of the slides of a presentation: a known shape, or a width and a height. -->
+    <StackPanel Spacing="8">
+        <ComboBox x:Name="Shapes" Header="Slide size" HorizontalAlignment="Stretch" SelectionChanged="OnShape" AutomationProperties.AutomationId="SlideSize" />
+        <Grid x:Name="Own" ColumnSpacing="8" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <NumberBox x:Name="Wide" Header="Width" SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Hidden" ValidationMode="InvalidInputOverwritten" ValueChanged="OnSide" AutomationProperties.AutomationId="SlideWidth" />
+            <NumberBox x:Name="High" Grid.Column="1" Header="Height" SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Hidden" ValidationMode="InvalidInputOverwritten" ValueChanged="OnSide" AutomationProperties.AutomationId="SlideHeight" />
+        </Grid>
+        <TextBlock Text="Every screen shows the slide in this shape, as large as it can." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

@@ -57,6 +57,7 @@ public static class AgentCommands
                 "text" => Text(r),
                 "set-text" => SetText(r),
                 "apply-theme" => ApplyTheme(r),
+                "resize" => Resize(r),
                 "import" => await Import(r),
                 "export" => await Export(r),
                 "render" => await Render(r),
@@ -271,6 +272,21 @@ public static class AgentCommands
         {
             var copy = PresentationKind.Copy(now.Id);
             Style(copy, r.Args[0]);
+            return Change(copy, now, null, batch);
+        }).ToList(), batch, r.Has("dry-run"));
+    }
+
+    /// <summary>Changes the size of the slides, with their objects.</summary>
+    static JsonObject Resize(Request r)
+    {
+        if (r.Args.Length < 2 || r.Args[0].ToLowerInvariant().Split('x', '×') is not [var w, var h]) throw Usage(r);
+        if (!int.TryParse(w, out int wide) || !int.TryParse(h, out int high) || new SlideSize(wide, high) is var size && size != SlideSize.Of(wide, high)) throw CommandException.Usage($"A size is WIDTHxHEIGHT, each from {SlideSize.Least} to {SlideSize.Most}, such as 1440x1080.");
+        Editor.SaveFirst();
+        var batch = new Batch();
+        return Editor.Commit(r.Args[1..].Select(Kinds.Presentation.Find).DistinctBy(i => i.Id).ToList().Select(now =>
+        {
+            var copy = PresentationKind.Copy(now.Id);
+            SlideSize.Put(copy, size);
             return Change(copy, now, null, batch);
         }).ToList(), batch, r.Has("dry-run"));
     }

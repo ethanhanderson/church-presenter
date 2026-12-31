@@ -10,7 +10,7 @@
     <UserControl.Resources>
         <CollectionViewSource x:Name="Groups" IsSourceGrouped="True" />
     </UserControl.Resources>
-    <Grid Width="592" MaxHeight="520" RowSpacing="12">
+    <Grid x:Name="Root" Width="592" MaxHeight="520" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />

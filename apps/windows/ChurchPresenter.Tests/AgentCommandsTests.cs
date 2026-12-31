@@ -365,6 +365,19 @@ public sealed class AgentCommandsTests
         Assert.AreEqual(700, LiveState.Current.Timers.First(t => t.Name == "Sermon").CueAt);
     }
 
+    [TestMethod]
+    public async Task ResizeMovesTheObjectsToo()
+    {
+        await Run("resize", "1440x1080", "Doxology");
+        var item = (await Run("get", "presentation", "Doxology"))["content"]!;
+        Assert.AreEqual((1440.0, null), ((double)item["Width"]!, (double?)item["Height"]), "the usual height is left out");
+        await Run("undo");
+        Assert.IsNull((await Run("get", "presentation", "Doxology"))["content"]!["Width"]);
+        await Refused("usage", () => Run("resize", "10x10", "Doxology"));
+        await Refused("usage", () => Run("resize", "4:3", "Doxology"));
+        Assert.Contains("Width", await Refused("invalid", () => Run("set", "presentation", "Doxology", "Width=99999")));
+    }
+
     /// <summary>The words of a slide keep the style of the slide, and a new slide gets the style of the one before it.</summary>
     [TestMethod]
     public async Task TheTextFormKeepsTheStyle()

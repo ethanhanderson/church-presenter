@@ -41,6 +41,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SlideList.PreviewKeyDown += OnSlideKey;
         _notesRest = Ui.Pause(1000, KeepNotes);
         _title = TypedText.Name(PresTitle, () => _item?.Title, _ => false, to => { if (_item is { } item) Commit("Rename", item.Title, to, v => Library.Rename(item, v)); });
+        PresSize.Picked += size => { if (_item is { } item) SlideSize.Change(item, size); };
         Insert.Inserted += AddObject;
         // The slider thumb captures the pointer and may mark the release handled, so listen for handled events too.
         PresTextScale.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => CommitScale()), true);
@@ -252,7 +253,8 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
 
     void BindSlide(Slide slide, bool same)
     {
-        SlideCanvas.Behind = b => b.Behind(slide, Versions.Set);
+        SlideCanvas.FrameSize = slide.Size;
+        SlideCanvas.Behind = b => b.Behind(slide, Versions.Set, isAlone: true);
         ShowObjects();
         if (!same) SetObject(null);
         ShowNotes(slide);
@@ -490,7 +492,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
     void AddObject(CanvasObject obj)
     {
         if (_slide is null || Versions.Objects is not { } list) return;
-        obj.Among(list);
+        SlideSize.Fit(obj, SlideSize.Normal, _slide.Size).Among(list, _slide.Size);
         // A shader fills the frame, so it goes behind the words, as on a theme slide. On top it would hide them.
         int at = obj.Kind == CanvasKind.Shader ? CanvasObject.BackgroundPlace(list) : list.Count;
         UndoStack.Edit.Do($"Add {obj.Name}", () => list.Insert(Math.Min(at, list.Count), obj), () => list.Remove(obj));
@@ -541,6 +543,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
             SetChoices(PresArrangement, item.Arrangements.Select(a => a.Name).ToList(), item.Arrangement);
         }
         Say(PresTheme, "Theme", ThemeCatalog.TextOf(item.Theme));
+        PresSize.Show(item.Size);
         PresTextScale.Value = Math.Round(item.TextScale * 100);
         PresTextScale.Header = $"Text size · {PresTextScale.Value}%";
         _scaleStart = item.TextScale;

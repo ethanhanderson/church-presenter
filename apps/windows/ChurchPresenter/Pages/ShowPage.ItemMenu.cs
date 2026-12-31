@@ -105,6 +105,9 @@ public sealed partial class ShowPage
             if (item.IsSong) AddArrangements(AddSub(items, "Arrangement", "\uE8FD"), item);
             items.Add(MenuCommand(item.Theme.Length > 0 ? $"Theme: {ThemeCatalog.TextOf(item.Theme)}…" : "Theme…", "\uE790", true, () => ThemePicker.Open(at, item)));
             AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
+            var sizes = AddSub(items, "Slide size", "\uE799");
+            if (Array.TrueForAll(SlideSize.Known, k => k.Size != item.Size)) AddChoice(sizes, item.Size.Name, "slidesize", true, () => { });
+            foreach (var (name, size) in SlideSize.Known) AddChoice(sizes, name, "slidesize", item.Size == size, () => { SlideSize.Change(item, size); _live.Announce($"{item.Title}: {name}"); });
             AddPlaces(AddSub(items, "Layer", "\uE81E"), item, at);
             AddShaders(AddSub(items, "Background shader", "\uE706"), item);
         }

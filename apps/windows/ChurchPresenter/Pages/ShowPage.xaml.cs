@@ -1075,11 +1075,12 @@ public sealed partial class ShowPage : Page
         });
     }
 
-    void OnAddNew(object sender, RoutedEventArgs e)
+    async void OnAddNew(object sender, RoutedEventArgs e)
     {
         var place = Place;
         AddFlyout.Hide();
-        var item = Edit.DocumentChooser.AddToService(Edit.DocumentChooser.NewItem(), "New presentation", place?.Section, place?.Index);
+        if (await Edit.NewPresentation.ShowAsync(XamlRoot) is not { } made) return;
+        var item = Edit.DocumentChooser.AddToService(made, "New presentation", place?.Section, place?.Index);
         ShowAdded(item, place);
         EditPage.Open(item);
     }

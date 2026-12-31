@@ -25,7 +25,7 @@ static class RemoteServer
     {
         ["status"] = RemoteRole.See, ["kinds"] = RemoteRole.See, ["describe"] = RemoteRole.See, ["list"] = RemoteRole.See, ["get"] = RemoteRole.See, ["text"] = RemoteRole.See, ["render"] = RemoteRole.See,
         ["live"] = RemoteRole.Show, ["pattern"] = RemoteRole.Show, ["open"] = RemoteRole.Show,
-        ["apply"] = RemoteRole.Edit, ["set"] = RemoteRole.Edit, ["delete"] = RemoteRole.Edit, ["restore"] = RemoteRole.Edit, ["undo"] = RemoteRole.Edit, ["set-text"] = RemoteRole.Edit, ["apply-theme"] = RemoteRole.Edit,
+        ["apply"] = RemoteRole.Edit, ["set"] = RemoteRole.Edit, ["delete"] = RemoteRole.Edit, ["restore"] = RemoteRole.Edit, ["undo"] = RemoteRole.Edit, ["set-text"] = RemoteRole.Edit, ["apply-theme"] = RemoteRole.Edit, ["resize"] = RemoteRole.Edit,
     };
     static readonly Dictionary<string, (string File, string Type)> Files = new()
     {

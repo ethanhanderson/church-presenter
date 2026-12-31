@@ -434,7 +434,7 @@ public sealed class CueTests
         Assert.AreEqual(added, section[at]);
         var verse = Live.AddScripture("John 3:16", "KJV", [new() { Number = 16, Text = "For God so loved the world" }], null, section, at);
         Assert.AreEqual((verse, added), (section[at], section[at + 1]));
-        var made = Pages.Edit.DocumentChooser.AddToService(Pages.Edit.DocumentChooser.NewItem(), "New presentation", section, at);
+        var made = Pages.Edit.DocumentChooser.AddToService(Pages.Edit.DocumentChooser.NewItem("", SlideSize.Normal, null), "New presentation", section, at);
         Assert.AreEqual(made, section[at]);
         UndoStack.Edit.Undo();
         Assert.IsNull(Live.SectionOf(made));

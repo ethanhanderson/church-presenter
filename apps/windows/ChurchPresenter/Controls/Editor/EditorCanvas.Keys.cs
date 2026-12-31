@@ -176,7 +176,7 @@ public sealed partial class EditorCanvas
             var data = Clipboard.GetContent();
             if (data.Contains(Format)) { if (await data.GetDataAsync(Format) is string text && Objects == on) Selection.Paste(text, inPlace); }
             else if (data.Contains(StandardDataFormats.StorageItems)) await AddFiles((await data.GetStorageItemsAsync()).Select(i => i.Path).Where(p => p.Length > 0).ToList(), null);
-            else if (data.Contains(StandardDataFormats.Text)) { if (WordsOf(await data.GetTextAsync()) is { } words && Objects == on) Selection.Insert("Paste", words); }
+            else if (data.Contains(StandardDataFormats.Text)) { if (WordsOf(await data.GetTextAsync()) is { } words && Objects == on) Selection.Insert("Paste", SlideSize.Fit(words, SlideSize.Normal, FrameSize)); }
             else if (data.Contains(StandardDataFormats.Bitmap)) await AddBitmap(await data.GetBitmapAsync());
         }
         // Another app changed the clipboard, or what it has there is no picture.

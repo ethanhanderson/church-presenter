@@ -27,7 +27,7 @@ public enum TextVAlign { Top, Middle, Bottom }
 public enum TextCase { AsTyped, Upper, Title, Lower }
 
 /// <summary>
-/// One object on an editor canvas: a slide, a prop or a theme slide. Coordinates are output pixels on a 1920×1080 frame.
+/// One object on an editor canvas: a slide, a prop or a theme slide. Coordinates are output pixels on a 1920×1080 frame, or on one of the <see cref="ServiceItem.Size"/> of its presentation.
 /// The words of a slide live in its first text object; that object writes them back to <see cref="Owner"/>, so the Show page,
 /// the outputs and Reflow see every edit.
 /// Ensures: W and H stay at least 8; Opacity stays in 0..1.
@@ -53,11 +53,13 @@ public sealed partial class CanvasObject : Observable
     /// Makes a new object ready to join the others: its name is its own, and it does not lie exactly on another one, where nobody would
     /// see that there are two. One that fills the frame stays in its place.
     /// </summary>
-    internal CanvasObject Among(IReadOnlyCollection<CanvasObject> others)
+    /// <param name="size">The size of the frame; null for the normal one.</param>
+    internal CanvasObject Among(IReadOnlyCollection<CanvasObject> others, SlideSize? size = null)
     {
+        var frame = size ?? SlideSize.Normal;
         Name = Library.FreeName(Name, others.Select(o => o.Name));
-        if (W >= 1920 && H >= 1080) return this;
-        while (others.Any(o => o.X == X && o.Y == Y && o.W == W && o.H == H) && X + 80 < 1920 && Y + 80 < 1080) (X, Y) = (X + 40, Y + 40);
+        if (W >= frame.W && H >= frame.H) return this;
+        while (others.Any(o => o.X == X && o.Y == Y && o.W == W && o.H == H) && X + 80 < frame.W && Y + 80 < frame.H) (X, Y) = (X + 40, Y + 40);
         return this;
     }
 
@@ -246,12 +248,12 @@ public sealed partial class CanvasObject : Observable
     public override string ToString() => Name;
 
     /// <summary>The words object of a slide. Text is set before Owner so that the first value does not write back.</summary>
-    public static CanvasObject SlideText(Slide owner) => new()
+    public static CanvasObject SlideText(Slide owner) => SlideSize.Fit(new()
     {
         Kind = CanvasKind.Text, Name = "Words", Text = owner.Text,
         X = 160, Y = 300, W = 1600, H = 480, FontSize = 96,
         Owner = owner, IsSlideText = true,
-    };
+    }, SlideSize.Normal, owner.Size);
 }
 
 /// <summary>A named order of a song's groups. Groups may repeat.</summary>
@@ -821,7 +823,7 @@ public static partial class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination, OwnLayer = source.OwnLayer,
+            Arrangement = source.Arrangement, Theme = source.Theme, Size = source.Size, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination, OwnLayer = source.OwnLayer,
         };
         foreach (var slide in source.Slides)
         {

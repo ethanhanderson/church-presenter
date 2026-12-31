@@ -3,7 +3,6 @@ namespace ChurchPresenter.Data;
 /// <summary>A box on a canvas that is turned by Angle degrees about its center, as the screens draw an object. X and Y are its top left corner before the turn.</summary>
 public readonly record struct TurnedBox(double X, double Y, double W, double H, double Angle = 0)
 {
-    public static readonly TurnedBox Frame = new(0, 0, 1920, 1080);
     /// <summary>The smallest side that a drag can make. A line that is thinner keeps its width.</summary>
     const double Smallest = 16;
 

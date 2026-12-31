@@ -60,7 +60,7 @@ public sealed partial class DocumentChooser : UserControl
             await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Edit);
             Fill(); // The library can rename, copy and delete.
         };
-        NewPresentation.Click += (_, _) => Pick(AddToService(NewItem(), "New presentation"));
+        NewPresentation.Click += async (_, _) => { if (await Edit.NewPresentation.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New presentation")); };
         NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
@@ -131,7 +131,13 @@ public sealed partial class DocumentChooser : UserControl
         Pick(shader);
     }
 
-    internal static ServiceItem NewItem() => ThemeCatalog.DressNew(LiveState.Make("New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]));
+    /// <param name="slide">The theme slide for all slides, or null for the one that is for each of them.</param>
+    internal static ServiceItem NewItem(string name, SlideSize size, Theme? theme, ThemeSlide? slide = null)
+    {
+        var item = LiveState.Make(name.Trim() is { Length: > 0 } title ? title : "New presentation", ItemKind.Presentation, Library.SectionName, "", [("Slide", "New slide")]);
+        item.Size = size;
+        return theme is null ? item : ThemeCatalog.Dress(item, theme, slide);
+    }
 
     /// <summary>
     /// Puts a new item in the library and in the service, as one undo step. No header gives the last one, and no index the end. A title in

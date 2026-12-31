@@ -19,6 +19,9 @@ public sealed class ObjectSelection
     /// <summary>The same object as this editor shows it now: another version when the editor shows the slide for other screens.</summary>
     CanvasObject Here(CanvasObject o) => Objects is null || Objects.Contains(o) ? o : Objects.FirstOrDefault(x => x.Whole == o.Whole) ?? o;
 
+    /// <summary>The size of the frame that the objects are on.</summary>
+    internal SlideSize Size { get; set; } = SlideSize.Normal;
+
     /// <summary>What a paste can put in this editor; null for everything.</summary>
     public Func<CanvasObject, bool>? Takes { get; set; }
 
@@ -210,11 +213,11 @@ public sealed class ObjectSelection
         if (Objects is not { } list) return;
         // All of them move by the same distance, so a group keeps its form.
         double by = 0;
-        while (!inPlace && by < 400 && made.Any(m => !(m.W >= 1920 && m.H >= 1080) && list.Any(o => o.X == m.X + by && o.Y == m.Y + by && o.W == m.W && o.H == m.H))) by += 40;
+        while (!inPlace && by < 400 && made.Any(m => !(m.W >= Size.W && m.H >= Size.H) && list.Any(o => o.X == m.X + by && o.Y == m.Y + by && o.W == m.W && o.H == m.H))) by += 40;
         var names = list.Select(o => o.Name).ToList();
         foreach (var m in made)
         {
-            if (!(m.W >= 1920 && m.H >= 1080)) (m.X, m.Y) = (m.X + by, m.Y + by);
+            if (!(m.W >= Size.W && m.H >= Size.H)) (m.X, m.Y) = (m.X + by, m.Y + by);
             names.Add(m.Name = NameOf(m, names));
         }
         var before = _all.ToList();
@@ -451,7 +454,7 @@ public sealed class ObjectSelection
     {
         var (places, units) = (Places(), Boxed());
         if (units.Count == 0) return;
-        var to = units.Count == 1 ? TurnedBox.Frame : TurnedBox.Around(units.Select(p => p.Box));
+        var to = units.Count == 1 ? Size.Box : TurnedBox.Around(units.Select(p => p.Box));
         foreach (var (o, b) in units)
         {
             var (dx, dy) = side switch

@@ -1,0 +1,18 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.NewPresentation"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- What a new presentation starts with. Everything has a usual value, so Enter is enough. -->
+    <Grid ColumnSpacing="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="260" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Spacing="16">
+            <TextBox x:Name="NameBox" Header="Name" PlaceholderText="New presentation" AutomationProperties.AutomationId="NewPresentationName" />
+            <controls:SizeField x:Name="Size" />
+        </StackPanel>
+        <ContentPresenter x:Name="Themes" Grid.Column="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+    </Grid>
+</UserControl>

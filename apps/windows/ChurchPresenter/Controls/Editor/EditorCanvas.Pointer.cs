@@ -76,7 +76,7 @@ public sealed partial class EditorCanvas
     /// <summary>What a press on an object picks: the group that it is in, or with Ctrl the object itself.</summary>
     CanvasObject Reach(CanvasObject o) => Ctrl ? o : Selection.Tree.Reach(o, Selection.Open);
     static bool Contains(CanvasObject o, Point p) => TurnedBox.Of(o).Contains(p.X, p.Y);
-    static bool FillsFrame(CanvasObject o) => o is { Rotation: 0, X: <= 0, Y: <= 0 } && o.X + o.W >= 1920 && o.Y + o.H >= 1080;
+    bool FillsFrame(CanvasObject o) => FrameSize.IsCoveredBy(TurnedBox.Of(o));
 
     static bool IsDown(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
     static bool Shift => IsDown(VirtualKey.Shift);
@@ -117,7 +117,7 @@ public sealed partial class EditorCanvas
         {
             var p = ToFrame(at);
             var other = Drawn.FindLast(o => !Selection.Holds(o) && !FillsFrame(o) && Contains(o, p));
-            _guides.AddRange(Snapping.Distances(box.Outer, other is null ? TurnedBox.Frame : TurnedBox.Of(other).Outer));
+            _guides.AddRange(Snapping.Distances(box.Outer, other is null ? FrameSize.Box : TurnedBox.Of(other).Outer));
             isNew = true;
         }
         SetCursor(_space ? InputSystemCursorShape.Hand : handle is null && at != default && PullAt(at) is { } pull ? CursorOf(pull.IsUpright) : IsTypingAt(at) ? InputSystemCursorShape.IBeam : handle is { Turns: false } h && Handles is { } b ? CursorOf(h.Handle, b.Angle) : InputSystemCursorShape.Arrow);
@@ -218,7 +218,7 @@ public sealed partial class EditorCanvas
             (_hover, _turnAt) = (null, null);
             if (d.Kind == DragKind.Move && Alt) { d.Copied = [.. Selection.All]; d.Copies = Selection.Copies(); d.Places.Clear(); d.Places.AddRange(Selection.Places()); }
             var moving = d.Places.Select(x => x.Object).ToHashSet();
-            d.Snaps = new(Drawn.Where(o => !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom, d.Kind == DragKind.Guide ? null : CanvasGuides.For(GuideSet).ToList());
+            d.Snaps = new(Drawn.Where(o => !moving.Contains(o)).Select(o => TurnedBox.Of(o).Outer).ToList(), SnapDistance / _zoom, d.Kind == DragKind.Guide ? null : CanvasGuides.For(GuideSet, FrameSize.Key).ToList(), FrameSize);
         }
         Go(d, at);
     }
@@ -268,10 +268,10 @@ public sealed partial class EditorCanvas
         _label = $"{start.X + mx:0}, {start.Y + my:0}";
     }
 
-    static TurnedBox OnFrame(TurnedBox b)
+    TurnedBox OnFrame(TurnedBox b)
     {
         double w = Math.Min(StaysOn, b.W), h = Math.Min(StaysOn, b.H);
-        return b with { X = Math.Clamp(b.X, w - b.W, 1920 - w), Y = Math.Clamp(b.Y, h - b.H, 1080 - h) };
+        return b with { X = Math.Clamp(b.X, w - b.W, FrameSize.W - w), Y = Math.Clamp(b.Y, h - b.H, FrameSize.H - h) };
     }
 
     void Size(Drag d, double dx, double dy)
@@ -355,7 +355,7 @@ public sealed partial class EditorCanvas
         if (Ctrl) { ZoomAt(_zoom * Math.Pow(1.2, turn / 120.0), point.Position); return; }
         bool across = point.Properties.IsHorizontalMouseWheel, side = across || Shift;
         // When all of the frame shows in this direction, there is nothing to go to.
-        if (side ? 1920 * _zoom <= View.ActualWidth : 1080 * _zoom <= View.ActualHeight) return;
+        if (side ? FrameSize.W * _zoom <= View.ActualWidth : FrameSize.H * _zoom <= View.ActualHeight) return;
         double by = turn / 120.0 * 64;
         Pan(side ? across ? -by : by : 0, side ? 0 : by);
     }

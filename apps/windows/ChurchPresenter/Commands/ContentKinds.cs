@@ -193,6 +193,8 @@ sealed class PresentationKind : Kind
         void Wrong(string problem) => throw CommandException.Invalid($"{where}: {problem}");
         if (now is not null && now.Kind != item.Kind) Wrong($"it is a {now.Kind}, and that cannot change. Make a new item.");
         if (item.Slides.Count == 0) Wrong("it needs at least one slide.");
+        foreach (var (name, side) in new[] { ("Width", item.Width), ("Height", item.Height) })
+            if (json[name] is JsonValue asked && !(asked.TryGetValue(out double v) && v == side)) Wrong($"content.{name} is a whole number from {SlideSize.Least} to {SlideSize.Most}.");
         if (item.Kind == ItemKind.Cue && (item.Slides.Count > 1 || item.Slides[0] is { Media: not null } or { Text.Length: > 0 })) Wrong("a cue has one slide with Actions, and no Text and no Media. An action {\"$type\": \"cue\", \"Source\": …} plays a file.");
         if (item.IsToDo && (item.Kind != ItemKind.Cue || item.Slides[0].Actions.Count > 0)) Wrong("content.IsToDo is for a cue without Actions, which only keeps a place in the service.");
         if (item.IsToDo) item.Slides[0].IsEnabled = false; // The arrow keys pass it.

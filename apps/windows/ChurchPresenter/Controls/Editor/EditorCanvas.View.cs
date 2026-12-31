@@ -17,11 +17,25 @@ public sealed partial class EditorCanvas
     /// <summary>The units of the page for one pixel of the frame.</summary>
     double _zoom = 0.5;
     /// <summary>The point of the frame at the middle of the view.</summary>
-    double _x = 960, _y = 540;
+    double _x = SlideSize.Normal.W / 2, _y = SlideSize.Normal.H / 2;
     /// <summary>All of the frame shows, also after the size of the view changes.</summary>
     bool _fits = true;
     PictureView? _drawn;
     DispatcherTimer _sharpen = null!;
+
+    /// <summary>The size of the frame: the one of the slides of the presentation, and the normal one in the other editors.</summary>
+    internal SlideSize FrameSize
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            (field, Selection.Size, _drawn) = (value, value, null);
+            EndDrag();
+            Fit();
+            DrawLater();
+        }
+    } = SlideSize.Normal;
 
     /// <summary>The zoom changed. 1 is one pixel of the frame for one unit of the page.</summary>
     internal event Action? ZoomChanged;
@@ -54,7 +68,7 @@ public sealed partial class EditorCanvas
         zoom = Math.Clamp(zoom, SmallestZoom, LargestZoom);
         bool isNew = zoom != _zoom;
         // The middle of the view stays on the frame, so the frame cannot get lost.
-        (_zoom, _x, _y) = (zoom, Math.Clamp(x, 0, 1920), Math.Clamp(y, 0, 1080));
+        (_zoom, _x, _y) = (zoom, Math.Clamp(x, 0, FrameSize.W), Math.Clamp(y, 0, FrameSize.H));
         if (isNew) { _sharpen.Stop(); _sharpen.Start(); }
         Moved();
         if (isNew) ZoomChanged?.Invoke();
@@ -64,10 +78,10 @@ public sealed partial class EditorCanvas
     {
         var c = Corner;
         (LayerPlace.TranslateX, LayerPlace.TranslateY, LayerPlace.ScaleX, LayerPlace.ScaleY) = (c.X, c.Y, _zoom, _zoom);
-        var safe = ToView((96, 54));
+        var safe = ToView((FrameSize.W * 0.05, FrameSize.H * 0.05));
         Canvas.SetLeft(SafeArea, safe.X);
         Canvas.SetTop(SafeArea, safe.Y);
-        (SafeArea.Width, SafeArea.Height) = (1728 * _zoom, 972 * _zoom);
+        (SafeArea.Width, SafeArea.Height) = (FrameSize.W * 0.9 * _zoom, FrameSize.H * 0.9 * _zoom);
         ShowPicture();
         DrawMarks();
     }
@@ -77,7 +91,7 @@ public sealed partial class EditorCanvas
         if (!_following || _frame is not { } frame || View.ActualWidth <= 0) return;
         var c = Corner;
         double s = PixelScale;
-        var view = PictureView.Of(c.X * s, c.Y * s, _zoom * s, ((SolidColorBrush)View.Background).Color, _drawn);
+        var view = PictureView.Of(c.X * s, c.Y * s, _zoom * s, ((SolidColorBrush)View.Background).Color, new(frame.Width, frame.Height), _drawn);
         _drawn ??= view;
         Picture.Show(ItemPicture.Whole(frame) with { View = view });
     }
@@ -88,8 +102,8 @@ public sealed partial class EditorCanvas
         _fits = true;
         if (View.ActualWidth <= 0) return;
         // A view that was hidden or had another size has nothing to enlarge.
-        if (_drawn is { } d && Math.Abs(d.W - 1920 * _zoom * PixelScale) > 1) _drawn = null;
-        Place(Math.Min((View.ActualWidth - 2 * Around) / 1920, (View.ActualHeight - 2 * Around) / 1080), 960, 540);
+        if (_drawn is { } d && Math.Abs(d.W - FrameSize.W * _zoom * PixelScale) > 1) _drawn = null;
+        Place(Math.Min((View.ActualWidth - 2 * Around) / FrameSize.W, (View.ActualHeight - 2 * Around) / FrameSize.H), FrameSize.W / 2, FrameSize.H / 2);
     }
 
     /// <summary>Shows the selected objects as large as they can be.</summary>

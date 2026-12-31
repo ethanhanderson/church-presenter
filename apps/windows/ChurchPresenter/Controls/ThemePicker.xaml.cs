@@ -30,9 +30,9 @@ public sealed partial class ThemeTiles(string name, IEnumerable<ThemeTile> tiles
 /// <summary>The themes of the library as pictures, for a presentation or for some of its slides.</summary>
 public sealed partial class ThemePicker : UserControl
 {
-    readonly Action<Theme, ThemeSlide?> _pick;
+    readonly Action<Theme, ThemeSlide?>? _pick;
 
-    ThemePicker(string title, IReadOnlyList<ThemeTiles> groups, ThemeTile? now, Action<Theme, ThemeSlide?> pick)
+    ThemePicker(string title, IReadOnlyList<ThemeTiles> groups, ThemeTile? now, Action<Theme, ThemeSlide?>? pick)
     {
         InitializeComponent();
         TitleText.Text = title;
@@ -43,7 +43,22 @@ public sealed partial class ThemePicker : UserControl
         Tiles.Loaded += (_, _) => { if (now is not null) Tiles.ScrollIntoView(now); };
     }
 
-    void OnClick(object sender, ItemClickEventArgs e) { if (e.ClickedItem is ThemeTile tile) _pick(tile.Theme, tile.Slide); }
+    void OnClick(object sender, ItemClickEventArgs e) { if (e.ClickedItem is ThemeTile tile) _pick?.Invoke(tile.Theme, tile.Slide); }
+
+    /// <summary>A look for a presentation with no theme.</summary>
+    static readonly Theme s_none = new() { Name = "No theme", Slides = { new() { Name = "Plain", Sample = "White words\nand no background", Objects = { new() { Kind = CanvasKind.Text, X = 160, Y = 300, W = 1600, H = 480 } } } } };
+
+    /// <summary>The picker as a part of a dialog: a click selects, and the dialog asks for <see cref="Chosen"/>. It starts with the theme of new presentations.</summary>
+    internal static ThemePicker ForNew()
+    {
+        var groups = ThemeCatalog.All.Where(t => t.Slides.Count > 0).Select(t => Group(t, new(t, null, "Match each slide", "By its group and its kind"))).Append(new("No theme", new[] { new ThemeTile(s_none, s_none.Slides[0], "Plain", "The usual words") })).ToList();
+        var usual = ThemeCatalog.ForNew;
+        var picker = new ThemePicker("", groups, usual is null ? groups[^1][0] : groups.SelectMany(g => g).First(t => t.Theme == usual), null);
+        (picker.TitleText.Text, picker.TitleText.Style, picker.Root.MaxHeight, picker.Root.Width, picker.Root.RowSpacing) = ("Theme", (Style)Application.Current.Resources["BodyTextBlockStyle"], double.PositiveInfinity, double.NaN, 4);
+        return picker;
+    }
+
+    internal (Theme? Theme, ThemeSlide? Slide) Chosen => Tiles.SelectedItem is ThemeTile tile && tile.Theme != s_none ? (tile.Theme, tile.Slide) : (null, null);
 
     static ThemeTiles Group(Theme theme, ThemeTile? first) =>
         new(theme.Name, theme.Slides.Select(s => new ThemeTile(theme, s, s.Name, ThemeCatalog.UseText(theme, s))).Prepend(first).OfType<ThemeTile>());

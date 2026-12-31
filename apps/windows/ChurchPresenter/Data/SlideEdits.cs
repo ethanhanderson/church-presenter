@@ -109,22 +109,28 @@ public static class SlideEdits
         return made;
     }
 
-    /// <summary>The slides as a text for the clipboard. Its first line is the presentation of the first slide.</summary>
-    public static string Copy(IReadOnlyList<Slide> slides) => $"{slides[0].Item.Id}\n{ContentJson.Write(slides.ToArray())}";
+    /// <summary>The slides as a text for the clipboard. Its first line is the presentation of the first slide, and the size of its slides when that is not the usual one.</summary>
+    public static string Copy(IReadOnlyList<Slide> slides) => $"{slides[0].Item.Id} {slides[0].Size.Key}\n{ContentJson.Write(slides.ToArray())}";
 
     /// <summary>
     /// Puts slides from <see cref="Copy"/> after a slide. Returns them; none when the text is something else.
     /// Ensures: in a song they are in the group of that slide, because the arrangement plays a group as one. From another presentation,
-    /// they take the look of this one.
+    /// they take the look and the size of this one.
     /// </summary>
     public static IReadOnlyList<Slide> Paste(string text, Slide after)
     {
         int cut = text.IndexOf('\n');
-        if (cut < 0 || !Guid.TryParse(text[..cut], out var from)) return [];
+        if (cut < 0 || text[..cut].Split(' ') is not [var id, .. var rest] || !Guid.TryParse(id, out var from) || SlideSize.Parse(rest is [var key] ? key : "") is not { } size) return [];
         Slide[] read;
         try { read = ContentJson.Read<Slide[]>(text[(cut + 1)..]); } catch (System.Text.Json.JsonException) { return []; }
         if (read.Length == 0) return read;
         var item = after.Item;
+        // Until they are in an item, slides with only the usual words have those of the normal size.
+        foreach (var s in read)
+        {
+            var was = s.HasObjects ? size : SlideSize.Normal;
+            foreach (var o in s.Objects) SlideSize.Fit(o, was, item.Size);
+        }
         var made = read.Select(s => SongEdit.CopyOf(item, s, s.Text, full: true)).ToList();
         Do(Label("Paste", made.Count), new[] { item }, () =>
         {

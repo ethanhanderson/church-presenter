@@ -171,7 +171,7 @@ public sealed partial class EditorCanvas : UserControl
     public void DrawPicture()
     {
         if (!_following) return;
-        _frame = Plan?.Invoke(_builder) ?? _builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters);
+        _frame = Plan?.Invoke(_builder) ?? _builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters, FrameSize);
         ShowPicture();
         PictureChanged?.Invoke();
     }
@@ -261,9 +261,9 @@ public sealed partial class EditorCanvas : UserControl
     void DrawSides(CanvasObject o, TurnedBox b)
     {
         if (o.HoldX is HoldTo.Start or HoldTo.Both && b.X > 0) Line(new(0, b.CenterY, b.X, b.CenterY));
-        if (o.HoldX is HoldTo.End or HoldTo.Both && b.Right < 1920) Line(new(b.Right, b.CenterY, 1920, b.CenterY));
+        if (o.HoldX is HoldTo.End or HoldTo.Both && b.Right < FrameSize.W) Line(new(b.Right, b.CenterY, FrameSize.W, b.CenterY));
         if (o.HoldY is HoldTo.Start or HoldTo.Both && b.Y > 0) Line(new(b.CenterX, 0, b.CenterX, b.Y));
-        if (o.HoldY is HoldTo.End or HoldTo.Both && b.Bottom < 1080) Line(new(b.CenterX, b.Bottom, b.CenterX, 1080));
+        if (o.HoldY is HoldTo.End or HoldTo.Both && b.Bottom < FrameSize.H) Line(new(b.CenterX, b.Bottom, b.CenterX, FrameSize.H));
     }
 
     void Outline(string style, TurnedBox b)

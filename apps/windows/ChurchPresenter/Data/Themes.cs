@@ -130,11 +130,13 @@ public static class ThemeCatalog
     /// Gives a presentation that was just made the theme of new ones: each slide the theme slide that is for it. Requires: it is in no list
     /// yet, so this is no step of its own. Returns the presentation.
     /// </summary>
-    internal static ServiceItem DressNew(ServiceItem item)
+    internal static ServiceItem DressNew(ServiceItem item) => ForNew is { Slides.Count: > 0 } theme ? Dress(item, theme, null) : item;
+
+    /// <summary>Gives a presentation that was just made this theme: one theme slide, or with null the one that is for each slide. Requires: it is in no list yet.</summary>
+    internal static ServiceItem Dress(ServiceItem item, Theme theme, ThemeSlide? slide)
     {
-        if (ForNew is not { Slides.Count: > 0 } theme) return item;
-        foreach (var s in item.Slides) Put(s, Dressed(s, Match(theme, s)));
-        item.Theme = theme.Name;
+        foreach (var s in item.Slides) Put(s, Dressed(s, slide ?? Match(theme, s)));
+        item.Theme = slide is null ? theme.Name : PathOf(theme, slide);
         return item;
     }
 
@@ -249,13 +251,13 @@ public static class ThemeCatalog
     /// <summary>The look that a slide gets from a theme slide. The slide does not change. Its own objects stay, and so does a media action that no theme gave it.</summary>
     static SlideLook Dressed(Slide s, ThemeSlide to)
     {
-        static CanvasObject Copy(CanvasObject o) { var c = o.Clone(); c.FromTheme = true; return c; }
+        CanvasObject Copy(CanvasObject o) { var c = SlideSize.Fit(o.Clone(), SlideSize.Normal, s.Size); c.FromTheme = true; return c; }
         var (below, above) = to.Layers();
         var own = s.Objects.Where(o => !o.FromTheme).ToList();
         own.InsertRange(own.IndexOf(WordsOf(s)) + 1, above.Select(Copy));
         var given = For(s.Theme.Length > 0 ? s.Theme : s.Item?.Theme ?? "", s)?.MediaAction ?? "";
         var media = s.IsMedia || s.Media is { } has && has.Name != given ? s.Media : SourceCatalog.Find(to.MediaAction) is { } source ? new SlideMedia(source.Cue.Kind, to.MediaAction) : null;
-        return new(below.Select(Copy).Concat(own).ToList(), to.TextBox.Clone(), media, s.Theme);
+        return new(below.Select(Copy).Concat(own).ToList(), SlideSize.Fit(to.TextBox.Clone(), SlideSize.Normal, s.Size), media, s.Theme);
     }
 
     internal static void Put(Slide s, SlideLook look)

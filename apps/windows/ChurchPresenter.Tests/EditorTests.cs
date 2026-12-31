@@ -208,7 +208,7 @@ public sealed class EditorTests
         var lines = new List<Guide>();
         Assert.AreEqual(1920, snap.Edge(1915, true, lines));
         Assert.HasCount(1, lines);
-        Assert.HasCount(4, Snapping.Distances(new(100, 100, 50, 50), TurnedBox.Frame));
+        Assert.HasCount(4, Snapping.Distances(new(100, 100, 50, 50), SlideSize.Normal.Box));
     }
 
     [TestMethod]

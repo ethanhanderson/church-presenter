@@ -49,26 +49,27 @@ static class CanvasCheck
 
     /// <summary>What does not fit: words in their box, words in the safe area, and objects in the picture.</summary>
     /// <param name="set">The layer set that these versions are for. Then only what is not as on all screens counts.</param>
-    public static List<CanvasProblem> Places(IReadOnlyList<CanvasObject> objects, Look? set, bool safeArea, PlanBuilder? builder = null)
+    public static List<CanvasProblem> Places(IReadOnlyList<CanvasObject> objects, Look? set, bool safeArea, PlanBuilder? builder = null, SlideSize? size = null)
     {
+        var frame = size ?? SlideSize.Normal;
         var found = new List<CanvasProblem>();
         builder ??= Builder;
         foreach (var o in objects.Where(o => o.IsOnCanvas && o.Kind is not (CanvasKind.Group or CanvasKind.Filter) && (set is null || o.Differs)))
         {
             void Add(string line) => found.Add(new(o, set, line));
-            if (!TurnedBox.Of(o).Outer.Meets(TurnedBox.Frame)) { Add("All of it is outside the picture"); continue; }
+            if (!TurnedBox.Of(o).Outer.Meets(frame.Box)) { Add("All of it is outside the picture"); continue; }
             if (!HasWords(o) || InkOf(builder, o) is not { } words) continue;
             if (words.IsOver) Add("The words are higher than their box");
             else if (words.Scale < Small) Add($"The words shrink to {words.Scale * 100:0}% to fit");
             // A little is no problem: a font can have a letter that is wider than its place.
-            else if (safeArea && (words.Ink.X < 96 - 4 || words.Ink.Right > 1824 + 4 || words.Ink.Y < 54 - 4 || words.Ink.Bottom > 1026 + 4)) Add("The words go out of the safe area");
+            else if (safeArea && (words.Ink.X < frame.W * 0.05 - 4 || words.Ink.Right > frame.W * 0.95 + 4 || words.Ink.Y < frame.H * 0.05 - 4 || words.Ink.Bottom > frame.H * 0.95 + 4)) Add("The words go out of the safe area");
         }
         return found;
     }
 
     /// <summary>Measures the words against what is behind them in the picture. Done gets the words that are hard to read, on another thread.</summary>
     /// <param name="behind">Null when the canvas does not know what is behind. Then only words with a fill of their own count.</param>
-    public static void Colors(IReadOnlyList<CanvasObject> objects, Look? set, Items<PlanItem>? behind, Action<List<CanvasProblem>> done)
+    public static void Colors(IReadOnlyList<CanvasObject> objects, Look? set, Items<PlanItem>? behind, SlideSize size, Action<List<CanvasProblem>> done)
     {
         var builder = Builder;
         var words = new List<(CanvasObject On, TurnedBox Ink, Color[] Colors, double Least)>();
@@ -85,13 +86,14 @@ static class CanvasCheck
         if (words.Count == 0) { done([]); return; }
         // The picture without the words. Their boxes stay, because a plate is behind the words too.
         var bare = objects.Select(o => { if (o.Kind != CanvasKind.Text) return o; var c = o.Clone(); (c.Text, c.PreviewText) = ("", null); return c; }).ToList();
-        const int w = 384, h = 216;
-        StillPictures.Ask(new(ItemPicture.Whole(builder.Canvas(behind ?? [], bare, [])), w, h, pixels =>
+        double scale = 384 / Math.Max(size.W, size.H);
+        int w = (int)Math.Round(size.W * scale), h = (int)Math.Round(size.H * scale);
+        StillPictures.Ask(new(ItemPicture.Whole(builder.Canvas(behind ?? [], bare, [], size)), w, h, pixels =>
         {
             var found = new List<CanvasProblem>();
             if (pixels is not null)
             {
-                foreach (var t in words) if (Reads(pixels, w, h, t.Ink, t.Colors, t.Least) is { } ratio) found.Add(new(t.On, set, $"The words are hard to read here (contrast {ratio:0.0} to 1)"));
+                foreach (var t in words) if (Reads(pixels, w, h, t.Ink, t.Colors, t.Least, scale) is { } ratio) found.Add(new(t.On, set, $"The words are hard to read here (contrast {ratio:0.0} to 1)"));
                 ArrayPool<byte>.Shared.Return(pixels);
             }
             done(found);
@@ -100,9 +102,10 @@ static class CanvasCheck
 
     /// <summary>The contrast of words where they read worst; null when it is enough almost everywhere.</summary>
     /// <param name="pixels">Blue, green, red and alpha for each pixel of the picture.</param>
-    internal static double? Reads(byte[] pixels, int w, int h, TurnedBox ink, Color[] colors, double least)
+    /// <param name="scale">The pixels for one unit of the frame; null for a picture of a normal one.</param>
+    internal static double? Reads(byte[] pixels, int w, int h, TurnedBox ink, Color[] colors, double least, double? scale = null)
     {
-        double k = w / 1920.0;
+        double k = scale ?? w / SlideSize.Normal.W;
         int x1 = Math.Clamp((int)(ink.X * k), 0, w), x2 = Math.Clamp((int)Math.Ceiling(ink.Right * k), 0, w), y1 = Math.Clamp((int)(ink.Y * k), 0, h), y2 = Math.Clamp((int)Math.Ceiling(ink.Bottom * k), 0, h);
         var bad = new List<double>();
         int all = 0;

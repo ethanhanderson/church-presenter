@@ -20,7 +20,7 @@ public sealed partial class EditorCanvas
     static bool? RulerAt(Point at) => !CanvasGuides.IsOn ? null : at.Y < RulerBar.Thick && at.X >= RulerBar.Thick ? false : at.X < RulerBar.Thick && at.Y >= RulerBar.Thick ? true : null;
 
     /// <summary>The guide under a place of the view.</summary>
-    CanvasGuide? GuideAt(Point at) => CanvasGuides.For(GuideSet).Select(g => (Guide: g, Far: Away(g, at))).Where(g => g.Far <= 3).OrderBy(g => g.Far).Select(g => g.Guide).FirstOrDefault();
+    CanvasGuide? GuideAt(Point at) => CanvasGuides.For(GuideSet, FrameSize.Key).Select(g => (Guide: g, Far: Away(g, at))).Where(g => g.Far <= 3).OrderBy(g => g.Far).Select(g => g.Guide).FirstOrDefault();
     double Away(CanvasGuide g, Point at) => ToView((g.At, g.At)) is var line && g.IsUpright ? Math.Abs(line.X - at.X) : Math.Abs(line.Y - at.Y);
 
     /// <summary>What a press at this place would pull: a guide, or a new one out of a ruler.</summary>
@@ -30,17 +30,17 @@ public sealed partial class EditorCanvas
     {
         if (_pulled is not { } pulled) return;
         bool upright = d.Handle.X == 1;
-        double to = upright ? p.X : p.Y, room = upright ? 1920 : 1080;
+        double to = upright ? p.X : p.Y, room = upright ? FrameSize.W : FrameSize.H;
         if (!Ctrl) to = d.Snaps!.Edge(to, upright, []);
         to = Math.Round(to);
         bool stays = to >= 0 && to <= room && at.X >= RulerBar.Thick && at.Y >= RulerBar.Thick;
-        _pulled = pulled with { Now = !stays ? null : pulled.Was is { } was ? was with { At = to } : new CanvasGuide(to, upright, GuideSet) };
+        _pulled = pulled with { Now = !stays ? null : pulled.Was is { } was ? was with { At = to } : new CanvasGuide(to, upright, GuideSet, FrameSize.Key) };
         _label = null;
     }
 
     void DrawGuides()
     {
-        foreach (var g in CanvasGuides.For(GuideSet)) if (_pulled is null || g != _pulled.Value.Was) Draw(g);
+        foreach (var g in CanvasGuides.For(GuideSet, FrameSize.Key)) if (_pulled is null || g != _pulled.Value.Was) Draw(g);
         if (_pulled is not { Now: { } now }) return;
         Draw(now);
         var at = ToView((now.At, now.At));
@@ -69,15 +69,15 @@ public sealed partial class EditorCanvas
     /// <summary>Puts a guide through the middle of the selection, or of the frame when nothing is selected.</summary>
     internal void AddGuide(bool upright)
     {
-        var box = Handles?.Outer ?? TurnedBox.Frame;
+        var box = Handles?.Outer ?? FrameSize.Box;
         double at = Math.Round(upright ? box.CenterX : box.CenterY);
-        if (at >= 0 && at <= (upright ? 1920 : 1080) && !CanvasGuides.All.Contains(new(at, upright, GuideSet))) CanvasGuides.Put(null, new(at, upright, GuideSet));
+        if (at >= 0 && at <= (upright ? FrameSize.W : FrameSize.H) && !CanvasGuides.All.Contains(new(at, upright, GuideSet, FrameSize.Key))) CanvasGuides.Put(null, new(at, upright, GuideSet, FrameSize.Key));
     }
 
-    internal void ClearGuides() => CanvasGuides.Clear(GuideSet);
+    internal void ClearGuides() => CanvasGuides.Clear(GuideSet, FrameSize.Key);
 
     /// <summary>What is behind the objects; null when that is only the pattern of a clear background.</summary>
-    internal Items<PlanItem>? Back => Behind?.Invoke(_builder) is { } back && !back.Equals(PlanBuilder.Empty()) ? back : null;
+    internal Items<PlanItem>? Back => Behind?.Invoke(_builder) is { } back && !back.Equals(PlanBuilder.Empty(area: new(0, 0, FrameSize.W, FrameSize.H))) ? back : null;
 
     // ---- Playing ----
 

@@ -177,6 +177,10 @@ public sealed class Slide : Observable
     internal IReadOnlyList<TextMark>? Marks => _objects?.FirstOrDefault(o => o.IsSlideText)?.Marks;
     /// <summary>The objects on the slide, top last. Made on first use, with the words object first.</summary>
     [JsonIgnore] public ObservableCollection<CanvasObject> Objects => _objects ??= [CanvasObject.SlideText(this)];
+    /// <summary>False while nobody asked for the objects of a slide that has only the usual words.</summary>
+    internal bool HasObjects => _objects is not null;
+    /// <summary>The size of the frame that the objects are on.</summary>
+    internal SlideSize Size => Item?.Size ?? SlideSize.Normal;
     /// <summary>
     /// The objects as they are stored: none while they are the default, which can be made again. A slide that a screen drew
     /// has the default objects too, and that must not count as an edit of the presentation.
@@ -291,6 +295,10 @@ public sealed class ServiceItem : Observable, IContent
     /// them this one. See <see cref="ThemeCatalog.For"/>.
     /// </summary>
     public string Theme { get => _theme; set => Set(ref _theme, value); }
+    /// <summary>The size of its slides, in the units of their objects. <see cref="SlideSize.Change"/> changes it with the objects.</summary>
+    [SkipUsual(1920d)] public double Width { get; set => Set(ref field, SlideSize.Side(value, 1920)); } = 1920;
+    [SkipUsual(1080d)] public double Height { get; set => Set(ref field, SlideSize.Side(value, 1080)); } = 1080;
+    internal SlideSize Size { get => new(Width, Height); set => (Width, Height) = (value.W, value.H); }
     /// <summary>How its slides come on; null for the transition of all slides.</summary>
     public Transition? Transition { get; set => Set(ref field, value); }
     /// <summary>The seconds that each slide stays before the next one comes by itself; 0 waits for the operator. A slide can have its own time.</summary>
@@ -365,7 +373,7 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public void CopyFrom(ServiceItem other)
     {
-        Title = other.Title; Detail = other._detail; IsToDo = other.IsToDo; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
+        Title = other.Title; Detail = other._detail; IsToDo = other.IsToDo; Size = other.Size; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
         Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();

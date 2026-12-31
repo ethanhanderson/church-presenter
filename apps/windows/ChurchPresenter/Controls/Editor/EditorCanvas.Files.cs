@@ -55,7 +55,7 @@ public sealed partial class EditorCanvas
         if (MediaImport.Failed is [var first, ..]) LiveState.Current.Announce(first);
         // The user can be on another slide by now. The files are in the library then.
         if (Objects != on) return;
-        foreach (var (o, i) in added.Where(i => !i.IsAudio).Select(InsertMenus.Picture).Select((o, i) => (o, i)))
+        foreach (var (o, i) in added.Where(i => !i.IsAudio).Select(InsertMenus.Picture).Select(o => SlideSize.Fit(o, SlideSize.Normal, FrameSize)).Select((o, i) => (o, i)))
         {
             if (at is { } p) (o.X, o.Y) = (Math.Round(p.X - o.W / 2) + 40 * i, Math.Round(p.Y - o.H / 2) + 40 * i);
             Selection.Insert("Add", o);

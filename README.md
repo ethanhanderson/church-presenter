@@ -12,7 +12,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 - **Show** — the service plan with headers and cues, slide cards, take live, the media bin, transitions, clear groups, and Record in the title bar. A cue is a service item with actions and no words.
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
-- **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
+- **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first. A new presentation gets its name, its slide size and its theme in one dialog.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
 - **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files, content for another PC), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, remote control over the network, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
@@ -126,6 +126,15 @@ cpres undo
 - Exit codes: 0 done, 1 failed, 2 wrong use, 3 conflict, 4 not allowed, 5 no answer from the app.
 - Settings > Agents has two switches. Agents can edit content from the start. To change what the screens show, they need "Control the live output", which is off.
 - To let agents work with a new kind of content, add it to `Commands/Kinds.cs`. To give a command a key, add it to `Data/Shortcuts.cs`.
+
+### Slide sizes
+
+The slides of a presentation are 16:9 (1920×1080) at first. "Slide size", in the menu of the presentation on the Show page and in its settings on the Edit page, has 4:3, 16:10, square, portrait, two screens wide, and a size of your own from 240 to 7680.
+
+- A new size moves and scales the objects of each slide, so nothing is out of the picture and no form is out of shape. It is one undo step.
+- Themes stay 16:9. A slide of another size gets the objects of its theme in its own size.
+- On a screen of another shape, the slide is as large as the screen allows, and the color of its background fills the rest.
+- `cpres resize 1080x1920 "Phone screens"` does the same.
 
 ## Themes
 
