@@ -28,17 +28,24 @@ public class MediaFiles
     /// <summary>Copies a file in and returns the hash of the bytes written. Ensures: the copy is on the disk before this returns.</summary>
     public virtual (string Sha256, long Bytes) Copy(string from, string to, IProgress<double>? progress, CancellationToken cancel)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         using var source = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read, 1, FileOptions.SequentialScan);
+        return Copy(source, source.Length, to, progress, cancel);
+    }
+
+    /// <summary>The same for a file inside a package. Throws when there are more bytes than the package says, so that it cannot fill the disk.</summary>
+    public virtual (string Sha256, long Bytes) Copy(Stream source, long length, string to, IProgress<double>? progress, CancellationToken cancel)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         using var target = new FileStream(to, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = ArrayPool<byte>.Shared.Rent(1 << 20);
         try
         {
-            long done = 0, all = Math.Max(1, source.Length);
+            long done = 0, all = Math.Max(1, length);
             for (int n; (n = source.Read(buffer)) > 0;)
             {
                 cancel.ThrowIfCancellationRequested();
+                if (done + n > length) throw new InvalidDataException("The file is longer than it says.");
                 hash.AppendData(buffer, 0, n);
                 target.Write(buffer, 0, n);
                 done += n;

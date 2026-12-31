@@ -26,6 +26,14 @@
                     <Button Content="Open folder" Click="OnOpenFolder" AutomationProperties.AutomationId="OpenLibraryFolder" />
                 </tk:SettingsCard>
 
+                <tk:SettingsCard Header="Move content to another PC" Description="A package is one file with services, songs, or themes, and with all the media that they use." AutomationProperties.AutomationId="MoveContent">
+                    <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B8;" /></tk:SettingsCard.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Import…" Click="OnImport" AutomationProperties.AutomationId="ImportPackageButton" />
+                        <Button Content="Export…" Click="OnExport" AutomationProperties.AutomationId="ExportPackageButton" />
+                    </StackPanel>
+                </tk:SettingsCard>
+
                 <TextBlock Text="Media files" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
                 <tk:SettingsExpander x:Name="MissingCard" Header="Missing files" AutomationProperties.AutomationId="MissingFiles">
                     <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE7BA;" /></tk:SettingsExpander.HeaderIcon>

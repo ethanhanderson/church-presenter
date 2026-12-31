@@ -41,6 +41,8 @@ static class Program
         flags.Remove("out", out var file);
         flags.Remove("data", out var data);
         if (command == "render" && file is null) throw new Stop(BadUsage, "render needs --out file.png.");
+        // The app writes a package itself, because it can be larger than an answer. The app runs in another folder than this command.
+        if (command == "export") (flags["out"], file) = (Path.GetFullPath(file ?? throw new Stop(BadUsage, "export needs --out file.cppackage.")), null);
 
         var root = LibraryPaths.Resolve(data is null ? [] : ["--data", data]).Root;
         var inputs = Inputs(command, words);

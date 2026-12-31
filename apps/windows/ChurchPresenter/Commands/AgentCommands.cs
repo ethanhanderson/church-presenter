@@ -55,6 +55,7 @@ public static class AgentCommands
                 "set-text" => SetText(r),
                 "apply-theme" => ApplyTheme(r),
                 "import" => await Import(r),
+                "export" => await Export(r),
                 "render" => await Render(r),
                 "live" => RunLive(r),
                 "pattern" => Pattern(r),
@@ -286,14 +287,63 @@ public static class AgentCommands
         return Kinds.Presentation.ChangeTo(doc, now, copy, now?.Name ?? copy.Title, Kinds.Presentation.FolderOf(doc, now, batch), batch);
     }
 
+    static async Task<JsonNode> Export(Request r)
+    {
+        var kind = KindArg(r);
+        if (r.Flag("out") is not { Length: > 0 } file || !Path.IsPathFullyQualified(file)) throw CommandException.Usage("export needs --out with the full path of a file.");
+        if (!Path.GetExtension(file).Equals(Package.Extension, StringComparison.OrdinalIgnoreCase)) throw CommandException.Usage($"The name of a package ends with {Package.Extension}.");
+        if (!Package.Moves(kind)) throw CommandException.Invalid($"A {kind.Key} belongs to one PC, so it does not go in a package.");
+        if (r.Args.Length < 2 && !r.Has("all")) throw Usage(r);
+        NeedLibrary();
+        var export = new PackageExport((r.Has("all") ? kind.List() : r.Args.Skip(1).Select(kind.Find)).Select(i => (kind, i.Id)));
+        try { await export.WriteAsync(file, !r.Has("no-media")); }
+        catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"There is no package. {e.Message}"); }
+        var result = new JsonObject { ["package"] = file, ["bytes"] = new FileInfo(file).Length, ["items"] = List(export.Items, i => new() { ["kind"] = i.Kind.Key, ["name"] = i.Name, ["chosen"] = i.IsRoot }) };
+        if (export.Missing.Any()) result["missingFiles"] = Editor.Lines(export.Missing.Select(i => i.Name));
+        if (export.Stays.Count > 0) result["staysHere"] = Editor.Lines(export.Stays.Select(s => $"{s.Kind}: {s.Name}"));
+        if (export.Problems.Count > 0) result["problems"] = Editor.Lines(export.Problems);
+        return result;
+    }
+
+    static async Task<JsonNode> ImportPackage(Request r, string file)
+    {
+        var import = await PackageImport.OpenAsync(file);
+        if (r.Flag("different") is { } what)
+        {
+            var choice = what switch { "keep" => PackageChoice.Leave, "replace" => PackageChoice.Replace, "both" => PackageChoice.Both, _ => throw CommandException.Usage("--different is keep, replace or both.") };
+            foreach (var i in import.Items.Where(i => i.State == PackageState.Different && i.Choices.Contains(choice))) i.Choice = choice;
+            import.Check();
+        }
+        var result = new JsonObject();
+        if (r.Has("dry-run")) result["dryRun"] = true;
+        var items = List(import.Items.Where(i => i.State != PackageState.Same), i =>
+        {
+            var o = new JsonObject { ["kind"] = i.Kind.Key, ["name"] = i.Name, ["result"] = !i.Comes ? "left out" : i.Choice switch { PackageChoice.Replace => "updated", PackageChoice.Both => "created as a second one", _ => "created" } };
+            if (i.Problem.Length > 0) o["problem"] = i.Problem;
+            if (i.IsWithoutFile && i.Comes) o["missingFile"] = true;
+            if (i.OnAir is { } live) o["live"] = live;
+            return o;
+        });
+        if (!r.Has("dry-run") && import.Items.Any(i => i.Comes)) await import.RunAsync();
+        result["items"] = items;
+        result["same"] = import.Items.Count(i => i.State == PackageState.Same);
+        if (import.Fonts.Count > 0) result["missingFonts"] = Editor.Lines(import.Fonts);
+        if (import.Unknown.Count > 0) result["notHere"] = Editor.Lines(import.Unknown.Select(u => $"{u.Kind}: {u.Name}"));
+        return result;
+    }
+
     static async Task<JsonNode> Import(Request r)
     {
         if (r.Args.Length == 0) throw Usage(r);
         Editor.SaveFirst();
+        bool package = r.Args.Any(f => Path.GetExtension(f).Equals(Package.Extension, StringComparison.OrdinalIgnoreCase));
+        if (package && r.Args.Length > 1) throw CommandException.Usage("Import one package at a time.");
+        if (!package && (r.Has("dry-run") || r.Flag("different") is not null)) throw CommandException.Usage("--dry-run and --different are for a package.");
         foreach (var f in r.Args)
         {
             if (!Path.IsPathFullyQualified(f)) throw CommandException.Usage($"{f}: give the full path.");
             if (!File.Exists(f)) throw CommandException.NotFound($"{f}: there is no such file.");
+            if (package) return await ImportPackage(r, f);
             if (!MediaStore.Types.ContainsKey(Path.GetExtension(f))) throw CommandException.Invalid($"{f}: the app cannot play this type. It can play {string.Join(", ", MediaStore.Types.Keys.Order())}.");
         }
         Guid? media = null, audio = null;

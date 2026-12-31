@@ -379,6 +379,8 @@ public sealed partial class LibraryBrowser : UserControl
                 StageLayout l => ContentLists.Duplicate(l).Id,
                 _ => null,
             }));
+        if (r.Target switch { LibraryEntry => "presentation", Theme => "theme", PropItem => "prop", StageLayout => "stage-layout", _ => null } is { } kind)
+            Add("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of(kind), (r.Target switch { LibraryEntry e => e.Id, IContent c => c.Id, _ => Guid.Empty }).ToString())));
         if (r.Target is LibraryEntry entry)
         {
             var move = new MenuFlyoutSubItem { Text = "Move to", Icon = new FontIcon { Glyph = "\uE8DE" } };
@@ -441,6 +443,13 @@ public sealed partial class LibraryBrowser : UserControl
         while (d is not null and not TreeViewItem) d = VisualTreeHelper.GetParent(d);
         at = d as FrameworkElement ?? Folders;
         return d is TreeViewItem item ? Folders.NodeFromContainer(item)?.Content as LibraryNode : null;
+    }
+
+    async void OnImport(object sender, RoutedEventArgs e)
+    {
+        if (await Ask.PackageAsync(this) is not { } file) return;
+        Opened?.Invoke();
+        MainWindow.Current?.OpenSettings(typeof(Pages.ImportPage), file);
     }
 
     void OnNewFolder(object sender, RoutedEventArgs e) => NewFolder(NewFolderButton, _node.Holds);

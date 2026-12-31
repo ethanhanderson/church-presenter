@@ -271,6 +271,7 @@ public sealed partial class ShowPage
             Add("Save as template", "\uE8A1", true, () => { Plans.SaveAsTemplate(p); PlanTabs.SelectedItem = PlanTabs.Items[2]; FillPlans(); });
         }
         Add(p.IsTemplate ? "Rename…" : "Name and date…", "\uE8AC", true, async () => { PlanFlyout.Hide(); if (await PlanDialog.EditAsync(XamlRoot, p)) UpdatePlanButton(); });
+        Add("Export…", "\uEDE1", true, () => { PlanFlyout.Hide(); _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of("playlist"), p.Id.ToString())); });
         // The text gives the reason, because a disabled menu item shows no tooltip.
         Add(p.IsCurrent ? "Delete (open now)" : "Delete", "\uE74D", !p.IsCurrent, () => { Plans.Delete(p); FillPlans(); });
         UndoMenu.Fill(menu, "plans", FillPlans);

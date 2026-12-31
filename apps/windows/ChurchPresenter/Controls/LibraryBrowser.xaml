@@ -26,11 +26,15 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TreeView x:Name="Folders" Padding="0,0,4,0" SelectionMode="Single" ItemInvoked="OnFolderInvoked" ContextRequested="OnFolderMenu" KeyDown="OnFolderKey" CanDragItems="False"
                       AutomationProperties.Name="Library folders" AutomationProperties.AutomationId="LibraryFolders" />
             <Button x:Name="NewFolderButton" Grid.Row="1" Margin="0,0,12,0" HorizontalAlignment="Stretch" Click="OnNewFolder" AutomationProperties.AutomationId="LibraryNewFolder">
                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8F4;" FontSize="14" /><TextBlock Text="New folder" /></StackPanel>
+            </Button>
+            <Button Grid.Row="2" Margin="0,0,12,0" HorizontalAlignment="Stretch" Click="OnImport" AutomationProperties.AutomationId="LibraryImport" ToolTipService.ToolTip="Opens a package that was exported on another PC">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B5;" FontSize="14" /><TextBlock Text="Import package…" /></StackPanel>
             </Button>
         </Grid>
 

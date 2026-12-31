@@ -73,6 +73,7 @@ public static class SettingsNav
         new("Remote control", typeof(RemoteSettingsPage), "phone, tablet, network, stream deck, controller, api, port, key, wifi, wi-fi"),
         new("Clear groups", typeof(SettingsPage), "clear buttons", "clear"),
         new("Library", typeof(LibrarySettingsPage), "backups, restore, deleted items, missing files, folder"),
+        new("Move content to another PC", typeof(LibrarySettingsPage), "import, export, package, copy, share, transfer, usb"),
         new("Media", typeof(MediaSettingsPage), "unused media, images, videos, clean up"),
         new("Video inputs", typeof(InputsSettingsPage), "cameras, capture cards"),
         new("Groups and labels", typeof(GroupsSettingsPage), "verse, chorus, colors"),

@@ -1,0 +1,86 @@
+<Page
+    x:Class="ChurchPresenter.Pages.ImportPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:tk="using:CommunityToolkit.WinUI.Controls"
+    xmlns:local="using:ChurchPresenter.Pages"
+    Background="Transparent">
+    <!-- Settings › Library › Import: what a package brings, before it does. -->
+    <Grid Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer x:Name="Scroller">
+            <Grid>
+                <StackPanel MaxWidth="1000" Padding="24,20,24,24" Spacing="4">
+                    <BreadcrumbBar x:Name="Crumbs" Margin="0,0,0,8" AutomationProperties.AutomationId="SettingsCrumbs">
+                        <BreadcrumbBar.Resources>
+                            <x:Double x:Key="BreadcrumbBarItemThemeFontSize">28</x:Double>
+                            <FontWeight x:Key="BreadcrumbBarItemFontWeight">SemiBold</FontWeight>
+                            <x:Double x:Key="BreadcrumbBarChevronFontSize">14</x:Double>
+                            <Thickness x:Key="BreadcrumbBarChevronPadding">11,0</Thickness>
+                        </BreadcrumbBar.Resources>
+                    </BreadcrumbBar>
+                    <InfoBar x:Name="Result" IsOpen="False" IsClosable="False" Margin="0,0,0,8" AutomationProperties.AutomationId="ImportResult" />
+                    <tk:SettingsCard x:Name="PackageCard" Visibility="Collapsed" AutomationProperties.AutomationId="ImportPackage">
+                        <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B8;" /></tk:SettingsCard.HeaderIcon>
+                    </tk:SettingsCard>
+
+                    <StackPanel x:Name="Body" Spacing="4" Visibility="Collapsed">
+                        <StackPanel x:Name="Notes" Spacing="4" Margin="0,8,0,0" AutomationProperties.AutomationId="ImportNotes" />
+                        <StackPanel x:Name="DifferentBlock" Spacing="4">
+                            <TextBlock Text="In your library, but not the same" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" AutomationProperties.HeadingLevel="Level2" />
+                            <ItemsControl x:Name="DifferentList" IsTabStop="False" AutomationProperties.AutomationId="ImportDifferent">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:ImportRow">
+                                        <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail, Mode=OneWay}" Margin="0,0,0,4">
+                                            <ComboBox MinWidth="220" ItemsSource="{x:Bind Options}" SelectedIndex="{x:Bind Selected, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Name}" />
+                                        </tk:SettingsCard>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <StackPanel x:Name="NewBlock" Spacing="4">
+                            <TextBlock Text="New" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" AutomationProperties.HeadingLevel="Level2" />
+                            <ItemsControl x:Name="NewList" IsTabStop="False" AutomationProperties.AutomationId="ImportNew">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:ImportGroup">
+                                        <tk:SettingsExpander Header="{x:Bind Name}" Description="{x:Bind Names}" ItemsSource="{x:Bind Rows}" Margin="0,0,0,4">
+                                            <CheckBox MinWidth="0" IsThreeState="{x:Bind IsMixed, Mode=OneWay}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Name}" />
+                                            <tk:SettingsExpander.ItemTemplate>
+                                                <DataTemplate x:DataType="local:ImportRow">
+                                                    <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail, Mode=OneWay}">
+                                                        <CheckBox MinWidth="0" IsChecked="{x:Bind IsOn, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Name}" />
+                                                    </tk:SettingsCard>
+                                                </DataTemplate>
+                                            </tk:SettingsExpander.ItemTemplate>
+                                        </tk:SettingsExpander>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- The buttons stay in view, because a list can be long. -->
+        <Border x:Name="Foot" Grid.Row="1" Visibility="Collapsed" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <Grid MaxWidth="1000" Padding="24,12" ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel VerticalAlignment="Center" Spacing="6">
+                    <TextBlock x:Name="FootText" Style="{StaticResource SecondaryBodyTextStyle}" TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="ImportState" />
+                    <ProgressBar x:Name="Busy" Maximum="1" Visibility="Collapsed" AutomationProperties.Name="Import" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="MainButton" MinWidth="140" Style="{StaticResource AccentButtonStyle}" Click="OnMain" AutomationProperties.AutomationId="ImportMain" />
+                    <Button x:Name="OtherButton" MinWidth="96" Click="OnOther" AutomationProperties.AutomationId="ImportOther" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

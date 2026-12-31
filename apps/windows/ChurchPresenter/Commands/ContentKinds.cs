@@ -29,14 +29,15 @@ sealed class ListKind<T> : Kind where T : class, IContent
 
     public override Type ContentType => typeof(T);
     IEnumerable<T> All => Items().Cast<T>();
-    T Item(string id) => All.First(i => i.Id.ToString() == id);
+    T Of(string id) => All.First(i => i.Id.ToString() == id);
 
     public override IEnumerable<Listed> List() => All.Select(i => new Listed(i.Id.ToString(), i.Name, "", Detail(i)));
-    public override JsonObject Content(string id) => View(Item(id));
-    public override JsonObject? Info(string id) => Facts(Item(id));
-    public override string? OnAir(string id) => Live(Item(id));
-    public override string Kept(string id) => Keep(Item(id));
-    public override void Delete(string id) => Remove(Item(id));
+    public override JsonObject Content(string id) => View(Of(id));
+    public override JsonObject? Info(string id) => Facts(Of(id));
+    public override string? OnAir(string id) => Live(Of(id));
+    public override string Kept(string id) => Keep(Of(id));
+    public override void Delete(string id) => Remove(Of(id));
+    public override IEnumerable<ContentLink> Uses(string id) => ContentLinks.Pack(Of(id)).Links;
 
     JsonObject View(T item)
     {
@@ -50,16 +51,17 @@ sealed class ListKind<T> : Kind where T : class, IContent
         var now = Target(doc, batch);
         var name = NameFor(doc, now, batch);
         if (doc.Folder is { Length: > 0 }) throw CommandException.Invalid($"{doc.Where}: a {Key} is in no folder.");
-        var id = now is null ? Guid.CreateVersion7() : Guid.Parse(now.Id);
         var json = Whole(doc, now is null ? null : Content(now.Id));
-        if (now is null) json = Kinds.NewIds(json);
+        var id = now is null ? NewId(doc, batch, ref json) : Guid.Parse(now.Id);
         (json["Id"], json["Name"]) = (id.ToString(), name);
         var next = (T)Parse(json, typeof(T), doc.Where);
+        if (batch.Map is { } map) ContentLinks.Visit(next, map);
         Check(next, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         ShaderRules.Check(next, batch, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         // A setter can correct a value that the document left out only when it runs, so a new item goes through its stored form.
         if (now is null) next = ContentLinks.Unpack<T>(ContentLinks.Pack(next).Json);
         batch.Names.Add((NamedAs?.Invoke(next) ?? Stored, name));
+        if (now is null && next is SavedStyle style) batch.Styles.Add(style);
         if (next is Theme theme) foreach (var s in theme.Slides) batch.Names.Add((Stored, ThemeCatalog.PathOf(theme, s)));
 
         var after = ContentLinks.Pack(next).Json;
@@ -69,7 +71,7 @@ sealed class ListKind<T> : Kind where T : class, IContent
             change = Change(doc, null, id.ToString(), name, "", View(next), () => { Items().Add(next); Changed(next, false); }, () => { Items().Remove(next); Withdrawn(next); }, Arrives(next));
         else
         {
-            var item = Item(now.Id);
+            var item = Of(now.Id);
             var before = ContentLinks.Pack(item).Json;
             void Put(string content)
             {
@@ -98,6 +100,9 @@ sealed class PresentationKind : Kind
         Library.All.Select(e => new Listed(e.Id.ToString(), e.Title, e.Folder, $"{e.KindName}, {e.SlidesText}"))
             .Concat(Live.Items.Where(i => Library.Find(i.Id) is null).DistinctBy(i => i.Id).Select(i => new Listed(i.Id.ToString(), i.Title, "", "Only in the open service")));
 
+    /// <summary>With one that only a service has which is not open. No list shows it.</summary>
+    public override Listed? Item(string id) => base.Item(id) ?? (Guid.TryParse(id, out var guid) && Library.IsLoaded(guid) && !Library.Deleted.ContainsKey(guid) ? new(id, Open(id).Title) : null);
+
     public static ServiceItem Open(string id)
     {
         var guid = Guid.Parse(id);
@@ -116,6 +121,8 @@ sealed class PresentationKind : Kind
         if (Library.Find(Guid.Parse(id)) is not { } e) throw CommandException.Invalid("It is only in the open service. Take it out of the playlist.");
         Library.Delete(e);
     }
+
+    public override IEnumerable<ContentLink> Uses(string id) => ContentLinks.Pack(Open(id)).Links;
 
     static JsonObject View(ServiceItem item)
     {
@@ -142,10 +149,9 @@ sealed class PresentationKind : Kind
         var name = NameFor(doc, now, batch);
         var entry = now is null ? null : Library.Find(Guid.Parse(now.Id));
         if (now is not null && entry is null && doc.Folder is { Length: > 0 }) throw CommandException.Invalid($"{doc.Where}: it is only in the open service, so it is in no folder.");
-        var id = now is null ? Guid.CreateVersion7() : Guid.Parse(now.Id);
         var folder = FolderFor(doc, entry?.FolderId, batch);
         var json = Whole(doc, now is null ? null : Content(now.Id));
-        if (now is null) json = Kinds.NewIds(json);
+        var id = now is null ? NewId(doc, batch, ref json) : Guid.Parse(now.Id);
         Fill(json, now is null ? null : Open(now.Id));
         foreach (var (slide, words, at) in Words(json))
         {
@@ -154,6 +160,7 @@ sealed class PresentationKind : Kind
         }
         (json["Id"], json["Title"]) = (id.ToString(), name);
         var next = (ServiceItem)Parse(json, typeof(ServiceItem), doc.Where);
+        if (batch.Map is { } map) ContentLinks.Visit(next, map);
         CheckItem(next, json, now is null ? null : Open(now.Id), doc.Where);
         ShaderRules.Check(next, batch, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         return ChangeTo(doc, now, next, name, folder, batch);
@@ -234,7 +241,9 @@ sealed class PresentationKind : Kind
         batch.Arrangements[next.Id] = next.Arrangements.ToList();
         var folderName = batch.Folders.FirstOrDefault(f => f.Value == folder && f.Key.Item1 == FolderKind.Presentations).Key.Item2 is { } made ? doc.Folder! : Library.FolderName(folder);
         Change change;
-        if (now is null)
+        // It has no entry in the list. The save drops it when no service uses it any more.
+        if (now is null && batch.OnlyInServices.Contains(next.Id)) change = Change(doc, null, next.Id.ToString(), name, "", View(next), () => Library.Keep(next), () => { }, null);
+        else if (now is null)
         {
             LibraryEntry? entry = null;
             change = Change(doc, null, next.Id.ToString(), name, folderName, View(next),
@@ -321,6 +330,7 @@ sealed class PlaylistKind : Kind
         LiveState.Current.Items.FirstOrDefault(i => i.Id == id) is { } item ? item.Arrangements
         : Library.Find(id) is not null || Library.Deleted.ContainsKey(id) || Plans.Using(id).Any() ? Library.Open(id, title).Arrangements : [];
 
+    public override IEnumerable<ContentLink> Uses(string id) => Plan(id).Sections.SelectMany(s => s.Items).Select(i => new ContentLink(ContentKind.Presentation, i.Presentation, TitleOf(i)));
     public override string? OnAir(string id) => Plan(id).IsCurrent && PresentationKind.OnAirNow.Any() ? "This service is open, and a slide of it is on the screens." : null;
     public override string Kept(string id) => Plan(id).IsCurrent ? "it is the open service" : "";
     public override void Delete(string id) => Plans.Delete(Plan(id));
@@ -343,7 +353,7 @@ sealed class PlaylistKind : Kind
         var notes = new List<string>();
         var sections = (given.Sections ?? []).Select((s, i) => new PlanSection(s.Name ?? "Service", [.. (s.Items ?? []).Select((e, j) => Resolve(e, $"{doc.Where}: content.Sections[{i}].Items[{j}]", batch, notes))], s.Color)).ToArray();
         if (sections.Length == 0) sections = [new("Service", [])];
-        var next = new ServicePlan { Id = plan?.Id ?? Guid.CreateVersion7(), Name = name, Date = date, IsTemplate = given.IsTemplate, Sections = sections };
+        var next = new ServicePlan { Id = plan?.Id ?? (batch.KeepsIds && Guid.TryParse(doc.Id, out var own) ? own : Guid.CreateVersion7()), Name = name, Date = date, IsTemplate = given.IsTemplate, Sections = sections };
         if (plan is { IsCurrent: true } && PresentationKind.OnAirNow.FirstOrDefault(live => sections.All(s => s.Items.All(i => i.Presentation != live.Id))) is { } live)
             throw new CommandException("in-use", $"{doc.Where}: {live.Title} is on the screens, so it cannot leave the open service.");
         Change change;
@@ -409,10 +419,10 @@ sealed class FolderKindOfAgents : Kind
     sealed record Folder(FolderKind Holds = FolderKind.Presentations);
 
     public override Type ContentType => typeof(Folder);
-    static StoredFolder Item(string id) => Library.Folders.First(f => f.Id.ToString() == id);
+    static StoredFolder Of(string id) => Library.Folders.First(f => f.Id.ToString() == id);
     public override IEnumerable<Listed> List() => Library.Folders.OrderBy(f => f.Kind).ThenBy(f => f.Order).Select(f => new Listed(f.Id.ToString(), f.Name, "", f.Kind.ToString()));
-    public override JsonObject Content(string id) => Json.Of(new Folder(Item(id).Kind));
-    public override void Delete(string id) => Library.DeleteFolder(Item(id));
+    public override JsonObject Content(string id) => Json.Of(new Folder(Of(id).Kind));
+    public override void Delete(string id) => Library.DeleteFolder(Of(id));
 
     public override Change Prepare(Document doc, Batch batch)
     {
@@ -427,7 +437,7 @@ sealed class FolderKindOfAgents : Kind
             return Change(doc, null, folder.Id.ToString(), name, "", Json.Of(given), () => { Library.Folders.Add(folder); Library.FoldersChanged(folder); }, () => { Library.Folders.Remove(folder); Library.FoldersChanged(folder); }, null);
         }
         var now = Target(doc, batch)!;
-        var item = Item(now.Id);
+        var item = Of(now.Id);
         var next = (Folder)Parse(Whole(doc, Content(now.Id)), ContentType, doc.Where);
         if (next.Holds != item.Kind) throw CommandException.Invalid($"{doc.Where}: what a folder holds cannot change.");
         var (was, to) = (item.Name, NameFor(doc, now, batch, unique: false));
@@ -445,12 +455,12 @@ sealed class MediaKindOfAgents : Kind
     static Media Now(BinItem i) => new(i.Detail, i.AtEnd, i.Foreground, i.Start, i.End, i.Volume, i.Scale, i.Speed, i.Flip, i.Transition, i.Filters.Count > 0 ? i.Filters : null);
 
     public override Type ContentType => typeof(Media);
-    static BinItem Item(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
+    static BinItem Of(string id) => MediaBin.Items.First(i => i.Id.ToString() == id);
     public override IEnumerable<Listed> List() => MediaBin.Items.Where(i => i.Content is null).Select(i => new Listed(i.Id.ToString(), i.Name, i.Folder, i.IsAudio ? $"Audio · {i.Length}" : i.Meta));
-    public override JsonObject Content(string id) => Json.Of(Now(Item(id)));
+    public override JsonObject Content(string id) => Json.Of(Now(Of(id)));
     public override JsonObject? Info(string id)
     {
-        var i = Item(id);
+        var i = Of(id);
         var info = Json.Object();
         info["type"] = i.IsAudio ? "Audio" : i.Input.Length > 0 ? "Live input" : i.Kind.ToString();
         if (i.FileSeconds > 0) info["seconds"] = Math.Round(i.FileSeconds, 2);
@@ -459,35 +469,20 @@ sealed class MediaKindOfAgents : Kind
         if (i.IsMissing) info["missing"] = true;
         return info;
     }
-    public override string? OnAir(string id) => Item(id).Name is var name && LiveState.Current.Snapshot().Layers.Any(l => l.Value.On && l.Value.Cue?.Source == name) ? "It plays now." : null;
-    public override void Delete(string id) => MediaBin.Delete(new[] { Item(id) });
-    protected override FolderKind FolderKindOf(Document doc, Guid? now) => Item(Target(doc)).IsAudio ? FolderKind.Audio : FolderKind.Media;
+    public override string? OnAir(string id) => Of(id).Name is var name && LiveState.Current.Snapshot().Layers.Any(l => l.Value.On && l.Value.Cue?.Source == name) ? "It plays now." : null;
+    public override void Delete(string id) => MediaBin.Delete(new[] { Of(id) });
+    public override IEnumerable<ContentLink> Uses(string id) => Of(id).Filters.Select(f => f.Name).Append(Of(id).Transition?.Name ?? "").Distinct()
+        .Select(name => (name, To: ContentNames.Find(ContentKind.Shader, name))).Where(x => x.To is not null).Select(x => new ContentLink(ContentKind.Shader, x.To!.Value.Id, x.name));
+    protected override FolderKind FolderKindOf(Document doc, Guid? now) => Of(Target(doc)).IsAudio ? FolderKind.Audio : FolderKind.Media;
     string Target(Document doc) => doc.Id ?? Find(doc.Name!).Id;
 
     public override Change Prepare(Document doc, Batch batch)
     {
         var now = Target(doc, batch)!;
-        var item = Item(now.Id);
+        var item = Of(now.Id);
         var name = NameFor(doc, now, batch);
         var folder = FolderFor(doc with { Id = now.Id }, item.FolderId, batch);
-        var next = (Media)Parse(Whole(doc, Content(now.Id)), ContentType, doc.Where);
-        if (next.Loop is { } loops)
-        {
-            // The command set sends the whole content, so an AtEnd that is the one of now says nothing new.
-            if (next.AtEnd != item.AtEnd && loops != (next.AtEnd == EndAction.Loop)) throw CommandException.Invalid($"{doc.Where}: content.Loop and content.AtEnd say different things. Give only content.AtEnd.");
-            next = next with { AtEnd = loops ? EndAction.Loop : next.AtEnd == EndAction.Loop ? EndAction.Hold : next.AtEnd, Loop = null };
-        }
-        if (item.Kind == MediaKind.Image && next.AtEnd != EndAction.Hold) throw CommandException.Invalid($"{doc.Where}: an image has no end, so content.AtEnd stays Hold.");
-        if (item.IsAudio && next.Foreground) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Foreground.");
-        if (next.Scale is not ("Fill" or "Fit" or "Stretch")) throw CommandException.Invalid($"{doc.Where}: content.Scale is Fill, Fit or Stretch.");
-        if (next.Speed is not (>= BinItem.Slowest and <= BinItem.Fastest)) throw CommandException.Invalid($"{doc.Where}: content.Speed goes from {BinItem.Slowest} to {BinItem.Fastest}. 1 is the speed of the file.");
-        if (next.Speed != 1 && item.Kind != MediaKind.Video) throw CommandException.Invalid($"{doc.Where}: only a video has another content.Speed.");
-        if (item.IsAudio && next.Flip != Flip.None) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Flip.");
-        if (next.Volume is < 0 or > 1) throw CommandException.Invalid($"{doc.Where}: content.Volume goes from 0 to 1.");
-        if (next.Start < 0 || next.End < 0 || next.End > 0 && next.End <= next.Start) throw CommandException.Invalid($"{doc.Where}: content.End is after content.Start, or 0 for the end of the file. Both are seconds.");
-        if (next.Transition?.Problem is { } bad) throw CommandException.Invalid($"{doc.Where}: content.Transition: {bad}. See list effect.");
-        if (item.IsAudio && next.Filters is { Count: > 0 }) throw CommandException.Invalid($"{doc.Where}: an audio item has no picture, so it has no content.Filters.");
-        ShaderRules.Check(next.Filters ?? [], batch, "content", problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
+        var next = Check((Media)Parse(Whole(doc, Content(now.Id)), ContentType, doc.Where), item.AtEnd, item.Kind, batch, doc.Where);
         if (MediaBin.Items.Any(i => i.Content is not null && i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) throw new CommandException("conflict", $"{doc.Where}: a shader or a video input has the name \"{name}\".");
         batch.Names.Add((ContentKind.MediaCue, name));
         var before = (item.Name, Folder: item.FolderId, Media: Now(item));
@@ -495,19 +490,67 @@ sealed class MediaKindOfAgents : Kind
         void Put((string Name, Guid? Folder, Media Media) to)
         {
             if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
-            MediaBin.Change(item, c =>
-            {
-                (c.Name, c.FolderId, c.Detail) = (to.Name, to.Folder, to.Media.Detail);
-                (c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (to.Media.AtEnd, to.Media.Foreground, to.Media.Start, to.Media.End, to.Media.Volume, to.Media.Scale);
-                (c.Speed, c.Flip) = (to.Media.Speed, to.Media.Flip);
-                c.Transition = to.Media.Transition is { } t ? ContentJson.Write(t) : "";
-                c.Filters = MediaBin.Write(to.Media.Filters ?? []);
-            });
+            MediaBin.Change(item, c => Write(c, to.Name, to.Folder, to.Media));
             LiveState.Current.NotifyOutput();
         }
         var folderName = doc.Folder ?? item.Folder;
         var change = Change(doc, now, now.Id, name, folderName, Json.Of(next), () => Put((name, folder, next)), () => Put(before), OnAir(now.Id));
         change.Notes.AddRange(ShaderRules.Notes(next.Filters ?? []));
         return change;
+    }
+
+    static void Write(StoredCue c, string name, Guid? folder, Media media)
+    {
+        (c.Name, c.FolderId, c.Detail) = (name, folder, media.Detail);
+        (c.AtEnd, c.Foreground, c.StartSeconds, c.EndSeconds, c.Volume, c.Scale) = (media.AtEnd, media.Foreground, media.Start, media.End, media.Volume, media.Scale);
+        (c.Speed, c.Flip) = (media.Speed, media.Flip);
+        c.Transition = media.Transition is { } t ? ContentJson.Write(t) : "";
+        c.Filters = MediaBin.Write(media.Filters ?? []);
+    }
+
+    /// <summary>
+    /// The changes that bring in the new items of a package. Requires: before the first Redo, the store has a deleted cue with each id. Ensures: the
+    /// first change brings in all of them in one pass, because each pass reads the bins again.
+    /// </summary>
+    public List<Change> Arrive(IReadOnlyList<(Document Doc, MediaKind Is)> docs, Batch batch)
+    {
+        var cues = new List<(Guid Id, Action<StoredCue> SetUp)>();
+        var changes = new List<Change>();
+        foreach (var (doc, kind) in docs)
+        {
+            var name = NameFor(doc, null, batch);
+            var folder = FolderNamed(kind == MediaKind.Audio ? FolderKind.Audio : FolderKind.Media, doc.Folder ?? "", batch, doc.Where);
+            var next = Check((Media)Parse(Whole(doc, null), ContentType, doc.Where), EndAction.Hold, kind, batch, doc.Where);
+            batch.Names.Add((ContentKind.MediaCue, name));
+            cues.Add((Guid.Parse(doc.Id!), c => Write(c, name, folder, next)));
+            bool first = changes.Count == 0;
+            changes.Add(Change(doc, null, doc.Id!, name, doc.Folder ?? "", Json.Of(next), first ? () => MediaBin.Arrive(cues) : () => { }, first ? () => MediaBin.Leave(cues.Select(c => c.Id).ToList()) : () => { }, null));
+        }
+        return changes;
+    }
+
+    static Media Check(Media next, EndAction atEndNow, MediaKind kind, Batch batch, string where)
+    {
+        bool isAudio = kind == MediaKind.Audio;
+        if (batch.Map is { } map)
+            next = next with { Transition = next.Transition is { } t ? t with { Name = map(ContentKind.Shader, t.Name) } : null, Filters = next.Filters?.Select(f => f with { Name = map(ContentKind.Shader, f.Name) }).ToArray() };
+        if (next.Loop is { } loops)
+        {
+            // The command set sends the whole content, so an AtEnd that is the one of now says nothing new.
+            if (next.AtEnd != atEndNow && loops != (next.AtEnd == EndAction.Loop)) throw CommandException.Invalid($"{where}: content.Loop and content.AtEnd say different things. Give only content.AtEnd.");
+            next = next with { AtEnd = loops ? EndAction.Loop : next.AtEnd == EndAction.Loop ? EndAction.Hold : next.AtEnd, Loop = null };
+        }
+        if (kind == MediaKind.Image && next.AtEnd != EndAction.Hold) throw CommandException.Invalid($"{where}: an image has no end, so content.AtEnd stays Hold.");
+        if (isAudio && next.Foreground) throw CommandException.Invalid($"{where}: an audio item has no picture, so it has no content.Foreground.");
+        if (next.Scale is not ("Fill" or "Fit" or "Stretch")) throw CommandException.Invalid($"{where}: content.Scale is Fill, Fit or Stretch.");
+        if (next.Speed is not (>= BinItem.Slowest and <= BinItem.Fastest)) throw CommandException.Invalid($"{where}: content.Speed goes from {BinItem.Slowest} to {BinItem.Fastest}. 1 is the speed of the file.");
+        if (next.Speed != 1 && kind != MediaKind.Video) throw CommandException.Invalid($"{where}: only a video has another content.Speed.");
+        if (isAudio && next.Flip != Flip.None) throw CommandException.Invalid($"{where}: an audio item has no picture, so it has no content.Flip.");
+        if (next.Volume is < 0 or > 1) throw CommandException.Invalid($"{where}: content.Volume goes from 0 to 1.");
+        if (next.Start < 0 || next.End < 0 || next.End > 0 && next.End <= next.Start) throw CommandException.Invalid($"{where}: content.End is after content.Start, or 0 for the end of the file. Both are seconds.");
+        if (next.Transition?.Problem is { } bad) throw CommandException.Invalid($"{where}: content.Transition: {bad}. See list effect.");
+        if (isAudio && next.Filters is { Count: > 0 }) throw CommandException.Invalid($"{where}: an audio item has no picture, so it has no content.Filters.");
+        ShaderRules.Check(next.Filters ?? [], batch, "content", problem => throw CommandException.Invalid($"{where}: {problem}"));
+        return next;
     }
 }

@@ -86,9 +86,9 @@ Priority: **1** helps every Sunday operator, **2** helps setup or rehearsal, **3
 
 | # | ProPresenter feature | What it does | Placement | WinUI design | Pri |
 |---|---|---|---|---|---|
-| F1 | Export | Presentation, presentation bundle (with media), text, slide images, playlist, themes. | Library dialog and Edit: "Export…" in the item's More menu. | A `ContentDialog` with `RadioButtons` for the format and a save picker. | 2 |
+| F1 | Export | Presentation, presentation bundle (with media), text, slide images, playlist, themes. | Library dialog and Edit: "Export…" in the item's More menu. | Built for packages with media; text and slide images are left. A `ContentDialog` with `RadioButtons` for the format and a save picker. | 2 |
 | F2 | Print | Print lyric sheets or slide handouts. | Show and Edit: "Print…" in More options. | Windows print dialog (`PrintManager`) with a print preview. | 3 |
-| F3 | Import file, library or PowerPoint | Bring in presentations from files, another library or PowerPoint. | Library dialog: an Import button. | A file picker and a `ContentDialog` for the same-name choice (see T10). | 2 |
+| F3 | Import file, library or PowerPoint | Bring in presentations from files, another library or PowerPoint. | Library dialog: an Import button. | Built for packages, as a page in Settings with a choice for each item; PowerPoint is left. | 2 |
 
 ## New page: not recommended
 

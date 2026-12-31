@@ -310,6 +310,21 @@ public static class MediaBin
         Trash.Push("media", items.Count == 1 ? items.First().Name : $"{items.Count} media items", () => { if (CanChange) { Store.Restore(ids); Reload(); } }, ids.Count == 1 ? ids[0] : default);
     }
 
+    /// <summary>Shows cues of a package, which the import put in the store as deleted ones. The new folders that they are in get their rows first.</summary>
+    internal static void Arrive(IReadOnlyList<(Guid Id, Action<StoredCue> SetUp)> cues)
+    {
+        if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
+        Store.Arrive(cues);
+        Reload();
+    }
+
+    internal static void Leave(IReadOnlyCollection<Guid> ids)
+    {
+        AppLibrary.SaveNow();
+        Store.Delete(ids);
+        Reload();
+    }
+
     /// <summary>Gives an item with a missing file a new one.</summary>
     public static async Task RelinkAsync(BinItem item, string file)
     {

@@ -45,7 +45,8 @@ public static class AgentProtocol
         new("text", "<presentation> [--out file]", "The words of a presentation as plain text: [Verse 1] starts a group, an empty line starts a slide"),
         new("set-text", "<presentation> [file] [--kind song|presentation] [--theme T/S] [--folder F] [--headings] [--revision R] [--dry-run] [--force]", "Writes the words from that text form. Makes the presentation when it is new. With --headings, a new song can have lines such as Verse 1 or Chorus: in place of [Verse 1]"),
         new("apply-theme", "<theme[/slide]> <presentation>... [--folder F] [--dry-run]", "Gives presentations the style of a theme, as one undo step: of one theme slide, or of the one that is for each slide"),
-        new("import", "<file>... [--folder F]", "Copies media or audio files into the library"),
+        new("import", "<file>... [--folder F] [--different keep|replace|both] [--dry-run]", "Copies media or audio files into the library. Or brings in one package (.cppackage) of another library, as one undo step; --different says what to do with items that are here and differ, and without it the newer one wins"),
+        new("export", "<kind> <name or id>... --out file.cppackage [--all] [--no-media]", "Writes items to a package for another PC, with all that they use: themes, media, macros and so on. export playlist \"Sunday worship 2026-12-27\" --out sunday.cppackage"),
         new("render", "<kind> <name> --out file.png [--slide n] [--width n]", "A picture of a presentation, theme, prop, stage-layout, shader or effect, or of a screen now: render screen Lobby --out a.png. It is what the displays show; a video shows its still"),
         new("live", "'<line>'... [--dry-run] [--force]", "Runs script lines on the live output: live 'goto(\"Doxology\")' 'look(\"Teaching\")'. describe live lists the functions"),
         new("pattern", "[grid|bars|steps|focus|words|solid|sync|off] [--screen S] [--text T] [--logo image] [--color #RRGGBB]", "Covers the screens with a test pattern, or takes it away with off. With no name: which one is on"),
@@ -56,8 +57,8 @@ public static class AgentProtocol
     ];
 
     /// <summary>The options that take a value. Every other option is a switch.</summary>
-    public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data", "screen", "text", "logo", "color"];
-    public static readonly string[] Switches = ["dry-run", "force", "all", "headings", "reset", "unused"];
+    public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data", "screen", "text", "logo", "color", "different"];
+    public static readonly string[] Switches = ["dry-run", "force", "all", "headings", "reset", "unused", "no-media"];
 
     public static string Request(string command, IEnumerable<string> args, IReadOnlyDictionary<string, string> flags, IEnumerable<(string Name, string Text)> inputs) => new JsonObject
     {

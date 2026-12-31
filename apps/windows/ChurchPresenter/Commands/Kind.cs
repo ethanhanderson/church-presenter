@@ -51,6 +51,19 @@ public sealed class Batch
     public Dictionary<Guid, IReadOnlyList<SongArrangement>> Arrangements { get; } = [];
     /// <summary>Checks that need every document, such as whether a name exists.</summary>
     public List<Action> Later { get; } = [];
+
+    // ---- For a package from another library ----
+
+    /// <summary>True when a new item keeps the id of its document, so that a later import finds it again. Requires: nothing else has that id.</summary>
+    public bool KeepsIds { get; init; }
+    /// <summary>The name here of an item that the documents call something else.</summary>
+    public Func<ContentKind, string, string>? Map { get; init; }
+    /// <summary>The new styles, which the documents after them can use.</summary>
+    public List<SavedStyle> Styles { get; } = [];
+    /// <summary>New presentations that only a service uses, so the list of the library does not show them.</summary>
+    public HashSet<Guid> OnlyInServices { get; } = [];
+    /// <summary>What the content names and this library does not have.</summary>
+    public HashSet<(ContentKind Kind, string Name)> Unknown { get; } = [];
 }
 
 /// <summary>
@@ -83,6 +96,8 @@ public abstract class Kind
     public virtual string? OnAir(string id) => null;
     /// <summary>Checks a document and says what it will change. Changes nothing. Throws a CommandException when it is wrong.</summary>
     public abstract Change Prepare(Document doc, Batch batch);
+    /// <summary>What the content of an item uses by name, as far as the library has it.</summary>
+    public virtual IEnumerable<ContentLink> Uses(string id) => [];
     /// <summary>Why the item cannot be deleted; empty when it can.</summary>
     public virtual string Kept(string id) => "";
     /// <summary>Deletes an item, so that <see cref="Trash"/> can bring it back.</summary>
@@ -94,13 +109,16 @@ public abstract class Kind
     /// </summary>
     public string Revision(string id)
     {
-        var item = List().First(i => i.Id == id);
+        var item = Item(id)!;
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{item.Name}\n{item.Folder}\n{Content(id).ToJsonString()}")).AsSpan(0, 6));
     }
 
+    /// <summary>The line of an item; null when it is not there.</summary>
+    public virtual Listed? Item(string id) => List().FirstOrDefault(i => i.Id == id);
+
     public JsonObject Read(string id)
     {
-        var item = List().First(i => i.Id == id);
+        var item = Item(id)!;
         var doc = new JsonObject { ["kind"] = Key, ["id"] = id, ["revision"] = Revision(id), ["name"] = item.Name };
         if (Folders is not null) doc["folder"] = item.Folder;
         if (Info(id) is { Count: > 0 } info) doc["info"] = info;
@@ -132,7 +150,7 @@ public abstract class Kind
     {
         Listed? now = null;
         if (doc.Id is { } id)
-            now = List().FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? throw CommandException.NotFound($"{doc.Where}: no {Key} has the id {id}. Leave out the id to make a new item, or use restore if it was deleted.");
+            now = List().FirstOrDefault(i => i.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) ?? (batch.KeepsIds && CanCreate ? null : throw CommandException.NotFound($"{doc.Where}: no {Key} has the id {id}. Leave out the id to make a new item, or use restore if it was deleted."));
         else if (doc.Name is { } name && (doc.Revision is not null || !CanCreate || Key is not ("presentation" or "playlist")))
             now = List().Any(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) ? Find(name) : null;
         if (now is null)
@@ -148,6 +166,14 @@ public abstract class Kind
         if (!doc.Revision.Equals(revision, StringComparison.OrdinalIgnoreCase))
             throw new CommandException("conflict", $"{doc.Where}: someone changed {now.Name} after you read it (revision {revision} now, {doc.Revision} in the document). Get it again and repeat your change.");
         return now;
+    }
+
+    /// <summary>The id of a new item. Ensures: json has new ids for its parts too, unless the item keeps its id.</summary>
+    protected static Guid NewId(Document doc, Batch batch, ref JsonObject json)
+    {
+        if (batch.KeepsIds && Guid.TryParse(doc.Id, out var own)) return own;
+        json = Kinds.NewIds(json);
+        return Guid.CreateVersion7();
     }
 
     /// <summary>The name for the item: the document's, or the one it has. Throws when it is empty or another item has it.</summary>
@@ -168,11 +194,15 @@ public abstract class Kind
     protected Guid? FolderFor(Document doc, Guid? now, Batch batch)
     {
         if (doc.Folder is not { } name) return now;
+        return FolderNamed(name.Length == 0 ? default : FolderKindOf(doc, now), name, batch, doc.Where);
+    }
+
+    protected static Guid? FolderNamed(FolderKind kind, string name, Batch batch, string where)
+    {
         if (name.Length == 0) return null;
-        var kind = FolderKindOf(doc, now);
         return Library.FoldersOf(kind).FirstOrDefault(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Id
             ?? (batch.Folders.TryGetValue((kind, name.ToUpperInvariant()), out var made) ? made : (Guid?)null)
-            ?? throw CommandException.NotFound($"{doc.Where}: no folder for {kind.ToString().ToLowerInvariant()} has the name \"{name}\". Make it with a document of the kind folder, in the same command if you want.");
+            ?? throw CommandException.NotFound($"{where}: no folder for {kind.ToString().ToLowerInvariant()} has the name \"{name}\". Make it with a document of the kind folder, in the same command if you want.");
     }
 
     protected virtual FolderKind FolderKindOf(Document doc, Guid? now) => Folders!.Value;
@@ -245,6 +275,7 @@ public abstract class Kind
             if (batch.Names.Contains((kind, name)) || kind == ContentKind.Presentation && batch.Presentations.ContainsKey(name) || kind == ContentKind.MediaCue && free.Contains(name)) return name;
             var text = ContentNames.Find(kind, name) is not { } to ? $"No {Kinds.WordFor(kind)} has the name \"{name}\"."
                 : ContentNames.NameOf(kind, to.Id, to.Part) is null ? $"The {Kinds.WordFor(kind)} \"{name}\" is deleted." : null;
+            if (text is not null) batch.Unknown.Add((kind, name));
             if (text is not null && !notes.Contains(text)) notes.Add(text);
             return name;
         });

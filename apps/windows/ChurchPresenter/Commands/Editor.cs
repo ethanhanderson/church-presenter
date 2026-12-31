@@ -81,7 +81,8 @@ static class Editor
     }
 
     /// <summary>Does the changes as one undo step and saves them, or says what they are.</summary>
-    public static JsonObject Commit(List<Change> changes, Batch batch, bool dryRun)
+    /// <param name="label">The name of the step in the undo menu; null for who does it and what.</param>
+    public static JsonObject Commit(List<Change> changes, Batch batch, bool dryRun, string? label = null)
     {
         foreach (var check in batch.Later) check();
         var todo = changes.Where(c => c.Verb != "unchanged").ToList();
@@ -90,14 +91,14 @@ static class Editor
         if (!dryRun && todo.Count > 0)
         {
             var step = new Step(todo);
-            var name = todo.Count == 1 ? $"{Caller.Now.Label}: {todo[0].Name}" : $"{Caller.Now.Label}: {todo.Count} items";
+            var name = label ?? (todo.Count == 1 ? $"{Caller.Now.Label}: {todo[0].Name}" : $"{Caller.Now.Label}: {todo.Count} items");
             try { UndoStack.Edit.Do(name, () => Redo(todo), () => Undo(todo), step); }
             catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"Nothing changed, because the disk refused it: {(e.InnerException ?? e).Message}"); }
             ContentNames.Refresh();
             Remember(step);
             Saved();
             step.After = todo.ToDictionary(c => c, c => c.Kind.Revision(c.Id));
-            LiveState.Current.Announce(todo.Count == 1 ? $"{Caller.Now.Subject} {todo[0].Verb} {todo[0].Name}" : $"{Caller.Now.Subject} changed {todo.Count} items");
+            if (label is null) LiveState.Current.Announce(todo.Count == 1 ? $"{Caller.Now.Subject} {todo[0].Verb} {todo[0].Name}" : $"{Caller.Now.Subject} changed {todo.Count} items");
         }
 
         var result = new JsonObject();
@@ -247,7 +248,7 @@ static class Editor
         if (!ReferenceEquals(UndoStack.Edit.UndoBy, step)) throw new CommandException("conflict", "Your last change is not the newest one any more: someone changed something after it, undid it, or opened another service. Use get and apply to change the item.");
         foreach (var c in step.Changes)
         {
-            if (c.Kind.List().All(i => i.Id != c.Id) || c.Kind.Revision(c.Id) != step.After.GetValueOrDefault(c)) throw new CommandException("conflict", $"Someone changed {c.Name} after you, so undo would take that away too. Use get and apply to change it.");
+            if (c.Kind.Item(c.Id) is null || c.Kind.Revision(c.Id) != step.After.GetValueOrDefault(c)) throw new CommandException("conflict", $"Someone changed {c.Name} after you, so undo would take that away too. Use get and apply to change it.");
             if ((c.IsLiveAction ? c.OnAir : c.Kind.OnAir(c.Id)) is { } why && !Caller.Now.CanGoLive) throw CommandException.Live($"{c.Name}: {why}");
         }
         try { UndoStack.Edit.Undo(); }

@@ -92,7 +92,9 @@ public sealed class SavedStyle : Observable, IContent
 public static class SavedStyles
 {
     public static List<SavedStyle> All { get; } = [];
-    public static SavedStyle? Find(StyleUse use, string name) => name.Length == 0 ? null : All.Find(s => s.Name == name) is { } found && found.Use == use ? found : null;
+    /// <summary>The styles that an import is about to add. Content that comes with them can use them already.</summary>
+    internal static IReadOnlyList<SavedStyle> Coming { get; set; } = [];
+    public static SavedStyle? Find(StyleUse use, string name) => name.Length == 0 ? null : (All.Find(s => s.Name == name) ?? Coming.FirstOrDefault(s => s.Name == name)) is { } found && found.Use == use ? found : null;
 
     /// <summary>One place of an object that can have a style.</summary>
     internal sealed record Slot(string Name, StyleUse Use, PaintPart? Paint, Func<CanvasObject, string> Get, Action<CanvasObject, string> Set);
@@ -151,7 +153,7 @@ public static class SavedStyles
     internal static void Settle(CanvasObject o)
     {
         var own = o.TakeOwn();
-        if (All.Count == 0 || !o.Everywhere().Any(HasStyle)) return;
+        if (All.Count + Coming.Count == 0 || !o.Everywhere().Any(HasStyle)) return;
         foreach (var here in o.Everywhere().ToList())
         {
             var mine = own.Where(n => n.Set == (here.VersionOf?.Name ?? "")).Select(n => n.Part).ToHashSet();

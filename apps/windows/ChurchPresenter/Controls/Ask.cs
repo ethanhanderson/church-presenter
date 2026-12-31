@@ -132,6 +132,26 @@ public static class Ask
         return (await picker.PickSingleFileAsync())?.Path;
     });
 
+    /// <summary>The Windows file picker for one package. Returns its path; null when the user cancels.</summary>
+    public static Task<string?> PackageAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.Downloads, CommitButtonText = "Open" };
+        picker.FileTypeChoices.Add("ChurchPresenter packages", new List<string> { Commands.Package.Extension });
+        return (await picker.PickSingleFileAsync())?.Path;
+    });
+
+    /// <summary>The Windows picker for a new package. Returns its path; null when the user cancels.</summary>
+    public static Task<string?> SavePackageAsync(FrameworkElement from, string name) => PickAsync<string?>(null, async () =>
+    {
+        var picker = new FileSavePicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId)
+        {
+            SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = "Export", DefaultFileExtension = Commands.Package.Extension,
+            SuggestedFileName = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '-' : c)).Trim(' ', '.'),
+        };
+        picker.FileTypeChoices.Add("ChurchPresenter package", new List<string> { Commands.Package.Extension });
+        return (await picker.PickSaveFileAsync())?.Path is { } path ? path.EndsWith(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase) ? path : path + Commands.Package.Extension : null;
+    });
+
     /// <summary>Runs a library change and says why when the disk refuses it. The lists keep what is stored.</summary>
     public static void Try(string what, Action change)
     {

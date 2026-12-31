@@ -14,7 +14,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
-- **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, remote control over the network, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
+- **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files, content for another PC), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, remote control over the network, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
 
 On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. The arrow keys pass a disabled slide, and a click still shows it. On a canvas, Shift+click or a drag over an empty place selects several objects, and the arrow keys move them by 1 pixel (10 with Shift). A drag snaps to the other objects and to the screen, and Ctrl turns that off. Alt+drag makes a copy, and Ctrl+D, Ctrl+C and Ctrl+V work too. Drag just outside a corner to turn an object. Ctrl+wheel zooms, Space+drag moves the view, and Shift+1 shows the whole screen again. A double click on text edits its words. The panel at the side shows the properties of all selected objects: a change goes to each of them, a field says "Mixed" where they differ, and a drag on the letter of a number changes it. A number field also takes a sum, such as `1920/3`. Clear all also stops the macros that run.
@@ -58,6 +58,20 @@ The Show page can change slides without a visit to the editor. Ctrl+Z takes each
 - **Order:** drag a slide or the selection. Whole groups of a song, dropped between two groups, change their place in the arrangement. Other slides join the group where they land, and the text beside the pointer says which one.
 - **Media:** drag a picture or a video from the media bin to a slide, and it plays each time the slide comes. A sound becomes one of its actions, so it plays beside a picture.
 
+## Move content to another PC
+
+A package is one `.cppackage` file with services, songs, themes or other content, and with all that they use: themes, styles, media files, macros and so on. "Export…" is in the menu of a service, of its items, and of the items in the library and the bins. Settings › Library exports many items at once. The dialog says what comes along, what stays on this PC, and which files are missing.
+
+Settings › Library › Import… and the library dialog open a package. Nothing changes before the "Import" button. The page shows:
+
+- what is new, with a check mark for each item;
+- what is here but not the same, with both dates. For the same item, the newer version wins, unless the one here is on the screens now. For another item with the same name, you can keep one or both;
+- which fonts, files and other things this PC does not have, and which macros start by themselves.
+
+Items that are the same are not imported again. An import is one undo step. A background, a picture or a theme that gets another name keeps its links, because the import changes the names in the content too.
+
+Screens, looks, layers, cameras, microphones, recordings, streams and settings describe one PC, so they do not go in a package. Fonts do not go either: install them on the other PC. A package without the media files is small, and the other PC then uses its own copy of a file when it has one.
+
 ## The library
 
 The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
@@ -97,6 +111,8 @@ cpres render effect Transition/Mosaic --out mosaic.png
 cpres set media "Clouds loop" 'Filters=[{"Name":"VHS tape"}]'
 cpres set setting shortcuts ClearAll=F9    # refused when another command has the key
 cpres set-text "Blessed Assurance" words.txt --headings   # a new song from pasted lyrics
+cpres export presentation Doxology --out doxology.cppackage   # with its theme, media and macros
+cpres import doxology.cppackage --dry-run  # what it brings to this library
 cpres undo
 ```
 
@@ -181,7 +197,7 @@ Invoke-RestMethod "$app/live" -Method Post -Headers $key -Body 'goto("Doxology",
 Invoke-RestMethod "$app/list/theme" -Headers $key               # the commands of cpres: arguments in the path, options after ?
 ```
 
-GET reads and POST changes. `now?after=<change>` answers when something changed. `import`, `performance`, `show` and `stop` work only with `cpres` on the computer.
+GET reads and POST changes. `now?after=<change>` answers when something changed. `import`, `export`, `performance`, `show` and `stop` work only with `cpres` on the computer.
 
 ## Groups, stacks and sides in the editor
 

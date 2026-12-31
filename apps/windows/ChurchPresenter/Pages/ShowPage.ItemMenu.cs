@@ -101,6 +101,7 @@ public sealed partial class ShowPage
         if (_live.SectionOf(item) is { } its) FillHeaderMenu(AddSub(items, $"Header: {its.Name}", "\uE8FD"), its);
         items.Add(MenuCommand("Duplicate", "\uE8C8", true, () => _live.DuplicateItem(item)));
         items.Add(MenuCommand("Rename…", "\uE8AC", true, () => RenameItem(item)));
+        items.Add(MenuCommand("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Presentation, item.Id.ToString()))));
         items.Add(new MenuFlyoutSeparator());
         // The text gives the reason, because a disabled menu item shows no tooltip.
         var remove = MenuCommand(_live.IsOnAir(item) ? "Remove from service (on screen now)" : "Remove from service", "\uE74D", _live.CanRemoveItem(item), () => _live.RemoveItem(item));

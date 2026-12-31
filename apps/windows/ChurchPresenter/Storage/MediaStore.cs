@@ -74,6 +74,60 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
     }
 
     /// <summary>
+    /// Puts a cue of a package in the library. It starts as a deleted one, so nobody sees it before <see cref="Arrive"/>. Ensures: the file that is
+    /// stored has the hash that the package says; on an error or a cancel, nothing is added.
+    /// </summary>
+    /// <param name="open">Opens the file in the package; null when the package does not have it. The cue then plays the same file of this library, or none.</param>
+    public void Stage(Guid id, bool isAudio, string name, string sha256, long bytes, Func<Stream>? open, Func<string, MediaFacts>? probe = null, IProgress<double>? progress = null, CancellationToken cancel = default)
+    {
+        var known = sha256.Length == 0 ? null : store.Read(db => db.Files.FirstOrDefault(f => f.Sha256 == sha256));
+        bool here = known is not null && (known.Type == MediaType.Audio) == isAudio && Holds(known);
+        var file = here || open is null ? null : Take(name, to =>
+        {
+            using var source = open();
+            var copy = files.Copy(source, bytes, to, progress, cancel);
+            return copy.Sha256 == sha256 ? copy : throw new InvalidDataException($"The file {name} in the package is damaged.");
+        }, probe);
+        try
+        {
+            if (file is not null && (file.Type == MediaType.Audio) != isAudio) throw new InvalidDataException($"The file {name} in the package is of the wrong type.");
+            lock (_gate)
+            {
+                bool stored = file is not null && IsStored(file);
+                store.Write(db =>
+                {
+                    var now = DateTime.UtcNow;
+                    db.Cues.Add(new StoredCue
+                    {
+                        Id = id, IsAudio = isAudio, FileId = file is not null ? Own(db, file, stored).Id : here ? known!.Id : null,
+                        Name = Path.GetFileNameWithoutExtension(name), CreatedAt = now, ModifiedAt = now, DeletedAt = now, Order = (db.Cues.Max(c => (int?)c.Order) ?? 0) + 1,
+                    });
+                });
+                Organize();
+            }
+        }
+        finally { if (file is not null) Discard(file); }
+    }
+
+    /// <summary>Brings back deleted cues with other settings, all in one pass. Requires: each of them is in the store.</summary>
+    public void Arrive(IReadOnlyList<(Guid Id, Action<StoredCue> SetUp)> cues)
+    {
+        store.Write(db =>
+        {
+            foreach (var (id, setUp) in cues)
+            {
+                var c = db.Cues.Find(id) ?? throw new InvalidDataException("A media item of the package was removed for good.");
+                setUp(c);
+                if (c.FolderId is { } folder && db.Folders.Find(folder) is null) c.FolderId = null;
+                c.Name = UniqueName(db, c.Name, id);
+                (c.DeletedAt, c.ModifiedAt) = (null, DateTime.UtcNow);
+                db.SaveChanges();
+            }
+        });
+        Organize();
+    }
+
+    /// <summary>
     /// Gives a cue another file. When its file is missing, every cue that used it gets the new one, so finding one file mends
     /// them all. When its file is there, only this cue changes, and the old file stays as a deleted cue that can come back.
     /// </summary>
@@ -126,21 +180,25 @@ public sealed class MediaStore(LibraryStore store, MediaFiles files)
         return cue;
     }
 
-    StoredFile Take(string source, Func<string, MediaFacts>? probe, IProgress<double>? progress, CancellationToken cancel)
+    StoredFile Take(string source, Func<string, MediaFacts>? probe, IProgress<double>? progress, CancellationToken cancel) => Take(source, to => files.Copy(source, to, progress, cancel), probe);
+
+    /// <param name="name">The name of the original, for its type.</param>
+    /// <param name="copy">Writes the file to a path, and gives its hash and its length.</param>
+    StoredFile Take(string name, Func<string, (string Sha256, long Bytes)> copy, Func<string, MediaFacts>? probe)
     {
-        var ext = Path.GetExtension(source).ToLowerInvariant();
+        var ext = Path.GetExtension(name).ToLowerInvariant();
         if (!Types.TryGetValue(ext, out var type)) throw new InvalidDataException($"ChurchPresenter cannot use {(ext.Length > 0 ? ext + " files" : "a file with no extension")}.");
         var id = Guid.CreateVersion7();
         var relative = Path.Combine(LibraryPaths.Incoming, id + ext);
         var full = Paths.Full(relative);
         try
         {
-            var (sha, bytes) = files.Copy(source, full, progress, cancel);
+            var (sha, bytes) = copy(full);
             if (bytes == 0) throw new InvalidDataException("The file is empty.");
             var facts = probe?.Invoke(full) ?? new();
             return new StoredFile
             {
-                Id = id, Sha256 = sha, Bytes = bytes, Type = type, OriginalName = Path.GetFileName(source), Extension = ext, Path = relative,
+                Id = id, Sha256 = sha, Bytes = bytes, Type = type, OriginalName = Path.GetFileName(name), Extension = ext, Path = relative,
                 Seconds = facts.Seconds, Width = facts.Width, Height = facts.Height, AddedAt = DateTime.UtcNow,
             };
         }

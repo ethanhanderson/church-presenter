@@ -21,6 +21,12 @@ static class Kinds
 
     static string? ShownOn(ScreenGroup group, string name) => AnyOn && Live.ScreensIn(group).FirstOrDefault(s => s.IsEnabled && s.Look == name) is { } screen ? $"The screen {screen.Name} uses it now." : null;
 
+    public static MediaKindOfAgents Media { get; } = new MediaKindOfAgents
+    {
+        Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image or a sound in the bins",
+        Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "AtEnd is what it does when it is over: Hold keeps the last picture, Loop starts again, Stop clears the layer, and Next goes to the next slide of the service, the next song of the playlist, or the next item of its folder.", "Foreground true takes the words off the screens when it comes on. False plays it under them.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "Filters change its picture everywhere it shows: a list of {\"Name\": \"Film grain\", \"Values\": {\"Amount\": 0.3}}. A name is that of a filter or a preset, see list effect and list shader.", "A moving background from code is of the kind shader."],
+    };
+
     public static PresentationKind Presentation { get; } = new()
     {
         Key = "presentation", Order = 3, Folders = FolderKind.Presentations, Hidden = ["KnownGroups", "Glyph", "Detail"],
@@ -49,11 +55,7 @@ static class Kinds
     public static readonly Kind[] All =
     [
         new FolderKindOfAgents { Key = "folder", Order = 0, Help = "A folder for presentations, media or audio", Rules = ["Holds is Presentations, Media or Audio, and cannot change.", "A folder that is deleted leaves its items in no folder."] },
-        new MediaKindOfAgents
-        {
-            Key = "media", Order = 1, Folders = FolderKind.Media, CanCreate = false, Help = "A video, an image or a sound in the bins",
-            Rules = ["A new item comes from a file: use import.", "Start and End are seconds in the file. End 0 is the end of the file.", "AtEnd is what it does when it is over: Hold keeps the last picture, Loop starts again, Stop clears the layer, and Next goes to the next slide of the service, the next song of the playlist, or the next item of its folder.", "Foreground true takes the words off the screens when it comes on. False plays it under them.", "Volume goes from 0 to 1. Scale is Fill, Fit or Stretch.", "Transition is how it comes on, as on a slide. Leave it out for the setting transitions.", "Filters change its picture everywhere it shows: a list of {\"Name\": \"Film grain\", \"Values\": {\"Amount\": 0.3}}. A name is that of a filter or a preset, see list effect and list shader.", "A moving background from code is of the kind shader."],
-        },
+        Media,
         new ListKind<Theme>
         {
             Key = "theme", Order = 2, Stored = ContentKind.Theme, Items = () => ThemeCatalog.All, Remove = ContentLists.Delete, Keep = ContentLists.Kept, Detail = t => string.Join(", ", t.Slides.Select(s => s.Name)),

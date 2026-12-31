@@ -61,6 +61,8 @@ public static class BinMenu
         }
         items.Add(move);
         items.Add(Command("Duplicate", "\uE8C8", can, () => Ask.Try("Duplicate", () => MediaBin.Duplicate(i))));
+        // A camera belongs to one PC.
+        if (i.Content is not VideoInput) items.Add(Command("Export…", "\uEDE1", can, () => _ = ExportDialog.ShowAsync(at.XamlRoot, (Commands.Kinds.Of(i.Shader is null ? "media" : "shader"), i.Id.ToString()))));
         items.Add(new MenuFlyoutSeparator());
         if (i.Input.Length == 0 && i.Content is null)
         {

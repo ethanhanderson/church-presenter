@@ -45,7 +45,7 @@ public sealed partial class LibrarySettingsPage : Page
     };
 
     internal static string Size(long bytes) => bytes <= 0 ? "0 KB" : bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):0.0} GB" : bytes >= 1 << 20 ? $"{bytes / (double)(1 << 20):0.0} MB" : $"{Math.Max(1, bytes >> 10)} KB";
-    static string When(DateTime local) => 
+    internal static string When(DateTime local) =>
         (local.Date == DateTime.Today ? "today" : local.ToString(local.Year == DateTime.Today.Year ? "ddd, MMM d" : "MMM d, yyyy", CultureInfo.CurrentCulture)) + local.ToString("', 'h:mm tt", CultureInfo.CurrentCulture);
 
     void OnStatusChanged() => DispatcherQueue.TryEnqueue(Fill);
@@ -111,6 +111,9 @@ public sealed partial class LibrarySettingsPage : Page
         catch (Exception e) when (AppLibrary.IsDiskError(e)) { Say(InfoBarSeverity.Error, failed, (e.InnerException ?? e).Message); }
         Fill();
     }
+
+    void OnExport(object sender, RoutedEventArgs e) => _ = ExportDialog.ShowAsync(XamlRoot);
+    void OnImport(object sender, RoutedEventArgs e) => _ = ImportPage.PickAsync(this);
 
     void OnOpenFolder(object sender, RoutedEventArgs e) => Ask.ShowInExplorer(AppLibrary.Store!.Paths.Root);
 
