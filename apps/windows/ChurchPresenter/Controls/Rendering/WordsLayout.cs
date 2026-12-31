@@ -26,6 +26,8 @@ sealed partial class WordsLayout : IDisposable
     readonly ICanvasResourceCreator _device;
     readonly TextItem _t;
     readonly List<Piece> _pieces = [];
+    /// <summary>The lines that the painter draws.</summary>
+    IEnumerable<Piece> Shown => _t.Only is { } only ? _pieces.Take(only.To).Skip(only.From) : _pieces;
     readonly double _left, _indent;
 
     /// <summary>The size of the block before it gets smaller.</summary>
@@ -132,7 +134,7 @@ sealed partial class WordsLayout : IDisposable
 
     public void Draw(CanvasDrawingSession ds, double dx, double dy, ICanvasBrush brush)
     {
-        foreach (var p in _pieces)
+        foreach (var p in Shown)
         {
             float x = (float)(_left + _indent + dx), y = (float)(p.Y + dy);
             if (p.Sign is { } sign) ds.DrawTextLayout(sign, x + (float)p.SignX, y, brush);
@@ -154,7 +156,7 @@ sealed partial class WordsLayout : IDisposable
             using var letters = CanvasGeometry.CreateText(layout);
             all.Add(letters.Transform(Matrix3x2.CreateTranslation((float)x, (float)y)));
         }
-        foreach (var p in _pieces)
+        foreach (var p in Shown)
         {
             if (p.Sign is { } sign) Add(sign, _left + _indent + p.SignX, p.Y);
             if (p.Length > 0) Add(p.Layout, _left + _indent, p.Y);

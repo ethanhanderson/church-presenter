@@ -3,6 +3,7 @@ namespace ChurchPresenter.Data;
 /// <summary>
 /// Slides that go on by themselves: each one stays for its seconds, and the next one of the same presentation follows. The slides of each
 /// layer count on their own, so a loop in the lobby goes on while the operator works in a song.
+/// The builds of a slide share its seconds.
 /// Ensures: nothing counts while the layer is off or locked, while the operator paused it, or with no window.
 /// </summary>
 public sealed partial class LiveState
@@ -53,14 +54,23 @@ public sealed partial class LiveState
         {
             var slide = spot.Carried is null ? SlideAt(spot.Index) : null;
             if (spot.Held is { } held && held != slide?.Item) spot.Held = null;
-            if (slide is null || !Shows(spot, slide) || SecondsOf(slide) is not (> 0 and var seconds) || NextByClock(spot, slide.Item) is not { } next) { spot.Left = null; continue; }
+            if (slide is null || !Shows(spot, slide) || SecondsOf(slide) is not (> 0 and var seconds)) { spot.Left = null; continue; }
+            var next = NextByClock(spot, slide.Item);
+            var (step, steps) = StepsOf(spot, slide);
+            if (next is null && step >= steps) { spot.Left = null; continue; }
             // The first tick comes within a second of the click, so a slide never stays shorter than it should.
             if (spot.Left is not { } left) { spot.Left = seconds; continue; }
             if (spot.Held is not null || L(spot.Layer).IsLocked) continue;
-            if (left > 1) { spot.Left = Math.Min(left - 1, seconds); continue; }
-            Take(next, step: false, byClock: true);
+            if (left > 1 || step < steps)
+            {
+                spot.Left = left = Math.Clamp(left - 1, 1, seconds);
+                if (step < steps && left <= seconds * (steps - step) / (steps + 1.0)) GoBuild(spot, 1, byClock: true);
+                continue;
+            }
+            if (next is not { } at) { spot.Left = null; continue; }
+            Take(at, step: false, byClock: true);
             // A macro of the slide can take another one.
-            if (spot.Index == next && spot.Left is null) spot.Left = SlideAt(next) is { } now && NextByClock(spot, now.Item) is not null && SecondsOf(now) is > 0 and var its ? its : null;
+            if (spot.Index == at && spot.Left is null) spot.Left = SlideAt(at) is { } now && NextByClock(spot, now.Item) is not null && SecondsOf(now) is > 0 and var its ? its : null;
         }
     }
 }

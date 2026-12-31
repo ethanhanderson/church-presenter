@@ -14,6 +14,9 @@ public sealed record LayerState(bool On, string Content, LayerCue? Cue, double O
     public Slide? Carried { get; init; }
     /// <summary>What finds the slide again after a change of the running order, where Index is the place of another one.</summary>
     internal LiveState.LivePlace? Stood { get; init; }
+    /// <summary>The clicks of its builds that the slide had, and when the last one was, on the clock of the outputs. See <see cref="SlideBuilds"/>.</summary>
+    public int Step { get; init; }
+    internal double StepAt { get; init; } = double.NegativeInfinity;
     /// <summary>The slide at the place, also when the running order is another one now.</summary>
     internal Slide? Slide => Carried ?? Stood?.Slide ?? LiveState.Current.SlideAt(Index);
 }
@@ -73,6 +76,7 @@ public sealed record OutputSnapshot(
             else if (!a.On && b.On) list.Add($"{l.Name}: shows {b.Content}");
             else if (a.On && b.On && a.Content != b.Content) list.Add($"{l.Name}: {a.Content} → {b.Content}");
             else if (a.On && b.On && (a.Index != b.Index || a.Carried != b.Carried)) list.Add($"{l.Name}: another slide of the same group");
+            else if (a.On && b.On && a.Step != b.Step) list.Add($"{l.Name}: another build of the same slide");
             if (b.On && Math.Abs(a.Opacity - b.Opacity) > 0.01) list.Add($"{l.Name}: opacity {a.Opacity:P0} → {b.Opacity:P0}");
         }
         foreach (var (key, look) in Looks)
@@ -105,6 +109,8 @@ public sealed class HistoryEntry
     public OutputSnapshot? BeforeMacro { get; init; }
     /// <summary>The presentation whose slide came by itself. The next one of it takes the place of this entry, or a loop would fill the history.</summary>
     internal ServiceItem? Clock { get; init; }
+    /// <summary>The slide whose builds went on. The next build of it takes the place of this entry.</summary>
+    internal Slide? Steps { get; init; }
     public string TimeText => Time.ToString("h:mm:ss");
     public bool IsMacro => BeforeMacro is not null;
     public string Name => $"{TimeText} {Summary}";

@@ -136,6 +136,17 @@ The slides of a presentation are 16:9 (1920×1080) at first. "Slide size", in th
 - On a screen of another shape, the slide is as large as the screen allows, and the color of its background fills the rest.
 - `cpres resize 1080x1920 "Phone screens"` does the same.
 
+### Builds
+
+An object of a slide can come in after the slide, and it can go out before the slide does. Select it on the Edit page and add a "Build in" or a "Build out".
+
+- A build waits for a click, or it starts with or after the build before it. It can wait some seconds more, and it has a transition.
+- Words can come line by line, with one click for each line.
+- "Builds" on the Slide tab has all builds of the slide in order. Drag them to another place. Play, under the canvas, shows them one after the other.
+- On the Show page, the next arrow runs the next build, and then it goes to the next slide. The previous arrow takes the last build back. A slide that you go back to shows all of its builds. The card says how many builds ran, such as "1 of 3", and so does the remote control.
+- On a slide that goes on by itself, the clicks share the seconds of the slide.
+- When you edit a live slide, its new builds do not take anything off the screens.
+
 ## Themes
 
 A theme has several theme slides, such as one for verses, one for scripture and one for titles.

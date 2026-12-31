@@ -111,7 +111,7 @@ sealed record EffectItem(Rect Area, Rect Inner, Items<EffectStep> Steps) : PlanI
     public int Lines { get; init; } = 2160;
     /// <summary>A step shows what is behind the whole item, such as glass over the media of the layer below.</summary>
     public bool Sees { get; } = Steps.Any(s => s.Sees || s.Content?.Any(SeesBelow) == true);
-    static bool SeesBelow(PlanItem i) => i is EffectItem { Sees: true } || i is GroupItem g && g.Items.Any(SeesBelow);
+    static bool SeesBelow(PlanItem i) => i is EffectItem { Sees: true } || i is GroupItem g && g.Items.Any(SeesBelow) || i is StayItem s && s.Items.Any(SeesBelow);
     /// <summary>What shows when a code or a picture in it cannot draw, for something that must never be missing, such as words. Null for nothing.</summary>
     public PlanItem? Instead { get; init; }
 }
@@ -135,7 +135,30 @@ sealed record EffectStep(Rect Area, Items<PlanItem>? Content, string Code, Shade
     public bool IsFull => Content is not null || Shape is not null || Changes || ShaderCatalog.ReadsBelow(Code);
     /// <summary>The picture that the code reads is not only what the steps before it made, but also what is behind the item.</summary>
     public bool Sees { get; init; }
+    /// <summary>For a step of code: it comes and leaves with its strength. Null for one that is always there.</summary>
+    public Stay? Stay { get; init; }
 }
+
+/// <summary>
+/// When a thing is there, on the clock of <see cref="FrameClock"/>. In comes from From on, and Out from To on. From is the end of all time for a
+/// thing that waits for a click, and To for a thing that stays.
+/// </summary>
+sealed record Stay(double From, PlanMove In, double To, PlanMove Out)
+{
+    public bool IsLater => double.IsPositiveInfinity(From);
+    /// <summary>The transition that runs now, how far it is, and whether the thing leaves with it. Null while it stands still.</summary>
+    public (PlanMove Move, double Progress, bool Goes)? At(double time) =>
+        time >= To ? time < To + Out.Seconds ? (Out, (time - To) / Out.Seconds, true) : null
+        : time >= From && time < From + In.Seconds ? (In, (time - From) / In.Seconds, false) : null;
+    public bool Shows(double time) => time >= From && time < To + Out.Seconds;
+    /// <summary>Something will still change by itself.</summary>
+    public bool Moves(double time) => !IsLater && time < From + In.Seconds || !double.IsPositiveInfinity(To) && time < To + Out.Seconds;
+    /// <summary>From 0 to 1, for what can only get stronger and weaker.</summary>
+    public double Strength(double time) => !Shows(time) ? 0 : At(time) is not { } now ? 1 : now.Goes ? 1 - now.Progress : now.Progress;
+}
+
+/// <summary>A part of a slide that comes after the slide or leaves before it. Area is what its transitions work on.</summary>
+sealed record StayItem(Rect Area, Items<PlanItem> Items, Stay Stay) : PlanItem;
 
 /// <summary>The form of the box of a step; see <see cref="ShapeForm"/>. Corner is in units of the picture, and Angle in degrees.</summary>
 sealed record StepShape(ShapeForm Form, int Points, double Depth, double Corner, double Angle);
@@ -202,6 +225,8 @@ sealed record TextItem(string Words, FontFace Face, double Size, double Pitch, d
     public bool Underline { get; init; }
     public bool Strike { get; init; }
     public TextList List { get; init; }
+    /// <summary>Only these lines of the writer show, from the first to the one before To. The others keep their place. Null for all.</summary>
+    public (int From, int To)? Only { get; init; }
     /// <summary>More room between two lines that the writer made.</summary>
     public double LineRoom { get; init; }
     /// <summary>The choices of the font; see <see cref="FontFeatures"/>.</summary>

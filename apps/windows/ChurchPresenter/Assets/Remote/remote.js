@@ -88,7 +88,7 @@ async function start() {
 
 function say(text, bad) { $('state').textContent = text; $('state').className = bad ? 'problem' : ''; }
 function lock(on) { for (const b of document.querySelectorAll('#show button:not([role=tab])')) b.disabled = on || b.dataset.off === '1'; }
-const place = s => s ? [s.item, s.group, s.of > 1 ? s.number + ' of ' + s.of : ''].filter(Boolean).join(' · ') : '';
+const place = s => s ? [s.item, s.group, s.of > 1 ? s.number + ' of ' + s.of : '', s.builds ? 'build ' + s.build + ' of ' + s.builds : ''].filter(Boolean).join(' · ') : '';
 
 function draw(next) {
   const moved = !now || !now.slide || !next.slide || now.slide.at !== next.slide.at;
@@ -103,7 +103,7 @@ function draw(next) {
   $('nextWhere').textContent = place(now.next) || 'The end of the service';
   $('nextWords').textContent = now.next ? now.next.words : '';
   $('buttons').hidden = !may;
-  $('next').dataset.off = now.next ? '' : '1';
+  $('next').dataset.off = now.hasNext ? '' : '1';
   $('back').dataset.off = now.hasBack ? '' : '1';
   for (const b of $('slides').querySelectorAll('.row')) {
     const on = !!now.slide && +b.dataset.at === now.slide.at;

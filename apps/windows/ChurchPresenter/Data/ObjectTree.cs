@@ -192,7 +192,7 @@ public sealed class ObjectLayout
     public IReadOnlyList<CanvasObject> Members(CanvasObject group) => Shown(_tree.Kids(group));
 
     /// <summary>A group with a look of its own: its objects become one picture, and that gets the filters, the opacity and the mix.</summary>
-    public static bool IsPicture(CanvasObject o) => o.Kind == CanvasKind.Group && o.Show != ShowRule.Never && (o.Opacity < 1 || o.Blend != PictureBlend.Normal || o.Filters.Any(f => f.IsOn));
+    public static bool IsPicture(CanvasObject o) => o.Kind == CanvasKind.Group && o.Show != ShowRule.Never && (o.Opacity < 1 || o.Blend != PictureBlend.Normal || o.Filters.Any(f => f.IsOn) || (o.Whole.ComesIn ?? o.Whole.GoesOut) is not null);
 
     List<CanvasObject> Shown(IEnumerable<CanvasObject> all) => all.Where(o => !_hidden.Contains(o)).SelectMany(o => o.Kind != CanvasKind.Group || IsPicture(o) ? Find(o) is null ? Enumerable.Empty<CanvasObject>() : new[] { o } : Shown(_tree.Kids(o)).AsEnumerable()).ToList();
 

@@ -286,6 +286,14 @@
                             <ComboBox x:Name="InsShowFor" HorizontalAlignment="Stretch" SelectionChanged="OnShowFor" AutomationProperties.AutomationId="InsShowFor" AutomationProperties.Name="Which one" />
                             </StackPanel>
                         </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="ComesSection" Title="Build in" Thing="build in" AutomationProperties.AutomationId="InsBuildIn">
+                            <editor:BuildFields x:Name="ComesFields" Id="InsBuildIn" />
+                        </editor:PanelSection>
+
+                        <editor:PanelSection x:Name="GoesSection" Title="Build out" Thing="build out" AutomationProperties.AutomationId="InsBuildOut">
+                            <editor:BuildFields x:Name="GoesFields" Id="InsBuildOut" />
+                        </editor:PanelSection>
                     </StackPanel>
                 </ContentControl>
                 <!-- What an editor has to say about these objects. -->

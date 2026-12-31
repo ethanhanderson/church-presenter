@@ -22,14 +22,15 @@ static class RemoteShow
     /// <summary>The show as it is now.</summary>
     public static JsonObject Look(RemoteRole may)
     {
-        static JsonObject Of(Slide s, int at) => new() { ["at"] = at, ["item"] = s.Item.Title, ["number"] = at >= 0 ? Live.NumberOf(at) : s.Number, ["of"] = at >= 0 ? Live.Slides.Count(x => x.Item == s.Item) : s.Item.Slides.Count, ["group"] = s.Group, ["words"] = s.Text, ["onScreens"] = Live.IsOnAir(s.Item) };
+        static JsonObject Of(Slide s, int at) => new() { ["at"] = at, ["item"] = s.Item.Title, ["number"] = at >= 0 ? Live.NumberOf(at) : s.Number, ["of"] = at >= 0 ? Live.Slides.Count(x => x.Item == s.Item) : s.Item.Slides.Count, ["group"] = s.Group, ["words"] = s.Text, ["onScreens"] = Live.IsOnAir(s.Item), ["build"] = Live.BuildsAt(at)?.Step, ["builds"] = Live.BuildsAt(at)?.Steps };
         var now = new JsonObject
         {
             ["service"] = Live.ServiceName,
             ["list"] = Shape(),
             ["slide"] = Live.TakenSlide is { } taken ? Of(taken, Live.TakenIndex) : null,
             ["next"] = Live.SlideBeside(1) is { } next ? Of(Live.Slides[next], next) : null,
-            ["hasBack"] = Live.SlideBeside(-1) is not null,
+            ["hasNext"] = Live.CanGo(1),
+            ["hasBack"] = Live.CanGo(-1),
             ["layers"] = List(Live.Layers.Where(l => l.IsOn), l => new() { ["key"] = l.Key, ["name"] = l.Name, ["shows"] = l.TakesSlides ? "" : l.Content, ["locked"] = l.IsLocked }),
             ["macros"] = List(Live.Macros, m => new() { ["id"] = m.Id.ToString(), ["name"] = m.Name, ["runs"] = m.IsRunning }),
             ["audience"] = Live.IsGroupOn(ScreenGroup.Audience),
@@ -82,7 +83,7 @@ static class RemoteShow
         switch (command)
         {
             case "next" or "back":
-                if (Live.SlideBeside(command == "next" ? 1 : -1) is null) throw new CommandException("conflict", command == "next" ? "There is no next slide." : "There is no slide before this one.");
+                if (!Live.CanGo(command == "next" ? 1 : -1)) throw new CommandException("conflict", command == "next" ? "There is no next slide." : "There is no slide before this one.");
                 Live.RunCommand(command == "next" ? "SlideNext" : "SlidePrevious");
                 break;
             case "take":

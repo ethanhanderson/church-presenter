@@ -130,6 +130,8 @@ public static partial class ContentLinks
             o.Filters = Filters(o.Filters);
             o.Values = Values(o.Values);
             foreach (var slot in SavedStyles.Slots) slot.Set(o, V(ContentKind.Style, slot.Get(o)));
+            if (o.ComesIn is { Move: { } comes } @in) o.ComesIn = @in with { Move = Transition(comes) };
+            if (o.GoesOut is { Move: { } goes } @out) o.GoesOut = @out with { Move = Transition(goes) };
             (o.Fills, o.TextFills, o.StrokeFills) = (Fills(o.Fills), Fills(o.TextFills), Fills(o.StrokeFills));
             if (o.Text.Contains("{timer:")) o.Text = Timers(o.Text);
             if (o.Text.Contains("{recording:")) o.Text = CaptureToken().Replace(o.Text, t => $"{{recording:{V(ContentKind.Capture, t.Groups[1].Value)}}}");

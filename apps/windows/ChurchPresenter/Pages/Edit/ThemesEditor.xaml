@@ -178,6 +178,7 @@
                                 <TextBlock Text="Transparent lets the layers behind show through." Style="{StaticResource EditorHintTextStyle}" />
                             </StackPanel>
                             <ComboBox x:Name="ThemeMedia" Header="Media action" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="ThemeMedia" />
+                            <editor:BuildList x:Name="Builds" />
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Used by" />
                                 <TextBlock x:Name="ThemeUsedBy" TextWrapping="Wrap" AutomationProperties.AutomationId="ThemeUsedBy" />
@@ -185,7 +186,7 @@
                         </StackPanel>
                     </Grid>
                 </ScrollViewer>
-                <editor:ObjectInspector x:Name="Ins" />
+                <editor:ObjectInspector x:Name="Ins" HasBuilds="True" />
             </Grid>
         </Grid>
     </Grid>

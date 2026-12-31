@@ -101,6 +101,7 @@ static class ShaderRules
     static IEnumerable<(string Where, IEnumerable<CodeUse> Codes)> Places(object content)
     {
         static CodeUse[] Move(Transition? t) => t is not null && ShaderCatalog.FindEffect(ShaderUse.Transition, t.Name) is { } e ? [new(e.Code, true)] : [];
+        static IEnumerable<CodeUse> Builds(IEnumerable<CanvasObject> objects) => objects.SelectMany(o => new[] { o.ComesIn, o.GoesOut }).SelectMany(b => Move(b?.Move)).Distinct();
         switch (content)
         {
             case ServiceItem item:
@@ -110,6 +111,7 @@ static class ShaderRules
                     var s = item.Slides[i];
                     yield return ($"content.Slides[{i}]", ShaderCatalog.Find(s.Shader) is { } b ? ShaderCatalog.CodesOf(b).Concat(ShaderCatalog.CodesOf(s.StoredObjects ?? [], behind: true)) : ShaderCatalog.CodesOf(s.StoredObjects ?? []));
                     yield return ($"content.Slides[{i}].Transition", Move(s.Transition));
+                    yield return ($"content.Slides[{i}].Objects", Builds(s.StoredObjects ?? []));
                 }
                 break;
             case Theme theme:
@@ -173,6 +175,13 @@ static class ShaderRules
             else if (o.Source.Length > 0) wrong($"{here}: only an object of the Kind Live has a Source.");
             if (o.ShowFor.Length > 0 && o.Show is not (ShowRule.TimerRuns or ShowRule.Captures)) wrong($"{here}: ShowFor is for the Show TimerRuns or Captures.");
             if (o.Kind == CanvasKind.Filter && o.Filters.Count == 0) wrong($"{here}: an object of the Kind Filter needs at least one of Filters.");
+            foreach (var (name, build) in new[] { ("ComesIn", o.ComesIn), ("GoesOut", o.GoesOut) })
+            {
+                if (build is null) continue;
+                Check(build.Move, batch, $"{here}.{name}.Move", wrong);
+                if ((build with { Move = null }).Problem is { } bad) wrong($"{here}.{name}: {bad}.");
+                if (build.ByLine && o.Kind != CanvasKind.Text) wrong($"{here}.{name}: only an object of the Kind Text has ByLine.");
+            }
             Check(o.Filters, batch, here, wrong);
             Check(o.Fills, o.Kind is CanvasKind.Text or CanvasKind.Shape or CanvasKind.Media or CanvasKind.Live, batch, $"{here}.Fills", wrong);
             if (o.TextFills.Count > 0 && o.Kind != CanvasKind.Text) wrong($"{here}: only an object of the Kind Text has TextFills.");

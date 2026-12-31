@@ -18,6 +18,7 @@ namespace ChurchPresenter.Controls.Editor;
 /// InsDetails, InsWidth, InsParagraph, InsSpacing,
 /// InsLineSpacing, InsInset, InsAlign, InsVAlign, InsCase, InsFit, InsBorder, InsBorderPlace, InsDash, InsGap, InsShadowSwitch,
 /// InsShadowColor, InsShadowBlur, InsShadowDistance, InsShadowAngle, InsAddFilter, InsOpacity, InsBlend, InsShow, InsShowFor.
+/// InsBuildIn and InsBuildOut are the sections of the builds: InsBuildInSwitch adds one, and InsBuildInStart, InsBuildInDelay, InsBuildInMove and InsBuildInLines are its fields.
 /// StyleText, StyleText color, StyleFill and StyleBorder open the menus of the saved styles.
 /// InsColor, InsFill and InsBorder are lists of fills: InsFillSwitch adds one, and InsFill1, InsFill1Opacity, InsFill1On and InsFill1Remove are its first line.
 /// </summary>
@@ -160,6 +161,7 @@ public sealed partial class ObjectInspector : UserControl
         ShaderSection.Visibility = Ui.Vis(_shown.TrueForAll(IsShader));
         ShapeSection.Visibility = Ui.Vis(Any(IsShape));
         LiveSection.Visibility = Ui.Vis(one && t.Kind == CanvasKind.Live);
+        ShowBuilds();
         ShowFilters(t);
         ShowVersions(t);
         ShowStyles();
@@ -238,6 +240,7 @@ public sealed partial class ObjectInspector : UserControl
         _table.Add(new(Unit, ShowRules));
         _table.Add(new(IsShader, ShowShader));
         _table.Add(new(o => o.Kind == CanvasKind.Live, on => ShowSource(on[0])));
+        MakeBuildTable();
     }
 
     void Number(NumberField f, string key, string label, Func<CanvasObject, bool> on, Func<CanvasObject, double> get, Action<CanvasObject, double> set)

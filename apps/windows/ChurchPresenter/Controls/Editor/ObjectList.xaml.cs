@@ -10,14 +10,26 @@ namespace ChurchPresenter.Controls.Editor;
 /// <summary>A row of the object list. It does not change; the list makes other rows.</summary>
 /// <param name="Depth">In how many groups the object is.</param>
 /// <param name="HasTree">Some row is a group, so the others leave room for its arrow.</param>
-public sealed partial record ObjectRow(CanvasObject Object, int Depth, bool HasTree, bool IsOpen)
+/// <param name="Comes">The clicks that the object comes with, as "1" or "2–4"; empty when it has no build.</param>
+/// <param name="Goes">The clicks that it leaves with.</param>
+public sealed partial record ObjectRow(CanvasObject Object, int Depth, bool HasTree, bool IsOpen, string Comes = "", string Goes = "")
 {
+    /// <summary>The numbers of its builds, as they are in the list of the builds.</summary>
+    public string Builds => string.Join(", ", new[] { Comes, Goes }.Where(s => s.Length > 0));
+    public string BuildsTip
+    {
+        get
+        {
+            static string Say(string does, string clicks) => clicks.Length == 0 ? "" : clicks == "0" ? $"{does} by itself" : clicks.Contains('–') ? $"{does} on clicks {clicks}" : $"{does} on click {clicks}";
+            return string.Join(". ", new[] { Say("Comes in", Comes), Say("Goes out", Goes) }.Where(s => s.Length > 0));
+        }
+    }
     public bool IsGroup => Object.Kind == CanvasKind.Group;
     public Thickness Indent => new(Depth * 20 + (HasTree && !IsGroup ? 24 : 0), 0, 0, 0);
     public string Chevron => IsOpen ? "\uE70D" : "\uE76C";
     public string FoldName => $"{(IsOpen ? "Close" : "Open")} {Object.Name}";
     // UI Automation reads the name of a row from here.
-    public override string ToString() => Object.Name;
+    public override string ToString() => BuildsTip.Length > 0 ? $"{Object.Name}. {BuildsTip}" : Object.Name;
 }
 
 /// <summary>
@@ -136,11 +148,13 @@ public sealed partial class ObjectList : UserControl
     {
         var tree = new ObjectTree(Objects ?? []);
         bool has = tree.All.Any(o => o.Kind == CanvasKind.Group);
+        var builds = SlideBuilds.Of(Objects ?? []);
         return Of(null, 0).ToList();
         IEnumerable<ObjectRow> Of(CanvasObject? group, int depth) => tree.Kids(group).Reverse().SelectMany(o =>
         {
             bool open = o.Kind == CanvasKind.Group && !_closed.Contains(o.GroupKey);
-            var row = new[] { new ObjectRow(o, depth, has, open) };
+            var clicks = builds.ClicksOf(o.Whole);
+            var row = new[] { new ObjectRow(o, depth, has, open, clicks.In, clicks.Out) };
             return open ? row.Concat(Of(o, depth + 1)) : row;
         });
     }

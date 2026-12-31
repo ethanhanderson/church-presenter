@@ -712,7 +712,17 @@ public sealed partial class LiveState : Observable
         public int? Left;
         /// <summary>The presentation that the operator paused.</summary>
         public ServiceItem? Held;
-        public void Set(int index, Slide? carried = null) => (Index, Carried, Wanted, Left, After) = (index, carried, null, null, null);
+        /// <summary>The clicks of its builds that the slide had, and when the last one was, on the clock of <see cref="Controls.Rendering.FrameClock"/>. See LiveState.Builds.cs.</summary>
+        public int Step;
+        public double StepAt = LongAgo;
+        /// <summary>The clicks that the slide needed then. After an edit that changes it, all of the slide shows, so an edit takes nothing off the screens.</summary>
+        public int Steps;
+        /// <param name="keeps">It is the same slide at another place, so its builds go on.</param>
+        public void Set(int index, Slide? carried = null, bool keeps = false)
+        {
+            (Index, Carried, Wanted, Left, After) = (index, carried, null, null, null);
+            if (!keeps) (Step, StepAt, Steps) = (0, LongAgo, 0);
+        }
     }
     readonly LiveSpot _words = new("slide"), _announced = new("ann"), _staged = new("stage");
     /// <summary>The live slides of the layers that the user added.</summary>
@@ -991,11 +1001,12 @@ public sealed partial class LiveState : Observable
     /// <param name="step">True for Next and Previous. A step out of the announcements, or of a layer of the user, ends what is there, or it would cover what comes next.</param>
     public void TakeSlide(int index, bool step = false) => Take(index, step, byClock: false);
 
+    /// <param name="built">The slide comes with all of its builds done, because the operator goes back to it.</param>
     /// <param name="byClock">
     /// The slide comes by itself. The operator can be somewhere else in the service, so the place that Next goes on from stays, and a
     /// loop of announcements does not take the media or the words of what the operator shows.
     /// </param>
-    void Take(int index, bool step, bool byClock)
+    void Take(int index, bool step, bool byClock, bool built = false)
     {
         if (index < 0 || index >= Slides.Count) return;
         CameByClock = byClock;
@@ -1011,7 +1022,11 @@ public sealed partial class LiveState : Observable
         if (!byClock && spot != _staged && !missing && L("stage") is { IsOn: true, IsLocked: false } notes) { notes.IsOn = false; _lastClear?.Remove("stage"); }
         bool alone = !byClock || _layered == spot;
         if (!byClock) _place = _layered = spot;
-        spot.Set(index, missing || layer.IsLocked ? before : null);
+        bool stays = missing || layer.IsLocked;
+        spot.Set(index, stays ? before : null, keeps: stays);
+        // The first builds that need no click wait until the slide is there.
+        int builds = SlideBuilds.Of(s).Steps;
+        if (!stays) (spot.Steps, spot.Step, spot.StepAt) = built ? (builds, builds, LongAgo) : (builds, 0, Controls.Rendering.FrameClock.Now + (TransitionSettings.For(s) is { IsCut: false } comes ? comes.Seconds : 0));
         if (missing) Note($"{s.Item.Title}: file missing, output did not change");
         else if (s.IsMedia && spot != _staged) { if (!layer.IsLocked) layer.IsOn = false; }
         else if (layer.IsLocked) Note($"{layer.Name} is locked, so its slide did not change");
@@ -1219,6 +1234,8 @@ public sealed partial class LiveState : Observable
         if (!wasOn) return;
         spot.Wanted = wanted;
         int start = FirstOf(wanted.Slide.Item);
+        // Another slide on the screens because of an edit: the operator did not click for it, so all of it is there.
+        (spot.Steps, spot.StepAt) = (-1, LongAgo);
         spot.Index = start < 0 ? -1 : start + Math.Min(wanted.At, Slides.Count(s => s.Item == wanted.Slide.Item) - 1);
     }
 

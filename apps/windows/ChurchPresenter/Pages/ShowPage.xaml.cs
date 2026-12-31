@@ -116,7 +116,7 @@ public sealed class SlideItem : Observable
     {
         Raise(nameof(ActionsVisibility)); Raise(nameof(ActionsGlyph)); Raise(nameof(ActionsMore));
         Raise(nameof(ActionsMoreVisibility)); Raise(nameof(ActionsTip)); Raise(nameof(TransitionVisibility)); Raise(nameof(TransitionTip));
-        Raise(nameof(DisabledVisibility)); Raise(nameof(PictureOpacity)); Raise(nameof(OwnTime)); Raise(nameof(OwnTimeVisibility)); Raise(nameof(Name));
+        Raise(nameof(BuildsText)); Raise(nameof(BuildsTip)); Raise(nameof(DisabledVisibility)); Raise(nameof(PictureOpacity)); Raise(nameof(OwnTime)); Raise(nameof(OwnTimeVisibility)); Raise(nameof(Name));
         Raise(nameof(LabelText)); Raise(nameof(LabelVisibility)); Raise(nameof(LabelBrush)); Raise(nameof(HeadVisibility)); Raise(nameof(TableText));
         Raise(nameof(ActionVisibility)); Raise(nameof(ActionGlyph)); Raise(nameof(ActionLengthVisibility)); Raise(nameof(ActionLength));
         Raise(nameof(CardFileName)); Raise(nameof(ActionLineVisibility)); Raise(nameof(ActionLine));
@@ -138,6 +138,13 @@ public sealed class SlideItem : Observable
     bool _live;
     public bool IsLive { get => _live; set { if (Set(ref _live, value)) { Raise(nameof(LiveVisibility)); Raise(nameof(Name)); } } }
     public Visibility LiveVisibility => IsLive ? Visibility.Visible : Visibility.Collapsed;
+    int? _step;
+    /// <summary>The clicks that the live slide had for its builds; null when it is not live.</summary>
+    public int? Step { get => _step; set { if (Set(ref _step, value)) { Raise(nameof(BuildsText)); Raise(nameof(BuildsTip)); } } }
+    int Clicks => SlideBuilds.Of(Slide).Steps;
+    /// <summary>"3" for a slide that needs three clicks until all of it is there, and "1 of 3" when it is live.</summary>
+    public string BuildsText => Clicks is > 0 and var all ? Step is { } on ? $"{on} of {all}" : $"{all}" : "";
+    public string BuildsTip => Clicks is > 0 and var all ? Step is { } on ? on < all ? $"Build {on} of {all}. Next shows the next one" : $"All {all} builds ran. Next goes on" : all == 1 ? "1 build: Next runs it before the next slide" : $"{all} builds: Next runs them before the next slide" : "";
     bool _place;
     /// <summary>Taken last but not live now. A quiet frame shows where the arrow keys go on.</summary>
     public bool IsPlace { get => _place; set { if (Set(ref _place, value)) Raise(nameof(PlaceVisibility)); } }
@@ -457,7 +464,7 @@ public sealed partial class ShowPage : Page
 
     void Refresh()
     {
-        for (int i = 0; i < _slides.Count; i++) (_slides[i].IsLive, _slides[i].IsPlace) = (_live.IsLiveAt(i), _live.IsPlaceAt(i));
+        for (int i = 0; i < _slides.Count; i++) (_slides[i].IsLive, _slides[i].IsPlace, _slides[i].Step) = (_live.IsLiveAt(i), _live.IsPlaceAt(i), _live.BuildsAt(i)?.Step);
         Preview.Screen = _live.PreviewScreen;
         UpdateClearBar();
         UpdateScreens();
@@ -562,12 +569,11 @@ public sealed partial class ShowPage : Page
 
     bool InEditor() => FocusManager.GetFocusedElement(XamlRoot) is TextBox or PasswordBox or RichEditBox or ComboBox or Slider or AutoSuggestBox or NumberBox;
 
-    /// <summary>Moves through the whole service: past an item's last slide comes the next item's first. Returns false at either end.</summary>
+    /// <summary>Moves through the builds of the live slide and then through the whole service: past an item's last slide comes the next item's first. Returns false at either end.</summary>
     bool Step(int by)
     {
-        if (_live.SlideBeside(by) is not { } next || next >= _slides.Count) return false;
-        _anchor = _slides[next];
-        _live.TakeSlide(next, step: true);
+        if (!_live.Go(by)) return false;
+        if (_live.TakenIndex is >= 0 and var at && at < _slides.Count) _anchor = _slides[at];
         KeepLiveInView();
         return true;
     }

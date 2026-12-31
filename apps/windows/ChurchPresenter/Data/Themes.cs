@@ -257,13 +257,18 @@ public static class ThemeCatalog
         own.InsertRange(own.IndexOf(WordsOf(s)) + 1, above.Select(Copy));
         var given = For(s.Theme.Length > 0 ? s.Theme : s.Item?.Theme ?? "", s)?.MediaAction ?? "";
         var media = s.IsMedia || s.Media is { } has && has.Name != given ? s.Media : SourceCatalog.Find(to.MediaAction) is { } source ? new SlideMedia(source.Cue.Kind, to.MediaAction) : null;
-        return new(below.Select(Copy).Concat(own).ToList(), SlideSize.Fit(to.TextBox.Clone(), SlideSize.Normal, s.Size), media, s.Theme);
+        var style = SlideSize.Fit(to.TextBox.Clone(), SlideSize.Normal, s.Size);
+        // A theme with no builds for the words leaves those of the slide.
+        if ((style.ComesIn ?? style.GoesOut) is null) (style.ComesIn, style.GoesOut) = (WordsOf(s).ComesIn, WordsOf(s).GoesOut);
+        return new(below.Select(Copy).Concat(own).ToList(), style, media, s.Theme);
     }
 
     internal static void Put(Slide s, SlideLook look)
     {
         Put(s, look.Objects);
-        WordsOf(s).CopyStyleFrom(look.Style, geometry: true);
+        var words = WordsOf(s);
+        words.CopyStyleFrom(look.Style, geometry: true);
+        (words.ComesIn, words.GoesOut) = (look.Style.ComesIn, look.Style.GoesOut);
         (s.Media, s.Theme) = (look.Media, look.Theme);
     }
 

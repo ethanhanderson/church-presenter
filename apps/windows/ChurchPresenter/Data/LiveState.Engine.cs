@@ -53,18 +53,20 @@ public sealed partial class LiveState : IScriptHost
 
     public OutputSnapshot Snapshot() => new(
         Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>(),
-            Index = l.TakesSlides ? SpotOf(l.Key).Index : -1, Carried = l.TakesSlides ? SpotOf(l.Key).Carried : null, Stood = l.TakesSlides ? PlaceAt(SpotOf(l.Key).Index) : null }),
+            Index = l.TakesSlides ? SpotOf(l.Key).Index : -1, Carried = l.TakesSlides ? SpotOf(l.Key).Carried : null, Stood = l.TakesSlides ? PlaceAt(SpotOf(l.Key).Index) : null,
+            Step = l.TakesSlides ? StepsOf(SpotOf(l.Key), On(SpotOf(l.Key))).Step : 0, StepAt = l.TakesSlides ? SpotOf(l.Key).StepAt : LongAgo }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
             Taken = _layered.Layer, Cued = _cued.Index, InCue = _place == _cued, CueStood = PlaceAt(_cued.Index), Message = Messages.FirstOrDefault(m => m.IsShowing) };
 
     /// <summary>The slide at a place in the show, or null.</summary>
     public Slide? SlideAt(int index) => index >= 0 && index < Slides.Count ? Slides[index] : null;
 
-    void Commit(string summary, string glyph, OutputSnapshot? beforeMacro = null, ServiceItem? clock = null)
+    /// <param name="steps">The slide whose builds went on. Only the last of its builds is in the history.</param>
+    void Commit(string summary, string glyph, OutputSnapshot? beforeMacro = null, ServiceItem? clock = null, Slide? steps = null)
     {
         if (_batch > 0 || _dry) return;
-        if (clock is not null && History.Count > 0 && History[0].Clock == clock) History.RemoveAt(0);
-        History.Insert(0, new HistoryEntry { Summary = summary, Glyph = glyph, After = Snapshot(), BeforeMacro = beforeMacro, Clock = clock });
+        if (History.Count > 0 && (clock is not null && History[0].Clock == clock || steps is not null && History[0].Steps == steps)) History.RemoveAt(0);
+        History.Insert(0, new HistoryEntry { Summary = summary, Glyph = glyph, After = Snapshot(), BeforeMacro = beforeMacro, Clock = clock, Steps = steps });
         while (History.Count > 80) History.RemoveAt(History.Count - 1);
     }
 
@@ -80,7 +82,12 @@ public sealed partial class LiveState : IScriptHost
             l.FadeSeconds = st.Fade;
             (l.Area, l.Blend) = (st.Area, st.Blend);
             if (l.Kind == LayerKind.Props) { _props.Clear(); _props.AddRange(st.Props); }
-            if (l.TakesSlides) PutBack(SpotOf(l.Key), l.Kind == LayerKind.Slide ? o.LiveSlide : st.Index, st.Stood, l.Kind == LayerKind.Slide ? o.Carried : st.Carried);
+            if (l.TakesSlides)
+            {
+                PutBack(SpotOf(l.Key), l.Kind == LayerKind.Slide ? o.LiveSlide : st.Index, st.Stood, l.Kind == LayerKind.Slide ? o.Carried : st.Carried);
+                var spot = SpotOf(l.Key);
+                (spot.Steps, spot.Step) = (SlideBuilds.Of(On(spot)).Steps, st.Step); // The builds of that moment are over.
+            }
             if (st.Cue is { } c)
             {
                 bool changed = !_cues.TryGetValue(l.Key, out var old) || old.Title != c.Title;
@@ -689,7 +696,7 @@ public sealed partial class LiveState : IScriptHost
         foreach (var (spot, slide) in Spots.Zip(live))
         {
             int at = slide is null ? -1 : Slides.IndexOf(slide);
-            spot.Set(at, at < 0 ? slide : null);
+            spot.Set(at, at < 0 ? slide : null, keeps: true);
         }
         // The history points to places in the old running order, and an old delete or edit would come back into this one.
         Trash.Clear();
@@ -832,9 +839,8 @@ public sealed partial class LiveState : IScriptHost
     /// <summary>Takes the next or the previous slide, as the arrow keys do.</summary>
     void Step(int by)
     {
-        if (SlideBeside(by) is not { } at) { Skip(by > 0 ? "There is no next slide" : "There is no slide before this one"); return; }
-        TakeSlide(at, step: true);
-        Log($"Went to slide {NumberOf(at)} of {Slides[at].Item.Title}");
+        if (!Go(by)) { Skip(by > 0 ? "There is no next slide" : "There is no slide before this one"); return; }
+        Log($"Went to slide {NumberOf(TakenIndex)} of {TakenItem?.Title}{(BuildsAt(TakenIndex) is { } on ? $", build {on.Step} of {on.Steps}" : "")}");
     }
 
     /// <summary>The slides that a step can mean, by their places in the show; null when its item is not there. Next and Previous have none.</summary>

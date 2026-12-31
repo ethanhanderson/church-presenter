@@ -30,6 +30,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         InitializeComponent();
         Canvas.Behind = _ => PlanBuilder.Behind(_slide?.Background ?? default);
         Canvas.Connect(ObjList, Ins, Zoom, Tools, Versions, HoldTo.Middle);
+        Builds.Picked += o => Canvas.Selection.Only(Canvas.Objects?.FirstOrDefault(x => x.Whole == o));
         // The words of the slides come into this box, so what is there is only a sample.
         Ins.IsSample = o => o.Whole == TextBoxOf(_slide)?.Whole;
         // The slides take the look of their words from this box.
@@ -150,6 +151,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
         ApplyPreview();
         SyncCanvas();
         SyncPanel();
+        Builds.Show(_slide?.Objects);
         ShowSelection();
         UpdateButtons();
     }

@@ -125,6 +125,7 @@ public sealed partial class EditorCanvas : UserControl
 
     void OnObjectsChanged()
     {
+        _plays = null;
         EndDrag();
         EndTyping();
         _giving = true;
@@ -171,7 +172,7 @@ public sealed partial class EditorCanvas : UserControl
     public void DrawPicture()
     {
         if (!_following) return;
-        _frame = Plan?.Invoke(_builder) ?? _builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters, FrameSize);
+        _frame = Plan?.Invoke(_builder) ?? (_plays is { } at && Objects is { } all ? _builder.Playing(at, Behind?.Invoke(_builder) ?? [], all, Filters, FrameSize) : _builder.Canvas(Behind?.Invoke(_builder) ?? [], Objects ?? [], Filters, FrameSize));
         ShowPicture();
         PictureChanged?.Invoke();
     }

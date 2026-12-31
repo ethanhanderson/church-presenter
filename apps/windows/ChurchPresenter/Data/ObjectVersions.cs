@@ -19,7 +19,7 @@ public sealed class ObjectVersions : IEquatable<ObjectVersions>
     internal sealed record Part(string Name, Type Type, Func<object, object?> Get, Action<object, object?> Set);
 
     // What is not here can differ, so a new property of an object can too.
-    static readonly string[] Shared = [nameof(CanvasObject.StyleOwn), nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions), nameof(CanvasObject.GroupKey), nameof(CanvasObject.Within)];
+    static readonly string[] Shared = [nameof(CanvasObject.StyleOwn), nameof(CanvasObject.Kind), nameof(CanvasObject.Name), nameof(CanvasObject.Text), nameof(CanvasObject.Marks), nameof(CanvasObject.IsLocked), nameof(CanvasObject.IsHidden), nameof(CanvasObject.IsSlideText), nameof(CanvasObject.FromTheme), nameof(CanvasObject.Versions), nameof(CanvasObject.GroupKey), nameof(CanvasObject.Within), nameof(CanvasObject.ComesIn), nameof(CanvasObject.GoesOut)];
 
     static readonly Lazy<Dictionary<string, Part>> Table = new(() => ContentJson.Info(typeof(CanvasObject)).Properties
         .Where(p => p is { Get: not null, Set: not null } && !Shared.Contains(((MemberInfo)p.AttributeProvider!).Name))

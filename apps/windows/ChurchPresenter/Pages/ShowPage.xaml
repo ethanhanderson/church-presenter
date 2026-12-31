@@ -107,6 +107,7 @@
                             <FontIcon Glyph="{x:Bind ActionGlyph, Mode=OneWay}" FontSize="12" Foreground="White" VerticalAlignment="Center" />
                             <TextBlock Text="{x:Bind ActionLine, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" Typography.NumeralAlignment="Tabular" />
                         </StackPanel>
+                        <TextBlock Text="{x:Bind BuildsTip, Mode=OneWay}" Visibility="{x:Bind controls:Ui.Has(BuildsTip), Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" Margin="0,4,0,0" Typography.NumeralAlignment="Tabular" />
                         <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0" Visibility="{x:Bind NotesVisibility}">
                             <FontIcon Glyph="&#xE70B;" FontSize="12" Foreground="White" VerticalAlignment="Center" />
                             <TextBlock Text="{x:Bind Slide.Notes}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="White" FontStyle="Italic" TextWrapping="Wrap" />

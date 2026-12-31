@@ -48,7 +48,7 @@ public sealed partial class LiveState
         foreach (var from in SlideSpots)
         {
             if (On(from) is not { } slide || SpotOf(slide.Item) is var to && to == from || L(from.Layer).IsLocked || L(to.Layer).IsLocked) continue;
-            var (index, carried, on) = (from.Index, from.Carried, L(from.Layer).IsOn);
+            var (index, carried, on, step, stepAt) = (from.Index, from.Carried, L(from.Layer).IsOn, (from.Steps, from.Step), from.StepAt);
             from.Set(-1);
             L(from.Layer).IsOn = false;
             if (_place == from) _place = to;
@@ -56,6 +56,7 @@ public sealed partial class LiveState
             // A cleared slide must not take the place of one that the other layer shows.
             if (!on && L(to.Layer).IsOn) break;
             to.Set(index, carried);
+            ((to.Steps, to.Step), to.StepAt) = (step, stepAt);
             (L(to.Layer).Content, L(to.Layer).IsOn) = (L(from.Layer).Content, on);
             break;
         }

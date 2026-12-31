@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using Microsoft.UI.Input;
@@ -82,12 +83,29 @@ public sealed partial class EditorCanvas
     // ---- Playing ----
 
     /// <summary>Something on the canvas changes as it goes live, so there is something to play.</summary>
-    internal bool CanPlay => _following && ((Objects?.Any(o => o.IsOnCanvas && o.FollowsLive) ?? false) || Filters.Any(f => f.Values?.FollowsLive == true));
+    internal bool CanPlay => _following && ((Objects?.Any(o => o.IsOnCanvas && o.FollowsLive || (o.ComesIn ?? o.GoesOut) is not null) ?? false) || Filters.Any(f => f.Values?.FollowsLive == true));
 
-    /// <summary>Shows what happens as the picture goes live, from its start.</summary>
+    /// <summary>When the builds began to play; null when all objects show, as they do for an edit.</summary>
+    double? _plays;
+    DispatcherTimer? _playEnd;
+
+    /// <summary>Shows what happens as the picture goes live, from its start: one build after the other, and then all objects again.</summary>
     internal void Play()
     {
-        _builder.Since = FrameClock.Now;
+        double now = FrameClock.Now;
+        _builder.Since = now;
+        double length = SlideBuilds.Of(Objects ?? [], alone: true) is { Events.Count: > 0 } builds ? builds.Length(0) : 0;
+        _plays = length > 0 ? now : null;
+        _playEnd?.Stop();
+        if (length > 0) (_playEnd = Ui.Pause((int)(length * 1000) + 1000, EndPlay)).Start();
+        DrawPicture();
+    }
+
+    void EndPlay()
+    {
+        _playEnd?.Stop();
+        if (_plays is null) return;
+        _plays = null;
         DrawPicture();
     }
 }

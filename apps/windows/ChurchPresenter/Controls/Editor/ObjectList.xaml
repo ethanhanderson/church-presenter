@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:data="using:ChurchPresenter.Data"
+    xmlns:controls="using:ChurchPresenter.Controls"
     xmlns:local="using:ChurchPresenter.Controls.Editor">
     <!-- The objects on the canvas, top first, each with hide and lock toggles. A group has its objects under it. A drag or the buttons change the order. A TreeView cannot select several rows with Ctrl and Shift, so this is a list with indents. -->
     <UserControl.Resources>
@@ -27,6 +28,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Button Style="{StaticResource BarButtonStyle}" MinWidth="24" Width="24" Padding="0" Margin="-4,0,0,0" Visibility="{x:Bind IsGroup}" Tag="{x:Bind}" Click="OnFold"
                                 AutomationProperties.Name="{x:Bind FoldName}" ToolTipService.ToolTip="{x:Bind FoldName}">
@@ -34,14 +36,15 @@
                         </Button>
                         <FontIcon Grid.Column="1" Glyph="{x:Bind Object.Glyph, Mode=OneWay}" FontSize="16" Margin="0,0,8,0" Opacity="{x:Bind local:ObjectList.Strength(Object.Show), Mode=OneWay}" Style="{StaticResource SecondaryIconStyle}" />
                         <TextBlock Grid.Column="2" Text="{x:Bind Object.Name, Mode=OneWay}" Opacity="{x:Bind local:ObjectList.Strength(Object.Show), Mode=OneWay}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <Border Grid.Column="3" Style="{StaticResource EditorVersionDotStyle}" Margin="0,0,4,0" Visibility="{x:Bind Object.Differs, Mode=OneWay}" ToolTipService.ToolTip="Not the same on all screens" />
-                        <ToggleButton Grid.Column="4" Tag="{x:Bind}" Click="OnHide" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                        <TextBlock Grid.Column="3" Text="{x:Bind Builds}" Visibility="{x:Bind controls:Ui.Has(Builds)}" Style="{StaticResource EditorHintTextStyle}" Margin="4,0" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" ToolTipService.ToolTip="{x:Bind BuildsTip}" />
+                        <Border Grid.Column="4" Style="{StaticResource EditorVersionDotStyle}" Margin="0,0,4,0" Visibility="{x:Bind Object.Differs, Mode=OneWay}" ToolTipService.ToolTip="Not the same on all screens" />
+                        <ToggleButton Grid.Column="5" Tag="{x:Bind}" Click="OnHide" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
                                       IsChecked="{x:Bind Object.IsHidden, Mode=OneWay}"
                                       AutomationProperties.Name="{x:Bind local:ObjectList.HideName(Object.Name), Mode=OneWay}"
                                       ToolTipService.ToolTip="Hide in the editor">
                             <FontIcon Glyph="{x:Bind local:ObjectList.EyeGlyph(Object.IsHidden), Mode=OneWay}" FontSize="14" />
                         </ToggleButton>
-                        <ToggleButton Grid.Column="5" Tag="{x:Bind}" Click="OnLock" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
+                        <ToggleButton Grid.Column="6" Tag="{x:Bind}" Click="OnLock" Style="{StaticResource BarToggleStyle}" MinWidth="32" Width="32" Padding="0"
                                       IsChecked="{x:Bind Object.IsLocked, Mode=OneWay}"
                                       AutomationProperties.Name="{x:Bind local:ObjectList.LockName(Object.Name), Mode=OneWay}"
                                       ToolTipService.ToolTip="Lock">

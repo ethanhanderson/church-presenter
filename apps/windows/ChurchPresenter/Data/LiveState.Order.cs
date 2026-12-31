@@ -192,7 +192,7 @@ public sealed partial class LiveState
         var after = ItemsAfter(item);
         SectionOf(item)!.Remove(item);
         Library.LeaveService(item);
-        foreach (var (spot, slide) in held) { spot.Set(-1, slide); spot.After = after; }
+        foreach (var (spot, slide) in held) { spot.Set(-1, slide, keeps: true); spot.After = after; }
     }
 
     /// <summary>Puts an independent copy of the item right after it, as one undo step. Returns the copy.</summary>

@@ -18,6 +18,7 @@ public sealed partial class SlideThumbnail : UserControl
     public bool Compact { get => (bool)GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
 
     public bool IsCue(SlideItem? item) => item?.Slide.Item.Kind == Data.ItemKind.Cue;
+    public bool HasBuilds(string? text) => !string.IsNullOrEmpty(text);
     public static string KeyTip(string? key) => string.IsNullOrEmpty(key) ? "" : $"Hot key {key}";
 
     public SlideThumbnail() => InitializeComponent();

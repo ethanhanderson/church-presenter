@@ -427,7 +427,7 @@ public sealed partial class LiveState
         var lastLook = _lastLook;
         var variables = Variables.Select(v => (v.Name, v.Value)).ToList();
         // The slides that go on by themselves must not start their seconds again.
-        var spots = Spots.Select(spot => (Spot: spot, spot.Index, spot.Carried, spot.Wanted, spot.Left, spot.Held, spot.After)).ToList();
+        var spots = Spots.Select(spot => (Spot: spot, spot.Index, spot.Carried, spot.Wanted, spot.Left, spot.Held, spot.After, spot.Steps, spot.Step, spot.StepAt)).ToList();
         _drySkips.Clear();
         var notes = new List<string>();
         OutputSnapshot after;
@@ -442,7 +442,7 @@ public sealed partial class LiveState
         finally
         {
             RestoreCore(before);
-            foreach (var s in spots) (s.Spot.Index, s.Spot.Carried, s.Spot.Wanted, s.Spot.Left, s.Spot.Held, s.Spot.After) = (s.Index, s.Carried, s.Wanted, s.Left, s.Held, s.After);
+            foreach (var s in spots) (s.Spot.Index, s.Spot.Carried, s.Spot.Wanted, s.Spot.Left, s.Spot.Held, s.Spot.After, s.Spot.Steps, s.Spot.Step, s.Spot.StepAt) = (s.Index, s.Carried, s.Wanted, s.Left, s.Held, s.After, s.Steps, s.Step, s.StepAt);
             foreach (var l in Layers) (l.IsLocked, l.Held) = locks[l.Key];
             foreach (var (msg, showing, left) in messages) { msg.IsShowing = showing; msg.HideLeft = left; }
             (_lastClear, _lastLook) = (lastClear, lastLook);

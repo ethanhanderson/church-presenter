@@ -185,14 +185,14 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
             case LayerKind.Media:
                 return [Media(layer.Key, st.Cue, all, 0)];
             case LayerKind.Slide:
-                return Slide(o.SlideOn(layer.Key), look, w, h);
+                return Building(st, o.SlideOn(layer.Key), s => Slide(s, look, w, h));
             case LayerKind.Announcements:
             case LayerKind.Slides:
                 // A shader of such a slide shows the words of that slide. The announcements have no short form for a lower third.
                 var live = _live;
                 var shown = o.SlideOn(layer.Key);
                 if (live is not null) _live = live with { Words = shown?.Text ?? "", Title = shown?.Item.Title ?? "" };
-                var items = layer.Kind == LayerKind.Slides ? Slide(shown, look, w, h) : OwnSlide(shown, look, w, h);
+                var items = Building(st, shown, s => layer.Kind == LayerKind.Slides ? Slide(s, look, w, h) : OwnSlide(s, look, w, h));
                 _live = live;
                 return items;
             case LayerKind.Messages:
@@ -326,9 +326,12 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         room.Layout is null && ObjectLayout.Of(all, Shows, room.More.W, room.More.H, room.More.X, room.More.Y) is { } layout ? (layout.Items, room with { Layout = layout }) : (all.All(Shows) ? all : all.Where(Shows).ToList(), room);
 
     /// <summary>One object, or a group that makes one picture.</summary>
-    PlanItem Piece(CanvasObject o, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra)
+    PlanItem Piece(CanvasObject o, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra) =>
+        EventsOf(o) is { Count: > 0 } events ? Built(o, words, room, events, (lines, said) => o.Kind == CanvasKind.Group ? Group(o, words, room) : Object(o, said, room, null, lines))
+        : o.Kind == CanvasKind.Group ? Group(o, words, room, extra) : Object(o, words(o), room, extra?.Invoke(o));
+
+    PlanItem Group(CanvasObject o, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra = null)
     {
-        if (o.Kind != CanvasKind.Group) return Object(o, words(o), room, extra?.Invoke(o));
         var (area, wide) = room.Around(o);
         return new EffectItem(wide, wide, [new EffectStep(wide, Objects(room.Layout!.Members(o), words, room, wide, null, extra), "", ShaderValues.None), .. Filters(o, wide, area)]) { Opacity = o.Opacity };
     }
@@ -369,9 +372,9 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         foreach (var o in all)
         {
             var area = o.Kind == CanvasKind.Group ? room.Around(o).Wide : room.Of(o);
-            if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => s with { HoldsEdge = true, Opacity = o.Opacity }));
-            else if (MaterialOf(o) is not null && !HasFilters(o) && !o.HasPaint) steps.Add(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend });
-            else if (IsCode(o)) steps.Add(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend });
+            if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => Timed(s with { HoldsEdge = true, Opacity = o.Opacity }, o)));
+            else if (MaterialOf(o) is not null && !HasFilters(o) && !o.HasPaint) steps.Add(Timed(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend }, o));
+            else if (IsCode(o)) steps.Add(Timed(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend }, o));
             else steps.Add(new(area, [Piece(o, words, room, extra)], "", ShaderValues.None) { Blend = o.Blend });
         }
         return [.. steps];
@@ -436,14 +439,16 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// The objects of a slide as they are after <see cref="ThemeCatalog.Apply"/>, without a change of the slide: the words get the style and
     /// the place of the theme slide, and its other objects take the place of those of the slide's own theme.
     /// </summary>
-    static List<CanvasObject> InTheme(Slide slide, ThemeSlide theme, Look? look)
+    List<CanvasObject> InTheme(Slide slide, ThemeSlide theme, Look? look)
     {
+        _copies.Clear();
         var style = theme.TextBox.In(look);
         var words = style.Clone();
         words.Said = slide.Objects.First(o => o.IsSlideText).Said;
         (words.IsSlideText, words.Owner) = (true, slide); // After the text, because then a change of the text is an edit of the slide.
         var size = slide.Size;
-        var own = slide.Objects.Where(o => !o.FromTheme).Select(o => o.IsSlideText ? words : size.IsNormal ? o : SlideSize.Fit(o.Clone(), size, SlideSize.Normal)).ToList();
+        CanvasObject Copy(CanvasObject o, CanvasObject copy) { _copies[copy] = o; return copy; }
+        var own = slide.Objects.Where(o => !o.FromTheme).Select(o => o.IsSlideText ? Copy(o, words) : size.IsNormal ? o : Copy(o, SlideSize.Fit(o.Clone(), size, SlideSize.Normal))).ToList();
         var (below, above) = theme.Layers();
         own.InsertRange(own.IndexOf(words) + 1, above.Select(o => o.In(look)));
         return [.. below.Select(o => o.In(look)), .. own];
@@ -502,7 +507,8 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
 
     /// <summary>One object of a slide or a shader. The outline and the shadow grow with the text size.</summary>
     /// <param name="extra">Shows in the box of the object, and turns with it.</param>
-    PlanItem Object(CanvasObject o, string words, Room room, Items<PlanItem>? extra = null)
+    /// <param name="lines">Only these lines of the words, and nothing of their box; null for all of the object.</param>
+    PlanItem Object(CanvasObject o, string words, Room room, Items<PlanItem>? extra = null, (int From, int To)? lines = null)
     {
         var area = room.Of(o);
         var parts = new List<PlanItem>();
@@ -518,16 +524,16 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         else if (IsRound(o) && MaterialOf(o) is null) parts.Add(new BoxItem(area, new(o.Fill), 0, o.StrokeWidth, o.StrokeWidth > 0 ? o.StrokeColor : default) { IsRound = true });
         else if (o.Kind == CanvasKind.Shape && (o.Form != ShapeForm.Box || MaterialOf(o) is not null)) { var step = Shape(o, area); parts.Add(new EffectItem(step.Area, step.Area, [step])); }
         else if (o.Kind == CanvasKind.Shape && o.StrokeWidth > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius, o.StrokeWidth, o.StrokeColor));
-        else if (o.Fill.A > 0) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));
+        else if (o.Fill.A > 0 && lines is null) parts.Add(new BoxItem(area, new(o.Fill), o.CornerRadius));
         TextItem? text = null;
         bool over = false;
         if (o.Kind == CanvasKind.Text && words.Length > 0)
         {
             // On the stage a timer that is over its time is red, and everybody sees it from far away.
             over = _isStage && _live?.IsOver(o.Text) == true;
-            text = Letters(o, words, area, over);
+            text = Letters(o, words, area, over) with { Only = lines };
         }
-        if (o.HasPaint) parts = Painted(o, area, parts, text, over ? Rgb(0xFF6B6B) : null, room.Depth);
+        if (o.HasPaint) parts = Painted(o, area, parts, text, over ? Rgb(0xFF6B6B) : null, room.Depth, lines is not null);
         else if (text is not null) parts.Add(text);
         if (extra is not null) parts.AddRange(extra);
         // The code of a shape draws its turn. Another turn here would double it.

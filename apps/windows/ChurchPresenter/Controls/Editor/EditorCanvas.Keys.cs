@@ -26,7 +26,7 @@ public sealed partial class EditorCanvas
         KeyDown += OnKeyDown;
         KeyUp += (_, e) => { if (_nudge is not null) _nudgeRest.Start(); if (e.Key == VirtualKey.Space) { _space = false; Point(null, null); } };
         LostFocus += (_, _) => { EndNudge(); EndFade(); _space = false; };
-        Selection.Changing += () => { EndNudge(); EndFade(); };
+        Selection.Changing += () => { EndNudge(); EndFade(); EndPlay(); };
         View.ContextRequested += OnContext;
         StartDrop();
     }

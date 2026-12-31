@@ -37,6 +37,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         SlideCanvas.SelectionChanged += (_, o) => SetObject(o);
         SlideCanvas.Connect(ObjList, ObjInspector, Zoom, Tools, Versions, HoldTo.Middle);
         Versions.Picked += ShowObjects;
+        Builds.Picked += o => SlideCanvas.Selection.Only(SlideCanvas.Objects?.FirstOrDefault(x => x.Whole == o));
         // Before the list, which has its own use for the arrow keys.
         SlideList.PreviewKeyDown += OnSlideKey;
         _notesRest = Ui.Pause(1000, KeepNotes);
@@ -598,6 +599,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         HotKeyHelp.Visibility = HotKeyNote.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
         Say(SlideBackground, "Background", BackgroundOf(slide));
         SlideTransition.Place = TransitionPlace.Of(new[] { slide });
+        Builds.Show(slide.Objects);
         FillActions(slide);
     }
 

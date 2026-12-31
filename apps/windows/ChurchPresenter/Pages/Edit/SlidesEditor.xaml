@@ -263,6 +263,7 @@
                                 </DropDownButton>
                             </StackPanel>
                             <controls:TransitionField x:Name="SlideTransition" AutomationProperties.AutomationId="SlideTransition" />
+                            <editor:BuildList x:Name="Builds" />
                             <!--
                                 Slide actions, after the media action. A ListView, so the actions reorder by drag as in the
                                 WinUI Gallery's reorder sample; each row has a More menu (Change, Move up, Move down, Remove)
@@ -309,7 +310,7 @@
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
-                <editor:ObjectInspector x:Name="ObjInspector">
+                <editor:ObjectInspector x:Name="ObjInspector" HasBuilds="True">
                     <editor:ObjectInspector.Footer>
                         <StackPanel x:Name="ApplyPanel" Padding="16" Spacing="8">
                             <ComboBox x:Name="ApplyScope" Header="Apply this style to" HorizontalAlignment="Stretch" SelectedIndex="0" AutomationProperties.AutomationId="ApplyScope">

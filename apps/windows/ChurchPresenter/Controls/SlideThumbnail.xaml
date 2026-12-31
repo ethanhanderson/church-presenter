@@ -63,5 +63,13 @@
         <Border x:Name="LengthBadge" Style="{StaticResource ThumbBadgeStyle}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="5" Visibility="{x:Bind Item.ActionLengthVisibility, Mode=OneWay}">
             <TextBlock Text="{x:Bind Item.ActionLength, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
         </Border>
+        <!-- The clicks that the slide needs for its builds, and how many it had. It loads only for a slide with builds. -->
+        <Border x:Name="BuildsBadge" x:Load="{x:Bind HasBuilds(Item.BuildsText), Mode=OneWay}" Style="{StaticResource ThumbBadgeStyle}" Padding="4,2" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="5" ToolTipService.ToolTip="{x:Bind Item.BuildsTip, Mode=OneWay}"
+                AutomationProperties.AutomationId="SlideBuildsBadge" AutomationProperties.Name="{x:Bind Item.BuildsTip, Mode=OneWay}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <FontIcon Glyph="&#xE893;" FontSize="10" Foreground="White" />
+                <TextBlock Text="{x:Bind Item.BuildsText, Mode=OneWay}" FontSize="11" Foreground="White" Typography.NumeralAlignment="Tabular" />
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

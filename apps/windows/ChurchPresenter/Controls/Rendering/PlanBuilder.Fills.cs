@@ -29,10 +29,11 @@ sealed partial class PlanBuilder
     /// <summary>An object with fills in lists, or with a border that is not a plain one, from the back to the front.</summary>
     /// <param name="content">The picture, the shader or the live picture of the object. It is over the fills and under the border.</param>
     /// <param name="words">The words with their plain look; null when there are none.</param>
+    /// <param name="bare">The words without the fills of their box.</param>
     /// <param name="alarm">The one color of words that must be seen, such as a timer that is over.</param>
-    List<PlanItem> Painted(CanvasObject o, Rect area, List<PlanItem> content, TextItem? words, Color? alarm, int depth)
+    List<PlanItem> Painted(CanvasObject o, Rect area, List<PlanItem> content, TextItem? words, Color? alarm, int depth, bool bare = false)
     {
-        var parts = new List<PlanItem>(Layers(o.Paints(PaintPart.Box), BoxOf(o, area), depth));
+        var parts = new List<PlanItem>(bare ? [] : Layers(o.Paints(PaintPart.Box), BoxOf(o, area), depth));
         parts.AddRange(content);
         if (o.Kind != CanvasKind.Text)
         {
@@ -41,20 +42,20 @@ sealed partial class PlanBuilder
             return parts;
         }
         if (words is null) return parts;
-        var bare = words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Shadow = default, ShadowX = 0, ShadowY = 0, ShadowBlur = 0, Marks = [.. NoColor(words.Marks)] };
-        if (words.Shadow.A > 0) parts.Add(words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Marks = bare.Marks });
+        var plain = words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Shadow = default, ShadowX = 0, ShadowY = 0, ShadowBlur = 0, Marks = [.. NoColor(words.Marks)] };
+        if (words.Shadow.A > 0) parts.Add(words with { Color = Colors.Transparent, Outline = 0, OutlineColor = default, Marks = plain.Marks });
         var fills = alarm is { } red ? new[] { FillUse.Of(red) } : o.Paints(PaintPart.Words);
         bool full = fills.Any(IsFull);
         if (words.Outline > 0)
         {
             double k = words.Outline / o.StrokeWidth;
-            var line = bare with { Outline = words.Outline, OutlinePlace = o.StrokePlace, Dash = (o.StrokeDash * k, GapOf(o) * k), IsHollow = !full };
+            var line = plain with { Outline = words.Outline, OutlinePlace = o.StrokePlace, Dash = (o.StrokeDash * k, GapOf(o) * k), IsHollow = !full };
             parts.AddRange(Layers(o.Paints(PaintPart.Border), new(Wider(area, words.Outline), (c, ramp) => line with { OutlineColor = c, OutlineRamp = ramp }), depth));
         }
         var safe = Color.FromArgb(255, o.TextColor.R, o.TextColor.G, o.TextColor.B);
-        parts.AddRange(Layers(fills, new(area, (c, ramp) => bare with { Color = c, Ramp = ramp }) { Safe = fills.Any(f => f.Kind is FillKind.Color or FillKind.Linear or FillKind.Radial && IsFull(f)) ? null : safe }, depth));
+        parts.AddRange(Layers(fills, new(area, (c, ramp) => plain with { Color = c, Ramp = ramp }) { Safe = fills.Any(f => f.Kind is FillKind.Color or FillKind.Linear or FillKind.Radial && IsFull(f)) ? null : safe }, depth));
         // Words with a color of their own are over the fills of the rest.
-        if (words.Marks.Any(m => m.Color is not null)) parts.Add(bare with { Marks = words.Marks });
+        if (words.Marks.Any(m => m.Color is not null)) parts.Add(plain with { Marks = words.Marks });
         return parts;
     }
 

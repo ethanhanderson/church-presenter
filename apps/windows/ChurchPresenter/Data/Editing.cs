@@ -186,6 +186,12 @@ public sealed partial class CanvasObject : Observable
     /// <summary>How the object mixes with what is below it.</summary>
     [SkipEmpty] public PictureBlend Blend { get => _blend; set => Set(ref _blend, value); }
 
+    ObjectBuild? _comes, _goes;
+    /// <summary>On a slide: how the object comes in after the slide. Null for an object that comes with it. See <see cref="SlideBuilds"/>.</summary>
+    [SkipEmpty] public ObjectBuild? ComesIn { get => _comes; set => Set(ref _comes, value); }
+    /// <summary>On a slide: how the object leaves before the slide does. Null for one that stays.</summary>
+    [SkipEmpty] public ObjectBuild? GoesOut { get => _goes; set => Set(ref _goes, value); }
+
     /// <summary>The slide whose words this object holds; null for other objects.</summary>
     [JsonIgnore] public Slide? Owner { get => _whole is null ? field : _whole.Owner; set; }
     /// <summary>True for the one text object that holds the slide's words.</summary>
@@ -203,6 +209,7 @@ public sealed partial class CanvasObject : Observable
         Form = Form, Points = Points, Depth = Depth, Material = Material, Source = Source, Show = Show, ShowFor = ShowFor,
         X = X, Y = Y, W = W, H = H, Rotation = Rotation, Flip = Flip, Opacity = Opacity, IsLocked = IsLocked, IsHidden = IsHidden, FromTheme = FromTheme, Versions = Versions,
         GroupKey = GroupKey, Within = Within, Stack = Stack, Gap = Gap, StackAlign = StackAlign, HoldX = HoldX, HoldY = HoldY,
+        ComesIn = ComesIn, GoesOut = GoesOut,
     }.WithStyleOf(this);
 
     CanvasObject WithStyleOf(CanvasObject other) { CopyStyleFrom(other, false); return this; }

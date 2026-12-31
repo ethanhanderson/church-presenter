@@ -64,6 +64,9 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     /// <summary>True while something moves or loads, so the next frame differs from this one.</summary>
     public bool Moves { get; private set; } = true;
+    /// <summary>The time of the frame that is drawn now, for the parts that move only for a while.</summary>
+    sealed class Frame { public double Time; }
+    readonly Frame _now = new();
     /// <summary>True when the last frame had every picture of the plan.</summary>
     public bool IsReady => _layers.TrueForAll(l => l is { Next: null, Now: null or { Late: false }, Mask: null or { Late: false } }) && _inner.Values.All(i => i.Painter.IsReady);
 
@@ -129,6 +132,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         if (_plan is not { } plan) { ds.Clear(Colors.Black); return; }
         Moves = false;
+        _now.Time = time;
         Advance(time);
         try { Paint(ds, plan, time); } finally { Tidy(); }
     }
@@ -341,6 +345,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         /// <summary>A picture came too late, so the textures must be made again when it is there.</summary>
         public bool Late;
         public bool Moves => Parts.Exists(p => p.Moves);
+        /// <summary>It moved when it was drawn last, so a picture of it is not its last one.</summary>
+        public bool Moved;
         public bool Sees => Parts.Exists(p => p.Sees);
         public void Dispose() { foreach (var p in Parts) p.Dispose(); Parts = []; }
     }
@@ -431,8 +437,22 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         public override void Dispose() { foreach (var p in parts) p.Dispose(); }
     }
 
+    /// <summary>A part of a slide that comes and leaves. A transition that is not ready is a fade.</summary>
+    sealed partial class StayPart(StayItem stay, List<Part> parts, Frame now, Func<PlanMove, Runner?> run) : Part
+    {
+        public Stay Stay => stay.Stay;
+        public Rect Area => stay.Area;
+        public List<Part> Parts => parts;
+        Runner? _in, _out;
+        /// <summary>The code of a transition, which is made only for a build that runs.</summary>
+        public Runner? Of(bool goes) => goes ? _out ??= run(Stay.Out) : _in ??= run(Stay.In);
+        public override bool Moves => Stay.Moves(now.Time) || Stay.Shows(now.Time) && parts.Exists(p => p.Moves);
+        public override bool Sees => parts.Exists(p => p.Sees);
+        public override void Dispose() { foreach (var p in parts) p.Dispose(); _in?.Dispose(); _out?.Dispose(); }
+    }
+
     /// <summary>A picture from steps. It is made again in each frame only when a step moves.</summary>
-    sealed partial class EffectPart(EffectItem effect, Space inside, List<Step> steps) : Part
+    sealed partial class EffectPart(EffectItem effect, Space inside, List<Step> steps, Frame now) : Part
     {
         public EffectItem Effect => effect;
         public Space Inside => inside;
@@ -441,7 +461,9 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         /// <summary>The time of the frame that Picture is for.</summary>
         public double At = double.NaN;
         public override bool Sees => effect.Sees;
-        public override bool Moves { get; } = steps.Exists(s => s.Parts?.Exists(p => p.Moves) == true || s.Runner?.Moves == true);
+        /// <summary>It moved when Picture was made.</summary>
+        public bool Moved;
+        public override bool Moves => steps.Exists(s => s.Parts?.Exists(p => p.Moves) == true || s.Runner?.Moves == true || s.Plan.Stay?.Moves(now.Time) == true);
         public override void Dispose() { foreach (var s in steps) s.Dispose(); Picture?.Dispose(); }
     }
 
@@ -755,16 +777,16 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     /// <summary>Draws content on a picture of its own. Content that stands still draws once. Returns whether it drew.</summary>
     bool Fill(ref CanvasRenderTarget? picture, ref Content? holds, Content? content, Space space, double time, Behind[] below)
     {
-        if (picture is not null && ReferenceEquals(holds, content) && content is not ({ Moves: true } or { Sees: true })) return false;
+        if (picture is not null && ReferenceEquals(holds, content) && content is not ({ Moves: true } or { Moved: true } or { Sees: true })) return false;
         picture ??= Target(space.W, space.H);
         using (var ds = picture.CreateDrawingSession()) ds.Clear(Colors.Transparent);
-        if (content is not null) Onto(picture, content.Parts, 1, space, time, below);
+        if (content is not null) { Onto(picture, content.Parts, 1, space, time, below); content.Moved = content.Moves; }
         holds = content;
         return true;
     }
 
     /// <summary>Something that a layer waits for also when it shows nothing yet, because without it there is only an empty box.</summary>
-    static bool Waits(Items<PlanItem> items) { foreach (var i in items.Span) if (i is VideoItem or EffectItem or FrameItem || i is GroupItem g && Waits(g.Items)) return true; return false; }
+    static bool Waits(Items<PlanItem> items) { foreach (var i in items.Span) if (i is VideoItem or EffectItem or FrameItem || i is GroupItem g && Waits(g.Items) || i is StayItem { Stay.IsLater: false } s && Waits(s.Items)) return true; return false; }
 
     /// <summary>Starts to load what these items need. Returns true when all of it is there.</summary>
     bool Prepare(Items<PlanItem> items)
@@ -781,6 +803,8 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             case PictureItem p: return Find(p.File, p.Area, p.Scale).IsCompleted;
             case VideoItem v: return VideoDeck.HasFrame(v.Video) && (v.Still.Length == 0 || Find(v.Still, v.Area, v.Scale).IsCompleted);
             case GroupItem g: return Prepare(g.Items);
+            // What waits for a click loads now, but the slide does not wait for it.
+            case StayItem s: return Prepare(s.Items) & Ready(s.Stay.In) & Ready(s.Stay.Out) || s.Stay.IsLater;
             case MixItem m: return Prepare(m.From) & Prepare(m.To) & (m.Move.Code.Length == 0 || ShaderSpeed.IsReady(m.Move.Code, m.Move.Values));
             case EffectItem e:
                 bool ready = true;
@@ -788,9 +812,10 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 return ready;
             default: return true;
         }
+        static bool Ready(PlanMove m) => m.Code.Length == 0 || ShaderSpeed.IsReady(m.Code, m.Values);
     }
 
-    static bool IsStill(PlanItem i) => i is not (EffectItem or VideoItem or MixItem or FrameItem) && !(i is GroupItem g && g.Items.Any(x => !IsStill(x)));
+    static bool IsStill(PlanItem i) => i is not (EffectItem or VideoItem or MixItem or FrameItem or StayItem) && !(i is GroupItem g && g.Items.Any(x => !IsStill(x)));
 
     void Make(Content c, bool late)
     {
@@ -818,6 +843,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                     GroupItem g => new GroupPart(g, Parts(g.Items, space)),
                     MixItem m => MixOf(m, Inside(m.Area, m.Area, space, 1080)),
                     FrameItem f => FrameOf(f, space),
+                    StayItem s => StayOf(s, space),
                     _ => EffectOf((EffectItem)item, space),
                 };
                 part.Item = item;
@@ -860,7 +886,15 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             Rect box = new((s.Box.X - s.Area.X) / s.Area.Width, (s.Box.Y - s.Area.Y) / s.Area.Height, s.Box.Width / s.Area.Width, s.Box.Height / s.Area.Height);
             steps.Add(new(s, null, new(program, s.Code, s.Values, w, h, box, inside.M.M22 * k, s.HoldsEdge, s.Shape), w, h));
         }
-        return new(e, inside, steps);
+        return new(e, inside, steps, _now);
+    }
+
+    StayPart StayOf(StayItem s, Space space)
+    {
+        var to = Whole(space.Of(s.Area));
+        var room = new Space(Size(to.Width), Size(to.Height), space.M);
+        // One unit of the picture is as many pixels as in the picture around it, or a blur would be weaker on a small thing.
+        return new(s, s.Stay.IsLater ? [] : Parts(s.Items, space), _now, m => m.Seconds > 0 && Ready(m, room) is { } ready ? new Runner(ready.Program, ready.Move.Code, ready.Move.Values, room.W, room.H, new(0, 0, 1, 1), Math.Abs(space.M.M22)) : null);
     }
 
     MixPart MixOf(MixItem m, Space inside)
@@ -1098,6 +1132,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             var way = Matrix3x2.CreateScale((float)(to.Width / e.Inside.W), (float)(to.Height / e.Inside.H)) * Matrix3x2.CreateTranslation((float)to.X, (float)to.Y) * TurnOf(area, e.Effect.Angle);
             Run(e, time, From(below, way));
         }
+        else if (part is StayPart s) { foreach (var p in s.Parts) if (p.Sees) See(p, space, time, below); }
         static Behind[] From(Behind[] below, Matrix3x2 way) => Array.ConvertAll(below, b => b with { To = way * b.To });
     }
 
@@ -1129,6 +1164,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 break;
             case EffectPart e: Draw(ds, e, opacity * (float)e.Effect.Opacity, space, time); break;
             case MixPart m: Draw(ds, m, opacity, space, time); break;
+            case StayPart s: Draw(ds, s, opacity, space, time); break;
             case FramePart f:
                 if (f.Inner.At != time)
                 {
@@ -1167,7 +1203,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
 
     void Draw(CanvasDrawingSession ds, EffectPart e, float opacity, Space space, double time)
     {
-        if (e.Picture is null || e.Moves && e.At != time) Run(e, time, []);
+        if (e.Picture is null || e.At != time && (e.Moves || e.Moved)) Run(e, time, []);
         var area = space.Of(e.Effect.Area);
         var was = ds.Transform;
         ds.Transform = TurnOf(area, e.Effect.Angle) * was;
@@ -1180,12 +1216,13 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     void Run(EffectPart e, double time, Behind[] below)
     {
         var inside = e.Inside;
-        e.At = time;
+        (e.At, e.Moved) = (time, e.Moves);
         e.Picture ??= Target(inside.W, inside.H);
         using (var ds = e.Picture.CreateDrawingSession()) ds.Clear(Colors.Transparent);
         foreach (var s in e.Steps)
         {
-            float opacity = (float)s.Plan.Opacity;
+            float opacity = (float)(s.Plan.Opacity * (s.Plan.Stay?.Strength(time) ?? 1));
+            if (opacity <= 0) continue;
             if (s.Parts is { } parts)
             {
                 if (s.Plan.Cuts)
@@ -1294,6 +1331,29 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
         into = next;
     }
 
+    /// <summary>A part of a slide: not there yet, on its way, there, or gone. It is a picture of its own only while a transition runs.</summary>
+    void Draw(CanvasDrawingSession ds, StayPart s, float opacity, Space space, double time)
+    {
+        if (!s.Stay.Shows(time)) return;
+        if (s.Stay.At(time) is not { } now) { Draw(ds, s.Parts, opacity, space, time); return; }
+        if (s.Of(now.Goes) is not { } runner) { Draw(ds, s.Parts, opacity * (float)s.Stay.Strength(time), space, time); return; }
+        var to = Whole(space.Of(s.Area));
+        int w = Size(to.Width), h = Size(to.Height);
+        CanvasRenderTarget there = Take(w, h), none = Take(w, h), made = Take(w, h);
+        using (var into = none.CreateDrawingSession()) into.Clear(Colors.Transparent);
+        using (var into = there.CreateDrawingSession())
+        {
+            into.Clear(Colors.Transparent);
+            into.Transform = Matrix3x2.CreateTranslation((float)-to.X, (float)-to.Y);
+            Draw(into, s.Parts, 1, space, time);
+        }
+        var (from, then) = now.Goes ? (there, none) : (none, there);
+        var (soft, softThen) = (SoftFor(runner, ShaderCode.Reads.Soft, from, time, then, now.Progress), SoftFor(runner, ShaderCode.Reads.SoftSecond, then, time, from, now.Progress));
+        runner.Run(made, new(from, then, soft, softThen), time, now.Progress);
+        ds.DrawImage(made, (float)to.X, (float)to.Y, made.Bounds, opacity, ds.Transform.M12 == 0 ? CanvasImageInterpolation.NearestNeighbor : CanvasImageInterpolation.Linear);
+        foreach (var p in new[] { there, none, made, soft, softThen }) Give(p);
+    }
+
     /// <summary>Seconds that a sample stands still before its transition runs again.</summary>
     const double Rest = 0.7;
 
@@ -1338,6 +1398,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
             if (i is PictureItem p) used.Add(p.File);
             else if (i is VideoItem v) used.Add(v.Still);
             else if (i is GroupItem g) foreach (var x in g.Items) Use(x);
+            else if (i is StayItem s) foreach (var x in s.Items) Use(x);
             else if (i is EffectItem e) foreach (var x in e.Steps.SelectMany(s => s.Content ?? [])) Use(x);
             else if (i is MixItem m) foreach (var x in m.From.Concat(m.To)) Use(x);
             else if (i is FrameItem f) foreach (var x in f.Frame.Layers.SelectMany(l => l.Items.Concat(l.Mask ?? Enumerable.Empty<PlanItem>()))) Use(x);

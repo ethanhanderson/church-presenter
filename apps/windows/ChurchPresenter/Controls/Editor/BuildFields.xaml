@@ -1,0 +1,22 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Editor.BuildFields"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:editor="using:ChurchPresenter.Controls.Editor">
+    <!-- How an object comes in or goes out: what starts it, how long it waits, and how it moves. -->
+    <StackPanel Spacing="8">
+        <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="96" /></Grid.ColumnDefinitions>
+            <ComboBox x:Name="Start" HorizontalAlignment="Stretch" PlaceholderText="Mixed" SelectionChanged="OnStart" AutomationProperties.Name="What starts it" ToolTipService.ToolTip="What starts it">
+                <x:String>On a click</x:String>
+                <x:String>With the one before</x:String>
+                <x:String>After the one before</x:String>
+            </ComboBox>
+            <editor:NumberField x:Name="Delay" Grid.Column="1" Sign="&#xE916;" Label="Seconds to wait first" Minimum="0" Step="0.1" Unit="s" />
+        </Grid>
+        <DropDownButton x:Name="Move" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="OnMove">
+            <TextBlock x:Name="MoveText" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        </DropDownButton>
+        <CheckBox x:Name="Lines" Content="Line by line" Click="OnLines" />
+    </StackPanel>
+</UserControl>
