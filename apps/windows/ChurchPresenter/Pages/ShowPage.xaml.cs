@@ -1111,6 +1111,13 @@ public sealed partial class ShowPage : Page
         if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } item) ShowAdded(Edit.DocumentChooser.AddToService(item, "New from text", place?.Section, place?.Index), place);
     }
 
+    async void OnAddPowerPoint(object sender, RoutedEventArgs e)
+    {
+        var place = Place;
+        AddFlyout.Hide();
+        if (await Ask.PowerPointAsync(this) is { } file && await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, file, place?.Section, place?.Index) is { } item) ShowAdded(item, place);
+    }
+
     /// <summary>The library and the media bin in one list: a video or an image can be an item of the service too.</summary>
     void ShowAddResults(string q)
     {

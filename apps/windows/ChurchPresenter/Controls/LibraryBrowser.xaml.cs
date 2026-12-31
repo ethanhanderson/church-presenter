@@ -106,7 +106,7 @@ public sealed partial class LibraryBrowser : UserControl
     /// <summary>The keys of the nodes that are open, so a rebuilt tree looks the same.</summary>
     readonly HashSet<string> _open = ["folders"];
     /// <summary>The key of the row to select after the next refresh, for a copy that a command made.</summary>
-    object? _select;
+    internal object? _select;
     /// <summary>The cue to edit when the library is closed. Two dialogs cannot be open at once.</summary>
     internal ServiceItem? _editNext;
     Deleted? _lastDelete;
@@ -499,8 +499,15 @@ public sealed partial class LibraryBrowser : UserControl
 
     async void OnImport(object sender, RoutedEventArgs e)
     {
-        if (await Ask.PackageAsync(this) is not { } file) return;
+        var (root, folder) = (XamlRoot, _node.Holds == FolderKind.Presentations ? _node.Folder?.Id : null);
+        if (await Ask.ImportAsync(this) is not { } file) return;
         Opened?.Invoke();
+        if (PowerPointFile.IsOne(file))
+        {
+            // The library comes back with the new presentation, so the user sees where it is.
+            if (await Pages.Edit.NewFromPowerPoint.ShowAsync(root, file, onlyLibrary: true, folder: folder) is { } made) await LibraryDialog.ShowAsync(root, Host, select: Library.All.FirstOrDefault(e => e.Title == made.Title)?.Id);
+            return;
+        }
         MainWindow.Current?.OpenSettings(typeof(Pages.ImportPage), file);
     }
 
@@ -565,12 +572,12 @@ public static class LibraryDialog
     // WinUI allows one open ContentDialog per window; a second ShowAsync throws and ends the app.
     static bool _open;
 
-    public static async Task ShowAsync(XamlRoot root, LibraryHost host, bool services = false)
+    public static async Task ShowAsync(XamlRoot root, LibraryHost host, bool services = false, Guid? select = null)
     {
         if (_open) return;
         var browser = new LibraryBrowser
         {
-            Host = host,
+            Host = host, _select = select,
             Width = 940,
             // The window can be as short as 700; leave room for the dialog title and its button row.
             Height = Math.Clamp(root.Size.Height - 240, 360, 600),

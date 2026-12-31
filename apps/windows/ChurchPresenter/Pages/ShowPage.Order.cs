@@ -123,9 +123,13 @@ public sealed partial class ShowPage
         return new(under.Section, under.Index + (low ? 1 : 0), false, low ? under.Top + under.Height : under.Top);
     }
 
+    /// <summary>Files from another app, which come into the library and into the service.</summary>
+    bool HasFiles(DragEventArgs e) => _dragged is null && _binDrag.Count == 0 && e.DataView.Contains(StandardDataFormats.StorageItems) && MediaBin.CanChange && !MediaImport.IsRunning;
+
     void OnServiceDragOver(object sender, DragEventArgs e)
     {
-        if (_dragged is null && _binDrag.Count == 0) return;
+        bool files = HasFiles(e);
+        if (_dragged is null && _binDrag.Count == 0 && !files) return;
         e.Handled = true;
         double y = e.GetPosition(ServiceList).Y;
         // Near an edge the list scrolls, so an item can go past what is in view.
@@ -133,7 +137,7 @@ public sealed partial class ShowPage
             if (y < 32) scroll.ChangeView(null, scroll.VerticalOffset - 24, null, disableAnimation: true);
             else if (y > ServiceList.ActualHeight - 32) scroll.ChangeView(null, scroll.VerticalOffset + 24, null, disableAnimation: true);
         var place = PlaceAt(y);
-        e.AcceptedOperation = place is null ? DataPackageOperation.None : DataPackageOperation.Move;
+        e.AcceptedOperation = place is null ? DataPackageOperation.None : files ? DataPackageOperation.Copy : DataPackageOperation.Move;
         e.DragUIOverride.IsGlyphVisible = false;
         if (_dragged is null && place is { } p) e.DragUIOverride.Caption = $"Add to {p.Section.Name}";
         else e.DragUIOverride.IsCaptionVisible = false;
@@ -143,14 +147,41 @@ public sealed partial class ShowPage
         if (place is { } at) OutlineLine.Margin = new(12, Math.Clamp(at.Line - 1, 0, Math.Max(0, ServiceList.ActualHeight - 2)), 8, 0);
     }
 
+    /// <summary>Puts files in the service, in their order: a PowerPoint file as a presentation, and a video or an image as an item of its own. A sound goes to the audio bin.</summary>
+    async Task AddFiles(IReadOnlyList<string> files, ServiceSection section, int index)
+    {
+        if (files.Any(f => Path.GetExtension(f).Equals(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase))) { await Import(files); return; }
+        foreach (var file in files.Where(PowerPointFile.IsOne))
+            if (await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, file, section, index) is { } item) { index++; ShowAdded(item, null); }
+        if (files.Where(f => !PowerPointFile.IsOne(f)).ToList() is not { Count: > 0 } media) return;
+        foreach (var item in (await MediaImport.RunAsync(media, null, null)).Where(i => !i.IsAudio)) _live.AddMedia(item, section, index++);
+    }
+
     int StepsTo(ServiceSection section, OutlinePlace place)
     {
         int from = _live.Service.IndexOf(section), to = _live.Service.IndexOf(place.Section) + (place.After ? 1 : 0);
         return (to > from ? to - 1 : to) - from;
     }
 
-    void OnServiceDrop(object sender, DragEventArgs e)
+    async void OnServiceDrop(object sender, DragEventArgs e)
     {
+        if (HasFiles(e))
+        {
+            e.Handled = true;
+            var over = PlaceAt(e.GetPosition(ServiceList).Y);
+            EndOutlineDrag();
+            if (over is not { } at) return;
+            var wait = e.GetDeferral();
+            try
+            {
+                List<string> paths;
+                try { paths = [.. (await e.DataView.GetStorageItemsAsync()).Select(i => i.Path).Where(p => p.Length > 0)]; }
+                finally { wait.Complete(); }
+                await AddFiles(paths, at.Section, at.Index);
+            }
+            catch (Exception x) when (AppLibrary.IsDiskError(x)) { _live.Announce($"Import did not work: {x.Message}"); }
+            return;
+        }
         var (dragged, media) = (_dragged, _binDrag);
         if (dragged is null && media.Count == 0) return;
         e.Handled = true;

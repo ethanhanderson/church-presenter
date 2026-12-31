@@ -89,7 +89,7 @@ public static class Ui
         for (var at = focused; at is not null; at = VisualTreeHelper.GetParent(at))
             if (at == dialog)
             {
-                if (focused is TextBox { SelectionStart: 0, SelectionLength: 0 } box) box.SelectAll();
+                if (focused is TextBox { SelectionStart: 0, SelectionLength: 0, AcceptsReturn: false } box) box.SelectAll();
                 return;
             }
         var first = FocusManager.FindFirstFocusableElement(dialog.Content as DependencyObject ?? dialog) as Control;

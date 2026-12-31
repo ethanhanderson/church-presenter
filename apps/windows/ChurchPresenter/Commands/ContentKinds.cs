@@ -232,6 +232,9 @@ sealed class PresentationKind : Kind
 
     /// <summary>The change that gives a presentation the content of another copy. Requires: next is a copy that nothing else uses.</summary>
     /// <param name="now">The presentation, or null to make it.</param>
+    /// <summary>A new presentation. A null folder is no folder.</summary>
+    public Change ChangeTo(Document doc, ServiceItem next, string? folder, Batch batch) => ChangeTo(doc, null, next, next.Title, folder is null ? null : FolderOf(doc, null, batch), batch);
+
     public Change ChangeTo(Document doc, Listed? now, ServiceItem next, string name, Guid? folder, Batch batch)
     {
         AppLibrary.Prepare(next);

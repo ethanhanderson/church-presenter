@@ -128,6 +128,7 @@ public static class Ask
     {
         var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = "Use this file" };
         picker.FileTypeChoices.Add("Text files", new List<string> { ".txt", ".text", ".md" });
+        picker.FileTypeChoices.Add("PowerPoint files", PowerPointFile.Extensions.ToList());
         picker.FileTypeChoices.Add("All files", new List<string> { "*" });
         return (await picker.PickSingleFileAsync())?.Path;
     });
@@ -145,6 +146,24 @@ public static class Ask
     {
         var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.Downloads, CommitButtonText = "Open" };
         picker.FileTypeChoices.Add("ChurchPresenter packages", new List<string> { Commands.Package.Extension });
+        return (await picker.PickSingleFileAsync())?.Path;
+    });
+
+    /// <summary>The Windows file picker for one PowerPoint file. Returns its path; null when the user cancels.</summary>
+    public static Task<string?> PowerPointAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = "Open" };
+        picker.FileTypeChoices.Add("PowerPoint files", PowerPointFile.Extensions.ToList());
+        return (await picker.PickSingleFileAsync())?.Path;
+    });
+
+    /// <summary>The Windows file picker for what the library can take: a package or a PowerPoint file. Returns its path; null when the user cancels.</summary>
+    public static Task<string?> ImportAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.Downloads, CommitButtonText = "Open" };
+        picker.FileTypeChoices.Add("Packages and PowerPoint files", PowerPointFile.Extensions.Prepend(Commands.Package.Extension).ToList());
+        picker.FileTypeChoices.Add("ChurchPresenter packages", new List<string> { Commands.Package.Extension });
+        picker.FileTypeChoices.Add("PowerPoint files", PowerPointFile.Extensions.ToList());
         return (await picker.PickSingleFileAsync())?.Path;
     });
 

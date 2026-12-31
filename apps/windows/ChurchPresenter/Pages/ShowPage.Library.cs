@@ -28,6 +28,11 @@ public sealed partial class ShowPage
     {
         // A package is not a file for the bins. It has a page that shows what is in it first.
         if (files.FirstOrDefault(f => Path.GetExtension(f).Equals(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase)) is { } package) { MainWindow.Current?.OpenSettings(typeof(ImportPage), package); return; }
+        if (files.Any(PowerPointFile.IsOne))
+        {
+            foreach (var slides in files.Where(PowerPointFile.IsOne)) if (await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, slides) is { } item) ShowAdded(item, null);
+            files = files.Where(f => !PowerPointFile.IsOne(f)).ToList();
+        }
         if (files.Count == 0) return;
         into ??= BinFolders.SelectedItem as BinFolder;
         var folder = into?.Folder;

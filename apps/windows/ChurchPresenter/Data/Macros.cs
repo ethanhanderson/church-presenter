@@ -653,8 +653,10 @@ public static class SourceCatalog
     /// <summary>A bin item. Folder and Detail ("Loop · 4K", an artist) let the library list it as the bin does.</summary>
     public sealed record Entry(string Name, string Layer, LayerCue Cue, bool Missing, string Folder = "", string Detail = "", string Length = "");
     public static IReadOnlyList<Entry> All { get; private set; } = [];
-    static Dictionary<string, Entry> _byName = [];
-    public static Entry? Find(string name) => _byName.GetValueOrDefault(name);
+    static Dictionary<string, Entry> _byName = [], _lent = [];
+    public static Entry? Find(string name) => _byName.GetValueOrDefault(name) ?? _lent.GetValueOrDefault(name);
+    /// <summary>Files that are not in the library yet, for a preview of an import. Only Find knows them. Each call replaces those of the one before.</summary>
+    internal static void Lend(IEnumerable<Entry> entries) => _lent = entries.ToDictionary(e => e.Name);
     /// <summary>Raised after the bins change, so views that name a file look it up again.</summary>
     public static event Action? Changed;
     public static void Set(IReadOnlyList<Entry> entries)

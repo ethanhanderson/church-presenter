@@ -1,0 +1,65 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.NewFromPowerPoint"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:edit="using:ChurchPresenter.Pages.Edit"
+    xmlns:pages="using:ChurchPresenter.Pages"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- What differs from PowerPoint on the left, and the slides as the screens will show them on the right. -->
+    <Grid ColumnSpacing="24" RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBox x:Name="TitleBox" Header="Title" IsEnabled="False" AutomationProperties.AutomationId="PowerPointTitle" />
+            <TextBlock x:Name="Facts" Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.AutomationId="PowerPointFacts" />
+            <TextBlock x:Name="NotesHead" Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.AutomationId="PowerPointNotesHead" />
+            <ListView x:Name="Notes" Grid.Row="3" Margin="-12,0,0,0" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnNote" AutomationProperties.LabeledBy="{x:Bind NotesHead}" AutomationProperties.AutomationId="PowerPointNotes">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="12,8" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="edit:PowerPointRow">
+                        <Grid ColumnSpacing="12" AutomationProperties.Name="{x:Bind Name}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" Margin="0,2,0,0" VerticalAlignment="Top" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind Where}" Visibility="{x:Bind controls:Ui.Has(Where)}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+        <GridView x:Name="Preview" Grid.Column="1" SelectionMode="None" Padding="0,0,8,0" AutomationProperties.Name="Preview" AutomationProperties.AutomationId="PowerPointPreview">
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="pages:SlideItem">
+                    <controls:SlideCard Item="{x:Bind}" ShowCheck="False" Width="260" IsHitTestVisible="False" AutomationProperties.Name="{x:Bind Name}" />
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+        <StackPanel x:Name="Busy" Grid.Row="1" Grid.ColumnSpan="2" Spacing="8">
+            <TextBlock x:Name="BusyText" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="PowerPointBusy" />
+            <ProgressBar x:Name="BusyBar" Maximum="1" AutomationProperties.LabeledBy="{x:Bind BusyText}" />
+        </StackPanel>
+        <InfoBar x:Name="Problem" Grid.Row="1" Grid.ColumnSpan="2" Severity="Error" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="PowerPointProblem" />
+    </Grid>
+</UserControl>

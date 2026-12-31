@@ -119,7 +119,7 @@ static class Editor
 
     public static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(l => (JsonNode?)l).ToArray());
 
-    static void Redo(List<Change> changes)
+    internal static void Redo(List<Change> changes)
     {
         int at = 0;
         try
@@ -140,7 +140,7 @@ static class Editor
         }
     }
 
-    static void Undo(IEnumerable<Change> changes)
+    internal static void Undo(IEnumerable<Change> changes)
     {
         foreach (var c in changes.Reverse()) { c.Undo(); ContentNames.Sync(); }
     }

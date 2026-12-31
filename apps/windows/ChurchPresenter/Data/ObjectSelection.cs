@@ -178,7 +178,7 @@ public sealed class ObjectSelection
         foreach (var m in made) m.Within = keys.GetValueOrDefault(m.Within) ?? outside(m.Within);
         return made;
     }
-    static string NewKey() => Guid.CreateVersion7().ToString("N");
+    internal static string NewKey() => Guid.CreateVersion7().ToString("N");
 
     /// <summary>A copy is an object of its own: the next theme does not take it out, and it does not hold the words of the slide.</summary>
     static CanvasObject Copied(CanvasObject o) { var copy = o.Clone(); copy.FromTheme = false; return copy; }

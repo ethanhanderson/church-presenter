@@ -356,13 +356,20 @@ public static class AgentCommands
         if (r.Args.Length == 0) throw Usage(r);
         Editor.SaveFirst();
         bool package = r.Args.Any(f => Path.GetExtension(f).Equals(Package.Extension, StringComparison.OrdinalIgnoreCase));
-        if (package && r.Args.Length > 1) throw CommandException.Usage("Import one package at a time.");
-        if (!package && (r.Has("dry-run") || r.Flag("different") is not null)) throw CommandException.Usage("--dry-run and --different are for a package.");
+        bool slides = r.Args.Any(PowerPointFile.IsOne);
+        if ((package || slides) && r.Args.Length > 1) throw CommandException.Usage($"Import one {(package ? "package" : "PowerPoint file")} at a time.");
+        if (!package && r.Flag("different") is not null) throw CommandException.Usage("--different is for a package.");
+        if (!package && !slides && r.Has("dry-run")) throw CommandException.Usage("--dry-run is for a package or a PowerPoint file.");
         foreach (var f in r.Args)
         {
             if (!Path.IsPathFullyQualified(f)) throw CommandException.Usage($"{f}: give the full path.");
             if (!File.Exists(f)) throw CommandException.NotFound($"{f}: there is no such file.");
             if (package) return await ImportPackage(r, f);
+            if (slides)
+            {
+                try { using var import = await PowerPointImport.OpenAsync(f); return await import.RunAsync(r.Flag("folder"), r.Has("dry-run")); }
+                catch (IOException e) { throw CommandException.Invalid($"{f}: {e.Message}"); }
+            }
             if (!MediaStore.Types.ContainsKey(Path.GetExtension(f))) throw CommandException.Invalid($"{f}: the app cannot play this type. It can play {string.Join(", ", MediaStore.Types.Keys.Order())}.");
         }
         Guid? media = null, audio = null;

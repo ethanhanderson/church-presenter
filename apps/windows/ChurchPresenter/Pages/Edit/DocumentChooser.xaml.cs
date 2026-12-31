@@ -62,6 +62,7 @@ public sealed partial class DocumentChooser : UserControl
         };
         NewPresentation.Click += async (_, _) => { if (await Edit.NewPresentation.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New presentation")); };
         NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
+        NewSlides.Click += async (_, _) => { if (await Controls.Ask.PowerPointAsync(this) is { } file && await NewFromPowerPoint.ShowAsync(XamlRoot, file) is { } item) Pick(item); };
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
         NewMask.Click += (_, _) => { var m = Mask.Blank(); ContentLists.Add("New mask", m); Pick(m); };
@@ -143,17 +144,30 @@ public sealed partial class DocumentChooser : UserControl
     /// Puts a new item in the library and in the service, as one undo step. No header gives the last one, and no index the end. A title in
     /// use gets a number.
     /// </summary>
-    internal static ServiceItem AddToService(ServiceItem item, string step, ServiceSection? under = null, int? index = null)
+    /// <param name="with">What comes into the library before the item, such as its pictures.</param>
+    internal static ServiceItem AddToService(ServiceItem item, string step, ServiceSection? under = null, int? index = null, List<Commands.Change>? with = null)
     {
         var live = LiveState.Current;
+        if (with is not null) Commands.Editor.Redo(with);
         item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));
         var entry = Library.Add(item);
         var section = under is not null && live.Service.Contains(under) ? under : live.LastSection;
         void Join() { Library.Join(item, ""); item.Section = section.Name; section.Insert(Trash.At(index ?? section.Count, section.Count), item); live.RebuildSlides(); }
         Join();
         UndoStack.Edit.Record(step,
-            () => { Library.PutBack(entry); Join(); },
-            () => { section.Remove(item); Library.LeaveService(item); Library.Withdraw(entry); live.RebuildSlides(); });
+            () => { if (with is not null) Commands.Editor.Redo(with); Library.PutBack(entry); Join(); },
+            () => { section.Remove(item); Library.LeaveService(item); Library.Withdraw(entry); live.RebuildSlides(); if (with is not null) Commands.Editor.Undo(with); });
+        return item;
+    }
+
+    /// <summary>Puts a new item only in the library, as one undo step.</summary>
+    internal static ServiceItem AddToLibrary(ServiceItem item, string step, Guid? folder, List<Commands.Change>? with = null)
+    {
+        if (with is not null) Commands.Editor.Redo(with);
+        item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(LiveState.Current.Items.Select(i => i.Title)));
+        var entry = Library.Add(item, folder);
+        UndoStack.Edit.Record(step, () => { if (with is not null) Commands.Editor.Redo(with); Library.PutBack(entry); }, () => { Library.Withdraw(entry); if (with is not null) Commands.Editor.Undo(with); });
+        LiveState.Current.Announce($"Imported {item.Title}");
         return item;
     }
 }

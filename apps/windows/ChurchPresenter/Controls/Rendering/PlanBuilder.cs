@@ -330,6 +330,16 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
         EventsOf(o) is { Count: > 0 } events ? Built(o, words, room, events, (lines, said) => o.Kind == CanvasKind.Group ? Group(o, words, room) : Object(o, said, room, null, lines))
         : o.Kind == CanvasKind.Group ? Group(o, words, room, extra) : Object(o, words(o), room, extra?.Invoke(o));
 
+    /// <summary>A slide of another size than the screen ends at its own sides: what sticks out of it does not show beside it.</summary>
+    static PlanItem Inside(PlanItem item, CanvasObject o, Room room)
+    {
+        if (room is not { Size: { } size, All: { } all }) return item;
+        var at = o.Kind == CanvasKind.Group ? room.Around(o).Box : room.Of(o);
+        var box = new TurnedBox(at.X, at.Y, at.Width, at.Height, o.Kind == CanvasKind.Group ? 0 : o.Rotation).Outer;
+        Rect slide = new(room.Dx, room.Dy, size.W, size.H);
+        return at == all || box.X >= slide.X && box.Y >= slide.Y && box.Right <= slide.Right && box.Bottom <= slide.Bottom ? item : new EffectItem(slide, slide, [new EffectStep(slide, [item], "", ShaderValues.None)]);
+    }
+
     PlanItem Group(CanvasObject o, Func<CanvasObject, string> words, Room room, Func<CanvasObject, Items<PlanItem>>? extra = null)
     {
         var (area, wide) = room.Around(o);
@@ -344,7 +354,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     {
         (all, room) = Lay(all, room);
         if (!all.Any(NeedsBelow))
-            return [.. behind ?? [], .. all.Select(o => Piece(o, words, room, extra))];
+            return [.. behind ?? [], .. all.Select(o => Inside(Piece(o, words, room, extra), o, room))];
         var steps = Steps(all, words, room, extra);
         return [new EffectItem(whole, whole, behind is { Count: > 0 } ? [new EffectStep(whole, behind, "", ShaderValues.None), .. steps] : steps)];
     }
@@ -375,7 +385,7 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
             if (o.Kind == CanvasKind.Filter) steps.AddRange(Filters(o, area, area).Select(s => Timed(s with { HoldsEdge = true, Opacity = o.Opacity }, o)));
             else if (MaterialOf(o) is not null && !HasFilters(o) && !o.HasPaint) steps.Add(Timed(Shape(o, area) with { Opacity = o.Opacity, Blend = o.Blend }, o));
             else if (IsCode(o)) steps.Add(Timed(Code(o, area, room) with { Opacity = o.Opacity, Blend = o.Blend }, o));
-            else steps.Add(new(area, [Piece(o, words, room, extra)], "", ShaderValues.None) { Blend = o.Blend });
+            else steps.Add(new(area, [Inside(Piece(o, words, room, extra), o, room)], "", ShaderValues.None) { Blend = o.Blend });
         }
         return [.. steps];
     }

@@ -465,6 +465,9 @@ public static partial class SongEdit
         return result;
     }
 
+    /// <summary>The text has a verse, a chorus, or a refrain. An "Intro" alone can also be a part of a talk.</summary>
+    public static bool HasSongGroups(string text) => text.Split('\n').Any(l => HeadingIn(l) is { } h && (h.StartsWith("Verse", StringComparison.Ordinal) || h is "Chorus" or "Refrain"));
+
     // The words that lyrics use for a part of a song, with no hyphen and no space. One letter needs a number: "V1".
     static readonly Dictionary<string, string> Parts = new(StringComparer.OrdinalIgnoreCase)
     {

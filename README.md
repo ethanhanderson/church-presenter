@@ -62,6 +62,17 @@ The Show page can change slides without a visit to the editor. Ctrl+Z takes each
 - **Something that is not ready:** "To do…" in "Add" keeps a place in the service, such as for the song of a guest. Settings names it under what needs attention, and the arrow keys pass it. "Replace with…" in the menu of any item puts another one in its place, as one step.
 - **What did it say?** Messages of the app go away by themselves. "Recent messages…", in the More menu beside the clear buttons, has the last 50 with their time.
 
+## Import a PowerPoint file
+
+"PowerPoint…" in "Add" puts a presentation in the service. "From PowerPoint…" on the Edit page does the same, and "Import…" in the library dialog puts it in the library only. A file can also be dropped on a place in the service list.
+
+The slides become real slides: words, shapes, tables, pictures and backgrounds are objects that the editor can change. Sections become groups. Notes, hidden slides, the slide size, transitions, slide times and the animations that bring something in come along. The dialog shows the slides before anything is in the library, and it lists what is not the same as in PowerPoint, with the numbers of the slides. A click on a line shows the slide. The pictures go to a media folder with the name of the presentation. All of it is one undo step.
+
+- "Use only the words…" makes slides from the words alone, with a theme of the app.
+- The app reads `.pptx`, `.ppsx`, `.potx` and the same with macros, which never run. It cannot read the old `.ppt` format or a file with a password.
+- Charts, effects such as shadows and 3-D, and animations that move or change an object are left out. The list says so.
+- The reader is `Data/PowerPointReader*.cs`. It needs no Office. It takes the files as unsafe: it opens no link to outside the file, and it has limits for sizes and counts.
+
 ## Move content to another PC
 
 A package is one `.cppackage` file with services, songs, themes or other content, and with all that they use: themes, styles, media files, macros and so on. "Export…" is in the menu of a service, of its items, and of the items in the library and the bins. Settings › Library exports many items at once. The dialog says what comes along, what stays on this PC, and which files are missing.
@@ -119,6 +130,7 @@ cpres set setting shortcuts ClearAll=F9    # refused when another command has th
 cpres set-text "Blessed Assurance" words.txt --headings   # a new song from pasted lyrics
 cpres export presentation Doxology --out doxology.cppackage   # with its theme, media and macros
 cpres import doxology.cppackage --dry-run  # what it brings to this library
+cpres import talk.pptx --dry-run           # what is not the same as in PowerPoint
 cpres undo
 ```
 

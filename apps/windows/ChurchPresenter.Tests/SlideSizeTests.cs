@@ -52,6 +52,17 @@ public class SlideSizeTests
         Assert.IsFalse(UndoStack.Edit.CanUndo, "it was one step");
     }
 
+    /// <summary>A shape can stick out of its slide. Beside a slide that is narrower than the screen it must not show.</summary>
+    [TestMethod]
+    public void WhatSticksOutOfASlideDoesNotShowBesideIt()
+    {
+        CanvasObject inside = new() { Kind = CanvasKind.Shape, X = 100, W = 300, H = 300 }, outside = new() { Kind = CanvasKind.Shape, X = -200, W = 300, H = 300 }, cover = new() { Kind = CanvasKind.Shape, W = 1440, H = 1080 };
+        var talk = Talk(Standard, cover, inside, outside);
+        var plan = new PlanBuilder(_ => new(1.21, 0.95), _ => 0).Card(talk.Slides[0])!;
+        var cut = plan.Layers.Single(l => l.Key == "slide").Items.OfType<EffectItem>().Single();
+        Assert.AreEqual((240.0, 1440.0), (cut.Area.X, cut.Area.Width), "only the one that sticks out is cut, at the sides of the slide");
+    }
+
     [TestMethod]
     public void OnlyAnotherSizeAndOwnWordsAreStored()
     {

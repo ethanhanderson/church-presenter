@@ -58,15 +58,27 @@ public sealed partial class NewFromText : UserControl
         var name = System.IO.Path.GetFileName(path);
         try
         {
+            if (PowerPointFile.IsOne(path))
+            {
+                using var import = await Commands.PowerPointImport.OpenAsync(path);
+                Fill(import.File.Words, System.IO.Path.GetFileNameWithoutExtension(path));
+                Tell(InfoBarSeverity.Informational, "These are only the words", "To get the slides as they look in PowerPoint, close this and choose PowerPoint.");
+                return;
+            }
             var file = await Task.Run(() => TextFile.Read(path));
-            _file = System.IO.Path.GetFileNameWithoutExtension(path);
-            Words.SelectAll();
-            Words.SelectedText = file.Text;
-            Words.Select(0, 0);
-            Make();
+            Fill(file.Text, System.IO.Path.GetFileNameWithoutExtension(path));
             Tell(InfoBarSeverity.Informational, file.OldEncoding.Length > 0 ? "Check the accents" : "", $"{name} does not say its encoding. The app read it as {file.OldEncoding}.");
         }
         catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { Tell(InfoBarSeverity.Error, $"The app cannot use {name}", e.Message); }
+    }
+
+    void Fill(string words, string file)
+    {
+        _file = file;
+        Words.SelectAll();
+        Words.SelectedText = words;
+        Words.Select(0, 0);
+        Make();
     }
 
     void Tell(InfoBarSeverity severity, string title, string message) => (FileNote.Severity, FileNote.Title, FileNote.Message, FileNote.IsOpen) = (severity, title, message, title.Length > 0);
@@ -74,7 +86,8 @@ public sealed partial class NewFromText : UserControl
     static bool _open;
 
     /// <summary>Asks for the words. Returns an item that is in no list yet, or null when the user cancels.</summary>
-    public static async Task<ServiceItem?> ShowAsync(XamlRoot root)
+    /// <param name="words">The words that are there at the start, from a file with this title.</param>
+    public static async Task<ServiceItem?> ShowAsync(XamlRoot root, string words = "", string title = "")
     {
         if (_open) return null; // WinUI allows one open dialog in a window.
         // The window can be as short as 700; leave room for the title of the dialog and its buttons.
@@ -87,6 +100,12 @@ public sealed partial class NewFromText : UserControl
         dialog.Resources["ContentDialogMaxWidth"] = 1040.0;
         dialog.Resources["ContentDialogMaxHeight"] = 860.0;
         content.Made += item => dialog.IsPrimaryButtonEnabled = item is not null;
+        if (words.Length > 0)
+        {
+            // Slides with sections such as Verse 1 and Chorus are a song. Other slides are a talk.
+            content.Kind.SelectedIndex = SongEdit.HasSongGroups(words) ? 0 : 1;
+            content.Fill(words, title);
+        }
         dialog.Opened += (_, _) => content.Words.Focus(FocusState.Programmatic);
         _open = true;
         try
