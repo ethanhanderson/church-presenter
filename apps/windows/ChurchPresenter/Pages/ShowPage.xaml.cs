@@ -208,7 +208,7 @@ public sealed class RunGroup : List<SlideItem>
     /// <summary>What the item is, for the header. The layer of announcements has its own button there.</summary>
     public string Summary => Item.Kind switch
     {
-        ItemKind.Song => $"Song · {LiveState.SlidesText(SongEdit.Playing(Item).Count)}",
+        ItemKind.Song => $"Song · {(Library.Find(Item.Id)?.Folder is { Length: > 0 } folder ? $"{folder} · " : "")}{LiveState.SlidesText(SongEdit.Playing(Item).Count)}",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
         ItemKind.Cue when Item.IsToDo => "To do · nothing to show yet",
@@ -1123,7 +1123,7 @@ public sealed partial class ShowPage : Page
     {
         var place = Place;
         AddFlyout.Hide();
-        if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } item) ShowAdded(Edit.DocumentChooser.AddToService(item, "New from text", place?.Section, place?.Index), place);
+        if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } made) ShowAdded(Edit.DocumentChooser.AddToService(made.Item, "New from text", place?.Section, place?.Index, folder: made.Folder), place);
     }
 
     async void OnAddPowerPoint(object sender, RoutedEventArgs e)
@@ -1137,7 +1137,8 @@ public sealed partial class ShowPage : Page
     void ShowAddResults(string q)
     {
         bool Fits(string title, string kind) => q.Length == 0 || title.Contains(q, StringComparison.OrdinalIgnoreCase) || kind.Contains(q, StringComparison.OrdinalIgnoreCase);
-        AddResults.ItemsSource = Library.All.Where(e => Fits(e.Title, e.KindName)).Select(e => new AddChoice(e.Glyph, e.Title, e.KindName, e.Kind == ItemKind.Cue ? "" : e.SlidesText, e))
+        AddResults.ItemsSource = LibrarySearch.Find(q).Select(h => new AddChoice(h.Entry.Glyph, h.Entry.Title, h.Entry.KindName,
+                string.Join(" · ", new[] { h.Entry.Folder, h.Line.Length > 0 ? $"“{h.Line}”" : h.Entry.Kind == ItemKind.Cue ? "" : h.Entry.SlidesText }.Where(t => t.Length > 0)), h.Entry))
             .Concat(MediaBin.Items.Where(i => !i.IsAudio && Fits(i.Name, "Media")).Select(i => new AddChoice(i.KindGlyph, i.Name, "Media", i.Line, i))).ToList();
     }
 
@@ -1155,7 +1156,7 @@ public sealed partial class ShowPage : Page
 
     async void OnFirstFromText(object sender, RoutedEventArgs e)
     {
-        if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } item) Edit.DocumentChooser.AddToService(item, "New from text");
+        if (await Edit.NewFromText.ShowAsync(XamlRoot) is { } made) Edit.DocumentChooser.AddToService(made.Item, "New from text", folder: made.Folder);
     }
 
     async void OnFirstScripture(object sender, RoutedEventArgs e) => await Controls.ScriptureDialog.AddAsync(XamlRoot, _live.ServiceName, null);

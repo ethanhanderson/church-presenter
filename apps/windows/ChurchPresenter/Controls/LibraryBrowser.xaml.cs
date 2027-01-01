@@ -27,6 +27,8 @@ public sealed class LibraryRow
     public object Target { get; init; } = null!;
     /// <summary>The media or audio item of a file row; null for the other kinds.</summary>
     public BinItem? Bin { get; init; }
+    /// <summary>The same row with the line of a slide that the search found in place of the detail.</summary>
+    public LibraryRow With(string line) => new() { Title = Title, Kind = Kind, Folder = Folder, Length = Length, Missing = Missing, Target = Target, Bin = Bin, Detail = Folder.Length > 0 ? $"{Folder} · “{line}”" : $"“{line}”" };
     /// <summary>The same item keeps this across a refresh, also when its name changes.</summary>
     public object Key => Target switch { LibraryEntry e => e.Id, IContent c => c.Id, SourceCatalog.Entry s => Bin?.Id ?? (object)s.Name, _ => Target };
 
@@ -102,6 +104,8 @@ public sealed partial class LibraryBrowser : UserControl
 {
     List<LibraryRow> _all = [];
     LibraryNode _node = null!;
+    /// <summary>The folder of songs that was open last. The songs of one service often come from one folder.</summary>
+    static string _last = "";
     TreeViewNode _servicesNode = null!;
     /// <summary>The keys of the nodes that are open, so a rebuilt tree looks the same.</summary>
     readonly HashSet<string> _open = ["folders"];
@@ -205,7 +209,8 @@ public sealed partial class LibraryBrowser : UserControl
             N("stage", "Stage layouts", r => r.Kind == LibraryKind.StageLayout), _servicesNode,
         }) Folders.RootNodes.Add(n);
 
-        var shown = Folders.RootNodes.SelectMany(n => n.Children.Prepend(n)).FirstOrDefault(n => _node is not null && ((LibraryNode)n.Content).Key == _node.Key) ?? all;
+        var key = _node?.Key ?? (_select is null ? _last : "");
+        var shown = Folders.RootNodes.SelectMany(n => n.Children.Prepend(n)).FirstOrDefault(n => ((LibraryNode)n.Content).Key == key) ?? all;
         Folders.SelectedNode = shown;
         _node = (LibraryNode)shown.Content;
     }
@@ -231,16 +236,17 @@ public sealed partial class LibraryBrowser : UserControl
     void Show(LibraryNode n, bool first = false)
     {
         _node = n;
+        _last = n.Key == "songs" || n.Folder?.Kind == FolderKind.Presentations ? n.Key : "";
         var q = Filter.Text.Trim();
         var keep = _select ?? (Rows.SelectedItem as LibraryRow)?.Key;
         int at = Rows.SelectedIndex;
         _select = null;
-        // Each word can be in the title or in the detail, in any order.
-        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var rows = _all.Where(n.Match).Where(r => words.All(w => r.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) || r.Detail.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
-        // The title that starts with what was typed is most often the one that is meant.
-        if (q.Length > 0) rows = rows.OrderBy(r => !r.Title.StartsWith(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var found = q.Length == 0 ? _all : Found(q);
+        var rows = found.Where(n.Match).ToList();
         Rows.ItemsSource = rows;
+        // A person who forgot that a folder is open would think that the song is not in the library.
+        ElsewhereButton.Visibility = Vis(rows.Count == 0 && found.Count > 0);
+        ElsewhereButton.Content = found.Count == 1 ? "Show 1 result in all content" : $"Show {found.Count} results in all content";
         Empty.Text = q.Length > 0 ? "Nothing matches the filter" : n.Folder is not null ? "This folder is empty" : "Nothing here yet";
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -248,6 +254,27 @@ public sealed partial class LibraryBrowser : UserControl
         // After a delete the row that takes its place is selected; in another folder it is the first row.
         Rows.SelectedItem = (first ? null : rows.FirstOrDefault(r => r.Key.Equals(keep))) ?? rows[_refreshing ? Math.Clamp(at, 0, rows.Count - 1) : 0];
         Rows.ScrollIntoView(Rows.SelectedItem);
+    }
+
+    /// <summary>The rows for these words, the best first. A presentation is found by the words on its slides too.</summary>
+    List<LibraryRow> Found(string q)
+    {
+        var hits = LibrarySearch.Find(q).ToDictionary(h => h.Entry);
+        var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        (LibraryRow Row, int Rank)? Match(LibraryRow r)
+        {
+            if (r.Target is LibraryEntry e) return hits.TryGetValue(e, out var hit) ? (hit.Line.Length > 0 ? r.With(hit.Line) : r, hit.Rank) : null;
+            return !words.All(w => r.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) || r.Detail.Contains(w, StringComparison.CurrentCultureIgnoreCase)) ? null
+                : (r, r.Title.StartsWith(q, StringComparison.CurrentCultureIgnoreCase) ? 0 : 2);
+        }
+        return _all.Select(Match).OfType<(LibraryRow Row, int Rank)>().OrderBy(x => x.Rank).Select(x => x.Row).ToList();
+    }
+
+    void OnElsewhere(object sender, RoutedEventArgs e)
+    {
+        Folders.SelectedNode = Folders.RootNodes[0];
+        Show((LibraryNode)Folders.RootNodes[0].Content, first: true);
+        FocusFilter();
     }
 
     LibraryRow? Selected => Rows.SelectedItem as LibraryRow;
@@ -267,6 +294,12 @@ public sealed partial class LibraryBrowser : UserControl
         ContentBlock.Visibility = Vis(content.Length > 0);
         ThemeBlock.Visibility = Vis(theme.Length > 0);
         UsedBlock.Visibility = Vis(used.Length > 0);
+        var entry = r.Target as LibraryEntry;
+        DetailSong.Text = entry?.Summary.Info?.Text ?? "";
+        SongBlock.Visibility = Vis(DetailSong.Text.Length > 0);
+        // Two songs with one title often differ only in the words, so they are here to read before the song goes in a service.
+        DetailWords.Text = string.Join("\n\n", (entry?.Summary.Words ?? []).Take(60));
+        WordsBlock.Visibility = Vis(DetailWords.Text.Length > 0);
         AddButton.Visibility = Vis(r.CanAdd);
         EditButton.Visibility = Vis(r.CanEdit);
         PlayButton.Visibility = Vis(r.CanPlay && Host == LibraryHost.Show);
@@ -425,6 +458,7 @@ public sealed partial class LibraryBrowser : UserControl
             }));
         if (r.Target switch { LibraryEntry => "presentation", Theme => "theme", PropItem => "prop", StageLayout => "stage-layout", _ => null } is { } kind)
             Add("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of(kind), (r.Target switch { LibraryEntry e => e.Id, IContent c => c.Id, _ => Guid.Empty }).ToString())));
+        if (r.Target is LibraryEntry { Kind: ItemKind.Song } song) Add("Song details…", "\uE946", true, () => SongDetails.Ask(at, Library.Open(song), Refresh));
         if (r.Target is LibraryEntry entry)
         {
             var move = new MenuFlyoutSubItem { Text = "Move to", Icon = new FontIcon { Glyph = "\uE8DE" } };
@@ -509,6 +543,20 @@ public sealed partial class LibraryBrowser : UserControl
             return;
         }
         MainWindow.Current?.OpenSettings(typeof(Pages.ImportPage), file);
+    }
+
+    async void OnImportSongs(object sender, RoutedEventArgs e) => await ImportSongs(await Ask.ProPresenterAsync(this));
+
+    async void OnImportSongFolder(object sender, RoutedEventArgs e) => await ImportSongs(await Ask.FolderAsync(this, Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary) is { } path ? new[] { path } : []);
+
+    async Task ImportSongs(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return;
+        var (root, folder) = (XamlRoot, _node.Holds == FolderKind.Presentations ? _node.Folder?.Name ?? "" : "");
+        Opened?.Invoke();
+        var made = await Pages.Edit.NewFromProPresenter.ShowAsync(root, paths, folder);
+        // The library comes back with the first new song, so the user sees where it is.
+        await LibraryDialog.ShowAsync(root, Host, select: made.FirstOrDefault()?.Id);
     }
 
     void OnNewFolder(object sender, RoutedEventArgs e) => NewFolder(NewFolderButton, _node.Holds);

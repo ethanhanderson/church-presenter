@@ -155,7 +155,12 @@ public static class AgentCommands
             items = items.Where(i => ids.Contains(i.Id));
         }
         if (r.Flag("folder") is { } folder) items = items.Where(i => i.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase));
-        if ((r.Flag("find") ?? (r.Args.Length > 1 ? string.Join(' ', r.Args[1..]) : null)) is { } find) items = items.Where(i => i.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || i.Detail.Contains(find, StringComparison.OrdinalIgnoreCase));
+        if ((r.Flag("find") ?? (r.Args.Length > 1 ? string.Join(' ', r.Args[1..]) : null)) is { } find)
+        {
+            // A presentation is found by its words too, and the best match comes first.
+            if (kind == Kinds.Presentation) { var all = items.ToDictionary(i => i.Id); items = LibrarySearch.Find(find).Select(h => all.GetValueOrDefault(h.Entry.Id.ToString())).Where(i => i is not null)!; }
+            else items = items.Where(i => i.Name.Contains(find, StringComparison.OrdinalIgnoreCase) || i.Detail.Contains(find, StringComparison.OrdinalIgnoreCase));
+        }
         return List(items, i =>
         {
             var o = new JsonObject { ["name"] = i.Name, ["id"] = i.Id };
@@ -351,15 +356,27 @@ public static class AgentCommands
         return result;
     }
 
+    static async Task<JsonNode> ImportSongs(Request r)
+    {
+        if (r.Args.FirstOrDefault(f => !Path.IsPathFullyQualified(f)) is { } part) throw CommandException.Usage($"{part}: give the full path.");
+        if (r.Args.FirstOrDefault(f => !ProPresenterImport.IsOne(f)) is { } other) throw CommandException.Usage($"{other}: import songs of ProPresenter without other files.");
+        if (r.Args.FirstOrDefault(f => !Path.Exists(f)) is { } gone) throw CommandException.NotFound($"{gone}: there is no such file.");
+        if (r.Flag("different") is not null) throw CommandException.Usage("--different is for a package.");
+        var kind = r.Flag("kind") switch { null or "song" => ItemKind.Song, "presentation" => ItemKind.Presentation, _ => throw CommandException.Usage("--kind is song or presentation.") };
+        try { return (await ProPresenterImport.OpenAsync(r.Args, r.Flag("folder"), kind)).Run(r.Has("dry-run")); }
+        catch (IOException e) { throw CommandException.Invalid(e.Message); }
+    }
+
     static async Task<JsonNode> Import(Request r)
     {
         if (r.Args.Length == 0) throw Usage(r);
         Editor.SaveFirst();
+        if (r.Args.Any(ProPresenterImport.IsOne)) return await ImportSongs(r);
         bool package = r.Args.Any(f => Path.GetExtension(f).Equals(Package.Extension, StringComparison.OrdinalIgnoreCase));
         bool slides = r.Args.Any(PowerPointFile.IsOne);
         if ((package || slides) && r.Args.Length > 1) throw CommandException.Usage($"Import one {(package ? "package" : "PowerPoint file")} at a time.");
         if (!package && r.Flag("different") is not null) throw CommandException.Usage("--different is for a package.");
-        if (!package && !slides && r.Has("dry-run")) throw CommandException.Usage("--dry-run is for a package or a PowerPoint file.");
+        if (!package && !slides && r.Has("dry-run")) throw CommandException.Usage("--dry-run is for a package, a PowerPoint file or songs of ProPresenter.");
         foreach (var f in r.Args)
         {
             if (!Path.IsPathFullyQualified(f)) throw CommandException.Usage($"{f}: give the full path.");

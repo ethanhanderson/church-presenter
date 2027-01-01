@@ -1,5 +1,6 @@
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -16,9 +17,23 @@ public sealed partial class NewFromText : UserControl
     /// <summary>The item changed; null when there are no words yet, or too many.</summary>
     event Action<ServiceItem?>? Made;
 
+    /// <summary>The choices of the two boxes, by their place.</summary>
+    readonly List<Guid?> _folders = [null];
+    readonly List<Theme?> _themes = [null];
+
     public NewFromText()
     {
         InitializeComponent();
+        var last = SongStart.Last;
+        FolderBox.Items.Add("No folder");
+        foreach (var f in Library.FoldersOf(FolderKind.Presentations)) { _folders.Add(f.Id); FolderBox.Items.Add(f.Name); }
+        FolderBox.SelectedIndex = Math.Max(0, _folders.IndexOf(last.Folder));
+        ThemeBox.Items.Add("No theme");
+        foreach (var t in ThemeCatalog.All.Where(t => t.Slides.Count > 0)) { _themes.Add(t); ThemeBox.Items.Add(t.Name); }
+        ThemeBox.SelectedIndex = last.IsPlain ? 0 : Math.Max(0, _themes.IndexOf(last.Theme is { } used && _themes.Contains(used) ? used : ThemeCatalog.ForNew));
+        foreach (var n in Enumerable.Range(0, SongStart.MostLines + 1)) LinesBox.Items.Add(n switch { 0 => "As in the text", 1 => "1 line", _ => $"Up to {n} lines" });
+        LinesBox.SelectedIndex = last.Lines;
+        TitleSlide.IsChecked = last.TitleSlide;
         _wait.Tick += (_, _) => Make();
         Unloaded += (_, _) => _wait.Stop();
         Make();
@@ -27,13 +42,15 @@ public sealed partial class NewFromText : UserControl
     // The preview follows a pause in the typing, because it makes each slide again.
     void OnChanged(object sender, object e) { _wait.Stop(); _wait.Start(); }
 
+    SongStart Start => new(Math.Max(0, LinesBox.SelectedIndex), TitleSlide.IsChecked == true, _themes[Math.Max(0, ThemeBox.SelectedIndex)], ThemeBox.SelectedIndex <= 0, _folders[Math.Max(0, FolderBox.SelectedIndex)]);
+
     void Make()
     {
         _wait.Stop();
         bool song = Kind.SelectedIndex != 1;
         Help.Text = song ? "A blank line starts a slide. A line such as Verse 1, Chorus: or [Bridge] starts a group." : "A blank line starts a slide. A line such as [Welcome] starts a group.";
         if (Words.Text.Length == 0) _file = "";
-        _item = SongEdit.FromText(TitleBox.Text, song ? ItemKind.Song : ItemKind.Presentation, Words.Text, headings: song, _file);
+        _item = SongEdit.FromText(TitleBox.Text, song ? ItemKind.Song : ItemKind.Presentation, Words.Text, headings: song, _file, Start);
         TitleBox.PlaceholderText = _item is not null && TitleBox.Text.Trim().Length == 0 ? _item.Title : "";
         var slides = _item?.Slides ?? [];
         Count.Text = slides.Count switch { 0 => "Preview", 1 => "1 slide", var n => $"{n} slides" };
@@ -85,9 +102,9 @@ public sealed partial class NewFromText : UserControl
 
     static bool _open;
 
-    /// <summary>Asks for the words. Returns an item that is in no list yet, or null when the user cancels.</summary>
+    /// <summary>Asks for the words. Returns an item that is in no list yet with the folder for it, or null when the user cancels.</summary>
     /// <param name="words">The words that are there at the start, from a file with this title.</param>
-    public static async Task<ServiceItem?> ShowAsync(XamlRoot root, string words = "", string title = "")
+    public static async Task<(ServiceItem Item, Guid? Folder)?> ShowAsync(XamlRoot root, string words = "", string title = "")
     {
         if (_open) return null; // WinUI allows one open dialog in a window.
         // The window can be as short as 700; leave room for the title of the dialog and its buttons.
@@ -112,7 +129,9 @@ public sealed partial class NewFromText : UserControl
         {
             if (await dialog.AskAsync() != ContentDialogResult.Primary) return null;
             content.Make(); // The last letters can be newer than the preview.
-            return content._item;
+            if (content._item is not { } item) return null;
+            SongStart.Last = content.Start;
+            return (item, SongStart.Last.Folder);
         }
         finally { _open = false; }
     }

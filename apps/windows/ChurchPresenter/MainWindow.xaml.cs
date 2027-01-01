@@ -608,9 +608,14 @@ public sealed partial class MainWindow : Window
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
         var q = sender.Text.Trim();
         if (q.Length == 0) { sender.ItemsSource = null; return; }
-        var all = Library.All.Select(e => new SearchHit(e.Title) { Detail = $"{e.KindName} · add to {_live.ServiceName}", Run = () => { _live.AddToService(e); _live.Announce($"Added {e.Title} to the end of the service"); } })
-            .Concat(MediaBin.Items.Select(i => i.IsMissing ? new SearchHit(i.Name) { Detail = "File missing" }
-                : new SearchHit(i.Name) { Detail = $"{(i.IsAudio ? "Audio" : "Media")} · play", Run = () => _live.Cue(i.Layer, i.ToCue()) }))
+        // The folder tells the songs apart that have the same title, and the line says why a song is here that has another title.
+        var found = LibrarySearch.Find(q).Take(30).Select(h => (Hit: new SearchHit(h.Entry.Title)
+        {
+            Detail = string.Join(" · ", new[] { h.Line.Length > 0 ? $"“{h.Line}”" : "", h.Entry.KindName, h.Entry.Folder, $"add to {_live.ServiceName}" }.Where(t => t.Length > 0)),
+            Run = () => { _live.AddToService(h.Entry); _live.Announce($"Added {h.Entry.Title} to the end of the service"); },
+        }, h.Rank));
+        var all = MediaBin.Items.Select(i => i.IsMissing ? new SearchHit(i.Name) { Detail = "File missing" }
+                : new SearchHit(i.Name) { Detail = $"{(i.IsAudio ? "Audio" : "Media")} · play", Run = () => _live.Cue(i.Layer, i.ToCue()) })
             .Concat(new SearchHit[]
             {
                 new("Clear all") { Detail = string.Join(" · ", new[] { "Command", Shortcuts.KeyOf("ClearAll") }.Where(t => t.Length > 0)), Run = _live.ClearAll },
@@ -620,7 +625,7 @@ public sealed partial class MainWindow : Window
             .Concat(Captures.All.Select(c => _live.IsCapturing(c) ? new SearchHit($"Stop {c.Name}") { Detail = "Command", Run = () => _live.StopCapture(c) } : new SearchHit($"Start {c.Name}") { Detail = $"Command · {(c.IsStream ? "stream" : "record to a file")}", Run = () => _live.StartCapture(c) }));
         // Enter takes the first result, so a title that starts with the words comes before one that only has them. Settings come after content
         // that fits as well, and a setting that only another word finds comes last.
-        var hits = all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(x => (Hit: x, Rank: x.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
+        var hits = found.Concat(all.Where(x => x.Title.Contains(q, StringComparison.OrdinalIgnoreCase)).Select(x => (Hit: x, Rank: x.Title.StartsWith(q, StringComparison.OrdinalIgnoreCase) ? 0 : 1)))
             .Concat(SettingsNav.Places.Select(p => (Place: p, Rank: p.Fits(q))).Where(x => x.Rank is not null).Select(x => (Hit: new SearchHit(x.Place.Name) { Detail = "Settings", Run = () => OpenSettings(x.Place.Page, x.Place.Part) }, Rank: x.Rank!.Value)))
             .OrderBy(x => x.Rank).Select(x => x.Hit).Take(30).ToList();
         // A typed reference ("jn 3:16", "psalm 23") comes first, with its text, so the operator can check it is the right passage.

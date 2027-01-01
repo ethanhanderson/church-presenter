@@ -14,7 +14,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="244" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="280" />
         </Grid.ColumnDefinitions>
@@ -33,9 +33,16 @@
             <Button x:Name="NewFolderButton" Grid.Row="1" Margin="0,0,12,0" HorizontalAlignment="Stretch" Click="OnNewFolder" AutomationProperties.Name="New folder" AutomationProperties.AutomationId="LibraryNewFolder">
                 <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8F4;" FontSize="14" /><TextBlock Text="New folder" /></StackPanel>
             </Button>
-            <Button Grid.Row="2" Margin="0,0,12,0" HorizontalAlignment="Stretch" Click="OnImport" AutomationProperties.Name="Import" AutomationProperties.AutomationId="LibraryImport" ToolTipService.ToolTip="A package from another PC, or a PowerPoint file">
-                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B5;" FontSize="14" /><TextBlock Text="Import…" /></StackPanel>
-            </Button>
+            <DropDownButton Grid.Row="2" Margin="0,0,12,0" HorizontalAlignment="Stretch" AutomationProperties.Name="Import" AutomationProperties.AutomationId="LibraryImport">
+                <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE8B5;" FontSize="14" /><TextBlock Text="Import" /></StackPanel>
+                <DropDownButton.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedLeft">
+                        <MenuFlyoutItem Text="Package or PowerPoint file…" Click="OnImport" AutomationProperties.AutomationId="LibraryImportFile"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8E5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem Text="ProPresenter songs…" Click="OnImportSongs" AutomationProperties.AutomationId="LibraryImportSongs"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8D6;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                        <MenuFlyoutItem Text="Folder of ProPresenter songs…" Click="OnImportSongFolder" AutomationProperties.AutomationId="LibraryImportSongFolder"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B7;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
         </Grid>
 
         <Grid Grid.Column="1" Padding="12,0" RowSpacing="8">
@@ -43,7 +50,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <AutoSuggestBox x:Name="Filter" PlaceholderText="Filter" QueryIcon="Find" TextChanged="OnFilterChanged" PreviewKeyDown="OnFilterKey"
+            <AutoSuggestBox x:Name="Filter" PlaceholderText="A title, a line of a song, a folder" QueryIcon="Find" TextChanged="OnFilterChanged" PreviewKeyDown="OnFilterKey"
                             AutomationProperties.Name="Filter the library" AutomationProperties.AutomationId="LibraryFilter" />
             <ListView x:Name="Rows" Grid.Row="1" SelectionMode="Single" SelectionChanged="OnRowChanged" DoubleTapped="OnRowDoubleTapped" ContextRequested="OnRowMenu" KeyDown="OnRowKey" Margin="-12,0"
                       AutomationProperties.Name="Library items" AutomationProperties.AutomationId="LibraryRows">
@@ -69,8 +76,10 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <TextBlock x:Name="Empty" Grid.Row="1" Text="Nothing matches the filter" Style="{StaticResource BodyStrongTextBlockStyle}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+            <StackPanel Grid.Row="1" Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="Empty" Text="Nothing matches the filter" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Visibility="Collapsed" />
+                <Button x:Name="ElsewhereButton" HorizontalAlignment="Center" Click="OnElsewhere" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryElsewhere" />
+            </StackPanel>
         </Grid>
 
         <!-- The selected item: its words, what it holds, where it is used, and what the host lets the operator do with it. -->
@@ -88,6 +97,10 @@
                 <StackPanel x:Name="ContentBlock" Spacing="2">
                     <TextBlock Text="Content" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
                     <TextBlock x:Name="DetailContent" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailContent" />
+                </StackPanel>
+                <StackPanel x:Name="SongBlock" Spacing="2">
+                    <TextBlock Text="Song details" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
+                    <TextBlock x:Name="DetailSong" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailSong" />
                 </StackPanel>
                 <StackPanel x:Name="ThemeBlock" Spacing="2">
                     <TextBlock Text="Theme" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
@@ -108,6 +121,10 @@
                         <Button.Flyout><MenuFlyout x:Name="MoreMenu" Opening="OnMoreOpening" /></Button.Flyout>
                     </Button>
                 </controls:FlowPanel>
+                <StackPanel x:Name="WordsBlock" Spacing="2">
+                    <TextBlock Text="Words" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
+                    <TextBlock x:Name="DetailWords" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AutomationId="LibraryDetailWords" />
+                </StackPanel>
             </StackPanel>
         </ScrollViewer>
     </Grid>

@@ -73,10 +73,10 @@ sealed partial class PowerPointReader(PowerPointParts parts, string folder, stri
         item.KnownGroups = SongEdit.Groups(item);
         item.Detail = item.Slides.Count == 1 ? "1 slide" : $"{item.Slides.Count} slides";
         item.Loops = parts.Find(show.Of("presProps"))?.Root.E("showPr").Yes("loop") == true;
-        return new(item, _media, _notes.OrderBy(n => n.Text.Contains(LeftOut) ? 0 : 1).Select(n => new PowerPointNote(n.Text, n.Slides.ToList())).ToList(), _fonts.Order(StringComparer.CurrentCultureIgnoreCase).ToList());
+        return new(item, _media, _notes.OrderBy(n => n.Text.Contains(LeftOut) ? 0 : 1).Select(n => new ImportNote(n.Text, n.Slides.ToList())).ToList(), _fonts.Order(StringComparer.CurrentCultureIgnoreCase).ToList());
     }
 
-    const string LeftOut = PowerPointNote.LeftOut;
+    const string LeftOut = ImportNote.LeftOut;
     static readonly Color White = Color.FromArgb(255, 255, 255, 255), Black = Color.FromArgb(255, 0, 0, 0);
 
     /// <summary>The name of the section of each slide, by the id of the slide.</summary>

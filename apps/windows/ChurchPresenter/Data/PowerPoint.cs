@@ -4,8 +4,8 @@ using System.Xml.Linq;
 
 namespace ChurchPresenter.Data;
 
-/// <summary>Something of a PowerPoint file that is not here, or not the same here, with the numbers of the slides that have it.</summary>
-public sealed record PowerPointNote(string Text, IReadOnlyList<int> Slides)
+/// <summary>Something of a file from another app that is not here, or not the same here, with the numbers of the slides that have it.</summary>
+public sealed record ImportNote(string Text, IReadOnlyList<int> Slides)
 {
     internal const string LeftOut = "left out";
     /// <summary>The slides do not have it at all.</summary>
@@ -34,7 +34,7 @@ public sealed record PowerPointMedia(string Key, string Path, MediaKind Kind, st
 /// <param name="Item">The presentation. Its media have the names in Media.</param>
 /// <param name="Notes">What the user should know, the most important first.</param>
 /// <param name="Fonts">The fonts that the slides name.</param>
-public sealed record PowerPointFile(ServiceItem Item, IReadOnlyList<PowerPointMedia> Media, IReadOnlyList<PowerPointNote> Notes, IReadOnlyList<string> Fonts)
+public sealed record PowerPointFile(ServiceItem Item, IReadOnlyList<PowerPointMedia> Media, IReadOnlyList<ImportNote> Notes, IReadOnlyList<string> Fonts)
 {
     public static readonly string[] Extensions = [".pptx", ".ppsx", ".potx", ".pptm", ".ppsm", ".potm"];
     static readonly string[] Old = [".ppt", ".pps", ".pot"];

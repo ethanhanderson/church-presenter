@@ -110,6 +110,8 @@ public static class AppLibrary
         public (List<SlideGroup> Groups, List<SlideTag> Labels)? Made { get; init; }
         /// <summary>True for a library from before shaders were content. It gets the ones that every app had.</summary>
         public bool NeedsShaders { get; init; }
+        /// <summary>The summaries of presentations from before the search looked in the words. Their heads have a new one, and the first save writes it.</summary>
+        public Dictionary<Guid, string> Old { get; } = [];
     }
 
     /// <summary>
@@ -137,7 +139,26 @@ public static class AppLibrary
         Housekeep(() => { CleanUp(store); media.Organize(); });
     }
 
-    static Rows ReadRows(LibraryStore store) => store.Read(db => new Rows(
+    static Rows ReadRows(LibraryStore store)
+    {
+        var rows = ReadAll(store);
+        var old = rows.Heads.Where(h => h.DeletedAt is null && !h.Summary.Contains("\"Words\":", StringComparison.Ordinal)).ToDictionary(h => h.Id);
+        if (old.Count == 0) return rows;
+        store.Read(db =>
+        {
+            foreach (var part in old.Keys.Chunk(200))
+                foreach (var d in db.Documents.Where(d => part.Contains(d.Id)).Select(d => new { d.Id, d.Json }))
+                {
+                    var head = old[d.Id];
+                    rows.Old[d.Id] = head.Summary;
+                    head.Summary = PresentationSummary.WithWords(head.Summary, d.Json);
+                }
+            return 0;
+        });
+        return rows;
+    }
+
+    static Rows ReadAll(LibraryStore store) => store.Read(db => new Rows(
         db.Folders.OrderBy(f => f.Order).ToList(),
         db.Documents.Where(d => d.DeletedAt == null && d.Kind != ContentKind.Presentation).OrderBy(d => d.Order).ToList(),
         db.Documents.Where(d => d.Kind == ContentKind.Presentation && (d.InLibrary || d.DeletedAt != null))
@@ -297,6 +318,7 @@ public static class AppLibrary
 
         var current = LibrarySettings.Apply(read.Settings);
         Remember(rows);
+        foreach (var (id, summary) in read.Old) if (_saved.TryGetValue(id, out var was)) _saved[id] = was with { Summary = summary };
         if (Plans.All.Count(p => !p.IsTemplate) == 0) Plans.Create("New service", NextSunday(), null);
         live.StartLibrary(Plans.All.FirstOrDefault(p => p.Id == (plan ?? current) && !p.IsTemplate) ?? Plans.Nearest!);
     }

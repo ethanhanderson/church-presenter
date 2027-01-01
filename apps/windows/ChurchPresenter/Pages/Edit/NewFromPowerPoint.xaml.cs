@@ -117,7 +117,7 @@ public sealed partial class NewFromPowerPoint : UserControl
         {
             var answer = await dialog.AskAsync(now: true);
             if (answer != ContentDialogResult.Secondary || content._import is not { } import) return made;
-            return await NewFromText.ShowAsync(root, import.File.Words, content.TitleBox.Text) is { } item ? Add(item, "New from text", null) : null;
+            return await NewFromText.ShowAsync(root, import.File.Words, content.TitleBox.Text) is { } words ? onlyLibrary ? DocumentChooser.AddToLibrary(words.Item, "New from text", words.Folder ?? folder) : DocumentChooser.AddToService(words.Item, "New from text", under, index, folder: words.Folder) : null;
         }
         finally
         {

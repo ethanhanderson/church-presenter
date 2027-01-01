@@ -33,6 +33,11 @@ public sealed partial class ShowPage
             foreach (var slides in files.Where(PowerPointFile.IsOne)) if (await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, slides) is { } item) ShowAdded(item, null);
             files = files.Where(f => !PowerPointFile.IsOne(f)).ToList();
         }
+        if (files.Where(ProPresenterFile.IsOne).ToList() is { Count: > 0 } songs)
+        {
+            await Edit.NewFromProPresenter.ShowAsync(XamlRoot, songs);
+            files = files.Where(f => !ProPresenterFile.IsOne(f)).ToList();
+        }
         if (files.Count == 0) return;
         into ??= BinFolders.SelectedItem as BinFolder;
         var folder = into?.Folder;

@@ -157,6 +157,14 @@ public static class Ask
         return (await picker.PickSingleFileAsync())?.Path;
     });
 
+    /// <summary>The Windows file picker for songs of ProPresenter. Returns their paths; none when the user cancels.</summary>
+    public static Task<IReadOnlyList<string>> ProPresenterAsync(FrameworkElement from) => PickAsync<IReadOnlyList<string>>([], async () =>
+    {
+        var picker = new FileOpenPicker(from.XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, CommitButtonText = "Open" };
+        picker.FileTypeChoices.Add("ProPresenter files", new List<string> { ProPresenterFile.Extension });
+        return (await picker.PickMultipleFilesAsync()).Select(f => f.Path).ToList();
+    });
+
     /// <summary>The Windows file picker for what the library can take: a package or a PowerPoint file. Returns its path; null when the user cancels.</summary>
     public static Task<string?> ImportAsync(FrameworkElement from) => PickAsync<string?>(null, async () =>
     {

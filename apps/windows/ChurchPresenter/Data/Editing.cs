@@ -244,9 +244,36 @@ public sealed partial class CanvasObject : Observable
     {
         TextCase.Upper => text.ToUpperInvariant(),
         TextCase.Lower => text.ToLowerInvariant(),
-        TextCase.Title => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text.ToLowerInvariant()),
+        TextCase.Title => ShowTitle(text),
         _ => text,
     };
+
+    /// <summary>The words that a title has in small letters, as in ProPresenter.</summary>
+    static readonly HashSet<string> SmallWords = ["a", "an", "and", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "the", "to"];
+
+    /// <summary>Gives each word a capital letter, but not the small words inside a line. Ensures: each letter stays at its place, for the marks.</summary>
+    static string ShowTitle(string text)
+    {
+        var all = text.ToLowerInvariant().ToCharArray();
+        for (int start = 0, end; start < all.Length; start = end + 1)
+        {
+            if ((end = Array.IndexOf(all, '\n', start)) < 0) end = all.Length;
+            var words = new List<(int From, int To)>();
+            for (int i = start, from = -1; i <= end; i++)
+                if (i < end && !char.IsWhiteSpace(all[i])) from = from < 0 ? i : from;
+                else if (from >= 0) { words.Add((from, i)); from = -1; }
+            foreach (var (n, (from, to)) in words.Index())
+            {
+                if (n > 0 && n < words.Count - 1 && SmallWords.Contains(new string(all, from, to - from))) continue;
+                // A letter after an apostrophe is inside its word, but a word can also begin with one: 'tis.
+                bool first = true;
+                for (int i = from; i < to; i++)
+                    if (!char.IsLetterOrDigit(all[i])) first |= all[i] is not ('\'' or '’');
+                    else if (first) (all[i], first) = (char.ToUpperInvariant(all[i]), false);
+            }
+        }
+        return new(all);
+    }
 
     /// <summary>The size the screen draws: a slide's words also follow the item's text size (the Show page menu and the Slides editor set it).</summary>
     public double ShownSize => IsSlideText && Owner?.Item is { } item ? FontSize * item.TextScale : FontSize;
@@ -506,12 +533,13 @@ public static partial class SongEdit
     }
 
     /// <summary>
-    /// A new song or presentation with the slides of a text; null when the text has no words. With <paramref name="headings"/>, one
+    /// A new song or presentation with the slides of a text, made as <paramref name="start"/> says; null when the text has no words. With <paramref name="headings"/>, one
     /// line above the first heading is the title and no slide, unless <paramref name="title"/> is another one. With no title, the
     /// item takes that line, or else <paramref name="file"/>, the name of the file with the text, or else its first line of words.
     /// </summary>
-    public static ServiceItem? FromText(string title, ItemKind kind, string text, bool headings, string file = "")
+    public static ServiceItem? FromText(string title, ItemKind kind, string text, bool headings, string file = "", SongStart? start = null)
     {
+        start ??= new();
         var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n').ToList();
         var first = lines.Select((l, i) => (Text: l.Trim(), At: i)).Where(l => l.Text.Length > 0).Take(2).ToList();
         title = title.Trim();
@@ -525,8 +553,14 @@ public static partial class SongEdit
         if (title.Length == 0) title = file.Trim();
         if (title.Length == 0) title = words[0].Text.Split('\n')[0].Trim().TrimEnd(',', ';', '.', ':');
         if (title.Length > 60) title = title[..60].TrimEnd();
-        return ThemeCatalog.DressNew(LiveState.Make(title, kind, Library.SectionName, "", [.. words], groupColors: kind == ItemKind.Song ? [.. words.Select(w => ColorFor(w.Group))] : null));
+        if (start.Lines > 0) words = words.SelectMany(w => w.Text.Split('\n').Chunk(start.Lines).Select(part => (w.Group, string.Join('\n', part)))).ToList();
+        if (start.TitleSlide && !words[0].Group.Equals(TitleGroup, StringComparison.OrdinalIgnoreCase)) words.Insert(0, (TitleGroup, title));
+        var item = LiveState.Make(title, kind, Library.SectionName, "", [.. words], groupColors: kind == ItemKind.Song ? [.. words.Select(w => ColorFor(w.Group))] : null);
+        return start.Theme is { Slides.Count: > 0 } theme ? ThemeCatalog.Dress(item, theme, null) : start.IsPlain ? item : ThemeCatalog.DressNew(item);
     }
+
+    /// <summary>The group of a slide with the title of the song. A theme slide with this name is for it.</summary>
+    const string TitleGroup = "Title";
 
     /// <summary>"Chorus 2" has the color of the chorus when the library does not have it.</summary>
     static Color ColorFor(string group) => (GroupCatalog.Find(group) ?? GroupCatalog.Find(GroupCatalog.Family(group)))?.Color ?? GroupPalette.Slate;
@@ -833,7 +867,7 @@ public static partial class SongEdit
         var item = new ServiceItem
         {
             Title = source.Title, Detail = source.Detail, Section = source.Section, Kind = source.Kind,
-            Arrangement = source.Arrangement, Theme = source.Theme, Size = source.Size, Scripture = source.Scripture, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination, OwnLayer = source.OwnLayer,
+            Arrangement = source.Arrangement, Theme = source.Theme, Size = source.Size, Scripture = source.Scripture, Info = source.Info, TextScale = source.TextScale, Transition = source.Transition, Seconds = source.Seconds, Loops = source.Loops, Destination = source.Destination, OwnLayer = source.OwnLayer,
         };
         foreach (var slide in source.Slides)
         {

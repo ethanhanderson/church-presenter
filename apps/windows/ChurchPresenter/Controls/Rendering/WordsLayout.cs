@@ -65,7 +65,7 @@ sealed partial class WordsLayout : IDisposable
         High = y + t.Margin.Bottom;
         double fit = t.Shrink ? Math.Min(1, t.Area.Height / High) : 1;
         IsOver = !t.Shrink && High > t.Area.Height;
-        double left = t.Area.X + Wide * (1 - fit) * (t.Align == TextAlign.Left && t.VAlign == TextVAlign.Top && t.Margin != default ? 0 : 0.5);
+        double left = t.Area.X + Wide * (1 - fit) * t.Align switch { TextAlign.Left or TextAlign.Justify => 0, TextAlign.Right => 1, _ => 0.5 };
         double top = t.Area.Y + (IsOver && t.Cut ? TextVAlign.Top : t.VAlign) switch { TextVAlign.Top => 0, TextVAlign.Bottom => t.Area.Height - High * fit, _ => (t.Area.Height - High * fit) / 2 };
         Place = Matrix3x2.CreateScale((float)fit) * Matrix3x2.CreateTranslation((float)left, (float)top);
     }

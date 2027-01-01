@@ -8,7 +8,7 @@ namespace ChurchPresenter.Pages.Edit;
 public enum ChooserSource { Service = 1, Library, Themes, Props, Masks, Stage, Shaders }
 
 /// <summary>One card on the chooser. Open returns the target to edit; for a library entry it first adds the entry to the service.</summary>
-public sealed class ChooserEntry
+public sealed record ChooserEntry
 {
     public string Title { get; init; } = "";
     public string Detail { get; init; } = "";
@@ -17,6 +17,8 @@ public sealed class ChooserEntry
     /// <summary>What the card draws: a SlideItem, ThemeSlide, PropItem, Mask, StageLayout or Shader, or null for a target with nothing to draw.</summary>
     public object? Look { get; init; }
     public Func<object> Open { get; init; } = null!;
+    /// <summary>The presentation in the library, for the search.</summary>
+    public Guid? Id { get; init; }
 }
 
 /// <summary>Picks the preview for a card's Look, so each kind draws as it does on its own page.</summary>
@@ -61,7 +63,7 @@ public sealed partial class DocumentChooser : UserControl
             Fill(); // The library can rename, copy and delete.
         };
         NewPresentation.Click += async (_, _) => { if (await Edit.NewPresentation.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New presentation")); };
-        NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } item) Pick(AddToService(item, "New from text"), PresentationView.Reflow); };
+        NewText.Click += async (_, _) => { if (await NewFromText.ShowAsync(XamlRoot) is { } made) Pick(AddToService(made.Item, "New from text", folder: made.Folder), PresentationView.Reflow); };
         NewSlides.Click += async (_, _) => { if (await Controls.Ask.PowerPointAsync(this) is { } file && await NewFromPowerPoint.ShowAsync(XamlRoot, file) is { } item) Pick(item); };
         NewTheme.Click += (_, _) => Pick(Make(ThemeCatalog.All, ThemeCatalog.Blank(), "New theme"));
         NewProp.Click += (_, _) => Pick(Make(PropCatalog.All, PropsEditor.Blank(), "New prop"));
@@ -92,7 +94,12 @@ public sealed partial class DocumentChooser : UserControl
     {
         var source = Filter.Items.IndexOf(Filter.SelectedItem);
         var q = Search.Text.Trim();
-        return Entries().Where(e => (source <= 0 || (int)e.Source == source) && (q.Length == 0 || e.Title.Contains(q, StringComparison.OrdinalIgnoreCase))).ToList();
+        // What is in the library is also found by its words, and comes in the order of the search.
+        var found = q.Length == 0 ? [] : LibrarySearch.Find(q).Select((h, at) => (h, at)).ToDictionary(x => x.h.Entry.Id);
+        return Entries().Where(e => source <= 0 || (int)e.Source == source).Select(e => (Entry: e, Found: e.Id is { } id && found.TryGetValue(id, out var f) ? f : default))
+            .Where(x => q.Length == 0 || x.Found.h is not null || x.Entry.Title.Contains(q, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Entry.Source).ThenBy(x => x.Found.at)
+            .Select(x => x.Found.h?.Line is { Length: > 0 } line ? x.Entry with { Detail = $"“{line}”" } : x.Entry).ToList();
     }
 
     void Show(List<ChooserEntry> rows)
@@ -117,9 +124,9 @@ public sealed partial class DocumentChooser : UserControl
         var live = LiveState.Current;
         var items = EditSession.TextItems.DistinctBy(i => i.Id).ToList(); // A song that comes twice is one presentation.
         foreach (var i in items)
-            yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i };
+            yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i, Id = i.Id };
         foreach (var e in Library.All.Where(e => e.Kind is not (ItemKind.Media or ItemKind.Cue) && !items.Any(i => i.Id == e.Id)))
-            yield return new() { Title = e.Title, Detail = $"{e.KindName} · in the library", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
+            yield return new() { Title = e.Title, Id = e.Id, Detail = $"{e.KindName} · {(e.Folder.Length > 0 ? e.Folder : "in the library")}", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
         foreach (var t in ThemeCatalog.All)
             yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Look = t.Slides.FirstOrDefault(), Open = () => t };
         foreach (var p in PropCatalog.All)
@@ -156,15 +163,15 @@ public sealed partial class DocumentChooser : UserControl
 
     /// <summary>
     /// Puts a new item in the library and in the service, as one undo step. No header gives the last one, and no index the end. A title in
-    /// use gets a number.
+    /// use gets a number. In a folder, only the titles of this folder count: two music groups can have the same song.
     /// </summary>
     /// <param name="with">What comes into the library before the item, such as its pictures.</param>
-    internal static ServiceItem AddToService(ServiceItem item, string step, ServiceSection? under = null, int? index = null, List<Commands.Change>? with = null)
+    internal static ServiceItem AddToService(ServiceItem item, string step, ServiceSection? under = null, int? index = null, List<Commands.Change>? with = null, Guid? folder = null)
     {
         var live = LiveState.Current;
         if (with is not null) Commands.Editor.Redo(with);
-        item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(live.Items.Select(i => i.Title)));
-        var entry = Library.Add(item);
+        item.Title = FreeTitle(item.Title, folder);
+        var entry = Library.Add(item, folder);
         var section = under is not null && live.Service.Contains(under) ? under : live.LastSection;
         void Join() { Library.Join(item, ""); item.Section = section.Name; section.Insert(Trash.At(index ?? section.Count, section.Count), item); live.RebuildSlides(); }
         Join();
@@ -174,11 +181,13 @@ public sealed partial class DocumentChooser : UserControl
         return item;
     }
 
+    static string FreeTitle(string title, Guid? folder) => Library.FreeName(title, folder is null ? Library.All.Select(e => e.Title).Concat(LiveState.Current.Items.Select(i => i.Title)) : Library.All.Where(e => e.FolderId == folder).Select(e => e.Title));
+
     /// <summary>Puts a new item only in the library, as one undo step.</summary>
     internal static ServiceItem AddToLibrary(ServiceItem item, string step, Guid? folder, List<Commands.Change>? with = null)
     {
         if (with is not null) Commands.Editor.Redo(with);
-        item.Title = Library.FreeName(item.Title, Library.All.Select(e => e.Title).Concat(LiveState.Current.Items.Select(i => i.Title)));
+        item.Title = FreeTitle(item.Title, folder);
         var entry = Library.Add(item, folder);
         UndoStack.Edit.Record(step, () => { if (with is not null) Commands.Editor.Redo(with); Library.PutBack(entry); }, () => { Library.Withdraw(entry); if (with is not null) Commands.Editor.Undo(with); });
         LiveState.Current.Announce($"Imported {item.Title}");

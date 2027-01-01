@@ -140,6 +140,19 @@ public static class ThemeCatalog
         return item;
     }
 
+    /// <summary>True when the theme changes nothing of this presentation: the words of each slide have the style and the place of the theme slide that is for it.</summary>
+    internal static bool Fits(Theme theme, ServiceItem item)
+    {
+        static string Look(CanvasObject o)
+        {
+            var look = new CanvasObject { Kind = CanvasKind.Text };
+            look.CopyStyleFrom(o, geometry: true);
+            return ContentJson.Write(look);
+        }
+        var looks = theme.Slides.ToDictionary(t => t, t => Look(t.TextBox));
+        return item.Size.IsNormal && item.Slides.All(s => Match(theme, s) is var t && t.Background.A == 0 && t.Objects.Count == 1 && looks[t] == Look(WordsOf(s)));
+    }
+
     /// <summary>The theme slide that the slides of a kind of presentation take when they are in no special group.</summary>
     public static ThemeSlide MatchKind(Theme theme, ItemKind kind) => Match(theme, LiveState.Make("", kind, Library.SectionName, "", [("", "")]).Slides[0]);
 

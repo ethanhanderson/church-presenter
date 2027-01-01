@@ -205,10 +205,10 @@ public sealed class PowerPointTests
     [TestMethod]
     public void TheListOfDifferencesNamesTheSlides()
     {
-        Assert.AreEqual("Slide 4", new PowerPointNote("x", [4]).Where);
-        Assert.AreEqual("Slides 2 and 5", new PowerPointNote("x", [2, 5]).Where);
-        Assert.AreEqual("Slides 2, 5, and 9", new PowerPointNote("x", [2, 5, 9]).Where);
-        Assert.AreEqual("Slides 1, 2, 3, 4, 5, 6, 7, and 13 more", new PowerPointNote("x", Enumerable.Range(1, 20).ToArray()).Where);
+        Assert.AreEqual("Slide 4", new ImportNote("x", [4]).Where);
+        Assert.AreEqual("Slides 2 and 5", new ImportNote("x", [2, 5]).Where);
+        Assert.AreEqual("Slides 2, 5, and 9", new ImportNote("x", [2, 5, 9]).Where);
+        Assert.AreEqual("Slides 1, 2, 3, 4, 5, 6, 7, and 13 more", new ImportNote("x", Enumerable.Range(1, 20).ToArray()).Where);
         const string shadow = "<a:solidFill><a:srgbClr val=\"1F3864\"/></a:solidFill><a:effectLst><a:glow rad=\"100000\"><a:srgbClr val=\"C00000\"/></a:glow></a:effectLst>";
         var file = Read(Deck("Effects.pptx", [new(Shape(10, "rect", At(0, 0, 200, 200), shadow)), new(""), new(Shape(10, "rect", At(0, 0, 200, 200), shadow))]));
         Assert.AreEqual("1,3", string.Join(",", file.Notes.Single(n => n.IsLost).Slides));

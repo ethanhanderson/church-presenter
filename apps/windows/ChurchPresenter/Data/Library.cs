@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 
@@ -13,9 +15,32 @@ public sealed record PresentationSummary(ItemKind Kind, int Slides, string[]? Gr
     public string Groups => string.Join(" ", (GroupNames ?? []).Select(Short));
     /// <summary>Settable, because a renamed theme changes it.</summary>
     public string Theme { get; set; } = Theme;
+    /// <summary>The words of each slide that has other words than the ones before it, for the search. Null only for content from before there was one.</summary>
+    public string[]? Words { get; init; }
+    public SongInfo? Info { get; init; }
 
     public static PresentationSummary Of(ServiceItem i) => new(i.Kind, i.Slides.Count, [.. SongEdit.Groups(i)],
-        Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault(), i.Destination);
+        Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault(), i.Destination)
+    {
+        Words = WordsOf(i.Slides.Select(s => (s.Text, (s.StoredObjects ?? []).Where(o => o.Kind == CanvasKind.Text && !o.IsSlideText).Select(o => o.Text)))), Info = i.Info,
+    };
+
+    static string[] WordsOf(IEnumerable<(string Text, IEnumerable<string> More)> slides) =>
+        [.. slides.Select(s => string.Join("\n", s.More.Prepend(s.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct())).Where(t => t.Length > 0).Distinct()];
+
+    /// <summary>A stored summary with the words of the stored content. The same text comes back when it has them, or when the content cannot be read.</summary>
+    public static string WithWords(string summary, string content)
+    {
+        try
+        {
+            if (JsonNode.Parse(summary) is not JsonObject made || made.ContainsKey(nameof(Words)) || JsonNode.Parse(content)?["Content"] is not JsonObject item) return summary;
+            static IEnumerable<JsonObject> Of(JsonNode? list) => (list as JsonArray ?? []).OfType<JsonObject>();
+            made[nameof(Words)] = new JsonArray(WordsOf(Of(item["Slides"]).Select(s => ((string?)s["Text"] ?? "",
+                Of(s["Objects"]).Where(o => (string?)o["Kind"] == nameof(CanvasKind.Text) && (bool?)o["IsSlideText"] != true).Select(o => (string?)o["Text"] ?? "")))).Select(w => (JsonNode?)w).ToArray());
+            return ContentJson.Write(ContentJson.Read<PresentationSummary>(made.ToJsonString()));
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return summary; }
+    }
 
     /// <summary>"Verse 2" as "V2", "Chorus" as "C".</summary>
     static string Short(string group) => string.Concat(group.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => char.IsDigit(w[0]) ? w : w[..1].ToUpperInvariant()));
@@ -35,6 +60,16 @@ public sealed class LibraryEntry : IContent
     public string SummaryJson { get => _summaryJson ??= ContentJson.Write(_summary); set => _summaryJson = value; }
     /// <summary>Call after a name inside the summary changed.</summary>
     public void SummaryEdited() => _summaryJson = null;
+    (string Title, PresentationSummary Summary, LibrarySearch.Text Text)? _searched;
+    /// <summary>The words that a search compares, made again only after an edit.</summary>
+    public LibrarySearch.Text Searched
+    {
+        get
+        {
+            if (_searched is not { } s || s.Title != Title || !ReferenceEquals(s.Summary, _summary)) _searched = s = (Title, _summary, LibrarySearch.Text.Of(this));
+            return s.Text;
+        }
+    }
     public DateTime ModifiedAt { get; set; } = DateTime.UtcNow;
 
     public ItemKind Kind => Summary.Kind;

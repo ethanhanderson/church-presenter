@@ -511,7 +511,7 @@
                                 <ComboBox x:Name="AddUnder" Header="Place" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="AddUnder">
                                     <ComboBox.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{x:Bind}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
                                 </ComboBox>
-                                <AutoSuggestBox x:Name="AddSearch" PlaceholderText="Search songs, sermons, media" QueryIcon="Find" TextChanged="OnAddSearch" QuerySubmitted="OnAddSubmitted" AutomationProperties.Name="Search the library" />
+                                <AutoSuggestBox x:Name="AddSearch" PlaceholderText="A title, a line of a song, media" QueryIcon="Find" TextChanged="OnAddSearch" QuerySubmitted="OnAddSubmitted" AutomationProperties.Name="Search the library" />
                                 <ListView x:Name="AddResults" MaxHeight="320" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnAddResult" Margin="-12,0" AutomationProperties.Name="Library results">
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="local:AddChoice">

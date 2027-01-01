@@ -12,7 +12,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 - **Show** — the service plan with headers and cues, slide cards, take live, the media bin, transitions, clear groups, and Record in the title bar. A cue is a service item with actions and no words.
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
-- **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first. A new presentation gets its name, its slide size and its theme in one dialog.
+- **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first. The same dialog chooses the library folder, the theme, the most lines on a slide and a title slide, and the next song starts with these choices. A new presentation gets its name, its slide size and its theme in one dialog.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
 - **Settings** — starts with what needs attention before a service, and each card says what is set now. It has: theme, library (backups, deleted items, missing files, content for another PC), groups and labels (names, colors, group keys), clear groups, keyboard shortcuts, macros (steps, triggers, variables, collections), MIDI devices and controls, remote control over the network, audience and stage screens (displays, rehearsal windows, a wide picture over several displays, corners, color, test patterns), looks, video inputs, recording and streaming, stage layouts, audio devices, outputs and routing, and what agents may do.
 - **Agents** — `cpres.exe`, in the app's folder, lets an agent or a script read and change all of this. See below.
@@ -73,6 +73,23 @@ The slides become real slides: words, shapes, tables, pictures and backgrounds a
 - Charts, effects such as shadows and 3-D, and animations that move or change an object are left out. The list says so.
 - The reader is `Data/PowerPointReader*.cs`. It needs no Office. It takes the files as unsafe: it opens no link to outside the file, and it has limits for sizes and counts.
 
+## Import songs from ProPresenter
+
+"Import" in the library dialog takes song files (`.pro`) of ProPresenter 7 or later, or a folder with them. A folder of files becomes a library folder with its name, so each music group keeps its own songs, and two groups can have the same title. Song files can also be dropped on the library or on a place in the service list.
+
+The dialog lists the songs and shows the slides of the selected one before anything is in the library. It names the fonts that this PC does not have, and lists what is different, with the numbers of the slides. An import only adds: a song that the folder has already stays as it is. All of it is one undo step.
+
+- Words, line breaks, groups with their colors, arrangements, fonts, sizes, colors, places, shadows, notes, disabled slides, keys and CCLI details come along. The order of the slides is an arrangement too, as Master is in ProPresenter.
+- Videos, pictures, sounds, macros, other actions, transitions and timelines are left out, and the list names them.
+- `cpres import <folder>` does the same. A folder can also have themes: each is a folder with a file `Theme` in it. A song with the same look as one of these themes uses it.
+- The reader is `Data/ProPresenterReader*.cs`. It needs no ProPresenter, and it takes the files as unsafe.
+
+## Find a song
+
+The search in the title bar, in "Add" and in the library dialog finds a presentation by its title, a part of a line, the folder, the author or the CCLI number. Parts of words are enough, and letter case, accents and punctuation do not count: "crown choir" finds that song of the folder "Choir". A hit in the words shows the line. Enter adds the first result to the service. In "Add", Space then opens the search again for the next song, and Ctrl+K goes to the title bar from anywhere.
+
+"Song details…" in the menu of a song has the author, the year, the publisher and the CCLI number.
+
 ## Move content to another PC
 
 A package is one `.cppackage` file with services, songs, themes or other content, and with all that they use: themes, styles, media files, macros and so on. "Export…" is in the menu of a service, of its items, and of the items in the library and the bins. Settings › Library exports many items at once. The dialog says what comes along, what stays on this PC, and which files are missing.
@@ -131,6 +148,8 @@ cpres set-text "Blessed Assurance" words.txt --headings   # a new song from past
 cpres export presentation Doxology --out doxology.cppackage   # with its theme, media and macros
 cpres import doxology.cppackage --dry-run  # what it brings to this library
 cpres import talk.pptx --dry-run           # what is not the same as in PowerPoint
+cpres import "D:\Songs" --dry-run          # songs of ProPresenter: what each folder would bring
+cpres list presentation --find "crown choir"
 cpres undo
 ```
 

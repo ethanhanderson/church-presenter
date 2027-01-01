@@ -1,0 +1,73 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.NewFromProPresenter"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:edit="using:ChurchPresenter.Pages.Edit"
+    xmlns:pages="using:ChurchPresenter.Pages"
+    xmlns:controls="using:ChurchPresenter.Controls">
+    <!-- The songs on the left, each with a check mark. On the right, what differs in the selected one, and its slides as the screens will show them. -->
+    <Grid ColumnSpacing="24" RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <ComboBox x:Name="FolderBox" Header="Library folder" HorizontalAlignment="Stretch" IsEnabled="False" SelectionChanged="OnFolder" AutomationProperties.AutomationId="SongsFolder" />
+            <CheckBox x:Name="AllBox" Grid.Row="1" Margin="12,4,0,0" Content="All songs" IsEnabled="False" Click="OnAll" AutomationProperties.AutomationId="SongsAll" />
+            <ListView x:Name="Songs" Grid.Row="2" Margin="-12,0,0,0" SelectionMode="Single" SelectionChanged="OnSong" PreviewKeyDown="OnSongKey" AutomationProperties.Name="Songs" AutomationProperties.AutomationId="SongsList">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="24,4,12,4" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="edit:SongRow">
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Space in the row sets it too, so Tab does not stop at each row. -->
+                            <CheckBox MinWidth="0" Width="28" VerticalAlignment="Center" IsTabStop="False" IsEnabled="{x:Bind Can, Mode=OneWay}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Title}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Line, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+        <Grid Grid.Column="1" RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <InfoBar x:Name="Fonts" Severity="Warning" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="SongsFonts" />
+            <TextBlock x:Name="Differences" Grid.Row="1" TextWrapping="Wrap" MaxLines="6" TextTrimming="WordEllipsis" IsTextSelectionEnabled="True" AutomationProperties.AutomationId="SongsDifferences" />
+            <GridView x:Name="Preview" Grid.Row="2" SelectionMode="None" Padding="0,0,8,0" AutomationProperties.Name="Preview" AutomationProperties.AutomationId="SongsPreview">
+                <GridView.ItemTemplate>
+                    <DataTemplate x:DataType="pages:SlideItem">
+                        <controls:SlideCard Item="{x:Bind}" ShowCheck="False" Width="172" IsHitTestVisible="False" AutomationProperties.Name="{x:Bind Name}" />
+                    </DataTemplate>
+                </GridView.ItemTemplate>
+            </GridView>
+        </Grid>
+        <StackPanel x:Name="Busy" Grid.Row="1" Grid.ColumnSpan="2" Spacing="8">
+            <TextBlock x:Name="BusyText" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="SongsBusy" />
+            <ProgressBar x:Name="BusyBar" Maximum="1" AutomationProperties.LabeledBy="{x:Bind BusyText}" />
+        </StackPanel>
+        <InfoBar x:Name="Problem" Grid.Row="1" Grid.ColumnSpan="2" Severity="Error" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="SongsProblem" />
+    </Grid>
+</UserControl>

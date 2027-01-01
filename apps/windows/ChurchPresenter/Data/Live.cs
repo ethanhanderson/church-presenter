@@ -326,6 +326,8 @@ public sealed class ServiceItem : Observable, IContent
     public bool HasWords => Kind is not (ItemKind.Media or ItemKind.Cue);
     /// <summary>The passage behind a scripture item; null for other items.</summary>
     public ScriptureSource? Scripture { get; set; }
+    /// <summary>Who wrote the song and who has the rights; null when nobody typed it in.</summary>
+    [SkipEmpty] public SongInfo? Info { get; set => Set(ref field, value); }
     Destination _destination;
     /// <summary>
     /// The layer of its slides. Announcements have a layer above the slides and a live slide of their own, so a loop in the lobby goes
@@ -374,7 +376,7 @@ public sealed class ServiceItem : Observable, IContent
     public void CopyFrom(ServiceItem other)
     {
         Title = other.Title; Detail = other._detail; IsToDo = other.IsToDo; Size = other.Size; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
-        Scripture = other.Scripture; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
+        Scripture = other.Scripture; Info = other.Info; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();
         for (int i = 0; i < next.Count; i++)

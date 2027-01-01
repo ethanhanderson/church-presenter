@@ -147,13 +147,15 @@ public sealed partial class ShowPage
         if (place is { } at) OutlineLine.Margin = new(12, Math.Clamp(at.Line - 1, 0, Math.Max(0, ServiceList.ActualHeight - 2)), 8, 0);
     }
 
-    /// <summary>Puts files in the service, in their order: a PowerPoint file as a presentation, and a video or an image as an item of its own. A sound goes to the audio bin.</summary>
+    /// <summary>Puts files in the service, in their order: a PowerPoint file as a presentation, songs of ProPresenter through the library, and a video or an image as an item of its own. A sound goes to the audio bin.</summary>
     async Task AddFiles(IReadOnlyList<string> files, ServiceSection section, int index)
     {
         if (files.Any(f => Path.GetExtension(f).Equals(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase))) { await Import(files); return; }
         foreach (var file in files.Where(PowerPointFile.IsOne))
             if (await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, file, section, index) is { } item) { index++; ShowAdded(item, null); }
-        if (files.Where(f => !PowerPointFile.IsOne(f)).ToList() is not { Count: > 0 } media) return;
+        if (files.Where(ProPresenterFile.IsOne).ToList() is { Count: > 0 } songs)
+            foreach (var song in await Edit.NewFromProPresenter.ShowAsync(XamlRoot, songs)) ShowAdded(_live.AddToService(song, section, index++), null);
+        if (files.Where(f => !PowerPointFile.IsOne(f) && !ProPresenterFile.IsOne(f)).ToList() is not { Count: > 0 } media) return;
         foreach (var item in (await MediaImport.RunAsync(media, null, null)).Where(i => !i.IsAudio)) _live.AddMedia(item, section, index++);
     }
 

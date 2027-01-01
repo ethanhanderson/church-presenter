@@ -14,16 +14,33 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <RadioButtons x:Name="Kind" MaxColumns="2" SelectedIndex="0" SelectionChanged="OnChanged" AutomationProperties.Name="What to make" AutomationProperties.AutomationId="FromTextKind">
+            <CheckBox x:Name="TitleSlide" MinWidth="0" HorizontalAlignment="Right" Content="Title slide" Click="OnChanged" AutomationProperties.AutomationId="FromTextTitleSlide" />
+            <RadioButtons x:Name="Kind" HorizontalAlignment="Left" MaxColumns="2" SelectedIndex="0" SelectionChanged="OnChanged" AutomationProperties.Name="What to make" AutomationProperties.AutomationId="FromTextKind">
                 <RadioButton Content="Song" AutomationProperties.AutomationId="FromTextSong" />
                 <RadioButton Content="Presentation" AutomationProperties.AutomationId="FromTextPresentation" />
             </RadioButtons>
-            <TextBox x:Name="TitleBox" Grid.Row="1" Header="Title" TextChanged="OnChanged" AutomationProperties.AutomationId="FromTextTitle" />
-            <Grid Grid.Row="2" RowSpacing="4">
+            <Grid Grid.Row="1" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="TitleBox" Header="Title" TextChanged="OnChanged" AutomationProperties.AutomationId="FromTextTitle" />
+                <ComboBox x:Name="FolderBox" Grid.Column="1" Header="Library folder" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="FromTextFolder" />
+            </Grid>
+            <Grid Grid.Row="2" ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="3*" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="ThemeBox" Header="Theme" HorizontalAlignment="Stretch" SelectionChanged="OnChanged" AutomationProperties.AutomationId="FromTextTheme" />
+                <ComboBox x:Name="LinesBox" Grid.Column="1" Header="Lines on a slide" HorizontalAlignment="Stretch" SelectionChanged="OnChanged" AutomationProperties.AutomationId="FromTextLines" />
+            </Grid>
+            <Grid Grid.Row="3" RowSpacing="4">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
@@ -38,8 +55,8 @@
                 <TextBox x:Name="Words" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalAlignment="Stretch" TextChanged="OnChanged" PlaceholderText="Paste the words here, or open a text file" ScrollViewer.VerticalScrollBarVisibility="Auto"
                          AutomationProperties.LabeledBy="{x:Bind WordsLabel}" AutomationProperties.AutomationId="FromTextWords" />
             </Grid>
-            <InfoBar x:Name="FileNote" Grid.Row="3" IsOpen="False" AutomationProperties.AutomationId="FromTextFileNote" />
-            <TextBlock x:Name="Help" Grid.Row="4" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+            <InfoBar x:Name="FileNote" Grid.Row="4" IsOpen="False" AutomationProperties.AutomationId="FromTextFileNote" />
+            <TextBlock x:Name="Help" Grid.Row="5" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
         </Grid>
         <Grid Grid.Column="1" RowSpacing="8">
             <Grid.RowDefinitions>

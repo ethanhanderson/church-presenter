@@ -33,6 +33,8 @@ static class LibrarySettings
     /// <summary>The transitions with a star and the last ones that were used.</summary>
     sealed record Gallery(string[] Favorites, string[] Recent);
     sealed record AppSettings(ElementTheme Theme);
+    /// <summary>How the last song from text was made.</summary>
+    sealed record SongSettings(int Lines, bool TitleSlide, Guid? Folder);
     sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages, bool Continuous = false);
     /// <summary>The audio setup as it is now.</summary>
     public static AudioSettings Audio
@@ -72,6 +74,7 @@ static class LibrarySettings
         yield return Row("shaders", "made");
         yield return Row("setup", Setup.IsWaiting ? "wait" : "done");
         yield return Row("canvas", CanvasGuides.Now);
+        yield return Row("songs", new SongSettings(SongStart.Last.Lines, SongStart.Last.TitleSlide, SongStart.Last.Folder));
         yield return Row("gallery", new Gallery([.. TransitionSettings.Favorites], [.. TransitionSettings.Recent]));
     }
 
@@ -90,6 +93,7 @@ static class LibrarySettings
         foreach (var name in Get<string[]>("macros") ?? []) live.MacroCollections.Add(name);
         TransitionSettings.Restore(Get<Dictionary<string, TransitionSetting>>("transitions") ?? []);
         TransitionSettings.Favorites.Clear(); TransitionSettings.Recent.Clear();
+        SongStart.Last = Get<SongSettings>("songs") is { } songs ? new() { Lines = Math.Clamp(songs.Lines, 0, SongStart.MostLines), TitleSlide = songs.TitleSlide, Folder = songs.Folder } : new();
         if (Get<Gallery>("gallery") is { } gallery) { TransitionSettings.Favorites.AddRange(gallery.Favorites ?? []); TransitionSettings.Recent.AddRange(gallery.Recent ?? []); }
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
         MediaSettings.Current = Get<MediaSettings>("media") is { } media ? media with { Images = media.Images ?? new(), Videos = media.Videos ?? new() } : MediaSettings.Default;
