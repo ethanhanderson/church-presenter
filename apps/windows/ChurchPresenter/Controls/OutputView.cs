@@ -15,8 +15,8 @@ namespace ChurchPresenter.Controls;
 /// sees, with two differences that are for the operator: a layer that a click would clear is weaker, and a screen that is off says so.
 /// It is one black frame in every state: the picture and the words are in it, and its corners and its line are the CornerRadius, the
 /// BorderBrush and the BorderThickness of this control. So it needs no Border around it.
-/// A video shows its still, because a copy of each frame for a preview could make an output late. A video input has no still, so the main
-/// preview shows it live, and the operator sees that the camera is there.
+/// A preview of the live screen plays the videos and the video inputs too, so the operator sees that they move. A small picture that
+/// stands still, and a snapshot, show the still of a video.
 /// </summary>
 public sealed partial class OutputView : UserControl
 {
@@ -52,10 +52,11 @@ public sealed partial class OutputView : UserControl
     /// <summary>One output of the screen, or null for the whole picture. It then has the part, the corners, the color and the test pattern of that display.</summary>
     public ScreenOutput? Output { get; set { field = value; Render(); } }
 
+    bool Moves => IsMain || Output is not null;
+
     public OutputView()
     {
-        _builder = new(XamlFonts.Measure, _ => 0, key => IsMain && Snapshot is null && _live.IsDimmed(key),
-            name => IsMain && Snapshot is null && MediaBin.Find(name) is { Kind: MediaKind.Input } ? VideoDeck.Clip(name) : 0);
+        _builder = PlanBuilder.ForPreview(XamlFonts.Measure, () => Moves && Snapshot is null, VideoDeck.On, VideoDeck.Clip, key => IsMain && _live.IsDimmed(key));
         _root.Children.Add(_status);
         foreach (var (to, from) in new[] { (Grid.CornerRadiusProperty, nameof(CornerRadius)), (Grid.BorderBrushProperty, nameof(BorderBrush)), (Grid.BorderThicknessProperty, nameof(BorderThickness)) })
             _root.SetBinding(to, new Binding { Source = this, Path = new(from) });
@@ -103,7 +104,7 @@ public sealed partial class OutputView : UserControl
     {
         if (Screen is { } screen && screen.Shape != _shape) { _shape = screen.Shape; InvalidateMeasure(); }
         if (!_loaded || Screen is not { } s) return;
-        if ((IsMain || Output is not null) && _moving is null) _root.Children.Insert(0, _moving = new PlanPanel { Name = "Screen", Radius = Inner });
+        if (Moves && _moving is null) _root.Children.Insert(0, _moving = new PlanPanel { Name = "Screen", Radius = Inner });
         if (_moving is null && _still is null) { _root.Children.Insert(0, _still = new PlanImage()); RoundClip.SetRadius(_still, Inner); }
         var now = Snapshot ?? _live.Snapshot();
         bool on = (now.Enabled.TryGetValue(s.Key, out var enabled) ? enabled : s.IsEnabled) || Output is not null && OutputWindows.Pattern?.Covers(s) == true;

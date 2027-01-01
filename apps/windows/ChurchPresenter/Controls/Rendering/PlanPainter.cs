@@ -23,8 +23,9 @@ namespace ChurchPresenter.Controls.Rendering;
 /// is left out, and the others stay; only a lost device throws.
 /// </summary>
 /// <param name="shared">The pictures of files that several painters of this device use. Without it the painter keeps its own.</param>
+/// <param name="isPreview">The pictures are for the operator, so a video must not make the outputs late for them.</param>
 /// <param name="leaves">Hears the code of each shader that the painter leaves out, because it is too slow for this graphics card.</param>
-sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = null, Action<string>? leaves = null) : IDisposable
+sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = null, Action<string>? leaves = null, bool isPreview = false) : IDisposable
 {
     /// <summary>The output shows 10 bits of each color, so new textures have 16. What is there already keeps its 8.</summary>
     public bool IsDeep { get; set; }
@@ -418,7 +419,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
     {
         var to = Whole(space.Of(f.Area));
         var key = (f.Key, Size(to.Width), Size(to.Height));
-        if (!_inner.TryGetValue(key, out var inner)) _inner[key] = inner = new(new PlanPainter(device, shared, leaves) { IsDeep = IsDeep }, Target(key.Item2, key.Item3));
+        if (!_inner.TryGetValue(key, out var inner)) _inner[key] = inner = new(new PlanPainter(device, shared, leaves, isPreview) { IsDeep = IsDeep }, Target(key.Item2, key.Item3));
         inner.Users++;
         inner.Painter.Set(new(f.Frame, new(f.Area.Width / f.Area.Height), true, 1, null, null), key.Item2, key.Item3);
         inner.At = double.NaN;
@@ -846,7 +847,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 Part part = item switch
                 {
                     // Now, and not when it draws: the content before this one can hold the same video, and it goes away first.
-                    VideoItem v => new VideoPart(v) { Frames = VideoDeck.HasFrame(v.Video) ? VideoDeck.Open(v.Video, device) : null },
+                    VideoItem v => new VideoPart(v) { Frames = VideoDeck.HasFrame(v.Video) ? VideoDeck.Open(v.Video, device, isPreview) : null },
                     GroupItem g => new GroupPart(g, Parts(g.Items, space)),
                     MixItem m => MixOf(m, Inside(m.Area, m.Area, space, 1080)),
                     FrameItem f => FrameOf(f, space),
@@ -1185,7 +1186,7 @@ sealed partial class PlanPainter(CanvasDevice device, PictureStore? shared = nul
                 var v = p.Video;
                 var area = space.Of(v.Area);
                 double radius = v.Radius * space.M.M11;
-                if (p.Frames is null && VideoDeck.HasFrame(v.Video)) p.Frames = VideoDeck.Open(v.Video, device);
+                if (p.Frames is null && VideoDeck.HasFrame(v.Video)) p.Frames = VideoDeck.Open(v.Video, device, isPreview);
                 if (p.Frames?.At(time) is { } frame) Image(ds, frame, area, v.Scale, radius, opacity, v.Flip);
                 else if (v.Still.Length > 0 && Find(v.Still, v.Area, v.Scale) is { IsCompletedSuccessfully: true, Result: { } still }) Image(ds, still, area, v.Scale, radius, opacity, v.Flip);
                 else

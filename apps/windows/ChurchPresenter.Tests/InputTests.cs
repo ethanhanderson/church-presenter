@@ -60,6 +60,21 @@ public sealed class InputTests
         Assert.AreEqual(7, (Item(name => name == "Pulpit" ? 7 : 0) as VideoItem)?.Video);
     }
 
+    /// <summary>A preview that shows only the still of a video looks like a video that does not start.</summary>
+    [TestMethod]
+    public void ALivePreviewPlaysTheVideosAndASnapshotShowsTheStill()
+    {
+        bool live = true;
+        Live.Cue("media", new LayerCue("Countdown", MediaKind.Video, 60));
+        var builder = PlanBuilder.ForPreview(_ => new(1.33, 1.08), () => live, layer => layer == "media" ? 7 : 0, _ => 0, _ => true);
+        PlanLayer Layer() => builder.Build(Live.Snapshot(), Main, 16 / 9.0).Layers.First(l => l.Key == "media");
+        Assert.AreEqual(7, (Layer().Items[0] as VideoItem)?.Video);
+        Assert.AreEqual(0.45, Layer().Opacity, 0.001);
+        live = false;
+        Assert.IsNotInstanceOfType<VideoItem>(Layer().Items[0]);
+        Assert.AreEqual(1, Layer().Opacity);
+    }
+
     [TestMethod]
     public void TheLibraryKeepsAnInputAndTheSlideThatUsesIt()
     {
@@ -151,6 +166,43 @@ public sealed class InputTests
         await ended.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.AreEqual(0, apart, 0.07, "without a delay again, it shows the picture of now");
         player.Source = null;
+    }
+
+    /// <summary>A preview copies what the player shows now, and only when something new came, so it moves and costs the outputs nothing.</summary>
+    [TestMethod]
+    public async Task APreviewOfAVideoMovesAndCopiesEachPictureOnce()
+    {
+        using var device = new CanvasDevice();
+        using var player = new MediaPlayer { IsVideoFrameServerEnabled = true, RealTimePlayback = true, IsMuted = true };
+        using var feed = await InputFeed.OpenAsync(new() { Source = VideoSource.TestPicture }, false, _ => { });
+        int came = 0, copies = 0;
+        using var frames = VideoFrames.ForPreview(device, 3840, 2160, () => Volatile.Read(ref came), f => { copies++; f.Take(player, 0, 0); });
+        TaskCompletionSource first = new(), later = new();
+        player.VideoFrameAvailable += (_, _) => { int n = Interlocked.Increment(ref came); if (n == 10) first.TrySetResult(); else if (n == 30) later.TrySetResult(); };
+        player.Source = feed.Source;
+        player.Play();
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.AreEqual(0, copies, "nothing is copied for a preview that does not draw");
+        byte[] Shown() { using (device.Lock()) return frames.At(0)!.GetPixelBytes(); }
+        var one = Shown();
+        Assert.HasCount(1280 * 720 * 4, one, "a preview takes a small copy");
+        await later.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        player.Pause();
+        await Task.Delay(200);
+        var two = Shown();
+        Assert.IsFalse(one.AsSpan().SequenceEqual(two), "the picture moves");
+        int before = copies;
+        Shown();
+        Assert.AreEqual(before, copies, "a video that stands still is not copied again");
+        player.Source = null;
+    }
+
+    [TestMethod]
+    public void APreviewKeepsTheShapeOfAVideo()
+    {
+        Assert.AreEqual((1280, 720), VideoFrames.PreviewSize(1920, 1080));
+        Assert.AreEqual((720, 1280), VideoFrames.PreviewSize(1080, 1920));
+        Assert.AreEqual((1022, 574), VideoFrames.PreviewSize(1022, 574));
     }
 
     /// <summary>The player of an output shows it, the right way up and with the right colors, and it moves.</summary>

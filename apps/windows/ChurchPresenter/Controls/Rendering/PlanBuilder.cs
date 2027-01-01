@@ -33,6 +33,10 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// <summary>Seconds in which new live words come into a shader that shows them.</summary>
     const double WordsFade = 0.4;
 
+    /// <summary>A builder for a preview. While isLive says so, it shows the videos that play now, like an output; else it shows their stills.</summary>
+    public static PlanBuilder ForPreview(Func<FontFace, FontMetrics> metrics, Func<bool> isLive, Func<string, int> video, Func<string, int> clip, Func<string, bool> dim) =>
+        new(metrics, layer => isLive() ? video(layer) : 0, key => isLive() && dim(key), name => isLive() ? clip(name) : 0);
+
     FramePlan? _last;
     /// <summary>What the live parts of the words mean now. Null in a picture that is not of the live show.</summary>
     LiveText? _live;

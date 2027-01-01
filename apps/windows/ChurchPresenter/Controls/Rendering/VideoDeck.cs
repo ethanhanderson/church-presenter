@@ -54,6 +54,8 @@ static class VideoDeck
         /// <summary>One thread at a time asks the player for a frame.</summary>
         public readonly Lock Copy = new();
         public volatile VideoFrames[] Outputs = [];
+        /// <summary>How many frames came, so that a preview copies each one only once.</summary>
+        public volatile int Came;
         double _offset = double.NaN;
         FrameTimes _times;
         /// <summary>Seconds that all garbage collections took until the last frame.</summary>
@@ -128,6 +130,7 @@ static class VideoDeck
             {
                 double due = Due();
                 foreach (var o in Outputs) o.Take(Player, due, Later);
+                Came++;
                 if (!HasFrame && Item.Kind == MediaKind.Input) _queue?.Post(() => InputCame(this));
                 HasFrame = true;
             }
@@ -399,7 +402,8 @@ static class VideoDeck
         else if (!p.IsLeaving)
         {
             p.IsLeaving = true;
-            After(layer.FadeSeconds + 0.3, () => { if (p.IsLeaving) { p.Pause(); Tell(p); } });
+            // In that time the app can close, and its players with it.
+            After(layer.FadeSeconds + 0.3, () => { if (p.IsLeaving && _numbers.ContainsKey(p.Number)) { p.Pause(); Tell(p); } });
         }
         Tell(p);
     }
@@ -496,12 +500,15 @@ static class VideoDeck
     /// The frames of a video for one device, from now on. The caller disposes it. Null when the video is gone. Two slides with the same
     /// video get the same frames, so the video goes on without a jump, and a transition between them does not show it twice.
     /// </summary>
-    public static VideoFrames? Open(int number, CanvasDevice device)
+    /// <param name="isPreview">A preview takes small copies when it draws, and the outputs never wait for it. A video input is the same as on an output, with its delay.</param>
+    public static VideoFrames? Open(int number, CanvasDevice device, bool isPreview = false)
     {
         if (!_numbers.TryGetValue(number, out var p) || !p.HasFrame) return null;
         lock (p.Copy) if (p.Outputs.FirstOrDefault(o => o.Join(device)) is { } same) return same;
         var session = p.Player.PlaybackSession;
-        var frames = new VideoFrames(device, (int)session.NaturalVideoWidth, (int)session.NaturalVideoHeight) { Fills = p.Item.Kind != MediaKind.Input };
+        int width = (int)session.NaturalVideoWidth, height = (int)session.NaturalVideoHeight;
+        if (isPreview && p.Item.Kind != MediaKind.Input) return VideoFrames.ForPreview(device, width, height, () => p.Came, f => { lock (p.Copy) f.Take(p.Player, 0, 0); });
+        var frames = new VideoFrames(device, width, height) { Fills = p.Item.Kind != MediaKind.Input };
         lock (p.Copy)
         {
             // A video that stands still sends no more frames, so this one comes now.
@@ -616,6 +623,26 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
 
     public bool IsDone { get; private set; }
 
+    /// <summary>For a preview: gets the frame that the player has now, when a newer one came. It runs when the preview draws.</summary>
+    Action? _asks;
+
+    /// <summary>The largest side of a picture in a preview, in pixels. A preview is small, and a video in 4K would cost too much for it.</summary>
+    const double PreviewSide = 1280;
+    /// <summary>The size of the copies for a preview, in the shape of the video.</summary>
+    internal static (int W, int H) PreviewSize(int width, int height) => Math.Min(1, PreviewSide / Math.Max(width, height)) is var k ? (Math.Max(1, (int)Math.Round(width * k)), Math.Max(1, (int)Math.Round(height * k))) : default;
+
+    /// <summary>Frames that the thread of a preview copies itself, at most one for each picture that it draws. So the thread that gives the outputs their frames never waits for a preview.</summary>
+    /// <param name="came">How many frames the player has given until now.</param>
+    /// <param name="take">Calls <see cref="Take"/> with the player.</param>
+    internal static VideoFrames ForPreview(CanvasDevice device, int width, int height, Func<int> came, Action<VideoFrames> take)
+    {
+        var (w, h) = PreviewSize(width, height);
+        var frames = new VideoFrames(device, w, h);
+        int taken = -1;
+        frames._asks = () => { if (came() is var n && n != taken) { taken = n; take(frames); } };
+        return frames;
+    }
+
     int _users = 1;
     /// <summary>One more part of the same output shows these frames, and disposes them too. False when they are for another device or done. The thread of the output.</summary>
     public bool Join(CanvasDevice other)
@@ -663,6 +690,7 @@ sealed partial class VideoFrames(CanvasDevice device, int width, int height) : I
     /// <summary>The frame to show at this time, or the oldest one when all are for later. Null when there is none.</summary>
     public CanvasBitmap? At(double time)
     {
+        _asks?.Invoke();
         lock (_lock)
         {
             var slot = _ring.FindLast(s => s.Due <= time) ?? _ring.Find(s => s.Due < double.MaxValue);

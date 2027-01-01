@@ -180,7 +180,7 @@ sealed class OutputRenderer
                 // The turn first: a rest that comes between the two lines is seen in the next picture.
                 int now = _turn;
                 var plan = _plan;
-                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device, leaves: _panel is null ? ShaderSpeed.Leave : null); late.Clear(); (turn, drawn) = (now, null); }
+                if (painter is null || now != turn) { painter?.Dispose(); painter = new PlanPainter(device, leaves: _panel is null ? ShaderSpeed.Leave : null, isPreview: _panel is not null); late.Clear(); (turn, drawn) = (now, null); }
                 painter.IsDeep = chain.Bits > 8;
                 double time = beat.Next(FrameClock.Now + (chain.IsAhead ? length : 0));
                 if (plan is not null && !ReferenceEquals(plan, drawn)) painter.Set(drawn = plan, w, h);
