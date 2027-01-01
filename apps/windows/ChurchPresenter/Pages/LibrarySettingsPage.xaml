@@ -5,7 +5,7 @@
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     xmlns:local="using:ChurchPresenter.Pages"
     Background="Transparent">
-    <!-- Settings › Library: the workspaces, where the content is, whether its files are all there, what was deleted, and the backups. -->
+    <!-- Settings › Library: the workspaces, where the content is, whether its files are all there, its fonts, what was deleted, and the backups. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
         <Grid>
@@ -49,7 +49,7 @@
 
             <StackPanel x:Name="Body" Spacing="4">
                 <TextBlock Text="Packages" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-                <tk:SettingsCard Header="Move content to another PC or workspace" Description="A package is one file with services, songs, or themes, and with all the media that they use." AutomationProperties.AutomationId="MoveContent">
+                <tk:SettingsCard Header="Move content to another PC or workspace" Description="A package is one file with services, songs, or themes, and with all the media and fonts that they use." AutomationProperties.AutomationId="MoveContent">
                     <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B8;" /></tk:SettingsCard.HeaderIcon>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="Import…" Click="OnImport" AutomationProperties.AutomationId="ImportPackageButton" />
@@ -75,6 +75,20 @@
                 <tk:SettingsExpander x:Name="UnknownCard" Header="Files that are not in the bins" AutomationProperties.AutomationId="UnknownFiles">
                     <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE9CE;" /></tk:SettingsExpander.HeaderIcon>
                     <Button x:Name="AdoptButton" Content="Add to the bins" Click="OnAdopt" AutomationProperties.AutomationId="AdoptFiles" />
+                    <tk:SettingsExpander.ItemTemplate>
+                        <DataTemplate x:DataType="local:LibraryLine">
+                            <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail}" />
+                        </DataTemplate>
+                    </tk:SettingsExpander.ItemTemplate>
+                </tk:SettingsExpander>
+
+                <TextBlock Text="Fonts" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
+                <tk:SettingsExpander x:Name="FontsCard" Header="Fonts of the content" AutomationProperties.AutomationId="LibraryFonts">
+                    <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8D2;" /></tk:SettingsExpander.HeaderIcon>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="InstallFontsButton" Content="Install…" Click="OnInstallFonts" Visibility="Collapsed" AutomationProperties.Name="Install the missing fonts" AutomationProperties.AutomationId="InstallFontsButton" />
+                        <Button x:Name="RestartButton" Content="Restart now" Click="OnRestart" Visibility="Collapsed" AutomationProperties.Name="Restart ChurchPresenter to use the new fonts" AutomationProperties.AutomationId="RestartForFontsButton" />
+                    </StackPanel>
                     <tk:SettingsExpander.ItemTemplate>
                         <DataTemplate x:DataType="local:LibraryLine">
                             <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail}" />

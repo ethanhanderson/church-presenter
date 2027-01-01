@@ -25,7 +25,7 @@ public sealed class LibraryPaths
     public string Cache => Path.Combine(Root, "Cache");
 
     // Relative names, as the database stores them.
-    public const string Media = "Media", Trash = "Trash", Incoming = "Incoming";
+    public const string Media = "Media", Trash = "Trash", Incoming = "Incoming", Fonts = "Fonts";
 
     /// <summary>
     /// The library to open: the folder after --data, else the workspace after --workspace, else the folder in the variable, else the workspace that

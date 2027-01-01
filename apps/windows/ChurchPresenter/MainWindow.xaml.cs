@@ -215,6 +215,7 @@ public sealed partial class MainWindow : Window
         }
         SetupChecks.Changed += Show;
         MediaBin.Changed += Soon;
+        LibraryFonts.Changed += Soon;
         Shortcuts.Changed += Soon;
         Midi.Changed += Soon;
         Remote.Changed += Soon;
@@ -224,7 +225,7 @@ public sealed partial class MainWindow : Window
         OutputWindows.Changed += Soon;
         ContentFrame.Navigated += (_, _) => Soon();
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Soon(); };
-        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; Shortcuts.Changed -= Soon; Midi.Changed -= Soon; Remote.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
+        Closed += (_, _) => { look.Stop(); SetupChecks.Changed -= Show; MediaBin.Changed -= Soon; LibraryFonts.Changed -= Soon; Shortcuts.Changed -= Soon; Midi.Changed -= Soon; Remote.Changed -= Soon; AudioSetup.Current.SoundChanged -= Soon; OutputWindows.Changed -= Soon; };
         Show();
         Soon();
     }
@@ -246,6 +247,26 @@ public sealed partial class MainWindow : Window
         {
             if (!await LeaveAsync(null)) return;
             _closing = true;
+            Close();
+        }
+        finally { _askingClose = false; }
+    }
+
+    /// <summary>True when nobody sees or hears anything of the app, so it can close for a moment.</summary>
+    internal static bool CanRestart => !LiveState.Current.IsAnythingOn && !LiveState.Current.CaptureRuns.Any(r => r.IsRunning) && OutputWindows.Pattern is null;
+
+    /// <summary>Closes the app as the user does, and starts it again with the same library. Does nothing while something is live.</summary>
+    public async Task RestartAsync()
+    {
+        if (_closing || _askingClose) return;
+        if (!CanRestart) { _live.Announce("Something is live, so ChurchPresenter does not restart now"); return; }
+        _askingClose = true;
+        try
+        {
+            if (!await LeaveAsync(null)) return;
+            // A question before the close can take a while.
+            if (!CanRestart) { _live.Announce("Something is live, so ChurchPresenter does not restart now"); return; }
+            _closing = App.StartsAgain = true;
             Close();
         }
         finally { _askingClose = false; }

@@ -20,9 +20,24 @@ public sealed partial class ObjectInspector
         InsFont.Show(same ? name : null);
         bool missing = same && !FontFacts.Has(name);
         FontMissing.Visibility = Ui.Vis(missing);
-        FontMissingText.Text = $"{name} is not on this computer, so the screens use a stand-in font.";
+        if (missing) ShowMissing(name);
         ShowWeights(on, same);
     }
+
+    string _missing = "";
+
+    void ShowMissing(string name)
+    {
+        var place = LibraryFonts.Find(name)?.Place;
+        _missing = name;
+        FontMissingText.Text = place == FontPlace.Waits ? $"{name} is installed. ChurchPresenter shows it after its next start." : $"{name} is not on this computer, so the screens use a stand-in font.";
+        FontInstall.Visibility = Ui.Vis(place == FontPlace.Stored);
+    }
+
+    /// <summary>The library looked for its fonts, or one was installed.</summary>
+    void OnFontsFound() { if (FontMissing.Visibility == Visibility.Visible) ShowMissing(_missing); }
+
+    void OnInstallFont(object s, RoutedEventArgs e) { if (LibraryFonts.Find(_missing) is { } font) FontDialog.ShowAsync(XamlRoot, new[] { font }).Watch(); }
 
     /// <summary>The numbers behind the rows of the weights.</summary>
     List<int> _weights = [], _widths = [];

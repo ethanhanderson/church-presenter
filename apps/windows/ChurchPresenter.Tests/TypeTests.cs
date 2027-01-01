@@ -34,7 +34,8 @@ public sealed class TypeTests
         Assert.StartsWith("Segoe UI Variable ", FontFacts.DrawnAs("segoe ui variable"));
         Assert.IsTrue(FontFacts.Of("Segoe UI Variable").Weights.Count > 1);
         Assert.AreEqual(("Georgia", true), (FontFacts.DrawnAs("Georgia"), FontFacts.Has("Georgia")));
-        Assert.AreEqual(("No Such Font", false), (FontFacts.DrawnAs("No Such Font"), FontFacts.Has("No Such Font")));
+        // The name of the stand-in, so that the screens do not change when somebody installs the font.
+        Assert.AreEqual(("Segoe UI", false), (FontFacts.DrawnAs("No Such Font"), FontFacts.Has("No Such Font")));
     }
 
     // ---- Marks ----

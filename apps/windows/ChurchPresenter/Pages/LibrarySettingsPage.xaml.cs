@@ -33,7 +33,10 @@ public sealed partial class LibrarySettingsPage : Page
         AppLibrary.StatusChanged += OnStatusChanged;
         LiveState.Current.PropertyChanged += OnLiveChanged;
         Workspaces.Changed += OnStatusChanged;
+        LibraryFonts.Changed += ShowFonts;
+        LiveState.Current.OutputChanged += ShowRestart;
         Fill();
+        LibraryFonts.LookAsync().Watch(); // Somebody can have installed one just now.
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -42,6 +45,8 @@ public sealed partial class LibrarySettingsPage : Page
         AppLibrary.StatusChanged -= OnStatusChanged;
         LiveState.Current.PropertyChanged -= OnLiveChanged;
         Workspaces.Changed -= OnStatusChanged;
+        LibraryFonts.Changed -= ShowFonts;
+        LiveState.Current.OutputChanged -= ShowRestart;
     }
 
     void OnLiveChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(LiveState.Scenario)) Fill(); }
@@ -78,6 +83,7 @@ public sealed partial class LibrarySettingsPage : Page
         Set(MissingCard, MediaBin.Items.Where(i => i.IsMissing).Select(i => new LibraryLine(i.Name, i.Folder.Length > 0 ? $"{(i.IsAudio ? "Audio" : "Media")} · {i.Folder}" : i.IsAudio ? "Audio" : "Media", i)), "Every media file is in the library.");
         FindInButton.Visibility = Ui.Vis(MediaBin.Items.Any(i => i.IsMissing));
         LookForUnknownAsync(AppLibrary.Media!).Watch();
+        ShowFonts();
 
         var deleted = AppLibrary.RecentlyDeleted();
         Set(DeletedCard, deleted.Select(d => new LibraryLine(d.Name, string.Join(" · ", new[] { Kind(d.Kind), $"deleted {When(d.At.ToLocalTime())}", d.UsedBy > 0 ? $"used in {(d.UsedBy == 1 ? "1 item" : $"{d.UsedBy} items")}" : "" }.Where(x => x.Length > 0)), d)),
@@ -93,6 +99,36 @@ public sealed partial class LibrarySettingsPage : Page
         UnreadableBlock.Visibility = Ui.Vis(bad.Count > 0);
         Set(UnreadableCard, bad.Select(u => new LibraryLine(u.Name, $"{Kind(u.Kind)} · {u.Problem}", u)), "", "They stay in the library as they are. A newer version of the app, or a backup, may be able to read them.");
     }
+
+    void ShowFonts()
+    {
+        if (!AppLibrary.IsOpen) return;
+        Set(FontsCard, LibraryFonts.All.OrderByDescending(f => f.Place is FontPlace.Stored or FontPlace.Missing).Select(f => new LibraryLine(f.Family, About(f), f)), "The content uses only the fonts of the Windows interface.",
+            "The library keeps a copy of those that may be copied, for another PC.", "font");
+        InstallFontsButton.Visibility = Ui.Vis(LibraryFonts.Gone.Any(f => f.Place == FontPlace.Stored));
+        ShowRestart();
+    }
+
+    void ShowRestart()
+    {
+        RestartButton.Visibility = Ui.Vis(LibraryFonts.Waiting.Count > 0);
+        RestartButton.IsEnabled = MainWindow.CanRestart;
+    }
+
+    static string About(LibraryFont f)
+    {
+        var copy = f.Files.Count == 0 ? "" : $"Copy in the library: {(f.Files.Count == 1 ? "1 file" : $"{f.Files.Count} files")}, {Size(f.Bytes)}";
+        return f.Place switch
+        {
+            FontPlace.Stored => $"Not on this PC · {copy}",
+            FontPlace.Missing => "Not on this PC, and the library has no copy. Install it yourself, or choose another font.",
+            FontPlace.Waits => "Installed. ChurchPresenter shows it after its next start.",
+            _ => copy.Length > 0 ? copy : $"No copy in the library: {LibraryFonts.WhyNoCopy(f)}",
+        };
+    }
+
+    void OnInstallFonts(object sender, RoutedEventArgs e) => FontDialog.ShowAsync(XamlRoot, LibraryFonts.Gone).Watch();
+    void OnRestart(object sender, RoutedEventArgs e) => MainWindow.Current?.RestartAsync().Watch();
 
     void ShowWorkspaces()
     {

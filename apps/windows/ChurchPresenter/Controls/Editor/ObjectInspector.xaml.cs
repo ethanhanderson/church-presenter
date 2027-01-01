@@ -47,8 +47,8 @@ public sealed partial class ObjectInspector : UserControl
         InsFont.Used = FontsInUse;
         InsForm.ItemsSource = Enum.GetNames<ShapeForm>();
         MakeTable();
-        Loaded += (_, _) => { UndoStack.Edit.Settling -= Flush; UndoStack.Edit.Settling += Flush; Refresh(); };
-        Unloaded += (_, _) => { UndoStack.Edit.Settling -= Flush; Flush(); Follow(); };
+        Loaded += (_, _) => { UndoStack.Edit.Settling -= Flush; UndoStack.Edit.Settling += Flush; LibraryFonts.Changed -= OnFontsFound; LibraryFonts.Changed += OnFontsFound; Refresh(); };
+        Unloaded += (_, _) => { UndoStack.Edit.Settling -= Flush; LibraryFonts.Changed -= OnFontsFound; Flush(); Follow(); };
         Refresh();
     }
 

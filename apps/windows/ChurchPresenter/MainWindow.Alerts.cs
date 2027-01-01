@@ -1,4 +1,5 @@
 using ChurchPresenter.Controls;
+using ChurchPresenter.Controls.Editor;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
@@ -27,6 +28,10 @@ public sealed partial class MainWindow
         InputSounds.Changed += ShowInputState;
         MediaImport.Changed += ShowImportState;
         AppLibrary.StatusChanged += Later;
+        LibraryFonts.Changed += ShowFontState;
+        Activated += OnBack;
+        _live.OutputChanged += ShowRestart;
+        _live.CapturesChanged += ShowRestart;
         Closed += (_, _) =>
         {
             _live.OutputChanged -= ShowScreensState;
@@ -38,18 +43,22 @@ public sealed partial class MainWindow
             InputSounds.Changed -= ShowInputState;
             MediaImport.Changed -= ShowImportState;
             AppLibrary.StatusChanged -= Later;
+            LibraryFonts.Changed -= ShowFontState;
+            _live.OutputChanged -= ShowRestart;
+            _live.CapturesChanged -= ShowRestart;
             Status.Stop();
             Notes.Stop();
         };
         ShowLibraryState();
         ShowScreensState();
         ShowCaptureState();
+        ShowFontState();
     }
 
     /// <summary>Another workspace is open, so what the operator read is not about it.</summary>
     void ForgetAlerts()
     {
-        (_reportRead, _backupErrorRead, _screensRead) = (false, "", "");
+        (_reportRead, _backupErrorRead, _screensRead, _fontsRead) = (false, "", "", "");
         _troubleRead.Clear();
         _slow.Clear();
         _slowRead.Clear();
@@ -59,6 +68,7 @@ public sealed partial class MainWindow
         ShowCaptureState();
         ShowInputState();
         ShowPlayState();
+        ShowFontState();
     }
 
     // ---- Recordings and streams ----
@@ -180,6 +190,44 @@ public sealed partial class MainWindow
     /// <summary>A video on the screens that Windows cannot play: its time goes on, but nothing shows.</summary>
     void ShowPlayState() => Alerts.Set("media", _live.NotPlaying.Select(n => new Alert($"media-{n.Source.LayerKey}", AlertLevel.Error, "Video not playing", "A video does not play", $"{n.Why}.")
         { Actions = [new("Clear the layer", () => _live.Clear(n.Source.LayerKey), Leaves: false)] }).ToArray());
+
+    // ---- Fonts ----
+    string _fontsRead = "";
+
+    /// <summary>
+    /// Fonts that the words need and that this PC does not have, and then the new start that installed fonts need. Once closed, the first one comes again only
+    /// when another font is gone.
+    /// </summary>
+    void ShowFontState()
+    {
+        var now = new List<Alert>();
+        var gone = LibraryFonts.Gone;
+        var which = string.Join("|", gone.Select(f => $"{f.Family}{f.Place}"));
+        if (gone.Count > 0 && which != _fontsRead)
+        {
+            var stored = gone.Where(f => f.Place == FontPlace.Stored).ToList();
+            var names = Shortcuts.Some(gone.Select(f => f.Family).ToList());
+            var settings = new AlertAction("Fonts of the library", () => OpenSettings(typeof(LibrarySettingsPage)));
+            now.Add(new("fonts-gone", AlertLevel.Warning, gone.Count == 1 ? "Font missing" : "Fonts missing", gone.Count == 1 ? $"The font {names} is not on this PC" : $"{gone.Count} fonts are not on this PC",
+                $"{(gone.Count == 1 ? "Its words" : $"{names}. Their words")} show in {FontFacts.StandIn}. " + (stored.Count == 0 ? $"The library has no copy, so install {(gone.Count == 1 ? "it" : "them")} yourself, or choose another font."
+                    : stored.Count == gone.Count ? "The library has a copy." : $"The library has a copy of {Shortcuts.Some(stored.Select(f => f.Family).ToList())}."))
+                { Actions = stored.Count > 0 ? [new("Install…", () => FontDialog.ShowAsync(Content.XamlRoot, LibraryFonts.Gone).Watch()), settings] : [settings], Close = () => { _fontsRead = which; ShowFontState(); } });
+        }
+        if (LibraryFonts.Waiting is { Count: > 0 } waiting)
+            now.Add(new("fonts-wait", AlertLevel.Warning, "Restart needed", "Restart ChurchPresenter to use the new fonts",
+                $"{Shortcuts.Some(waiting.Select(f => f.Family).ToList())} {(waiting.Count == 1 ? "is" : "are")} installed. Until then, the words show in {FontFacts.StandIn}. {(CanRestart ? "The screens are off for a few seconds." : "Something is live now, so do it after the service.")}")
+                { Actions = CanRestart ? [new("Restart now", () => RestartAsync().Watch())] : [] });
+        Alerts.Set("fonts", [.. now]);
+    }
+
+    /// <summary>The operator comes back to the window, perhaps from the folder where a font was just installed.</summary>
+    void OnBack(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs e)
+    {
+        if (e.WindowActivationState != Microsoft.UI.Xaml.WindowActivationState.Deactivated && LibraryFonts.Gone.Count > 0) LibraryFonts.LookAsync().Watch();
+    }
+
+    /// <summary>The offer of a new start goes away as soon as something is live.</summary>
+    void ShowRestart() { if (LibraryFonts.Waiting.Count > 0) ShowFontState(); }
 
     // ---- Import ----
 

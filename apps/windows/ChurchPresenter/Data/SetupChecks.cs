@@ -55,6 +55,8 @@ public static class SetupChecks
         if (AppLibrary.SaveError.Length > 0) yield return new(SetupArea.Library, "Your changes are not saved", AppLibrary.SaveError);
         if (AppLibrary.BackupError.Length > 0) yield return new(SetupArea.Library, AppLibrary.BackupErrorTitle, AppLibrary.BackupError);
         if (AppLibrary.Unreadable.Count is > 0 and var bad) yield return new(SetupArea.Library, bad == 1 ? "1 item of the library cannot be read" : $"{bad} items of the library cannot be read", "The app does not show them.");
+        if (LibraryFonts.Gone.Select(f => f.Family).ToList() is { Count: > 0 } fonts) yield return new(SetupArea.Library, fonts.Count == 1 ? $"The font {fonts[0]} is not on this PC" : $"{fonts.Count} fonts are not on this PC", $"{(fonts.Count == 1 ? "Its words" : $"{Shortcuts.Some(fonts)}. Their words")} show in another font.");
+        if (LibraryFonts.Waiting.Select(f => f.Family).ToList() is { Count: > 0 } waits) yield return new(SetupArea.Library, "New fonts need a restart", $"ChurchPresenter shows {Shortcuts.Some(waits)} after its next start.");
         var gone = MediaBin.Items.Where(i => i.IsMissing).Select(i => i.Name).ToList();
         if (gone.Count == 0) yield break;
         // The open service matters most: a file that it plays is worth a look before Sunday.

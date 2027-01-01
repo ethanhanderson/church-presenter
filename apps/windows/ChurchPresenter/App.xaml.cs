@@ -193,6 +193,9 @@ public partial class App : Application
     /// <summary>Ends an app that has no window, after the answer to the command that asked for it.</summary>
     internal static void EndSoon() => EndAsked = true;
 
+    /// <summary>The app starts once more after it ends, because only a new start can use some things, such as new fonts.</summary>
+    internal static bool StartsAgain { get; set; }
+
     /// <summary>Saves, closes the library and ends the process.</summary>
     internal static void End()
     {
@@ -200,7 +203,11 @@ public partial class App : Application
         IsClosed = true;
         _clock?.Stop();
         AgentServer.Stop();
+        // A folder that was named with --data is in no list, and the window can have another workspace than at its start.
+        string[] library = [AppLibrary.Workspace is null ? "--data" : "--workspace", AppLibrary.Folder];
         AppLibrary.Close();
+        // The new one waits until this one is gone, as after a close and a quick start by the user.
+        if (StartsAgain) Errors.Guard(() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, library) { WorkingDirectory = System.AppContext.BaseDirectory })?.Dispose());
         Current.Exit();
     }
 }

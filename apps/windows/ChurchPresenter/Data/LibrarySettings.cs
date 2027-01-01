@@ -34,6 +34,8 @@ static class LibrarySettings
     sealed record Gallery(string[] Favorites, string[] Recent);
     /// <param name="LiveShare">See <see cref="ShowSpace.LiveShare"/>.</param>
     sealed record AppSettings(ElementTheme Theme, double? LiveShare = null);
+    /// <param name="LeftOut">See <see cref="LibraryFonts.LeftOut"/>.</param>
+    sealed record FontSettings(string[] LeftOut);
     /// <summary>How the last song from text was made.</summary>
     sealed record SongSettings(int Lines, bool TitleSlide, Guid? Folder);
     sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages, bool Continuous = false);
@@ -77,6 +79,7 @@ static class LibrarySettings
         yield return Row("canvas", CanvasGuides.Now);
         yield return Row("songs", new SongSettings(SongStart.Last.Lines, SongStart.Last.TitleSlide, SongStart.Last.Folder));
         yield return Row("gallery", new Gallery([.. TransitionSettings.Favorites], [.. TransitionSettings.Recent]));
+        yield return Row("fonts", new FontSettings([.. LibraryFonts.LeftOut.Order(StringComparer.OrdinalIgnoreCase)]));
     }
 
     /// <summary>
@@ -99,6 +102,7 @@ static class LibrarySettings
         TransitionSettings.Favorites.Clear(); TransitionSettings.Recent.Clear();
         SongStart.Last = Get<SongSettings>("songs") is { } songs ? new() { Lines = Math.Clamp(songs.Lines, 0, SongStart.MostLines), TitleSlide = songs.TitleSlide, Folder = songs.Folder } : new();
         if (Get<Gallery>("gallery") is { } gallery) { TransitionSettings.Favorites.AddRange(gallery.Favorites ?? []); TransitionSettings.Recent.AddRange(gallery.Recent ?? []); }
+        LibraryFonts.LeftOut = new(Get<FontSettings>("fonts")?.LeftOut ?? [], StringComparer.OrdinalIgnoreCase);
         if (Get<AudioSettings>("audio") is { } a) Apply(a);
         MediaSettings.Current = Get<MediaSettings>("media") is { } media ? media with { Images = media.Images ?? new(), Videos = media.Videos ?? new() } : MediaSettings.Default;
         Shortcuts.Changes = Get<Dictionary<string, string>>("shortcuts") ?? [];

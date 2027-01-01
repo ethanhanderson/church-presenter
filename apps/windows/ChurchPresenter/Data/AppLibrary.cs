@@ -303,7 +303,9 @@ public static class AppLibrary
             Samples.ShowEmpty(); // Samples in its place would look like the content of the user.
         }
         StatusChanged?.Invoke();
-        if (Store is { } store) FillStillsAsync(store).Watch();
+        if (Store is not { } store) return;
+        FillStillsAsync(store).Watch();
+        LibraryFonts.Open(store);
     }
 
     static void LoadContent(Guid? plan, Rows read)
@@ -891,6 +893,7 @@ public static class AppLibrary
             foreach (var s in batch.Settings) if (db.Settings.Find(s.Key) is { } known) known.Json = s.Json; else db.Settings.Add(s);
         });
         foreach (var c in batch.Changes) _saved[c.Id] = c.Row;
+        LibraryFonts.Saw(batch.Changes.Select(c => (c.Id, c.Row.Json, c.Row.DeletedAt is not null)));
         _updating = false;
         foreach (var f in batch.Folders) _savedFolders[f.Id] = (f.Kind, f.Name, f.Order);
         foreach (var id in batch.GoneFolders) _savedFolders.Remove(id);
@@ -949,6 +952,7 @@ public static class AppLibrary
         MediaImport.Cancel();
         SaveNow();
         _writing?.Wait(); // A backup can run also when nothing is saved, as under a design sample.
+        LibraryFonts.Close();
         Store?.Dispose();
         Store = null;
         Media = null;

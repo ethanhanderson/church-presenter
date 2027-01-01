@@ -86,8 +86,11 @@ public sealed partial class NewFromProPresenter : UserControl
         FolderBox.SelectedIndex = theirs.Count > 0 ? 0 : Math.Max(0, _folders.FindIndex(f => f == folder));
         FolderBox.IsEnabled = AllBox.IsEnabled = true;
         if (_import.Missing is { Count: > 0 } fonts)
+        {
             (Fonts.Title, Fonts.Message, Fonts.IsOpen) = (fonts.Count == 1 ? $"The font {fonts[0]} is not on this PC" : "Some fonts are not on this PC",
                 fonts.Count == 1 ? "The slides show another one until you install it." : $"{string.Join(", ", fonts)}. The slides show other ones until you install them.", true);
+            FontDialog.OfferIn(Fonts, fonts);
+        }
         // The choice shows only when there is something to join: a song of the library, or one of two groups in the files.
         JoinBox.Visibility = Ui.Vis(_rows.Any(r => r.Can && r.Song.VersionOf is not null) || _rows.Where(r => r.Can).GroupBy(r => LibrarySearch.Fold(r.Title)).Any(g => g.Skip(1).Any()));
         Songs.SelectedItem = _rows.Find(r => r.Song.File is not null) ?? _rows.FirstOrDefault();

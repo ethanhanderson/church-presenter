@@ -21,9 +21,11 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <TextBox x:Name="TitleBox" Header="Title" IsEnabled="False" AutomationProperties.AutomationId="PowerPointTitle" />
             <TextBlock x:Name="Facts" Grid.Row="1" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" AutomationProperties.AutomationId="PowerPointFacts" />
+            <InfoBar x:Name="Fonts" Grid.Row="4" Severity="Warning" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="PowerPointFonts" />
             <TextBlock x:Name="NotesHead" Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.AutomationId="PowerPointNotesHead" />
             <ListView x:Name="Notes" Grid.Row="3" Margin="-12,0,0,0" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnNote" AutomationProperties.LabeledBy="{x:Bind NotesHead}" AutomationProperties.AutomationId="PowerPointNotes">
                 <ListView.ItemContainerStyle>

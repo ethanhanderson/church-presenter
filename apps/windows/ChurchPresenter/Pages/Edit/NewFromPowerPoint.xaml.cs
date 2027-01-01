@@ -54,7 +54,10 @@ public sealed partial class NewFromPowerPoint : UserControl
             .Concat(new[] { (N: Has(MediaKind.Image), One: "picture"), (N: Has(MediaKind.Video), One: "video"), (N: Has(MediaKind.Audio), One: "sound") }.Where(m => m.N > 0).Select(m => Count(m.N, m.One))));
         var rows = file.Notes.Select(n => new PowerPointRow(n.IsLost ? "\uE7BA" : "\uE946", n.Text, n.Where, n.Slides.FirstOrDefault())).ToList();
         if (_import.Missing is { Count: > 0 } fonts)
+        {
             rows.Insert(0, new("\uE7BA", fonts.Count == 1 ? $"The font {fonts[0]} is not on this PC. The slides show another one until you install it." : $"These fonts are not on this PC: {string.Join(", ", fonts)}. The slides show other ones until you install them.", "", 0));
+            if (fonts.Any(f => LibraryFonts.Find(f)?.Place == FontPlace.Stored)) { (Fonts.Title, Fonts.IsOpen) = ("The library has a copy of a missing font", true); FontDialog.OfferIn(Fonts, fonts); }
+        }
         NotesHead.Text = rows.Count == 0 ? "Everything in the file comes in" : "What is not the same as in PowerPoint";
         Notes.ItemsSource = rows;
         SourceCatalog.Lend(file.Media.Select(m => m.ToEntry()));
