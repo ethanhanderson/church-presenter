@@ -77,11 +77,12 @@ public sealed partial class ShowPage
         ShowBinFolder();
     }
 
-    /// <summary>The bins fill while the library is read, and allow no change then. This comes after, from any thread.</summary>
+    /// <summary>The bins fill while the library is read, and there is no open service and no change then. This comes after, from any thread.</summary>
     void OnLibraryStatus() => DispatcherQueue.Post(OnBinsChanged);
 
     void OnBinsChanged()
     {
+        if (AppLibrary.IsReading) return;
         BuildBinFolders();
         ShowProps();
         UpdatePlanButton();

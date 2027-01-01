@@ -40,16 +40,30 @@ public sealed partial class LiveState
     /// <summary>What a layer plays is at its end, and does not go on.</summary>
     bool IsOver(string key) => Transport.FirstOrDefault(t => t.LayerKey == key) is { IsPlaying: false, Duration: > 0 } t && t.Position >= t.Duration;
 
+    readonly List<(TransportSource Source, int Cue, string Why)> _notPlaying = [];
+    /// <summary>The videos that are on now and that the player cannot play, and why. OutputChanged tells of a change.</summary>
+    public IReadOnlyList<(TransportSource Source, int Cue, string Why)> NotPlaying
+    {
+        get { _notPlaying.RemoveAll(n => n.Source.CueOrder != n.Cue || !Transport.Contains(n.Source) || !L(n.Source.LayerKey).IsOn); return _notPlaying.ToList(); }
+    }
+
     int _failures;
     /// <summary>
     /// The player cannot play the file of a cue. The operator hears why. A song goes off, and in a playlist that plays on, the next song
-    /// starts. A video keeps its time, so a macro or a service that waits for its end goes on.
+    /// starts. A video keeps its time, so a macro or a service that waits for its end goes on, and it is in <see cref="NotPlaying"/> until then.
     /// </summary>
     internal void PlayFailed(TransportSource t, int cue, string why)
     {
         if (t.CueOrder != cue || !Transport.Contains(t)) return;
+        if (t.LayerKey != "audio")
+        {
+            _notPlaying.RemoveAll(n => n.Source == t);
+            _notPlaying.Add((t, cue, why));
+            RaiseOutput();
+            return;
+        }
         Announce(why);
-        if (t.LayerKey != "audio" || !t.IsPlaying) return;
+        if (!t.IsPlaying) return;
         t.IsPlaying = false;
         // A list where no song plays must not go round for ever.
         if (PlayingList is { } list && PlayThrough && ++_failures < list.Tracks.Count && _track is { } track && NextTrack(list, PlaceOf(track)) is { } next) CueTrack(list, next);

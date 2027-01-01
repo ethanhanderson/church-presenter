@@ -60,7 +60,8 @@ The Show page can change slides without a visit to the editor. Ctrl+Z takes each
 - **Items:** Ctrl+click and Shift+click also select items in the service list. Drag them, or use the menu, to move, export or remove all of them as one step. What is on the screens stays, and the app says why.
 - **A new item in its place:** "Add after this…" in the menu of an item puts the next song, scripture, cue or presentation right after it. In "Add", type a name and press Enter for the first result. "From text…" makes a song or a presentation from words. A cue with no actions is a reminder for the operator.
 - **Something that is not ready:** "To do…" in "Add" keeps a place in the service, such as for the song of a guest. Settings names it under what needs attention, and the arrow keys pass it. "Replace with…" in the menu of any item puts another one in its place, as one step.
-- **What did it say?** Messages of the app go away by themselves. "Recent messages…", in the More menu beside the clear buttons, has the last 50 with their time.
+- **What did it say?** A short message, such as what an agent did, is at the bottom middle of the window and goes away by itself. It has Undo when Ctrl+Z takes back just that. An import shows there how far it is, with "Cancel", until it ends.
+- **What is wrong?** The bell at the right end of the title bar has only what you have to solve or check. A problem of the app or the show turns it red or yellow on every page, with its name and the number of problems: a screen without its display, a test pattern, a recording or a stream that stopped, a camera without a picture, a video that cannot play, files that an import left out, a library that did not open or save. It stays there until it is solved, or until you close it, and the list has the button to put it right. A problem of one page is right below the title of that page. The rules are in `Data/Alerts.cs`.
 
 ## Import a PowerPoint file
 
@@ -220,7 +221,7 @@ A theme has several theme slides, such as one for verses, one for scripture and 
 
 A screen is what an audience or the stage sees. Its outputs are the displays and windows that show it. Settings > Screens has a map of the displays.
 
-- A picture never moves to another display by itself. When a display goes away, its output waits, and a red bar tells the operator on every page.
+- A picture never moves to another display by itself. When a display goes away, its output waits, and the title bar tells the operator on every page.
 - Each output draws on its own thread, at the refresh rate of its display and at about 60 pictures a second at most. A busy app window does not stop the outputs.
 - An output can show the fill or the key for a video mixer, and can be up to 500 ms late. Use two outputs of one screen for fill and key.
 - A layer set can give each layer a mask, and can show the slides as a lower third. A layer has a place, a size and a blend mode in the Layers panel.
@@ -329,7 +330,7 @@ A preset in Settings > Recording and streaming sends one screen to a file or to 
 - "Record" in the title bar starts and stops them. The second click of a double click does nothing, so it does not stop a recording that just started. A macro, a slide or a cue can do the same with the step "Record or stream".
 - Use H.264 when the file must stay good after a power cut. An HEVC file is good only after a normal stop.
 - Windows keeps the stream key. It is not in the library, in its backups, or in what an agent can read.
-- A stream starts at once, without a question, and people can see it. The title bar shows "Live" and the time.
+- A stream starts at once, without a question, and people can see it. The title bar shows "Live" and the time. When the server does not answer, it also shows an alert, and the app keeps trying.
 
 ## Shaders and transitions
 

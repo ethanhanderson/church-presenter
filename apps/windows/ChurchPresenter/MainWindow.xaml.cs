@@ -95,8 +95,20 @@ public sealed partial class MainWindow : Window
         _keys.Attach();
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Controls.Rendering.VideoDeck.AskAgain(); };
         AppWindow.Closing += OnClosing;
-        // A narrow window drops the app name first, so the search box keeps room beside the look and output controls.
-        if (Content is FrameworkElement shell) shell.SizeChanged += (_, e) => AppTitleBar.Title = e.NewSize.Width < 1300 ? "" : "ChurchPresenter";
+        // A narrow window drops the app name and the words of an alert first, so the search box keeps room beside the look and output controls.
+        if (Content is not FrameworkElement shell) return;
+        shell.SizeChanged += (_, e) => { (AppTitleBar.Title, Status.IsWide) = e.NewSize.Width < 1300 ? ("", false) : ("ChurchPresenter", true); FitTitleBar(); };
+        shell.Loaded += (_, _) => { FitTitleBar(); shell.XamlRoot.Changed += (_, _) => Errors.Guard(FitTitleBar); };
+    }
+
+    /// <summary>
+    /// Ends the title bar where the window buttons begin. TitleBar of Windows App SDK 2.7.2 keeps room for them in physical pixels, so
+    /// with a display scale of 175 % its last button is 90 pixels too far from them. Its last column is that room.
+    /// </summary>
+    void FitTitleBar()
+    {
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(AppTitleBar) == 0 || Content.XamlRoot is not { RasterizationScale: > 0 } root) return;
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(AppTitleBar, 0) is Grid { ColumnDefinitions: { Count: > 1 } columns }) columns[^1].Width = new(AppWindow.TitleBar.RightInset / root.RasterizationScale);
     }
 
     /// <summary>It tells of a change only while something holds it.</summary>
@@ -145,35 +157,7 @@ public sealed partial class MainWindow : Window
     ];
 
     // ---- Messages ----
-    DispatcherTimer? _noteEnds;
-    readonly Windows.UI.ViewManagement.UISettings _windows = new();
-
-    void OnNoted(string text) => DispatcherQueue.Post(() => ShowNote(text));
-
-    /// <summary>Shows one line over the page for as long as a person needs to read it, and gives it to a screen reader.</summary>
-    void ShowNote(string text)
-    {
-        NoteText.Text = text;
-        NoteBox.OpacityTransition = _windows.AnimationsEnabled ? new ScalarTransition { Duration = TimeSpan.FromMilliseconds(150) } : null;
-        NoteBox.Opacity = 1;
-        _noteEnds ??= Ui.Pause(2000, () => NoteBox.Opacity = 0);
-        _noteEnds.Stop();
-        _noteEnds.Interval = TimeSpan.FromMilliseconds(Math.Min(9000, 1800 + 65 * text.Length));
-        _noteEnds.Start();
-        Speak(text);
-    }
-
-    void Speak(string text) => Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(Nav)?.RaiseNotificationEvent(
-        Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other, Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.MostRecent, text, "ChurchPresenterNote");
-
-    readonly Dictionary<InfoBar, string> _barSaid = [];
-    /// <summary>A bar speaks for itself when it opens. When its text changes while it is open, this says the new text.</summary>
-    void SpeakBar(InfoBar bar, bool wasOpen)
-    {
-        var text = $"{bar.Title}. {bar.Message}";
-        if (wasOpen && _barSaid.GetValueOrDefault(bar) != text) Speak(text);
-        _barSaid[bar] = text;
-    }
+    void OnNoted(NoteLine line) => DispatcherQueue.Post(() => Notes.Show(line));
 
     readonly HashSet<Data.Macro> _watched = [];
     void WatchMacros()
@@ -189,21 +173,16 @@ public sealed partial class MainWindow : Window
         Shortcuts.Changed += () => { foreach (var l in _live.Layers) l.KeyChanged(); };
         WatchMacros();
         _live.Noted += OnNoted;
+        Notes.Asked += ShowStatus;
         void ShowSearchTip() => ToolTipService.SetToolTip(Search, Shortcuts.Tip("Search songs, verses, media, and commands", "Search"));
         ShowSearchTip();
         Shortcuts.Changed += ShowSearchTip;
         Closed += (_, _) => { _live.Noted -= OnNoted; Shortcuts.Changed -= ShowSearchTip; };
         _live.OutputChanged += UpdateGroupTips;
-        _live.OutputChanged += ShowScreensState;
-        OutputWindows.Changed += ShowScreensState;
-        ShaderSpeed.LeftOut += OnShaderLeftOut;
-        _live.CapturesChanged += ShowCaptureState;
         CaptureMenu.Edits += () => OpenSettings(typeof(CapturesSettingsPage));
-        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; ShaderSpeed.LeftOut -= OnShaderLeftOut; _live.CapturesChanged -= ShowCaptureState; };
+        Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; };
         UpdateGroupTips();
-        AppLibrary.StatusChanged += () => DispatcherQueue.Post(ShowLibraryState);
-        ShowLibraryState();
-        ShowScreensState();
+        FollowAlerts();
         FollowWorkspace();
         FollowSetup();
         AskSetup();
@@ -333,38 +312,6 @@ public sealed partial class MainWindow : Window
         return true;
     }
 
-    // ---- Recordings and streams ----
-    CaptureRun? _badCapture;
-    string _troubleRead = "";
-
-    /// <summary>Says on every page that a recording or a stream stopped or has a problem, because nobody in the room can see that.</summary>
-    void ShowCaptureState()
-    {
-        var bad = _live.CaptureRuns.FirstOrDefault(r => r.State == CaptureState.Failed) ?? _live.CaptureRuns.FirstOrDefault(r => r.Trouble.Length > 0);
-        if (bad is null) _troubleRead = "";
-        bool show = bad is not null && (!bad.IsRunning || bad.Preset.Name + bad.Trouble != _troubleRead);
-        _badCapture = bad;
-        if (show)
-        {
-            (CaptureBar.Severity, CaptureBar.Title) = bad!.IsRunning ? (InfoBarSeverity.Warning, $"{bad.Preset.Name} has a problem") : (InfoBarSeverity.Error, $"{bad.Preset.Name} stopped");
-            CaptureBar.Message = $"{Ui.Sentence(bad.Trouble)}.{(bad.IsRunning ? bad.Settings.IsStream ? " The app keeps trying." : "" : bad.Settings.IsStream || bad.Place.Length == 0 ? "" : $" The file is in {bad.Settings.Place}.")}";
-            CaptureBarButton.Visibility = Ui.Vis(!bad.IsRunning && Captures.All.Contains(bad.Preset));
-        }
-        if (show) SpeakBar(CaptureBar, CaptureBar.IsOpen);
-        if (CaptureBar.IsOpen != show) CaptureBar.IsOpen = show;
-        CaptureBar.Visibility = Ui.Vis(show);
-    }
-
-    void OnCaptureBarClosed(InfoBar sender, object args)
-    {
-        if (_badCapture is not { } bad) return;
-        _troubleRead = bad.Preset.Name + bad.Trouble;
-        _live.ForgetCapture(bad);
-        ShowCaptureState();
-    }
-
-    void OnCaptureBarAction(object sender, RoutedEventArgs e) { if (_badCapture is { IsRunning: false } bad) _live.StartCapture(bad.Preset); }
-
     /// <summary>
     /// A name box stores its text when it loses the focus. Ensures: the box that had the focus did that. WinUI raises LostFocus
     /// after the focus moved, so this waits until the waiting events ran.
@@ -374,133 +321,6 @@ public sealed partial class MainWindow : Window
         (Nav.SelectedItem as Control)?.Focus(FocusState.Programmatic);
         var idle = new TaskCompletionSource();
         if (DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, idle.SetResult)) await idle.Task;
-    }
-
-    // ---- Library state ----
-    bool _reportRead;
-    string _backupErrorRead = "";
-
-    /// <summary>
-    /// Shows the worst library problem there is. One that lasts cannot be closed: a library that is not open, or a save that
-    /// fails. What happened at the start can be closed once it is read.
-    /// </summary>
-    void ShowLibraryState()
-    {
-        void Say(InfoBarSeverity severity, string title, string message, string? action, bool canClose)
-        {
-            (LibraryBar.Severity, LibraryBar.Title, LibraryBar.Message, LibraryBar.IsClosable) = (severity, title, message, canClose);
-            LibraryBarButton.Content = action;
-            LibraryBarButton.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
-            LibraryBar.Visibility = Visibility.Visible;
-            SpeakBar(LibraryBar, LibraryBar.IsOpen);
-            LibraryBar.IsOpen = true;
-        }
-        LibraryBarFolder.Visibility = Ui.Vis(AppLibrary.Store is null && Directory.Exists(AppLibrary.Folder));
-        LibraryBarOther.Visibility = Ui.Vis(AppLibrary.Store is null && AppLibrary.Workspace is not null);
-        LibraryBarLinks.Visibility = Ui.Vis(AppLibrary.Store is null);
-        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, AppLibrary.Workspace is { } w ? $"“{w.Name}” did not open" : "Your library did not open", $"{AppLibrary.Problem} The app stays empty until it opens, and saves nothing.", "Try again", false); return; }
-        if (AppLibrary.SaveError.Length > 0) { Say(InfoBarSeverity.Error, "Your changes are not saved", $"{AppLibrary.SaveError} The app tries again every few seconds. Do not close it until this message goes away.", "Library settings", false); return; }
-        if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, AppLibrary.BackupErrorTitle, $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
-        if (!_reportRead)
-        {
-            var from = store.Report.RestoredFrom is { } at ? $"The app went back to the backup of {at:MMM d, h:mm tt}. Changes made after that are not in it." : "The app found no backup, so it started a new library.";
-            if (store.Report.DamagedCopy is { } copy) { Say(InfoBarSeverity.Warning, "Your library was damaged", $"{from} The damaged file is in {copy}.", "Library settings", true); return; }
-            if (store.Report.RestoredFrom is not null) { Say(InfoBarSeverity.Warning, "The library file was gone", from, "Library settings", true); return; }
-            if (AppLibrary.Unreadable.Count is > 0 and var n) { Say(InfoBarSeverity.Warning, n == 1 ? "1 item cannot be read" : $"{n} items cannot be read", "They stay in the library, but the app does not show them.", "Library settings", true); return; }
-        }
-        LibraryBar.IsOpen = false;
-        LibraryBar.Visibility = Visibility.Collapsed; // A closed bar still keeps its margin.
-    }
-
-    void OnLibraryBarClosed(InfoBar sender, object args) 
-    {
-        if (AppLibrary.BackupError != _backupErrorRead) _backupErrorRead = AppLibrary.BackupError; else _reportRead = true;
-        ShowLibraryState();
-    }
-
-    void OnLibraryBarOther(object sender, RoutedEventArgs e) => OpenSettings(typeof(LibrarySettingsPage));
-    void OnLibraryBarFolder(object sender, RoutedEventArgs e) => Ask.ShowInExplorer(AppLibrary.Folder);
-
-    void OnLibraryBarAction(object sender, RoutedEventArgs e)
-    {
-        if (AppLibrary.Store is not null) { OpenSettings(typeof(LibrarySettingsPage)); return; }
-        AppLibrary.Retry();
-        ShowLibraryState();
-    }
-
-    // ---- Screens state ----
-    string _screensRead = "";
-    string _screensNow = "";
-
-    /// <summary>
-    /// Says at once that a screen lost its display, on every page: the operator cannot see that from this window. It goes away when
-    /// the display is back. Once closed, it comes again only when another display is gone.
-    /// </summary>
-    void ShowScreensState()
-    {
-        var lost = _live.ScreensWithoutDisplay.ToList();
-        _screensNow = OutputWindows.Pattern is not null ? "pattern" : string.Join("|", lost.Select(s => s.Key + s.MissingDisplays));
-        if (_screensNow.Length == 0) _screensRead = "";
-        bool show = _screensNow.Length > 0 && _screensNow != _screensRead;
-        if (show && OutputWindows.Pattern is { } p)
-        {
-            (ScreensBar.Severity, ScreensBar.Title, ScreensBar.IsClosable) = (InfoBarSeverity.Warning, "A test pattern is on", false);
-            ScreensBar.Message = $"It covers {(_live.Screens.FirstOrDefault(s => s.Key == p.Screen)?.Name ?? "every screen")}.";
-            ScreensBarButton.Content = "Turn off";
-        }
-        else if (show)
-        {
-            (ScreensBar.Severity, ScreensBar.Title, ScreensBar.IsClosable) = (InfoBarSeverity.Error, $"{string.Join(" and ", lost.Select(s => s.Name))} lost {(lost.Count == 1 ? "its" : "their")} display", true);
-            var gone = lost.SelectMany(s => s.Outputs.Where(o => o.IsMissing).Select(o => o.DisplayName)).Distinct().ToList();
-            ScreensBar.Message = $"{string.Join(" and ", gone)} {(gone.Count == 1 ? "is" : "are")} not connected. The picture comes back when the display does.";
-            ScreensBarButton.Content = "Screens";
-        }
-        if (show) SpeakBar(ScreensBar, ScreensBar.IsOpen);
-        if (ScreensBar.IsOpen != show) ScreensBar.IsOpen = show;
-        ScreensBar.Visibility = Ui.Vis(show);
-    }
-
-    void OnScreensBarClosed(InfoBar sender, object args) { _screensRead = _screensNow; ShowScreensState(); }
-
-    void OnScreensBarAction(object sender, RoutedEventArgs e)
-    {
-        if (OutputWindows.Pattern is not null) OutputWindows.Pattern = null; else OpenSettings(typeof(ScreensSettingsPage));
-    }
-
-    // ---- Shaders that are too slow ----
-    /// <summary>The code that the bar is about, and those that the operator read about.</summary>
-    string _slowCode = "";
-    readonly HashSet<string> _slowRead = [];
-
-    /// <summary>An output shows its picture without a shader. The operator must know why, because the preview has no other sign.</summary>
-    void OnShaderLeftOut(string code) => DispatcherQueue.Post(() =>
-    {
-        if (_slowCode == code || _slowRead.Contains(code)) return;
-        _slowCode = code;
-        var name = ShaderCatalog.NameOf(code);
-        ShaderBar.Title = $"{(name.Length > 0 ? name : "A shader")} is too slow for this graphics card";
-        ShaderBar.Message = "The screens show everything else. Windows can restart a graphics card that works too long on one picture, and then all screens go dark.";
-        ShaderBarButton.Visibility = Ui.Has(name);
-        ShaderBar.Visibility = Visibility.Visible;
-        ShaderBar.IsOpen = true;
-        _live.Announce(ShaderBar.Title);
-    });
-
-    void OnShaderBarClosed(InfoBar sender, object args) => CloseShaderBar();
-
-    void OnShaderBarAction(object sender, RoutedEventArgs e)
-    {
-        var name = ShaderCatalog.NameOf(_slowCode);
-        CloseShaderBar();
-        if (ShaderCatalog.All.Find(s => s.Name == name) is { } shader) EditPage.Open(shader);
-    }
-
-    void CloseShaderBar()
-    {
-        _slowRead.Add(_slowCode);
-        _slowCode = "";
-        ShaderBar.IsOpen = false;
-        ShaderBar.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>

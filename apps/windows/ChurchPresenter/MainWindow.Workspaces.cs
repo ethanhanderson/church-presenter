@@ -81,7 +81,7 @@ public sealed partial class MainWindow
                 await Tell($"“{to.Name}” is in use", "Another computer or another program has it open. Close it there, and try again.");
                 return;
             }
-            ShowNote($"Opening “{to.Name}”…");
+            _live.Announce($"Opening “{to.Name}”…");
             var paths = LibraryPaths.Resolve(["--workspace", to.Folder]);
             try { await AppLibrary.ReadAheadAsync(paths); }
             catch (Exception x) when (x is LibraryInUseException or LibraryTooNewException || AppLibrary.IsDiskError(x))
@@ -128,19 +128,14 @@ public sealed partial class MainWindow
         ClearSearch();
         _beforeSearch = null;
         _watched.RemoveWhere(m => !_live.Macros.Contains(m));
-        (_reportRead, _backupErrorRead, _screensRead, _troubleRead) = (false, "", "", "");
-        CloseShaderBar();
-        _slowRead.Clear();
-        ShowLibraryState();
-        ShowScreensState();
-        ShowCaptureState();
+        ForgetAlerts();
         ShowWorkspace();
         GoTo("show");
         // No selection change comes when Show was selected before.
         if (ContentFrame.CurrentSourcePageType != typeof(ShowPage)) ContentFrame.Navigate(typeof(ShowPage));
         // The pages that were open before show what is gone.
         ContentFrame.BackStack.Clear();
-        ShowNote(AppLibrary.Store is null ? "The workspace did not open" : $"“{AppLibrary.Workspace?.Name}” is open");
+        _live.Announce(AppLibrary.Store is null ? "The workspace did not open" : $"“{AppLibrary.Workspace?.Name}” is open");
         AskSetup();
     }
 }

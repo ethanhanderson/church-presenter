@@ -215,6 +215,9 @@ static class VideoDeck
 
     /// <summary>Why an input that something shows has no picture; empty when it has one or nothing shows it.</summary>
     public static string Trouble(string input) => _clips.TryGetValue(input, out var p) && (p.HasFailed || !p.HasFrame) ? _why.GetValueOrDefault(input, "") : "";
+    /// <summary>The live inputs with no picture, and why. One that only its settings page shows is not in it: that page says it.</summary>
+    public static IReadOnlyList<(VideoInput Input, string Why)> Troubles =>
+        _clips.Where(c => c.Key != _watched && c.Value.Item.Content is VideoInput).Select(c => ((VideoInput)c.Value.Item.Content!, Trouble(c.Key))).Where(t => t.Item2.Length > 0).ToList();
     static readonly Dictionary<string, string> _why = [];
     /// <summary>A video input got its first picture, or lost it. The UI thread.</summary>
     public static event Action? InputChanged;
@@ -277,7 +280,10 @@ static class VideoDeck
         }
         foreach (var p in _clips.Values)
             if (p.Item.Content is VideoInput v && Math.Clamp(v.DelayMs, 0, VideoInput.MaxDelay) / 1000.0 is var later && p.Later != later) { p.Later = later; PictureCount.VideoBreaks(); }
+        bool troubled = Troubles.Count > 0;
         foreach (var name in _clips.Keys.Where(c => !clips.Contains(c)).ToList()) { _clips.Remove(name, out var old); if (old!.Item.Kind == MediaKind.Input) Part(name, old); else EndSoon(old); }
+        // A problem is over when nothing shows the input any more.
+        if (troubled) InputChanged?.Invoke();
         // A layer that is gone, or that shows something else now.
         foreach (var (key, p) in _layers.ToList())
             if (On(key) == 0 || Live.Layers.FirstOrDefault(l => l.Key == key) is not { } layer || layer.IsOn && Wanted(layer) is null) { _layers.Remove(key); EndSoon(p); }
@@ -317,7 +323,6 @@ static class VideoDeck
         After(SilentFor, () =>
         {
             if (p.HasFrame || p.HasFailed || !_clips.TryGetValue(input.Name, out var now) || now != p || !_why.TryAdd(input.Name, "no picture comes from the camera. Windows can have a question open that asks if ChurchPresenter may use it")) return;
-            Live.Announce($"{input.Name} has no picture: {_why[input.Name]}");
             InputChanged?.Invoke();
         });
         try
@@ -343,7 +348,7 @@ static class VideoDeck
         InputChanged?.Invoke();
     }
 
-    /// <summary>Says once that an input has no picture, and tries again until it has one or nothing shows it.</summary>
+    /// <summary>Tells that an input has no picture, which is an alert, and tries again until it has one or nothing shows it.</summary>
     static void InputLost(Playing p, string why)
     {
         // A camera can answer after its player is closed.
@@ -354,9 +359,8 @@ static class VideoDeck
         p.Feed?.Dispose();
         p.Feed = null;
         if (!_clips.TryGetValue(name, out var now) || now != p) return;
-        int tries = _lost[name] = _lost.GetValueOrDefault(name) + 1;
+        _lost[name] = _lost.GetValueOrDefault(name) + 1;
         _why[name] = why;
-        if (tries == 1) Live.Announce($"{name} has no picture: {why}");
         InputChanged?.Invoke();
         if (why != InputFeed.Refused) After(3, () => Again(name, p));
     }

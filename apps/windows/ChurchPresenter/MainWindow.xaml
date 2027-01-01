@@ -13,7 +13,6 @@
     <Grid x:Name="Root" GotFocus="OnGotFocus" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <Grid.KeyboardAccelerators>
@@ -31,6 +30,10 @@
             IsPaneToggleButtonVisible="False"
             IsBackButtonVisible="False"
             PaneToggleRequested="OnPaneToggle">
+            <TitleBar.Resources>
+                <!-- The last button is right beside the window buttons. There is enough to drag around the search box. -->
+                <x:Double x:Key="TitleBarMinDragRegionWidth">0</x:Double>
+            </TitleBar.Resources>
             <TitleBar.IconSource>
                 <FontIconSource Glyph="&#xE7F4;" FontFamily="{StaticResource Icons}" />
             </TitleBar.IconSource>
@@ -40,7 +43,7 @@
                 <AutoSuggestBox
                     x:Name="Search"
                     Margin="0,0,8,0"
-                    MinWidth="312"
+                    MinWidth="240"
                     MaxWidth="620"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Center"
@@ -151,42 +154,15 @@
                             </StackPanel>
                         </ToggleButton>
                     </StackPanel>
-
+                    <!-- The alerts about the app and the show, and the last messages. It is always the last one, next to the window buttons. -->
+                    <controls:StatusButton x:Name="Status" />
                 </StackPanel>
             </TitleBar.RightHeader>
         </TitleBar>
 
-        <!-- What the user has to know about the library: it did not open, a save failed, or a backup took its place. Below it, about the screens: a display is gone, a test pattern covers the show, or a shader is too slow to show. -->
-        <StackPanel Grid.Row="1">
-        <InfoBar x:Name="LibraryBar" IsOpen="False" Margin="8,0,8,8" CloseButtonClick="OnLibraryBarClosed" AutomationProperties.AutomationId="LibraryBar">
-            <InfoBar.ActionButton>
-                <Button x:Name="LibraryBarButton" Click="OnLibraryBarAction" AutomationProperties.AutomationId="LibraryBarAction" />
-            </InfoBar.ActionButton>
-            <StackPanel x:Name="LibraryBarLinks" Orientation="Horizontal" Margin="-12,-4,0,8" Visibility="Collapsed">
-                <HyperlinkButton x:Name="LibraryBarOther" Content="Open another workspace" Click="OnLibraryBarOther" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryBarOther" />
-                <HyperlinkButton x:Name="LibraryBarFolder" Content="Open the library folder" Click="OnLibraryBarFolder" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryBarFolder" />
-            </StackPanel>
-        </InfoBar>
-        <InfoBar x:Name="ScreensBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnScreensBarClosed" AutomationProperties.AutomationId="ScreensBar">
-            <InfoBar.ActionButton>
-                <Button x:Name="ScreensBarButton" Click="OnScreensBarAction" AutomationProperties.AutomationId="ScreensBarAction" />
-            </InfoBar.ActionButton>
-        </InfoBar>
-        <InfoBar x:Name="CaptureBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnCaptureBarClosed" AutomationProperties.AutomationId="CaptureBar">
-            <InfoBar.ActionButton>
-                <Button x:Name="CaptureBarButton" Content="Start again" Click="OnCaptureBarAction" AutomationProperties.AutomationId="CaptureBarAction" />
-            </InfoBar.ActionButton>
-        </InfoBar>
-        <InfoBar x:Name="ShaderBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" Severity="Warning" CloseButtonClick="OnShaderBarClosed" AutomationProperties.AutomationId="ShaderBar">
-            <InfoBar.ActionButton>
-                <Button x:Name="ShaderBarButton" Content="Open the shader" Click="OnShaderBarAction" AutomationProperties.AutomationId="ShaderBarAction" />
-            </InfoBar.ActionButton>
-        </InfoBar>
-        </StackPanel>
-
         <NavigationView
             x:Name="Nav"
-            Grid.Row="2"
+            Grid.Row="1"
             PaneDisplayMode="LeftCompact"
             CompactModeThresholdWidth="0"
             IsPaneToggleButtonVisible="False"
@@ -206,12 +182,8 @@
             <Frame x:Name="ContentFrame" />
         </NavigationView>
 
-        <!-- What the app did, or did not do and why, in one line over each page. It takes no clicks and goes away by itself. A screen reader gets it as a notification. -->
-        <Border x:Name="NoteBox" Grid.Row="2" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="64,0,24,32" Padding="16,10" MaxWidth="640"
-                CornerRadius="{StaticResource OverlayCornerRadius}" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1"
-                AutomationProperties.AccessibilityView="Raw" AutomationProperties.AutomationId="NoteBox">
-            <TextBlock x:Name="NoteText" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" AutomationProperties.AccessibilityView="Raw" />
-        </Border>
+        <!-- The short messages of the app, over each page and above its bottom bar. -->
+        <controls:Toasts x:Name="Notes" Grid.Row="1" Margin="64,0,24,56" />
 
     </Grid>
 </Window>

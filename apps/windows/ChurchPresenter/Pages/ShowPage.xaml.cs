@@ -1303,7 +1303,6 @@ public sealed partial class ShowPage : Page
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuCommand("Edit layers\u2026", "\uE81E", true, () => LayersFlyout.ShowAt(ClearPanel)));
         menu.Items.Add(MenuCommand("Output history\u2026", "\uE81C", true, () => HistoryFlyout.ShowAt(ClearPanel)));
-        menu.Items.Add(MenuCommand("Recent messages\u2026", "\uE8BD", true, () => NotesFlyout.ShowAt(ClearPanel)));
         return menu;
     }
 
@@ -1389,13 +1388,6 @@ public sealed partial class ShowPage : Page
     }
 
     // ---- Output history ----
-    void OnNotesOpening(object? sender, object e)
-    {
-        var notes = _live.RecentNotes;
-        NotesList.ItemsSource = notes;
-        NoNotes.Visibility = Ui.Vis(notes.Count == 0);
-    }
-
     void OnHistoryOpening(object? sender, object e)
     {
         HistoryList.ItemsSource = _live.History;
@@ -1515,10 +1507,10 @@ public sealed partial class ShowPage : Page
     // ---- Stage panel ----
     string? _stageKeys;
 
-    /// <summary>One layout picker per stage screen, and a warning while the Stage group is off.</summary>
+    /// <summary>One layout picker per stage screen, and a line while the Stage group is off.</summary>
     void UpdateStagePanel()
     {
-        StageOffBar.IsOpen = !_live.StageOn;
+        StageOffLine.Visibility = Vis(!_live.StageOn);
         UpdateStageMessage();
         var screens = _live.ScreensIn(ScreenGroup.Stage).ToList();
         var keys = string.Join(",", screens.Select(x => x.Key + x.IsEnabled + x.Look));

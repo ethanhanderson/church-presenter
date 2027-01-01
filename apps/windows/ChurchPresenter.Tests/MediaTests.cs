@@ -238,6 +238,29 @@ public sealed class MediaTests
     }
 
     [TestMethod]
+    public void AVideoThatCannotPlayIsAProblemUntilItIsOff()
+    {
+        Add("Broken", MediaType.Video);
+        Add("Good", MediaType.Video);
+        Live.Cue("media", MediaBin.Find("Broken")!.ToCue());
+        var t = On("media");
+        int changes = 0;
+        void Changed() => changes++;
+        Live.OutputChanged += Changed;
+        Live.PlayFailed(t, t.CueOrder, "Broken cannot play");
+        Live.OutputChanged -= Changed;
+        Assert.AreEqual("Broken cannot play", Live.NotPlaying.Single().Why);
+        Assert.IsGreaterThan(0, changes, "the window hears of it");
+        Assert.IsTrue(t.IsPlaying, "its time goes on");
+        Live.Cue("media", MediaBin.Find("Good")!.ToCue());
+        Assert.IsEmpty(Live.NotPlaying, "something else plays now");
+        t = On("media");
+        Live.PlayFailed(t, t.CueOrder, "Good cannot play");
+        Live.Clear("media");
+        Assert.IsEmpty(Live.NotPlaying, "it is off");
+    }
+
+    [TestMethod]
     public void ASongThatCannotPlayDoesNotStopThePlaylistForEver()
     {
         var names = new[] { "Song 1", "Song 2", "Song 3" };

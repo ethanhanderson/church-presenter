@@ -63,7 +63,7 @@ public partial class LiveState
         if (said.IsOver)
         {
             // One that ended because it was asked to is no longer of interest, but for a problem at the end.
-            if (said.Problem.Length == 0) _captures.Remove(run); else { (run.State, run.Trouble) = (CaptureState.Failed, said.Problem); Announce($"{run.Preset.Name} stopped: {said.Problem}"); }
+            if (said.Problem.Length == 0) _captures.Remove(run); else (run.State, run.Trouble) = (CaptureState.Failed, said.Problem);
         }
         else
         {

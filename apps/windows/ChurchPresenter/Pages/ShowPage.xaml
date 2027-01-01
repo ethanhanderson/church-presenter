@@ -778,18 +778,6 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <!-- The import: how far it is, then what it could not add. It stays until the user closes it. -->
-                <InfoBar x:Name="ImportBar" IsOpen="False" IsClosable="False" Margin="8,8,16,0" CloseButtonClick="OnImportBarClosed" AutomationProperties.AutomationId="ImportBar">
-                    <InfoBar.Content>
-                        <StackPanel Spacing="8" Margin="0,0,0,12">
-                            <TextBlock x:Name="ImportText" TextWrapping="Wrap" AutomationProperties.AutomationId="ImportText" />
-                            <ProgressBar x:Name="ImportProgress" Maximum="1" AutomationProperties.Name="Import progress" />
-                        </StackPanel>
-                    </InfoBar.Content>
-                    <InfoBar.ActionButton>
-                        <Button x:Name="ImportCancel" Content="Cancel" Click="OnImportCancel" AutomationProperties.AutomationId="ImportCancel" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
                 <!-- Media cards: 16:9 thumbnail with its length, then name and kind. The live item has the red outline. -->
                 <ItemsView x:Name="MediaGrid" Grid.Row="1" ContextRequested="OnBinItemMenu" Padding="8,12,16,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnMediaInvoked" AutomationProperties.Name="Media">
                     <ItemsView.Layout>
@@ -928,9 +916,6 @@
                     </Grid.ContextFlyout>
                     <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview" />
                     <controls:RoomMeter Grid.Column="1" />
-                    <Border x:Name="Flash" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,8" CornerRadius="8" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1">
-                        <TextBlock x:Name="FlashText" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
-                    </Border>
                 </Grid>
 
                 <!--
@@ -980,22 +965,6 @@
                             <!-- Set-up surfaces opened from the panel's right-click menu. -->
                             <Flyout x:Name="LayersFlyout" Placement="LeftEdgeAlignedTop">
                                 <controls:LayersPanel />
-                            </Flyout>
-                            <Flyout x:Name="NotesFlyout" Placement="LeftEdgeAlignedTop" Opening="OnNotesOpening">
-                                <StackPanel Width="360" Spacing="8">
-                                    <TextBlock Text="Recent messages" Style="{StaticResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock x:Name="NoNotes" Text="No messages yet. What the app says at the bottom of the window stays here for you to read again." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <ListView x:Name="NotesList" MaxHeight="420" SelectionMode="None" Margin="-12,0,-12,-8" AutomationProperties.Name="Recent messages">
-                                        <ListView.ItemTemplate>
-                                            <DataTemplate x:DataType="data:NoteLine">
-                                                <StackPanel Padding="0,6">
-                                                    <TextBlock Text="{x:Bind Text}" TextWrapping="Wrap" />
-                                                    <TextBlock Text="{x:Bind TimeText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                                </StackPanel>
-                                            </DataTemplate>
-                                        </ListView.ItemTemplate>
-                                    </ListView>
-                                </StackPanel>
                             </Flyout>
                             <Flyout x:Name="HistoryFlyout" Placement="LeftEdgeAlignedTop" FlyoutPresenterStyle="{StaticResource WideFlyoutStyle}" Opening="OnHistoryOpening">
                                 <Grid Width="560" ColumnSpacing="16">
@@ -1099,11 +1068,11 @@
 
                         <!-- Stage: one layout picker per stage screen, then the stage message. -->
                         <StackPanel x:Name="PanelStage" Spacing="8" Visibility="Collapsed">
-                            <InfoBar x:Name="StageOffBar" Severity="Warning" IsClosable="False" Title="Stage output is off">
-                                <InfoBar.ActionButton>
-                                    <Button Content="Turn on" Click="OnStageOn" />
-                                </InfoBar.ActionButton>
-                            </InfoBar>
+                            <Grid x:Name="StageOffLine" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <TextBlock Text="Stage output is off, so these screens show nothing." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="Turn on" Click="OnStageOn" AutomationProperties.Name="Turn on the stage output" AutomationProperties.AutomationId="StageTurnOn" />
+                            </Grid>
                             <StackPanel x:Name="StageScreensPanel" Spacing="8" />
                             <TextBox x:Name="StageMessageBox" Header="Stage message" PlaceholderText="Message" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Margin="0,4,0,0"
                                      TextChanged="OnStageTyping" AutomationProperties.AutomationId="StageMessageBox" />

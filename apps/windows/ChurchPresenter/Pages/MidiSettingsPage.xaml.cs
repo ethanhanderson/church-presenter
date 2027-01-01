@@ -46,6 +46,7 @@ public sealed partial class MidiSettingsPage : Page
         var uses = Midi.Uses();
         NoControls.Visibility = Ui.Vis(uses.Count == 0);
         Deaf.IsOpen = uses.Count > 0 && Midi.Inputs.Count == 0;
+        Deaf.Visibility = Ui.Vis(Deaf.IsOpen);
         ControlCards.Children.Clear();
         foreach (var use in uses) ControlCards.Children.Add(CardOf(use));
     }

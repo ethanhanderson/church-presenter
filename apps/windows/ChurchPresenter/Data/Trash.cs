@@ -45,7 +45,7 @@ public static class Trash
         LastTime = _items[^1].Time;
         if (_items.Count > Limit) _items.RemoveAt(0);
         Changed?.Invoke();
-        LiveState.Current.Announce($"Deleted {name}. Press Ctrl+Z to undo.");
+        LiveState.Current.Announce($"Deleted {name}", NoteKind.Undo);
     }
 
     /// <summary>

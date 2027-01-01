@@ -72,6 +72,7 @@ public sealed partial class InputPage : Page
         if (MediaBin.Items.FirstOrDefault(i => i.Content == _input) is { } item) Preview.Show(ItemPicture.Whole((on ? _moving : _still).Preview(item, item.Filters)));
         var trouble = on ? VideoDeck.Trouble(_input.Name) : "";
         (TroubleBar.Title, TroubleBar.Message, TroubleBar.IsOpen) = ("No picture", trouble.Length > 0 ? $"{char.ToUpper(trouble[0], System.Globalization.CultureInfo.CurrentCulture)}{trouble[1..]}." : "", trouble.Length > 0);
+        TroubleBar.Visibility = Ui.Vis(TroubleBar.IsOpen);
         CameraSettings.Visibility = Ui.Vis(trouble == InputFeed.Refused);
     }
 

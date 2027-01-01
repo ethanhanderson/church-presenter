@@ -160,7 +160,7 @@ public sealed partial class ScreenPage : Page
         Action("\uE74D", "Remove this output", "RemoveOutput", () =>
         {
             _live.EditOutputs($"Remove {o.ShortName}", _s, _s.Outputs.Where(x => x.Id != o.Id));
-            _live.Announce($"{o.ShortName} is not an output of {_s.Name} any more. Press Ctrl+Z to undo.");
+            _live.Announce($"{o.ShortName} is not an output of {_s.Name} any more", NoteKind.Undo);
         });
         var card = new NavCard();
         card.Header = o.Label;

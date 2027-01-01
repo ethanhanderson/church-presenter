@@ -962,8 +962,8 @@ public sealed partial class LiveState : Observable
         var steps = UndoStack.Edit;
         steps.Settle();
         var deleted = Trash.Latest;
-        if (CanUndo && LastClearTime > steps.LastTime && LastClearTime > Trash.LastTime) Undo();
-        else if (steps.CanUndo && steps.UndoTime > (deleted?.Time ?? default))
+        if (IsClearLast) Undo();
+        else if (IsEditLast)
         {
             var name = steps.UndoName;
             steps.Undo();
@@ -972,6 +972,12 @@ public sealed partial class LiveState : Observable
         else if (deleted is not null) Trash.Undo();
         else Announce("Nothing to undo");
     }
+
+    bool IsClearLast => CanUndo && LastClearTime > UndoStack.Edit.LastTime && LastClearTime > Trash.LastTime;
+    bool IsEditLast => UndoStack.Edit.CanUndo && UndoStack.Edit.UndoTime > (Trash.Latest?.Time ?? default);
+
+    /// <summary>What <see cref="UndoLast"/> would take back now. It is equal to an older one only while that is the same thing.</summary>
+    internal object UndoMark => IsClearLast ? ("clear", LastClearTime) : IsEditLast ? ("edit", UndoStack.Edit.UndoTime) : ("delete", Trash.Latest?.Time ?? default);
 
     /// <summary>Ctrl+Y on every page: does the last edit again that Ctrl+Z took back.</summary>
     public void RedoLast()

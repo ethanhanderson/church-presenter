@@ -17,14 +17,14 @@
                     <Thickness x:Key="BreadcrumbBarChevronPadding">11,0</Thickness>
                 </BreadcrumbBar.Resources>
             </BreadcrumbBar>
+            <InfoBar x:Name="TroubleBar" IsClosable="False" Severity="Warning" Margin="0,0,0,8" AutomationProperties.AutomationId="InputTrouble">
+                <InfoBar.ActionButton><Button x:Name="CameraSettings" Content="Open Windows Settings" Click="OnCameraSettings" AutomationProperties.AutomationId="InputCameraSettings" /></InfoBar.ActionButton>
+            </InfoBar>
             <Border CornerRadius="8" Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" Padding="16" Margin="0,0,0,8">
                 <StackPanel Spacing="12" HorizontalAlignment="Center">
                     <Grid Width="640" Height="360">
                         <controls:PlanPanel x:Name="Preview" Radius="4" />
                     </Grid>
-                    <InfoBar x:Name="TroubleBar" IsClosable="False" Severity="Warning" MaxWidth="640" AutomationProperties.AutomationId="InputTrouble">
-                        <InfoBar.ActionButton><Button x:Name="CameraSettings" Content="Open Windows Settings" Click="OnCameraSettings" AutomationProperties.AutomationId="InputCameraSettings" /></InfoBar.ActionButton>
-                    </InfoBar>
                     <ToggleButton x:Name="ShowButton" HorizontalAlignment="Center" MinWidth="160" Checked="OnShow" Unchecked="OnShow" AutomationProperties.AutomationId="InputShow" />
                 </StackPanel>
             </Border>

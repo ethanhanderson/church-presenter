@@ -413,9 +413,13 @@ public sealed class CueTests
         Live.TakeItem(onAir);
         var go = Live.Removable(all);
         Assert.IsFalse(go.Contains(onAir), "it is on the screens");
+        NoteLine? said = null;
+        void Hear(NoteLine line) => said = line;
+        Live.Noted += Hear;
         Live.RemoveItems(all);
+        Live.Noted -= Hear;
         Assert.AreEqual(onAir, Live.Items.Single());
-        Assert.AreEqual("Deleted " + go.Count + " items. Press Ctrl+Z to undo.", Live.RecentNotes[0].Text);
+        Assert.AreEqual(("Deleted " + go.Count + " items", NoteKind.Undo), (said!.Text, said.Kind));
         Trash.Undo("service");
         Assert.AreEqual(before, Order());
         Live.ClearAll();

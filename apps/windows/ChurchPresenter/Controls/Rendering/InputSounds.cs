@@ -85,6 +85,9 @@ static class InputSounds
     /// <summary>Why an input that is on has no sound; empty when it has one, and when it is off.</summary>
     public static string Trouble(AudioInput input) => _open.GetValueOrDefault(input)?.Why ?? "";
 
+    /// <summary>The live inputs with no sound, and why. One that only its settings page shows is not in it: that page says it.</summary>
+    public static IReadOnlyList<(AudioInput Input, string Why)> Troubles => _open.Values.Where(o => o.Why.Length > 0 && (o.Heard || _listened == o.Input)).Select(o => (o.Input, o.Why)).ToList();
+
     /// <summary>Makes the sounds follow the live state, the inputs and the audio setup.</summary>
     public static void Sync()
     {
@@ -186,12 +189,11 @@ static class InputSounds
         Tell(o);
     }
 
-    /// <summary>Says once that an input has no sound, and tries again until it has one or nothing uses it.</summary>
+    /// <summary>Tells that an input has no sound, which is an alert, and tries again until it has one or nothing uses it.</summary>
     static void Lost(Open o, string why)
     {
         o.Sound = null;
         o.Why = why;
-        if (o.Tries++ == 0) Live.Announce($"{o.Input.Name} has no sound: {why}");
         Changed?.Invoke();
         if (why != MicrophoneFeed.Refused) VideoDeck.After(3, () => Again(o));
     }

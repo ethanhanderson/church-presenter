@@ -98,7 +98,7 @@ static class Editor
             Remember(step);
             Saved();
             step.After = todo.ToDictionary(c => c, c => c.Kind.Revision(c.Id));
-            if (label is null) LiveState.Current.Announce(todo.Count == 1 ? $"{Caller.Now.Subject} {todo[0].Verb} {todo[0].Name}" : $"{Caller.Now.Subject} changed {todo.Count} items");
+            if (label is null) LiveState.Current.Announce(todo.Count == 1 ? $"{Caller.Now.Subject} {todo[0].Verb} {todo[0].Name}" : $"{Caller.Now.Subject} changed {todo.Count} items", NoteKind.Undo);
         }
 
         var result = new JsonObject();

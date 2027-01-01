@@ -1,0 +1,51 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.StatusButton"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!-- The fill and the ink of the button while an alert is there, as an InfoBadge has them. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="AlertErrorBrush" ResourceKey="SystemFillColorCriticalBrush" />
+                    <StaticResource x:Key="AlertWarningBrush" ResourceKey="SystemFillColorCautionBrush" />
+                    <StaticResource x:Key="OnAlertBrush" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <StaticResource x:Key="AlertErrorBrush" ResourceKey="SystemFillColorCriticalBrush" />
+                    <StaticResource x:Key="AlertWarningBrush" ResourceKey="SystemFillColorCautionBrush" />
+                    <StaticResource x:Key="OnAlertBrush" ResourceKey="TextOnAccentFillColorPrimaryBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="AlertErrorBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="AlertWarningBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="OnAlertBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+            <Style x:Key="ErrorFillStyle" TargetType="Border"><Setter Property="Background" Value="{ThemeResource AlertErrorBrush}" /></Style>
+            <Style x:Key="WarningFillStyle" TargetType="Border"><Setter Property="Background" Value="{ThemeResource AlertWarningBrush}" /></Style>
+            <Style x:Key="OnAlertIconStyle" TargetType="FontIcon"><Setter Property="Foreground" Value="{ThemeResource OnAlertBrush}" /></Style>
+            <Style x:Key="OnAlertTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}"><Setter Property="Foreground" Value="{ThemeResource OnAlertBrush}" /></Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <!-- Quiet when there is nothing to do: only a bell. Else it is full of the color of the worst alert, with its words when there is room. -->
+    <Button x:Name="Open" Style="{StaticResource BarButtonStyle}" Height="32" MinWidth="40" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+            PointerEntered="OnPointer" PointerExited="OnPointerGone" AutomationProperties.AutomationId="StatusButton">
+        <Grid>
+            <Border x:Name="Fill" CornerRadius="{StaticResource ControlCornerRadius}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="11,0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <FontIcon x:Name="Icon" Glyph="&#xEA8F;" FontSize="16" />
+                <TextBlock x:Name="Words" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                <TextBlock x:Name="More" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+        <Button.Flyout>
+            <Flyout x:Name="Panel" Placement="BottomEdgeAlignedRight" Opening="OnOpening" Closed="OnClosed">
+                <StackPanel>
+                    <TextBlock x:Name="Nothing" Text="Nothing needs your attention" />
+                    <StackPanel x:Name="Bars" Width="400" Spacing="4" AutomationProperties.Name="Alerts" />
+                </StackPanel>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

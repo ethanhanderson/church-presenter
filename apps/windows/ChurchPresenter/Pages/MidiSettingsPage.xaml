@@ -16,6 +16,7 @@
                     <Thickness x:Key="BreadcrumbBarChevronPadding">11,0</Thickness>
                 </BreadcrumbBar.Resources>
             </BreadcrumbBar>
+            <InfoBar x:Name="Deaf" IsClosable="False" Severity="Warning" Margin="0,0,0,12" Message="No device is on under “Listen to”, so the controls on this page do nothing now." AutomationProperties.AutomationId="MidiDeaf" />
 
             <TextBlock Text="Listen to" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,0,0,4" AutomationProperties.HeadingLevel="Level2" />
             <TextBlock x:Name="NoInputs" Style="{StaticResource SecondaryBodyTextStyle}" TextWrapping="Wrap" Margin="1,0,0,4" AutomationProperties.AutomationId="NoMidiInputs" />
@@ -34,7 +35,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="Add control" /></StackPanel>
                 </Button>
             </Grid>
-            <InfoBar x:Name="Deaf" IsClosable="False" Severity="Warning" Message="No device is on under “Listen to”, so these controls do nothing now." AutomationProperties.AutomationId="MidiDeaf" />
             <TextBlock x:Name="NoControls" Style="{StaticResource SecondaryBodyTextStyle}" TextWrapping="Wrap" Margin="1,0,0,0"
                        Text="No controls yet. Add one, press a key on the device, and choose what it does: the next slide, a macro, or the opacity of a layer." />
             <StackPanel x:Name="ControlCards" Spacing="4" />

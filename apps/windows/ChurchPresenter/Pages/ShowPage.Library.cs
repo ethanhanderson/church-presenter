@@ -50,24 +50,7 @@ public sealed partial class ShowPage
             BinFolders.SelectedItem = _mediaFolders.Concat(_audioFolders).FirstOrDefault(f => f.Folder is not null == added[0].FolderId is not null && f.Holds(added[0]));
     }
 
-    void ShowImport()
-    {
-        bool on = MediaImport.IsRunning;
-        var failed = MediaImport.Failed;
-        ImportButton.IsEnabled = MediaBin.CanChange && !on;
-        ImportBar.IsOpen = on || failed.Count > 0;
-        ImportBar.IsClosable = !on;
-        ImportBar.Severity = on ? InfoBarSeverity.Informational : InfoBarSeverity.Warning;
-        ImportBar.Title = MediaImport.IsCancelling ? "Stopping the import" : on ? "Importing" : failed.Count == 1 ? "1 file was not imported" : $"{failed.Count} files were not imported";
-        ImportText.Text = on ? MediaImport.Count == 0 ? "Looking for files" : $"{MediaImport.Number} of {MediaImport.Count} · {MediaImport.File}" : string.Join("\n", failed.Take(6)) + (failed.Count > 6 ? $"\nand {failed.Count - 6} more" : "");
-        ImportProgress.Visibility = ImportCancel.Visibility = Ui.Vis(on);
-        ImportProgress.IsIndeterminate = MediaImport.Count == 0;
-        ImportProgress.Value = MediaImport.Progress;
-        ImportCancel.IsEnabled = !MediaImport.IsCancelling;
-    }
-
-    void OnImportCancel(object sender, RoutedEventArgs e) => MediaImport.Cancel();
-    void OnImportBarClosed(InfoBar sender, object e) => MediaImport.Dismiss();
+    void ShowImport() => ImportButton.IsEnabled = MediaBin.CanChange && !MediaImport.IsRunning;
 
     /// <summary>The folder row under the pointer, or null.</summary>
     BinFolder? FolderAt(object source)

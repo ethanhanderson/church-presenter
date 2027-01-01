@@ -18,27 +18,15 @@ public sealed partial class LiveState : IScriptHost
 
     // ---- Notes: what the engine did not do, and why ----
     /// <summary>Raised when the engine holds or skips something the operator should know about, such as a cue a lock stopped.</summary>
-    public event Action<string>? Noted;
+    public event Action<NoteLine>? Noted;
     List<string>? _runLog;
     List<string>? _dryNotes;
     void Log(string text) { if (_dry) _dryNotes?.Add(text); else _runLog?.Add(text); }
     void Note(string text) { Log(text); if (!_dry && _inMacro == 0) Announce(text); }
-    /// <summary>A short notice for the operator from outside the engine, such as a delete that can be undone.</summary>
-    public void Announce(string text)
-    {
-        lock (_notes)
-        {
-            // The same line again and again says nothing new, and must not push the others out.
-            if (_notes.Count > 0 && _notes[0].Text == text) _notes.RemoveAt(0);
-            _notes.Insert(0, new(DateTime.Now, text));
-            if (_notes.Count > 50) _notes.RemoveAt(50);
-        }
-        Noted?.Invoke(text);
-    }
-
-    readonly List<NoteLine> _notes = [];
-    /// <summary>The last notices, the newest first. A notice is on the page only for seconds, and an operator who looked at the stage can miss it.</summary>
-    public List<NoteLine> RecentNotes { get { lock (_notes) return _notes.ToList(); } }
+    /// <summary>
+    /// A short message for the operator: a toast at the bottom of the window. What must stay until it is solved is an alert; see <see cref="Alerts"/>. Requires, for Undo: the step is done, and Ctrl+Z takes back just that.
+    /// </summary>
+    public void Announce(string text, NoteKind kind = NoteKind.News) => Noted?.Invoke(new(text) { Kind = kind, Mark = kind == NoteKind.Undo ? UndoMark : null });
 
     /// <summary>
     /// A step that will not do its work (a missing file, a locked layer, a name that does not exist). The dry run lists
@@ -464,7 +452,7 @@ public sealed partial class LiveState : IScriptHost
         var l = L(key);
         if (!l.CanLock || l.IsLocked == locked) return;
         l.IsLocked = locked;
-        if (!locked && _inMacro == 0) Noted?.Invoke($"{l.Name} unlocked");
+        if (!locked && _inMacro == 0) Announce($"{l.Name} unlocked");
         RaiseOutput();
     }
 

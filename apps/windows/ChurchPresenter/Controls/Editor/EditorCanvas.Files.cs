@@ -52,7 +52,6 @@ public sealed partial class EditorCanvas
         if (paths.Count == 0 || Objects is not { } on) return;
         if (!MediaBin.CanChange || MediaImport.IsRunning) { LiveState.Current.Announce("Another import runs. Try again when it is done"); return; }
         var added = await MediaImport.RunAsync(paths, null, null);
-        if (MediaImport.Failed is [var first, ..]) LiveState.Current.Announce(first);
         // The user can be on another slide by now. The files are in the library then.
         if (Objects != on) return;
         foreach (var (o, i) in added.Where(i => !i.IsAudio).Select(InsertMenus.Picture).Select(o => SlideSize.Fit(o, SlideSize.Normal, FrameSize)).Select((o, i) => (o, i)))

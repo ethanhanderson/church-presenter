@@ -176,6 +176,6 @@ public sealed partial class OutputPage : Page
     void Reset(string what, ScreenOutput next)
     {
         _live.EditOutputs($"Reset the {what} of {next.ShortName}", _of.Screen, _of.Screen.Outputs.Select(o => o.Id == next.Id ? next : o));
-        _live.Announce($"The {what} of {next.ShortName} {(what == "color" ? "is" : "are")} reset. Press Ctrl+Z to undo.");
+        _live.Announce($"The {what} of {next.ShortName} {(what == "color" ? "is" : "are")} reset", NoteKind.Undo);
     }
 }

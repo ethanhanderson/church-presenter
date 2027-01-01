@@ -1,0 +1,46 @@
+<UserControl
+    x:Class="ChurchPresenter.Controls.Toasts"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ChurchPresenter.Controls"
+    IsTabStop="False" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+    <!-- Only the button of a toast takes clicks. All else goes to what is below it, because an operator can need that at once. -->
+    <ItemsControl x:Name="List" IsTabStop="False">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemContainerTransitions>
+            <!-- No transition for one that leaves: it plays at the wrong place, because the list is smaller by then. -->
+            <TransitionCollection><EntranceThemeTransition FromHorizontalOffset="0" FromVerticalOffset="24" /></TransitionCollection>
+        </ItemsControl.ItemContainerTransitions>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:Toast">
+                <Grid HorizontalAlignment="Center" MaxWidth="640">
+                    <Border IsHitTestVisible="False" CornerRadius="{StaticResource OverlayCornerRadius}" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1" />
+                    <Grid Padding="16,8,8,8" MinHeight="48">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid IsHitTestVisible="False" VerticalAlignment="Center">
+                            <FontIcon Glyph="&#xEB90;" FontSize="16" Margin="0,0,12,0" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="{x:Bind IsError}" />
+                            <FontIcon Glyph="&#xE814;" FontSize="16" Margin="0,0,12,0" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind IsWarning}" />
+                        </Grid>
+                        <!-- A screen reader gets the words as a notification. -->
+                        <StackPanel Grid.Column="1" Width="{x:Bind Width}" IsHitTestVisible="False" Margin="0,0,8,0" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"
+                                       AutomationProperties.AccessibilityView="Raw" AutomationProperties.AutomationId="ToastText" />
+                            <ProgressBar Maximum="1" Value="{x:Bind Part, Mode=OneWay}" IsIndeterminate="{x:Bind IsEndless, Mode=OneWay}" Visibility="{x:Bind IsWork}"
+                                         AutomationProperties.Name="Import" AutomationProperties.AutomationId="ToastWork" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Margin="8,0,0,0" Content="{x:Bind Act}" Visibility="{x:Bind CanAct, Mode=OneWay}" Tag="{x:Bind}" Click="OnAct" AllowFocusOnInteraction="False" VerticalAlignment="Center"
+                                PointerEntered="OnHold" PointerExited="OnLetGo" GotFocus="OnHold" LostFocus="OnLetGo" ToolTipService.ToolTip="{x:Bind Tip}"
+                                AutomationProperties.Name="{x:Bind ActName}" AutomationProperties.AutomationId="ToastAction" />
+                    </Grid>
+                </Grid>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>
