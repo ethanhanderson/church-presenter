@@ -96,7 +96,7 @@ static class VideoDeck
         {
             if (error?.HResult == SoundFile.NoSound) return;
             var why = $"{Item.Name} plays without sound: {PlayerFiles.Why(Item, error)}";
-            _queue?.TryEnqueue(() => After(1, () => { if (IsOpen && !HasFailed) Live.Announce(why); }));
+            _queue?.Post(() => After(1, () => { if (IsOpen && !HasFailed) Live.Announce(why); }));
         }
         public void OnFailed(MediaPlayer sender, MediaPlayerFailedEventArgs e) { if (Item.Kind == MediaKind.Input) Lost("the camera stopped, or another app has it"); else Fail(e.Error); }
         /// <summary>A video input has no picture any more, or never had one.</summary>
@@ -104,7 +104,7 @@ static class VideoDeck
         {
             if (HasFailed) return;
             HasFailed = true;
-            _queue?.TryEnqueue(() => InputLost(this, why));
+            _queue?.Post(() => InputLost(this, why));
         }
         /// <summary>A list says itself that its item did not open.</summary>
         public void OnItemFailed(MediaPlaybackList sender, MediaPlaybackItemFailedEventArgs e) =>
@@ -115,12 +115,12 @@ static class VideoDeck
             HasFailed = true;
             Sound?.Dispose();
             var why = PlayerFiles.Why(Item, error);
-            if (Source is not null) _queue?.TryEnqueue(() => { if (Find(Source) == this) Live.PlayFailed(Source, Order, why); });
+            if (Source is not null) _queue?.Post(() => { if (Find(Source) == this) Live.PlayFailed(Source, Order, why); });
         }
         public void OnEnded(MediaPlayer sender, object e)
         {
             HasEnded = true;
-            if (Source is not null) _queue?.TryEnqueue(() => { if (Find(Source) == this) Live.PlayedOut(Source, Order); });
+            if (Source is not null) _queue?.Post(() => { if (Find(Source) == this) Live.PlayedOut(Source, Order); });
         }
         public void OnFrame(MediaPlayer sender, object e)
         {
@@ -128,7 +128,7 @@ static class VideoDeck
             {
                 double due = Due();
                 foreach (var o in Outputs) o.Take(Player, due, Later);
-                if (!HasFrame && Item.Kind == MediaKind.Input) _queue?.TryEnqueue(() => InputCame(this));
+                if (!HasFrame && Item.Kind == MediaKind.Input) _queue?.Post(() => InputCame(this));
                 HasFrame = true;
             }
         }
@@ -294,10 +294,10 @@ static class VideoDeck
         player.VideoFrameAvailable += p.OnFrame;
         p.List.ItemFailed += p.OnItemFailed;
         // A clip has no sound, except that of the sync pattern.
-        if (item.Content is VideoInput input) { _ = StartAsync(p, input); return p; }
+        if (item.Content is VideoInput input) { StartAsync(p, input).Watch(); return p; }
         (p.File, p.Media, p.Sound, var problem) = PlayerFiles.Open(player, p.List, item, source?.Position ?? 0, source is null && item != TestPattern.SyncClip ? null : p.Shown);
         p.Sound?.First.Failed += p.OnSoundFailed;
-        if (problem.Length > 0) { p.HasFailed = true; if (source is not null) _queue?.TryEnqueue(() => { if (Find(source) == p) Live.PlayFailed(source, p.Order, problem); }); }
+        if (problem.Length > 0) { p.HasFailed = true; if (source is not null) _queue?.Post(() => { if (Find(source) == p) Live.PlayFailed(source, p.Order, problem); }); }
         return p;
     }
 
@@ -482,7 +482,7 @@ static class VideoDeck
     {
         var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         (timer.Interval, timer.IsRepeating) = (TimeSpan.FromSeconds(seconds), false);
-        timer.Tick += (_, _) => { _waits.Remove(timer); work(); };
+        timer.Tick += (_, _) => { _waits.Remove(timer); Errors.Guard(work); };
         _waits.Add(timer);
         timer.Start();
     }

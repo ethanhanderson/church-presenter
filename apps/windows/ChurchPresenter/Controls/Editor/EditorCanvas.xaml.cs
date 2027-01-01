@@ -149,7 +149,7 @@ public sealed partial class EditorCanvas : UserControl
     void DrawLater()
     {
         if (_waiting) return;
-        _waiting = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { _waiting = false; Redraw(); });
+        _waiting = DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { _waiting = false; Redraw(); });
     }
 
     /// <summary>Draws the objects and the outlines again.</summary>

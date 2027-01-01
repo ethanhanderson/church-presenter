@@ -78,7 +78,7 @@ public sealed partial class ShowPage
     }
 
     /// <summary>The bins fill while the library is read, and allow no change then. This comes after, from any thread.</summary>
-    void OnLibraryStatus() => DispatcherQueue.TryEnqueue(OnBinsChanged);
+    void OnLibraryStatus() => DispatcherQueue.Post(OnBinsChanged);
 
     void OnBinsChanged()
     {

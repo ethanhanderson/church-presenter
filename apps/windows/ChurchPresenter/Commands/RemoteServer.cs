@@ -55,7 +55,7 @@ static class RemoteServer
         // "Next" for a service must not go live in the service of another workspace.
         var root = AppLibrary.Folder;
         var done = new TaskCompletionSource<HttpReply>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!queue.TryEnqueue(async () => { try { if (root != AppLibrary.Folder) throw AgentCommands.Left(); done.SetResult(await work()); } catch (Exception e) { done.SetException(e); } })) done.SetException(new CommandException("not-open", "The app is closing."));
+        if (!queue.Post(async () => { try { if (root != AppLibrary.Folder) throw AgentCommands.Left(); done.SetResult(await work()); } catch (Exception e) { done.SetException(e); } })) done.SetException(new CommandException("not-open", "The app is closing."));
         return done.Task;
     });
 
@@ -86,7 +86,7 @@ static class RemoteServer
         }
         (_listener, _stop, Port) = (listener, new(), ((IPEndPoint)listener.LocalEndpoint).Port);
         Remote.Report("");
-        _ = Listen(listener, _stop.Token);
+        Listen(listener, _stop.Token).Watch();
     }
 
     /// <summary>The addresses of this computer in the local network, the one that phones can most likely reach first.</summary>
@@ -116,7 +116,7 @@ static class RemoteServer
             catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException) { return; }
             // This one connection failed. The next one can be good.
             catch (SocketException) { continue; }
-            _ = Task.Run(() => Serve(client, stop), CancellationToken.None);
+            Task.Run(() => Serve(client, stop), CancellationToken.None).Watch();
         }
     }
 

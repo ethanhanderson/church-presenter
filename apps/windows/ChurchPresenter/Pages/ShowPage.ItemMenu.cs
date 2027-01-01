@@ -43,7 +43,7 @@ public sealed partial class ShowPage
         var sections = AddSub(menu, $"Move {items.Count} items to", "\uE8DE");
         foreach (var section in _live.Service)
             sections.Add(MenuCommand(section.Name, null, !items.All(section.Contains), () => _live.MoveItems(items, section, section.Count(i => !items.Contains(i)))));
-        menu.Add(MenuCommand("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, items.Select(i => i.Id).Distinct().Select(id => ((Commands.Kind)Commands.Kinds.Presentation, id.ToString())).ToArray())));
+        menu.Add(MenuCommand("Export…", "\uEDE1", true, () => ExportDialog.ShowAsync(XamlRoot, items.Select(i => i.Id).Distinct().Select(id => ((Commands.Kind)Commands.Kinds.Presentation, id.ToString())).ToArray()).Watch()));
         menu.Add(new MenuFlyoutSeparator());
         int go = _live.Removable(items).Count;
         // The text gives the reason, because a disabled menu item shows no tooltip.
@@ -65,7 +65,7 @@ public sealed partial class ShowPage
     {
         int at = _live.Service.IndexOf(section);
         items.Add(MenuCommand("Add here…", "\uE710", true, () => { _addUnder = section; AddFlyout.ShowAt(AddButton); }));
-        items.Add(MenuCommand("Name and color…", "\uE790", true, () => _ = HeaderDialog.EditAsync(XamlRoot, section)));
+        items.Add(MenuCommand("Name and color…", "\uE790", true, () => HeaderDialog.EditAsync(XamlRoot, section).Watch()));
         items.Add(new MenuFlyoutSeparator());
         items.Add(MenuCommand("Move up", "\uE74A", at > 0, () => _live.MoveSection(section, -1)));
         items.Add(MenuCommand("Move down", "\uE74B", at < _live.Service.Count - 1, () => _live.MoveSection(section, 1)));
@@ -97,7 +97,7 @@ public sealed partial class ShowPage
         void Replace() { (_addAfter, _replaces) = (item, true); AddFlyout.ShowAt(AddButton); }
         if (item.IsToDo) items.Add(MenuCommand("Replace with…", "\uE8AB", true, Replace));
         else items.Add(MenuCommand("Show", "\uE768", !item.IsMissing && item.Slides.Count > 0, () => _live.TakeItem(item)));
-        if (cue && !item.IsToDo) items.Add(MenuCommand("Edit cue…", "\uE70F", true, () => _ = CueDialog.EditAsync(XamlRoot, item)));
+        if (cue && !item.IsToDo) items.Add(MenuCommand("Edit cue…", "\uE70F", true, () => CueDialog.EditAsync(XamlRoot, item).Watch()));
         if (words)
         {
             items.Add(MenuCommand("Edit", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Slides)));
@@ -126,7 +126,7 @@ public sealed partial class ShowPage
         if (_live.SectionOf(item) is { } its) FillHeaderMenu(AddSub(items, $"Header: {its.Name}", "\uE8FD"), its);
         items.Add(MenuCommand("Duplicate", "\uE8C8", true, () => _live.DuplicateItem(item)));
         items.Add(MenuCommand("Rename…", "\uE8AC", true, () => RenameItem(item)));
-        items.Add(MenuCommand("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Presentation, item.Id.ToString()))));
+        items.Add(MenuCommand("Export…", "\uEDE1", true, () => ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Presentation, item.Id.ToString())).Watch()));
         items.Add(new MenuFlyoutSeparator());
         // The text gives the reason, because a disabled menu item shows no tooltip.
         var why = _live.IsOnAir(item) ? " (on screen now)" : _live.CanRemoveItem(item) ? "" : " (the only item with words)";
@@ -163,7 +163,7 @@ public sealed partial class ShowPage
             {
                 if (_live.ChangeVersion(item, version) is not { } now) return;
                 _live.Announce($"{SongVersions.NameOf(version)} is in the service now");
-                DispatcherQueue.TryEnqueue(() => ServiceList.SelectedItem = now); // This scrolls to it too.
+                DispatcherQueue.Post(() => ServiceList.SelectedItem = now); // This scrolls to it too.
             });
     }
 

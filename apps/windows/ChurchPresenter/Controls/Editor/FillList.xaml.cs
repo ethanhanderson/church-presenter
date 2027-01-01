@@ -58,7 +58,7 @@ public sealed partial class FillList : UserControl
         // The line of a new fill is there only now.
         if (!_opens || _rows.Count == 0) return;
         _opens = false;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Post(() =>
         {
             UpdateLayout();
             if (_rows.Count > 0 && Lines.ContainerFromIndex(0) is ListViewItem { ContentTemplateRoot: FillLine line }) Edit(_rows[0], line);

@@ -303,7 +303,7 @@ public static class AppLibrary
             Samples.ShowEmpty(); // Samples in its place would look like the content of the user.
         }
         StatusChanged?.Invoke();
-        if (Store is { } store) _ = FillStillsAsync(store);
+        if (Store is { } store) FillStillsAsync(store).Watch();
     }
 
     static void LoadContent(Guid? plan, Rows read)

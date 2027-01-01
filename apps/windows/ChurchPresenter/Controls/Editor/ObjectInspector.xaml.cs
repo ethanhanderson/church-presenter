@@ -111,7 +111,7 @@ public sealed partial class ObjectInspector : UserControl
     void Later()
     {
         if (_waiting || !IsLoaded) return;
-        _waiting = DispatcherQueue.TryEnqueue(Refresh);
+        _waiting = DispatcherQueue.Post(Refresh);
     }
 
     void Refresh()

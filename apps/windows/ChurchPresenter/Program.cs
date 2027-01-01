@@ -31,7 +31,7 @@ public static class Program
             if (App.IsClosed) return;
             App.WindowAsked = true;
             if (App.Queue is not { } queue) _shown!.Release(); // This app is still starting, so its window comes.
-            else queue.TryEnqueue(() => { if (App.ShowWindow()) _shown!.Release(); });
+            else queue.Post(() => { if (App.ShowWindow()) _shown!.Release(); });
         };
         Application.Start(p =>
         {

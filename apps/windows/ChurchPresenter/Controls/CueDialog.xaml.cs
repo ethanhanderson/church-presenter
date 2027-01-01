@@ -43,7 +43,7 @@ public sealed partial class CueDialog : ContentDialog
         if (await dialog.AskAsync() == ContentDialogResult.Primary) LiveState.Current.EditCue(cue, dialog.NameBox.Text.Trim(), dialog.Rows.Select(r => r.Step).ToArray());
     }
 
-    StepRow RowOf(MacroStep step) => StepRow.For(step, stale: row => DispatcherQueue.TryEnqueue(() => { if (Rows.IndexOf(row) is >= 0 and var at) Rows[at] = RowOf(step); }));
+    StepRow RowOf(MacroStep step) => StepRow.For(step, stale: row => DispatcherQueue.Post(() => { if (Rows.IndexOf(row) is >= 0 and var at) Rows[at] = RowOf(step); }));
 
     void Check()
     {

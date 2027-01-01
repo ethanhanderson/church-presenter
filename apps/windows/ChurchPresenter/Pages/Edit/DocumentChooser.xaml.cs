@@ -82,7 +82,7 @@ public sealed partial class DocumentChooser : UserControl
         Search.Text = "";
         Filter.SelectedItem = Filter.Items[0];
         Fill();
-        DispatcherQueue.TryEnqueue(() => Search.Focus(FocusState.Programmatic));
+        DispatcherQueue.Post(() => Search.Focus(FocusState.Programmatic));
     }
 
     void Pick(object target, PresentationView? view = null) => Picked?.Invoke(target, view);

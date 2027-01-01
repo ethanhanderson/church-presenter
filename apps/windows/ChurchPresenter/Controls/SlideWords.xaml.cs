@@ -54,6 +54,6 @@ public sealed partial class SlideWords : UserControl
         // Closing comes before the click that closed the flyout takes another slide. The box has its own line ends, so it compares with itself.
         flyout.Closing += (_, _) => { if (keep && view.Box.Text != was) SlideEdits.SetWords(card.Slide, view.Box.Text); keep = false; };
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+        at.DispatcherQueue.Post(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
     }
 }

@@ -104,8 +104,8 @@ public sealed partial class AudioSettingsPage : Page
         AddMenu.Items.Add(BinMenu.Command("Test sound", "\uE767", true, () => Add(new() { Name = Library.FreeName("Test sound", AudioInputs.All.Select(i => i.Name)), Source = SoundSource.TestSound })));
         IReadOnlyList<SoundInputDevice> all;
         try { all = await SoundInputDevices.ListAsync(); }
-        catch (Exception x) when (x is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { DispatcherQueue.TryEnqueue(() => looks.Text = "Windows did not list the devices"); return; }
-        DispatcherQueue.TryEnqueue(() =>
+        catch (Exception x) when (x is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { DispatcherQueue.Post(() => looks.Text = "Windows did not list the devices"); return; }
+        DispatcherQueue.Post(() =>
         {
             // The user can have closed the menu and opened it again.
             if (!AddMenu.Items.Contains(looks)) return;

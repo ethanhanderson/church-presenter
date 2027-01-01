@@ -159,7 +159,7 @@ static class InputSounds
             {
                 var made = o.More[output] = new(Feed(o.Input), WishOf(o, output));
                 // The first sound tells why the device stopped. This one comes back with it.
-                made.Lost += _ => _queue.TryEnqueue(() =>
+                made.Lost += _ => _queue.Post(() =>
                 {
                     if (o.More.GetValueOrDefault(output) != made) return;
                     o.More.Remove(output);
@@ -179,7 +179,7 @@ static class InputSounds
     {
         var input = o.Input;
         var sound = o.Sound = new(Feed(input), WishOf(o, Setup.On(input.Outputs).FirstOrDefault()));
-        void On(Action act) => _queue.TryEnqueue(() => { if (o.Sound == sound && _open.GetValueOrDefault(input) == o) act(); });
+        void On(Action act) => _queue.Post(() => { if (o.Sound == sound && _open.GetValueOrDefault(input) == o) act(); });
         sound.Came += () => On(() => { (o.Tries, o.Why) = (0, ""); Changed?.Invoke(); });
         sound.NoDevice += () => On(() => Live.Announce($"Nobody hears {input.Name}: this computer has no sound device"));
         sound.Lost += why => On(() => Lost(o, why));

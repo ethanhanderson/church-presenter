@@ -66,7 +66,7 @@ public sealed partial class CanvasTools : UserControl
         int me = ++_check;
         if (_canvas?.Objects is not { } now) { Show([]); return; }
         var found = (_versions?.Looks is { Count: > 0 } looks ? looks : [(null, now)]).SelectMany(l => CanvasCheck.Places(l.Objects, l.Set, HasSafeArea, size: _canvas.FrameSize)).ToList();
-        CanvasCheck.Colors(now.ToList(), _versions?.Set, KnowsBehind ? _canvas.Back : null, _canvas.FrameSize, hard => DispatcherQueue.TryEnqueue(() => { if (me == _check) Show(found.Concat(hard).ToList()); }));
+        CanvasCheck.Colors(now.ToList(), _versions?.Set, KnowsBehind ? _canvas.Back : null, _canvas.FrameSize, hard => DispatcherQueue.Post(() => { if (me == _check) Show(found.Concat(hard).ToList()); }));
     }
 
     void Show(List<CanvasProblem> found)

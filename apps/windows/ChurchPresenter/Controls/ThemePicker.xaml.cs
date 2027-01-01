@@ -89,6 +89,6 @@ public sealed partial class ThemePicker : UserControl
         var picker = new ThemePicker(title, groups, now, (t, s) => { WideFlyout.Leave(flyout); pick(t, s); });
         flyout = WideFlyout.Make(picker, side, () => picker.Tiles.Focus(FocusState.Programmatic));
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+        at.DispatcherQueue.Post(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
     }
 }

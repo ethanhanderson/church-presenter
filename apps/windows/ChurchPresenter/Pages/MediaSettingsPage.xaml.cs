@@ -42,7 +42,7 @@ public sealed partial class MediaSettingsPage : Page
         _search++;
     }
 
-    void OnStatusChanged() => DispatcherQueue.TryEnqueue(Fill);
+    void OnStatusChanged() => DispatcherQueue.Post(Fill);
 
     static int ScaleAt(string name) => Math.Max(0, Array.FindIndex(BinMenu.Scales, s => s.Name == name));
 
@@ -54,7 +54,7 @@ public sealed partial class MediaSettingsPage : Page
         (VideoBehavior.SelectedIndex, VideoScale.SelectedIndex, VideoEnd.SelectedIndex) = (s.Videos.Foreground ? 1 : 0, ScaleAt(s.Videos.Scale), Array.FindIndex(Ends, e => e.Action == s.Videos.AtEnd));
         AudioBehavior.SelectedIndex = s.ForegroundStopsAudio ? 1 : 0;
         _filling = false;
-        _ = ListUnusedAsync();
+        ListUnusedAsync().Watch();
     }
 
     void OnChanged(object sender, SelectionChangedEventArgs e)

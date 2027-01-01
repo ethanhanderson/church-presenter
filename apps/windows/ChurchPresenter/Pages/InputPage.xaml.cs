@@ -33,13 +33,13 @@ public sealed partial class InputPage : Page
         SettingsNav.Show(Crumbs, Frame, SettingsNav.Root, SettingsNav.Inputs, SettingsNav.Input(_input));
         try { _devices = await VideoDevices.ListAsync(); }
         catch (Exception x) when (x is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return; }
-        DispatcherQueue.TryEnqueue(Fill);
+        DispatcherQueue.Post(Fill);
     }
 
     void Fill()
     {
         // An undo or an agent can take the input away while its page is open.
-        if (!VideoInputs.All.Contains(_input)) { DispatcherQueue.TryEnqueue(() => { if (IsLoaded && !VideoInputs.All.Contains(_input)) SettingsNav.Open(Frame, SettingsNav.Inputs); }); return; }
+        if (!VideoInputs.All.Contains(_input)) { DispatcherQueue.Post(() => { if (IsLoaded && !VideoInputs.All.Contains(_input)) SettingsNav.Open(Frame, SettingsNav.Inputs); }); return; }
         _filling = true;
         if (NameBox.FocusState == FocusState.Unfocused) NameBox.Text = _input.Name;
         SettingsNav.Name(Crumbs, _input.Name);

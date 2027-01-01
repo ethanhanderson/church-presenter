@@ -119,7 +119,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         if (StepRows.ElementAtOrDefault(step) is not { } row) return;
         StepList.SelectedItems.Clear();
         StepList.SelectedItems.Add(row);
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (StepList.ContainerFromItem(row) is not Control at) return;
             at.Focus(FocusState.Programmatic);
@@ -255,7 +255,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         CollectionNameButton.Content = renaming is null ? "Add" : "Rename";
         if (join is not null) CollectionNameFlyout.ShowAt(MemberButton);
         else FlyoutBase.ShowAttachedFlyout(CollectionBox);
-        DispatcherQueue.TryEnqueue(() => { CollectionNameBox.Focus(FocusState.Programmatic); CollectionNameBox.SelectAll(); });
+        DispatcherQueue.Post(() => { CollectionNameBox.Focus(FocusState.Programmatic); CollectionNameBox.SelectAll(); });
     }
 
     void ConfirmCollectionName()
@@ -339,7 +339,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
         MacroList.SelectedItem = m;
         MacroList.ScrollIntoView(m);
         // The name is the first thing to change on a new macro, so put the caret there with the text selected.
-        DispatcherQueue.TryEnqueue(() => { MacroName.Focus(FocusState.Programmatic); MacroName.SelectAll(); });
+        DispatcherQueue.Post(() => { MacroName.Focus(FocusState.Programmatic); MacroName.SelectAll(); });
     }
 
     void OnRunFromMenu(object sender, RoutedEventArgs e)
@@ -399,7 +399,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     void Rename(Macro m)
     {
         MacroList.SelectedItem = m;
-        DispatcherQueue.TryEnqueue(() => { MacroName.Focus(FocusState.Programmatic); MacroName.SelectAll(); });
+        DispatcherQueue.Post(() => { MacroName.Focus(FocusState.Programmatic); MacroName.SelectAll(); });
     }
 
     const string MacroScope = MacroCommands.Scope;
@@ -577,7 +577,7 @@ public sealed partial class MacrosSettingsPage : Page, INotifyPropertyChanged
     /// The value editor depends on the kind, so a kind change replaces the row. The replace waits for the ComboBox
     /// to finish its own selection change, because removing a control inside its handler can fail.
     /// </summary>
-    void OnTriggerKindChanged(TriggerRow row) => DispatcherQueue.TryEnqueue(() =>
+    void OnTriggerKindChanged(TriggerRow row) => DispatcherQueue.Post(() =>
     {
         int at = TriggerRows.IndexOf(row);
         if (at >= 0) TriggerRows[at] = new TriggerRow(row.Trigger, OnTriggerKindChanged);

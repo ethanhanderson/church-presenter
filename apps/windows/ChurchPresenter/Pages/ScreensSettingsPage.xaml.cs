@@ -36,7 +36,7 @@ public sealed partial class ScreensSettingsPage : Page
 
     protected override void OnNavigatedTo(NavigationEventArgs e) => SettingsNav.Show(Crumbs, Frame, SettingsNav.Root, SettingsNav.Screens);
 
-    void OnScreensChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => DispatcherQueue.TryEnqueue(Rebind);
+    void OnScreensChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => DispatcherQueue.Post(Rebind);
 
     void Rebind()
     {

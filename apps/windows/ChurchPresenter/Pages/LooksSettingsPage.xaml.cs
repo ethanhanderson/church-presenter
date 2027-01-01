@@ -80,7 +80,7 @@ public sealed partial class LooksSettingsPage : Page
     void Later()
     {
         if (_waiting) return;
-        _waiting = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => { _waiting = false; if (IsLoaded) { FillBar(); FillTiles(); } });
+        _waiting = DispatcherQueue.Post(DispatcherQueuePriority.Low, () => { _waiting = false; if (IsLoaded) { FillBar(); FillTiles(); } });
     }
 
     void Fill()

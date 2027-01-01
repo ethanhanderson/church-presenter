@@ -55,7 +55,7 @@ static class MidiPorts
         foreach (var side in _sides)
         {
             var watcher = side.Watcher = DeviceInformation.CreateWatcher(side.IsInput ? MidiInPort.GetDeviceSelector() : MidiOutPort.GetDeviceSelector());
-            void On(Action change) => queue.TryEnqueue(() => { if (side.Watcher != watcher) return; change(); Follow(); });
+            void On(Action change) => queue.Post(() => { if (side.Watcher != watcher) return; change(); Follow(); });
             watcher.Added += (_, d) => On(() => side.Found[d.Id] = d.Name);
             watcher.Removed += (_, d) => On(() => side.Found.Remove(d.Id));
             watcher.Updated += (_, _) => { };
@@ -101,7 +101,7 @@ static class MidiPorts
                 {
                     bool wanted = Midi.IsChosen(name, side.IsInput);
                     if (!wanted) side.Problems.Remove(name);
-                    else if (!side.Open.ContainsKey(name) && !side.Problems.ContainsKey(name) && side.Opening.Add(name)) _ = OpenAsync(side, name, id);
+                    else if (!side.Open.ContainsKey(name) && !side.Problems.ContainsKey(name) && side.Opening.Add(name)) OpenAsync(side, name, id).Watch();
                     all.Add(new(name, side.IsInput, side.Open.ContainsKey(name), side.Problems.GetValueOrDefault(name, "")));
                 }
                 foreach (var name in side.Problems.Keys.Where(n => !names.ContainsKey(n)).ToList()) side.Problems.Remove(name);
@@ -144,7 +144,7 @@ static class MidiPorts
         // A clock and the sign of life of a device come all the time and start nothing.
         if (raw.Length < 2 || raw[0] >= 0xF0) return;
         _heard.Enqueue((raw, device, Environment.TickCount64));
-        if (Interlocked.Exchange(ref _asked, 1) == 0 && _queue?.TryEnqueue(DispatcherQueuePriority.High, Bring) != true) _asked = 0;
+        if (Interlocked.Exchange(ref _asked, 1) == 0 && _queue?.Post(DispatcherQueuePriority.High, Bring) != true) _asked = 0;
     }
 
     static void Bring()

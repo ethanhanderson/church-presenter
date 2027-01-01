@@ -65,7 +65,7 @@ public sealed partial class CodeBox : UserControl
         {
             Drafts.AddOrUpdate(owner, new(code, text));
             // The last key presses can be code that works.
-            _ = Finish();
+            Finish().Watch();
             async Task Finish()
             {
                 if ((await ShaderCode.Compile(text)).Error is not null) return;
@@ -122,7 +122,7 @@ public sealed partial class CodeBox : UserControl
         StateText.Style = (Style)Application.Current.Resources["CriticalCaptionTextStyle"];
         ToolTipService.SetToolTip(StateText, slow);
     }
-    void OnSpeed() => DispatcherQueue.TryEnqueue(SaySpeed);
+    void OnSpeed() => DispatcherQueue.Post(SaySpeed);
 
     void Say(string? error, int line)
     {

@@ -74,7 +74,7 @@ public static class MediaImport
                 if (IsRunning) Changed?.Invoke();
             }, job.Token);
             Failed = failed;
-            _ = AppLibrary.RefreshStillsAsync();
+            AppLibrary.RefreshStillsAsync().Watch();
             return added;
         }
         catch (OperationCanceledException) { return []; } // Cancelled while the files were still being listed.

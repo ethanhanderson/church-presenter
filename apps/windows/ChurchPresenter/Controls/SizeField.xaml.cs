@@ -39,7 +39,7 @@ public sealed partial class SizeField : UserControl
         if (_filling || Shapes.SelectedIndex < 0) return;
         bool own = Shapes.SelectedIndex >= SlideSize.Known.Length;
         Own.Visibility = Ui.Vis(own);
-        if (own) { DispatcherQueue.TryEnqueue(() => Wide.Focus(FocusState.Programmatic)); return; }
+        if (own) { DispatcherQueue.Post(() => Wide.Focus(FocusState.Programmatic)); return; }
         Take(SlideSize.Known[Shapes.SelectedIndex].Size);
         _filling = true;
         (Wide.Value, High.Value) = (Value.W, Value.H);

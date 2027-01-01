@@ -85,7 +85,7 @@ public sealed partial class OutputView : UserControl
     void Later()
     {
         if (_waiting) return;
-        _waiting = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, () => { _waiting = false; Render(); });
+        _waiting = DispatcherQueue.Post(DispatcherQueuePriority.Normal, () => { _waiting = false; Render(); });
     }
 
     /// <summary>The size of the picture and its line in the place that there is.</summary>

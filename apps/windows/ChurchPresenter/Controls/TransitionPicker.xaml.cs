@@ -108,7 +108,7 @@ public sealed partial class TransitionPicker : UserControl
         flyout = WideFlyout.Make(picker, side, () => picker.Gallery.Focus(FocusState.Programmatic));
         flyout.Closed += (_, _) => { picker.Finish(); closed?.Invoke(); };
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+        at.DispatcherQueue.Post(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
     }
 
     void Finish()

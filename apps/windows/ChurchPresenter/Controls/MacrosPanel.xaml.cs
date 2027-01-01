@@ -167,7 +167,7 @@ public sealed partial class MacrosPanel : UserControl
         if (_menuMacro is not { } m) return;
         LookSetup.Edit(m);
         LookFlyout.ShowAt(_menuTarget ?? MacroList);
-        DispatcherQueue.TryEnqueue(LookSetup.FocusName);
+        DispatcherQueue.Post(LookSetup.FocusName);
     }
 
     void OnLookClosed(object? sender, object e) => LookSetup.Edit(new Macro()); // Let go of the macro, so later typing cannot rename it.
@@ -231,7 +231,7 @@ public sealed partial class MacrosPanel : UserControl
         if (Collection is { } c) _draft.Collections.Add(c);
         NewSetup.Edit(_draft);
         NewFlyout.ShowAt(NewMacroButton);
-        DispatcherQueue.TryEnqueue(NewSetup.FocusName);
+        DispatcherQueue.Post(NewSetup.FocusName);
     }
 
     Macro? Create()
@@ -271,7 +271,7 @@ public sealed partial class MacrosPanel : UserControl
         _joining = join;
         CollectionName.Text = MacroCommands.UniqueName("New collection", n => Live.MacroCollections.Contains(n));
         CollectionFlyout.ShowAt(join is not null && _menuTarget is not null ? _menuTarget : CollectionBox);
-        DispatcherQueue.TryEnqueue(() => { CollectionName.Focus(FocusState.Programmatic); CollectionName.SelectAll(); });
+        DispatcherQueue.Post(() => { CollectionName.Focus(FocusState.Programmatic); CollectionName.SelectAll(); });
     }
 
     void AddCollection()

@@ -87,7 +87,7 @@ sealed partial class PlanPanel : Grid
         made = new(Win32Interop.GetWindowFromWindowId(XamlRoot.ContentIslandEnvironment.AppWindowId), Name, () => { }, chain =>
         {
             // The page can be gone before the chain arrives.
-            if (!queue.TryEnqueue(() => { if (_renderer == made) SetChain(chain); Marshal.Release(chain); })) Marshal.Release(chain);
+            if (!queue.Post(() => { if (_renderer == made) SetChain(chain); Marshal.Release(chain); })) Marshal.Release(chain);
         }, Radius) { IsQuick = IsQuick };
         lock (_all) _all.Add(made);
         _renderer = made;

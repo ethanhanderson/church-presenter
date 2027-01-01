@@ -282,7 +282,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
             }
         }
         RefreshBoxes();
-        if (focus is not null) DispatcherQueue.TryEnqueue(() => { if (Focused?.Slide != focus) FocusBox(focus, atEnd: false, FocusState.Programmatic); else MarkCards(focus); });
+        if (focus is not null) DispatcherQueue.Post(() => { if (Focused?.Slide != focus) FocusBox(focus, atEnd: false, FocusState.Programmatic); else MarkCards(focus); });
     }
 
     /// <summary>Shows each row again after an edit. While the operator types, the box with the caret keeps its text, because a space or an empty line at the end is not on the slide.</summary>
@@ -315,7 +315,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         {
             _timer.Stop();
             // Not now: this comes before the list knows which row has the focus next.
-            if (_dragFrom < 0) DispatcherQueue.TryEnqueue(ApplyTyped); else _timer.Start();
+            if (_dragFrom < 0) DispatcherQueue.Post(ApplyTyped); else _timer.Start();
         };
     }
 
@@ -866,7 +866,7 @@ public sealed partial class ReflowEditor : UserControl, IEditorView
         if (after.SequenceEqual(before)) return;
         UndoStack.Edit.Do(name, () => SetOrder(item, arr, after), () => SetOrder(item, arr, before));
         // The menu that asked for this returns focus to its button, which is gone; the block at the new place takes it.
-        DispatcherQueue.TryEnqueue(() => _blocks.ElementAtOrDefault(Math.Min(focus, _blocks.Count - 1))?.View.Focus(FocusState.Programmatic));
+        DispatcherQueue.Post(() => _blocks.ElementAtOrDefault(Math.Min(focus, _blocks.Count - 1))?.View.Focus(FocusState.Programmatic));
     }
 
     void SetOrder(ServiceItem item, SongArrangement arr, IReadOnlyList<string> order)

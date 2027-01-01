@@ -37,7 +37,7 @@ public sealed partial class SettingsPage : Page
             Live.CapturesChanged += ShowState;
             AppLibrary.StatusChanged += OnStatusChanged;
             ShowProblems();
-            _ = SetupChecks.LookAsync();
+            SetupChecks.LookAsync().Watch();
         };
         Unloaded += (_, _) =>
         {
@@ -54,12 +54,12 @@ public sealed partial class SettingsPage : Page
         if (part is null) return;
         if (part is CommunityToolkit.WinUI.Controls.SettingsExpander x) x.IsExpanded = true;
         // The place is known only after the page has its layout.
-        void Bring(object sender, RoutedEventArgs a) { Loaded -= Bring; DispatcherQueue.TryEnqueue(() => part.StartBringIntoView(new() { VerticalAlignmentRatio = 0.2 })); }
+        void Bring(object sender, RoutedEventArgs a) { Loaded -= Bring; DispatcherQueue.Post(() => part.StartBringIntoView(new() { VerticalAlignmentRatio = 0.2 })); }
         Loaded += Bring;
     }
 
     // ---- What is set now ----
-    void OnStatusChanged() => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) ShowState(); });
+    void OnStatusChanged() => DispatcherQueue.Post(() => { if (IsLoaded) ShowState(); });
 
     /// <summary>A card for each problem, which opens the page that can put it right. The card of that page gets a badge.</summary>
     void ShowProblems()
@@ -149,7 +149,7 @@ public sealed partial class SettingsPage : Page
         // A library that cannot save stays open, so the box goes back to what is shown.
         ScenarioBox.SelectedItem = Live.Scenario;
         ShowState();
-        _ = SetupChecks.LookAsync();
+        SetupChecks.LookAsync().Watch();
     }
 
     // ---- About ----

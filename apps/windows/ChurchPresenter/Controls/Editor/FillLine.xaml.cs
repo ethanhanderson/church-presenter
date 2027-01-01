@@ -30,7 +30,7 @@ public sealed partial class FillLine : UserControl
         Unloaded += (_, _) => { if (_hears) { _hears = false; ShaderSpeed.Changed -= OnSpeed; } };
     }
     bool _hears;
-    void OnSpeed() => DispatcherQueue.TryEnqueue(ShowNote);
+    void OnSpeed() => DispatcherQueue.Post(ShowNote);
 
     public FillRow? Row
     {

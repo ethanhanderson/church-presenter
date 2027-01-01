@@ -32,7 +32,7 @@ public sealed partial class ShowPage
     }
 
     /// <summary>An edit makes the cards anew, and that takes the focus from them. The next key must still find it here.</summary>
-    void FocusPicked() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    void FocusPicked() => DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
     {
         if (InEditor()) return;
         var card = _slides.Find(_selection.Contains) ?? _slides.ElementAtOrDefault(_live.TakenIndex);
@@ -64,7 +64,7 @@ public sealed partial class ShowPage
     void OpenSlideInEditor(Slide slide)
     {
         if (slide.Item.IsToDo) { (_addAfter, _replaces) = (slide.Item, true); AddFlyout.ShowAt(AddButton); return; }
-        if (slide.Item.Kind == ItemKind.Cue) { _ = CueDialog.EditAsync(XamlRoot, slide.Item); return; }
+        if (slide.Item.Kind == ItemKind.Cue) { CueDialog.EditAsync(XamlRoot, slide.Item).Watch(); return; }
         Edit.SlidesEditor.PendingSlide = slide;
         EditPage.Open(slide.Item, Edit.PresentationView.Slides);
     }
@@ -398,7 +398,7 @@ public sealed partial class ShowPage
             var move = InRunList(p) ? MoveTo(p)?.Move : null;
             LeaveRunList();
             // The change makes the cards anew, so it waits until the list has ended its drag.
-            if (move is not null) DispatcherQueue.TryEnqueue(() => { move.Run(); FocusPicked(); });
+            if (move is not null) DispatcherQueue.Post(() => { move.Run(); FocusPicked(); });
             return;
         }
         var names = _binDrag.Select(i => i.Name).ToList();

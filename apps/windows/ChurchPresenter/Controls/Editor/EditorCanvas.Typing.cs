@@ -45,7 +45,7 @@ public sealed partial class EditorCanvas
         Typist.SelectionChanged += (_, _) => OnTypistSelection();
         Typist.PreviewKeyDown += OnTypingKey;
         // The bar can have the focus: for its colors, and for a user who has no mouse. Escape goes back to the words.
-        void Left(object s, RoutedEventArgs e) => DispatcherQueue.TryEnqueue(() => { if (_typing is not null && !Look.IsBusy && !_inMenu && XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject now && !ReferenceEquals(now, Typist) && !Look.Has(now)) EndTyping(); });
+        void Left(object s, RoutedEventArgs e) => DispatcherQueue.Post(() => { if (_typing is not null && !Look.IsBusy && !_inMenu && XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject now && !ReferenceEquals(now, Typist) && !Look.Has(now)) EndTyping(); });
         Typist.LostFocus += Left;
         Look.LostFocus += Left;
         Look.KeyDown += (_, e) => { if (e.Key == VirtualKey.Escape) { e.Handled = true; Typist.Focus(FocusState.Keyboard); } };
@@ -77,7 +77,7 @@ public sealed partial class EditorCanvas
     internal void TypeNew(CanvasObject o)
     {
         // The editor selects it after this.
-        if (o.Kind == CanvasKind.Text && !o.Text.Contains('{')) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (Selection.All is [var one] && one == o) Type(); });
+        if (o.Kind == CanvasKind.Text && !o.Text.Contains('{')) DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (Selection.All is [var one] && one == o) Type(); });
     }
 
     /// <summary>Ends the typing. The object stays selected.</summary>

@@ -38,7 +38,7 @@ public sealed partial class CapturePage : Page
     void Fill()
     {
         // An undo or an agent can take it away while its page is open.
-        if (!Captures.All.Contains(_c)) { DispatcherQueue.TryEnqueue(() => { if (IsLoaded && !Captures.All.Contains(_c)) SettingsNav.Open(Frame, SettingsNav.Captures); }); return; }
+        if (!Captures.All.Contains(_c)) { DispatcherQueue.Post(() => { if (IsLoaded && !Captures.All.Contains(_c)) SettingsNav.Open(Frame, SettingsNav.Captures); }); return; }
         _filling = true;
         if (NameBox.FocusState == FocusState.Unfocused) NameBox.Text = _c.Name;
         if (ServerBox.FocusState == FocusState.Unfocused) ServerBox.Text = _c.Server;

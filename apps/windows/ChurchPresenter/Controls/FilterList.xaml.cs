@@ -33,7 +33,7 @@ public sealed partial class FilterList : UserControl
         Unloaded += (_, _) => { if (_hears) { _hears = false; ShaderSpeed.Changed -= OnSpeed; } };
     }
     bool _hears;
-    void OnSpeed() => DispatcherQueue.TryEnqueue(ShowNotes);
+    void OnSpeed() => DispatcherQueue.Post(ShowNotes);
 
     /// <summary>False when the gallery is beside the list already.</summary>
     public bool ShowsAdd { get; set { field = value; AddFilter.Visibility = Ui.Vis(value); } } = true;

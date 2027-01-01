@@ -29,9 +29,10 @@ public partial class App : Application
     internal static bool Outlives(System.Exception error)
     {
         LogCrash("UI", error);
-        while (_errors.TryPeek(out var old) && System.DateTime.Now - old > System.TimeSpan.FromSeconds(10)) _errors.Dequeue();
+        // The clock runs each second and does two things. When both fail each time, the screens still work, so that is not yet an app that is broken.
+        while (_errors.TryPeek(out var old) && System.DateTime.Now - old > System.TimeSpan.FromSeconds(5)) _errors.Dequeue();
         _errors.Enqueue(System.DateTime.Now);
-        if (_errors.Count > 10) return false;
+        if (_errors.Count > 20) return false;
         LiveState.Current.Announce("That did not work. The details are in crash.log.");
         return true;
     }
@@ -39,14 +40,34 @@ public partial class App : Application
     /// <summary>The file that every error goes to. It is there only after an error.</summary>
     internal static string LogFile => System.IO.Path.Combine(System.AppContext.BaseDirectory, "crash.log");
 
-    internal static void LogCrash(string source, System.Exception? ex)
+    internal static void LogCrash(string source, System.Exception? ex) => Log(source, $"{ex}", System.DateTime.Now);
+
+    /// <summary>What the log has; empty without one. Also while another thread or another window of the app writes to it.</summary>
+    internal static string ReadLog()
     {
-        try
-        {
-            System.IO.File.AppendAllText(LogFile,
-                $"[{System.DateTime.Now:HH:mm:ss}] {source}: {ex}\n\n");
-        }
-        catch { }
+        if (!System.IO.File.Exists(LogFile)) return "";
+        using var file = new System.IO.StreamReader(new System.IO.FileStream(LogFile, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete));
+        return file.ReadToEnd();
+    }
+
+    static readonly Lock _log = new();
+
+    /// <summary>Any thread. Two errors at one time both get in, also from two windows of the app.</summary>
+    internal static void Log(string source, string text, System.DateTime at)
+    {
+        var entry = System.Text.Encoding.UTF8.GetBytes($"[{at:yyyy-MM-dd HH:mm:ss}] {source}: {text}\n\n");
+        lock (_log)
+            for (int left = 100; left > 0; left--)
+                try
+                {
+                    using var file = new System.IO.FileStream(LogFile, System.IO.FileMode.Append, System.IO.FileAccess.Write, System.IO.FileShare.Read | System.IO.FileShare.Delete);
+                    file.Write(entry);
+                    return;
+                }
+                // Another thread or window of the app writes just now, and is done in a moment. Two that write together would overwrite each other.
+                catch (System.IO.IOException e) when (e.HResult == unchecked((int)0x80070020)) { Thread.Sleep(5); }
+                // The disk is full or gone. The app goes on without the entry.
+                catch (System.Exception e) when (e is System.IO.IOException or System.UnauthorizedAccessException) { return; }
     }
     public static MainWindow? Window { get; private set; }
 
@@ -91,6 +112,7 @@ public partial class App : Application
         bool background = Environment.GetCommandLineArgs().Contains(Background) && !WindowAsked;
         // Before the library opens: a macro for "when a service opens" waits for the window.
         LiveState.Current.IsAttended = !background;
+        Task.Run(Errors.AddReportsOfWindows).Watch();
         Displays.Start();
         Controls.Rendering.SoundDevices.Start();
         // The controls take as long as the disk, so the window is made while another thread reads the library.
@@ -100,7 +122,7 @@ public partial class App : Application
         // A DispatcherTimer of XAML does not tick in an app that never had a window. This one does.
         _clock = Queue.CreateTimer();
         _clock.Interval = TimeSpan.FromSeconds(1);
-        _clock.Tick += (_, _) => Tick();
+        _clock.Tick += (_, _) => Errors.Guard(Tick);
         _clock.Start();
         if (!background) OpenWindow();
         AgentServer.Start(paths.Root, Queue);
@@ -161,8 +183,9 @@ public partial class App : Application
         _clock!.Interval = TimeSpan.FromMilliseconds(1005 - passed.Milliseconds);
         if (seconds <= 0) return;
         _counted += seconds;
-        LiveState.Current.Tick(seconds);
-        AppLibrary.Tick();
+        // An error in the one must not keep the other from its work: changes are saved also when a timer or a macro fails.
+        Errors.Guard(() => LiveState.Current.Tick(seconds));
+        Errors.Guard(AppLibrary.Tick);
         // Nobody closes an app with no window, so it ends itself, but never with changes that are only in memory.
         if (Window is null && !AgentServer.IsBusy && DateTime.Now - AgentServer.LastUsed > IdleEnd && AppLibrary.SaveNow()) End();
     }

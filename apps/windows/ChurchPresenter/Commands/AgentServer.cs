@@ -27,7 +27,7 @@ static class AgentServer
     public static void Start(string libraryRoot, DispatcherQueue ui)
     {
         _stop = new();
-        _ = Listen(libraryRoot, ui, _stop.Token);
+        Listen(libraryRoot, ui, _stop.Token).Watch();
     }
 
     public static void Stop() { _stop?.Cancel(); _stop = null; }
@@ -55,7 +55,7 @@ static class AgentServer
             NamedPipeServerStream? after = null;
             try { after = new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, Options); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Agents cannot connect: {e.Message}"; App.LogCrash("Agent pipe", e); }
-            _ = Task.Run(() => Serve(pipe, root, ui), CancellationToken.None);
+            Task.Run(() => Serve(pipe, root, ui), CancellationToken.None).Watch();
             if (after is null) return;
             next = after;
         }
@@ -85,7 +85,7 @@ static class AgentServer
         {
             LastUsed = DateTime.Now;
             Interlocked.Decrement(ref _busy);
-            if (App.EndAsked) ui.TryEnqueue(App.End);
+            if (App.EndAsked) ui.Post(App.End);
         }
     }
 
@@ -136,7 +136,7 @@ static class AgentServer
             var request = Read(line);
             if (root is not null) request = request with { Library = root };
             var done = new TaskCompletionSource<JsonNode>();
-            if (!ui.TryEnqueue(async () => { try { done.SetResult(await AgentCommands.Run(request)); } catch (Exception e) { done.SetException(e); } }))
+            if (!ui.Post(async () => { try { done.SetResult(await AgentCommands.Run(request)); } catch (Exception e) { done.SetException(e); } }))
                 throw new CommandException("not-open", "The app is closing.");
             return new() { ["ok"] = true, ["result"] = await done.Task.ConfigureAwait(false) };
         }

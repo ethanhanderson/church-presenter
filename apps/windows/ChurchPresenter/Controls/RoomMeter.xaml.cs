@@ -27,7 +27,7 @@ public sealed partial class RoomMeter : UserControl
     }
 
     /// <summary>The sounds have threads of their own.</summary>
-    void Later() => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, Update);
+    void Later() => DispatcherQueue.Post(DispatcherQueuePriority.Normal, Update);
 
     void Update()
     {

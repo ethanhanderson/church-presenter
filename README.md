@@ -352,7 +352,7 @@ dotnet build -c Release -p:Platform=x64
 dotnet publish -c Release -p:Platform=x64 -o <output folder>
 ```
 
-The publish output is portable: no MSIX, and it carries .NET and the Windows App SDK. Start `ChurchPresenter.exe` in the output folder. An unhandled exception writes `crash.log` next to the exe.
+The publish output is portable: no MSIX, and it carries .NET and the Windows App SDK. Start `ChurchPresenter.exe` in the output folder. Each error that nothing handles goes to `crash.log` next to the exe, and the app goes on after one. A crash in the code of Windows or a driver gets there at the next start, from the report that Windows made.
 
 Warnings are errors. Fix a warning; do not suppress it.
 

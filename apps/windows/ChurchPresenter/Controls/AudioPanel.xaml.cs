@@ -234,7 +234,7 @@ public sealed partial class AudioPanel : UserControl
             if (Live.Playlists.Contains(list)) return;
             Live.Playlists.Insert(Trash.At(at, Live.Playlists.Count), list);
             // An insert before the shown playlist makes the playlist box fix its own selection afterwards; pick once that is done.
-            DispatcherQueue.TryEnqueue(() => Pick(list));
+            DispatcherQueue.Post(() => Pick(list));
         }, list.Id);
     }
 

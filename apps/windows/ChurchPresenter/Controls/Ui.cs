@@ -68,7 +68,7 @@ public static class Ui
         }
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _dialog = (dialog, closed.Task);
-        dialog.Opened += (_, _) => dialog.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => KeepFocus(dialog));
+        dialog.Opened += (_, _) => dialog.DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => KeepFocus(dialog));
         try
         {
             // The menu that asks for a dialog fades out first. When it ends, it gives the focus to its button, and then no key reaches the dialog.

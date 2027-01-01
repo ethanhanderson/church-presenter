@@ -53,7 +53,7 @@ public sealed partial class EffectGallery : UserControl
     }
 
     // Many times come one after the other, on the thread of the check. The marks follow a few times each second.
-    void OnSpeed() => DispatcherQueue.TryEnqueue(() => { if (_hears && !_speeds.IsEnabled) _speeds.Start(); });
+    void OnSpeed() => DispatcherQueue.Post(() => { if (_hears && !_speeds.IsEnabled) _speeds.Start(); });
     void ReadSpeeds() { if (_hears) foreach (var tile in (Groups.Source as List<EffectGroup>)?.SelectMany(g => g) ?? []) tile.ReadSpeed(); }
 
     public ShaderUse Use { get; set; } = ShaderUse.Transition;

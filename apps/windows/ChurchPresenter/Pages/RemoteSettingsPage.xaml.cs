@@ -24,7 +24,7 @@ public sealed partial class RemoteSettingsPage : Page
         // "Connected now" comes and goes with no event.
         _clock = new() { Interval = TimeSpan.FromSeconds(5) };
         _clock.Tick += (_, _) => FillDevices();
-        void OnNetwork(object? s, EventArgs e) => DispatcherQueue.TryEnqueue(Soon);
+        void OnNetwork(object? s, EventArgs e) => DispatcherQueue.Post(Soon);
         Loaded += (_, _) => { Remote.Changed += Soon; NetworkChange.NetworkAddressChanged += OnNetwork; _clock.Start(); Fill(); };
         Unloaded += (_, _) => { Remote.Changed -= Soon; NetworkChange.NetworkAddressChanged -= OnNetwork; _soon.Stop(); _clock.Stop(); };
     }

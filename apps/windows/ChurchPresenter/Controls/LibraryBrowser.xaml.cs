@@ -184,7 +184,7 @@ public sealed partial class LibraryBrowser : UserControl
     {
         if (_queued) return;
         _queued = true;
-        DispatcherQueue.TryEnqueue(() => { _queued = false; if (IsLoaded) Refresh(); });
+        DispatcherQueue.Post(() => { _queued = false; if (IsLoaded) Refresh(); });
     }
 
     /// <summary>Reads the library again and keeps the folder and the filter, so the list shows what changed.</summary>
@@ -533,7 +533,7 @@ public sealed partial class LibraryBrowser : UserControl
                 _ => null,
             }));
         if (r.Target switch { LibraryEntry => "presentation", Theme => "theme", PropItem => "prop", StageLayout => "stage-layout", _ => null } is { } kind)
-            Add("Export…", "\uEDE1", true, () => _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of(kind), (r.Target switch { LibraryEntry e => e.Id, IContent c => c.Id, _ => Guid.Empty }).ToString())));
+            Add("Export…", "\uEDE1", true, () => ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of(kind), (r.Target switch { LibraryEntry e => e.Id, IContent c => c.Id, _ => Guid.Empty }).ToString())).Watch());
         if (r.Target is LibraryEntry { Kind: ItemKind.Song } song) Add("Song details…", "\uE946", true, () => SongDetails.Ask(at, Library.Open(song), Refresh));
         if (r.Target is LibraryEntry entry)
         {

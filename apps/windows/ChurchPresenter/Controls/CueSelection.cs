@@ -94,7 +94,7 @@ public sealed class CueSelection
             Select(null);
             _delete(item);
             e.Handled = true;
-            if (beside is null || !_list.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Focus(beside))) return;
+            if (beside is null || !_list.DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Focus(beside))) return;
         }
     }
 

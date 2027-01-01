@@ -66,7 +66,7 @@ sealed partial class ReflowCards : Panel
         {
             _columns = fit;
             // Other cards can be in the view now, although the view did not move. Not in the layout pass, because it adds children.
-            DispatcherQueue.TryEnqueue(Fill);
+            DispatcherQueue.Post(Fill);
         }
         foreach (var card in _made.Values) { card.Width = _cardWidth; card.Measure(new Size(_cardWidth, CardHeight)); }
         int rows = (Items.Count + _columns - 1) / _columns;

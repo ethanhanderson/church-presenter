@@ -50,7 +50,7 @@ public sealed partial class TimingPicker : UserControl
         var flyout = new Flyout { Content = picker, Placement = FlyoutPlacementMode.Bottom };
         flyout.Closed += (_, _) => { picker.Finish(); changed?.Invoke(); };
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+        at.DispatcherQueue.Post(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
     }
 
     int? Now => _slides.Count == 0 ? _item.Seconds : _slides[0].Seconds;

@@ -68,7 +68,7 @@ public sealed partial class ShowPage
         ServiceList.SelectedItem = next;
         _live.RemoveItems(go);
         if (items.Find(i => !go.Contains(i)) is { } kept) _live.Announce($"Removed {(go.Count == 1 ? go[0].Title : $"{go.Count} items")}. {Why(kept)}, so it stays.");
-        if (focused && next is not null) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (ServiceList.ContainerFromItem(next) as Control)?.Focus(FocusState.Keyboard));
+        if (focused && next is not null) DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => (ServiceList.ContainerFromItem(next) as Control)?.Focus(FocusState.Keyboard));
     }
 
     void OnHeaderDragStarting(UIElement sender, DragStartingEventArgs e)
@@ -191,7 +191,7 @@ public sealed partial class ShowPage
         EndOutlineDrag();
         if (place is not { } to) return;
         // The change makes the rows anew, so it waits until the list has ended its drag.
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Post(() =>
         {
             if (dragged is List<ServiceItem> items) _live.MoveItems(items, to.Section, Without(items, to));
             else if (dragged is ServiceSection section) _live.MoveSection(section, StepsTo(section, to));

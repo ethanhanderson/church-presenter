@@ -40,7 +40,7 @@ public sealed partial class FilterPicker : UserControl
         picker.List.Leaves += () => WideFlyout.Leave(flyout);
         flyout.Closed += (_, _) => picker.Finish();
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
+        at.DispatcherQueue.Post(() => { if (at.XamlRoot is not null) flyout.ShowAt(at); });
     }
 
     void Finish()
@@ -90,13 +90,14 @@ static class WideFlyout
         var flyout = new Flyout { Content = content, Placement = side, ShouldConstrainToRootBounds = false, FlyoutPresenterStyle = (Style)Application.Current.Resources["WideFlyoutStyle"] };
         long opened = long.MaxValue;
         flyout.Opened += (_, _) => opened = Environment.TickCount64;
+        // The flyout can close after .NET let go of this object, as when its page is gone. Then only the sender still works, and == asks the object too.
         flyout.Closing += (_, e) =>
         {
-            if (_lostFocusOnce || _leaves == flyout || Environment.TickCount64 - opened is < 0 or > 1000) return;
+            if (_lostFocusOnce || ReferenceEquals(_leaves, flyout) || Environment.TickCount64 - opened is < 0 or > 1000) return;
             _lostFocusOnce = e.Cancel = true;
-            content.DispatcherQueue.TryEnqueue(() => focus());
+            content.DispatcherQueue.Post(() => focus());
         };
-        flyout.Closed += (_, _) => { flyout.Content = null; if (_leaves == flyout) _leaves = null; };
+        flyout.Closed += (sender, _) => { ((Flyout)sender!).Content = null; if (ReferenceEquals(_leaves, flyout)) _leaves = null; };
         return flyout;
     }
 

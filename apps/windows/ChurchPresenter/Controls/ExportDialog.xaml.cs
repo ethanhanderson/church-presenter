@@ -123,7 +123,7 @@ public sealed partial class ExportDialog : ContentDialog
     {
         if (_step == Step.Done) return;
         e.Cancel = true;
-        if (_step == Step.Check) { _ = WriteAsync(); return; }
+        if (_step == Step.Check) { WriteAsync().Watch(); return; }
         try { Check(Chosen()); }
         catch (CommandException x) { Fail(x.Message); }
     }

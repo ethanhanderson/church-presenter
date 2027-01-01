@@ -120,7 +120,7 @@ public static class SlideActionMenu
         // A box that still has the focus gives its number to the step only when it loses it, so the button takes it first.
         save.Click += (_, _) => { save.Focus(FocusState.Programmatic); flyout.Hide(); done(made); };
         // The menu that asks closes first, or it would take this flyout down with it.
-        anchor.DispatcherQueue.TryEnqueue(() => { if (anchor.XamlRoot is not null) flyout.ShowAt(anchor, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Bottom }); });
+        anchor.DispatcherQueue.Post(() => { if (anchor.XamlRoot is not null) flyout.ShowAt(anchor, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Bottom }); });
     }
 
     /// <summary>

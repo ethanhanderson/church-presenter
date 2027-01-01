@@ -75,7 +75,7 @@ public sealed partial class ThemesEditor : UserControl, IEditorView
             e.Handled = true;
             if (!ThemeSlideDelete.IsEnabled || e.KeyStatus.WasKeyDown) return;
             DeleteSlide();
-            DispatcherQueue.TryEnqueue(() => (ThemeSlideList.ContainerFromItem(ThemeSlideList.SelectedItem) as Control)?.Focus(FocusState.Programmatic));
+            DispatcherQueue.Post(() => (ThemeSlideList.ContainerFromItem(ThemeSlideList.SelectedItem) as Control)?.Focus(FocusState.Programmatic));
         };
         EdUndo.Click += (_, _) => UndoStack.Edit.Undo();
         EdRedo.Click += (_, _) => UndoStack.Edit.Redo();

@@ -73,13 +73,13 @@ public sealed partial class MainWindow : Window
         _contrast = Microsoft.UI.System.ThemeSettings.CreateForWindowId(AppWindow.Id);
         bool contrast = _contrast.HighContrast;
         var reopen = Ui.Pause(400, ReopenEditor);
-        _contrast.Changed += (_, _) =>
+        _contrast.Changed += (_, _) => Errors.Guard(() =>
         {
             ShowButtons();
             if (contrast == _contrast.HighContrast) return;
             contrast = _contrast.HighContrast;
             reopen.Stop(); reopen.Start();
-        };
+        });
         Root.ActualThemeChanged += (_, _) => ShowButtons();
         ShowButtons();
         Root.PreviewKeyDown += OnUndoInSearch;
@@ -148,7 +148,7 @@ public sealed partial class MainWindow : Window
     DispatcherTimer? _noteEnds;
     readonly Windows.UI.ViewManagement.UISettings _windows = new();
 
-    void OnNoted(string text) => DispatcherQueue.TryEnqueue(() => ShowNote(text));
+    void OnNoted(string text) => DispatcherQueue.Post(() => ShowNote(text));
 
     /// <summary>Shows one line over the page for as long as a person needs to read it, and gives it to a screen reader.</summary>
     void ShowNote(string text)
@@ -201,7 +201,7 @@ public sealed partial class MainWindow : Window
         CaptureMenu.Edits += () => OpenSettings(typeof(CapturesSettingsPage));
         Closed += (_, _) => { _live.OutputChanged -= UpdateGroupTips; _live.OutputChanged -= ShowScreensState; OutputWindows.Changed -= ShowScreensState; ShaderSpeed.LeftOut -= OnShaderLeftOut; _live.CapturesChanged -= ShowCaptureState; };
         UpdateGroupTips();
-        AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
+        AppLibrary.StatusChanged += () => DispatcherQueue.Post(ShowLibraryState);
         ShowLibraryState();
         ShowScreensState();
         FollowWorkspace();
@@ -213,8 +213,8 @@ public sealed partial class MainWindow : Window
     void AskSetup()
     {
         if (!Setup.IsWaiting || Content is not FrameworkElement root) return;
-        void Ask(object sender, RoutedEventArgs e) { root.Loaded -= Ask; _ = SetupDialog.ShowAsync(root.XamlRoot); }
-        if (root.IsLoaded) _ = SetupDialog.ShowAsync(root.XamlRoot); else root.Loaded += Ask;
+        void Ask(object sender, RoutedEventArgs e) { root.Loaded -= Ask; SetupDialog.ShowAsync(root.XamlRoot).Watch(); }
+        if (root.IsLoaded) SetupDialog.ShowAsync(root.XamlRoot).Watch(); else root.Loaded += Ask;
     }
 
     /// <summary>
@@ -223,7 +223,7 @@ public sealed partial class MainWindow : Window
     /// </summary>
     void FollowSetup()
     {
-        var look = Ui.Pause(1500, () => _ = SetupChecks.LookAsync());
+        var look = Ui.Pause(1500, () => SetupChecks.LookAsync().Watch());
         void Soon() { look.Stop(); look.Start(); }
         void Show()
         {
@@ -239,7 +239,7 @@ public sealed partial class MainWindow : Window
         Shortcuts.Changed += Soon;
         Midi.Changed += Soon;
         Remote.Changed += Soon;
-        AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(Soon);
+        AppLibrary.StatusChanged += () => DispatcherQueue.Post(Soon);
         _live.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(LiveState.Scenario) or nameof(LiveState.ServiceName)) Soon(); };
         AudioSetup.Current.SoundChanged += Soon;
         OutputWindows.Changed += Soon;
@@ -373,7 +373,7 @@ public sealed partial class MainWindow : Window
     {
         (Nav.SelectedItem as Control)?.Focus(FocusState.Programmatic);
         var idle = new TaskCompletionSource();
-        if (DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, idle.SetResult)) await idle.Task;
+        if (DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, idle.SetResult)) await idle.Task;
     }
 
     // ---- Library state ----
@@ -473,7 +473,7 @@ public sealed partial class MainWindow : Window
     readonly HashSet<string> _slowRead = [];
 
     /// <summary>An output shows its picture without a shader. The operator must know why, because the preview has no other sign.</summary>
-    void OnShaderLeftOut(string code) => DispatcherQueue.TryEnqueue(() =>
+    void OnShaderLeftOut(string code) => DispatcherQueue.Post(() =>
     {
         if (_slowCode == code || _slowRead.Contains(code)) return;
         _slowCode = code;

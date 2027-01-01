@@ -105,7 +105,7 @@ public sealed partial class EditPage : Page
     void OnServiceChanged() { EditSession.Prune(); RefreshHeaders(); }
 
     /// <summary>The library dialog over this page can delete what a tab shows. An edit there would then be lost, so the tab closes.</summary>
-    void OnDeleted() => DispatcherQueue.TryEnqueue(() => { EditSession.Prune(); Chooser.Refresh(); });
+    void OnDeleted() => DispatcherQueue.Post(() => { EditSession.Prune(); Chooser.Refresh(); });
 
     /// <summary>Makes the TabView match the open documents. Tabs are few, so the strip is rebuilt; kept tabs keep their item.</summary>
     void RebuildTabs()
@@ -243,7 +243,7 @@ public sealed partial class EditPage : Page
         bool moves = false;
         for (var f = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null; f is not null && !moves; f = VisualTreeHelper.GetParent(f)) moves = f is UIElement at && !ReferenceEquals(at, shown) && Host.Children.Contains(at);
         if (moves && shown is not DocumentChooser and not ReflowEditor)
-            DispatcherQueue.TryEnqueue(() => { if (shown.Visibility == Visibility.Visible) Ui.FindChild<EditorCanvas>(shown)?.Focus(FocusState.Programmatic); });
+            DispatcherQueue.Post(() => { if (shown.Visibility == Visibility.Visible) Ui.FindChild<EditorCanvas>(shown)?.Focus(FocusState.Programmatic); });
         foreach (UIElement child in Host.Children) child.Visibility = ReferenceEquals(child, shown) ? Visibility.Visible : Visibility.Collapsed;
         if (shown is IEditorView view) view.Activated();
         else Chooser.Activated();

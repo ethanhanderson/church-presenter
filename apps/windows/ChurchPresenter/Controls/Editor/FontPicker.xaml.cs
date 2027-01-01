@@ -104,5 +104,5 @@ public sealed partial class FontPicker : UserControl
         Changed?.Invoke(row.Name, false);
     }
 
-    void OnClicked(object sender, ItemClickEventArgs e) => DispatcherQueue.TryEnqueue(Pop.Hide);
+    void OnClicked(object sender, ItemClickEventArgs e) => DispatcherQueue.Post(Pop.Hide);
 }

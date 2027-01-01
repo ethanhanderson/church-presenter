@@ -112,7 +112,7 @@ public sealed class PowerPointImport : IDisposable
             // Those that did not get into the bins. After a step that worked there are none.
             var lost = added.Where(id => MediaBin.Items.All(b => b.Id != id)).ToList();
             if (lost.Count > 0) await Task.Run(() => { try { store.Delete(lost); store.Purge(lost); } catch (Exception e) when (AppLibrary.IsDiskError(e)) { } }, CancellationToken.None);
-            _ = AppLibrary.RefreshStillsAsync();
+            AppLibrary.RefreshStillsAsync().Watch();
         }
     }
 

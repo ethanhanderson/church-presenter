@@ -23,7 +23,7 @@ static class SoundDevices
         if (_watcher is not null) return;
         var queue = DispatcherQueue.GetForCurrentThread();
         var watcher = _watcher = DeviceInformation.CreateWatcher(MediaDevice.GetAudioRenderSelector(), new[] { Format });
-        void On(Action change) => queue.TryEnqueue(() => { change(); if (_complete) Offer(); });
+        void On(Action change) => queue.Post(() => { change(); if (_complete) Offer(); });
         watcher.Added += (_, d) => On(() => _found[d.Id] = d);
         watcher.Removed += (_, d) => On(() => _found.Remove(d.Id));
         watcher.Updated += (_, u) => On(() => { if (_found.TryGetValue(u.Id, out var d)) d.Update(u); });

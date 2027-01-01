@@ -223,7 +223,7 @@ public sealed partial class ShowPage
         if (open is null or { IsAudio: true }) BinFolders.SelectedItem = _mediaFolders.FirstOrDefault(f => f.Folder is null) ?? open;
         BinFilter.Text = "";
         // The bin fills again first, and then it has the tile.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ShowInBin(shader.Id));
+        DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => ShowInBin(shader.Id));
     }
 
     /// <summary>Selects a tile of the open media folder and scrolls to it.</summary>
@@ -300,7 +300,7 @@ public sealed partial class ShowPage
             Choice("None", null);
             foreach (var f in folders) Choice(f.Name, f.Id);
         }
-        Add("Export…", "\uEDE1", true, () => { PlanFlyout.Hide(); _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of("playlist"), p.Id.ToString())); });
+        Add("Export…", "\uEDE1", true, () => { PlanFlyout.Hide(); ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of("playlist"), p.Id.ToString())).Watch(); });
         // The text gives the reason, because a disabled menu item shows no tooltip.
         Add(p.IsCurrent ? "Delete (open now)" : "Delete", "\uE74D", !p.IsCurrent, () => { Plans.Delete(p); FillPlans(); });
         UndoMenu.Fill(menu, "plans", FillPlans);

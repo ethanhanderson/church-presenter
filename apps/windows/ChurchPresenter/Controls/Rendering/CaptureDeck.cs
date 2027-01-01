@@ -41,7 +41,7 @@ static class CaptureDeck
     static void Later()
     {
         if (_waiting || _works.Count == 0 || App.Queue is not { } queue) return;
-        _waiting = queue.TryEnqueue(DispatcherQueuePriority.Normal, () => { _waiting = false; Draw(); });
+        _waiting = queue.Post(DispatcherQueuePriority.Normal, () => { _waiting = false; Draw(); });
     }
 
     static void Sync()
@@ -73,7 +73,7 @@ static class CaptureDeck
         }
         var queue = App.Queue ?? DispatcherQueue.GetForCurrentThread();
         var worker = new CaptureWorker(run.Preset.Name, format, () => s.IsStream ? new StreamTarget(server, key, format) : new FileTarget(folder, name, format), new[] { app, direct }.OfType<CapturedSound>().ToArray(),
-            said => queue.TryEnqueue(() => { if (said.IsOver) _works.Remove(run); Live.CaptureSays(run, said); }));
+            said => queue.Post(() => { if (said.IsOver) _works.Remove(run); Live.CaptureSays(run, said); }));
         _works[run] = new(worker, new PlanBuilder(XamlFonts.Measure, VideoDeck.On, null, VideoDeck.Clip)) { App = app, Direct = direct, Screen = screen.Key, Shape = (double)width / height };
     }
 

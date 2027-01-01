@@ -120,7 +120,7 @@ public sealed partial class TransportBar : UserControl
     }
 
     void OnSourceProperty(object? sender, PropertyChangedEventArgs e) =>
-        DispatcherQueue.TryEnqueue(() => { if (e.PropertyName == nameof(TransportSource.Position)) PaintTime(); else PaintSource(); });
+        DispatcherQueue.Post(() => { if (e.PropertyName == nameof(TransportSource.Position)) PaintTime(); else PaintSource(); });
 
     void PaintSource()
     {

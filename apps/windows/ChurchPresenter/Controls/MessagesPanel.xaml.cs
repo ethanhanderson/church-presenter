@@ -84,7 +84,7 @@ public sealed partial class MessagesPanel : UserControl
     void OnChoiceContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
         var box = (ComboBox)sender;
-        DispatcherQueue.TryEnqueue(() => SyncChoice(box));
+        DispatcherQueue.Post(() => SyncChoice(box));
     }
 
     static void SyncChoice(ComboBox box)

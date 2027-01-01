@@ -301,7 +301,7 @@ public sealed partial class ShowPage : Page
             OnBinsChanged(); // The bins can change while another page is open.
             Rebuild();
             // The cards get their size when the list has its template.
-            if (_lastPlace is { } place) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => GoTo(place));
+            if (_lastPlace is { } place) DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => GoTo(place));
         };
         Unloaded += (_, _) =>
         {
@@ -416,7 +416,7 @@ public sealed partial class ShowPage : Page
     /// New cards drop the focus, for example after an undo, and it would go to a button that the next Space presses. So it goes to the
     /// card in the same place. The list does not scroll for it: when that card is not in view, the first one in view gets the focus.
     /// </summary>
-    void KeepFocus(int index) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+    void KeepFocus(int index) => DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
     {
         RunList.UpdateLayout(); // Until then, the old card still has the focus.
         if (InEditor() || FocusManager.GetFocusedElement(XamlRoot) is GridViewItem { Content: SlideItem on } && _slides.Contains(on)) return;
@@ -641,7 +641,7 @@ public sealed partial class ShowPage : Page
         int i = _live.TakenIndex;
         if (i < 0 || i >= _slides.Count) return;
         RunList.ScrollIntoView(_slides[i]);
-        DispatcherQueue.TryEnqueue(() => (RunList.ContainerFromItem(_slides[i]) as Control)?.Focus(FocusState.Programmatic));
+        DispatcherQueue.Post(() => (RunList.ContainerFromItem(_slides[i]) as Control)?.Focus(FocusState.Programmatic));
     }
 
     /// <summary>The keys of slides and groups, before any list or scroll viewer can use them. A key that stays down counts once.</summary>
@@ -758,7 +758,7 @@ public sealed partial class ShowPage : Page
         if (on == ThumbView.ByGroup) return;
         ThumbView.ByGroup = on;
         Rebuild();
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { SizeCards(); ScrollToLive(true); });
+        DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { SizeCards(); ScrollToLive(true); });
     }
 
     void OnThumbColorToggled(object sender, RoutedEventArgs e)
@@ -792,7 +792,7 @@ public sealed partial class ShowPage : Page
         RunList.ItemsPanel = (ItemsPanelTemplate)Resources[table ? "RunStackPanel" : "RunWrapPanel"];
         ShowSizes();
         // A new panel rebuilds the containers; size the cards and keep the live slide in view once it has laid out.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { SizeCards(); ScrollToLive(true); });
+        DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { SizeCards(); ScrollToLive(true); });
     }
 
     bool _sidebarOn = true;
@@ -921,7 +921,7 @@ public sealed partial class ShowPage : Page
     {
         _live.OpenPlan(p);
         UpdatePlanButton();
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RunList.Focus(FocusState.Programmatic));
+        DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RunList.Focus(FocusState.Programmatic));
     }
 
     void OnGoToLive(object sender, RoutedEventArgs e) => ScrollToLive(force: true);
@@ -930,7 +930,7 @@ public sealed partial class ShowPage : Page
     /// After a slide key takes a slide, the run list follows it, also into the next item. Other takes do not move the list:
     /// a clicked slide is already in view, and a macro, timer or remote leaves the operator where they were looking.
     /// </summary>
-    void KeepLiveInView() => DispatcherQueue.TryEnqueue(() => ScrollToLive(force: false));
+    void KeepLiveInView() => DispatcherQueue.Post(() => ScrollToLive(force: false));
 
     /// <summary>Brings the live slide into view. Without force it scrolls only when the card is out of view.</summary>
     void ScrollToLive(bool force)
@@ -996,7 +996,7 @@ public sealed partial class ShowPage : Page
         if (ServiceList.SelectedItem is ServiceItem selected) _live.SelectedItem = selected;
         if (ServiceList.SelectedItems.Count > 1) return; // To pick more rows is not to look at one of them.
         if (ServiceList.SelectedItem is not ServiceItem item) return;
-        if (_syncingOutline) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ShowOutlineRow);
+        if (_syncingOutline) DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, ShowOutlineRow);
         else ScrollToItem(item);
     }
 
@@ -1024,7 +1024,7 @@ public sealed partial class ShowPage : Page
     }
 
     /// <summary>The soft edge follows a header that opened its play order.</summary>
-    void OnItemHeaderSize(object sender, SizeChangedEventArgs e) => DispatcherQueue.TryEnqueue(UpdateStickyFade);
+    void OnItemHeaderSize(object sender, SizeChangedEventArgs e) => DispatcherQueue.Post(UpdateStickyFade);
 
     void ScrollToItem(ServiceItem item)
     {
@@ -1092,7 +1092,7 @@ public sealed partial class ShowPage : Page
     void ShowAdded(ServiceItem item, AddPlace? place)
     {
         if (place is { Replaces: true, After: { } old }) _live.Replace(old, item);
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Post(() =>
         {
             if (place?.After is not null && ServiceList.SelectedItem != item) ServiceList.SelectedItem = item; // This scrolls to it too.
             else ScrollToItem(item);
@@ -1249,8 +1249,8 @@ public sealed partial class ShowPage : Page
         UpdateClearBar();
     }
 
-    void OnLayersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => DispatcherQueue.TryEnqueue(BuildClearBar);
-    void OnClearGroupsChanged() => DispatcherQueue.TryEnqueue(() => { BuildGroupButtons(); UpdateClearBar(); });
+    void OnLayersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => DispatcherQueue.Post(BuildClearBar);
+    void OnClearGroupsChanged() => DispatcherQueue.Post(() => { BuildGroupButtons(); UpdateClearBar(); });
 
     /// <summary>Clear all stays first; one button per clear group follows it, in the order the operator set.</summary>
     void BuildGroupButtons()

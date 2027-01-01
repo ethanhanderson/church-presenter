@@ -89,7 +89,7 @@ public sealed partial class MidiSettingsPage : Page
             int at = ControlCards.Children.ToList().FindIndex(c => ReferenceEquals((c as NavCard)?.Content, remove));
             Midi.Change("Remove MIDI control", use, null, null);
             // The page makes the cards anew, and the focus would go to the top of the window.
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 ((ControlCards.Children.ElementAtOrDefault(Math.Clamp(at, 0, Math.Max(0, ControlCards.Children.Count - 1))) as NavCard)?.Content as Control ?? AddControl).Focus(FocusState.Programmatic));
         };
         var card = new NavCard { Header = use.Name, Description = use.IsOn ? use.Signal.ToString() : $"{use.Signal}. The trigger is off in the macro.", Content = remove, IsActionIconVisible = false,

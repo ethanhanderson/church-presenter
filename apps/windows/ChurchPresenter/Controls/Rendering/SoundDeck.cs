@@ -69,9 +69,9 @@ static class SoundDeck
     static Song Open(TransportSource source, BinItem item)
     {
         var s = new Song(source, item);
-        s.Sound.First.Started += () => { s.IsOpen = true; _queue.TryEnqueue(Live.PlaysNow); };
-        s.Sound.First.Ended += () => { s.HasEnded = true; _queue.TryEnqueue(() => { if (_song == s) Live.PlayedOut(source, s.Order); }); };
-        s.Sound.First.Failed += e => _queue.TryEnqueue(() => Failed(s, e));
+        s.Sound.First.Started += () => { s.IsOpen = true; _queue.Post(Live.PlaysNow); };
+        s.Sound.First.Ended += () => { s.HasEnded = true; _queue.Post(() => { if (_song == s) Live.PlayedOut(source, s.Order); }); };
+        s.Sound.First.Failed += e => _queue.Post(() => Failed(s, e));
         s.Sound.Seek(source.Position);
         double delay = Setup.On(Setup.PlaysOn(source.LayerKey)).FirstOrDefault()?.DelayMs ?? 0;
         s.Waits = delay > 0 && source.Position == 0;
@@ -117,14 +117,14 @@ static class SoundDeck
         _fader.Start();
     }
 
-    static void OnFade(DispatcherQueueTimer timer, object e)
+    static void OnFade(DispatcherQueueTimer timer, object e) => Errors.Guard(() =>
     {
         double passed = (Environment.TickCount64 - _faded) / 1000d;
         _faded = Environment.TickCount64;
         foreach (var s in _leaving.Append(_song).OfType<Song>().Where(s => s.Level != s.Goal).ToList())
             Reach(s, s.Goal > s.Level ? Math.Min(s.Goal, s.Level + passed * s.Speed) : Math.Max(s.Goal, s.Level - passed * s.Speed));
         if (_leaving.Append(_song).All(s => s is null || s.Level == s.Goal)) timer.Stop();
-    }
+    });
 
     static void Reach(Song s, double level)
     {

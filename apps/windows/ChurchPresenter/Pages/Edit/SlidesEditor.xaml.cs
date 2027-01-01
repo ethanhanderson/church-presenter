@@ -102,7 +102,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         void OnLoaded(object sender, RoutedEventArgs e)
         {
             InsTabs.Loaded -= OnLoaded;
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => InsTabs.SelectedItem = InsSlideTab);
+            DispatcherQueue.Post(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => InsTabs.SelectedItem = InsSlideTab);
         }
         InsTabs.Loaded += OnLoaded;
     }
@@ -239,7 +239,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         FocusRow();
     }
 
-    void FocusRow() => DispatcherQueue.TryEnqueue(() => (_rows.FirstOrDefault(r => r.Slide == _slide) is { } row ? SlideList.ContainerFromItem(row) as Control : null)?.Focus(FocusState.Programmatic));
+    void FocusRow() => DispatcherQueue.Post(() => (_rows.FirstOrDefault(r => r.Slide == _slide) is { } row ? SlideList.ContainerFromItem(row) as Control : null)?.Focus(FocusState.Programmatic));
 
     /// <summary>Shows the objects as the chosen screens have them. The same object stays selected.</summary>
     void ShowObjects()
@@ -646,7 +646,7 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
             BackgroundMenu.Items.Add(choice);
         }
         BackgroundMenu.Items.Add(new MenuFlyoutSeparator());
-        BackgroundMenu.Items.Add(BinMenu.Command("All backgrounds…", Glyphs.Shader, true, () => DispatcherQueue.TryEnqueue(() => { BackgroundGallery.Fill(); FlyoutBase.ShowAttachedFlyout(SlideBackground); })));
+        BackgroundMenu.Items.Add(BinMenu.Command("All backgrounds…", Glyphs.Shader, true, () => DispatcherQueue.Post(() => { BackgroundGallery.Fill(); FlyoutBase.ShowAttachedFlyout(SlideBackground); })));
         BackgroundMenu.Items.Add(BinMenu.Command("Use on all slides", "\uE8C8", item.Slides.Any(s => s.Shader != slide.Shader), () =>
         {
             var (name, before) = (slide.Shader, item.Slides.Select(s => (Slide: s, s.Shader)).ToList());

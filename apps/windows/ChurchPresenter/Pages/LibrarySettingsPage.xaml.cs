@@ -56,7 +56,7 @@ public sealed partial class LibrarySettingsPage : Page
     internal static string When(DateTime local) =>
         (local.Date == DateTime.Today ? "today" : local.ToString(local.Year == DateTime.Today.Year ? "ddd, MMM d" : "MMM d, yyyy", CultureInfo.CurrentCulture)) + local.ToString("', 'h:mm tt", CultureInfo.CurrentCulture);
 
-    void OnStatusChanged() => DispatcherQueue.TryEnqueue(Fill);
+    void OnStatusChanged() => DispatcherQueue.Post(Fill);
 
     void Fill()
     {
@@ -73,11 +73,11 @@ public sealed partial class LibrarySettingsPage : Page
             return;
         }
         var store = AppLibrary.Store!;
-        _ = MeasureAsync(store.Paths);
+        MeasureAsync(store.Paths).Watch();
 
         Set(MissingCard, MediaBin.Items.Where(i => i.IsMissing).Select(i => new LibraryLine(i.Name, i.Folder.Length > 0 ? $"{(i.IsAudio ? "Audio" : "Media")} · {i.Folder}" : i.IsAudio ? "Audio" : "Media", i)), "Every media file is in the library.");
         FindInButton.Visibility = Ui.Vis(MediaBin.Items.Any(i => i.IsMissing));
-        _ = LookForUnknownAsync(AppLibrary.Media!);
+        LookForUnknownAsync(AppLibrary.Media!).Watch();
 
         var deleted = AppLibrary.RecentlyDeleted();
         Set(DeletedCard, deleted.Select(d => new LibraryLine(d.Name, string.Join(" · ", new[] { Kind(d.Kind), $"deleted {When(d.At.ToLocalTime())}", d.UsedBy > 0 ? $"used in {(d.UsedBy == 1 ? "1 item" : $"{d.UsedBy} items")}" : "" }.Where(x => x.Length > 0)), d)),
@@ -111,12 +111,12 @@ public sealed partial class LibrarySettingsPage : Page
         if (others.Count == 0) WorkspacesCard.IsExpanded = false;
     }
 
-    void OnRename(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.RenameWorkspaceAsync();
-    void OnNewWorkspace(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.NewWorkspaceAsync();
-    void OnAddWorkspace(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.AddWorkspaceAsync();
+    void OnRename(object sender, RoutedEventArgs e) => MainWindow.Current?.RenameWorkspaceAsync().Watch();
+    void OnNewWorkspace(object sender, RoutedEventArgs e) => MainWindow.Current?.NewWorkspaceAsync().Watch();
+    void OnAddWorkspace(object sender, RoutedEventArgs e) => MainWindow.Current?.AddWorkspaceAsync().Watch();
     void OnOpenWorkspace(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: LibraryLine { Item: Workspace w } }) _ = MainWindow.Current?.SwitchToAsync(w);
+        if (sender is Button { Tag: LibraryLine { Item: Workspace w } }) MainWindow.Current?.SwitchToAsync(w).Watch();
     }
     void OnForgetWorkspace(object sender, RoutedEventArgs e) { if (sender is Button { Tag: LibraryLine { Item: Workspace w } }) Ask.Try("Remove from the list", () => Workspaces.Forget(w)); }
 
@@ -159,8 +159,8 @@ public sealed partial class LibrarySettingsPage : Page
         Fill();
     }
 
-    void OnExport(object sender, RoutedEventArgs e) => _ = ExportDialog.ShowAsync(XamlRoot);
-    void OnImport(object sender, RoutedEventArgs e) => _ = ImportPage.PickAsync(this);
+    void OnExport(object sender, RoutedEventArgs e) => ExportDialog.ShowAsync(XamlRoot).Watch();
+    void OnImport(object sender, RoutedEventArgs e) => ImportPage.PickAsync(this).Watch();
 
     void OnOpenFolder(object sender, RoutedEventArgs e) => Ask.ShowInExplorer(AppLibrary.Store!.Paths.Root);
 
@@ -255,7 +255,7 @@ public sealed partial class LibrarySettingsPage : Page
         try { failed = await MediaBin.AdoptAsync(files = AppLibrary.Media!.Unknown()); }
         catch (Exception x) when (AppLibrary.IsDiskError(x)) { Say(InfoBarSeverity.Error, "The files were not added", x.Message); AdoptButton.IsEnabled = true; return; }
         if (!AppLibrary.IsOpen) return;
-        _ = AppLibrary.RefreshStillsAsync();
+        AppLibrary.RefreshStillsAsync().Watch();
         int added = files.Count - failed.Count;
         Say(failed.Count > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success, added == 1 ? "Added 1 file to the bins" : $"Added {added} files to the bins", string.Join("\n", failed));
         Fill();

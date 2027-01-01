@@ -357,7 +357,7 @@ public static class MediaBin
         await Task.Run(() => store.Relink(item.Id, file, f => MediaProbe.Read(f, paths, out _)));
         if (!IsShown(store)) return;
         Reload();
-        _ = AppLibrary.RefreshStillsAsync();
+        AppLibrary.RefreshStillsAsync().Watch();
     }
 
     /// <summary>Looks for the missing files in a folder outside the library, and copies them in. Returns how many it found.</summary>
@@ -369,7 +369,7 @@ public static class MediaBin
         int found = await Task.Run(() => store.FindIn(folder, f => MediaProbe.Read(f, paths, out _), others: others));
         if (!IsShown(store) || found == 0) return found;
         Reload();
-        _ = AppLibrary.RefreshStillsAsync();
+        AppLibrary.RefreshStillsAsync().Watch();
         return found;
     }
 
@@ -386,7 +386,7 @@ public static class MediaBin
         }
         if (!IsShown(store)) return failed;
         Reload();
-        _ = AppLibrary.RefreshStillsAsync();
+        AppLibrary.RefreshStillsAsync().Watch();
         return failed;
     }
 

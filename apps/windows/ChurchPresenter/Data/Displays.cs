@@ -40,7 +40,7 @@ public static class Displays
         if (_watcher is not null) return;
         Set(Read());
         var queue = App.Queue;
-        void Again(DisplayAreaWatcher sender, DisplayArea area) => queue?.TryEnqueue(() => Set(Read()));
+        void Again(DisplayAreaWatcher sender, DisplayArea area) => queue?.Post(() => Set(Read()));
         _watcher = DisplayArea.CreateWatcher();
         _watcher.Added += Again;
         _watcher.Removed += Again;

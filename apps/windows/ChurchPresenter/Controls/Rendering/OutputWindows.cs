@@ -116,7 +116,7 @@ static class OutputWindows
     {
         if (_waiting || App.Queue is not { } queue) return;
         _asked = Performance.Now;
-        _waiting = queue.TryEnqueue(DispatcherQueuePriority.Normal, () => { _waiting = false; Sync(); });
+        _waiting = queue.Post(DispatcherQueuePriority.Normal, () => { _waiting = false; Sync(); });
     }
 
     /// <summary>
@@ -231,7 +231,7 @@ static class OutputWindows
         };
         var queue = App.Queue!;
         // The window comes when it has a picture, so the audience never sees an empty one.
-        var open = new Open(s, app, new OutputRenderer(handle, s.Name, () => queue.TryEnqueue(() => { if (_open.TryGetValue(o.Id, out var it) && it.Window == app) Appear(it); }))) { Output = o };
+        var open = new Open(s, app, new OutputRenderer(handle, s.Name, () => queue.Post(() => { if (_open.TryGetValue(o.Id, out var it) && it.Window == app) Appear(it); }))) { Output = o };
         app.Changed += (_, e) => { if (e.DidSizeChange && _open.GetValueOrDefault(o.Id) == open) { Fit(open); Measure(); Draw(); } };
         Fit(open);
         return open;
@@ -257,7 +257,7 @@ static class OutputWindows
         open.Window.Hide();
         var queue = App.Queue!;
         // A lambda: C#/WinRT cannot pass a delegate that points at a method of a Windows object.
-        open.Picture.Stop(() => queue.TryEnqueue(() => open.Window.Destroy()));
+        open.Picture.Stop(() => queue.Post(() => open.Window.Destroy()));
     }
 
     /// <summary>

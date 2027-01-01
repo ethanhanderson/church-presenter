@@ -22,7 +22,7 @@ public sealed partial class MainWindow
 
     void FollowWorkspace()
     {
-        void Later() => DispatcherQueue.TryEnqueue(ShowWorkspace);
+        void Later() => DispatcherQueue.Post(ShowWorkspace);
         AppLibrary.StatusChanged += Later;
         Closed += (_, _) => AppLibrary.StatusChanged -= Later;
         ShowWorkspace();

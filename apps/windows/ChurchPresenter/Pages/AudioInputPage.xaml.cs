@@ -46,13 +46,13 @@ public sealed partial class AudioInputPage : Page
         SettingsNav.Show(Crumbs, Frame, SettingsNav.Root, SettingsNav.Audio, SettingsNav.Input(_input));
         try { _devices = await SoundInputDevices.ListAsync(); }
         catch (Exception x) when (x is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return; }
-        DispatcherQueue.TryEnqueue(Fill);
+        DispatcherQueue.Post(Fill);
     }
 
     void Fill()
     {
         // An undo or an agent can take the input away while its page is open.
-        if (!AudioInputs.All.Contains(_input)) { DispatcherQueue.TryEnqueue(() => { if (IsLoaded && !AudioInputs.All.Contains(_input)) SettingsNav.Open(Frame, SettingsNav.Audio); }); return; }
+        if (!AudioInputs.All.Contains(_input)) { DispatcherQueue.Post(() => { if (IsLoaded && !AudioInputs.All.Contains(_input)) SettingsNav.Open(Frame, SettingsNav.Audio); }); return; }
         _filling = true;
         if (NameBox.FocusState == FocusState.Unfocused) NameBox.Text = _input.Name;
         SettingsNav.Name(Crumbs, _input.Name);

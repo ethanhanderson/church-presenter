@@ -34,7 +34,7 @@ static class PreviewSound
         Stop();
         var queue = DispatcherQueue.GetForCurrentThread();
         var sound = _sound = PlayerFiles.Hear(item).First;
-        void On(Action act) => queue.TryEnqueue(() => { if (_sound == sound) { act(); Changed?.Invoke(); } });
+        void On(Action act) => queue.Post(() => { if (_sound == sound) { act(); Changed?.Invoke(); } });
         sound.Ended += () => On(() => (_hasEnded, IsPlaying) = (true, false));
         sound.Failed += e => On(() => (Problem, IsPlaying) = (e?.HResult == SoundFile.NoSound ? NoSound : $"It cannot play: {PlayerFiles.Why(item, e)}.", false));
         (Item, IsPlaying) = (item, true);

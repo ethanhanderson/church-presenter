@@ -82,7 +82,7 @@ public static class Ask
         content.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Accept(); } };
         setUp?.Invoke(new(flyout, accept, cancel));
         // A menu item asks: the menu closes first, or it would take this flyout down with it.
-        at.DispatcherQueue.TryEnqueue(() =>
+        at.DispatcherQueue.Post(() =>
         {
             if (at.XamlRoot is null) return;
             // A large picker is a window of its own over the app window, and a question from it must not come under it.

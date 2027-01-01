@@ -57,7 +57,7 @@ public sealed partial class MacrosSettingsPage
     /// A row whose editors no longer fit its step is replaced. The replace waits for the ComboBox
     /// to finish its own selection change, because removing a control inside its handler can fail.
     /// </summary>
-    void OnRowStale(StepRow row) => DispatcherQueue.TryEnqueue(() =>
+    void OnRowStale(StepRow row) => DispatcherQueue.Post(() =>
     {
         int at = StepRows.IndexOf(row);
         if (at < 0) return;
@@ -130,7 +130,7 @@ public sealed partial class MacrosSettingsPage
         foreach (var row in StepRows.Where(r => select.Contains(r.Step))) StepList.SelectedItems.Add(row);
         if (StepRows.LastOrDefault(r => select.Contains(r.Step)) is not { } last) return;
         // The list does not scroll by itself: the page around it does, and it knows the new row only after the layout.
-        DispatcherQueue.TryEnqueue(() => (StepList.ContainerFromItem(last) as UIElement)?.StartBringIntoView());
+        DispatcherQueue.Post(() => (StepList.ContainerFromItem(last) as UIElement)?.StartBringIntoView());
     }
 
     /// <summary>Gives the list the rows of the macro's steps. A step that stays keeps its row, so its editor does not blink.</summary>
@@ -274,7 +274,7 @@ public sealed partial class MacrosSettingsPage
     {
         if (_syncingRows || _ordering || e.Action != NotifyCollectionChangedAction.Add) return;
         _ordering = true;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Post(() =>
         {
             _ordering = false;
             if (Current is not { } m || StepRows.Count != m.Steps.Count) return;

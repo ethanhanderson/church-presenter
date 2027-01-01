@@ -78,7 +78,7 @@ public partial class PlanImage : Grid
         _asked = (plan, w, h);
         if (PictureCache.Find(plan, w, h) is { } known) { _image.Source = known; return; }
         StillPictures.Request request = null!;
-        request = new(plan, w, h, pixels => DispatcherQueue.TryEnqueue(() =>
+        request = new(plan, w, h, pixels => DispatcherQueue.Post(() =>
         {
             if (pixels is null) return;
             if (!request.IsGone)
@@ -201,7 +201,7 @@ public sealed partial class ItemImage : PlanImage
     void Later()
     {
         if (_waiting) return;
-        _waiting = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => { _waiting = false; if (_loaded) Refresh(); });
+        _waiting = DispatcherQueue.Post(DispatcherQueuePriority.Low, () => { _waiting = false; if (_loaded) Refresh(); });
     }
 
     /// <summary>Draws again. Call this after a change that the item does not tell.</summary>
