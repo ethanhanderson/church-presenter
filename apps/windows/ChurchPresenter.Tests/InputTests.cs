@@ -191,6 +191,8 @@ public sealed class InputTests
         await Task.Delay(200);
         var two = Shown();
         Assert.IsFalse(one.AsSpan().SequenceEqual(two), "the picture moves");
+        // The player can tell of the same picture all the time until it is copied, as seen on a locked PC. One that it tells of during a copy gives one more copy.
+        Shown();
         int before = copies;
         Shown();
         Assert.AreEqual(before, copies, "a video that stands still is not copied again");
