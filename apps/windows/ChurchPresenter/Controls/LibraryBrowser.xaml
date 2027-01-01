@@ -56,7 +56,7 @@
                       AutomationProperties.Name="Library items" AutomationProperties.AutomationId="LibraryRows">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="controls:LibraryRow">
-                        <Grid ColumnSpacing="12" Padding="0,6" AutomationProperties.Name="{x:Bind SpokenName}">
+                        <Grid ColumnSpacing="12" Padding="0,6" AutomationProperties.Name="{x:Bind SpokenName, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -65,7 +65,20 @@
                             <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind KindName}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <!-- A song with more than one version has a tag for each one. The one with a border is what the buttons add and open. -->
+                                <ItemsControl ItemsSource="{x:Bind Versions}" Margin="0,4,0,0" IsTabStop="False" Visibility="{x:Bind TagsVisibility}" AutomationProperties.AccessibilityView="Raw">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:FlowPanel Spacing="4" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="controls:VersionTag">
+                                            <Grid Tapped="OnTagTapped">
+                                                <Border CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource SubtleFillColorSecondaryBrush}" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+                                                <Border CornerRadius="{StaticResource ControlCornerRadius}" BorderThickness="1" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" Visibility="{x:Bind controls:Ui.Vis(IsOn), Mode=OneWay}" />
+                                                <TextBlock Text="{x:Bind Label}" Margin="6,1,6,2" MaxWidth="160" Style="{StaticResource CaptionTextBlockStyle}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                             <!-- Length and a missing file stay on the row: the operator checks them before the service. -->
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -92,6 +105,20 @@
                 <StackPanel Spacing="2">
                     <TextBlock x:Name="DetailTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.AutomationId="LibraryDetailTitle" />
                     <TextBlock x:Name="DetailKind" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+                <!-- The versions of a song. The one that is selected is what the picture, the words and the buttons here are about. -->
+                <StackPanel x:Name="VersionsBlock" Spacing="2">
+                    <TextBlock Text="Versions" Style="{StaticResource PaneHeaderTextStyle}" Margin="0" />
+                    <ListView x:Name="VersionList" SelectionMode="Single" SelectionChanged="OnVersionChanged" DoubleTapped="OnVersionDoubleTapped" Margin="-4,0" AutomationProperties.Name="Versions of this song" AutomationProperties.AutomationId="LibraryVersions">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="controls:VersionTag">
+                                <StackPanel Padding="0,6">
+                                    <TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                    <TextBlock Text="{x:Bind Detail}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </StackPanel>
                 <InfoBar x:Name="MissingBar" Severity="Warning" IsClosable="False" Title="File missing" Message="Find the file before the service, or this item shows nothing." />
                 <StackPanel x:Name="ContentBlock" Spacing="2">

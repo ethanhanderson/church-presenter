@@ -82,6 +82,7 @@ public sealed partial class ShowPage
         {
             case HeaderMenu.Layer: AddPlaces(menu.Items, item, at); break;
             case HeaderMenu.TextSize: AddTextSizes(menu.Items, item); break;
+            case HeaderMenu.Version: AddVersions(menu.Items, item); break;
             case HeaderMenu.Arrangement: AddArrangements(menu.Items, item); break;
             default: FillItemMenu(menu, item, at); break;
         }
@@ -102,6 +103,7 @@ public sealed partial class ShowPage
             items.Add(MenuCommand("Edit", "\uE70F", true, () => EditPage.Open(item, Edit.PresentationView.Slides)));
             items.Add(MenuCommand("Edit in Reflow", "\uE8D2", true, () => EditPage.Open(item, Edit.PresentationView.Reflow)));
             items.Add(new MenuFlyoutSeparator());
+            if (SongVersions.LabelOf(item).Length > 0) AddVersions(AddSub(items, "Version", "\uE902"), item);
             if (item.IsSong) AddArrangements(AddSub(items, "Arrangement", "\uE8FD"), item);
             items.Add(MenuCommand(item.Theme.Length > 0 ? $"Theme: {ThemeCatalog.TextOf(item.Theme)}…" : "Theme…", "\uE790", true, () => ThemePicker.Open(at, item)));
             AddTextSizes(AddSub(items, "Text size", "\uE8E9"), item);
@@ -151,6 +153,18 @@ public sealed partial class ShowPage
     {
         var place = _live.PlaceBeside(item, by);
         return MenuCommand(text, glyph, place is not null, () => { if (place is { } p) _live.MoveItem(item, p.Section, p.Index); });
+    }
+
+    /// <summary>The versions of the song. Another one takes the place of this item in the service; the library does not change.</summary>
+    void AddVersions(IList<MenuFlyoutItemBase> items, ServiceItem item)
+    {
+        foreach (var version in SongVersions.Of(item))
+            AddChoice(items, SongVersions.Label(version), "version", version.Id == item.Id, () =>
+            {
+                if (_live.ChangeVersion(item, version) is not { } now) return;
+                _live.Announce($"{SongVersions.NameOf(version)} is in the service now");
+                DispatcherQueue.TryEnqueue(() => ServiceList.SelectedItem = now); // This scrolls to it too.
+            });
     }
 
     void AddArrangements(IList<MenuFlyoutItemBase> items, ServiceItem item)

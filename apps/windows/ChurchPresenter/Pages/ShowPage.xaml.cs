@@ -208,7 +208,7 @@ public sealed class RunGroup : List<SlideItem>
     /// <summary>What the item is, for the header. The layer of announcements has its own button there.</summary>
     public string Summary => Item.Kind switch
     {
-        ItemKind.Song => $"Song · {(Library.Find(Item.Id)?.Folder is { Length: > 0 } folder ? $"{folder} · " : "")}{LiveState.SlidesText(SongEdit.Playing(Item).Count)}",
+        ItemKind.Song => $"Song · {(SongVersions.LabelOf(Item).Length == 0 && Library.Find(Item.Id)?.Folder is { Length: > 0 } folder ? $"{folder} · " : "")}{LiveState.SlidesText(SongEdit.Playing(Item).Count)}",
         ItemKind.Scripture => $"Scripture · {Item.Detail}",
         ItemKind.Media => Item.IsMissing ? "Media · file not found in the content folder" : $"Media · {this[0].Slide.Group}",
         ItemKind.Cue when Item.IsToDo => "To do · nothing to show yet",
@@ -876,7 +876,7 @@ public sealed partial class ShowPage : Page
         PlanDay.Text = p.DayText;
         PlanName.Text = p.Name;
         // The date tile shows the date, so the second line gives the item count only.
-        PlanDetail.Text = p.ItemsText;
+        PlanDetail.Text = p.RowText;
         AutomationProperties.SetName(PlanButton, $"Service: {p.Name}, {p.Detail}. Choose a service");
     }
 
@@ -1137,10 +1137,13 @@ public sealed partial class ShowPage : Page
     void ShowAddResults(string q)
     {
         bool Fits(string title, string kind) => q.Length == 0 || title.Contains(q, StringComparison.OrdinalIgnoreCase) || kind.Contains(q, StringComparison.OrdinalIgnoreCase);
-        AddResults.ItemsSource = LibrarySearch.Find(q).Select(h => new AddChoice(h.Entry.Glyph, h.Entry.Title, h.Entry.KindName,
-                string.Join(" · ", new[] { h.Entry.Folder, h.Line.Length > 0 ? $"“{h.Line}”" : h.Entry.Kind == ItemKind.Cue ? "" : h.Entry.SlidesText }.Where(t => t.Length > 0)), h.Entry))
+        // One line for each song, with the version that comes. The header of the song in the service changes it with one click.
+        AddResults.ItemsSource = LibrarySearch.FindSongs(q).Select(h => new AddChoice(h.Entry.Glyph, h.Entry.Title, h.Entry.KindName,
+                string.Join(" · ", new[] { VersionOf(h.Entry), h.Line.Length > 0 ? $"“{h.Line}”" : h.Entry.Kind == ItemKind.Cue ? "" : h.Entry.SlidesText }.Where(t => t.Length > 0)), h.Entry))
             .Concat(MediaBin.Items.Where(i => !i.IsAudio && Fits(i.Name, "Media")).Select(i => new AddChoice(i.KindGlyph, i.Name, "Media", i.Line, i))).ToList();
     }
+
+    static string VersionOf(LibraryEntry e) => SongVersions.Of(e).Count is > 1 and var n ? $"{SongVersions.Label(e)} (1 of {n} versions)" : e.Folder;
 
     void OnAddSearch(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {

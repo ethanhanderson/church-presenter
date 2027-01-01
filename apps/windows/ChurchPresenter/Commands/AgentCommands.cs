@@ -57,6 +57,7 @@ public static class AgentCommands
                 "text" => Text(r),
                 "set-text" => SetText(r),
                 "apply-theme" => ApplyTheme(r),
+                "versions" => Versions(r),
                 "resize" => Resize(r),
                 "import" => await Import(r),
                 "export" => await Export(r),
@@ -281,6 +282,35 @@ public static class AgentCommands
         }).ToList(), batch, r.Has("dry-run"));
     }
 
+    /// <summary>Lists, joins, splits and makes the versions of songs.</summary>
+    static JsonObject Versions(Request r)
+    {
+        LibraryEntry Song(string name) => Library.Find(Guid.Parse(Kinds.Presentation.Find(name).Id)) ?? throw CommandException.Invalid($"{name} is only in a service, and not in the library.");
+        if (r.Args.Length == 0)
+        {
+            if (r.Flags.Count > 0) throw Usage(r);
+            NeedLibrary();
+            return VersionChanges.List();
+        }
+        Editor.SaveFirst();
+        bool dryRun = r.Has("dry-run");
+        switch (r.Args)
+        {
+            case ["join", ..] when r.Has("all"):
+                // With folders, only the songs of these. A library can hold other songs with the same titles that should stay as they are.
+                var folders = r.Args[1..].Select(name => Library.FoldersOf(FolderKind.Presentations).Where(f => f.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)).Select(f => f.Name).FirstOrDefault() ?? throw CommandException.Invalid($"no presentation folder is named {name}.")).ToList();
+                return VersionChanges.Join(SongVersions.SureGroups(folders.Count == 0 ? null : Library.All.Where(e => folders.Contains(e.Folder)).ToList()), dryRun);
+            case ["join", _, _, ..] when !r.Has("all"):
+                var songs = r.Args[1..].Select(Song).Distinct().ToList();
+                if (songs.Find(s => s.Kind != ItemKind.Song) is { } other) throw CommandException.Invalid($"{other.Title} is no song, so it has no versions.");
+                if (songs.Count < 2) throw Usage(r);
+                return VersionChanges.Join(new[] { songs }, dryRun);
+            case ["split", var name]: return VersionChanges.Split(Song(name), dryRun);
+            case ["new", var name] when r.Flag("folder") is { } folder: return VersionChanges.New(Song(name), folder, dryRun);
+            default: throw Usage(r);
+        }
+    }
+
     /// <summary>Changes the size of the slides, with their objects.</summary>
     static JsonObject Resize(Request r)
     {
@@ -363,7 +393,7 @@ public static class AgentCommands
         if (r.Args.FirstOrDefault(f => !Path.Exists(f)) is { } gone) throw CommandException.NotFound($"{gone}: there is no such file.");
         if (r.Flag("different") is not null) throw CommandException.Usage("--different is for a package.");
         var kind = r.Flag("kind") switch { null or "song" => ItemKind.Song, "presentation" => ItemKind.Presentation, _ => throw CommandException.Usage("--kind is song or presentation.") };
-        try { return (await ProPresenterImport.OpenAsync(r.Args, r.Flag("folder"), kind)).Run(r.Has("dry-run")); }
+        try { return (await ProPresenterImport.OpenAsync(r.Args, r.Flag("folder"), kind)).Run(r.Has("dry-run"), apart: r.Has("apart")); }
         catch (IOException e) { throw CommandException.Invalid(e.Message); }
     }
 
@@ -372,6 +402,7 @@ public static class AgentCommands
         if (r.Args.Length == 0) throw Usage(r);
         Editor.SaveFirst();
         if (r.Args.Any(ProPresenterImport.IsOne)) return await ImportSongs(r);
+        if (r.Has("apart")) throw CommandException.Usage("--apart is for songs of ProPresenter.");
         bool package = r.Args.Any(f => Path.GetExtension(f).Equals(Package.Extension, StringComparison.OrdinalIgnoreCase));
         bool slides = r.Args.Any(PowerPointFile.IsOne);
         if ((package || slides) && r.Args.Length > 1) throw CommandException.Usage($"Import one {(package ? "package" : "PowerPoint file")} at a time.");

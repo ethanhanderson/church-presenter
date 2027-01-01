@@ -147,10 +147,12 @@ public sealed partial class EditPage : Page
         {
             var d = (EditDocument)tab.Tag;
             var panel = (StackPanel)tab.Header;
-            ((TextBlock)panel.Children[0]).Text = d.Title;
+            // Two tabs can have two versions of one song.
+            var name = d.Target is ServiceItem song && SongVersions.LabelOf(song) is { Length: > 0 } version ? $"{d.Title} ({version})" : d.Title;
+            ((TextBlock)panel.Children[0]).Text = name;
             panel.Children[1].Visibility = d.IsLive ? Visibility.Visible : Visibility.Collapsed;
-            AutomationProperties.SetName(tab, d.IsLive ? d.Title + ", live" : d.Title);
-            ToolTipService.SetToolTip(tab, d.Target is ServiceItem i && Library.IsOpened(i) ? $"{d.Title} · library only, not in this service" : d.Title);
+            AutomationProperties.SetName(tab, d.IsLive ? name + ", live" : name);
+            ToolTipService.SetToolTip(tab, d.Target is ServiceItem i && Library.IsOpened(i) ? $"{name} · library only, not in this service" : name);
         }
     }
 

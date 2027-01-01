@@ -23,6 +23,14 @@ public static class LibrarySearch
         return (among ?? Library.All).Select(e => Match(e, q, words)).OfType<LibraryHit>().OrderBy(h => h.Rank).ToList();
     }
 
+    /// <summary>The same with one hit for each song: the version that has the words best, or else the one that the open service takes.
+    /// Of the songs that fit as well, those of the music group of the service come first.</summary>
+    public static List<LibraryHit> FindSongs(string query)
+    {
+        var songs = SongVersions.OnePerSong(Find(query), h => h.Entry, h => h.Rank);
+        return SongVersions.FolderOfService is { } group ? songs.OrderBy(h => h.Rank).ThenByDescending(h => h.Entry.FolderId == group).ToList() : songs;
+    }
+
     static LibraryHit? Match(LibraryEntry e, string q, string[] words)
     {
         var text = e.Searched;
@@ -65,6 +73,6 @@ public static class LibrarySearch
     /// <summary>What a search looks at, folded once.</summary>
     public sealed record Text(string Title, string About, string[] Slides)
     {
-        public static Text Of(LibraryEntry e) => new(Fold(e.Title), Fold($"{e.KindName} {e.Summary.Info?.Title} {e.Summary.Info?.Text}"), (e.Summary.Words ?? []).Select(Fold).ToArray());
+        public static Text Of(LibraryEntry e) => new(Fold(e.Title), Fold($"{e.KindName} {e.Summary.VersionName} {e.Summary.Info?.Title} {e.Summary.Info?.Text}"), (e.Summary.Words ?? []).Select(Fold).ToArray());
     }
 }

@@ -151,7 +151,16 @@ sealed partial class PackageImport
         && (i.Kind.Key != "playlist" || Shows(i.Packed.Content).Select(id => _byId.GetValueOrDefault(id) is { Here: { } one } p && (p.IsById || p.State == PackageState.Same) ? one.Id : id)
             .SequenceEqual(Shows(i.Kind.Content(here.Id)), StringComparer.OrdinalIgnoreCase))
         && (i.Kind.Key != "media" || i.Entry.File?.Sha256 == cues.GetValueOrDefault(here.Id)?.File?.Sha256)
-        && Plain(i.Packed.Content) == Plain(Package.Strip(i.Kind, i.Kind.Content(here.Id)));
+        && Plain(Alone(i, i.Packed.Content)) == Plain(Alone(i, Package.Strip(i.Kind, i.Kind.Content(here.Id))));
+
+    /// <summary>A song that only has the same title and the same content is the same here, also when one of the two libraries joined it with other versions.</summary>
+    static JsonObject Alone(Item i, JsonObject content)
+    {
+        if (i.IsById || i.Kind != Kinds.Presentation || !content.ContainsKey(nameof(ServiceItem.Song))) return content;
+        content = (JsonObject)Json.Copy(content);
+        content.Remove(nameof(ServiceItem.Song));
+        return content;
+    }
 
     /// <summary>The ids of the presentations of a service, in order.</summary>
     static List<string> Shows(JsonObject plan) => (plan["Sections"] as JsonArray)?.OfType<JsonObject>().SelectMany(s => (s["Items"] as JsonArray)?.OfType<JsonObject>() ?? []).Select(e => e["Presentation"]?.ToString() ?? "").ToList() ?? [];
@@ -265,7 +274,7 @@ sealed partial class PackageImport
             {
                 try
                 {
-                    var doc = DocumentOf(i, names[i], presentations, keys);
+                    var doc = DocumentOf(i, names[i], presentations, keys, batch);
                     if (i.Entry.OnlyInService && i.Choice != PackageChoice.Replace) batch.OnlyInServices.Add(Guid.Parse(doc.Id!));
                     if (!IsMedia(i) || i.Choice == PackageChoice.Replace) { changes.Add(i.Kind.Prepare(doc, batch)); continue; }
                     var one = (doc, i.Entry.Type switch { MediaType.Audio => MediaKind.Audio, MediaType.Image => MediaKind.Image, _ => MediaKind.Video });
@@ -285,7 +294,7 @@ sealed partial class PackageImport
         return changes;
     }
 
-    Document DocumentOf(Item i, string name, Dictionary<string, (string Id, Item Item)> presentations, HashSet<string> keys)
+    Document DocumentOf(Item i, string name, Dictionary<string, (string Id, Item Item)> presentations, HashSet<string> keys, Batch batch)
     {
         bool replaces = i.Choice == PackageChoice.Replace;
         var id = replaces ? i.Here!.Id : IdOf(i).ToString();
@@ -306,8 +315,14 @@ sealed partial class PackageImport
                         if (entry["Arrangement"]?.ToString() is { } plays && !Arrangements(to.Item, to.Id).Contains(plays, StringComparer.OrdinalIgnoreCase)) entry.Remove("Arrangement");
                     }
                 }
+                // The folder of the music group comes with the songs in it, and not without them.
+                if (content[nameof(ServicePlan.SongFolder)]?.ToString() is { } group && !batch.Folders.ContainsKey((FolderKind.Presentations, group.ToUpperInvariant())) && !Library.FoldersOf(FolderKind.Presentations).Any(f => f.Name.Equals(group, StringComparison.OrdinalIgnoreCase)))
+                    content.Remove(nameof(ServicePlan.SongFolder));
                 break;
             case "presentation":
+                // One that takes the place of another song stays a version of what that one is. One that gets another title here is a song of its own.
+                if (replaces && !i.IsById) content.Remove(nameof(ServiceItem.Song));
+                else if (Guid.TryParse(content[nameof(ServiceItem.Song)]?.ToString(), out var song) && (name != i.Name || !replaces && Library.All.Any(e => e.Song == song && e.Title != name))) content.Remove(nameof(ServiceItem.Song));
                 // The user makes such a layer in the settings. Without it the words go to the layer of all slides.
                 if (content[nameof(ServiceItem.OwnLayer)]?.ToString() is { Length: > 0 } layer && LiveState.Current.Places.All(l => l.Kind != LayerKind.Slides || l.Key != layer))
                 {

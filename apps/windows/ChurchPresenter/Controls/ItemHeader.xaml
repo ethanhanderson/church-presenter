@@ -54,6 +54,13 @@
                 </Button>
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                <!-- Only for a song with more than one version: which one this is, and with a click another one. -->
+                <DropDownButton x:Name="VersionButton" Background="Transparent" BorderBrush="Transparent" Height="32" ToolTipService.ToolTip="Version" AutomationProperties.AutomationId="VersionButton">
+                    <TextBlock x:Name="VersionText" MaxWidth="180" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <DropDownButton.Flyout>
+                        <MenuFlyout x:Name="VersionMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" />
+                    </DropDownButton.Flyout>
+                </DropDownButton>
                 <DropDownButton x:Name="ArrangementButton" Background="Transparent" BorderBrush="Transparent" Height="32" ToolTipService.ToolTip="Arrangement" AutomationProperties.Name="Arrangement">
                     <DropDownButton.Flyout>
                         <MenuFlyout x:Name="ArrangementMenu" Placement="BottomEdgeAlignedRight" Opening="OnMenuOpening" />

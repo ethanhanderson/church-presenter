@@ -96,9 +96,11 @@ public sealed partial class DocumentChooser : UserControl
         var q = Search.Text.Trim();
         // What is in the library is also found by its words, and comes in the order of the search.
         var found = q.Length == 0 ? [] : LibrarySearch.Find(q).Select((h, at) => (h, at)).ToDictionary(x => x.h.Entry.Id);
-        return Entries().Where(e => source <= 0 || (int)e.Source == source).Select(e => (Entry: e, Found: e.Id is { } id && found.TryGetValue(id, out var f) ? f : default))
+        var cards = Entries().Where(e => source <= 0 || (int)e.Source == source).Select(e => (Entry: e, Found: e.Id is { } id && found.TryGetValue(id, out var f) ? f : default))
             .Where(x => q.Length == 0 || x.Found.h is not null || x.Entry.Title.Contains(q, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(x => x.Entry.Source).ThenBy(x => x.Found.at)
+            .OrderBy(x => x.Entry.Source).ThenBy(x => x.Found.at).ToList();
+        // One card for each song of the library. The editor has a menu with its other versions.
+        return SongVersions.OnePerSong(cards, x => x.Entry is { Source: ChooserSource.Library, Id: { } id } ? Library.Find(id) : null, x => x.Found.h?.Rank ?? 0)
             .Select(x => x.Found.h?.Line is { Length: > 0 } line ? x.Entry with { Detail = $"“{line}”" } : x.Entry).ToList();
     }
 
@@ -124,9 +126,9 @@ public sealed partial class DocumentChooser : UserControl
         var live = LiveState.Current;
         var items = EditSession.TextItems.DistinctBy(i => i.Id).ToList(); // A song that comes twice is one presentation.
         foreach (var i in items)
-            yield return new() { Title = i.Title, Detail = $"In this service · {i.Section}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i, Id = i.Id };
+            yield return new() { Title = i.Title, Detail = $"In this service · {(SongVersions.LabelOf(i) is { Length: > 0 } version ? version : i.Section)}", Glyph = Glyphs.Of(EditDocument.For(i)), Source = ChooserSource.Service, Look = FirstSlide(i), Open = () => i, Id = i.Id };
         foreach (var e in Library.All.Where(e => e.Kind is not (ItemKind.Media or ItemKind.Cue) && !items.Any(i => i.Id == e.Id)))
-            yield return new() { Title = e.Title, Id = e.Id, Detail = $"{e.KindName} · {(e.Folder.Length > 0 ? e.Folder : "in the library")}", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
+            yield return new() { Title = e.Title, Id = e.Id, Detail = $"{e.KindName} · {(SongVersions.Of(e).Count is > 1 and var n ? $"{SongVersions.Label(e)}, 1 of {n} versions" : e.Folder.Length > 0 ? e.Folder : "in the library")}", Glyph = e.Kind == ItemKind.Song ? Glyphs.Song : e.Kind == ItemKind.Scripture ? Glyphs.Scripture : Glyphs.Presentation, Source = ChooserSource.Library, Look = FirstSlide(Library.Look(e)), Open = () => Library.Open(e) };
         foreach (var t in ThemeCatalog.All)
             yield return new() { Title = t.Name, Detail = t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides", Glyph = Glyphs.Theme, Source = ChooserSource.Themes, Look = t.Slides.FirstOrDefault(), Open = () => t };
         foreach (var p in PropCatalog.All)

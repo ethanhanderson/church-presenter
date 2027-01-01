@@ -1,4 +1,5 @@
 using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -18,10 +19,21 @@ public static class PlanDialog
         int at = Math.Max(0, starts.FindIndex(s => s.Plan == (from ?? Plans.All.FirstOrDefault(p => p.IsTemplate))));
         var start = new ComboBox { Header = "Start with", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = starts.Select(s => s.Text).ToList(), SelectedIndex = at };
         AutomationProperties.SetAutomationId(start, "PlanStart");
+        // The service starts with the group of what it is made from. Another one brings the versions of that group.
+        var folders = new List<(string Name, Guid? Id)> { ("None", null) };
+        var groups = SongVersions.Groups(from?.SongFolder);
+        folders.AddRange(groups.Select(f => (f.Name, (Guid?)f.Id)));
+        var group = new ComboBox { Header = "Music group", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = folders.Select(f => f.Name).ToList(), Description = "A song that has a version for this group comes in that version." };
+        AutomationProperties.SetAutomationId(group, "PlanGroup");
+        void Follow() => group.SelectedIndex = Math.Max(0, folders.FindIndex(f => f.Id == starts[Math.Max(0, start.SelectedIndex)].Plan?.SongFolder));
+        start.SelectionChanged += (_, _) => Follow();
+        Follow();
         var source = from ?? Plans.Current;
         var date = FreeSunday(source.IsTemplate ? AppLibrary.NextSunday() : source.Date);
-        if (await AskAsync(root, "New service", "Create", from is { IsTemplate: true } ? from.Name : source.Name, date, start) is not var (name, when)) return null;
-        return Plans.Create(name, when, starts[start.SelectedIndex].Plan);
+        if (await AskAsync(root, "New service", "Create", from is { IsTemplate: true } ? from.Name : source.Name, date, groups.Count > 0 ? [start, group] : [start]) is not var (name, when)) return null;
+        var plan = Plans.Create(name, when, starts[start.SelectedIndex].Plan);
+        if (groups.Count > 0 && folders[group.SelectedIndex].Id is var chosen && chosen != plan.SongFolder) SongVersions.UseFolder(plan, chosen);
+        return plan;
     }
 
     /// <summary>Changes the name and the date of a service, or the name of a template, as one undo step. Returns false when nothing changed.</summary>

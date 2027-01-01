@@ -18,11 +18,13 @@ public sealed record PresentationSummary(ItemKind Kind, int Slides, string[]? Gr
     /// <summary>The words of each slide that has other words than the ones before it, for the search. Null only for content from before there was one.</summary>
     public string[]? Words { get; init; }
     public SongInfo? Info { get; init; }
+    public Guid? Song { get; init; }
+    [SkipEmpty] public string VersionName { get; init; } = "";
 
     public static PresentationSummary Of(ServiceItem i) => new(i.Kind, i.Slides.Count, [.. SongEdit.Groups(i)],
         Math.Max(1, i.Arrangements.Count), i.Theme, SongEdit.Playing(i).FirstOrDefault(), i.Destination)
     {
-        Words = WordsOf(i.Slides.Select(s => (s.Text, (s.StoredObjects ?? []).Where(o => o.Kind == CanvasKind.Text && !o.IsSlideText).Select(o => o.Text)))), Info = i.Info,
+        Words = WordsOf(i.Slides.Select(s => (s.Text, (s.StoredObjects ?? []).Where(o => o.Kind == CanvasKind.Text && !o.IsSlideText).Select(o => o.Text)))), Info = i.Info, Song = i.Song, VersionName = i.VersionName,
     };
 
     static string[] WordsOf(IEnumerable<(string Text, IEnumerable<string> More)> slides) =>
@@ -75,6 +77,9 @@ public sealed class LibraryEntry : IContent
     public ItemKind Kind => Summary.Kind;
     /// <summary>Folder inside its kind, for example "Hymns" or "Christmas"; empty when it is in none.</summary>
     public string Folder => Library.FolderName(FolderId);
+    /// <summary>The id that the versions of one song share. An item that is open knows it before the next save.</summary>
+    public Guid? Song => Library.LoadedOf(Id) is { } item ? item.Song : Summary.Song;
+    public string VersionName => Library.LoadedOf(Id) is { } item ? item.VersionName : Summary.VersionName;
     public int Slides => Summary.Slides;
     public string Groups => Summary.Groups;
     public int Arrangements => Summary.Arrangements;
@@ -165,6 +170,11 @@ public static class Library
     /// <summary>All presentations that are in memory.</summary>
     public static IReadOnlyCollection<ServiceItem> Loaded => _loaded.Values;
 
+    internal static ServiceItem? LoadedOf(Guid id) => _loaded.GetValueOrDefault(id);
+
+    /// <summary>Every object for this presentation. A service that plays it twice has one for each place.</summary>
+    public static List<ServiceItem> Copies(Guid id) => LiveState.Current.Items.Concat(_loaded.Values).Where(i => i.Id == id).Distinct().ToList();
+
     public static ServiceItem Open(LibraryEntry e) => Open(e.Id, e.Title);
 
     /// <summary>
@@ -239,7 +249,14 @@ public static class Library
 
     /// <summary>Takes an entry that was never meant to stay out again, for the undo of "New presentation".</summary>
     public static void Withdraw(LibraryEntry e) { Take(e); Deleted[e.Id] = DateTime.UtcNow; RaiseChanged(); }
-    public static void PutBack(LibraryEntry e) { Deleted.Remove(e.Id); Insert(e); RaiseChanged(); }
+    public static void PutBack(LibraryEntry e)
+    {
+        Deleted.Remove(e.Id);
+        Insert(e);
+        // The song can have another title since it went.
+        if (e.Song is { } song && All.Find(x => x.Song == song && x != e) is { } mate && mate.Title != e.Title) Title(e.Id, mate.Title);
+        RaiseChanged();
+    }
 
     /// <summary>
     /// Deletes a presentation from the library. It stays in Recently deleted, and each service that uses it keeps it. Ctrl+Z
@@ -249,18 +266,41 @@ public static class Library
     {
         if (Find(e.Id) is null) return;
         AppLibrary.SaveNow(); // A rename of the last second goes to the disk with the entry still there.
+        var name = SongVersions.NameOf(e);
         Withdraw(e);
-        Trash.Push("library", e.Title, () => PutBack(e), e.Id);
+        Trash.Push("library", name, () => PutBack(e), e.Id);
+    }
+
+    /// <summary>Deletes a song with all its versions, as one delete.</summary>
+    public static void Delete(IReadOnlyList<LibraryEntry> versions)
+    {
+        if (versions is [var only]) { Delete(only); return; }
+        AppLibrary.SaveNow();
+        foreach (var e in versions) Withdraw(e);
+        Trash.Push("library", $"{versions[0].Title} ({versions.Count} versions)", () => { foreach (var e in versions) PutBack(e); });
     }
 
     public static void Rename(LibraryEntry e, string title) => Rename(e.Id, title);
     public static void Rename(ServiceItem item, string title) { Keep(item); Rename(item.Id, title); }
 
-    /// <summary>Renames a presentation everywhere it is: in the library, in the open service and in what goes to it by name.</summary>
+    /// <summary>
+    /// Renames a presentation everywhere it is: in the library, in the open service and in what goes to it by name. The versions of a song have one
+    /// title, so all of them get it.
+    /// </summary>
     static void Rename(Guid id, string title)
     {
         title = title.Trim();
         if (title.Length == 0) return;
+        Title(id, title);
+        if ((LoadedOf(id)?.Song ?? Find(id)?.Song) is { } song) foreach (var e in All.Where(e => e.Song == song).ToList()) Title(e.Id, title);
+        ContentNames.Sync();
+        LiveState.Current.RebuildSlides();
+        RaiseChanged();
+    }
+
+    /// <summary>Gives one presentation its title. Requires: the caller tells the names, the service and the lists after that.</summary>
+    internal static void Title(Guid id, string title)
+    {
         if (Find(id) is { } e && e.Title != title)
         {
             Take(e);
@@ -268,13 +308,10 @@ public static class Library
             e.ModifiedAt = DateTime.UtcNow;
             Insert(e);
         }
-        foreach (var i in LiveState.Current.Items.Concat(_loaded.Values).Where(i => i.Id == id).ToList()) i.Title = title;
-        ContentNames.Sync();
-        LiveState.Current.RebuildSlides();
-        RaiseChanged();
+        foreach (var i in Copies(id)) i.Title = title;
     }
 
-    /// <summary>A copy in the same folder, named "… copy".</summary>
+    /// <summary>A copy in the same folder, named "… copy". It is a song of its own; <see cref="SongVersions.Make"/> makes another version.</summary>
     public static LibraryEntry Duplicate(LibraryEntry e)
     {
         var item = Open(e);

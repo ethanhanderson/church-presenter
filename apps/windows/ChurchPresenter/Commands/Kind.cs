@@ -43,12 +43,16 @@ public sealed class Batch
     public bool Force { get; init; }
     public HashSet<(ContentKind, string)> Names { get; } = [];
     public Dictionary<string, Guid> Presentations { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The title of each of them. Two can have one title, such as the versions of a song.</summary>
+    public Dictionary<Guid, string> Titles { get; } = [];
     public Dictionary<(FolderKind, string), Guid> Folders { get; } = [];
     /// <summary>The names that this command gives, to find two documents with one name.</summary>
     public HashSet<string> Taken { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> Seen { get; } = [];
     /// <summary>The arrangements that the presentations will have.</summary>
     public Dictionary<Guid, IReadOnlyList<SongArrangement>> Arrangements { get; } = [];
+    /// <summary>The title that the documents give to each song with versions.</summary>
+    public Dictionary<Guid, string> Songs { get; } = [];
     /// <summary>Checks that need every document, such as whether a name exists.</summary>
     public List<Action> Later { get; } = [];
 

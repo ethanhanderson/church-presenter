@@ -16,19 +16,43 @@ public enum LibraryKind { Song, Scripture, Presentation, Media, Audio, Theme, Pr
 public enum LibraryHost { Show, Edit }
 
 /// <summary>One line of the library. Target is the object itself: a LibraryEntry, SourceCatalog.Entry, Theme, PropItem or StageLayout.</summary>
-public sealed class LibraryRow
+public sealed class LibraryRow : Observable
 {
+    string _detail = "";
     public string Title { get; init; } = "";
     public LibraryKind Kind { get; init; }
-    public string Folder { get; init; } = "";
-    public string Detail { get; init; } = "";
+    public string Folder { get; private set; } = "";
+    public string Detail { get => _detail; init => _detail = value; }
     public string Length { get; init; } = "";
     public bool Missing { get; init; }
-    public object Target { get; init; } = null!;
+    public object Target { get; private set; } = null!;
     /// <summary>The media or audio item of a file row; null for the other kinds.</summary>
     public BinItem? Bin { get; init; }
+    /// <summary>The versions of a song that has more than one, as the tags of the row. The one that is on is the Target.</summary>
+    public IReadOnlyList<VersionTag> Versions { get; private set; } = [];
+
+    public LibraryRow(object target, string folder = "") => (Target, Folder) = (target, folder);
+
     /// <summary>The same row with the line of a slide that the search found in place of the detail.</summary>
-    public LibraryRow With(string line) => new() { Title = Title, Kind = Kind, Folder = Folder, Length = Length, Missing = Missing, Target = Target, Bin = Bin, Detail = Folder.Length > 0 ? $"{Folder} · “{line}”" : $"“{line}”" };
+    public LibraryRow With(string line) => new(Target, Folder) { Title = Title, Kind = Kind, Length = Length, Missing = Missing, Bin = Bin, Detail = Folder.Length > 0 ? $"{Folder} · “{line}”" : $"“{line}”" };
+
+    /// <summary>The row of a whole song. Its tags take the place of the folder in the detail. A song with one version is the same row.</summary>
+    public LibraryRow AsSong(string line)
+    {
+        if (Target is not LibraryEntry { Song: not null } e || SongVersions.Of(e) is not { Count: > 1 } all) return line.Length > 0 ? With(line) : this;
+        var row = new LibraryRow(e, Folder) { Title = Title, Kind = Kind, Detail = line.Length > 0 ? $"“{line}”" : e.Detail };
+        row.Versions = all.Select(v => new VersionTag(v, SongVersions.Label(v)) { IsOn = v == e }).ToList();
+        return row;
+    }
+
+    /// <summary>Another version is the one that the commands work on. Requires: it is in Versions.</summary>
+    public void Pick(LibraryEntry version)
+    {
+        foreach (var v in Versions) v.IsOn = v.Entry == version;
+        (Target, Folder, _detail) = (version, version.Folder, version.Detail);
+        Raise(nameof(Detail));
+        Raise(nameof(SpokenName));
+    }
     /// <summary>The same item keeps this across a refresh, also when its name changes.</summary>
     public object Key => Target switch { LibraryEntry e => e.Id, IContent c => c.Id, SourceCatalog.Entry s => Bin?.Id ?? (object)s.Name, _ => Target };
 
@@ -49,8 +73,9 @@ public sealed class LibraryRow
         LibraryKind.Presentation => Target is LibraryEntry e ? e.KindName : "Presentation",
         _ => Kind.ToString(),
     };
+    public Visibility TagsVisibility => Versions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility MissingVisibility => Missing ? Visibility.Visible : Visibility.Collapsed;
-    public string SpokenName => string.Join(", ", new[] { Title, KindName, Length, Missing ? "file missing" : "" }.Where(t => t.Length > 0));
+    public string SpokenName => string.Join(", ", new[] { Title, Versions.FirstOrDefault(v => v.IsOn) is { } on ? $"{Versions.Count} versions, {on.Label} is chosen" : "", KindName, Length, Missing ? "file missing" : "" }.Where(t => t.Length > 0));
     /// <summary>Items that can join a service as their own item: songs, scripture and presentations.</summary>
     public bool CanAdd => Target is LibraryEntry;
     /// <summary>Everything but media and audio files opens in an editor. A shader is a media item without a file.</summary>
@@ -62,29 +87,41 @@ public sealed class LibraryRow
     {
         var rows = new List<LibraryRow>();
         foreach (var e in Library.All)
-            rows.Add(new()
+            rows.Add(new(e, e.Folder)
             {
-                Title = e.Title, Folder = e.Folder, Target = e,
+                Title = e.Title,
                 Kind = e.Kind switch { ItemKind.Song => LibraryKind.Song, ItemKind.Scripture => LibraryKind.Scripture, _ => LibraryKind.Presentation },
                 // A song's arrangements stay in view: the operator checks them before the service.
                 Detail = e.Kind == ItemKind.Song ? e.Folder.Length > 0 ? $"{e.Folder} · {e.Detail}" : e.Detail : e.Kind == ItemKind.Cue ? e.KindName : $"{e.KindName} · {e.SlidesText}",
             });
         var bin = MediaBin.Items.DistinctBy(i => i.Name).ToDictionary(i => i.Name);
         foreach (var s in SourceCatalog.All)
-            rows.Add(new()
+            rows.Add(new(s, s.Folder)
             {
-                Title = s.Name, Folder = s.Folder, Target = s, Bin = bin.GetValueOrDefault(s.Name), Missing = s.Missing, Length = s.Length,
+                Title = s.Name, Bin = bin.GetValueOrDefault(s.Name), Missing = s.Missing, Length = s.Length,
                 Kind = s.Layer == "audio" ? LibraryKind.Audio : LibraryKind.Media,
                 Detail = s.Detail.Length > 0 ? s.Detail : s.Folder,
             });
         foreach (var t in ThemeCatalog.All)
-            rows.Add(new() { Title = t.Name, Kind = LibraryKind.Theme, Target = t, Detail = (t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides") + (t.ForNew ? " · for new presentations" : "") });
+            rows.Add(new(t) { Title = t.Name, Kind = LibraryKind.Theme, Detail = (t.Slides.Count == 1 ? "Theme · 1 slide" : $"Theme · {t.Slides.Count} slides") + (t.ForNew ? " · for new presentations" : "") });
         foreach (var p in PropCatalog.All)
-            rows.Add(new() { Title = p.Name, Kind = LibraryKind.Prop, Target = p, Detail = p.Meta });
+            rows.Add(new(p) { Title = p.Name, Kind = LibraryKind.Prop, Detail = p.Meta });
         foreach (var l in StageLayout.All)
-            rows.Add(new() { Title = l.Name, Kind = LibraryKind.StageLayout, Target = l, Detail = l.Detail });
+            rows.Add(new(l) { Title = l.Name, Kind = LibraryKind.StageLayout, Detail = l.Detail });
         return rows;
     }
+}
+
+/// <summary>A version of a song in the library: a tag in the row of the song, and a line in its details.</summary>
+public sealed class VersionTag(LibraryEntry entry, string label) : Observable
+{
+    bool _on;
+    public LibraryEntry Entry => entry;
+    public string Label => label;
+    public string Detail => entry.Detail;
+    /// <summary>The version that the row adds and opens.</summary>
+    public bool IsOn { get => _on; set => Set(ref _on, value); }
+    public override string ToString() => $"{label}, {Detail}";
 }
 
 /// <summary>
@@ -241,12 +278,18 @@ public sealed partial class LibraryBrowser : UserControl
         var keep = _select ?? (Rows.SelectedItem as LibraryRow)?.Key;
         int at = Rows.SelectedIndex;
         _select = null;
-        var found = q.Length == 0 ? _all : Found(q);
-        var rows = found.Where(n.Match).ToList();
+        var found = q.Length == 0 ? _all.Select(r => (Row: r, Rank: 0, Line: "")).ToList() : Found(q);
+        var match = found.Where(x => n.Match(x.Row)).ToList();
+        // A song has one row, whatever versions of it match. The list of a service shows what is in it, so there each version is a row.
+        var rows = (n.Key.StartsWith("service", StringComparison.Ordinal) ? match : SongVersions.OnePerSong(match, x => x.Row.Target as LibraryEntry, x => x.Rank)).Select(x => x.Row.AsSong(x.Line)).ToList();
+        // A command keeps the version that it was about, and another folder shows its own version.
+        if (!first && keep is Guid id && !rows.Exists(r => id.Equals(r.Key)) && rows.Find(r => r.Versions.Any(v => v.Entry.Id == id)) is { } its && (_refreshing || match.Exists(x => id.Equals(x.Row.Key))))
+            its.Pick(its.Versions.First(v => v.Entry.Id == id).Entry);
         Rows.ItemsSource = rows;
         // A person who forgot that a folder is open would think that the song is not in the library.
         ElsewhereButton.Visibility = Vis(rows.Count == 0 && found.Count > 0);
-        ElsewhereButton.Content = found.Count == 1 ? "Show 1 result in all content" : $"Show {found.Count} results in all content";
+        int others = rows.Count > 0 ? 0 : SongVersions.OnePerSong(found, x => x.Row.Target as LibraryEntry, x => x.Rank).Count;
+        ElsewhereButton.Content = others == 1 ? "Show 1 result in all content" : $"Show {others} results in all content";
         Empty.Text = q.Length > 0 ? "Nothing matches the filter" : n.Folder is not null ? "This folder is empty" : "Nothing here yet";
         Empty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         Details.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -257,17 +300,17 @@ public sealed partial class LibraryBrowser : UserControl
     }
 
     /// <summary>The rows for these words, the best first. A presentation is found by the words on its slides too.</summary>
-    List<LibraryRow> Found(string q)
+    List<(LibraryRow Row, int Rank, string Line)> Found(string q)
     {
         var hits = LibrarySearch.Find(q).ToDictionary(h => h.Entry);
         var words = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        (LibraryRow Row, int Rank)? Match(LibraryRow r)
+        (LibraryRow Row, int Rank, string Line)? Match(LibraryRow r)
         {
-            if (r.Target is LibraryEntry e) return hits.TryGetValue(e, out var hit) ? (hit.Line.Length > 0 ? r.With(hit.Line) : r, hit.Rank) : null;
+            if (r.Target is LibraryEntry e) return hits.TryGetValue(e, out var hit) ? (r, hit.Rank, hit.Line) : null;
             return !words.All(w => r.Title.Contains(w, StringComparison.CurrentCultureIgnoreCase) || r.Detail.Contains(w, StringComparison.CurrentCultureIgnoreCase)) ? null
-                : (r, r.Title.StartsWith(q, StringComparison.CurrentCultureIgnoreCase) ? 0 : 2);
+                : (r, r.Title.StartsWith(q, StringComparison.CurrentCultureIgnoreCase) ? 0 : 2, "");
         }
-        return _all.Select(Match).OfType<(LibraryRow Row, int Rank)>().OrderBy(x => x.Rank).Select(x => x.Row).ToList();
+        return _all.Select(Match).OfType<(LibraryRow Row, int Rank, string Line)>().OrderBy(x => x.Rank).ToList();
     }
 
     void OnElsewhere(object sender, RoutedEventArgs e)
@@ -283,6 +326,37 @@ public sealed partial class LibraryBrowser : UserControl
     {
         if (Selected is not { } r) return;
         if (!_refreshing) DoneBar.IsOpen = false;
+        _filling = true;
+        VersionList.ItemsSource = r.Versions;
+        VersionList.SelectedItem = r.Versions.FirstOrDefault(v => v.IsOn);
+        _filling = false;
+        VersionsBlock.Visibility = Vis(r.Versions.Count > 0);
+        ShowDetails(r);
+    }
+
+    bool _filling;
+
+    /// <summary>The list of versions decides what the preview, the words and the buttons are about.</summary>
+    void OnVersionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || Selected is not { } r || VersionList.SelectedItem is not VersionTag v) return;
+        r.Pick(v.Entry);
+        ShowDetails(r);
+    }
+
+    /// <summary>A click on a tag chooses that version. The list in the details does the same for the keyboard.</summary>
+    void OnTagTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: VersionTag tag }) return;
+        if (Rows.Items.OfType<LibraryRow>().FirstOrDefault(r => r.Versions.Contains(tag)) is not { } row) return;
+        Rows.SelectedItem = row;
+        VersionList.SelectedItem = tag;
+    }
+
+    void OnVersionDoubleTapped(object sender, DoubleTappedRoutedEventArgs e) { if (Selected is { } r) Main(r); }
+
+    void ShowDetails(LibraryRow r)
+    {
         DetailTitle.Text = r.Title;
         DetailKind.Text = r.Folder.Length > 0 ? $"{r.KindName} · {r.Folder}" : r.KindName;
         MissingBar.IsOpen = r.Missing;
@@ -361,7 +435,7 @@ public sealed partial class LibraryBrowser : UserControl
         var step = UndoStack.Edit.UndoTime;
         Refresh();
         int uses = LiveState.Current.Items.Count(i => i.Id == entry.Id);
-        Done($"Added to {OpenService}", uses < 2 ? "It is the last item of the service." : $"{entry.Title} is in the service {uses} times now.", step);
+        Done(r.Versions.Count > 1 ? $"Added the version {SongVersions.Label(entry)} to {OpenService}" : $"Added to {OpenService}", uses < 2 ? "It is the last item of the service." : $"{entry.Title} is in the service {uses} times now.", step);
     }
 
     /// <summary>Edits the item where it is: the service copy of an entry if the service has one, otherwise the library item alone.</summary>
@@ -469,11 +543,50 @@ public sealed partial class LibraryBrowser : UserControl
                 move.Items.Add(choice);
             }
             menu.Items.Add(move);
+            if (entry.Kind == ItemKind.Song) AddVersions(menu, r, entry, at);
         }
         menu.Items.Add(new MenuFlyoutSeparator());
         // The text gives the reason, because a disabled menu item shows no tooltip.
         var kept = r.Target is IContent c and not LibraryEntry ? ContentLists.Kept(c) : "";
-        Add(kept.Length > 0 ? $"Delete ({kept})" : "Delete", "\uE74D", kept.Length == 0, () => Delete(r, at));
+        Add(kept.Length > 0 ? $"Delete ({kept})" : r.Versions.Count > 1 ? "Delete this version" : "Delete", "\uE74D", kept.Length == 0, () => Delete(r, at));
+        if (r.Versions.Count > 1) Add($"Delete the song ({r.Versions.Count} versions)", "\uE74D", true, () => Library.Delete(r.Versions.Select(v => v.Entry).ToList()));
+    }
+
+    /// <summary>What a person does with the versions of a song. Each is one undo step, and the bar under the list has its Undo.</summary>
+    void AddVersions(MenuFlyout menu, LibraryRow r, LibraryEntry entry, FrameworkElement at)
+    {
+        void Did(string title, string message) { var step = UndoStack.Edit.UndoTime; Refresh(); Done(title, message, step); }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var make = new MenuFlyoutSubItem { Text = "New version for", Icon = new FontIcon { Glyph = "\uE8F4" } };
+        foreach (var f in Library.FoldersOf(FolderKind.Presentations).Cast<StoredFolder?>().DefaultIfEmpty(null))
+            make.Items.Add(BinMenu.Command(f?.Name ?? "No folder", "\uE8B7", true, () => Ask.Try("New version", () =>
+            {
+                var made = SongVersions.Make(entry, f?.Id);
+                _select = made.Id;
+                Did($"{made.Title} has a version for {SongVersions.Label(made)}", "It is a copy. An edit of it does not change the other versions.");
+            })));
+        menu.Items.Add(make);
+        menu.Items.Add(BinMenu.Command("Join with another song…", "\uE71B", true, () => JoinSongs.Ask(at, entry, others =>
+        {
+            SongVersions.Join(others.Prepend(entry).ToList());
+            Did($"{entry.Title} has {SongVersions.Of(entry).Count} versions now", "Their slides did not change.");
+        })));
+        if (r.Versions.Count < 2) return;
+        menu.Items.Add(BinMenu.Command("Name of this version…", "\uE8EC", true, () => Ask.Show(at, VersionName(entry, out var box), "Save", () => true, () => { SongVersions.Name(entry, box.Text); Refresh(); },
+            open => open.Flyout.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); })));
+        menu.Items.Add(BinMenu.Command("Split off this version", "\uE8C6", true, () =>
+        {
+            var was = SongVersions.Label(entry);
+            SongVersions.Split(entry);
+            Did($"{entry.Title} ({was}) is a song of its own", "Services that use it keep it.");
+        }));
+    }
+
+    static TextBox VersionName(LibraryEntry e, out TextBox box)
+    {
+        box = new TextBox { Header = "Name of this version", Text = e.VersionName, PlaceholderText = "Such as Easter or Short", Description = "It stands after the folder. Leave it empty when the folder says enough." };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(box, "VersionName");
+        return box;
     }
 
     static void Rename(LibraryRow r, FrameworkElement at)

@@ -539,9 +539,24 @@ public sealed partial class SlidesEditor : UserControl, IEditorView
         _syncing = false;
     }
 
+    void OnSongVersions(object? sender, object e)
+    {
+        if (sender is not MenuFlyout menu || _item is not { } item) return;
+        menu.Items.Clear();
+        foreach (var version in SongVersions.Of(item))
+        {
+            var choice = new RadioMenuFlyoutItem { Text = SongVersions.Label(version), GroupName = "songversion", IsChecked = version.Id == item.Id };
+            choice.Click += (_, _) => { if (version.Id != item.Id) EditPage.Open(EditSession.TextItems.FirstOrDefault(i => i.Id == version.Id) ?? Library.Open(version)); };
+            menu.Items.Add(choice);
+        }
+    }
+
     void FillPresentation(ServiceItem item)
     {
         _title.Show(item.Title);
+        var version = SongVersions.LabelOf(item);
+        SongVersionPanel.Visibility = Vis(version.Length > 0);
+        if (version.Length > 0) Say(PresVersion, "Version", version);
         ArrangementPanel.Visibility = Vis(item.IsSong);
         if (item.IsSong)
         {

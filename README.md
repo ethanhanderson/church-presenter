@@ -75,14 +75,23 @@ The slides become real slides: words, shapes, tables, pictures and backgrounds a
 
 ## Import songs from ProPresenter
 
-"Import" in the library dialog takes song files (`.pro`) of ProPresenter 7 or later, or a folder with them. A folder of files becomes a library folder with its name, so each music group keeps its own songs, and two groups can have the same title. Song files can also be dropped on the library or on a place in the service list.
+"Import" in the library dialog takes song files (`.pro`) of ProPresenter 7 or later, or a folder with them. A folder of files becomes a library folder with its name, so each music group keeps its own songs, and a song that two groups have becomes one song with a version for each: see "Versions of a song". Song files can also be dropped on the library or on a place in the service list.
 
-The dialog lists the songs and shows the slides of the selected one before anything is in the library. It names the fonts that this PC does not have, and lists what is different, with the numbers of the slides. An import only adds: a song that the folder has already stays as it is. All of it is one undo step.
+The dialog lists the songs and shows the slides of the selected one before anything is in the library. It names the fonts that this PC does not have, and lists what is different, with the numbers of the slides. An import only adds: a song that the folder has already stays as it is. A song that another group has already becomes a new version of it, when the words agree; the check box "…become versions of one song" turns this off. All of it is one undo step.
 
 - Words, line breaks, groups with their colors, arrangements, fonts, sizes, colors, places, shadows, notes, disabled slides, keys and CCLI details come along. The order of the slides is an arrangement too, as Master is in ProPresenter.
 - Videos, pictures, sounds, macros, other actions, transitions and timelines are left out, and the list names them.
 - `cpres import <folder>` does the same. A folder can also have themes: each is a folder with a file `Theme` in it. A song with the same look as one of these themes uses it.
 - The reader is `Data/ProPresenterReader*.cs`. It needs no ProPresenter, and it takes the files as unsafe.
+
+## Versions of a song
+
+Music groups often play one song in different ways. Such a song is one song with a version for each group. Each version has its own slides, groups, arrangements, theme and notes, and an edit of one does not change the others. The title and the song details are the same for all of them.
+
+- **The folder is the music group.** A version stays in the folder of its group. The library has one row for the song, with its folders as tags. Click a tag, or choose the version in the details, to see it, add it or edit it. In a folder, the song opens and is added in the version of that folder.
+- **In a service:** the header over the slides has a menu with the versions. Another version takes the place of this one and keeps the arrangement when it has one with that name. A slide that is on the screens stays until the next one.
+- **Music group of a service:** choose it in "New service", or in the menu of a service. The songs of the service change to the versions of this group, and the songs that you add come in them. Without a group, a song comes in the version that a service used last. "Add" says which one it is.
+- **Make versions:** the menu of a song in the library has "New version for", "Join with another song…", "Name of this version…" and "Split off this version". Each is one undo step and changes no slide. "Join" says how much of the words is the same. Two songs with one title can be different songs, so the app joins songs by itself only in an import, and only when at least 60% of the words agree.
 
 ## Find a song
 
@@ -149,6 +158,8 @@ cpres export presentation Doxology --out doxology.cppackage   # with its theme, 
 cpres import doxology.cppackage --dry-run  # what it brings to this library
 cpres import talk.pptx --dry-run           # what is not the same as in PowerPoint
 cpres import "D:\Songs" --dry-run          # songs of ProPresenter: what each folder would bring
+cpres versions                             # songs with versions, and pairs that may be one song
+cpres versions join --all Choir Band --dry-run   # what would become one song in these two folders
 cpres list presentation --find "crown choir"
 cpres undo
 ```

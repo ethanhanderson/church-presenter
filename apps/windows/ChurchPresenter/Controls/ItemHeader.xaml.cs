@@ -26,7 +26,7 @@ public sealed class PlayPart(string name, Color color, int start, int count, int
 }
 
 /// <summary>What a menu of the header is for. The Show page fills it, because its other menus have the same commands.</summary>
-public enum HeaderMenu { Item, Layer, TextSize, Arrangement }
+public enum HeaderMenu { Item, Layer, TextSize, Arrangement, Version }
 
 /// <summary>
 /// The header of one service item over its slides. It says what is not usual about the item, how long it has until the next slide, and
@@ -99,6 +99,9 @@ public sealed partial class ItemHeader : UserControl
         Fact(ThemeFact, ThemeText, item.HasWords && item.Theme.Length > 0 ? ThemeCatalog.TextOf(item.Theme) : "", "Theme");
         Fact(SizeFact, SizeText, item.HasWords && Math.Abs(item.TextScale - 1) > 0.005 ? $"{item.TextScale * 100:0}%" : "", "Text size");
         Fact(TransitionFact, TransitionText, item.Transition?.Text ?? "", "Transition");
+        VersionText.Text = SongVersions.LabelOf(item);
+        VersionButton.Visibility = Ui.Has(VersionText.Text);
+        AutomationProperties.SetName(VersionButton, $"Version: {VersionText.Text}, {item.Title}");
         ArrangementButton.Visibility = Ui.Vis(item.IsSong);
         ArrangementButton.Content = item.Arrangement;
         AutomationProperties.SetName(ArrangementButton, $"Arrangement: {item.Arrangement}, {item.Title}");
@@ -238,7 +241,7 @@ public sealed partial class ItemHeader : UserControl
     {
         if (sender is not MenuFlyout menu) return;
         var (kind, at) = menu == LayerMenu ? (HeaderMenu.Layer, (FrameworkElement)LayerFact) : menu == SizeMenu ? (HeaderMenu.TextSize, SizeFact)
-            : menu == ArrangementMenu ? (HeaderMenu.Arrangement, ArrangementButton) : (HeaderMenu.Item, MoreButton);
+            : menu == ArrangementMenu ? (HeaderMenu.Arrangement, ArrangementButton) : menu == VersionMenu ? (HeaderMenu.Version, VersionButton) : (HeaderMenu.Item, MoreButton);
         menu.Items.Clear();
         MenuOpening?.Invoke(this, kind, menu, at);
     }

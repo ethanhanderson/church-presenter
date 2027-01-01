@@ -262,6 +262,14 @@ public sealed partial class ShowPage
         OpenPlan(plan);
     }
 
+    /// <summary>The music group of a service decides which version of a song it takes, for the songs that are in it and for those that come.</summary>
+    void UseFolder(ServicePlan p, Guid? folder)
+    {
+        int changed = SongVersions.UseFolder(p, folder);
+        UpdatePlanButton();
+        _live.Announce(folder is null ? $"{p.Name} has no music group" : $"{p.Name} is for {Library.FolderName(folder)}{changed switch { 0 => "", 1 => ", and 1 song has its version", _ => $", and {changed} songs have their version" }}");
+    }
+
     void OnPlanMore(object sender, RoutedEventArgs e) { if (sender is Button { Tag: ServicePlan p } b) PlanMenu(p).ShowAt(b); }
 
     void OnPlanMenu(UIElement sender, ContextRequestedEventArgs e)
@@ -285,6 +293,13 @@ public sealed partial class ShowPage
             Add("Save as template", "\uE8A1", true, () => { Plans.SaveAsTemplate(p); PlanTabs.SelectedItem = PlanTabs.Items[2]; FillPlans(); });
         }
         Add(p.IsTemplate ? "Rename…" : "Name and date…", "\uE8AC", true, async () => { PlanFlyout.Hide(); if (await PlanDialog.EditAsync(XamlRoot, p)) UpdatePlanButton(); });
+        if (SongVersions.Groups(p.SongFolder) is { Count: > 0 } folders)
+        {
+            var groups = AddSub(menu.Items, "Music group", "\uE716");
+            void Choice(string text, Guid? folder) => AddChoice(groups, text, "musicgroup", p.SongFolder == folder || folder is null && p.SongFolderName.Length == 0, () => { PlanFlyout.Hide(); UseFolder(p, folder); });
+            Choice("None", null);
+            foreach (var f in folders) Choice(f.Name, f.Id);
+        }
         Add("Export…", "\uEDE1", true, () => { PlanFlyout.Hide(); _ = ExportDialog.ShowAsync(XamlRoot, (Commands.Kinds.Of("playlist"), p.Id.ToString())); });
         // The text gives the reason, because a disabled menu item shows no tooltip.
         Add(p.IsCurrent ? "Delete (open now)" : "Delete", "\uE74D", !p.IsCurrent, () => { Plans.Delete(p); FillPlans(); });

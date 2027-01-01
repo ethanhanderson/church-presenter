@@ -19,6 +19,9 @@ public sealed class ServicePlan : IContent
     public DateTime Date { get => _date; set => _date = DateTime.SpecifyKind(value, DateTimeKind.Unspecified); }
     public bool IsTemplate { get; init; }
     public PlanSection[] Sections { get; set; } = [];
+    /// <summary>The folder of the music group of this service: a song that has a version there comes in that version. Null when nobody chose one, or when the folder is gone.</summary>
+    public Guid? SongFolder { get; set; }
+    public string SongFolderName => Library.FolderName(SongFolder);
 
     [JsonIgnore] public bool IsCurrent { get; set; }
     public int Items => Sections.Sum(s => s.Items.Length);
@@ -26,16 +29,18 @@ public sealed class ServicePlan : IContent
     public string ShortName => IsTemplate ? Name : $"{Name} · {Date.ToString("MMM d", CultureInfo.CurrentCulture)}";
 
     /// <summary>What a screen reader says for its row.</summary>
-    public string SpokenName => $"{Name}, {DateText}, {ItemsText}{(IsCurrent ? ", open" : "")}";
+    public string SpokenName => $"{Name}, {DateText}, {RowText}{(IsCurrent ? ", open" : "")}";
 
     public string MoreName => $"More options for {ShortName}";
     public string Month => IsTemplate ? "Templates" : Date.ToString("MMMM yyyy", CultureInfo.CurrentCulture);
     public string DayText => IsTemplate ? "" : Date.Day.ToString();
     public string WeekdayText => IsTemplate ? "" : Date.ToString("ddd", CultureInfo.CurrentCulture).ToUpperInvariant();
     public string DateText => IsTemplate ? "Template" : Date.ToString("ddd, MMM d", CultureInfo.CurrentCulture);
-    public string Detail => $"{DateText} · {ItemsText}";
+    public string Detail => $"{DateText} · {RowText}";
     /// <summary>The item count alone, for places that already show the date.</summary>
     public string ItemsText => Items == 1 ? "1 item" : $"{Items} items";
+    /// <summary>The same with the music group.</summary>
+    public string RowText => SongFolderName is { Length: > 0 } group ? $"{ItemsText} · {group}" : ItemsText;
     public string Glyph => IsTemplate ? "\uE8A1" : "";
     public Microsoft.UI.Xaml.Visibility CurrentVisibility => IsCurrent ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
     public Microsoft.UI.Xaml.Visibility DateVisibility => IsTemplate ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
@@ -70,7 +75,7 @@ public static class Plans
         AppLibrary.ReadCurrentPlan();
         var plan = new ServicePlan
         {
-            Name = name.Trim().Length > 0 ? name.Trim() : "New service", Date = date, IsTemplate = template,
+            Name = name.Trim().Length > 0 ? name.Trim() : "New service", Date = date, IsTemplate = template, SongFolder = from?.SongFolder,
             Sections = from is { Sections.Length: > 0 } ? [.. from.Sections] : [new("Service", [])],
         };
         All.Add(plan);

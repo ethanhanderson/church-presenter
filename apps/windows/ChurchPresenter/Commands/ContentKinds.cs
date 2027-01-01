@@ -103,7 +103,7 @@ sealed class PresentationKind : Kind
     /// <summary>With one that only a service has which is not open. No list shows it.</summary>
     public override Listed? Item(string id) => !Guid.TryParse(id, out var guid) ? null : Library.Find(guid) is { } e ? Line(e)
         : Live.Items.FirstOrDefault(i => i.Id == guid) is { } only ? Line(only) : Library.IsLoaded(guid) && !Library.Deleted.ContainsKey(guid) ? new(guid.ToString(), Open(id).Title) : null;
-    static Listed Line(LibraryEntry e) => new(e.Id.ToString(), e.Title, e.Folder, $"{e.KindName}, {e.SlidesText}");
+    static Listed Line(LibraryEntry e) => new(e.Id.ToString(), e.Title, e.Folder, e.Song is not null && SongVersions.Of(e).Count > 1 ? $"{e.KindName}, {e.SlidesText}, version {SongVersions.Label(e)}" : $"{e.KindName}, {e.SlidesText}");
     static Listed Line(ServiceItem i) => new(i.Id.ToString(), i.Title, "", "Only in the open service");
 
     public static ServiceItem Open(string id)
@@ -113,9 +113,6 @@ sealed class PresentationKind : Kind
         if (AppLibrary.Unreadable.FirstOrDefault(u => u.Id == guid) is { } bad) throw CommandException.Invalid($"The library cannot read {bad.Name}: {bad.Problem}");
         return item;
     }
-
-    /// <summary>Every object for this presentation. A service that plays it twice has one for each place.</summary>
-    static List<ServiceItem> Copies(Guid id) => Live.Items.Concat(Library.Loaded).Where(i => i.Id == id).Distinct().ToList();
 
     public override JsonObject Content(string id) => View(Open(id));
     public override string? OnAir(string id) => Guid.Parse(id) is var guid && OnAirNow.Any(i => i.Id == guid) ? "A slide of it is on the screens." : null;
@@ -149,7 +146,9 @@ sealed class PresentationKind : Kind
     public override Change Prepare(Document doc, Batch batch)
     {
         var now = Target(doc, batch);
-        var name = NameFor(doc, now, batch);
+        // The versions of a song have one title, so another presentation with the title is no mistake there.
+        var song = doc.Content.ContainsKey(nameof(ServiceItem.Song)) ? Guid.TryParse(doc.Content[nameof(ServiceItem.Song)]?.ToString(), out var given) ? given : null : now is null ? (Guid?)null : Open(now.Id).Song;
+        var name = NameFor(doc, now, batch, unique: song is null);
         var entry = now is null ? null : Library.Find(Guid.Parse(now.Id));
         if (now is not null && entry is null && doc.Folder is { Length: > 0 }) throw CommandException.Invalid($"{doc.Where}: it is only in the open service, so it is in no folder.");
         var folder = FolderFor(doc, entry?.FolderId, batch);
@@ -165,6 +164,10 @@ sealed class PresentationKind : Kind
         var next = (ServiceItem)Parse(json, typeof(ServiceItem), doc.Where);
         if (batch.Map is { } map) ContentLinks.Visit(next, map);
         CheckItem(next, json, now is null ? null : Open(now.Id), doc.Where);
+        // A new title for a version that is one already goes to all of them.
+        if (next.Song is { } joins && (now is null || Open(now.Id).Song != joins) && Library.All.FirstOrDefault(e => e.Song == joins && e.Id != id) is { } mate && mate.Title != name)
+            throw CommandException.Invalid($"{doc.Where}: the versions of a song have one title, and the song of content.Song is \"{mate.Title}\". Use that name, and content.VersionName for what is different.");
+        if (next.Song is { } one && !batch.Songs.TryAdd(one, name) && batch.Songs[one] != name) throw CommandException.Invalid($"{doc.Where}: the versions of a song have one title, and another document gives the same content.Song the name \"{batch.Songs[one]}\".");
         ShaderRules.Check(next, batch, problem => throw CommandException.Invalid($"{doc.Where}: {problem}"));
         return ChangeTo(doc, now, next, name, folder, batch);
     }
@@ -199,6 +202,7 @@ sealed class PresentationKind : Kind
         if (item.IsToDo && (item.Kind != ItemKind.Cue || item.Slides[0].Actions.Count > 0)) Wrong("content.IsToDo is for a cue without Actions, which only keeps a place in the service.");
         if (item.IsToDo) item.Slides[0].IsEnabled = false; // The arrow keys pass it.
         CheckLength(item, now, where);
+        if (!item.IsSong && (item.Song is not null || item.VersionName.Length > 0)) Wrong("content.Song and content.VersionName are for the Kind Song.");
         if (item.Slides.Select(s => s.Id).Distinct().Count() < item.Slides.Count) Wrong("two slides have the same Id. Leave out the Id of a new slide.");
         if (item.Destination == Destination.Own && (now is null || (now.Destination, now.OwnLayer) != (item.Destination, item.OwnLayer)) && Live.Places.All(l => l.Kind != LayerKind.Slides || l.Key != item.OwnLayer))
             Wrong($"content.OwnLayer: no layer of the Kind Slides has the key \"{item.OwnLayer}\". The setting layers has them, and a new one starts there.");
@@ -248,6 +252,7 @@ sealed class PresentationKind : Kind
         };
         batch.Names.Add((ContentKind.Presentation, name));
         batch.Presentations[name] = next.Id;
+        batch.Titles[next.Id] = name;
         batch.Arrangements[next.Id] = next.Arrangements.ToList();
         var folderName = batch.Folders.FirstOrDefault(f => f.Value == folder && f.Key.Item1 == FolderKind.Presentations).Key.Item2 is { } made ? doc.Folder! : Library.FolderName(folder);
         Change change;
@@ -270,7 +275,7 @@ sealed class PresentationKind : Kind
             var known = new Dictionary<ServiceItem, HashSet<Slide>>();
             void Put(string content, string title, Guid? to)
             {
-                foreach (var copy in Copies(id))
+                foreach (var copy in Library.Copies(id))
                 {
                     if (!known.TryGetValue(copy, out var slides)) known[copy] = slides = [];
                     slides.UnionWith(copy.Slides);
@@ -317,7 +322,7 @@ sealed class PlaylistKind : Kind
     // The stored form has only ids. This form has the names that a person reads, and takes either.
     sealed record Entry(string? Title = null, Guid? Presentation = null, string? Arrangement = null);
     sealed record Section(string? Name = null, Entry[]? Items = null, Windows.UI.Color? Color = null);
-    sealed record Playlist(DateTime? Date = null, bool IsTemplate = false, Section[]? Sections = null);
+    sealed record Playlist(DateTime? Date = null, bool IsTemplate = false, Section[]? Sections = null, string? SongFolder = null);
 
     public override Type ContentType => typeof(Playlist);
     static ServicePlan Plan(string id) => Plans.All.First(p => p.Id.ToString() == id);
@@ -332,7 +337,7 @@ sealed class PlaylistKind : Kind
 
     public override JsonObject Content(string id) => View(Plan(id));
     static JsonObject View(ServicePlan plan) => Json.Of(new Playlist(plan.IsTemplate ? null : plan.Date, plan.IsTemplate, [.. plan.Sections.Select(s => new Section(s.Name,
-        [.. s.Items.Select(i => new Entry(TitleOf(i), i.Presentation, i.Arrangement is { } a ? Arrangement(i, a) : null))], s.Color))]));
+        [.. s.Items.Select(i => new Entry(TitleOf(i), i.Presentation, i.Arrangement is { } a ? Arrangement(i, a) : null))], s.Color))], plan.SongFolderName is { Length: > 0 } folder ? folder : null));
     static string TitleOf(PlanEntry e) => Library.Find(e.Presentation)?.Title ?? LiveState.Current.Items.FirstOrDefault(i => i.Id == e.Presentation)?.Title ?? e.Title;
     static string? Arrangement(PlanEntry e, Guid id) => Arrangements(e.Presentation, e.Title).FirstOrDefault(a => a.Id == id)?.Name;
     /// <summary>None for a presentation that this command still has to make: it is not in the library yet, so nothing can open it.</summary>
@@ -363,20 +368,21 @@ sealed class PlaylistKind : Kind
         var notes = new List<string>();
         var sections = (given.Sections ?? []).Select((s, i) => new PlanSection(s.Name ?? "Service", [.. (s.Items ?? []).Select((e, j) => Resolve(e, $"{doc.Where}: content.Sections[{i}].Items[{j}]", batch, notes))], s.Color)).ToArray();
         if (sections.Length == 0) sections = [new("Service", [])];
-        var next = new ServicePlan { Id = plan?.Id ?? (batch.KeepsIds && Guid.TryParse(doc.Id, out var own) ? own : Guid.CreateVersion7()), Name = name, Date = date, IsTemplate = given.IsTemplate, Sections = sections };
+        var group = FolderNamed(FolderKind.Presentations, given.SongFolder ?? "", batch, $"{doc.Where}: content.SongFolder");
+        var next = new ServicePlan { Id = plan?.Id ?? (batch.KeepsIds && Guid.TryParse(doc.Id, out var own) ? own : Guid.CreateVersion7()), Name = name, Date = date, IsTemplate = given.IsTemplate, Sections = sections, SongFolder = group };
         if (plan is { IsCurrent: true } && PresentationKind.OnAirNow.FirstOrDefault(live => sections.All(s => s.Items.All(i => i.Presentation != live.Id))) is { } live)
             throw new CommandException("in-use", $"{doc.Where}: {live.Title} is on the screens, so it cannot leave the open service.");
         Change change;
         if (plan is null) change = Change(doc, null, next.Id.ToString(), name, "", View(next), () => Plans.All.Add(next), () => Plans.All.Remove(next), null);
         else
         {
-            var before = (plan.Name, plan.Date, plan.Sections);
-            void Put((string Name, DateTime Date, PlanSection[] Sections) to)
+            var before = (plan.Name, plan.Date, plan.Sections, plan.SongFolder);
+            void Put((string Name, DateTime Date, PlanSection[] Sections, Guid? SongFolder) to)
             {
-                (plan.Name, plan.Date, plan.Sections) = to;
+                (plan.Name, plan.Date, plan.Sections, plan.SongFolder) = to;
                 if (plan.IsCurrent) LiveState.Current.RefillService(plan);
             }
-            change = Change(doc, now, now!.Id, name, "", Named(View(next), given), () => Put((name, date, sections)), () => Put(before), OnAir(now.Id));
+            change = Change(doc, now, now!.Id, name, "", Named(View(next), given), () => Put((name, date, sections, group)), () => Put(before), OnAir(now.Id));
         }
         change.Notes.AddRange(notes);
         return change;
@@ -399,11 +405,11 @@ sealed class PlaylistKind : Kind
         {
             id = given;
             title = Library.Find(id)?.Title ?? LiveState.Current.Items.FirstOrDefault(i => i.Id == id)?.Title ?? Plans.All.SelectMany(p => p.Sections).SelectMany(s => s.Items).FirstOrDefault(i => i.Presentation == id)?.Title
-                ?? batch.Presentations.FirstOrDefault(p => p.Value == id).Key ?? throw CommandException.NotFound($"{where}: no presentation has the id {id}.");
+                ?? batch.Titles.GetValueOrDefault(id) ?? throw CommandException.NotFound($"{where}: no presentation has the id {id}.");
             // Two that disagree are most often a copied line with only one of them changed.
-            if (e.Title is { Length: > 0 } said && !said.Equals(title, StringComparison.OrdinalIgnoreCase) && !(batch.Presentations.TryGetValue(said, out var renamed) && renamed == id))
+            if (e.Title is { Length: > 0 } said && !said.Equals(title, StringComparison.OrdinalIgnoreCase) && !said.Equals(batch.Titles.GetValueOrDefault(id), StringComparison.OrdinalIgnoreCase))
                 throw CommandException.Invalid($"{where}: the Title is \"{said}\", but the Presentation id is \"{title}\". Leave out one of the two.");
-            if (batch.Presentations.FirstOrDefault(p => p.Value == id).Key is { } now) title = now;
+            if (batch.Titles.GetValueOrDefault(id) is { } now) title = now;
         }
         else if (e.Title?.Trim() is { Length: > 0 } said)
         {

@@ -246,6 +246,38 @@ public sealed class ProPresenterTests
     }
 
     [TestMethod]
+    public async Task ASongOfAnotherGroupBecomesAVersion()
+    {
+        const string words = "Praise God from whom all blessings flow praise him all creatures here below";
+        File("Choir", "Doxology", Hymn(words));
+        File("Band", "Doxology!", Hymn(words));
+        File("Youth", "Doxology", Hymn("Other words that have nothing to do with the song of this name"));
+        (await ProPresenterImport.OpenAsync(new[] { Folder })).Run();
+        var band = Library.All.Single(e => e.Folder == "Band");
+        CollectionAssert.AreEquivalent(new[] { "Band", "Choir" }, SongVersions.Of(band).Select(SongVersions.Label).ToArray());
+        Assert.AreEqual(1, Library.All.Where(e => e.Song is not null).Select(e => e.Title).Distinct().Count());
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(0, Library.All.Count, "one undo step");
+
+        // Later, to a song that has one version, and with each song on its own.
+        await Only("Choir");
+        var choir = Library.All.Single();
+        Assert.IsNull(choir.Song);
+        var later = await ProPresenterImport.OpenAsync(new[] { Folder });
+        Assert.AreEqual("Doxology", (string?)later.Run(dryRun: true)["songs"]!.AsArray().First(s => (string?)s!["folder"] == "Band")!["versionOf"]);
+        Assert.IsNull(choir.Song);
+        later.Run();
+        Assert.AreEqual(2, SongVersions.Of(choir).Count);
+        Assert.AreEqual(3, (int)(await ProPresenterImport.OpenAsync(new[] { Folder })).Run()["alreadyHere"]!, "the one with the other title is here too");
+        UndoStack.Edit.Undo();
+        Assert.AreEqual((1, null), (Library.All.Count, choir.Song));
+        later.Run(apart: true);
+        Assert.AreEqual((3, 1), (Library.All.Count, SongVersions.Of(choir).Count));
+
+        async Task Only(string folder) => (await ProPresenterImport.OpenAsync(new[] { Path.Combine(Folder, folder) })).Run();
+    }
+
+    [TestMethod]
     public async Task ASongWithTheLookOfAThemeUsesIt()
     {
         var theme = Path.Combine(_root, "files", "Gold words", "Theme");

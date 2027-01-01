@@ -197,6 +197,14 @@
                     <ScrollViewer x:Name="PresScroll" Grid.Row="1">
                         <StackPanel Padding="16,8,16,16" Spacing="14">
                             <TextBox x:Name="PresTitle" Header="Title" AutomationProperties.AutomationId="PresTitle" />
+                            <!-- For a song with more than one version: which one this is. The menu opens another one in its own tab. -->
+                            <StackPanel x:Name="SongVersionPanel" Spacing="4">
+                                <TextBlock Text="Version" />
+                                <DropDownButton x:Name="PresVersion" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.AutomationId="PresVersion">
+                                    <DropDownButton.Flyout><MenuFlyout Placement="BottomEdgeAlignedLeft" Opening="OnSongVersions" /></DropDownButton.Flyout>
+                                </DropDownButton>
+                                <TextBlock Text="An edit here does not change the other versions. The title and the song details are the same for all." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+                            </StackPanel>
                             <StackPanel x:Name="ArrangementPanel" Spacing="4">
                                 <ComboBox x:Name="PresArrangement" Header="Arrangement" HorizontalAlignment="Stretch" SelectionChanged="OnArrangementChanged" AutomationProperties.AutomationId="PresArrangement" />
                                 <HyperlinkButton x:Name="PresEditArrangements" Content="Edit arrangements in Reflow" Padding="0" Click="OnEditArrangements" AutomationProperties.AutomationId="PresEditArrangements" />

@@ -609,10 +609,10 @@ public sealed partial class MainWindow : Window
         var q = sender.Text.Trim();
         if (q.Length == 0) { sender.ItemsSource = null; return; }
         // The folder tells the songs apart that have the same title, and the line says why a song is here that has another title.
-        var found = LibrarySearch.Find(q).Take(30).Select(h => (Hit: new SearchHit(h.Entry.Title)
+        var found = LibrarySearch.FindSongs(q).Take(30).Select(h => (Hit: new SearchHit(h.Entry.Title)
         {
-            Detail = string.Join(" · ", new[] { h.Line.Length > 0 ? $"“{h.Line}”" : "", h.Entry.KindName, h.Entry.Folder, $"add to {_live.ServiceName}" }.Where(t => t.Length > 0)),
-            Run = () => { _live.AddToService(h.Entry); _live.Announce($"Added {h.Entry.Title} to the end of the service"); },
+            Detail = string.Join(" · ", new[] { h.Line.Length > 0 ? $"“{h.Line}”" : "", h.Entry.KindName, SongVersions.Of(h.Entry).Count > 1 ? SongVersions.Label(h.Entry) : h.Entry.Folder, $"add to {_live.ServiceName}" }.Where(t => t.Length > 0)),
+            Run = () => { _live.AddToService(h.Entry); _live.Announce($"Added {SongVersions.NameOf(h.Entry)} to the end of the service"); },
         }, h.Rank));
         var all = MediaBin.Items.Select(i => i.IsMissing ? new SearchHit(i.Name) { Detail = "File missing" }
                 : new SearchHit(i.Name) { Detail = $"{(i.IsAudio ? "Audio" : "Media")} · play", Run = () => _live.Cue(i.Layer, i.ToCue()) })

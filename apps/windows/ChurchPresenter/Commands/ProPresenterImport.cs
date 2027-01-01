@@ -15,8 +15,15 @@ public sealed class ProPresenterImport
     /// <param name="Problem">Why the file is not read; then there is no File.</param>
     public sealed record Song(string Path, string Title, string Folder, ProPresenterFile? File, string Problem = "")
     {
-        /// <summary>The folder has a song with this title.</summary>
-        public bool IsHere => Library.All.Any(e => e.Title.Equals(Title, StringComparison.OrdinalIgnoreCase) && e.Folder.Equals(Folder, StringComparison.OrdinalIgnoreCase));
+        string? _plain;
+        HashSet<string>? _runs;
+        internal string Plain => _plain ??= LibrarySearch.Fold(Title);
+        /// <summary>The folder has a song with this title, or one that had it before it became a version of another song.</summary>
+        public bool IsHere => Library.All.Any(e => (e.Searched.Title == Plain || e.VersionName.Length > 0 && LibrarySearch.Fold(e.VersionName) == Plain) && e.Folder.Equals(Folder, StringComparison.OrdinalIgnoreCase));
+        internal HashSet<string> Runs => _runs ??= SongVersions.Runs(PresentationSummary.Of(File!.Item));
+        /// <summary>The song of the library that this is another version of: it has the title and nearly the same words. Null when there is none.</summary>
+        public LibraryEntry? VersionOf => File?.Item.IsSong != true ? null : Library.All.Where(e => e.Kind == ItemKind.Song && e.Searched.Title == Plain)
+            .Select(e => (Entry: e, Part: SongVersions.Agreement(SongVersions.Runs(e), Runs))).Where(x => x.Part >= SongVersions.Enough).OrderByDescending(x => x.Part).FirstOrDefault().Entry;
         public bool Comes => File is not null && !IsHere;
     }
 
@@ -63,11 +70,12 @@ public sealed class ProPresenterImport
     }
 
     /// <summary>
-    /// Brings in the songs that are not here, as one undo step, with the folders, the themes and the groups that the library does not have. Ensures: nothing
-    /// that is in the library changes.
+    /// Brings in the songs that are not here, as one undo step, with the folders, the themes and the groups that the library does not have. A song that the
+    /// library has for another music group becomes a version of it. Ensures: no slide that is in the library changes.
     /// </summary>
     /// <param name="which">The songs to bring in; null for all.</param>
-    public JsonObject Run(bool dryRun = false, IReadOnlyCollection<Song>? which = null)
+    /// <param name="apart">Each song stays a song of its own.</param>
+    public JsonObject Run(bool dryRun = false, IReadOnlyCollection<Song>? which = null, bool apart = false)
     {
         Editor.SaveFirst();
         var (batch, changes) = (new Batch { KeepsIds = true }, new List<Change>());
@@ -80,11 +88,13 @@ public sealed class ProPresenterImport
         foreach (var t in themes) changes.Add(New("theme", t));
         foreach (var g in come.SelectMany(s => s.File!.Groups).DistinctBy(g => g.Name).Where(g => GroupCatalog.Find(g.Name) is null).OrderBy(g => g.Name, Library.ByName)) changes.Add(New("group", g));
         var used = Themes.Select(t => ThemeCatalog.All.FirstOrDefault(x => x.Name.Equals(t.Name, StringComparison.OrdinalIgnoreCase)) ?? t).ToList();
+        var joins = Joins(come, apart);
         foreach (var s in come)
         {
             if (used.Find(t => ThemeCatalog.Fits(t, s.File!.Item)) is { } theme) s.File!.Item.Theme = theme.Name;
-            changes.Add(Kinds.Presentation.ChangeTo(new(Kinds.Presentation, null, null, s.Title, s.Folder, Json.Object(), s.Title), s.File!.Item, s.Folder.Length > 0 ? s.Folder : null, batch));
+            changes.Add(Kinds.Presentation.ChangeTo(new(Kinds.Presentation, null, null, s.File!.Item.Title, s.Folder, Json.Object(), s.Title), s.File.Item, s.Folder.Length > 0 ? s.Folder : null, batch));
         }
+        changes.AddRange(VersionChanges.Of(joins.Before, joins.After));
         var result = new JsonObject();
         if (dryRun) result["dryRun"] = true;
         if (changes.Count > 0) Editor.Commit(changes, batch, dryRun, come.Count == 1 ? $"Import {come[0].Title}" : $"Import {come.Count} songs");
@@ -94,6 +104,7 @@ public sealed class ProPresenterImport
             if (s.Problem.Length > 0) o["problem"] = s.Problem;
             if (!come.Contains(s)) return (JsonNode)o;
             (o["id"], o["slides"], o["arrangements"]) = (s.File!.Item.Id.ToString(), s.File.Item.Slides.Count, s.File.Item.Arrangements.Count);
+            if (joins.To.TryGetValue(s, out var song)) o["versionOf"] = song;
             if (s.File.Item.Theme.Length > 0) o["theme"] = s.File.Item.Theme;
             if (s.File.Notes.Count > 0) o["differences"] = Editor.Lines(s.File.Notes.Select(n => n.Slides.Count > 0 ? $"{n.Text} {n.Where}." : n.Text));
             return o;
@@ -106,6 +117,35 @@ public sealed class ProPresenterImport
         if (Missing.Count > 0) result["missingFonts"] = Editor.Lines(Missing);
         if (!dryRun && come.Count > 0) LiveState.Current.Announce($"{Caller.Now.Subject} imported {(come.Count == 1 ? come[0].Title : $"{come.Count} songs")}");
         return result;
+
+        // The songs get the title and the id of the song that they are a version of, and that one gets the details that it did not have.
+        static (List<SongVersions.State> Before, List<SongVersions.State> After, Dictionary<Song, string> To) Joins(List<Song> come, bool apart)
+        {
+            var (before, after, to) = (new List<SongVersions.State>(), new List<SongVersions.State>(), new Dictionary<Song, string>());
+            foreach (var s in come) (s.File!.Item.Song, s.File.Item.Title) = (null, s.Title);
+            if (apart) return (before, after, to);
+            var groups = new List<(LibraryEntry? Here, List<Song> Songs)>();
+            foreach (var s in come.Where(s => s.File!.Item.IsSong))
+            {
+                var here = s.VersionOf;
+                var group = groups.Find(g => here is not null ? g.Here is { } h && (h == here || h.Song is not null && h.Song == here.Song) : g.Songs.Any(x => x.Plain == s.Plain && SongVersions.Agreement(x.Runs, s.Runs) >= SongVersions.Enough));
+                if (group.Songs is null) groups.Add((here, [s])); else group.Songs.Add(s);
+            }
+            foreach (var (here, songs) in groups.Where(g => g.Here is not null || g.Songs.Count > 1))
+            {
+                var mates = here is null ? [] : SongVersions.Of(here).Select(SongVersions.Now).ToList();
+                var (title, song) = (here?.Title ?? songs[0].Title, here?.Song ?? Guid.CreateVersion7());
+                var info = mates.Select(m => m.Info).Concat(songs.Select(s => s.File!.Item.Info)).Aggregate(SongVersions.Fill);
+                foreach (var s in songs)
+                {
+                    var item = s.File!.Item;
+                    (item.Title, item.Song, item.Info, to[s]) = (title, song, SongVersions.Fill(item.Info, info), here is null ? title : SongVersions.NameOf(here));
+                }
+                before.AddRange(mates);
+                after.AddRange(mates.Select(m => m with { Song = song, Info = SongVersions.Fill(m.Info, info) }));
+            }
+            return (before, after, to);
+        }
 
         Change New(string kind, IContent item)
         {

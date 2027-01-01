@@ -25,12 +25,16 @@ public sealed partial class SongRow : Observable
         set { _song = value; _on = value.Comes; Raise(nameof(Can)); Raise(nameof(IsOn)); Raise(nameof(Line)); }
     }
 
+    /// <summary>It becomes a version of the song that the library has. False when the user wants each song on its own.</summary>
+    internal bool Joins { get; set { field = value; Raise(nameof(Line)); } } = true;
+    string VersionText => Joins && Can && _song.VersionOf is { } other ? $"a new version of the song of {SongVersions.Label(other)}" : "";
+
     public string Title => _song.Title;
     public bool Can => _song.Comes;
     public bool? IsOn { get => _on; set { if (Set(ref _on, value == true && Can)) _changed(); } }
 
     public string Line => _song.File is not { } file ? "The app cannot read it"
-        : string.Join(" · ", new[] { _song.Folder, _song.IsHere ? "already in the library" : "", file.Item.Slides.Count == 1 ? "1 slide" : $"{file.Item.Slides.Count} slides" }.Where(t => t.Length > 0));
+        : string.Join(" · ", new[] { _song.Folder, _song.IsHere ? "already in the library" : VersionText, file.Item.Slides.Count == 1 ? "1 slide" : $"{file.Item.Slides.Count} slides" }.Where(t => t.Length > 0));
 
     // List rows and UI Automation read the name from ToString.
     public override string ToString() => $"{Title}, {Line}{(_on ? ", comes in" : "")}";
@@ -84,6 +88,8 @@ public sealed partial class NewFromProPresenter : UserControl
         if (_import.Missing is { Count: > 0 } fonts)
             (Fonts.Title, Fonts.Message, Fonts.IsOpen) = (fonts.Count == 1 ? $"The font {fonts[0]} is not on this PC" : "Some fonts are not on this PC",
                 fonts.Count == 1 ? "The slides show another one until you install it." : $"{string.Join(", ", fonts)}. The slides show other ones until you install them.", true);
+        // The choice shows only when there is something to join: a song of the library, or one of two groups in the files.
+        JoinBox.Visibility = Ui.Vis(_rows.Any(r => r.Can && r.Song.VersionOf is not null) || _rows.Where(r => r.Can).GroupBy(r => LibrarySearch.Fold(r.Title)).Any(g => g.Skip(1).Any()));
         Songs.SelectedItem = _rows.Find(r => r.Song.File is not null) ?? _rows.FirstOrDefault();
         Count();
         Songs.Focus(FocusState.Programmatic);
@@ -105,6 +111,8 @@ public sealed partial class NewFromProPresenter : UserControl
         foreach (var r in _rows) r.IsOn = on;
         Count();
     }
+
+    void OnJoin(object sender, RoutedEventArgs e) { foreach (var r in _rows) r.Joins = JoinBox.IsChecked == true; }
 
     void OnFolder(object sender, SelectionChangedEventArgs e)
     {
@@ -154,7 +162,7 @@ public sealed partial class NewFromProPresenter : UserControl
             await Task.Delay(50); // The line shows before the work, which is on this thread.
             try
             {
-                Caller.As(Caller.User, () => content._import!.Run(which: songs));
+                Caller.As(Caller.User, () => content._import!.Run(which: songs, apart: content.JoinBox.IsChecked != true));
                 made = songs.Select(s => Library.All.FirstOrDefault(l => l.Id == s.File!.Item.Id)).OfType<LibraryEntry>().ToList();
                 dialog.Hide();
             }

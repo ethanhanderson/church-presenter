@@ -328,6 +328,10 @@ public sealed class ServiceItem : Observable, IContent
     public ScriptureSource? Scripture { get; set; }
     /// <summary>Who wrote the song and who has the rights; null when nobody typed it in.</summary>
     [SkipEmpty] public SongInfo? Info { get; set => Set(ref field, value); }
+    /// <summary>The versions of one song have the same value here; null for a song that has one version. See <see cref="SongVersions"/>.</summary>
+    public Guid? Song { get; set { if (Set(ref field, value)) VersionsChanged(); } }
+    /// <summary>A name for this version, beside its folder: "Alternate". Empty when the folder says enough.</summary>
+    [SkipEmpty] public string VersionName { get; set => Set(ref field, value ?? ""); } = "";
     Destination _destination;
     /// <summary>
     /// The layer of its slides. Announcements have a layer above the slides and a live slide of their own, so a loop in the lobby goes
@@ -357,7 +361,11 @@ public sealed class ServiceItem : Observable, IContent
     /// </summary>
     public string OutlineDetail => Kind switch { ItemKind.Song => Arrangement, ItemKind.Media => Detail, _ => IsToDo ? "To do" : "" };
     /// <summary>What a screen reader says for its row in the outline: all that the row shows with icons and small text.</summary>
-    public string SpokenName => string.Join(", ", new[] { Title, OutlineDetail, HasMissingFile && !IsMissing ? "a file is missing" : "", PlaceTip, IsLive ? "on screen" : "" }.Where(t => t.Length > 0));
+    /// <summary>The version of a song that has more than one; else empty.</summary>
+    public string VersionLabel => SongVersions.LabelOf(this);
+    /// <summary>Another version of the song came or went, or has another name.</summary>
+    internal void VersionsChanged() { Raise(nameof(VersionLabel)); Raise(nameof(SpokenName)); }
+    public string SpokenName => string.Join(", ", new[] { Title, VersionLabel, OutlineDetail, HasMissingFile && !IsMissing ? "a file is missing" : "", PlaceTip, IsLive ? "on screen" : "" }.Where(t => t.Length > 0));
     bool _live;
     /// <summary>True for an item that holds a live slide. The outline shows it as the selected row.</summary>
     [JsonIgnore] public bool IsLive { get => _live; set { if (Set(ref _live, value)) Raise(nameof(SpokenName)); } }
@@ -376,7 +384,7 @@ public sealed class ServiceItem : Observable, IContent
     public void CopyFrom(ServiceItem other)
     {
         Title = other.Title; Detail = other._detail; IsToDo = other.IsToDo; Size = other.Size; Theme = other.Theme; TextScale = other.TextScale; Transition = other.Transition; Seconds = other.Seconds; Loops = other.Loops; Destination = other.Destination; OwnLayer = other.OwnLayer;
-        Scripture = other.Scripture; Info = other.Info; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
+        Scripture = other.Scripture; Info = other.Info; Song = other.Song; VersionName = other.VersionName; DefaultArrangement = other.DefaultArrangement; KnownGroups = other.KnownGroups;
         var mine = Slides.ToDictionary(s => s.Id);
         var next = other.Slides.ToList();
         for (int i = 0; i < next.Count; i++)

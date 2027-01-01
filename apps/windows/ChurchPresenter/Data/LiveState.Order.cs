@@ -158,7 +158,7 @@ public sealed partial class LiveState
     /// A new item takes the place of another one, as one undo step together with the step that added it. A slide of the old item stays on the screens
     /// until the next one is taken. Requires: the new item was added right before this.
     /// </summary>
-    public void Replace(ServiceItem old, ServiceItem added)
+    public void Replace(ServiceItem old, ServiceItem added, string verb = "Replace")
     {
         if (old == added || SectionOf(old) is not { } section || SectionOf(added) is not { } into) return;
         int from = into.IndexOf(added), at = section.IndexOf(old), to = section == into && from < at ? at - 1 : at;
@@ -182,7 +182,21 @@ public sealed partial class LiveState
             added.Section = into.Name;
             RebuildSlides();
         });
-        UndoStack.Edit.Join($"Replace {old.Title}");
+        UndoStack.Edit.Join($"{verb} {old.Title}");
+    }
+
+    /// <summary>
+    /// Another version of its song takes the place of an item, as one undo step. It plays its own arrangement, or the one with the same name when the
+    /// operator chose one. A slide of the old version stays on the screens until the next one is taken. Returns the new item, or null when nothing changes.
+    /// </summary>
+    public ServiceItem? ChangeVersion(ServiceItem item, LibraryEntry to)
+    {
+        if (item.Id == to.Id || SectionOf(item) is not { } section) return null;
+        var next = Library.ForService(to.Id, to.Title);
+        if (item.Arrangement != item.MarkedArrangement?.Name && next.Arrangements.Any(a => a.Name == item.Arrangement)) next.Arrangement = item.Arrangement;
+        AddItem(next, section, section.IndexOf(item) + 1);
+        Replace(item, next, "Change version of");
+        return next;
     }
 
     /// <summary>Takes an item out of the service. What the screens show of it stays. Requires: the item is in the service, and the slides are built again after this.</summary>

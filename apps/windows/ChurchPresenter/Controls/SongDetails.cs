@@ -9,8 +9,7 @@ public static class SongDetails
 {
     public static void Ask(Microsoft.UI.Xaml.FrameworkElement at, ServiceItem song, Action? changed = null)
     {
-        var was = song.Info;
-        var old = was ?? new SongInfo();
+        var old = song.Info ?? new SongInfo();
         var panel = new StackPanel { Spacing = 8 };
         TextBox Box(string header, string text, string id)
         {
@@ -26,8 +25,8 @@ public static class SongDetails
         {
             var now = old with { Author = author.Text.Trim(), Artist = artist.Text.Trim(), Publisher = publisher.Text.Trim(), Year = year.Text.Trim(), Album = album.Text.Trim(), Number = number.Text.Trim() };
             if (now == old) return;
-            void Set(SongInfo? info) { foreach (var i in LiveState.Current.Items.Concat(Library.Loaded).Where(i => i.Id == song.Id).Distinct().ToList()) i.Info = info; AppLibrary.SaveNow(); changed?.Invoke(); }
-            UndoStack.Edit.Do($"Details of {song.Title}", () => Set(now == new SongInfo() ? null : now), () => Set(was));
+            SongVersions.SetInfo(song, now);
+            changed?.Invoke();
         }, open => open.Flyout.Opened += (_, _) => author.Focus(Microsoft.UI.Xaml.FocusState.Programmatic));
     }
 }
