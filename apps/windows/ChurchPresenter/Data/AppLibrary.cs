@@ -398,7 +398,12 @@ public static class AppLibrary
 
     static async Task FillStillsAsync(LibraryStore store)
     {
-        try { if (await Task.Run(() => MediaProbe.FillCacheAsync(store)) && Store == store && IsOpen) MediaBin.Reload(); }
+        try
+        {
+            if (!await Task.Run(() => MediaProbe.FillCacheAsync(store))) return;
+            // Nobody waits for this, so only the UI thread may do it: on another one, the bin changes while somebody reads it. A test has no UI thread, and no cards.
+            App.Queue?.Post(() => { if (Store == store && IsOpen) MediaBin.Reload(); });
+        }
         // Stills are extra. A full disk must not stop the app over one.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         catch (Exception) when (Store != store) { } // The library closed meanwhile.
