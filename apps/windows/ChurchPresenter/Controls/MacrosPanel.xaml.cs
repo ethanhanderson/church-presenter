@@ -31,6 +31,13 @@ public sealed partial class MacrosPanel : UserControl
     public MacrosPanel()
     {
         InitializeComponent();
+        Ui.WhenWide(this, 520, wide =>
+        {
+            Beside.Width = new(wide ? 1 : 0, GridUnitType.Star);
+            Grid.SetRow(FilterBox, wide ? 0 : 1);
+            Grid.SetColumn(FilterBox, wide ? 1 : 0);
+            FilterBox.Margin = wide ? new(0, 8, 12, 4) : new(12, 4, 12, 4);
+        });
         _sel = new CueSelection(MacroList);
         // Set here, not by x:Bind, because the view switch detaches and reattaches the items.
         MacroList.ItemsSource = Shown;
@@ -204,7 +211,7 @@ public sealed partial class MacrosPanel : UserControl
         // items first makes every item build again with the new template.
         MacroList.ItemsSource = null;
         MacroList.Layout = list
-            ? new StackLayout { Spacing = 2 }
+            ? new UniformGridLayout { MinItemWidth = 270, MinColumnSpacing = 8, MinRowSpacing = 2, ItemsStretch = UniformGridLayoutItemsStretch.Fill }
             : new UniformGridLayout { MinItemWidth = 84, MinColumnSpacing = 8, MinRowSpacing = 8, ItemsStretch = UniformGridLayoutItemsStretch.Fill };
         MacroList.ItemTemplate = (DataTemplate)Resources[list ? "MacroRowTemplate" : "MacroCardTemplate"];
         MacroList.ItemsSource = Shown;

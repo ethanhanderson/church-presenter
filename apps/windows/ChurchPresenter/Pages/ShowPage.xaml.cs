@@ -229,7 +229,7 @@ public sealed partial class ShowPage : Page
     readonly LiveState _live = LiveState.Current;
     readonly List<SlideItem> _slides = [];
     List<RunGroup> _groups = [];
-    double _minCard = 216;
+    double _cardSize = 216;
     bool _syncingOutline;
     int _shownLive = -1;
     /// <summary>True while a rebuild refreshes: the live slide did not move, so the outline keeps the row the operator picked.</summary>
@@ -241,6 +241,7 @@ public sealed partial class ShowPage : Page
         InitializeComponent();
         SetupThumbOptions();
         InitSources();
+        InitSpace();
 
         KeyDown += OnPageKeyDown;
         PreviewKeyDown += OnPagePreviewKeyDown;
@@ -268,13 +269,15 @@ public sealed partial class ShowPage : Page
         RunList.Loaded += (_, _) =>
         {
             _runScroll = Ui.FindChild<ScrollViewer>(RunList);
-            if (_runScroll is not null) _runScroll.ViewChanged += (_, _) => UpdateStickyFade();
+            if (_runScroll is not null) _runScroll.ViewChanged += (_, e) => { UpdateStickyFade(); if (!e.IsIntermediate) KeepPlace(); };
             SizeCards();
         };
 
         Loaded += (_, _) =>
         {
             _live.OutputChanged += Refresh;
+            ShowSpace.Restored += FitParts;
+            FitParts(); // Another page can have closed this one, and a library can have opened, since it had its size.
             _live.ServiceChanged += Rebuild;
             _live.PropertyChanged += OnLivePropertyChanged;
             UndoStack.Edit.Changed += RefreshCardActions;
@@ -297,6 +300,7 @@ public sealed partial class ShowPage : Page
         Unloaded += (_, _) =>
         {
             _live.OutputChanged -= Refresh;
+            ShowSpace.Restored -= FitParts;
             _live.ServiceChanged -= Rebuild;
             _live.PropertyChanged -= OnLivePropertyChanged;
             UndoStack.Edit.Changed -= RefreshCardActions;
@@ -699,24 +703,6 @@ public sealed partial class ShowPage : Page
         await Controls.LibraryDialog.ShowAsync(XamlRoot, Controls.LibraryHost.Show, services: true);
     }
 
-    /// <summary>Cards fill the width: as many columns as fit the minimum card width, no gap at the right edge.</summary>
-    void OnRunListSizeChanged(object sender, SizeChangedEventArgs e) => SizeCards();
-
-    void SizeCards()
-    {
-        if (RunList.ItemsPanelRoot is not ItemsWrapGrid grid) return;
-        double avail = RunList.ActualWidth - RunList.Padding.Left - RunList.Padding.Right;
-        if (avail <= 0) return;
-        int cols = Math.Max(1, (int)(avail / (_minCard + 12)));
-        grid.ItemWidth = Math.Floor(avail / cols);
-    }
-
-    void OnSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        _minCard = e.NewValue;
-        SizeCards();
-    }
-
     /// <summary>
     /// Grid and Easy view wrap cards and use the size slider; Table stacks one row per slide.
     /// Each view brings its own item template, panel and container style.
@@ -783,8 +769,8 @@ public sealed partial class ShowPage : Page
     void ToggleSidebar()
     {
         _sidebarOn = !_sidebarOn;
-        SidebarColumn.Width = new GridLength(_sidebarOn ? 264 : 0);
         Sidebar.Visibility = _sidebarOn ? Visibility.Visible : Visibility.Collapsed;
+        FitParts();
     }
 
     void OnShowBarSizeChanged(object sender, SizeChangedEventArgs e) => FitBars(e.NewSize.Width);
@@ -831,27 +817,18 @@ public sealed partial class ShowPage : Page
         if (!open && BinRow.Height.Value > 0) _binHeight = BinRow.Height;
         MediaToggle.IsChecked = open;
         if (open) _paneOpened = Environment.TickCount64;
-        BinRow.Height = open ? _binHeight : new GridLength(0);
+        _fitting = true;
+        (BinRow.Height, BinRow.MinHeight) = open ? (_binHeight, 160) : (new GridLength(0), 0);
+        _fitting = false;
         MediaPane.Visibility = BinSplitter.Visibility = SplitLine.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         FitBars(ShowBar.ActualWidth);
     }
 
-    bool _splitHover, _splitDrag;
-
-    void OnSplitterEnter(object sender, PointerRoutedEventArgs e) { _splitHover = true; LightSplitLine(); }
-    void OnSplitterExit(object sender, PointerRoutedEventArgs e) { _splitHover = false; LightSplitLine(); }
-    void OnSplitterDown(object sender, PointerRoutedEventArgs e) { _splitDrag = true; LightSplitLine(); }
-    void OnSplitterUp(object sender, PointerRoutedEventArgs e) { _splitDrag = false; LightSplitLine(); }
-
-    /// <summary>Shows the accent line while the pointer is on the handle or dragging it. Both lines keep their theme brushes.</summary>
-    void LightSplitLine() =>
-        SplitLineActive.Visibility = (_splitHover || _splitDrag) && MediaPane.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-
     void OnSourcesToggle(object sender, RoutedEventArgs e)
     {
         bool on = SourcesToggle.IsChecked == true;
-        SourcesColumn.Width = new GridLength(on ? 264 : 0);
         BinFolders.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        FitParts();
     }
 
     // ---- Service picker ----
@@ -1219,8 +1196,7 @@ public sealed partial class ShowPage : Page
         var keys = string.Join(",", screens.Select(x => x.Key + x.IsEnabled + x.Look));
         if (keys == _stageKeys) return;
         _stageKeys = keys;
-        StageScreensPanel.Children.Clear();
-        foreach (var sc in screens) StageScreensPanel.Children.Add(StagePicker(sc));
+        StageScreensPanel.ItemsSource = screens.Select(StagePicker).ToList();
     }
 
     /// <summary>

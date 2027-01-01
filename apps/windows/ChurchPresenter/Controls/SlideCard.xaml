@@ -23,7 +23,10 @@
             <Grid x:Name="WordsTile" x:Load="{x:Bind ShowsWords(Words, Item), Mode=OneWay}" Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}" CornerRadius="{StaticResource ThumbCornerRadius}">
                 <!-- Keeps the tile 16:9 at any card width, like the thumbnail. -->
                 <Viewbox Stretch="Uniform"><Rectangle Width="320" Height="180" /></Viewbox>
+                <!-- The words get smaller and larger with the card, so a small card has the same words on it. -->
+                <Viewbox Stretch="Uniform"><Grid Width="208" Height="117">
                 <TextBlock Text="{x:Bind Item.Slide.Text, Mode=OneWay}" Visibility="{x:Bind Item.TextVisibility, Mode=OneWay}" FontSize="{x:Bind Item.Slide.Item.ThumbFontSize, Mode=OneWay}" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="14,10" />
+                </Grid></Viewbox>
                 <StackPanel Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{x:Bind Item.MediaVisibility, Mode=OneWay}">
                     <FontIcon Glyph="{x:Bind Item.Slide.Item.Icon, Mode=OneWay}" FontSize="22" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock Text="{x:Bind Item.TableText, Mode=OneWay}" Style="{StaticResource BodyStrongTextBlockStyle}" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" />
@@ -62,7 +65,7 @@
                 <TextBlock Text="{x:Bind Item.NumberText, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="White" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon Glyph="&#xE7BA;" FontSize="12" Foreground="{ThemeResource SystemFillColorCautionBrush}" Visibility="{x:Bind Item.MissingVisibility, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" MaxWidth="150" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock x:Name="Caption" Text="{x:Bind Item.CardCaption, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="#E6FFFFFF" MaxWidth="150" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                     <!-- The group key, on the group's first card: pressing it on the Show page jumps here. -->
                     <Border x:Name="GroupKeyCap" Visibility="{x:Bind KeyVisibility(Item.GroupKey, ShowGroupKey), Mode=OneWay}" BorderBrush="#99FFFFFF" BorderThickness="1" CornerRadius="3" Padding="4,0" MinWidth="18" VerticalAlignment="Center"
                             AutomationProperties.Name="{x:Bind Item.GroupKey, Mode=OneWay}">

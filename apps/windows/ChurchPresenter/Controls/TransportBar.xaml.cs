@@ -6,7 +6,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace ChurchPresenter.Controls;
 
 /// <summary>
-/// The player of the Show page. Media that an operator follows has controls: one video or song with its slider, or two in a line each. Of a
+/// The player of the Show page. Media that an operator follows has controls: one video or song with its slider, or two in a line each,
+/// which stand side by side with their sliders in a wide column. Of a
 /// background that plays again and again it shows only the name, because nobody touches it during a song; its pause is in the menu of the
 /// Media button. <see cref="LiveState.Players"/> says which is which. Ensures: the height is the same in every state.
 /// </summary>
@@ -14,10 +15,12 @@ public sealed partial class TransportBar : UserControl
 {
     readonly LiveState _live = LiveState.Current;
     readonly List<TransportSource> _watched = [];
+    bool _wide;
 
     public TransportBar()
     {
         InitializeComponent();
+        Ui.WhenWide(this, 536, wide => { _wide = wide; Update(); });
         Loaded += (_, _) => { _live.OutputChanged += Update; _live.PropertyChanged += OnLiveProperty; Update(); };
         Unloaded += (_, _) => { _live.OutputChanged -= Update; _live.PropertyChanged -= OnLiveProperty; Watch([]); };
     }
@@ -42,8 +45,12 @@ public sealed partial class TransportBar : UserControl
     {
         if (!IsLoaded) return;
         var (players, loops) = (_live.Players(), _live.Backgrounds());
-        First.Show(players.ElementAtOrDefault(0), players.Count > 1);
-        Second.Show(players.ElementAtOrDefault(1), small: true);
+        bool beside = _wide && players.Count > 1;
+        Beside.Width = new(beside ? 1 : 0, GridUnitType.Star);
+        Grid.SetRow(Second, beside ? 0 : 1);
+        Grid.SetColumn(Second, beside ? 1 : 0);
+        First.Show(players.ElementAtOrDefault(0), players.Count > 1 && !beside);
+        Second.Show(players.ElementAtOrDefault(1), small: !beside);
         bool background = players.Count == 0 && loops.Count > 0;
         Loops.Visibility = Ui.Vis(background);
         if (background)

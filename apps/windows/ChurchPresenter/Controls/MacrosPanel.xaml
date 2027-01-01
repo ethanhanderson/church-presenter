@@ -124,6 +124,11 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <!-- In a wide column the filter stands beside the collection. -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="Beside" Width="0" />
+        </Grid.ColumnDefinitions>
         <!-- Which collection shows, a new macro, and the view: the controls ProPresenter puts around its macro grid. -->
         <Grid Padding="12,8,12,4" ColumnSpacing="8">
             <Grid.ColumnDefinitions>
@@ -177,13 +182,13 @@
                         AutomationProperties.Name="Filter macros" AutomationProperties.AutomationId="MacroFilter" />
 
         <!-- Click runs a macro; right-click stops, undoes, edits, groups or copies it. -->
-        <ItemsView x:Name="MacroList" Grid.Row="2" Padding="12,4,12,12" ItemTemplate="{StaticResource MacroCardTemplate}" SelectionMode="None"
+        <ItemsView x:Name="MacroList" Grid.Row="2" Grid.ColumnSpan="2" Padding="12,4,12,12" ItemTemplate="{StaticResource MacroCardTemplate}" SelectionMode="None"
                    IsItemInvokedEnabled="True" ItemInvoked="OnMacroInvoked" AutomationProperties.Name="Macros" AutomationProperties.AutomationId="MacroList">
             <ItemsView.Layout>
                 <UniformGridLayout MinItemWidth="84" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
             </ItemsView.Layout>
         </ItemsView>
-        <TextBlock x:Name="EmptyText" Grid.Row="2" Text="No macros in this collection" Style="{StaticResource SecondaryCaptionTextStyle}"
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Grid.ColumnSpan="2" Text="No macros in this collection" Style="{StaticResource SecondaryCaptionTextStyle}"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
     </Grid>
 </UserControl>

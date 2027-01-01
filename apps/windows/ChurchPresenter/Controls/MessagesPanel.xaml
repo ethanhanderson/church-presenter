@@ -51,7 +51,7 @@
     <StackPanel x:Name="Root" Spacing="8" Background="Transparent">
     <ItemsRepeater x:Name="MessageList" local:ShownItems.Source="{x:Bind Live.Messages}">
         <ItemsRepeater.Layout>
-            <StackLayout Spacing="8" />
+            <local:CardRows LeastWidth="280" />
         </ItemsRepeater.Layout>
         <ItemsRepeater.ItemTemplate>
             <DataTemplate x:DataType="data:ShowMessage">

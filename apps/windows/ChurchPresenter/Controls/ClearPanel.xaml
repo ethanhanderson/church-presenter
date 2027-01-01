@@ -5,7 +5,8 @@
     xmlns:data="using:ChurchPresenter.Data"
     xmlns:controls="using:ChurchPresenter.Controls">
     <!--
-        Six buttons that never move. The two that an operator needs most are the large ones. A family of layers has the accent fill while one
+        Six buttons in two rows of three. In a wide column the second row stands to the right of the first, and nothing else changes.
+        The two that an operator needs most are the large ones. A family of layers has the accent fill while one
         of its layers is on air, and its icon is a lock while one of those is locked. One icon and one word is all that a button has.
     -->
     <Grid x:Name="Keys" ColumnSpacing="6" RowSpacing="6" AutomationProperties.Name="Clear" AutomationProperties.AutomationId="ClearPanel">
@@ -87,47 +88,38 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        <!-- PutInRows makes the columns and the rows. -->
         <Button x:Name="SlidesKey" Grid.ColumnSpan="2" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearSlides">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon x:Name="SlidesIcon" FontSize="20" />
                 <TextBlock Text="Slides" />
             </StackPanel>
         </Button>
-        <Button x:Name="MediaKey" Grid.Column="2" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearMedia">
+        <Button x:Name="MediaKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearMedia">
             <StackPanel Spacing="3">
                 <FontIcon x:Name="MediaIcon" FontSize="18" />
                 <TextBlock Text="Media" FontSize="12" />
             </StackPanel>
         </Button>
-        <Button x:Name="GraphicsKey" Grid.Column="3" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearGraphics">
+        <Button x:Name="GraphicsKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearGraphics">
             <StackPanel Spacing="3">
                 <FontIcon x:Name="GraphicsIcon" FontSize="18" />
                 <TextBlock Text="Graphics" FontSize="12" />
             </StackPanel>
         </Button>
-        <Button x:Name="AllKey" Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAllButton">
+        <Button x:Name="AllKey" Grid.ColumnSpan="2" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAllButton">
             <StackPanel Orientation="Horizontal" Spacing="8">
                 <FontIcon x:Name="AllIcon" Glyph="&#xE75C;" FontSize="20" />
                 <TextBlock x:Name="AllText" Text="Clear all" />
             </StackPanel>
         </Button>
-        <Button x:Name="AudioKey" Grid.Row="1" Grid.Column="2" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAudio">
+        <Button x:Name="AudioKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAudio">
             <StackPanel Spacing="3">
                 <FontIcon x:Name="AudioIcon" FontSize="18" />
                 <TextBlock Text="Audio" FontSize="12" />
             </StackPanel>
         </Button>
-        <Button x:Name="UndoKey" Grid.Row="1" Grid.Column="3" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="UndoClearButton">
+        <Button x:Name="UndoKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="UndoClearButton">
             <StackPanel Spacing="3">
                 <FontIcon x:Name="UndoIcon" Glyph="&#xE7A7;" FontSize="18" />
                 <TextBlock x:Name="UndoText" Text="Undo" FontSize="12" />

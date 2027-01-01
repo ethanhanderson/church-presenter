@@ -210,11 +210,7 @@ public sealed partial class ShowPage
         MediaGrid.Layout = table ? new StackLayout { Spacing = 2 } : _binGridLayout;
         MediaGrid.ItemTemplate = table ? (DataTemplate)Resources["MediaRowTemplate"] : _binGridTemplate;
         ShowSizes();
-    }
-
-    void OnBinSizeChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        if (MediaGrid?.Layout is UniformGridLayout g) g.MinItemWidth = e.NewValue;
+        SizeMediaCards();
     }
 
     static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";

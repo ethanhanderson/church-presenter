@@ -32,7 +32,8 @@ static class LibrarySettings
 {
     /// <summary>The transitions with a star and the last ones that were used.</summary>
     sealed record Gallery(string[] Favorites, string[] Recent);
-    sealed record AppSettings(ElementTheme Theme);
+    /// <param name="LiveShare">See <see cref="ShowSpace.LiveShare"/>.</param>
+    sealed record AppSettings(ElementTheme Theme, double? LiveShare = null);
     /// <summary>How the last song from text was made.</summary>
     sealed record SongSettings(int Lines, bool TitleSlide, Guid? Folder);
     sealed record ShowSettings(Guid Plan, bool PlayThrough, bool Shuffle, ScriptureOptions Scripture, string[] Passages, bool Continuous = false);
@@ -54,7 +55,7 @@ static class LibrarySettings
     {
         var live = LiveState.Current;
         StoredSetting Row(string key, object value) => new() { Key = key, Json = ContentJson.Write(value) };
-        yield return Row("app", new AppSettings(App.Theme));
+        yield return Row("app", new AppSettings(App.Theme, ShowSpace.LiveShare));
         yield return Row("show", new ShowSettings(Plans.Current.Id, live.PlayThrough, live.Shuffle, ScriptureOptions.Last, [.. Scripture.Recent], live.Continuous));
         yield return Row("media", MediaSettings.Current);
         yield return Row("screens", live.ScreenStates.Select(s => new ScreenSetting(s.Key!, s.Look, s.Enabled, s.Name, s.Group, s.OldNames, s.Background)).ToArray());
@@ -80,7 +81,7 @@ static class LibrarySettings
 
     /// <summary>
     /// Puts the stored settings back. Requires: the library's content is loaded. Returns the service that was open. Ensures: what has no row goes back to
-    /// its start, except for the color mode and the sound, which belong to the computer.
+    /// its start, except for the color mode, the width of the live column and the sound, which belong to the computer.
     /// </summary>
     public static Guid? Apply(IReadOnlyDictionary<string, string> rows)
     {
@@ -90,7 +91,7 @@ static class LibrarySettings
             if (!rows.TryGetValue(key, out var json)) return null;
             try { return ContentJson.Read<T>(json); } catch (Exception e) when (e is JsonException or NotSupportedException) { return null; }
         }
-        if (Get<AppSettings>("app") is { } app) App.Theme = app.Theme;
+        if (Get<AppSettings>("app") is { } app) { App.Theme = app.Theme; ShowSpace.Restore(app.LiveShare); }
         ApplyScreens(Get<ScreenSetting[]>("screens") ?? [], Get<ComputerScreens>("outputs") ?? new(true, []));
         if (Get<LayerSetting[]>("layers") is { } layers) live.RestoreLayers(layers);
         foreach (var name in Get<string[]>("macros") ?? []) live.MacroCollections.Add(name);

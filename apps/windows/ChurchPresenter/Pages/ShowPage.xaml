@@ -203,16 +203,17 @@
         Two stacked panes, as in ProPresenter: the show (outline and slides) on top and the media pane below,
         each with its own sidebar and its own bar. The live column on the right spans both.
     -->
-    <Grid>
+    <Grid x:Name="Parts">
+        <!-- The sizes here are only a start: FitParts sets them from the size of the window. -->
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="SidebarColumn" Width="264" />
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="336" />
+            <ColumnDefinition x:Name="LiveColumn" Width="336" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
             <RowDefinition Height="*" MinHeight="240" />
             <RowDefinition Height="Auto" />
-            <RowDefinition x:Name="BinRow" Height="300" MinHeight="0" />
+            <RowDefinition x:Name="BinRow" Height="300" MinHeight="160" />
         </Grid.RowDefinitions>
 
         <!-- ===== Left: the service picker and outline. Live scripture is in the title bar search, so it is one key away on every page. ===== -->
@@ -656,7 +657,6 @@
         <!-- Accent on hover and while dragging, as the WinUI Profiler's splitter does. In high contrast the accent brush is the system highlight. -->
         <Rectangle x:Name="SplitLineActive" Grid.Row="2" Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top" Canvas.ZIndex="9" Fill="{ThemeResource MarkBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
         <tk:GridSplitter x:Name="BinSplitter" Grid.Row="1" Grid.ColumnSpan="2" Height="9" Margin="0,-4,0,-5" Canvas.ZIndex="10" ResizeDirection="Rows" ResizeBehavior="PreviousAndNext" IsThumbVisible="False" Background="Transparent"
-                         PointerEntered="OnSplitterEnter" PointerExited="OnSplitterExit" PointerPressed="OnSplitterDown" PointerReleased="OnSplitterUp" PointerCaptureLost="OnSplitterUp"
                          AutomationProperties.Name="Resize the media pane">
             <tk:GridSplitter.Resources>
                 <SolidColorBrush x:Key="SizerBaseBackgroundPointerOver" Color="Transparent" />
@@ -893,6 +893,16 @@
             </Grid>
         </Grid>
 
+        <!-- The handle of the live column: the same line, upright. Most of it is over the padding of the column, so it is not in the way of the scroll bar of the slides. -->
+        <Rectangle x:Name="LiveLineActive" Grid.Column="2" Grid.RowSpan="3" Width="1" HorizontalAlignment="Left" Canvas.ZIndex="9" Fill="{ThemeResource MarkBrush}" IsHitTestVisible="False" Visibility="Collapsed" />
+        <tk:GridSplitter x:Name="LiveSplitter" Grid.Column="2" Grid.RowSpan="3" Width="9" Margin="-2,0,0,0" HorizontalAlignment="Left" Canvas.ZIndex="10" ResizeDirection="Columns" ResizeBehavior="PreviousAndCurrent" IsThumbVisible="False" Background="Transparent"
+                         DoubleTapped="OnLiveSplitterReset" ToolTipService.ToolTip="Drag to resize. Double-click for the usual width." AutomationProperties.Name="Resize the live column" AutomationProperties.AutomationId="LiveSplitter">
+            <tk:GridSplitter.Resources>
+                <SolidColorBrush x:Key="SizerBaseBackgroundPointerOver" Color="Transparent" />
+                <SolidColorBrush x:Key="SizerBaseBackgroundPressed" Color="Transparent" />
+            </tk:GridSplitter.Resources>
+        </tk:GridSplitter>
+
         <!-- ===== Right: live column ===== -->
         <Grid Grid.Column="2" Grid.RowSpan="3" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,1,0,0">
             <Grid.RowDefinitions>
@@ -900,11 +910,11 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <!--
-                What the operator looks at and clicks all the time. Its height never changes, so nothing in the column moves during a show. The
+                What the operator looks at and clicks all the time. Only another width changes its height, so nothing in the column moves during a show. The
                 first use of each part is a click. The rest is in the menu that opens while the part is held: see HoldMenu.
             -->
             <StackPanel Padding="12" Spacing="8">
-                <controls:LivePreview />
+                <controls:LivePreview x:Name="Preview" />
                 <controls:ClearPanel />
                 <controls:TransportBar />
             </StackPanel>
@@ -915,7 +925,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Grid Padding="4,0,12,0">
+                <Grid x:Name="ScHeader" Padding="4,0,12,0">
                     <SelectorBar x:Name="ScTabs" AutomationProperties.Name="Show controls" SelectionChanged="OnScTabChanged">
                         <SelectorBarItem Tag="audio" ToolTipService.ToolTip="Audio" AutomationProperties.Name="Audio" AutomationProperties.AutomationId="ScAudio"><SelectorBarItem.Icon><FontIcon Glyph="&#xEC4F;" /></SelectorBarItem.Icon></SelectorBarItem>
                         <SelectorBarItem Tag="messages" ToolTipService.ToolTip="Messages" AutomationProperties.Name="Messages" AutomationProperties.AutomationId="ScMessages"><SelectorBarItem.Icon><FontIcon Glyph="&#xE8BD;" /></SelectorBarItem.Icon></SelectorBarItem>
@@ -939,7 +949,9 @@
                                 <TextBlock Text="Stage output is off, so these screens show nothing." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                 <Button Grid.Column="1" Content="Turn on" Click="OnStageOn" AutomationProperties.Name="Turn on the stage output" AutomationProperties.AutomationId="StageTurnOn" />
                             </Grid>
-                            <StackPanel x:Name="StageScreensPanel" Spacing="8" />
+                            <ItemsRepeater x:Name="StageScreensPanel">
+                                <ItemsRepeater.Layout><controls:CardRows LeastWidth="220" /></ItemsRepeater.Layout>
+                            </ItemsRepeater>
                             <TextBox x:Name="StageMessageBox" Header="Stage message" PlaceholderText="Message" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Margin="0,4,0,0"
                                      TextChanged="OnStageTyping" AutomationProperties.AutomationId="StageMessageBox" />
                             <!-- One button follows the state: Show, Update (edited while showing) or Hide (keeps the text). Clear removes it. -->
@@ -965,7 +977,7 @@
                     <ComboBox x:Name="PropCollections" Margin="12,4,12,8" Visibility="Collapsed" HorizontalAlignment="Stretch" SelectionChanged="OnPropCollection" AutomationProperties.AutomationId="PropCollections" AutomationProperties.Name="Prop collection" />
                 <ItemsView x:Name="PanelProps" Grid.Row="1" Padding="12,4,12,12" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnPropInvoked" AutomationProperties.Name="Props">
                     <ItemsView.Layout>
-                        <UniformGridLayout MaximumRowsOrColumns="2" MinItemWidth="136" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
+                        <UniformGridLayout MinItemWidth="130" MinColumnSpacing="8" MinRowSpacing="8" ItemsStretch="Fill" />
                     </ItemsView.Layout>
                     <ItemsView.ItemTemplate>
                         <DataTemplate x:DataType="data:PropItem">

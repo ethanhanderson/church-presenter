@@ -45,6 +45,13 @@ public sealed partial class AudioPanel : UserControl
     public AudioPanel()
     {
         InitializeComponent();
+        Ui.WhenWide(Tools, 520, wide =>
+        {
+            Beside.Width = new(wide ? 1 : 0, GridUnitType.Star);
+            Grid.SetRow(Finds, wide ? 0 : 1);
+            Grid.SetColumn(Finds, wide ? 1 : 0);
+            Finds.Margin = wide ? new(8, 0, 0, 0) : new(0, 8, 0, 0);
+        });
         _sel = new CueSelection(PlaylistView, item => Remove((PlaylistRow)item));
         PlaylistView.ContextFlyout = UndoMenu.Background(Scope);
         Loaded += (_, _) =>

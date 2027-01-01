@@ -37,13 +37,21 @@ A presentation can have a time for each slide, in "Timing…" of its menu, and i
 
 ### Preview, clear buttons and player
 
-The top of the right column has one place for each thing, and its height never changes. A click does the usual thing. To hold a button for a moment opens its menu: go on to a row and let go there, or let go on the button and then click a row. A right-click, a long press and the Down key open the same menu. Nothing happens when you let go beside the menu.
+The top of the right column has one place for each thing. Nothing there moves while you work: only another width of the column or the window changes it. A click does the usual thing. To hold a button for a moment opens its menu: go on to a row and let go there, or let go on the button and then click a row. A right-click, a long press and the Down key open the same menu. Nothing happens when you let go beside the menu.
 
 - **Clear buttons:** each layer belongs to one of four, by its kind. **Slides** has the slides, layers of slides and the stage. **Media** has media, video, shaders and colors. **Graphics** has messages, props, announcements and text layers. **Audio** has songs. A button is lit while one of its layers is on, and its icon is a lock while one of those is locked. A click clears them, and locked layers stay. Its menu has one row for each layer that is on, with its lock. That row also clears a locked layer.
 - **Clear all:** its menu has your clear groups. While the pointer is on a row, the preview fades what the row would clear.
 - **Undo** brings back what the last clear took away. Its menu has the last moments and the output history.
 - **Preview:** hold it to show another screen there, to open it in its own window, or for the screen settings. The name of the screen is on the picture only when it is not the first audience screen.
-- **Player:** a video or a song that ends has play, the time left and a slider. With two of them, each has one line. A video that plays again and again has only its name there; to pause it, hold Media. The menu of the play button has the jumps and what happens at the end.
+- **Player:** a video or a song that ends has play, the time left and a slider. With two of them, each has one line, or its own slider when the column is wide. A video that plays again and again has only its name there; to pause it, hold Media. The menu of the play button has the jumps and what happens at the end.
+
+### Room for each part
+
+Drag the left edge of the right column to change its width, or select that edge and press the Left and Right keys. A double-click gives the usual width back. The app keeps the width as a part of the window, for this computer, so the same choice fits on a laptop and on a large display. The slides always keep room for two cards in a row.
+
+- **Clear buttons** stay in two rows of three. When the column is wide enough for all six, they are in one row, in the same order.
+- **Timers, messages, props, stage screens and macros** use as many columns as fit. In a wide column, the tabs also have their names.
+- **Slides and media** fill their rows. In a small window the cards are smaller, so that more of them show. The sliders under them still set the size.
 
 ### Layers of slides
 

@@ -10,13 +10,16 @@ namespace ChurchPresenter.Controls;
 /// <summary>
 /// The clear buttons of the Show page: one for each <see cref="LayerFamily"/>, Clear all, and Undo. A click clears what is not locked. The
 /// menu of a held button has the rest: each layer with its lock, the clear groups, the audio inputs, the output history and the set-up.
-/// Ensures: the buttons are the same, and in the same place, with any number of layers and groups.
+/// Ensures: the buttons are the same, and in the same place, with any number of layers and groups. Only a column with room for all six in one
+/// row, which the user makes, changes their places.
 /// </summary>
 public sealed partial class ClearPanel : UserControl
 {
     const string LockGlyph = "\uE72E", UnlockGlyph = "\uE785";
     /// <summary>More groups than this stand in two columns, so the menu stays short enough to reach each one.</summary>
     const int OneColumn = 5;
+    /// <summary>From this width, the six buttons stand in one row, and each word still has its room.</summary>
+    const double OneRow = 536;
 
     sealed record Key(LayerFamily Family, Button Button, FontIcon Icon, string Glyph);
 
@@ -26,6 +29,8 @@ public sealed partial class ClearPanel : UserControl
     public ClearPanel()
     {
         InitializeComponent();
+        PutInRows(false);
+        Ui.WhenWide(this, OneRow, PutInRows);
         _keys =
         [
             new(LayerFamily.Slides, SlidesKey, SlidesIcon, "\uE8A5"), new(LayerFamily.Media, MediaKey, MediaIcon, "\uE714"),
@@ -37,6 +42,20 @@ public sealed partial class ClearPanel : UserControl
         _ = new HoldMenu(UndoKey, _live.Undo, FillUndo, FlyoutPlacementMode.BottomEdgeAlignedRight);
         Loaded += (_, _) => { _live.OutputChanged += Update; Shortcuts.Changed += Update; _live.Layers.CollectionChanged += OnLayers; Update(); };
         Unloaded += (_, _) => { _live.OutputChanged -= Update; Shortcuts.Changed -= Update; _live.Layers.CollectionChanged -= OnLayers; };
+    }
+
+    /// <summary>Each row has four places: a large button takes two.</summary>
+    void PutInRows(bool one)
+    {
+        Keys.ColumnDefinitions.Clear();
+        Keys.RowDefinitions.Clear();
+        for (int i = 0; i < (one ? 8 : 4); i++) Keys.ColumnDefinitions.Add(new());
+        for (int i = 0; i < (one ? 1 : 2); i++) Keys.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        foreach (var (key, row, column) in new[] { (SlidesKey, 0, 0), (MediaKey, 0, 2), (GraphicsKey, 0, 3), (AllKey, 1, 0), (AudioKey, 1, 2), (UndoKey, 1, 3) })
+        {
+            Grid.SetRow(key, one ? 0 : row);
+            Grid.SetColumn(key, one ? row * 4 + column : column);
+        }
     }
 
     void OnLayers(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => DispatcherQueue.Post(Update);

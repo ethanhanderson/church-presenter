@@ -5,9 +5,9 @@ using ChurchPresenter.Storage;
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// The settings that belong to this computer and not to a workspace: the displays, the sound devices, the MIDI devices, the remote control and the
-/// color mode. All workspaces of the computer share them, so a new one shows on the same projector at once. They are in one file in the home of the
-/// workspaces. Each library keeps a copy, which counts on a computer that has no such file yet.
+/// The settings that belong to this computer and not to a workspace: the displays, the sound devices, the MIDI devices, the remote control, the
+/// color mode and the width of the live column. All workspaces of the computer share them, so a new one shows on the same projector at once. They
+/// are in one file in the home of the workspaces. Each library keeps a copy, which counts on a computer that has no such file yet.
 ///
 /// A library that is opened by its folder, as a test does, neither reads nor changes the file. The stream keys are in Windows, by the id of the
 /// stream, so a stream of one workspace has no key in another one. UI thread.

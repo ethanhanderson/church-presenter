@@ -25,6 +25,13 @@ public sealed partial class SlideCard : UserControl
 
     public SlideCard() => InitializeComponent();
 
+    /// <summary>On a small card the caption gives way to the number and the group key, which are beside it.</summary>
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size room)
+    {
+        if (!double.IsInfinity(room.Width)) Caption.MaxWidth = Math.Clamp(Math.Floor(room.Width) - 68, 60, 150);
+        return base.MeasureOverride(room);
+    }
+
     static void OnWordsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
         ((SlideCard)d).Thumb.Visibility = (bool)e.NewValue ? Visibility.Collapsed : Visibility.Visible;
 

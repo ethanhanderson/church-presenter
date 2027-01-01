@@ -359,6 +359,7 @@ public sealed class WorkspaceTests
         Open();
         Live.SetOutputs(Live.FindScreen("main")!, [output]);
         AudioSetup.Current.TransitionSeconds = 7;
+        ShowSpace.LiveShare = 0.3;
         var own = Live.AddScreen(ScreenGroup.Audience);
         var key = own.Key;
         Live.SetOutputs(own, [output with { Id = Guid.NewGuid(), Display = "wall" }]);
@@ -368,10 +369,13 @@ public sealed class WorkspaceTests
         Assert.IsFalse(Setup.IsWaiting, "the computer is set up");
         Assert.AreEqual(output, Live.FindScreen("main")!.Outputs.Single());
         Assert.AreEqual(7, AudioSetup.Current.TransitionSeconds);
+        Assert.AreEqual(0.3, ShowSpace.LiveShare, "the width of the live column");
         Assert.IsNull(Live.FindScreen(key));
         // What changes here counts in the first one too, also that a display is taken away.
         Live.SetOutputs(Live.FindScreen("main")!, []);
+        ShowSpace.LiveShare = null;
         Open("--workspace", first);
+        Assert.IsNull(ShowSpace.LiveShare, "the usual width again");
         Assert.IsEmpty(Live.FindScreen("main")!.Outputs);
         Assert.AreEqual("wall", Live.FindScreen(key)!.Outputs.Single().Display, "a screen of one workspace keeps its display");
         // One display shows one screen. A workspace that takes it for its own screen takes it from a screen that only the other one has.
