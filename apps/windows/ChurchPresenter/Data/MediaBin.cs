@@ -87,7 +87,7 @@ public sealed class BinItem : Observable, ISelectable
         : string.Join(" · ", new[] { Kind == MediaKind.Image ? "Image" : Loop ? "Loop" : "Video", IsMissing ? "file missing" : IsUnreadable ? "cannot be read" : Size }.Where(x => x.Length > 0));
     public string Line => IsMissing ? "File missing" : IsUnreadable ? "Cannot be read" : Detail;
     /// <summary>The file is here, but Windows finds no picture and no sound in it: it is damaged, or it needs a codec.</summary>
-    public bool IsUnreadable => Content is null && Input.Length == 0 && !IsMissing && File.Length > 0 && (IsAudio ? FileSeconds <= 0 : Width == 0 && Picture.Length == 0);
+    public bool IsUnreadable => Content is null && Input.Length == 0 && !IsMissing && File.Length > 0 && FileSeconds <= 0 && (IsAudio || Width == 0 && Picture.Length == 0);
     public Visibility MissingVisibility => IsMissing ? Visibility.Visible : Visibility.Collapsed;
     public string SpokenName => IsMissing ? $"{Name}, file missing" : IsUnreadable ? $"{Name}, cannot be read" : IsLive ? $"{Name}, {(IsAudio ? "playing" : "on screen")}" : Name;
 

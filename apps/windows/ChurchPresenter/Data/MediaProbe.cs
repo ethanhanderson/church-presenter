@@ -1,6 +1,8 @@
 using ChurchPresenter.Storage;
 using Windows.Graphics.Imaging;
+using Windows.Media.Core;
 using Windows.Media.Editing;
+using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
@@ -37,7 +39,14 @@ public static class MediaProbe
                         return (new MediaFacts(0, (int)image.Width, (int)image.Height), new MediaTags());
                     default:
                         var video = await f.Properties.GetVideoPropertiesAsync();
-                        return (new MediaFacts(video.Duration.TotalSeconds, (int)video.Width, (int)video.Height), new MediaTags());
+                        if (video.Width > 0) return (new MediaFacts(video.Duration.TotalSeconds, (int)video.Width, (int)video.Height), new MediaTags());
+                        // The properties of an MKV or a WebM file have no size. The player knows it, or says that it cannot open the file.
+                        using (var source = MediaSource.CreateFromStorageFile(f))
+                        {
+                            await source.OpenAsync();
+                            var picture = new MediaPlaybackItem(source).VideoTracks.FirstOrDefault()?.GetEncodingProperties();
+                            return (new MediaFacts((source.Duration ?? video.Duration).TotalSeconds, (int)(picture?.Width ?? 0), (int)(picture?.Height ?? 0)), new MediaTags());
+                        }
                 }
             }
             catch (Exception e) when (e is not OutOfMemoryException) { return (new MediaFacts(), new MediaTags()); }

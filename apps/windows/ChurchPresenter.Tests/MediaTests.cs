@@ -87,6 +87,38 @@ public sealed class MediaTests
         Assert.AreEqual((2, 4), PlayerFiles.PartOf(text, new BinItem { Kind = MediaKind.Video, FileSeconds = 9, Start = 2, End = 6 }));
     }
 
+    /// <summary>One second of blue, 96 by 54, as an MKV file. The samples have none, and Windows cannot make one.</summary>
+    const string BlueMkv = """
+        GkXfo6NChoEBQveBAULygQRC84EIQoKIbWF0cm9za2FCh4EEQoWBAhhTgGcBAAAAAAACeRFNm3TAv4SCodXdTbuLU6uEFUmpZlOsgaFNu4tTq4QWVK5rU6yBzE27jFOrhBJUw2dTrIIBbE27jFOrhBxTu2tTrIICXewBAAAAAAAAUwAAAAAA
+        AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFUmpZqa/hFqKZDUq17GDD0JATYCETGF2ZldBhExhdmZEiYhAj0AAAAAAABZUrmtAmr+EguBpgK4B
+        AAAAAAAAi9eBAXPFiAAAAAAAAAABnIEAIrWcg3VuZIiBAIaPVl9NUEVHNC9JU08vQVZDg4EBI+ODhAvrwgDgkLCBYLqBNpqBAlWwhFW5gQFV7oEA7AEAAAAAAAACAABjorABZAAK/+EAG2dkAAqscgRGJ+bARAAAAwAEAAADACg8SJYRgAEA
+        BmjoQ48si/34+AASVMNn17+E+lpsqXNzzmPAi2PFiAAAAAAAAAABZ8iZRaOHRU5DT0RFUkSHjExhdmMgbGlieDI2NGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnVAj7+ESS+loueBAKO0gQAAgAAAACxliIEAAl/+
+        6Mn8yy21rvUUtlk6a9pxzCPR0w6vTwWHN/14OzeA2GZj5e3TJaOUgQMgAAAAAAxBmgiNiH///qmWWkCjkoEBkAAAAAAKQZ4QRxBD/wDkgaORgQDIAAAAAAkBnhgmiH//Aa2jkYECWAAAAAAJAZ4YbUh//wGtHFO7a5e/hBptaYu7j7OBALeK
+        94EB8YIByPCBCQ==
+        """;
+
+    /// <summary>The properties that Windows has of an MKV or a WebM file are only its length.</summary>
+    [TestMethod]
+    public void AnMkvFileHasItsSizeAndOnlyADamagedOneCannotBeRead()
+    {
+        Directory.CreateDirectory(_root);
+        var whole = Convert.FromBase64String(BlueMkv);
+        (string Line, MediaFacts Facts) Read(string name, byte[] bytes)
+        {
+            var file = Path.Combine(_root, name);
+            File.WriteAllBytes(file, bytes);
+            var facts = MediaProbe.Read(file, new LibraryPaths(_root), out _);
+            return (new BinItem { Name = name, Kind = MediaKind.Video, File = file, FileSeconds = facts.Seconds, Width = facts.Width, Height = facts.Height }.Meta, facts);
+        }
+        var (line, good) = Read("Blue.mkv", whole);
+        Assert.AreEqual((96, 54), (good.Width, good.Height));
+        Assert.AreEqual(1, good.Seconds, 0.05);
+        Assert.AreEqual("Video · 96×54", line);
+        Assert.AreEqual(("Video · cannot be read", new MediaFacts()), Read("Damaged.mkv", whole[..200]));
+        // An item from before has its length and no size.
+        Assert.IsFalse(new BinItem { Name = "Old", Kind = MediaKind.Video, File = Path.Combine(_root, "Blue.mkv"), FileSeconds = 1 }.IsUnreadable);
+    }
+
     static BinItem Add(string name, MediaType type = MediaType.Video, Guid? folder = null, EndAction end = EndAction.Hold)
     {
         var file = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N") + (type switch { MediaType.Audio => ".mp3", MediaType.Image => ".png", _ => ".mp4" }));
