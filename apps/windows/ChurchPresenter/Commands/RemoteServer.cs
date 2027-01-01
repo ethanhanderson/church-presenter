@@ -52,8 +52,10 @@ static class RemoteServer
 
     public static void Start(Microsoft.UI.Dispatching.DispatcherQueue queue) => Start(work =>
     {
+        // "Next" for a service must not go live in the service of another workspace.
+        var root = AppLibrary.Folder;
         var done = new TaskCompletionSource<HttpReply>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!queue.TryEnqueue(async () => { try { done.SetResult(await work()); } catch (Exception e) { done.SetException(e); } })) done.SetException(new CommandException("not-open", "The app is closing."));
+        if (!queue.TryEnqueue(async () => { try { if (root != AppLibrary.Folder) throw AgentCommands.Left(); done.SetResult(await work()); } catch (Exception e) { done.SetException(e); } })) done.SetException(new CommandException("not-open", "The app is closing."));
         return done.Task;
     });
 

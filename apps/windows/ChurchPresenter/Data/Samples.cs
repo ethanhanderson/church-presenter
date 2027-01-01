@@ -144,19 +144,17 @@ static class Samples
     /// </summary>
     public static void Seed(LibraryStore store, MediaStore media)
     {
-        LiveState.Current.Reset();
-        AddFolders();
+        AppLibrary.Read(() => { LiveState.Current.Reset(); AddFolders(); });
         AddFolderRows(store);
         FilesFor(store, media)();
-        MediaBin.Reload();
-        Fill(LiveState.Current, library: true, longNames: false);
+        AppLibrary.Read(() => { MediaBin.Reload(); Fill(LiveState.Current, library: true, longNames: false); });
         if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
     }
 
     /// <summary>Fills a new library with only what every church needs: themes, groups, looks and layouts, and one empty service. New presentations start with the first theme.</summary>
     public static void SeedEmpty()
     {
-        ShowEmpty();
+        AppLibrary.Read(ShowEmpty);
         if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
     }
     const string EmptyService = "New service";
@@ -270,13 +268,12 @@ static class Samples
         live.FillService(Plans.Current);
     }
 
-    /// <summary>What every library starts with. It has no songs, no media and nothing with a made-up name.</summary>
+    /// <summary>What every library starts with. It has no songs, no media, no backgrounds and nothing with a made-up name.</summary>
     static void FillStart(LiveState live)
     {
         foreach (var t in ThemeCatalog.Samples()) ThemeCatalog.All.Add(t);
         GroupCatalog.All.AddRange(GroupCatalog.Samples());
         LabelCatalog.All.AddRange(LabelCatalog.Samples());
-        ShaderCatalog.All.AddRange(ShaderCatalog.Samples());
         MaskCatalog.All.AddRange(MaskCatalog.Samples());
         MediaBin.ShowContent();
         StageLayout.All.AddRange(StageLayout.Samples());
@@ -298,6 +295,7 @@ static class Samples
     {
         Join(PropCatalog.All, PropCatalog.Samples());
         Join(VideoInputs.All, VideoInputs.Samples());
+        Join(ShaderCatalog.All, ShaderCatalog.Samples());
         MediaBin.ShowContent();
         FillTimersAndMessages(live, library);
         foreach (var list in new AudioPlaylist[]

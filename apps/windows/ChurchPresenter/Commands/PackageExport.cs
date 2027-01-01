@@ -97,7 +97,8 @@ sealed class PackageExport
     /// <summary>Writes the package on another thread. Throws what a disk throws; the file is then not there.</summary>
     public async Task WriteAsync(string file, bool withMedia = true, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
-        using var job = LongJobs.Begin("An export");
+        using var job = LongJobs.Begin("An export", cancel);
+        cancel = job.Token;
         var media = withMedia ? _items.Where(i => i.File.Length > 0).DistinctBy(i => i.Media!.Sha256).ToDictionary(i => i.Media!.Sha256, i => i.File) : [];
         var head = new Package.Head(Package.Format, Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "", Title, DateTime.UtcNow, _items.Select(i => new Package.Entry(i.Kind.Key, i.Id, i.IsRoot, i.Modified, i.OnlyInService, i.Type,
             i.Media is { } m ? media.ContainsKey(m.Sha256) ? m with { Path = $"media/{m.Sha256}{Path.GetExtension(m.Name).ToLowerInvariant()}" } : m : null)).ToArray());

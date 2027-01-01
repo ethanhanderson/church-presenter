@@ -78,7 +78,10 @@ static class LibrarySettings
         yield return Row("gallery", new Gallery([.. TransitionSettings.Favorites], [.. TransitionSettings.Recent]));
     }
 
-    /// <summary>Puts the stored settings back. Requires: the library's content is loaded. Returns the service that was open.</summary>
+    /// <summary>
+    /// Puts the stored settings back. Requires: the library's content is loaded. Returns the service that was open. Ensures: what has no row goes back to
+    /// its start, except for the color mode and the sound, which belong to the computer.
+    /// </summary>
     public static Guid? Apply(IReadOnlyDictionary<string, string> rows)
     {
         var live = LiveState.Current;
@@ -108,11 +111,11 @@ static class LibrarySettings
         AppLibrary.SetBackupFolder(Get<ComputerBackup>("backup") is { Folder: { } folder } b && b.Computer == Environment.MachineName ? folder : "");
         AgentAccess.Now = Get<AgentAccess.Setting>("agents") ?? new(Edit: true, Live: false);
         Remote.Now = Get<Remote.Setting>("remote") ?? Remote.Usual;
-        if (Get<ShowSettings>("show") is not { } show) return null;
+        var show = Get<ShowSettings>("show") ?? new(default, false, false, new(), []);
         (live.PlayThrough, live.Shuffle, live.Continuous, ScriptureOptions.Last) = (show.PlayThrough, show.Shuffle, show.Continuous, show.Scripture ?? new());
         Scripture.Recent.Clear();
         foreach (var p in show.Passages ?? []) Scripture.Recent.Add(p);
-        return show.Plan;
+        return rows.ContainsKey("show") ? show.Plan : null;
     }
 
     static void ApplyScreens(ScreenSetting[] rows, ComputerScreens here)

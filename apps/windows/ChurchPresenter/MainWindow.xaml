@@ -35,27 +35,10 @@
                 <FontIconSource Glyph="&#xE7F4;" FontFamily="{StaticResource Icons}" />
             </TitleBar.IconSource>
             <TitleBar.Content>
-                <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <!-- Which workspace is open, always on screen: an operator must see at once that this is not the demo. -->
-                <DropDownButton x:Name="WorkspaceButton" Height="32" Padding="12,0" VerticalAlignment="Center" AutomationProperties.AutomationId="WorkspaceButton">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon Glyph="&#xE8F1;" FontSize="16" />
-                        <TextBlock x:Name="WorkspaceText" MaxWidth="160" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock x:Name="WorkspaceNote" Style="{StaticResource SecondaryCaptionTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
-                    </StackPanel>
-                    <DropDownButton.Flyout>
-                        <MenuFlyout x:Name="WorkspaceMenu" Placement="BottomEdgeAlignedLeft" Opening="OnWorkspaceMenuOpening" />
-                    </DropDownButton.Flyout>
-                </DropDownButton>
                 <!-- Search is also the live scripture lookup: a typed reference ("jn 3:16") shows the passage with the one
                      action it needs live, adding it to the selected item. Planned passages are added from the outline. -->
                 <AutoSuggestBox
                     x:Name="Search"
-                    Grid.Column="1"
                     Margin="0,0,8,0"
                     MinWidth="312"
                     MaxWidth="620"
@@ -93,7 +76,6 @@
                         </DataTemplate>
                     </AutoSuggestBox.ItemTemplate>
                 </AutoSuggestBox>
-                </Grid>
             </TitleBar.Content>
             <TitleBar.RightHeader>
                 <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="0,0,8,0">
@@ -180,7 +162,10 @@
             <InfoBar.ActionButton>
                 <Button x:Name="LibraryBarButton" Click="OnLibraryBarAction" AutomationProperties.AutomationId="LibraryBarAction" />
             </InfoBar.ActionButton>
-            <HyperlinkButton x:Name="LibraryBarFolder" Content="Open the library folder" Click="OnLibraryBarFolder" Margin="-12,-4,0,8" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryBarFolder" />
+            <StackPanel x:Name="LibraryBarLinks" Orientation="Horizontal" Margin="-12,-4,0,8" Visibility="Collapsed">
+                <HyperlinkButton x:Name="LibraryBarOther" Content="Open another workspace" Click="OnLibraryBarOther" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryBarOther" />
+                <HyperlinkButton x:Name="LibraryBarFolder" Content="Open the library folder" Click="OnLibraryBarFolder" Visibility="Collapsed" AutomationProperties.AutomationId="LibraryBarFolder" />
+            </StackPanel>
         </InfoBar>
         <InfoBar x:Name="ScreensBar" IsOpen="False" Visibility="Collapsed" Margin="8,0,8,8" CloseButtonClick="OnScreensBarClosed" AutomationProperties.AutomationId="ScreensBar">
             <InfoBar.ActionButton>

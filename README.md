@@ -115,12 +115,12 @@ Screens, looks, layers, cameras, microphones, recordings, streams and settings d
 
 ## Workspaces
 
-A workspace is a library with a name. Two workspaces share no content, so samples and trials never mix with the real services. The button at the left of the search shows which one is open. Its menu switches to another one, makes a new one, and renames the open one. Settings › Library has the same, and can add a folder that is already there, such as one from another PC.
+A workspace is a library with a name. Two workspaces share no content, so samples and trials never mix with the real services. Settings › Library shows which one is open and renames it. It also opens another one, makes a new one, and adds a folder that is already there, such as one from another PC. The title of the window, in the taskbar and in Alt+Tab, has the name too.
 
-- **A switch** saves everything, closes the window, and starts the app again with the other workspace. An undo, a search, an open tab or a copied slide thus never brings content over. To move something on purpose, export a package and import it in the other workspace.
+- **A switch** saves everything and opens the other workspace in the same window, as a new start does. An undo, a search, an open tab or a copied slide never brings content over. The app reads the other workspace first, so when that one does not open, this one stays as it is. To move something on purpose, export a package and import it in the other workspace.
 - When something is on the screens, records or streams, the app asks before it switches.
-- **Samples** go in a workspace only when you ask for them: "Add samples to try the app with" in "New workspace…". Such a workspace is marked "Demo" wherever its name shows. A new workspace is empty without that.
-- The app opens the workspace that was open last. When its folder is gone, the app stays empty, saves nothing, and says so. The menu then finds the folder in its new place, or opens another workspace.
+- **Samples** go in a workspace only when you ask for them: "Add samples to try the app with" in "New workspace…". Such a workspace is marked "Demo" in the list. Without that, a new workspace is empty. The shader backgrounds of the app, such as Aurora and Waves, are samples too.
+- The app opens the workspace that was open last. When its folder is gone, the app stays empty, saves nothing, and says so. Settings › Library then finds the folder in its new place, or opens another workspace.
 - **What belongs to the PC:** the displays of the screens, the audio devices, the MIDI devices, the remote control and the look of the app are the same in each workspace. All other settings belong to the workspace. Windows keeps the stream key.
 - "Remove from the list" never deletes a folder. To delete a workspace, remove it from the list and then delete its folder.
 

@@ -2,15 +2,33 @@ using ChurchPresenter.Storage;
 
 namespace ChurchPresenter.Data;
 
-/// <summary>The jobs that take a while and that the end of the app would cut off, for the question before it closes. Use it on the UI thread.</summary>
+/// <summary>
+/// The jobs that take a while and that the end of the app, or another workspace, would cut off. The user is asked before that. Use it on the UI thread.
+/// </summary>
 public static class LongJobs
 {
-    sealed class Job(string name) : IDisposable { public string Name { get; } = name; public void Dispose() => _now.Remove(this); }
+    public sealed class Job(string name, CancellationToken cancel) : IDisposable
+    {
+        readonly CancellationTokenSource _stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        public string Name { get; } = name;
+        /// <summary>The job stops when this says so: the one who began it, or the user who leaves.</summary>
+        public CancellationToken Token => _stop.Token;
+        internal void Stop() => _stop.Cancel();
+        public void Dispose() { _now.Remove(this); _stop.Dispose(); }
+    }
     static readonly List<Job> _now = [];
 
     /// <summary>Such as "An export".</summary>
     public static IReadOnlyList<string> Now => _now.Select(j => j.Name).ToList();
-    public static IDisposable Begin(string name) { var job = new Job(name); _now.Add(job); return job; }
+    public static Job Begin(string name, CancellationToken cancel = default) { var job = new Job(name, cancel); _now.Add(job); return job; }
+
+    /// <summary>Stops all jobs, and waits until each one put away what it had begun. False when one still works after 15 seconds.</summary>
+    public static async Task<bool> StopAsync()
+    {
+        foreach (var job in _now.ToList()) job.Stop();
+        for (int i = 0; i < 150 && _now.Count > 0; i++) await Task.Delay(100);
+        return _now.Count == 0;
+    }
 }
 
 /// <summary>
@@ -41,12 +59,12 @@ public static class MediaImport
     {
         if (IsRunning || !MediaBin.CanChange) return [];
         using var cancel = _running = new();
-        using var job = LongJobs.Begin("An import of media");
+        using var job = LongJobs.Begin("An import of media", cancel.Token);
         (File, Number, Count, Progress, Failed) = ("", 0, 0, 0, []);
         Changed?.Invoke();
         try
         {
-            var files = await Task.Run(() => paths.SelectMany(Files).ToList(), cancel.Token);
+            var files = await Task.Run(() => paths.SelectMany(Files).ToList(), job.Token);
             Count = files.Count;
             var (added, failed) = await MediaBin.ImportAsync(files, mediaFolder, audioFolder, (at, part) =>
             {
@@ -54,7 +72,7 @@ public static class MediaImport
                 if (at + 1 == Number && now - _shown < 0.01) return;
                 (File, Number, Progress, _shown) = (Path.GetFileName(files[at]), at + 1, now, now);
                 if (IsRunning) Changed?.Invoke();
-            }, cancel.Token);
+            }, job.Token);
             Failed = failed;
             _ = AppLibrary.RefreshStillsAsync();
             return added;

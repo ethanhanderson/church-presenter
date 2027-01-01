@@ -143,6 +143,8 @@ public sealed partial class LibraryBrowser : UserControl
     LibraryNode _node = null!;
     /// <summary>The folder of songs that was open last. The songs of one service often come from one folder.</summary>
     static string _last = "";
+    /// <summary>The folder of the last visit is one of another library now.</summary>
+    internal static void ForgetFolder() => _last = "";
     TreeViewNode _servicesNode = null!;
     /// <summary>The keys of the nodes that are open, so a rebuilt tree looks the same.</summary>
     readonly HashSet<string> _open = ["folders"];

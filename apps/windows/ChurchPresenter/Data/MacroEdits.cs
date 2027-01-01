@@ -59,6 +59,8 @@ public static class StepCommands
 {
     /// <summary>The steps that the last copy took. They stay in the app: another program has no use for them.</summary>
     public static IReadOnlyList<MacroStep> Copied { get; private set; } = [];
+    /// <summary>Copied steps name the content of their library, so they do not go to another one.</summary>
+    internal static void ForgetCopied() => Copied = [];
 
     /// <summary>The chosen steps in the order of the macro, each If and Repeat with its whole block. An Else or an End alone means nothing, so it is left out.</summary>
     public static List<MacroStep> Whole(Macro m, IEnumerable<MacroStep> chosen)

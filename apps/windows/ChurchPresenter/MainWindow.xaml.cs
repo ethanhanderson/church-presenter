@@ -88,7 +88,7 @@ public sealed partial class MainWindow : Window
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         int w = Math.Min((int)(1600 * scale), (int)(work.Width * 0.94));
         int h = Math.Min((int)(960 * scale), (int)(work.Height * 0.94));
-        if (!TakePlace()) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = Math.Min((int)(1100 * scale), work.Width); p.PreferredMinimumHeight = Math.Min((int)(700 * scale), work.Height); }
 
         _keys = new(Root, Keys);
@@ -206,11 +206,15 @@ public sealed partial class MainWindow : Window
         ShowScreensState();
         FollowWorkspace();
         FollowSetup();
-        if (Setup.IsWaiting && Content is FrameworkElement root)
-        {
-            void Ask(object sender, RoutedEventArgs e) { root.Loaded -= Ask; _ = SetupDialog.ShowAsync(root.XamlRoot); }
-            if (root.IsLoaded) _ = SetupDialog.ShowAsync(root.XamlRoot); else root.Loaded += Ask;
-        }
+        AskSetup();
+    }
+
+    /// <summary>Opens the setup, when the library waits for it.</summary>
+    void AskSetup()
+    {
+        if (!Setup.IsWaiting || Content is not FrameworkElement root) return;
+        void Ask(object sender, RoutedEventArgs e) { root.Loaded -= Ask; _ = SetupDialog.ShowAsync(root.XamlRoot); }
+        if (root.IsLoaded) _ = SetupDialog.ShowAsync(root.XamlRoot); else root.Loaded += Ask;
     }
 
     /// <summary>
@@ -285,6 +289,7 @@ public sealed partial class MainWindow : Window
                 PrimaryButtonText = $"Stop and {verb}", CloseButtonText = to is null ? "Keep open" : "Stay here", DefaultButton = ContentDialogButton.Close, Style = DialogStyle, RequestedTheme = App.Theme,
             };
             if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return false;
+            if (!await LongJobs.StopAsync() && to is not null) { await Tell("It still works", $"{LongJobs.Now.FirstOrDefault()} did not stop yet. Try again in a moment."); return false; }
         }
         while (!AppLibrary.SaveNow())
         {
@@ -306,7 +311,9 @@ public sealed partial class MainWindow : Window
             };
             if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return false;
         }
-        return await EndCaptures(when, verb, to is not null && _live.IsAnythingOn);
+        if (!await EndCaptures(when, verb, to is not null && _live.IsAnythingOn)) return false;
+        if (to is not null) _live.ClearAll();
+        return true;
     }
 
     /// <summary>Asks before the app ends a recording or a stream, and waits until its file is complete. False when the operator wants to stay.</summary>
@@ -389,7 +396,9 @@ public sealed partial class MainWindow : Window
             LibraryBar.IsOpen = true;
         }
         LibraryBarFolder.Visibility = Ui.Vis(AppLibrary.Store is null && Directory.Exists(AppLibrary.Folder));
-        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, AppLibrary.Workspace is { } w ? $"“{w.Name}” did not open" : "Your library did not open", $"{AppLibrary.Problem} The app stays empty until it opens, and saves nothing.{(AppLibrary.Workspace is null ? "" : " The button with its name, at the top, opens another workspace.")}", "Try again", false); return; }
+        LibraryBarOther.Visibility = Ui.Vis(AppLibrary.Store is null && AppLibrary.Workspace is not null);
+        LibraryBarLinks.Visibility = Ui.Vis(AppLibrary.Store is null);
+        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, AppLibrary.Workspace is { } w ? $"“{w.Name}” did not open" : "Your library did not open", $"{AppLibrary.Problem} The app stays empty until it opens, and saves nothing.", "Try again", false); return; }
         if (AppLibrary.SaveError.Length > 0) { Say(InfoBarSeverity.Error, "Your changes are not saved", $"{AppLibrary.SaveError} The app tries again every few seconds. Do not close it until this message goes away.", "Library settings", false); return; }
         if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, AppLibrary.BackupErrorTitle, $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
         if (!_reportRead)
@@ -409,6 +418,7 @@ public sealed partial class MainWindow : Window
         ShowLibraryState();
     }
 
+    void OnLibraryBarOther(object sender, RoutedEventArgs e) => OpenSettings(typeof(LibrarySettingsPage));
     void OnLibraryBarFolder(object sender, RoutedEventArgs e) => Ask.ShowInExplorer(AppLibrary.Folder);
 
     void OnLibraryBarAction(object sender, RoutedEventArgs e)

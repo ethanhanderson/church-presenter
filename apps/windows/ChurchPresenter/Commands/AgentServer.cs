@@ -27,17 +27,24 @@ static class AgentServer
     public static void Start(string libraryRoot, DispatcherQueue ui)
     {
         _stop = new();
-        _ = Listen(AgentProtocol.PipeOf(libraryRoot), ui, _stop.Token);
+        _ = Listen(libraryRoot, ui, _stop.Token);
     }
 
     public static void Stop() { _stop?.Cancel(); _stop = null; }
 
-    static async Task Listen(string name, DispatcherQueue ui, CancellationToken stop)
+    static async Task Listen(string root, DispatcherQueue ui, CancellationToken stop)
     {
-        NamedPipeServerStream? next;
-        // Another program that has this name first could read what agents send, so this one must be the first.
-        try { next = new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, Options | PipeOptions.FirstPipeInstance); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Agents cannot connect: {e.Message}"; App.LogCrash("Agent pipe", e); return; }
+        var name = AgentProtocol.PipeOf(root);
+        NamedPipeServerStream? next = null;
+        for (int tries = 0; next is null; tries++)
+        {
+            // Another program that has this name first could read what agents send, so this one must be the first.
+            try { next = new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, Options | PipeOptions.FirstPipeInstance); }
+            // The user went to another workspace and came back at once, and the pipe of before is not gone yet.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && tries < 20) { await Task.Delay(100).ConfigureAwait(false); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Agents cannot connect: {e.Message}"; App.LogCrash("Agent pipe", e); return; }
+        }
+        Problem = "";
         while (!stop.IsCancellationRequested)
         {
             var pipe = next;
@@ -48,14 +55,14 @@ static class AgentServer
             NamedPipeServerStream? after = null;
             try { after = new(name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte, Options); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Problem = $"Agents cannot connect: {e.Message}"; App.LogCrash("Agent pipe", e); }
-            _ = Task.Run(() => Serve(pipe, ui), CancellationToken.None);
+            _ = Task.Run(() => Serve(pipe, root, ui), CancellationToken.None);
             if (after is null) return;
             next = after;
         }
         next.Dispose();
     }
 
-    static async Task Serve(NamedPipeServerStream pipe, DispatcherQueue ui)
+    static async Task Serve(NamedPipeServerStream pipe, string root, DispatcherQueue ui)
     {
         Interlocked.Increment(ref _busy);
         try
@@ -65,7 +72,7 @@ static class AgentServer
                 using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var line = await ReadLine(pipe, patience.Token).ConfigureAwait(false);
                 if (line is null) return;
-                var answer = await Answer(line, ui).ConfigureAwait(false);
+                var answer = await Answer(line, ui, root).ConfigureAwait(false);
                 await pipe.WriteAsync(Utf8.GetBytes(answer.ToJsonString(Json.Text) + "\n")).ConfigureAwait(false);
                 await pipe.FlushAsync().ConfigureAwait(false);
                 pipe.WaitForPipeDrain();
@@ -99,18 +106,42 @@ static class AgentServer
         return null;
     }
 
-    /// <summary>Does one request. Every problem becomes an answer, so the agent always learns what happened.</summary>
-    internal static async Task<JsonObject> Answer(string line, DispatcherQueue ui)
+    /// <summary>
+    /// Ends an app that runs on a library with no window, and waits until it is gone. False when none answers, or when it has a window: then it goes on.
+    /// </summary>
+    public static async Task<bool> EndOtherAsync(string root, uint process)
+    {
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var app = System.Diagnostics.Process.GetProcessById((int)process);
+            await using (var pipe = new NamedPipeClientStream(".", AgentProtocol.PipeOf(root), PipeDirection.InOut, Options))
+            {
+                await pipe.ConnectAsync(2000, limit.Token);
+                await pipe.WriteAsync(Utf8.GetBytes(new JsonObject { ["v"] = AgentProtocol.Version, ["command"] = "stop" }.ToJsonString() + "\n"), limit.Token);
+                if (await ReadLine(pipe, limit.Token) is not { } answer || JsonNode.Parse(answer)?["ok"]?.GetValue<bool>() != true) return false;
+            }
+            await app.WaitForExitAsync(limit.Token);
+            return true;
+        }
+        catch (ArgumentException) { return true; } // It ended by itself.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException or OperationCanceledException or JsonException) { return false; }
+    }
+
+    /// <summary>Does one request for the library in a folder; null for the one that is open. Every problem becomes an answer, so the agent always learns what happened.</summary>
+    internal static async Task<JsonObject> Answer(string line, DispatcherQueue ui, string? root = null)
     {
         try
         {
             var request = Read(line);
+            if (root is not null) request = request with { Library = root };
             var done = new TaskCompletionSource<JsonNode>();
             if (!ui.TryEnqueue(async () => { try { done.SetResult(await AgentCommands.Run(request)); } catch (Exception e) { done.SetException(e); } }))
                 throw new CommandException("not-open", "The app is closing.");
             return new() { ["ok"] = true, ["result"] = await done.Task.ConfigureAwait(false) };
         }
         catch (CommandException e) { return Error(e.Code, e.Message); }
+        catch (OperationCanceledException) { return Error("stopped", "The user stopped this, so nothing was done."); }
         catch (Exception e)
         {
             App.LogCrash("Agent command", e);

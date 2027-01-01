@@ -2,10 +2,9 @@ using ChurchPresenter.Commands;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
+using ChurchPresenter.Pages.Edit;
 using ChurchPresenter.Storage;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.Storage.Pickers;
@@ -13,58 +12,22 @@ using Microsoft.Windows.Storage.Pickers;
 namespace ChurchPresenter;
 
 /// <summary>
-/// The workspace button of the title bar, and the way to another workspace. A switch closes this window as its close button does and starts the app
-/// again, so no undo step, no open tab and no search can take content of one workspace to another one.
+/// The way to another workspace, for Settings › Library. The other one opens in this window. Nothing of the one before it stays: no undo step, no open tab,
+/// no search and no copied style can take its content to the other one.
 /// </summary>
 public sealed partial class MainWindow
 {
+    /// <summary>The name of the open workspace, in the taskbar and in Alt+Tab. Settings › Library has the rest about it.</summary>
+    void ShowWorkspace() => Title = $"{AppLibrary.Workspace?.Name ?? Path.GetFileName(AppLibrary.Folder)} - ChurchPresenter";
+
     void FollowWorkspace()
     {
         void Later() => DispatcherQueue.TryEnqueue(ShowWorkspace);
         AppLibrary.StatusChanged += Later;
         Closed += (_, _) => AppLibrary.StatusChanged -= Later;
         ShowWorkspace();
-    }
-
-    void ShowWorkspace()
-    {
-        var w = AppLibrary.Workspace;
-        WorkspaceText.Text = w?.Name ?? Path.GetFileName(AppLibrary.Folder);
-        // A name such as "Training" does not say that the content is not real.
-        WorkspaceNote.Text = w is null ? "Folder" : "Demo";
-        WorkspaceNote.Visibility = Ui.Vis(w is null || w.IsDemo && !w.Name.Contains("demo", StringComparison.CurrentCultureIgnoreCase));
-        var kind = w is null ? "Library folder" : w.IsDemo ? "Demo workspace" : "Workspace";
-        AutomationProperties.SetName(WorkspaceButton, $"{kind}: {WorkspaceText.Text}");
-        ToolTipService.SetToolTip(WorkspaceButton, $"{kind}: {WorkspaceText.Text}\n{AppLibrary.Folder}");
-    }
-
-    void OnWorkspaceMenuOpening(object? sender, object e)
-    {
-        void Add(string text, string glyph, Action run, bool on = true)
-        {
-            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph }, IsEnabled = on };
-            item.Click += (_, _) => run();
-            WorkspaceMenu.Items.Add(item);
-        }
-        WorkspaceMenu.Items.Clear();
-        if (AppLibrary.Workspace is not { } now)
-        {
-            WorkspaceMenu.Items.Add(new MenuFlyoutItem { Text = "This window was started for one folder", IsEnabled = false });
-            Add("Open the folder", "\uE8B7", () => Ask.ShowInExplorer(AppLibrary.Folder), Directory.Exists(AppLibrary.Folder));
-            return;
-        }
-        foreach (var w in Workspaces.All())
-        {
-            var note = !w.IsHere ? "Not found" : w.IsDemo ? "Demo" : "";
-            var item = new RadioMenuFlyoutItem { Text = w.Name, GroupName = "Workspace", IsChecked = Workspaces.Same(w.Folder, now.Folder), KeyboardAcceleratorTextOverride = note };
-            AutomationProperties.SetName(item, note.Length > 0 ? $"{w.Name}, {note}" : w.Name);
-            item.Click += (_, _) => _ = SwitchToAsync(w);
-            WorkspaceMenu.Items.Add(item);
-        }
-        WorkspaceMenu.Items.Add(new MenuFlyoutSeparator());
-        Add("New workspace…", "\uE710", () => _ = NewWorkspaceAsync());
-        Add("Rename this workspace…", "\uE8AC", () => _ = RenameWorkspaceAsync(), now.IsHere);
-        Add("Manage workspaces…", "\uE713", () => OpenSettings(typeof(LibrarySettingsPage)));
+        // The title bar control gives the window its own title when it loads.
+        if (Content is FrameworkElement root) root.Loaded += (_, _) => Later();
     }
 
     public async Task NewWorkspaceAsync()
@@ -97,69 +60,87 @@ public sealed partial class MainWindow
         new ContentDialog { XamlRoot = Content.XamlRoot, Title = title, Content = Words(text), CloseButtonText = "OK", Style = DialogStyle, RequestedTheme = App.Theme }.AskAsync(now: true);
 
     /// <summary>
-    /// Opens another workspace in place of this one. Ensures: nothing closes here before the other one is known to be there, all changes are saved,
-    /// and the user agreed when something is live. Each "no" leaves everything as it is.
+    /// Opens another workspace in place of this one, in this window. Ensures: this one closes only when the other one was read, all changes are saved,
+    /// and the user agreed when something is live. Each "no" and each problem leaves everything as it is.
     /// </summary>
     public async Task SwitchToAsync(Workspace to)
     {
         if (Workspaces.Same(to.Folder, AppLibrary.Folder) && to.IsHere) return;
-        if (!to.IsHere) { await FindLost(to); return; }
-        // A window of this computer that has it comes to the front. Another computer does not.
-        if (Workspaces.IsInUse(to.Folder) && AppInstance.GetInstances().All(i => i.Key != AgentProtocol.KeyOf(to.Folder)))
-        {
-            await Tell($"“{to.Name}” is in use", "Another computer or another program has it open. Close it there, and try again.");
-            return;
-        }
+        if (!to.IsHere) { await AddWorkspaceAsync(to); return; }
         if (_closing || _askingClose) return;
         _askingClose = true;
         try
         {
-            if (!await LeaveAsync(to)) return;
-            App.Next = (to, PlaceNow());
-            _closing = true;
-            Close();
+            if (AppInstance.GetInstances().FirstOrDefault(i => !i.IsCurrent && i.Key == AgentProtocol.KeyOf(to.Folder)) is { } other)
+            {
+                // One that works for an agent makes room. One with a window comes to the front, and this window stays too.
+                if (!await AgentServer.EndOtherAsync(to.Folder, other.ProcessId) && await Task.Run(() => Program.HandOver(other, to.Folder))) return;
+            }
+            else if (Workspaces.IsInUse(to.Folder))
+            {
+                await Tell($"“{to.Name}” is in use", "Another computer or another program has it open. Close it there, and try again.");
+                return;
+            }
+            ShowNote($"Opening “{to.Name}”…");
+            var paths = LibraryPaths.Resolve(["--workspace", to.Folder]);
+            try { await AppLibrary.ReadAheadAsync(paths); }
+            catch (Exception x) when (x is LibraryInUseException or LibraryTooNewException || AppLibrary.IsDiskError(x))
+            {
+                await Tell($"“{to.Name}” did not open", x.Message);
+                return;
+            }
+            bool isOpen = false;
+            try
+            {
+                if (!await LeaveAsync(to)) return;
+                if (!await AgentCommands.One.WaitAsync(TimeSpan.FromSeconds(5))) { await Tell("An agent is not finished", $"It still changes this workspace. Open “{to.Name}” again in a moment."); return; }
+                try
+                {
+                    if (Program.Claim(to.Folder) is not null) { await Tell($"“{to.Name}” is in use", "Another window of ChurchPresenter just opened it."); return; }
+                    isOpen = true;
+                    await LeavePage();
+                    App.Switch(paths);
+                }
+                finally { AgentCommands.One.Release(); }
+            }
+            finally { if (!isOpen) AppLibrary.DropAhead(); }
         }
         finally { _askingClose = false; }
     }
 
-    async Task FindLost(Workspace lost)
+    /// <summary>Takes the page out of the window. Ensures: no page listens when the library closes, so none shows or saves a library that is half there.</summary>
+    async Task LeavePage()
     {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = Content.XamlRoot, Title = $"“{lost.Name}” was not found", Content = Words($"It was in {lost.Folder}. Connect its disk and try again, or find the folder if it was moved."),
-            PrimaryButtonText = "Find the folder…", SecondaryButtonText = "Remove from the list", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary, Style = DialogStyle, RequestedTheme = App.Theme,
-        };
-        switch (await dialog.AskAsync(now: true))
-        {
-            case ContentDialogResult.Primary: await AddWorkspaceAsync(lost); break;
-            case ContentDialogResult.Secondary: Ask.Try("Remove from the list", () => Workspaces.Forget(lost)); break;
-        }
+        ContentFrame.Navigate(typeof(Page), null, new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
+        await LeaveBox(); // Unloaded comes after the page is gone.
     }
 
-    // ---- The place of the window ----
-
-    /// <summary>The place for the next window, as an argument of the app.</summary>
-    string PlaceNow()
+    /// <summary>Shows a library that took the place of the one before it, as a new start does.</summary>
+    internal void StartAgain()
     {
-        var (at, size) = (AppWindow.Position, AppWindow.Size);
-        bool full = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
-        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{at.X},{at.Y},{size.Width},{size.Height},{(full ? 1 : 0)}");
-    }
-
-    /// <summary>Puts the window where the one of the last workspace was. False when the start names no place, or one that is on no display now.</summary>
-    bool TakePlace()
-    {
-        var args = Environment.GetCommandLineArgs();
-        int i = Array.IndexOf(args, App.Place);
-        if (i < 0 || i + 1 >= args.Length || args[i + 1].Split(',').Select(t => int.TryParse(t, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : -1).ToArray() is not [var x, var y, > 0 and var w, > 0 and var h, var full]) return false;
-        if (DisplayArea.GetFromRect(new(x, y, w, h), DisplayAreaFallback.None) is null) return false;
-        if (full == 1)
-        {
-            // The place of a maximized window is a little larger than its display.
-            AppWindow.Move(new(x + w / 4, y + h / 4));
-            (AppWindow.Presenter as OverlappedPresenter)?.Maximize();
-        }
-        else AppWindow.MoveAndResize(new(x, y, w, h));
-        return true;
+        EditSession.CloseAll();
+        ShowPage.ForgetPlace();
+        LibraryBrowser.ForgetFolder();
+        ObjectSelection.ForgetStyle();
+        StepCommands.ForgetCopied();
+        MediaImport.Dismiss();
+        foreach (var run in _live.CaptureRuns.ToList()) _live.ForgetCapture(run);
+        ClearSearch();
+        _beforeSearch = null;
+        _watched.RemoveWhere(m => !_live.Macros.Contains(m));
+        (_reportRead, _backupErrorRead, _screensRead, _troubleRead) = (false, "", "", "");
+        CloseShaderBar();
+        _slowRead.Clear();
+        ShowLibraryState();
+        ShowScreensState();
+        ShowCaptureState();
+        ShowWorkspace();
+        GoTo("show");
+        // No selection change comes when Show was selected before.
+        if (ContentFrame.CurrentSourcePageType != typeof(ShowPage)) ContentFrame.Navigate(typeof(ShowPage));
+        // The pages that were open before show what is gone.
+        ContentFrame.BackStack.Clear();
+        ShowNote(AppLibrary.Store is null ? "The workspace did not open" : $"“{AppLibrary.Workspace?.Name}” is open");
+        AskSetup();
     }
 }

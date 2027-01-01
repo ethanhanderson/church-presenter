@@ -55,10 +55,6 @@ public partial class App : Application
 
     /// <summary>The start option for an app with no window. An agent uses it when the app is closed.</summary>
     public const string Background = "--background";
-    /// <summary>The start option with the place of the window, for a switch to another workspace.</summary>
-    internal const string Place = "--place";
-    /// <summary>The workspace that the app opens after this one, in a new process, and the place of its window.</summary>
-    internal static (Workspace To, string Place)? Next { get; set; }
     /// <summary>The UI thread's queue; null until the app has started.</summary>
     internal static DispatcherQueue? Queue { get; private set; }
     /// <summary>True when the user started the app while it was still starting for an agent.</summary>
@@ -121,8 +117,36 @@ public partial class App : Application
         MidiPorts.Start();
         RemoteServer.Start(Queue!);
         LiveState.Current.IsAttended = true;
-        // Only a window counts as the last one that the user had open. An agent can work in another workspace meanwhile.
+        KeepLast();
+    }
+
+    /// <summary>Only a window counts as the last workspace that the user had open. An agent can work in another one meanwhile.</summary>
+    static void KeepLast()
+    {
         if (AppLibrary.Store is not null && AppLibrary.Workspace is { } w) Ask.Try("The app did not keep which workspace is open. That", () => Workspaces.SetLast(w.Folder));
+    }
+
+    /// <summary>
+    /// Puts another library in place of the one that is open, in the same window. The screens, the sound and the MIDI devices stay as they are,
+    /// because they belong to the computer. Phones and agents connect again, so a request that was on its way to the first library does nothing here.
+    /// Requires: the library was read with <see cref="AppLibrary.ReadAheadAsync"/>, this process has its key, everything is saved, and no agent works.
+    /// </summary>
+    internal static void Switch(LibraryPaths paths)
+    {
+        AgentServer.Stop();
+        RemoteServer.Stop();
+        try
+        {
+            AppLibrary.Close();
+            AppLibrary.Open(paths, samples: false);
+            KeepLast();
+            Window!.StartAgain();
+        }
+        finally
+        {
+            RemoteServer.Start(Queue!);
+            AgentServer.Start(AppLibrary.Folder, Queue!);
+        }
     }
 
     static readonly System.Diagnostics.Stopwatch _since = System.Diagnostics.Stopwatch.StartNew();
@@ -146,13 +170,6 @@ public partial class App : Application
     /// <summary>Ends an app that has no window, after the answer to the command that asked for it.</summary>
     internal static void EndSoon() => EndAsked = true;
 
-    /// <summary>Starts the app on a workspace. Requires: the library here is closed, because the other one can want the same devices.</summary>
-    static void Start(Workspace to, string place)
-    {
-        try { using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, new[] { "--workspace", to.Folder, Place, place }) { UseShellExecute = false }); }
-        catch (System.ComponentModel.Win32Exception e) { LogCrash("Switch", e); } // The user starts the app again, and it opens the workspace of before.
-    }
-
     /// <summary>Saves, closes the library and ends the process.</summary>
     internal static void End()
     {
@@ -161,7 +178,6 @@ public partial class App : Application
         _clock?.Stop();
         AgentServer.Stop();
         AppLibrary.Close();
-        if (Next is { } next) Start(next.To, next.Place);
         Current.Exit();
     }
 }

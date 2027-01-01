@@ -350,7 +350,8 @@ sealed partial class PackageImport
     /// <param name="by">Who imports; null is the caller of the command that runs.</param>
     public async Task<JsonObject> RunAsync(IProgress<(string File, double Part)>? progress = null, CancellationToken cancel = default, Caller? by = null)
     {
-        using var job = LongJobs.Begin("An import of a package");
+        using var job = LongJobs.Begin("An import of a package", cancel);
+        cancel = job.Token;
         Check();
         Editor.SaveFirst();
         var caller = by ?? Caller.Now;

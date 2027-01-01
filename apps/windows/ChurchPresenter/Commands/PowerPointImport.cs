@@ -89,7 +89,8 @@ public sealed class PowerPointImport : IDisposable
     /// <param name="step">Does the changes, before the presentation comes in. The slides have the names of the library by then.</param>
     internal async Task<T> BringAsync<T>(Func<List<Change>, Batch, T> step, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
-        using var job = LongJobs.Begin("An import of a PowerPoint file");
+        using var job = LongJobs.Begin("An import of a PowerPoint file", cancel);
+        cancel = job.Token;
         Editor.SaveFirst();
         var (store, paths) = (AppLibrary.Media!, AppLibrary.Store!.Paths);
         var added = new List<Guid>();

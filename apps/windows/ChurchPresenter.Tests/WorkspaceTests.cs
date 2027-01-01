@@ -223,6 +223,117 @@ public sealed class WorkspaceTests
         Assert.IsFalse(Setup.OffersSamples, "a workspace that the user made for the church takes no samples");
     }
 
+    // ---- A switch ----
+
+    /// <summary>What a switch does with the libraries, in the same process.</summary>
+    static async Task SwitchTo(Workspace to)
+    {
+        var paths = LibraryPaths.Resolve(["--workspace", to.Folder]);
+        await AppLibrary.ReadAheadAsync(paths);
+        AppLibrary.Close();
+        AppLibrary.Open(paths, samples: false);
+    }
+
+    [TestMethod]
+    public async Task ASwitchKeepsTheChoicesOfEachWorkspace()
+    {
+        Open();
+        var first = AppLibrary.Workspace!;
+        Library.Folders.Add(new() { Kind = FolderKind.Presentations, Name = "Ours" });
+        (Live.PlayThrough, AgentAccess.CanEdit) = (true, false);
+        Scripture.Recent.Add("John 3:16");
+        Live.AddLayer("Ours too", LayerKind.Color);
+        UndoStack.Edit.Do("Something", () => { }, () => { });
+        AppLibrary.SetBackupFolder(Path.Combine(_home, "second"));
+
+        await SwitchTo(Workspaces.Create("Training"));
+        Assert.AreEqual(("", "Training"), (AppLibrary.Problem, AppLibrary.Workspace!.Name));
+        Assert.AreEqual((false, true, "", false), (Live.PlayThrough, AgentAccess.CanEdit, AppLibrary.BackupFolder, UndoStack.Edit.CanUndo));
+        Assert.IsEmpty(Scripture.Recent);
+        Assert.IsFalse(Library.Folders.Any(f => f.Name == "Ours") || Live.Layers.Any(l => l.Name == "Ours too"));
+        Assert.IsTrue(AppLibrary.SaveNow());
+
+        await SwitchTo(first);
+        Assert.AreEqual((true, false, Path.Combine(_home, "second")), (Live.PlayThrough, AgentAccess.CanEdit, AppLibrary.BackupFolder));
+        CollectionAssert.AreEqual(new[] { "John 3:16" }, Scripture.Recent.ToArray());
+        Assert.IsTrue(Library.Folders.Any(f => f.Name == "Ours") && Live.Layers.Any(l => l.Name == "Ours too"));
+    }
+
+    /// <summary>The user stays in the workspace that is open, and it goes on saving.</summary>
+    [TestMethod]
+    public async Task AWorkspaceThatDoesNotOpenLeavesTheOpenOneAsItIs()
+    {
+        Open();
+        var (first, other) = (AppLibrary.Folder, Workspaces.Create("Training"));
+        var paths = LibraryPaths.Resolve(["--workspace", other.Folder]);
+        Library.Folders.Add(new() { Kind = FolderKind.Presentations, Name = "Ours" });
+        using (new LibraryStore(new(other.Folder))) await Assert.ThrowsExactlyAsync<LibraryInUseException>(() => AppLibrary.ReadAheadAsync(paths));
+        Assert.AreEqual((first, true, ""), (AppLibrary.Folder, AppLibrary.IsOpen, AppLibrary.Problem));
+        Assert.IsTrue(AppLibrary.SaveNow());
+
+        // The user can also change their mind after it was read.
+        await AppLibrary.ReadAheadAsync(paths);
+        Assert.IsTrue(Workspaces.IsInUse(other.Folder));
+        AppLibrary.DropAhead();
+        Assert.IsFalse(Workspaces.IsInUse(other.Folder));
+        Assert.IsTrue(AppLibrary.IsOpen && Library.Folders.Any(f => f.Name == "Ours"));
+    }
+
+    [TestMethod]
+    public async Task ARequestForTheWorkspaceOfBeforeDoesNothingInTheNextOne()
+    {
+        Open();
+        var late = new Request("status", [], [], []);
+        await AgentCommands.Run(late);
+        await SwitchTo(Workspaces.Create("Training"));
+        Assert.AreEqual("not-open", (await Assert.ThrowsExactlyAsync<CommandException>(() => AgentCommands.Run(late))).Code);
+        await AgentCommands.Run(new("status", [], [], []));
+    }
+
+    [TestMethod]
+    public async Task ALongJobStopsBeforeAWorkspaceCloses()
+    {
+        bool stopped = false;
+        async Task Work()
+        {
+            using var job = LongJobs.Begin("An import");
+            try { await Task.Delay(Timeout.Infinite, job.Token); } catch (OperationCanceledException) { await Task.Delay(50); stopped = true; }
+        }
+        var work = Work();
+        CollectionAssert.AreEqual(new[] { "An import" }, LongJobs.Now.ToArray());
+        Assert.IsTrue(await LongJobs.StopAsync() && stopped);
+        await work;
+    }
+
+    /// <summary>A church makes its own backgrounds. The ones of the app are a sample like the songs.</summary>
+    [TestMethod]
+    public void OnlyADemoStartsWithTheBackgroundsOfTheApp()
+    {
+        Open();
+        Assert.IsEmpty(ShaderCatalog.All);
+        Assert.IsFalse(MediaBin.Items.Any(i => i.Kind == MediaKind.Shader));
+        Open("--workspace", Workspaces.Create("Demo", demo: true).Folder);
+        CollectionAssert.AreEquivalent(ShaderCatalog.Samples().Select(s => s.Name).ToArray(), ShaderCatalog.All.Select(s => s.Name).ToArray());
+        Assert.AreEqual(ShaderCatalog.Backgrounds.Count(), MediaBin.Items.Count(i => i.Kind == MediaKind.Shader));
+    }
+
+    /// <summary>Settings can be open while a new workspace fills. What it reads then starts a save, and a save of half a library deletes the rest.</summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void APageNeverSeesAnOpenLibraryThatIsHalfThere(bool demo)
+    {
+        Open();
+        var to = Workspaces.Create("Next", demo);
+        int calls = 0, half = 0;
+        void Look() { calls++; if (AppLibrary.IsOpen && !Plans.All.Any(p => p.IsCurrent)) half++; }
+        MediaBin.Changed += Look;
+        try { Open("--workspace", to.Folder); }
+        finally { MediaBin.Changed -= Look; }
+        Assert.IsGreaterThan(0, calls);
+        Assert.AreEqual(0, half);
+    }
+
     [TestMethod]
     public void EachWorkspaceHasItsOwnSecondBackups()
     {

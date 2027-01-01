@@ -116,8 +116,7 @@ public sealed partial class LibrarySettingsPage : Page
     void OnAddWorkspace(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.AddWorkspaceAsync();
     void OnOpenWorkspace(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: LibraryLine { Item: Workspace w } } || MainWindow.Current is not { } window) return;
-        _ = w.IsHere ? window.SwitchToAsync(w) : window.AddWorkspaceAsync(w);
+        if (sender is Button { Tag: LibraryLine { Item: Workspace w } }) _ = MainWindow.Current?.SwitchToAsync(w);
     }
     void OnForgetWorkspace(object sender, RoutedEventArgs e) { if (sender is Button { Tag: LibraryLine { Item: Workspace w } }) Ask.Try("Remove from the list", () => Workspaces.Forget(w)); }
 

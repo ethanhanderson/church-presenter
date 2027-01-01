@@ -21,6 +21,7 @@
             <InfoBar x:Name="Result" IsOpen="False" Margin="0,0,0,8" AutomationProperties.AutomationId="LibraryResult" />
 
             <!-- Not in the body below: when the library does not open, the user can go to another workspace here. -->
+            <TextBlock Text="Workspaces" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,4,0,4" />
             <tk:SettingsCard x:Name="LocationCard" AutomationProperties.AutomationId="LibraryLocation">
                 <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></tk:SettingsCard.HeaderIcon>
                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -28,7 +29,7 @@
                     <Button x:Name="FolderButton" Content="Open folder" Click="OnOpenFolder" AutomationProperties.AutomationId="OpenLibraryFolder" />
                 </StackPanel>
             </tk:SettingsCard>
-            <tk:SettingsExpander x:Name="WorkspacesCard" Header="Other workspaces" AutomationProperties.AutomationId="OtherWorkspaces">
+            <tk:SettingsExpander x:Name="WorkspacesCard" Header="Other workspaces" IsExpanded="True" AutomationProperties.AutomationId="OtherWorkspaces">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8AB;" /></tk:SettingsExpander.HeaderIcon>
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button Content="Add a folder…" Click="OnAddWorkspace" ToolTipService.ToolTip="For a workspace from another disk or another PC. It stays in its folder." AutomationProperties.AutomationId="AddWorkspace" />
@@ -47,6 +48,7 @@
             </tk:SettingsExpander>
 
             <StackPanel x:Name="Body" Spacing="4">
+                <TextBlock Text="Packages" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
                 <tk:SettingsCard Header="Move content to another PC or workspace" Description="A package is one file with services, songs, or themes, and with all the media that they use." AutomationProperties.AutomationId="MoveContent">
                     <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B8;" /></tk:SettingsCard.HeaderIcon>
                     <StackPanel Orientation="Horizontal" Spacing="8">

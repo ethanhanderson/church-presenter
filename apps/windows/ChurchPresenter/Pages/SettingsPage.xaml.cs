@@ -92,7 +92,7 @@ public sealed partial class SettingsPage : Page
         var midi = Midi.Inputs.Concat(Midi.Outputs).Distinct().ToList();
         Show(MidiCard, midi.Count == 0 ? "Off" : Shortcuts.Some(midi), SetupArea.Midi);
         Show(RemoteCard, !Remote.IsOn ? "Off" : Remote.IsOnNetwork ? "On for this network" : "On for this computer", SetupArea.Remote);
-        Show(LibraryCard, AppLibrary.Store is not { } store ? "Not open" : !AppLibrary.IsOpen ? "Covered by a sample now" : store.Backups() is [var last, ..] ? $"Backed up {Day(last.Time)}" : "No backup yet", SetupArea.Library);
+        Show(LibraryCard, AppLibrary.Store is not { } store ? "Not open" : !AppLibrary.IsOpen ? "Covered by a sample now" : string.Join(" · ", new[] { AppLibrary.Workspace?.Name ?? "", store.Backups() is [var last, ..] ? $"Backed up {Day(last.Time)}" : "No backup yet" }.Where(t => t.Length > 0)), SetupArea.Library);
         ShowNewTheme();
         Show(InputsCard, string.Join(", ", VideoInputs.All.Select(i => i.Name)), SetupArea.Inputs);
     }

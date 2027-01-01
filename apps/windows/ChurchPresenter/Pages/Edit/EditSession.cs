@@ -194,6 +194,13 @@ public static class EditSession
         foreach (var d in Documents.Where(d => d.Target is not null && !Exists(d.Target)).ToList()) Close(d);
     }
 
+    /// <summary>Closes all tabs, for a library that takes the place of this one.</summary>
+    public static void CloseAll()
+    {
+        Prune();
+        _item = null;
+    }
+
     static bool Exists(object target) => target switch
     {
         ServiceItem i => LiveState.Current.Items.Contains(i) || (Library.IsOpened(i) && !Library.Deleted.ContainsKey(i.Id)),

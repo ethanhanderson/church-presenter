@@ -77,6 +77,8 @@ public static class AppLibrary
             (Store, Media, bool isNew, rows) = early is not null && from?.Root == paths.Root ? early.GetAwaiter().GetResult() : FromDisk(paths);
             if (isNew)
             {
+                // The choices of a library that was open before this one are not for the new one.
+                Read(() => { LiveState.Current.Reset(); LibrarySettings.Apply(new Dictionary<string, string>()); });
                 samples |= Workspace is { IsDemo: true };
                 Setup.IsWaiting = !samples && !(paths.IsListed && ComputerSettings.AreSet);
                 if (samples) Samples.Seed(Store, Media); else Samples.SeedEmpty();
@@ -107,6 +109,23 @@ public static class AppLibrary
     {
         (_earlyPaths, _early) = (paths, Task.Run(() => FromDisk(paths)));
         Task.Run(ContentLinks.WarmUp);
+    }
+
+    /// <summary>
+    /// Reads another library while this one stays open and as it is. The next <see cref="Open"/> of these paths then shows it at once.
+    /// Throws when the library cannot be opened. Call <see cref="DropAhead"/> when it is not wanted after all.
+    /// </summary>
+    public static async Task ReadAheadAsync(LibraryPaths paths)
+    {
+        OpenEarly(paths);
+        try { await _early!; } catch { _early = null; throw; }
+    }
+
+    /// <summary>Closes a library that was read ahead.</summary>
+    public static void DropAhead()
+    {
+        if (_early is { IsCompletedSuccessfully: true } read) read.Result.Item1.Dispose();
+        _early = null;
     }
 
     /// <summary>All that a load reads from the database, but for the media bin. Presentations have only what a list shows.</summary>
@@ -382,6 +401,7 @@ public static class AppLibrary
         try { if (await Task.Run(() => MediaProbe.FillCacheAsync(store)) && Store == store && IsOpen) MediaBin.Reload(); }
         // Stills are extra. A full disk must not stop the app over one.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        catch (Exception) when (Store != store) { } // The library closed meanwhile.
     }
 
     /// <summary>Makes stills for new files, then shows them.</summary>
@@ -448,6 +468,8 @@ public static class AppLibrary
     /// <summary>Makes the daily backup when it is due. An app that stays open for days looks once an hour.</summary>
     static void Backup(LibraryStore store)
     {
+        // A library that is read ahead. What goes wrong comes up again soon after it is open, and is then about the library that the user sees.
+        if (Store is not null && Store != store) { Housekeep(() => store.BackupIfDue()); return; }
         _backupCheck = DateTime.Now.AddHours(1);
         var error = "";
         BackupErrorTitle = "No backup was made today";
@@ -921,10 +943,12 @@ public static class AppLibrary
     {
         MediaImport.Cancel();
         SaveNow();
+        _writing?.Wait(); // A backup can run also when nothing is saved, as under a design sample.
         Store?.Dispose();
         Store = null;
         Media = null;
-        BackupFolder = ""; // The next library has its own.
+        // The next library has its own.
+        (BackupFolder, BackupError, SaveError, _writing, _retryAt, _updating) = ("", "", "", null, default, false);
         ComputerSettings.Close();
     }
 }

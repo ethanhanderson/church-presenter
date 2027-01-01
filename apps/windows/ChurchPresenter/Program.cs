@@ -21,21 +21,17 @@ public static class Program
     {
         new Thread(OpenFiles) { IsBackground = true }.Start();
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        // The key names the library folder. Two workspaces, or a folder that --data names, can thus be open side by side.
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
-        var key = AgentProtocol.KeyOf(paths.Root);
-        using var shown = new Semaphore(0, int.MaxValue, $"ChurchPresenter shown {key}");
-        AppInstance first;
-        while (!(first = AppInstance.FindOrRegisterForKey(key)).IsCurrent)
+        while (Claim(paths.Root) is { } first)
             // An agent needs only that the app runs, so its start must not bring the window to the front.
-            if (args.Contains(App.Background) || HandOver(first, shown)) return 0;
+            if (args.Contains(App.Background) || HandOver(first, paths.Root)) return 0;
         AppLibrary.OpenEarly(paths);
-        first.Activated += (_, _) =>
+        AppInstance.GetCurrent().Activated += (_, _) =>
         {
             if (App.IsClosed) return;
             App.WindowAsked = true;
-            if (App.Queue is not { } queue) shown.Release(); // This app is still starting, so its window comes.
-            else queue.TryEnqueue(() => { if (App.ShowWindow()) shown.Release(); });
+            if (App.Queue is not { } queue) _shown!.Release(); // This app is still starting, so its window comes.
+            else queue.TryEnqueue(() => { if (App.ShowWindow()) _shown!.Release(); });
         };
         Application.Start(p =>
         {
@@ -43,6 +39,24 @@ public static class Program
             _ = new App();
         });
         return 0;
+    }
+
+    /// <summary>Tells a second start of this library that the window came. Each library has its own, as it has its own key.</summary>
+    static Semaphore? _shown;
+    static Semaphore ShownOf(string root) => new(0, int.MaxValue, $"ChurchPresenter shown {AgentProtocol.KeyOf(root)}");
+
+    /// <summary>
+    /// Makes this process the one that has a library folder, in place of the folder that it had before. Two workspaces, or a folder that --data names,
+    /// can thus be open side by side. Returns null then. Else it returns the process that has the folder, and nothing changed.
+    /// </summary>
+    internal static AppInstance? Claim(string root)
+    {
+        var first = AppInstance.FindOrRegisterForKey(AgentProtocol.KeyOf(root));
+        if (!first.IsCurrent) return first;
+        var before = _shown;
+        _shown = ShownOf(root);
+        before?.Dispose();
+        return null;
     }
 
     /// <summary>
@@ -82,8 +96,9 @@ public static class Program
     /// Asks the open window to come to the front, and waits until it says it did. Returns false when that app ended
     /// instead: the user closed it and started it again at once, so this one opens the window.
     /// </summary>
-    static bool HandOver(AppInstance first, Semaphore shown)
+    internal static bool HandOver(AppInstance first, string root)
     {
+        using var shown = ShownOf(root);
         // Windows lets only the program the user started take the front, so this one passes that right on.
         AllowSetForegroundWindow(first.ProcessId);
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();

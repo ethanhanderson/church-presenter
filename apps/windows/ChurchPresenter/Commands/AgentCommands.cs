@@ -14,6 +14,8 @@ public sealed record Request(string Command, string[] Args, Dictionary<string, s
     public string? Flag(string name) => Flags.GetValueOrDefault(name);
     /// <summary>The device that asks; null for an agent on this computer.</summary>
     internal Caller? By { get; init; }
+    /// <summary>The folder of the library that the request is for.</summary>
+    internal string Library { get; init; } = AppLibrary.Folder;
 }
 
 /// <summary>
@@ -37,6 +39,7 @@ public static class AgentCommands
         Caller.Set(r.By);
         try
         {
+            if (r.Library != AppLibrary.Folder) throw Left();
             if (AgentProtocol.Commands.FirstOrDefault(c => c.Name == r.Command) is not { } info) throw CommandException.Usage($"There is no command \"{r.Command}\". The commands are {string.Join(", ", AgentProtocol.Commands.Select(c => c.Name))}.");
             var known = info.Options;
             if (r.Flags.Keys.FirstOrDefault(f => !known.Contains(f)) is { } other) throw CommandException.Usage($"{info.Name} has no option --{other}, so nothing was done. {(known.Length == 0 ? "It has no options." : $"It has {string.Join(", ", known.Select(k => $"--{k}"))}.")}");
@@ -73,6 +76,9 @@ public static class AgentCommands
         }
         finally { Caller.Set(null); One.Release(); }
     }
+
+    /// <summary>For a request that waited while the user went to another workspace.</summary>
+    internal static CommandException Left() => new("not-open", "The app opened another workspace, so nothing was done.");
 
     static JsonArray List<T>(IEnumerable<T> items, Func<T, JsonObject> item) => new(items.Select(i => (JsonNode?)item(i)).ToArray());
     static CommandException Usage(Request r) => CommandException.Usage($"Usage: cpres {r.Command} {AgentProtocol.Commands.First(c => c.Name == r.Command).Usage}");

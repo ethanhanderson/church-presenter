@@ -434,6 +434,9 @@ public sealed partial class ShowPage : Page
     /// <summary>The place at the last visit: each visit makes this page anew.</summary>
     static ListPlace? _lastPlace;
 
+    /// <summary>The next page starts at the top, because another library is open.</summary>
+    internal static void ForgetPlace() => _lastPlace = null;
+
     protected override void OnNavigatingFrom(Microsoft.UI.Xaml.Navigation.NavigatingCancelEventArgs e)
     {
         _lastPlace = PlaceNow();

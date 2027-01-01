@@ -415,6 +415,8 @@ public sealed class ObjectSelection
 
     /// <summary>The style that was copied last. All editors share it, so a style can go from a slide to a prop.</summary>
     static CanvasObject? s_style;
+    /// <summary>A copied look names the media and the styles of its library, so it does not go to another one.</summary>
+    internal static void ForgetStyle() => s_style = null;
     public bool CanCopyStyle => Units is [{ Kind: not CanvasKind.Group }] || Units.Count == 0 && All is [{ Kind: not CanvasKind.Group }];
     public bool CanPasteStyle => s_style is not null && Free.Count > 0;
     public void CopyStyle() { if (CanCopyStyle) s_style = Main?.Clone(); }
