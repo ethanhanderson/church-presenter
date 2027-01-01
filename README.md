@@ -49,7 +49,7 @@ The top of the right column has one place for each thing. Nothing there moves wh
 
 Drag the left edge of the right column to change its width, or select that edge and press the Left and Right keys. A double-click gives the usual width back. The app keeps the width as a part of the window, for this computer, so the same choice fits on a laptop and on a large display. The slides always keep room for two cards in a row.
 
-- **Clear buttons** stay in two rows of three. When the column is wide enough for all six, they are in one row, in the same order. Their words are all to the right of the icons when there is room, else all under them.
+- **Clear buttons** stay in two rows of three. When the column is wide enough for all six, they are in one row, in the same order. All six always have the same size.
 - **Timers, messages, props, stage screens and macros** use as many columns as fit. In a wide column, the tabs also have their names.
 - **Slides and media** fill their rows. In a small window the cards are smaller, so that more of them show. The sliders under them still set the size.
 

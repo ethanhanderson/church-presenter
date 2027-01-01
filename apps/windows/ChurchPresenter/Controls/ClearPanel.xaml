@@ -6,9 +6,8 @@
     xmlns:controls="using:ChurchPresenter.Controls">
     <!--
         Six buttons in two rows of three. In a wide column the second row stands to the right of the first, and nothing else changes.
-        The two that an operator needs most are the large ones. A family of layers has the accent fill while one
+        All six have one size, and the word is always to the right of the icon. A family of layers has the accent fill while one
         of its layers is on air, and its icon is a lock while one of those is locked. One icon and one word is all that a button has.
-        The word stands at the same side of the icon in all six: to the right of it when each button has the room, else under it.
     -->
     <Grid x:Name="Keys" ColumnSpacing="6" RowSpacing="6" AutomationProperties.Name="Clear" AutomationProperties.AutomationId="ClearPanel">
         <Grid.Resources>
@@ -89,39 +88,39 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
-        <!-- PutInRows makes the columns and the rows, and PutWords puts the words beside the icons. -->
+        <!-- PutInRows makes the columns and the rows. -->
         <Button x:Name="SlidesKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearSlides">
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="SlidesIcon" FontSize="18" />
                 <TextBlock Text="Slides" FontSize="12" />
             </StackPanel>
         </Button>
         <Button x:Name="MediaKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearMedia">
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="MediaIcon" FontSize="18" />
                 <TextBlock Text="Media" FontSize="12" />
             </StackPanel>
         </Button>
         <Button x:Name="GraphicsKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearGraphics">
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="GraphicsIcon" FontSize="18" />
                 <TextBlock Text="Graphics" FontSize="12" />
             </StackPanel>
         </Button>
         <Button x:Name="AllKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAllButton">
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="AllIcon" Glyph="&#xE75C;" FontSize="18" />
                 <TextBlock x:Name="AllText" Text="Clear all" FontSize="12" />
             </StackPanel>
         </Button>
         <Button x:Name="AudioKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAudio">
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="AudioIcon" FontSize="18" />
                 <TextBlock Text="Audio" FontSize="12" />
             </StackPanel>
         </Button>
         <Button x:Name="UndoKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="UndoClearButton">
-            <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="UndoIcon" Glyph="&#xE7A7;" FontSize="18" />
                 <TextBlock x:Name="UndoText" Text="Undo" FontSize="12" />
             </StackPanel>
