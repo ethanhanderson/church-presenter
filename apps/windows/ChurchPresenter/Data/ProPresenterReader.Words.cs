@@ -5,7 +5,9 @@ namespace ChurchPresenter.Data;
 // The boxes of a slide and their words.
 sealed partial class ProPresenterReader
 {
-    readonly SortedSet<string> _fonts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The fonts of these objects. An object that is left out does not count.</summary>
+    static List<string> FontsOf(IEnumerable<CanvasObject> objects) =>
+        objects.Where(o => o.Kind == CanvasKind.Text).Select(o => o.FontFamily).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     /// <summary>A color has four numbers from 0 to 1. Null when the file does not have it, or nobody can see it.</summary>
     static Color? ColorOf(ProtoMessage m, double opacity = 1)
@@ -158,7 +160,7 @@ sealed partial class ProPresenterReader
         static (FontFace, double, bool, bool, Color) Look((RichRun Run, FontFace Face, Color Paint) l) => (l.Face, l.Run.Size, l.Run.Underline, l.Run.Strike, l.Paint);
         var most = looks.Count == 0 ? (Run: new RichRun(0, 0, "", whole.Double(2) is > 0 and var s ? s : 84, false, false, said.Message(4).Int(1) > 0, said.Message(9).Int(1) > 0, null), Face: Face(whole), Paint: solid ?? Color.FromArgb(255, 255, 255, 255))
             : looks.GroupBy(Look).MaxBy(g => g.Sum(l => l.Run.Length))!.First();
-        if (most.Face.Family.Length > 0) _fonts.Add(o.FontFamily = most.Face.Family);
+        if (most.Face.Family.Length > 0) o.FontFamily = most.Face.Family;
         (o.FontSize, o.ShownWeight, o.Italic, o.Underline, o.Strike, o.TextColor) = (Near(most.Run.Size), most.Face.Weight, most.Face.Italic, most.Run.Underline, most.Run.Strike, most.Paint);
         // A space or a new line looks the same in each font, and such a run is often what is left of an old one.
         looks = looks.Select(l => l.Face.Family.Equals(most.Face.Family, StringComparison.OrdinalIgnoreCase) || o.Text.AsSpan(l.Run.Start, l.Run.Length).Trim().Length > 0 ? l : (l.Run, most.Face, l.Paint)).ToList();

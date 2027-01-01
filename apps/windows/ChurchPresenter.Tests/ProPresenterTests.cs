@@ -129,6 +129,14 @@ public sealed class ProPresenterTests
     }
 
     [TestMethod]
+    public void OnlyFontsThatTheSlidesUseCount()
+    {
+        var empty = Of((1, Of((1, Id("e")), (3, Of((1, Of((1, 0.0), (2, 0.0))), (2, Of((1, 400.0), (2, 200.0))))), (5, 1.0), (13, Of((3, Of((1, Of((1, "Arial"), (2, 84.0), (9, "Arial"))))))))));
+        var (item, notes, fonts, _) = ProPresenterFile.Read(File("", "Fonts", (13, Cue("c1", Box(Rtf("Words")), empty))));
+        Assert.AreEqual((1, 1, "Georgia"), (item.Slides[0].Objects.Count, notes.Count, string.Join(",", fonts)), "the empty box is left out, and its font with it");
+    }
+
+    [TestMethod]
     public void AGroupNameTwiceAndSlidesWithNoGroupStayApart()
     {
         var (item, notes, _, _) = ProPresenterFile.Read(File("", "Groups", (12, Group("g1", "Blank", null, "c1")), (12, Group("g2", " Verse  1 ", null, "c2")), (12, Group("g3", "Blank", null, "c3")),

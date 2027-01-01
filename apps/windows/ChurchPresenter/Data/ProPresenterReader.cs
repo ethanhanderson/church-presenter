@@ -53,7 +53,7 @@ sealed partial class ProPresenterReader
         if (file.Text(7).Trim() is { Length: > 0 } notes) Note($"The notes of the presentation are {LeftOut}: {notes}");
         if (file.Has(18)) Note($"The transition of the presentation is {LeftOut}.");
         if (file.Message(17).Has(1)) Note($"The timeline is {LeftOut}.");
-        return new(item, _notes.OrderBy(n => n.Slides.FirstOrDefault()).Select(n => new ImportNote(n.Text, n.Slides.ToList())).ToList(), _fonts.Order(StringComparer.CurrentCultureIgnoreCase).ToList(),
+        return new(item, _notes.OrderBy(n => n.Slides.FirstOrDefault()).Select(n => new ImportNote(n.Text, n.Slides.ToList())).ToList(), FontsOf(item.Slides.SelectMany(s => s.Objects)),
             groups.Where(g => g.Own.Length > 0).DistinctBy(g => g.Own).Select(g => new SlideGroup { Name = g.Own, Color = g.Color, Shortcut = KeyOf(g.Key) }).ToList());
     }
 
@@ -226,6 +226,6 @@ sealed partial class ProPresenterReader
         if (theme.Slides.Count == 0) throw new ProPresenterError("This theme has no slides with words.");
         // The theme slide for a title has that name, and then it is only for the group Title.
         (theme.Slides.FirstOrDefault(s => !s.Name.Equals("Title", StringComparison.OrdinalIgnoreCase)) ?? theme.Slides[0]).IsDefault = true;
-        return (theme, _fonts.ToList());
+        return (theme, FontsOf(theme.Slides.SelectMany(s => s.Objects)));
     }
 }
