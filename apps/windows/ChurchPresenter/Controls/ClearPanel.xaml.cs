@@ -11,15 +11,17 @@ namespace ChurchPresenter.Controls;
 /// The clear buttons of the Show page: one for each <see cref="LayerFamily"/>, Clear all, and Undo. A click clears what is not locked. The
 /// menu of a held button has the rest: each layer with its lock, the clear groups, the audio inputs, the output history and the set-up.
 /// Ensures: the buttons are the same, and in the same place, with any number of layers and groups. Only a column with room for all six in one
-/// row, which the user makes, changes their places.
+/// row, which the user makes, changes their places. The words are all to the left of their icons, or all under them.
 /// </summary>
 public sealed partial class ClearPanel : UserControl
 {
     const string LockGlyph = "\uE72E", UnlockGlyph = "\uE785";
     /// <summary>More groups than this stand in two columns, so the menu stays short enough to reach each one.</summary>
     const int OneColumn = 5;
-    /// <summary>From this width, the six buttons stand in one row, and each word still has its room.</summary>
-    const double OneRow = 536;
+    /// <summary>From this width, a small button has room for the longest word, "Graphics", beside its icon.</summary>
+    const double WordsBeside = 356;
+    /// <summary>From this width, that is also so with the six buttons in one row.</summary>
+    const double OneRow = 632;
 
     sealed record Key(LayerFamily Family, Button Button, FontIcon Icon, string Glyph);
 
@@ -30,7 +32,9 @@ public sealed partial class ClearPanel : UserControl
     {
         InitializeComponent();
         PutInRows(false);
+        PutWords(false);
         Ui.WhenWide(this, OneRow, PutInRows);
+        Ui.WhenWide(this, WordsBeside, PutWords);
         _keys =
         [
             new(LayerFamily.Slides, SlidesKey, SlidesIcon, "\uE8A5"), new(LayerFamily.Media, MediaKey, MediaIcon, "\uE714"),
@@ -44,17 +48,28 @@ public sealed partial class ClearPanel : UserControl
         Unloaded += (_, _) => { _live.OutputChanged -= Update; Shortcuts.Changed -= Update; _live.Layers.CollectionChanged -= OnLayers; };
     }
 
-    /// <summary>Each row has four places: a large button takes two.</summary>
+    /// <summary>Slides and Clear all are the large ones: twice as wide as the others, or half as wide again in one row.</summary>
     void PutInRows(bool one)
     {
         Keys.ColumnDefinitions.Clear();
         Keys.RowDefinitions.Clear();
-        for (int i = 0; i < (one ? 8 : 4); i++) Keys.ColumnDefinitions.Add(new());
+        for (int i = 0; i < (one ? 6 : 3); i++) Keys.ColumnDefinitions.Add(new() { Width = new(i % 3 > 0 ? 1 : one ? 1.5 : 2, GridUnitType.Star) });
         for (int i = 0; i < (one ? 1 : 2); i++) Keys.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        foreach (var (key, row, column) in new[] { (SlidesKey, 0, 0), (MediaKey, 0, 2), (GraphicsKey, 0, 3), (AllKey, 1, 0), (AudioKey, 1, 2), (UndoKey, 1, 3) })
+        foreach (var (key, row, column) in new[] { (SlidesKey, 0, 0), (MediaKey, 0, 1), (GraphicsKey, 0, 2), (AllKey, 1, 0), (AudioKey, 1, 1), (UndoKey, 1, 2) })
         {
             Grid.SetRow(key, one ? 0 : row);
-            Grid.SetColumn(key, one ? row * 4 + column : column);
+            Grid.SetColumn(key, one ? row * 3 + column : column);
+        }
+    }
+
+    /// <summary>Puts the word of each button to the left of its icon, or under it. It is always the same in all six.</summary>
+    void PutWords(bool beside)
+    {
+        foreach (var face in Keys.Children.OfType<Button>().Select(b => (StackPanel)b.Content))
+        {
+            face.Orientation = beside ? Orientation.Horizontal : Orientation.Vertical;
+            face.Spacing = beside ? 6 : 3;
+            if (face.Children[0] is TextBlock != beside) face.Children.Move(0, 1);
         }
     }
 
