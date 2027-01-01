@@ -5,7 +5,7 @@
     xmlns:local="using:ChurchPresenter.Controls">
     <!--
         Audio playlists, with the controls of ProPresenter's audio bin: pick or make a playlist, add audio to it, filter
-        it, shuffle it, and set how long one song fades into the next. The transport bar above plays, pauses and scrubs
+        it, shuffle it, and set how long one song fades into the next. The player above plays, pauses and scrubs
         the audio layer. Volume and routing are machine setup, so they live in Settings › Audio.
         The panel sits in the show controls' scroll view, so it has no footer or scroll view of its own.
     -->

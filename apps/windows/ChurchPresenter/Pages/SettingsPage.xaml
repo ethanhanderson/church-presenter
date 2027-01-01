@@ -50,7 +50,7 @@
             <controls:NavCard x:Name="RemoteCard" Header="Remote control" Description="Phones, controllers, and programs on your network that work with this app." Opened="OnRemoteClick" AutomationProperties.AutomationId="RemoteSettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8EA;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
-            <tk:SettingsExpander x:Name="ClearGroupsExpander" Header="Clear groups" Description="Buttons beside Clear all on the Show page. Each clears its layers in one click. You can also right-click the clear panel." AutomationProperties.AutomationId="ClearGroupsSetting">
+            <tk:SettingsExpander x:Name="ClearGroupsExpander" Header="Clear groups" Description="Hold Clear all on the Show page to see them. Each one clears its layers in one click." AutomationProperties.AutomationId="ClearGroupsSetting">
                 <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE75C;" /></tk:SettingsExpander.HeaderIcon>
                 <tk:SettingsExpander.Items>
                     <tk:SettingsCard ContentAlignment="Left">

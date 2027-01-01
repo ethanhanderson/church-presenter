@@ -63,6 +63,14 @@ public sealed class Layer : Observable
     public string Name { get => _name; set { if (Set(ref _name, value)) { Raise(nameof(ToolTip)); if (Kind == LayerKind.Slides) LiveState.Current.PlacesChanged(); } } }
     public string Glyph { get; init; } = "";
     public LayerKind Kind { get; init; }
+    /// <summary>The clear button of the Show page that has this layer. Words that stay while the slides change, such as captions, are graphics.</summary>
+    public LayerFamily Family => Kind switch
+    {
+        LayerKind.Slide or LayerKind.Slides or LayerKind.Stage => LayerFamily.Slides,
+        LayerKind.Media or LayerKind.Video or LayerKind.Shader or LayerKind.Color => LayerFamily.Media,
+        LayerKind.Audio => LayerFamily.Audio,
+        _ => LayerFamily.Graphics,
+    };
     public bool IsCustom => IsOwn(Kind);
     /// <summary>True for a kind that the user can add.</summary>
     public static bool IsOwn(LayerKind kind) => kind is >= LayerKind.Text and not LayerKind.Stage;
@@ -484,13 +492,13 @@ public sealed record LayerCue(string Title, MediaKind Kind, double Duration = 0,
         SourceCatalog.Find(m.Name) is { } e ? (e.Layer, e.Cue) : (m.Kind == MediaKind.Audio ? "audio" : "media", new LayerCue(m.Name, m.Kind));
 }
 
-/// <summary>The play state of one timed layer (media, announcements, audio, a custom video box), driven by the transport bar.</summary>
+/// <summary>The play state of one timed layer (media, announcements, audio, a custom video box), driven by the player of the Show page.</summary>
 public sealed class TransportSource : Observable
 {
     public string LayerKey { get; init; } = "";
     public string Name { get; set; } = "";
     public string Glyph { get; set; } = "";
-    /// <summary>Rises with every new cue. The transport bar shows the highest one on air, so it follows the last cue.</summary>
+    /// <summary>Rises with every new cue, so the player of the Show page can have the last ones.</summary>
     public int CueOrder { get; set; }
     string _title = "";
     public string Title { get => _title; set => Set(ref _title, value); }
@@ -523,14 +531,13 @@ public sealed partial class LiveState : Observable
     public static LiveState Current { get; } = new();
 
     public ObservableCollection<Layer> Layers { get; } = [];
-    /// <summary>The operator's clear groups, shown as buttons on the clear panel. Clear all is separate and fixed.</summary>
+    /// <summary>The operator's clear groups, which are in the menu of Clear all. Clear all itself is fixed.</summary>
     public ObservableCollection<ClearGroup> ClearGroups { get; } = [];
-    /// <summary>Raised after any edit to the clear groups, so the clear panel redraws its group buttons.</summary>
+    /// <summary>Raised after any edit to the clear groups, so an open editor shows it.</summary>
     public event Action? ClearGroupsChanged;
     public void NotifyClearGroups() => ClearGroupsChanged?.Invoke();
 
-    /// <summary>Removes a clear group. Ctrl+Z or "Undo delete" on a clear group's menu puts it back in its place.</summary>
-    /// <summary>Changes the clear groups as a step that Undo takes back. The buttons of the panel follow at once.</summary>
+    /// <summary>Changes the clear groups as a step that Undo takes back.</summary>
     public void EditClearGroups(string name, Action redo, Action undo) => UndoStack.Edit.Do(name, () => { redo(); NotifyClearGroups(); }, () => { undo(); NotifyClearGroups(); });
 
     /// <summary>Adds an empty clear group with a free name.</summary>
@@ -551,6 +558,7 @@ public sealed partial class LiveState : Observable
         EditClearGroups($"Rename {was}", () => { g.Name = name; ContentNames.Sync(); }, () => { g.Name = was; ContentNames.Sync(); });
     }
 
+    /// <summary>Removes a clear group. Ctrl+Z puts it back in its place.</summary>
     public void RemoveClearGroup(ClearGroup g)
     {
         int at = ClearGroups.IndexOf(g);
@@ -924,10 +932,13 @@ public sealed partial class LiveState : Observable
     /// Clear all, and every macro clear, skip locked layers. That is what a lock is for. Clear all by hand also stops the macros that run,
     /// because their next step would put something on the empty screens.
     /// </summary>
-    public void ClearAll()
+    public void ClearAll() => ClearAll(andLocked: false);
+
+    /// <param name="andLocked">The operator asked for the locked layers too.</param>
+    public void ClearAll(bool andLocked)
     {
         if (_inMacro == 0) foreach (var r in _runs.ToList()) StopMacro(r.M);
-        ClearCore(Layers.Select(l => l.Key).ToArray(), skipLocked: true);
+        ClearCore(Layers.Select(l => l.Key).ToArray(), skipLocked: !andLocked);
     }
 
     /// <summary>A clear group from the Clear all menu: the layers of the given kinds, skipping locked ones as Clear all does.</summary>
@@ -957,7 +968,7 @@ public sealed partial class LiveState : Observable
     /// <summary>
     /// Ctrl+Z on every page: takes back the newest of the edits, the deletes and the last clear. A clear comes back only while it is the
     /// last thing that was done: someone who takes back edits one after the other must not put old content on the screens.
-    /// "Undo clear" in the menu of the clear buttons has no such limit.
+    /// The Undo button of the clear panel has no such limit.
     /// </summary>
     public void UndoLast()
     {

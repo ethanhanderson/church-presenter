@@ -3,8 +3,8 @@ using System.Collections.ObjectModel;
 namespace ChurchPresenter.Data;
 
 /// <summary>
-/// A named set of layers the operator clears with one button. Clear all is not a group: it is always there and always
-/// means every unlocked layer. Groups are edited from the clear panel's right-click menu and in Settings.
+/// A named set of layers the operator clears with one click. Clear all is not a group: it is always there and always
+/// means every unlocked layer. Groups are edited from the menu of Clear all and in Settings.
 /// </summary>
 public sealed class ClearGroup : Observable, IContent
 {

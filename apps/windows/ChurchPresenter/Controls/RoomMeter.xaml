@@ -13,7 +13,7 @@
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </UserControl.Resources>
-    <Border x:Name="Back" Padding="6" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource RoomMeterBrush}">
+    <Border x:Name="Back" Padding="4" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource RoomMeterBrush}">
         <StackPanel x:Name="Bars" Orientation="Horizontal" />
     </Border>
 </UserControl>

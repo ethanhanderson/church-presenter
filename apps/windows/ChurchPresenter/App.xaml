@@ -80,6 +80,21 @@
                 <Setter Property="MaxHeight" Value="760" />
                 <Setter Property="Padding" Value="20,16,20,16" />
             </Style>
+            <!-- The menu that opens while a button is held: a list of rows, as wide and as close as those of a MenuFlyout. -->
+            <Style x:Key="HoldMenuStyle" TargetType="FlyoutPresenter" BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+                <Setter Property="Padding" Value="4" />
+                <Setter Property="MinWidth" Value="232" />
+                <Setter Property="MaxWidth" Value="312" />
+            </Style>
+            <Style x:Key="HoldRowStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="10,2" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="MinWidth" Value="0" />
+            </Style>
             <Style x:Key="SecondaryIconStyle" TargetType="FontIcon">
                 <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
             </Style>

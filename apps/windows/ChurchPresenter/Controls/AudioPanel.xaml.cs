@@ -31,7 +31,7 @@ public sealed class PlaylistRow : Observable, ISelectable
 
 /// <summary>
 /// The show controls' audio panel: a playlist picker with new and delete, add audio, a filter, shuffle, play-through,
-/// the crossfade length, and the songs of the chosen playlist. The transport bar plays and pauses; this panel chooses
+/// the crossfade length, and the songs of the chosen playlist. The player plays and pauses; this panel chooses
 /// what plays. Ensures: the filter changes only what the list shows; play-through, removal and moves use the whole playlist.
 /// </summary>
 public sealed partial class AudioPanel : UserControl

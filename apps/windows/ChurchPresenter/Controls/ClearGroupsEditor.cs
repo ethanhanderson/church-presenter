@@ -8,19 +8,16 @@ namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// Edits the clear groups: name, icon, member layers, and whether new layers join. The same editor opens from the
-/// clear panel's right-click menu and sits in Settings, so there is one way to do it. Every edit goes straight to the
-/// live state, and the clear panel redraws its group buttons at once.
+/// menu of Clear all and sits in Settings, so there is one way to do it. Every edit goes straight to the live state.
 /// </summary>
 public sealed partial class ClearGroupsEditor : UserControl
 {
     readonly LiveState _live = LiveState.Current;
     readonly StackPanel _list = new() { Spacing = 8 };
 
-    /// <summary>A group to scroll to and put the cursor in, as when the operator picks "Edit" on one group's button.</summary>
-    public ClearGroup? FocusGroup { get; set; }
+    /// <summary>The new group, which gets the cursor in its name.</summary>
+    ClearGroup? _added;
     public bool ShowTitle { get; set; } = true;
-    /// <summary>Show only <see cref="FocusGroup"/>: opened from one group's button, the operator came to edit that one.</summary>
-    public bool OnlyFocus { get; set; }
 
     public ClearGroupsEditor()
     {
@@ -48,15 +45,15 @@ public sealed partial class ClearGroupsEditor : UserControl
         if (ShowTitle)
         {
             var head = new StackPanel { Spacing = 2 };
-            head.Children.Add(new TextBlock { Text = OnlyFocus ? "Clear group" : "Clear groups", Style = Res("BodyStrongTextBlockStyle") });
-            head.Children.Add(new TextBlock { Text = "Each group is a button beside Clear all. One click clears its layers; locked layers stay.", Style = Res("SecondaryCaptionTextStyle"), TextWrapping = TextWrapping.Wrap });
+            head.Children.Add(new TextBlock { Text = "Clear groups", Style = Res("BodyStrongTextBlockStyle") });
+            head.Children.Add(new TextBlock { Text = "The groups are in the menu of Clear all, which opens while you hold it. One click on a group clears its layers; locked layers stay.", Style = Res("SecondaryCaptionTextStyle"), TextWrapping = TextWrapping.Wrap });
             root.Children.Add(head);
         }
         root.Children.Add(_list);
         var add = new Button { Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { new FontIcon { Glyph = "", FontSize = 14 }, new TextBlock { Text = "Add group" } } } };
         AutomationProperties.SetAutomationId(add, "AddClearGroup");
-        add.Click += (_, _) => { FocusGroup = _live.AddClearGroup(); Rebuild(); };
-        if (!OnlyFocus) root.Children.Add(add);
+        add.Click += (_, _) => { _added = _live.AddClearGroup(); Rebuild(); };
+        root.Children.Add(add);
         Content = root;
         Rebuild();
     }
@@ -67,9 +64,7 @@ public sealed partial class ClearGroupsEditor : UserControl
         if (_live.ClearGroups.Count == 0)
             _list.Children.Add(new TextBlock { Text = "No groups. Clear all is still there.", Style = Res("SecondaryCaptionTextStyle") });
         for (int i = 0; i < _live.ClearGroups.Count; i++)
-            if (!OnlyFocus || _live.ClearGroups[i] == FocusGroup) _list.Children.Add(GroupCard(_live.ClearGroups[i], i));
-        if (OnlyFocus && !_live.ClearGroups.Contains(FocusGroup!))
-            _list.Children.Add(new TextBlock { Text = "Group removed.", Style = Res("SecondaryCaptionTextStyle") });
+            _list.Children.Add(GroupCard(_live.ClearGroups[i], i));
     }
 
     FrameworkElement GroupCard(ClearGroup g, int index)
@@ -140,7 +135,7 @@ public sealed partial class ClearGroupsEditor : UserControl
         body.Children.Add(takesNew);
 
         card.Child = body;
-        if (g == FocusGroup)
+        if (g == _added)
             card.Loaded += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); card.StartBringIntoView(); };
         return card;
     }

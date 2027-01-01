@@ -224,13 +224,6 @@ public sealed record AddChoice(string Glyph, string Title, string KindName, stri
     public override string ToString() => $"{Title}, {KindName}";
 }
 
-/// <summary>One row of the preview's screen dropdown: the screen and, when it shows nothing, why.</summary>
-public sealed record ScreenChoice(Screen Screen, string State)
-{
-    /// <summary>The name screen readers and the dropdown's automation read.</summary>
-    public override string ToString() => State.Length > 0 ? $"{Screen.Name}, {State.ToLowerInvariant()}" : Screen.Name;
-}
-
 public sealed partial class ShowPage : Page
 {
     readonly LiveState _live = LiveState.Current;
@@ -255,7 +248,7 @@ public sealed partial class ShowPage : Page
         RunList.GettingFocus += OnRunListGettingFocus;
         ServiceList.KeyDown += OnServiceListKeyDown;
         RunList.KeyDown += OnRunListKeyDown;
-        // A button that turns itself off, such as Clear all, would give the focus to the next control. That can be a list or a slider, and it would take the arrows.
+        // A button that turns itself off, such as Previous at the first slide, would give the focus to the next control. That can be a list or a slider, and it would take the arrows.
         LosingFocus += (_, e) => { if (e.OldFocusedElement is ButtonBase { IsEnabled: false } && FocusTarget() is { } card) e.TrySetNewFocusedElement(card); };
         RunList.AddHandler(PointerPressedEvent, new PointerEventHandler(OnRunListPointerPressed), true);
         // Page shortcuts would otherwise show as a "Ctrl+B" tooltip over anything on the page; each control's tooltip names its own key.
@@ -284,8 +277,6 @@ public sealed partial class ShowPage : Page
             _live.OutputChanged += Refresh;
             _live.ServiceChanged += Rebuild;
             _live.PropertyChanged += OnLivePropertyChanged;
-            _live.Layers.CollectionChanged += OnLayersChanged;
-            _live.ClearGroupsChanged += OnClearGroupsChanged;
             UndoStack.Edit.Changed += RefreshCardActions;
             MediaBin.Changed += OnBinsChanged;
             Library.Changed += OnBinsChanged;
@@ -308,8 +299,6 @@ public sealed partial class ShowPage : Page
             _live.OutputChanged -= Refresh;
             _live.ServiceChanged -= Rebuild;
             _live.PropertyChanged -= OnLivePropertyChanged;
-            _live.Layers.CollectionChanged -= OnLayersChanged;
-            _live.ClearGroupsChanged -= OnClearGroupsChanged;
             UndoStack.Edit.Changed -= RefreshCardActions;
             MediaBin.Changed -= OnBinsChanged;
             Library.Changed -= OnBinsChanged;
@@ -339,7 +328,6 @@ public sealed partial class ShowPage : Page
         ToolTipService.SetToolTip(PlanButton, Shortcuts.Tip("Choose a service", "ServiceChoose"));
         ToolTipService.SetToolTip(BinBack, Shortcuts.Tip("Back", "BinBack"));
         ToolTipService.SetToolTip(BinForward, Shortcuts.Tip("Forward", "BinForward"));
-        ToolTipService.SetToolTip(ClearAllButton, $"{Shortcuts.Tip("Clear all layers", "ClearAll")}. Locked layers stay.");
     }
 
     void OnLivePropertyChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
@@ -403,7 +391,6 @@ public sealed partial class ShowPage : Page
         if (several.Count > 1) foreach (var i in several.Where(i => i != selected)) ServiceList.SelectedItems.Add(i);
         _syncingOutline = false;
         _shownLive = -1;
-        BuildClearBar();
         _keepOutline = true;
         Refresh();
         _keepOutline = false;
@@ -483,9 +470,6 @@ public sealed partial class ShowPage : Page
     void Refresh()
     {
         for (int i = 0; i < _slides.Count; i++) (_slides[i].IsLive, _slides[i].IsPlace, _slides[i].Step) = (_live.IsLiveAt(i), _live.IsPlaceAt(i), _live.BuildsAt(i)?.Step);
-        Preview.Screen = _live.PreviewScreen;
-        UpdateClearBar();
-        UpdateScreens();
         UpdateStagePanel();
         RefreshSources();
         if (_shownLive != _live.TakenIndex)
@@ -1200,285 +1184,12 @@ public sealed partial class ShowPage : Page
         ShowAdded(choice.Target is BinItem media ? _live.AddMedia(media, place?.Section, place?.Index) : _live.AddToService((LibraryEntry)choice.Target, place?.Section, place?.Index), place);
     }
 
-    // ---- Preview ----
-    void OnConfigureScreens(object sender, RoutedEventArgs e) => MainWindow.Current?.OpenSettings(typeof(ScreensSettingsPage));
-
-    static Window? _popOut;
-
-    /// <summary>The preview in a small window that stays on top. It shows the screen that is chosen under the preview, with its sound.</summary>
-    void OnPopOut(object sender, RoutedEventArgs e)
-    {
-        // One is enough: the next click brings it to the front.
-        if (_popOut is { } open) { open.Activate(); return; }
-        var w = _popOut = new Window { Title = "Program preview", ExtendsContentIntoTitleBar = true };
-        w.Closed += (_, _) => _popOut = null;
-        var view = new Controls.OutputView { Screen = _live.PreviewScreen, IsMain = true };
-        void Follow() { if (view.Screen != _live.PreviewScreen) view.Screen = _live.PreviewScreen; }
-        _live.OutputChanged += Follow;
-        w.Closed += (_, _) => _live.OutputChanged -= Follow;
-        // The meters are under the close button of the window.
-        w.Content = new Grid { Background = new SolidColorBrush(Colors.Black), Children = { view, new Controls.RoomMeter { Margin = new(8, 36, 8, 8), HorizontalAlignment = HorizontalAlignment.Right } } };
-        w.AppWindow.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay);
-        w.AppWindow.Resize(new Windows.Graphics.SizeInt32(640, 360));
-        w.Activate();
-    }
-
-    // ---- Clear panel ----
-    /// <summary>One layer's place on the panel: the toggle, its sibling number, and its status marks.</summary>
-    sealed record LayerSlot(Layer Layer, Grid Root, ToggleButton Button, TextBlock Sibling, InfoBadge Status, FontIcon Hidden);
-    readonly List<LayerSlot> _slots = [];
-    const double SlotSize = 36;
-
-    /// <summary>One slot per layer, in stack order. Rebuilt only when the stack itself changes, so buttons never move mid-show.</summary>
-    void BuildClearBar()
-    {
-        LayerFlow.Children.Clear();
-        _slots.Clear();
-        foreach (var layer in _live.Layers)
-        {
-            var slot = MakeSlot(layer);
-            _slots.Add(slot);
-            LayerFlow.Children.Add(slot.Root);
-        }
-        BuildGroupButtons();
-        if (ClearPanel.ContextFlyout is null)
-        {
-            ClearPanel.ContextFlyout = PanelMenu();
-            ClearMoreButton.Flyout = PanelMenu();
-            DimOnHover(ClearAllButton, () => _live.WouldClear(_ => true));
-        }
-        UpdateClearBar();
-    }
-
-    void OnLayersChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => DispatcherQueue.Post(BuildClearBar);
-    void OnClearGroupsChanged() => DispatcherQueue.Post(() => { BuildGroupButtons(); UpdateClearBar(); });
-
-    /// <summary>Clear all stays first; one button per clear group follows it, in the order the operator set.</summary>
-    void BuildGroupButtons()
-    {
-        while (GroupFlow.Children.Count > 1) GroupFlow.Children.RemoveAt(1);
-        foreach (var g in _live.ClearGroups)
-        {
-            // A small eraser in the corner marks a group as a clear action, so it never reads as a layer with the same icon.
-            var face = new Grid
-            {
-                Children =
-                {
-                    new FontIcon { Glyph = g.Glyph, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-                    new FontIcon { Glyph = "\uE75C", FontSize = 9, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 3) },
-                },
-            };
-            var b = new Button { Width = SlotSize, Height = SlotSize, Padding = new Thickness(0), HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch, Content = face, Tag = g };
-            AutomationProperties.SetAutomationId(b, $"Group_{g.Name}");
-            b.Click += (_, _) => _live.ClearGroupLayers(g);
-            DimOnHover(b, () => _live.WouldClear(l => g.Keys.Contains(l.Key)));
-            var menu = new MenuFlyout();
-            menu.Items.Add(MenuCommand($"Edit \u201c{g.Name}\u201d\u2026", "\uE70F", true, () => ShowGroupEditor(g)));
-            menu.Items.Add(MenuCommand("Remove group", "\uE74D", true, () => _live.RemoveClearGroup(g)));
-            menu.Opening += (_, _) => UndoMenu.Fill(menu, "cleargroups");
-            b.ContextFlyout = menu;
-            GroupFlow.Children.Add(b);
-        }
-    }
-
-    void OnUndoClear(object sender, RoutedEventArgs e) => _live.Undo();
-
-    /// <summary>The set-up commands of the panel, for its More button and a right-click, so a show runner does not press one by mistake.</summary>
-    MenuFlyout PanelMenu()
-    {
-        var menu = new MenuFlyout();
-        menu.Items.Add(MenuCommand("Edit clear groups\u2026", "\uE70F", true, () => ShowGroupEditor(null)));
-        menu.Items.Add(MenuCommand("New clear group", "\uE710", true, () =>
-        {
-            ShowGroupEditor(_live.AddClearGroup());
-        }));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(MenuCommand("Edit layers\u2026", "\uE81E", true, () => LayersFlyout.ShowAt(ClearPanel)));
-        menu.Items.Add(MenuCommand("Output history\u2026", "\uE81C", true, () => HistoryFlyout.ShowAt(ClearPanel)));
-        return menu;
-    }
-
-    void ShowGroupEditor(ClearGroup? focus) =>
-        new Flyout { Content = new ClearGroupsEditor { FocusGroup = focus, OnlyFocus = focus is not null, Width = 380 }, Placement = FlyoutPlacementMode.LeftEdgeAlignedTop }.ShowAt(ClearPanel);
-
-    LayerSlot MakeSlot(Layer layer)
-    {
-        // Small marks inside the button take its foreground, so they read on the checked fill: hidden bottom left, number bottom right.
-        var hidden = new FontIcon { Glyph = "\uED1A", FontSize = 10, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3, 0, 0, 3), Visibility = Visibility.Collapsed };
-        var sibling = new TextBlock { FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 1) };
-        var b = new ToggleButton
-        {
-            // The row gives the width, so the buttons end where the preview above them ends.
-            MinWidth = SlotSize, Height = SlotSize, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
-            // Inside the content, the number takes the button's own foreground, so it reads on the checked accent fill too.
-            Content = new Grid { Children = { new FontIcon { Glyph = layer.Glyph, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, sibling, hidden } },
-        };
-        AutomationProperties.SetAutomationId(b, $"Clear_{layer.Key}");
-        if (layer.CanLock) b.ContextFlyout = LayerMenu(layer);
-        b.Click += (_, _) => { LayerAction(layer); b.IsChecked = layer.IsOn; };
-        // A single layer's button clears it even when locked, so it dims the layer whenever it is on.
-        DimOnHover(b, () => layer.IsOn ? new[] { layer.Key } : []);
-        // Badges sit on the corners, over the button edge, as WinUI places an InfoBadge on a control.
-        // One corner badge: neutral for a lock, accent for a held cue, which asks for the operator's action. It reaches only
-        // into the gap after the button, so neighbours never collide.
-        var status = new InfoBadge { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -6, -4, 0), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
-        var root = new Grid { Children = { b, status } };
-        return new LayerSlot(layer, root, b, sibling, status, hidden);
-    }
-
-    /// <summary>
-    /// While the pointer is on a clear button, or keyboard focus is, the preview fades exactly what a click would clear,
-    /// so the operator sees the result before committing. Pointer focus (after a click) does not dim.
-    /// </summary>
-    void DimOnHover(Control b, Func<IEnumerable<string>> keys)
-    {
-        b.PointerEntered += (_, _) => _live.Dim(b, keys());
-        b.PointerExited += (_, _) => _live.Undim(b);
-        b.GotFocus += (_, _) => { if (b.FocusState == FocusState.Keyboard) _live.Dim(b, keys()); };
-        b.LostFocus += (_, _) => _live.Undim(b);
-    }
-
-    /// <summary>A click clears a layer on air; on an empty layer whose lock held a cue, it plays that cue.</summary>
-    void LayerAction(Layer layer)
-    {
-        if (layer.IsOn) _live.Clear(layer.Key);
-        else if (layer.Held is not null) _live.PlayHeld(layer.Key);
-    }
-
-    /// <summary>"Caption 2" style number for layers that share an icon, counted top of the stack first; "" for a lone icon.</summary>
-    string SiblingNumber(Layer layer)
-    {
-        var same = _live.Layers.Where(l => l.Glyph == layer.Glyph).ToList();
-        return same.Count > 1 ? (same.IndexOf(layer) + 1).ToString() : "";
-    }
-
-    /// <summary>Right-click menu of a layer: lock it, and play or drop the cue its lock held back.</summary>
-    MenuFlyout LayerMenu(Layer layer)
-    {
-        var menu = new MenuFlyout();
-        var lockItem = new ToggleMenuFlyoutItem { Text = $"Lock {layer.Name}", Icon = new FontIcon { Glyph = "\uE72E" } };
-        lockItem.Click += (_, _) => _live.SetLocked(layer.Key, lockItem.IsChecked);
-        var play = new MenuFlyoutItem { Icon = new FontIcon { Glyph = "\uE768" } };
-        play.Click += (_, _) => _live.PlayHeld(layer.Key);
-        var drop = new MenuFlyoutItem { Text = "Discard the held cue", Icon = new FontIcon { Glyph = "\uE711" } };
-        drop.Click += (_, _) => _live.DropHeld(layer.Key);
-        menu.Items.Add(lockItem);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(play);
-        menu.Items.Add(drop);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(MenuCommand("Edit clear groups\u2026", "\uE70F", true, () => ShowGroupEditor(null)));
-        menu.Opening += (_, _) =>
-        {
-            lockItem.IsChecked = layer.IsLocked;
-            bool held = layer.Held is not null;
-            play.Text = held ? $"Play held: {layer.Held!.Title}" : "Nothing held";
-            play.IsEnabled = drop.IsEnabled = held;
-        };
-        return menu;
-    }
-
-    // ---- Output history ----
-    void OnHistoryOpening(object? sender, object e)
-    {
-        HistoryList.ItemsSource = _live.History;
-        HistoryList.SelectedIndex = _live.History.Count > 1 ? 1 : 0;
-        HistoryPreview.Screen = _live.PreviewScreen;
-    }
-
-    void OnHistorySelected(object sender, SelectionChangedEventArgs e)
-    {
-        var entry = HistoryList.SelectedItem as HistoryEntry;
-        HistoryPreview.Snapshot = entry?.After;
-        HistoryRestore.IsEnabled = entry is not null && HistoryList.SelectedIndex > 0;
-        HistoryUndoMacro.Visibility = entry?.IsMacro == true ? Visibility.Visible : Visibility.Collapsed;
-        var changes = entry is null ? [] : entry.After.ChangesFrom(_live.Snapshot(), _live.Layers);
-        HistoryChanges.Text = entry is null ? "" : HistoryList.SelectedIndex == 0 ? "This is what the screens show now." : changes.Count == 0 ? "Same as now." : "Going back changes:\n" + string.Join("\n", changes);
-    }
-
-    void OnHistoryRestore(object sender, RoutedEventArgs e)
-    {
-        if (HistoryList.SelectedItem is not HistoryEntry entry) return;
-        _live.Restore(entry);
-        HistoryFlyout.Hide();
-        _live.Announce($"Back to {entry.TimeText}");
-    }
-
-    void OnHistoryUndoMacro(object sender, RoutedEventArgs e)
-    {
-        if (HistoryList.SelectedItem is not HistoryEntry entry) return;
-        _live.UndoMacro(entry);
-        HistoryFlyout.Hide();
-        _live.Announce($"Undid {entry.Summary}");
-    }
-
-    void UpdateClearBar()
-    {
-        var res = Application.Current.Resources;
-        foreach (var t in _slots)
-        {
-            var l = t.Layer;
-            t.Button.IsChecked = l.IsOn;
-            // Most services have nothing for the stage only, so its button comes with the first item that has. It is the last one, so no other button moves.
-            if (l.Kind == LayerKind.Stage) t.Root.Visibility = Ui.Vis(l.IsOn || l.IsLocked || _live.Items.Any(i => i.OtherLayer == l));
-            t.Sibling.Text = SiblingNumber(l);
-            bool hidden = l.IsOn && _live.PreviewScreen.Hides.Contains(l.Key);
-            // One status corner: a held cue (the operator can act on it) outranks a plain lock, since a held cue implies one.
-            if (l.Held is not null) { t.Status.Style = (Style)res["AttentionIconInfoBadgeStyle"]; t.Status.IconSource = new FontIconSource { Glyph = "\uE768" }; }
-            else if (l.IsLocked) { t.Status.Style = (Style)res["InformationalIconInfoBadgeStyle"]; t.Status.IconSource = new FontIconSource { Glyph = "\uE72E" }; }
-            t.Status.Visibility = l.Held is not null || l.IsLocked ? Visibility.Visible : Visibility.Collapsed;
-            t.Hidden.Visibility = hidden ? Visibility.Visible : Visibility.Collapsed;
-            var n = t.Sibling.Text;
-            var tip = l.ToolTip.Replace(l.Name, n.Length > 0 && !l.Name.EndsWith(n) ? $"{l.Name} ({n})" : l.Name)
-                + (hidden ? $"\nHidden on {_live.PreviewScreen.Name} by its look" : "")
-                + (!l.IsOn && l.Held is not null ? "\nClick to play the held cue" : "");
-            ToolTipService.SetToolTip(t.Button, tip);
-            AutomationProperties.SetName(t.Button, tip.Replace('\n', ' '));
-        }
-        ClearAllButton.IsEnabled = _live.Layers.Any(l => l.IsOn && !l.IsLocked) || _live.Macros.Any(m => m.IsRunning);
-        // A group button works only when it would clear something; its tooltip names what it clears.
-        foreach (var b in GroupFlow.Children.OfType<Button>())
-        {
-            if (b.Tag is not ClearGroup g) continue;
-            var members = _live.Layers.Where(l => g.Keys.Contains(l.Key)).ToList();
-            var clears = members.Where(l => l.IsOn && !l.IsLocked).ToList();
-            b.IsEnabled = clears.Count > 0;
-            var tip = $"Clear {g.Name}\n{(members.Count == 0 ? "No layers yet. Edit it in its menu." : string.Join(", ", members.Select(l => l.Name)))}";
-            ToolTipService.SetToolTip(b, tip);
-            AutomationProperties.SetName(b, $"Clear {g.Name}: {(clears.Count == 0 ? "nothing live" : string.Join(", ", clears.Select(l => l.Name)))}");
-        }
-        int live = _live.Layers.Count(l => l.IsOn);
-        AutomationProperties.SetName(ClearAllButton, live > 0 ? $"Clear all, {live} {(live == 1 ? "layer" : "layers")} live" : "Clear all, nothing live");
-        UndoClearButton.IsEnabled = _live.CanUndo;
-    }
-
-    void OnClearAll(object sender, RoutedEventArgs e) => _live.ClearAll();
-
     static MenuFlyoutItem MenuCommand(string text, string? glyph, bool enabled, Action act)
     {
         var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
         if (glyph is not null) item.Icon = new FontIcon { Glyph = glyph };
         item.Click += (_, _) => act();
         return item;
-    }
-
-    // ---- Screen in the preview ----
-    bool _syncingScreens;
-
-    /// <summary>Keeps the dropdown's rows and pick in step with the screens, their on and off state, and the preview.</summary>
-    void UpdateScreens()
-    {
-        var choices = _live.Screens.Select(s => new ScreenChoice(s, _live.OffReason(s) is null ? "" : "Off")).ToList();
-        _syncingScreens = true;
-        if (ScreenBox.ItemsSource is not List<ScreenChoice> shown || !shown.SequenceEqual(choices)) ScreenBox.ItemsSource = choices;
-        ScreenBox.SelectedItem = ((List<ScreenChoice>)ScreenBox.ItemsSource).FirstOrDefault(c => c.Screen == _live.PreviewScreen);
-        _syncingScreens = false;
-    }
-
-    void OnScreenPicked(object sender, SelectionChangedEventArgs e)
-    {
-        if (!_syncingScreens && ScreenBox.SelectedItem is ScreenChoice c) _live.PreviewScreen = c.Screen;
     }
 
     // ---- Show controls ----

@@ -10,7 +10,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 ## What the app has now
 
-- **Show** — the service plan with headers and cues, slide cards, take live, the media bin, transitions, clear groups, and Record in the title bar. A cue is a service item with actions and no words.
+- **Show** — the service plan with headers and cues, slide cards, take live, the media bin, transitions, clear buttons, and Record in the title bar. A cue is a service item with actions and no words.
 - **Show controls** — Audio, Layers, Macros, Messages and Timers panels. The Macros panel runs macros and edits their name, look, collections and "run when the show opens".
 - **Edit** — the slide canvas and its panels. Other canvas pages reuse this page's design. New > From text makes a song or a presentation from pasted words and shows its slides first. The same dialog chooses the library folder, the theme, the most lines on a slide and a title slide, and the next song starts with these choices. A new presentation gets its name, its slide size and its theme in one dialog.
 - **Library** (a dialog, not a page) — one shared browser of every content type (songs, scripture, presentations, media, audio, themes, props, stage layouts), by folder and by service. The Show page opens it from "+" and the service picker; the Edit page opens it from the new-tab chooser.
@@ -34,6 +34,16 @@ Nothing changes before "Finish". "Skip setup" keeps the empty library, and the d
 ### Slides that go on by themselves
 
 A presentation can have a time for each slide, in "Timing…" of its menu, and it can start again after the last slide. A slide can have its own time, or wait for the operator. The header over the slides shows the time that is left and has a button to pause. A loop on the announcements layer goes on while the operator works in a song: it does not move the place that Next goes on from, and it does not replace the media of the song. A click, Next or Previous starts the time of the slide again.
+
+### Preview, clear buttons and player
+
+The top of the right column has one place for each thing, and its height never changes. A click does the usual thing. To hold a button for a moment opens its menu: go on to a row and let go there, or let go on the button and then click a row. A right-click, a long press and the Down key open the same menu. Nothing happens when you let go beside the menu.
+
+- **Clear buttons:** each layer belongs to one of four, by its kind. **Slides** has the slides, layers of slides and the stage. **Media** has media, video, shaders and colors. **Graphics** has messages, props, announcements and text layers. **Audio** has songs. A button is lit while one of its layers is on, and its icon is a lock while one of those is locked. A click clears them, and locked layers stay. Its menu has one row for each layer that is on, with its lock. That row also clears a locked layer.
+- **Clear all:** its menu has your clear groups. While the pointer is on a row, the preview fades what the row would clear.
+- **Undo** brings back what the last clear took away. Its menu has the last moments and the output history.
+- **Preview:** hold it to show another screen there, to open it in its own window, or for the screen settings. The name of the screen is on the picture only when it is not the first audience screen.
+- **Player:** a video or a song that ends has play, the time left and a slider. With two of them, each has one line. A video that plays again and again has only its name there; to pause it, hold Media. The menu of the play button has the jumps and what happens at the end.
 
 ### Layers of slides
 
@@ -329,7 +339,7 @@ Main is the sound of the room. In Settings > Audio, "Add output" adds another de
 - Each output has its own volume, mute, delay and channel routing. A video keeps its sound in time on all of them.
 - While its device is gone, Main plays on the Windows default. Every other output is silent then, so its sound never comes into the room.
 - **Listen on Preview:** right-click a song, a video or an audio input to hear it in your headphones before the room does. It plays nowhere until you choose a device for Preview.
-- **Sound on the Show page:** meters inside the preview, at its right edge, also in its own window, show how loud Main is, with one for each channel that Main sends to its device. They are always there, and empty in silence. An output never has them. The routing of Main in Settings > Audio decides which channels these are. The microphone button beside the screen picker mutes the audio inputs that are on, and its arrow opens each one.
+- **Sound on the Show page:** meters inside the preview, at its right edge, also in its own window, show how loud Main is, with one for each channel that Main sends to its device. They are always there, and empty in silence. An output never has them. The routing of Main in Settings > Audio decides which channels these are. To mute the audio inputs that are on, or to open them, hold the Audio clear button. The preview says it while they are muted.
 - A recording or a stream has what Main plays, and not the sound of the other outputs, of Preview or of other programs.
 
 ## Recording and streaming

@@ -36,6 +36,40 @@ public sealed class LayerTests
         Assert.AreEqual("Band 2", a.Name);
     }
 
+    /// <summary>Each clear button of the Show page has the layers of some kinds, so a layer that the user adds is always in one of them.</summary>
+    [TestMethod]
+    public void AClearButtonHasTheLayersOfItsFamily()
+    {
+        foreach (var l in Live.Layers) (l.IsOn, l.IsLocked) = (false, false);
+        var points = Live.AddLayer("Sermon points", LayerKind.Slides);
+        var camera = Live.AddLayer("Camera", LayerKind.Video);
+        var captions = Live.AddLayer("Captions", LayerKind.Text);
+        string Of(LayerFamily f) => string.Join(" ", new[] { "slide", "stage", "media", "msg", "props", "ann", "audio", points.Key, camera.Key, captions.Key }.Where(k => Live.L(k).Family == f));
+        Assert.AreEqual($"slide stage {points.Key}", Of(LayerFamily.Slides));
+        Assert.AreEqual($"media {camera.Key}", Of(LayerFamily.Media));
+        Assert.AreEqual($"msg props ann {captions.Key}", Of(LayerFamily.Graphics));
+        Assert.AreEqual("audio", Of(LayerFamily.Audio));
+
+        // A looping picture with the message of a countdown over it, as before a service.
+        var message = new ShowMessage { Name = "Soon" };
+        message.SetTemplate("We start soon");
+        Live.AddMessage(message);
+        Live.L("media").IsOn = true;
+        Live.ShowMessage(message);
+        Live.L("props").IsOn = Live.L("props").IsLocked = true;
+        Assert.AreEqual("msg props", string.Join(" ", Live.OnAir(LayerFamily.Graphics).Select(l => l.Key)), "top first");
+        Live.ClearFamily(LayerFamily.Graphics);
+        Assert.AreEqual((false, true, true), (Live.L("msg").IsOn, Live.L("props").IsOn, Live.L("media").IsOn), "a locked layer and the other families stay");
+        Live.Undo();
+        Assert.IsTrue(Live.L("msg").IsOn);
+
+        Live.ClearAll();
+        Assert.IsTrue(Live.L("props").IsOn);
+        Live.ClearAll(andLocked: true);
+        Assert.AreEqual((false, true), (Live.IsAnythingOn, Live.L("props").IsLocked), "the lock itself stays for the next one");
+        Live.L("props").IsLocked = false;
+    }
+
     [TestMethod]
     public void AMessageTakesTheLookOfAThemeSlide()
     {

@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ChurchPresenter.Controls">
     <!--
-        The audio inputs of the library: on or off, the level that comes in, and mute. AudioInputsButton opens it on the Show page. The rows
+        The audio inputs of the library: on or off, the level that comes in, and mute. The menu of the Audio clear button opens it on the Show page. The rows
         of all inputs are always there, also of those that are off, so nothing moves when an input comes on with its picture.
     -->
     <UserControl.Resources>

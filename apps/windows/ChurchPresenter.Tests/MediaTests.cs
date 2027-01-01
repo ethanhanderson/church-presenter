@@ -199,6 +199,32 @@ public sealed class MediaTests
         Assert.AreEqual(("Video A", true), (Plays("media"), On("media").IsPlaying), "a loop has no end");
     }
 
+    /// <summary>The Show page gives controls to what an operator follows. A loop behind the words only has its name there.</summary>
+    [TestMethod]
+    public void ThePlayerHasWhatEndsAndNotTheBackground()
+    {
+        string Names(IEnumerable<TransportSource> of) => string.Join(", ", of.Select(t => t.Title));
+        void Shows(string players, string loops, string why) => Assert.AreEqual((players, loops), (Names(Live.Players()), Names(Live.Backgrounds())), why);
+        Live.ClearAll();
+        Shows("", "", "nothing is on");
+        var clouds = Add("Clouds", end: EndAction.Loop);
+        Live.Cue("media", clouds.ToCue());
+        Shows("", "Clouds", "a loop is a background");
+        Live.Cue("audio", Add("Song", MediaType.Audio).ToCue());
+        Shows("Song", "Clouds", "a song that ends has controls");
+        On("media").AtEnd = EndAction.Hold;
+        Shows("Clouds, Song", "", "a loop that the operator ends is one to follow; the order is that of the layers");
+        On("audio").AtEnd = EndAction.Loop;
+        Shows("Clouds", "Song", "music that plays again and again is in the background");
+        MediaBin.Change(clouds, c => c.Foreground = true);
+        Live.Cue("media", clouds.ToCue());
+        Shows("Clouds", "Song", "a picture that takes the room is never in the background");
+        Live.Cue("media", Add("Photo", MediaType.Image).ToCue());
+        Shows("", "Song", "an image has no time");
+        Live.Clear("audio");
+        Shows("", "", "a layer that is off has none");
+    }
+
     [TestMethod]
     public void WhatIsOverStartsAgain()
     {

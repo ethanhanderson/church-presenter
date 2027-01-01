@@ -53,7 +53,7 @@ public sealed partial class RoomMeter : UserControl
             _shown = channels.Select(c => c.Number).ToArray();
             Bars.Children.Clear();
             // Many channels are thinner, so sixteen still cover little of the picture.
-            var (width, gap) = channels.Count switch { <= 4 => (6, 4), <= 8 => (4, 2), _ => (2, 1) };
+            var (width, gap) = channels.Count switch { <= 4 => (4, 2), <= 8 => (3, 2), _ => (2, 1) };
             for (int i = 0; i < channels.Count; i++)
                 Bars.Children.Add(new LevelMeter(width) { Margin = new(i == 0 ? 0 : (_shown[i] - 1) / 2 == (_shown[i - 1] - 1) / 2 ? gap : 2 * gap, 0, 0, 0) });
             if (_runs) Turn(true);
