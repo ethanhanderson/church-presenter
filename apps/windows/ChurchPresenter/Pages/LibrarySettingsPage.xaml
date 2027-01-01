@@ -5,7 +5,7 @@
     xmlns:tk="using:CommunityToolkit.WinUI.Controls"
     xmlns:local="using:ChurchPresenter.Pages"
     Background="Transparent">
-    <!-- Settings › Library: where the content is, whether its files are all there, what was deleted, and the backups. -->
+    <!-- Settings › Library: the workspaces, where the content is, whether its files are all there, what was deleted, and the backups. -->
     <ScrollViewer Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
         <!-- The Grid takes the viewport width, so the column centres in the visible area and not in the wider content area. -->
         <Grid>
@@ -20,13 +20,34 @@
             </BreadcrumbBar>
             <InfoBar x:Name="Result" IsOpen="False" Margin="0,0,0,8" AutomationProperties.AutomationId="LibraryResult" />
 
-            <StackPanel x:Name="Body" Spacing="4">
-                <tk:SettingsCard x:Name="LocationCard" Header="Location" AutomationProperties.AutomationId="LibraryLocation">
-                    <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8B7;" /></tk:SettingsCard.HeaderIcon>
-                    <Button Content="Open folder" Click="OnOpenFolder" AutomationProperties.AutomationId="OpenLibraryFolder" />
-                </tk:SettingsCard>
+            <!-- Not in the body below: when the library does not open, the user can go to another workspace here. -->
+            <tk:SettingsCard x:Name="LocationCard" AutomationProperties.AutomationId="LibraryLocation">
+                <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></tk:SettingsCard.HeaderIcon>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="RenameButton" Content="Rename…" Click="OnRename" AutomationProperties.Name="Rename this workspace" AutomationProperties.AutomationId="RenameWorkspace" />
+                    <Button x:Name="FolderButton" Content="Open folder" Click="OnOpenFolder" AutomationProperties.AutomationId="OpenLibraryFolder" />
+                </StackPanel>
+            </tk:SettingsCard>
+            <tk:SettingsExpander x:Name="WorkspacesCard" Header="Other workspaces" AutomationProperties.AutomationId="OtherWorkspaces">
+                <tk:SettingsExpander.HeaderIcon><FontIcon Glyph="&#xE8AB;" /></tk:SettingsExpander.HeaderIcon>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Add a folder…" Click="OnAddWorkspace" ToolTipService.ToolTip="For a workspace from another disk or another PC. It stays in its folder." AutomationProperties.AutomationId="AddWorkspace" />
+                    <Button Content="New workspace…" Click="OnNewWorkspace" AutomationProperties.AutomationId="NewWorkspace" />
+                </StackPanel>
+                <tk:SettingsExpander.ItemTemplate>
+                    <DataTemplate x:DataType="local:LibraryLine">
+                        <tk:SettingsCard Header="{x:Bind Name}" Description="{x:Bind Detail}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Remove from the list" Tag="{x:Bind}" Click="OnForgetWorkspace" Visibility="{x:Bind CanForget}" ToolTipService.ToolTip="The folder stays as it is" AutomationProperties.Name="{x:Bind ForgetName}" />
+                                <Button Content="{x:Bind OpenText}" Tag="{x:Bind}" Click="OnOpenWorkspace" AutomationProperties.Name="{x:Bind OpenName}" />
+                            </StackPanel>
+                        </tk:SettingsCard>
+                    </DataTemplate>
+                </tk:SettingsExpander.ItemTemplate>
+            </tk:SettingsExpander>
 
-                <tk:SettingsCard Header="Move content to another PC" Description="A package is one file with services, songs, or themes, and with all the media that they use." AutomationProperties.AutomationId="MoveContent">
+            <StackPanel x:Name="Body" Spacing="4">
+                <tk:SettingsCard Header="Move content to another PC or workspace" Description="A package is one file with services, songs, or themes, and with all the media that they use." AutomationProperties.AutomationId="MoveContent">
                     <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B8;" /></tk:SettingsCard.HeaderIcon>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="Import…" Click="OnImport" AutomationProperties.AutomationId="ImportPackageButton" />

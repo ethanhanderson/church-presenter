@@ -30,7 +30,7 @@
                     <RadioButton AutomationProperties.Name="Samples" Margin="0,0,0,8">
                         <StackPanel>
                             <TextBlock Text="Samples to try the app with" />
-                            <TextBlock Text="Hymns, a sermon, scripture, media, timers, macros, and a service for next Sunday. You can delete them later." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+                            <TextBlock Text="Hymns, a sermon, scripture, media, timers, macros, and a service for next Sunday. This workspace is then a demo. Make another one for your church when you are ready." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </RadioButton>
                     <RadioButton AutomationProperties.Name="Empty library">

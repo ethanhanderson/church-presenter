@@ -9,8 +9,8 @@ public static class Setup
     /// <summary>True until the user went through the setup of a new library, or skipped it. It stays with the library.</summary>
     public static bool IsWaiting { get; internal set; }
 
-    /// <summary>The samples go into a library with no presentations. Reading them takes everything off the screens, so nothing may be live.</summary>
-    public static bool OffersSamples => AppLibrary.IsOpen && Library.All.Count == 0 && LiveState.Current.Layers.All(l => !l.IsOn);
+    /// <summary>The samples go into a library with no presentations, and into no workspace that the user made for something else. Reading them takes everything off the screens, so nothing may be live.</summary>
+    public static bool OffersSamples => AppLibrary.IsOpen && Library.All.Count == 0 && (IsWaiting || AppLibrary.Workspace is null or { IsDemo: true }) && LiveState.Current.Layers.All(l => !l.IsOn);
 
     /// <summary>
     /// The screen that each display gets, by its identity; empty for none. A new library gets a proposal: the first display that does not

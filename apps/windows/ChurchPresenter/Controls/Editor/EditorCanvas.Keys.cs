@@ -144,7 +144,8 @@ public sealed partial class EditorCanvas
 
     // ---- The clipboard ----
 
-    const string Format = "ChurchPresenter objects";
+    const string Kind = "ChurchPresenter objects";
+    static string Format => Pages.SlideClipboard.OwnFormat(Kind);
 
     /// <summary>Returns false when nothing was copied, so that a cut takes nothing away.</summary>
     bool Copy()
@@ -174,6 +175,7 @@ public sealed partial class EditorCanvas
         try
         {
             var data = Clipboard.GetContent();
+            if (Pages.SlideClipboard.IsOfAnother(data, Kind)) return;
             if (data.Contains(Format)) { if (await data.GetDataAsync(Format) is string text && Objects == on) Selection.Paste(text, inPlace); }
             else if (data.Contains(StandardDataFormats.StorageItems)) await AddFiles((await data.GetStorageItemsAsync()).Select(i => i.Path).Where(p => p.Length > 0).ToList(), null);
             else if (data.Contains(StandardDataFormats.Text)) { if (WordsOf(await data.GetTextAsync()) is { } words && Objects == on) Selection.Insert("Paste", SlideSize.Fit(words, SlideSize.Normal, FrameSize)); }

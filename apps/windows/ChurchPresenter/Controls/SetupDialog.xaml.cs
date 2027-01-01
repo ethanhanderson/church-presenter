@@ -71,7 +71,7 @@ public sealed partial class SetupDialog : ContentDialog
         StepText.Text = $"Step {at + 1} of {_steps.Count}";
         (HeadText.Text, AboutText.Text) = step switch
         {
-            Step.Content => ("What do you want to start with?", "The app saves everything in a library on this computer."),
+            Step.Content => ("What do you want to start with?", "The app saves everything in a workspace on this computer. You can make more workspaces at any time."),
             Step.Screens => ("What is each display for?", "The audience sees the slides. The stage sees the words, what comes next, and a clock. These screens open when you finish."),
             _ => ("How should it look?", "You can change this at any time, for all or for one presentation."),
         };

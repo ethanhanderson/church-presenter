@@ -21,7 +21,7 @@ public static class Program
     {
         new Thread(OpenFiles) { IsBackground = true }.Start();
         WinRT.ComWrappersSupport.InitializeComWrappers();
-        // The key names the library folder. Only a start with --data, for development, can thus open beside the user's window.
+        // The key names the library folder. Two workspaces, or a folder that --data names, can thus be open side by side.
         var paths = LibraryPaths.Resolve(Environment.GetCommandLineArgs());
         var key = AgentProtocol.KeyOf(paths.Root);
         using var shown = new Semaphore(0, int.MaxValue, $"ChurchPresenter shown {key}");

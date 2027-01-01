@@ -1,0 +1,24 @@
+<ContentDialog
+    x:Class="ChurchPresenter.Controls.WorkspaceDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Style="{StaticResource DefaultContentDialogStyle}"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary"
+    PrimaryButtonClick="OnAccept">
+    <StackPanel Width="400" Spacing="12">
+        <TextBlock x:Name="AboutText" Style="{StaticResource SecondaryBodyTextStyle}" TextWrapping="Wrap" />
+        <StackPanel Spacing="4">
+            <TextBox x:Name="NameBox" Header="Name" TextChanged="OnTyped" AutomationProperties.AutomationId="WorkspaceName" />
+            <!-- It keeps its place while it is empty, so the dialog does not jump. -->
+            <TextBlock x:Name="NameProblem" MinHeight="16" Style="{StaticResource SecondaryCaptionTextStyle}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="WorkspaceNameProblem" />
+        </StackPanel>
+        <CheckBox x:Name="SamplesBox" AutomationProperties.Name="Add samples to try the app with" AutomationProperties.AutomationId="WorkspaceSamples">
+            <StackPanel>
+                <TextBlock Text="Add samples to try the app with" />
+                <TextBlock Text="Hymns, a sermon, scripture, media, timers, macros, and a service for next Sunday. They stay in this workspace." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+        </CheckBox>
+        <InfoBar x:Name="ProblemBar" Severity="Error" IsClosable="False" />
+    </StackPanel>
+</ContentDialog>

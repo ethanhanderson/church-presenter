@@ -60,7 +60,7 @@
             </tk:SettingsExpander>
 
             <TextBlock Text="Content" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="1,16,0,4" />
-            <controls:NavCard x:Name="LibraryCard" Header="Library" Description="Backups, deleted items, missing files and the folder." Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
+            <controls:NavCard x:Name="LibraryCard" Header="Library" Description="Workspaces, backups, deleted items, and missing files." Opened="OnLibraryClick" AutomationProperties.AutomationId="LibrarySettingsCard">
                 <controls:NavCard.HeaderIcon><FontIcon Glyph="&#xE8F1;" /></controls:NavCard.HeaderIcon>
             </controls:NavCard>
             <controls:NavCard x:Name="MediaCard" Header="Media" Description="How new images and videos start, and the files that nothing uses." Opened="OnMediaClick" AutomationProperties.AutomationId="MediaSettingsCard">

@@ -1,0 +1,310 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using ChurchPresenter.Commands;
+using ChurchPresenter.Data;
+using ChurchPresenter.Storage;
+
+namespace ChurchPresenter.Tests;
+
+/// <summary>No test may find the workspaces of the person who runs it, so each run has a home of its own.</summary>
+[TestClass]
+public static class TestHome
+{
+    public static string Folder { get; } = Path.Combine(Path.GetTempPath(), "cp-tests", "home " + Guid.NewGuid().ToString("N"));
+    [AssemblyInitialize] public static void Start(TestContext _) => Workspaces.Home = Folder;
+    [AssemblyCleanup] public static void End() { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); }
+}
+
+/// <summary>The workspaces of a computer: the list, the names, and what one library gets from another one, which is nothing but the settings of the computer.</summary>
+[TestClass, DoNotParallelize]
+public sealed class WorkspaceTests
+{
+    static LiveState Live => LiveState.Current;
+    string _home = "", _usual = "";
+
+    [TestInitialize]
+    public void Start()
+    {
+        _usual = Workspaces.Home;
+        Workspaces.Home = _home = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N"), "home");
+        Displays.Set([]);
+    }
+
+    [TestCleanup]
+    public void Stop()
+    {
+        AppLibrary.Close();
+        Displays.Set([]);
+        Workspaces.Home = _usual;
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(Path.GetDirectoryName(_home)!, true); } catch (IOException) { }
+    }
+
+    /// <summary>What the app does at a start with these arguments.</summary>
+    static void Open(params string[] args)
+    {
+        AppLibrary.Close();
+        AppLibrary.Open(LibraryPaths.Resolve(args), samples: false);
+        if (AppLibrary.Store is { } s && s.Paths.IsListed) Workspaces.SetLast(s.Paths.Root);
+    }
+
+    static string[] Names() => [.. Workspaces.All().Select(w => w.Name)];
+
+    // ---- The list ----
+
+    [TestMethod]
+    public void TheFirstStartMakesOneWorkspaceAndTheNextOneOpensIt()
+    {
+        Assert.IsEmpty(Workspaces.All());
+        Open();
+        Assert.AreEqual(("", Workspaces.FirstName, false), (AppLibrary.Problem, AppLibrary.Workspace!.Name, AppLibrary.Workspace.IsDemo));
+        Assert.IsTrue(Setup.IsWaiting);
+        Library.Folders.Add(new() { Kind = FolderKind.Presentations, Name = "Ours" });
+        var folder = AppLibrary.Folder;
+        Open();
+        Assert.AreEqual(folder, AppLibrary.Folder);
+        Assert.IsTrue(Library.Folders.Any(f => f.Name == "Ours"));
+        CollectionAssert.AreEqual(new[] { Workspaces.FirstName }, Names());
+    }
+
+    /// <summary>A library from before there were workspaces has no file with a name, and no list knows it.</summary>
+    [TestMethod]
+    public void ALibraryFromBeforeIsTheFirstWorkspaceAndStaysAsItIs()
+    {
+        var folder = Path.Combine(_home, Workspaces.FirstName);
+        new LibraryStore(new(folder)).Dispose();
+        var before = Directory.GetFiles(folder).Order().ToList();
+        Assert.IsTrue(LibraryPaths.Resolve([]) is { IsListed: true, MustExist: true } p && Workspaces.Same(p.Root, folder));
+        Workspaces.SetLast(folder);
+        CollectionAssert.AreEqual(new[] { Workspaces.FirstName }, Names());
+        CollectionAssert.AreEqual(before, Directory.GetFiles(folder).Order().ToList());
+        Workspaces.Rename(Workspaces.At(folder), "Our church");
+        CollectionAssert.AreEqual(new[] { "Our church" }, Names());
+        Assert.IsTrue(Workspaces.Same(folder, Workspaces.All()[0].Folder), "the folder keeps its place");
+    }
+
+    [TestMethod]
+    [DataRow("  Sunday \r\n school  ", "Sunday school")]
+    [DataRow("CON", "CON")]
+    [DataRow("a/b\\c:*?\"<>|", "a/b\\c:*?\"<>|")]
+    [DataRow("..", "..")]
+    [DataRow("Jugend 🎸 Ünï", "Jugend 🎸 Ünï")]
+    public void AnyNameIsGood(string typed, string name)
+    {
+        var made = Workspaces.Create(typed);
+        Assert.AreEqual(name, made.Name);
+        Assert.IsTrue(Workspaces.Same(Path.GetDirectoryName(made.Folder)!, _home) && made.IsHere, made.Folder);
+        Assert.AreEqual(made, Workspaces.Find(name).Single());
+        Open("--workspace", name);
+        Assert.AreEqual(("", name), (AppLibrary.Problem, AppLibrary.Workspace!.Name));
+    }
+
+    [TestMethod]
+    public void ANameThatIsEmptyOrTakenIsRefused()
+    {
+        var a = Workspaces.Create("Main hall");
+        var b = Workspaces.Create("Chapel");
+        foreach (var bad in new[] { "", " \t\n", "main HALL", " Main   hall " }) { Assert.ThrowsExactly<InvalidDataException>(() => Workspaces.Create(bad), bad); Assert.ThrowsExactly<InvalidDataException>(() => Workspaces.Rename(b, bad), bad); }
+        Assert.AreEqual("MAIN HALL", Workspaces.Rename(a, "MAIN HALL").Name, "its own name in other letters");
+        Assert.AreEqual(Workspaces.LongestName, Workspaces.Create(new string('x', 500)).Name.Length);
+        // The folder keeps the old name, so a new workspace with that name needs another one.
+        Workspaces.Rename(b, "Youth");
+        Assert.AreNotEqual(b.Folder, Workspaces.Create("Chapel").Folder);
+        Assert.HasCount(4, Workspaces.All());
+    }
+
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("{ \"Last\":")]
+    [DataRow("[1, 2]")]
+    [DataRow("{\"Last\": 5, \"Known\": {\"a\": 1}}")]
+    [DataRow("{\"Last\": \"not a folder\", \"Known\": [null, 3, {}, {\"Folder\": \"relative\"}]}")]
+[DataRow("""{"Last": "C:\\a\u0000b", "Known": [{"Folder": "C:\\a\u0000b"}]}""")]
+    public void ADamagedListLosesNoWorkspace(string damage)
+    {
+        Workspaces.Create("Main hall");
+        Workspaces.Create("Chapel");
+        File.WriteAllText(Path.Combine(_home, "workspaces.json"), damage);
+        CollectionAssert.AreEqual(new[] { "Chapel", "Main hall" }, Names());
+        Workspaces.Create("Youth");
+        Assert.HasCount(3, Workspaces.All());
+    }
+
+    [TestMethod]
+    public void AWorkspaceThatIsGoneIsNotMadeAgainAsAnEmptyOne()
+    {
+        var made = Workspaces.Create("Main hall");
+        Open("--workspace", "Main hall");
+        AppLibrary.Close();
+        var away = Path.Combine(Path.GetDirectoryName(_home)!, "usb");
+        Directory.Move(made.Folder, away);
+        Open();
+        Assert.Contains("moved or deleted", AppLibrary.Problem);
+        Assert.IsFalse(Directory.Exists(made.Folder));
+        Assert.AreEqual(("Main hall", false), (AppLibrary.Workspace!.Name, AppLibrary.Workspace.IsHere), "the list still has its name");
+        // A folder with other things in it is no workspace either, such as the place where a disk was.
+        Directory.CreateDirectory(made.Folder);
+        Open();
+        Assert.Contains("moved or deleted", AppLibrary.Problem);
+        Assert.IsEmpty(Directory.GetFileSystemEntries(made.Folder));
+        Assert.IsTrue(Library.All.Count == 0 && !Live.Items.Any() && Live.Layers.All(l => !l.IsOn), "no sample takes the place of the real content");
+        // The user says where it is now. A folder that is no library changes nothing.
+        var lost = Workspaces.At(made.Folder);
+        Assert.ThrowsExactly<InvalidDataException>(() => Workspaces.Add(made.Folder, lost));
+        File.Delete(Path.Combine(away, "workspace.json")); // As in a library from before there were workspaces.
+        Assert.AreEqual(("Main hall", away), (Workspaces.Add(away, lost).Name, Workspaces.All().Single().Folder));
+        Open("--workspace", "Main hall");
+        Assert.AreEqual("", AppLibrary.Problem);
+    }
+
+    [TestMethod]
+    public void AFolderFromElsewhereCanJoinAndLeaveTheList()
+    {
+        Workspaces.Create("Main hall");
+        var other = Path.Combine(Path.GetDirectoryName(_home)!, "other");
+        Assert.ThrowsExactly<InvalidDataException>(() => Workspaces.Add(other));
+        Directory.CreateDirectory(other);
+        Assert.ThrowsExactly<InvalidDataException>(() => Workspaces.Add(other));
+        new LibraryStore(new(other)).Dispose();
+        File.WriteAllText(Path.Combine(other, "workspace.json"), """{"Name":"main hall"}""");
+        var added = Workspaces.Add(other);
+        Assert.AreEqual("main hall (2)", added.Name);
+        Assert.AreEqual(added, Workspaces.Add(other + "\\"));
+        Assert.HasCount(2, Workspaces.All());
+        Assert.IsTrue(Workspaces.CanForget(added) && !Workspaces.CanForget(Workspaces.Find("Main hall")[0]));
+        Workspaces.Forget(added);
+        Assert.HasCount(1, Workspaces.All());
+        Assert.IsTrue(File.Exists(Path.Combine(other, "library.db")));
+    }
+
+    [TestMethod]
+    public void ATestBuildHasAHomeOfItsOwn()
+    {
+        var installed = Path.Combine(Path.GetDirectoryName(_home)!, "app");
+        Assert.AreEqual(Workspaces.FindHome("C:\\other", installed), Workspaces.FindHome(installed, installed), "with no installed app, each copy is the app of the user");
+        Directory.CreateDirectory(installed);
+        File.WriteAllText(Path.Combine(installed, "ChurchPresenter.exe"), "");
+        Assert.AreNotEqual(Workspaces.FindHome("C:\\other", installed), Workspaces.FindHome(installed + "\\", installed));
+    }
+
+    // ---- The content ----
+
+    [TestMethod]
+    public void NothingOfOneWorkspaceIsInAnother()
+    {
+        Workspaces.Create("Church");
+        Workspaces.Create("Try it", demo: true);
+        Open("--workspace", "Church");
+        Assert.IsEmpty(Library.All);
+        Live.Timers.Add(new ShowTimer { Name = "Ours", Kind = TimerKind.Countdown, Duration = 60 });
+        Live.AddLayer("Ours", LayerKind.Color);
+        AppLibrary.SetBackupFolder("C:\\ours");
+        Open("--workspace", "Try it");
+        Assert.IsTrue(AppLibrary.Workspace!.IsDemo && Library.All.Count > 0 && !Setup.IsWaiting, "a demo gets the samples");
+        Assert.IsFalse(Live.Timers.Any(t => t.Name == "Ours") || Live.Layers.Any(l => l.Name == "Ours"));
+        Assert.AreEqual("", AppLibrary.BackupFolder);
+        Assert.AreEqual("Try it", Workspaces.All()[^1].Name, "a demo comes last");
+        Open("--workspace", "Church");
+        Assert.IsEmpty(Library.All);
+        Assert.IsTrue(Live.Timers.Single().Name == "Ours" && Live.Layers.Any(l => l.Name == "Ours"));
+        Assert.AreEqual("C:\\ours", AppLibrary.BackupFolder);
+    }
+
+    [TestMethod]
+    public async Task TheSamplesMakeTheFirstWorkspaceADemo()
+    {
+        Open();
+        Assert.IsTrue(Setup.OffersSamples);
+        await AppLibrary.AddSamplesAsync();
+        Assert.AreEqual(("Demo", true), (AppLibrary.Workspace!.Name, AppLibrary.Workspace.IsDemo));
+        Setup.IsWaiting = false;
+        Workspaces.Create("Church");
+        Open("--workspace", "Church");
+        Assert.IsFalse(Setup.OffersSamples, "a workspace that the user made for the church takes no samples");
+    }
+
+    [TestMethod]
+    public void EachWorkspaceHasItsOwnSecondBackups()
+    {
+        var disk = Path.Combine(Path.GetDirectoryName(_home)!, "disk");
+        Directory.CreateDirectory(disk);
+        foreach (var name in new[] { "A", "B" })
+        {
+            using var store = new LibraryStore(new(Workspaces.Create(name).Folder));
+            store.Backup();
+            store.CopyBackup(disk);
+            store.CopyBackup(disk);
+        }
+        Assert.HasCount(2, Directory.GetDirectories(disk));
+        foreach (var d in Directory.GetDirectories(disk)) Assert.HasCount(1, Directory.GetFiles(d));
+    }
+
+    // ---- The settings of the computer ----
+
+    [TestMethod]
+    public void TheDisplaysAreOfTheComputer()
+    {
+        var output = new ScreenOutput(Guid.NewGuid(), OutputKind.Display, "panel", "Projector");
+        Open();
+        Live.SetOutputs(Live.FindScreen("main")!, [output]);
+        AudioSetup.Current.TransitionSeconds = 7;
+        var own = Live.AddScreen(ScreenGroup.Audience);
+        var key = own.Key;
+        Live.SetOutputs(own, [output with { Id = Guid.NewGuid(), Display = "wall" }]);
+        var first = AppLibrary.Folder;
+        Workspaces.Create("Second");
+        Open("--workspace", "Second");
+        Assert.IsFalse(Setup.IsWaiting, "the computer is set up");
+        Assert.AreEqual(output, Live.FindScreen("main")!.Outputs.Single());
+        Assert.AreEqual(7, AudioSetup.Current.TransitionSeconds);
+        Assert.IsNull(Live.FindScreen(key));
+        // What changes here counts in the first one too, also that a display is taken away.
+        Live.SetOutputs(Live.FindScreen("main")!, []);
+        Open("--workspace", first);
+        Assert.IsEmpty(Live.FindScreen("main")!.Outputs);
+        Assert.AreEqual("wall", Live.FindScreen(key)!.Outputs.Single().Display, "a screen of one workspace keeps its display");
+        // One display shows one screen. A workspace that takes it for its own screen takes it from a screen that only the other one has.
+        Open("--workspace", "Second");
+        Live.SetOutputs(Live.FindScreen("main")!, [output with { Display = "wall" }]);
+        Open("--workspace", first);
+        Assert.AreEqual(("wall", 0), (Live.FindScreen("main")!.Outputs.Single().Display, Live.FindScreen(key)!.Outputs.Count));
+        // A library that is opened by its folder is no workspace: it neither takes nor gives.
+        var file = File.ReadAllText(Path.Combine(_home, "computer.json"));
+        AppLibrary.Close();
+        AudioSetup.Current.TransitionSeconds = 1; // The app is a new process for each library.
+        Open("--data", Path.Combine(Path.GetDirectoryName(_home)!, "test"));
+        Assert.IsNull(AppLibrary.Workspace);
+        Assert.AreEqual(1, AudioSetup.Current.TransitionSeconds);
+        AudioSetup.Current.TransitionSeconds = 3;
+        AppLibrary.Close();
+        Assert.AreEqual(file, File.ReadAllText(Path.Combine(_home, "computer.json")));
+        Assert.HasCount(2, Workspaces.All());
+    }
+
+    [TestMethod]
+    [DataRow("{")]
+    [DataRow("""{"outputs": 5, "audio": "x", "app": null}""")]
+    public void ADamagedComputerFileLeavesTheSettingsOfTheLibrary(string damage)
+    {
+        Open();
+        AudioSetup.Current.TransitionSeconds = 7;
+        AppLibrary.Close();
+        File.WriteAllText(Path.Combine(_home, "computer.json"), damage);
+        Open();
+        Assert.AreEqual("", AppLibrary.Problem);
+        if (damage == "{") Assert.AreEqual(7, AudioSetup.Current.TransitionSeconds);
+    }
+
+    // ---- Agents ----
+
+    [TestMethod]
+    public void AChangeIsToldFromALook()
+    {
+        bool Changes(string command, string[] args, params string[] flags) => AgentProtocol.Changes(command, args, flags.ToDictionary(f => f, _ => "true"));
+        Assert.IsTrue(Changes("apply", []) && Changes("live", ["clear()"]) && Changes("restore", ["Sermon"]) && Changes("versions", ["join"]));
+        Assert.IsFalse(Changes("apply", [], "dry-run") || Changes("list", ["song"]) || Changes("restore", []) || Changes("versions", []) || Changes("status", []));
+        // A new command must be sorted here too.
+        string[] looks = ["status", "kinds", "describe", "list", "get", "restore", "text", "versions", "export", "render", "pattern", "performance", "show", "stop"];
+        CollectionAssert.AreEquivalent(AgentProtocol.Commands.Select(c => c.Name).ToList(), AgentProtocol.Commands.Select(c => c.Name).Where(n => Changes(n, [])).Concat(looks).ToList());
+    }
+}

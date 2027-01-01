@@ -19,6 +19,8 @@ public sealed record UnreadableItem(Guid Id, ContentKind Kind, string Name, stri
 public static class AppLibrary
 {
     public static LibraryStore? Store { get; private set; }
+    /// <summary>The workspace of the library, also when that did not open. Null for a folder that the start named with --data.</summary>
+    public static Workspace? Workspace { get; private set; }
     public static MediaStore? Media { get; private set; }
     /// <summary>Why there is no library, for the user; empty when it is open.</summary>
     public static string Problem { get; private set; } = "";
@@ -59,11 +61,14 @@ public static class AppLibrary
     /// Opens the library, or makes a new one, and opens the nearest service. When the folder cannot be used, the app starts with
     /// the samples and saves nothing; Problem says why.
     /// </summary>
-    /// <param name="samples">Whether a new library gets the samples at once. Else it is empty, and <see cref="Setup"/> waits for the user's choices.</param>
+    /// <param name="samples">Whether a new library gets the samples at once, as the workspace of a demo always does. Else it is empty, and <see cref="Setup"/>
+    /// waits for the user's choices, if this computer was not set up before.</param>
     public static void Open(LibraryPaths paths, bool samples = true)
     {
         (_paths, _samples, Problem, _suspended) = (paths, samples, "", false);
         Forget(); // What another library had says nothing about this one.
+        ComputerSettings.Close();
+        ReadWorkspace();
         Rows? rows;
         try
         {
@@ -72,7 +77,8 @@ public static class AppLibrary
             (Store, Media, bool isNew, rows) = early is not null && from?.Root == paths.Root ? early.GetAwaiter().GetResult() : FromDisk(paths);
             if (isNew)
             {
-                Setup.IsWaiting = !samples;
+                samples |= Workspace is { IsDemo: true };
+                Setup.IsWaiting = !samples && !(paths.IsListed && ComputerSettings.AreSet);
                 if (samples) Samples.Seed(Store, Media); else Samples.SeedEmpty();
                 Settle(Store, Media);
             }
@@ -82,7 +88,7 @@ public static class AppLibrary
             Problem = e.Message;
             Store?.Dispose();
             (Store, Media) = (null, null);
-            LiveState.Current.Load("Nothing on air"); // A failure must not put samples on the screens.
+            Samples.ShowEmpty(); // Samples in its place would look like the content of the user.
             return;
         }
         LoadAll(null, rows);
@@ -194,6 +200,13 @@ public static class AppLibrary
     public static string Folder => _paths?.Root ?? "";
     static bool _samples = true;
 
+    /// <summary>Reads the name of the workspace again, after a change of it.</summary>
+    internal static void ReadWorkspace()
+    {
+        Workspace = _paths is { IsListed: true } p ? Workspaces.At(p.Root) : null;
+        StatusChanged?.Invoke();
+    }
+
     /// <summary>Tries to open the library again, for example after the other window that had it is closed.</summary>
     public static void Retry()
     {
@@ -210,6 +223,7 @@ public static class AppLibrary
     {
         if (!IsOpen || Store is not { } store || Media is not { } media) throw new IOException("The library is not open.");
         var plan = await Samples.AddAsync(store, media);
+        if (Workspace is { IsDemo: false } own) { Workspaces.MakeDemo(own.Folder); ReadWorkspace(); }
         if (!SaveNow()) throw new IOException(SaveError);
         LoadAll(plan.Id);
     }
@@ -267,7 +281,7 @@ public static class AppLibrary
             Problem = $"The library cannot be read: {e.Message}";
             Store!.Dispose();
             (Store, Media) = (null, null);
-            LiveState.Current.Load("Nothing on air"); // A failure must not put samples on the screens.
+            Samples.ShowEmpty(); // Samples in its place would look like the content of the user.
         }
         StatusChanged?.Invoke();
         if (Store is { } store) _ = FillStillsAsync(store);
@@ -316,7 +330,7 @@ public static class AppLibrary
         MediaBin.ShowContent();
         ContentNames.Sync();
 
-        var current = LibrarySettings.Apply(read.Settings);
+        var current = LibrarySettings.Apply(ComputerSettings.Over(read.Settings, _paths!));
         Remember(rows);
         foreach (var (id, summary) in read.Old) if (_saved.TryGetValue(id, out var was)) _saved[id] = was with { Summary = summary };
         if (Plans.All.Count(p => !p.IsTemplate) == 0) Plans.Create("New service", NextSunday(), null);
@@ -744,7 +758,9 @@ public static class AppLibrary
         var changedFolders = Library.Folders.Where(f => _savedFolders.GetValueOrDefault(f.Id) != (f.Kind, f.Name, f.Order))
             .Select(f => new StoredFolder { Id = f.Id, Kind = f.Kind, Name = f.Name, Order = f.Order }).ToList();
         var goneFolders = _savedFolders.Keys.Except(Library.Folders.Select(f => f.Id)).ToList();
-        var settings = LibrarySettings.Read().Where(s => _savedSettings.GetValueOrDefault(s.Key) != s.Json).ToList();
+        var all = LibrarySettings.Read().ToList();
+        ComputerSettings.Keep(all);
+        var settings = all.Where(s => _savedSettings.GetValueOrDefault(s.Key) != s.Json).ToList();
         return new(changes, changedFolders, goneFolders, settings);
     }
 
@@ -909,5 +925,6 @@ public static class AppLibrary
         Store = null;
         Media = null;
         BackupFolder = ""; // The next library has its own.
+        ComputerSettings.Close();
     }
 }

@@ -14,6 +14,10 @@ namespace ChurchPresenter.Pages;
 public sealed record LibraryLine(string Name, string Detail, object Item)
 {
     public string FirstName => Item switch { BinItem => $"Find the file of {Name}", string => $"Restore the backup of {Name}", _ => $"Restore {Name}" };
+    public string OpenText => Item is Workspace { IsHere: false } ? "Find folder…" : "Open";
+    public string OpenName => Item is Workspace { IsHere: false } ? $"Find the folder of {Name}" : $"Open {Name}";
+    public string ForgetName => $"Remove {Name} from the list";
+    public Visibility CanForget => Ui.Vis(Item is Workspace w && Workspaces.CanForget(w));
     public string SecondName => $"Delete {Name} permanently";
 }
 
@@ -28,6 +32,7 @@ public sealed partial class LibrarySettingsPage : Page
         MediaBin.Changed += Fill;
         AppLibrary.StatusChanged += OnStatusChanged;
         LiveState.Current.PropertyChanged += OnLiveChanged;
+        Workspaces.Changed += OnStatusChanged;
         Fill();
     }
 
@@ -36,6 +41,7 @@ public sealed partial class LibrarySettingsPage : Page
         MediaBin.Changed -= Fill;
         AppLibrary.StatusChanged -= OnStatusChanged;
         LiveState.Current.PropertyChanged -= OnLiveChanged;
+        Workspaces.Changed -= OnStatusChanged;
     }
 
     void OnLiveChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(LiveState.Scenario)) Fill(); }
@@ -55,6 +61,7 @@ public sealed partial class LibrarySettingsPage : Page
     void Fill()
     {
         if (AppLibrary.IsReading) return; // StatusChanged follows when all of it is there.
+        ShowWorkspaces();
         // The bar about a sample goes when the library is back.
         if (AppLibrary.IsOpen && Body.Visibility == Visibility.Collapsed) Result.IsOpen = false;
         Body.IsHitTestVisible = AppLibrary.IsOpen;
@@ -66,7 +73,6 @@ public sealed partial class LibrarySettingsPage : Page
             return;
         }
         var store = AppLibrary.Store!;
-        LocationCard.Description = store.Paths.Root;
         _ = MeasureAsync(store.Paths);
 
         Set(MissingCard, MediaBin.Items.Where(i => i.IsMissing).Select(i => new LibraryLine(i.Name, i.Folder.Length > 0 ? $"{(i.IsAudio ? "Audio" : "Media")} · {i.Folder}" : i.IsAudio ? "Audio" : "Media", i)), "Every media file is in the library.");
@@ -87,6 +93,33 @@ public sealed partial class LibrarySettingsPage : Page
         UnreadableBlock.Visibility = Ui.Vis(bad.Count > 0);
         Set(UnreadableCard, bad.Select(u => new LibraryLine(u.Name, $"{Kind(u.Kind)} · {u.Problem}", u)), "", "They stay in the library as they are. A newer version of the app, or a backup, may be able to read them.");
     }
+
+    void ShowWorkspaces()
+    {
+        var now = AppLibrary.Workspace;
+        LocationCard.Header = now?.Name ?? "Library folder";
+        LocationCard.Description = now is { IsDemo: true } ? $"{AppLibrary.Folder}\nDemo workspace, with samples" : AppLibrary.Folder;
+        RenameButton.Visibility = Ui.Vis(now is { IsHere: true });
+        FolderButton.Visibility = Ui.Vis(Directory.Exists(AppLibrary.Folder));
+        // A window that was started for one folder stays there.
+        WorkspacesCard.Visibility = Ui.Vis(now is not null);
+        if (now is null) return;
+        var others = Workspaces.All().Where(w => !Workspaces.Same(w.Folder, now.Folder)).Select(w => new LibraryLine(w.Name, $"{(!w.IsHere ? "Not found · " : w.IsDemo ? "Demo · " : "")}{w.Folder}", w)).ToList();
+        // A list that fills again closes its menus and loses the focus, so only when it is another one.
+        if (WorkspacesCard.ItemsSource is not List<LibraryLine> shown || !shown.SequenceEqual(others)) WorkspacesCard.ItemsSource = others;
+        WorkspacesCard.Description = others.Count == 0 ? "Each workspace has its own songs, services, themes, and media. Make one to train or to try things, and nothing of it gets into this one." : string.Join(", ", others.Take(4).Select(w => w.Name)) + (others.Count > 4 ? $" and {others.Count - 4} more" : "");
+        if (others.Count == 0) WorkspacesCard.IsExpanded = false;
+    }
+
+    void OnRename(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.RenameWorkspaceAsync();
+    void OnNewWorkspace(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.NewWorkspaceAsync();
+    void OnAddWorkspace(object sender, RoutedEventArgs e) => _ = MainWindow.Current?.AddWorkspaceAsync();
+    void OnOpenWorkspace(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: LibraryLine { Item: Workspace w } } || MainWindow.Current is not { } window) return;
+        _ = w.IsHere ? window.SwitchToAsync(w) : window.AddWorkspaceAsync(w);
+    }
+    void OnForgetWorkspace(object sender, RoutedEventArgs e) { if (sender is Button { Tag: LibraryLine { Item: Workspace w } }) Ask.Try("Remove from the list", () => Workspaces.Forget(w)); }
 
     /// <summary>Looks at each file in the folder, so not on the thread of the window.</summary>
     async Task LookForUnknownAsync(MediaStore media)
@@ -114,7 +147,7 @@ public sealed partial class LibrarySettingsPage : Page
     {
         static long Of(string folder) { try { return Directory.Exists(folder) ? new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) : 0; } catch (IOException) { return 0; } }
         var (media, trash, content) = await Task.Run(() => (Of(Path.Combine(paths.Root, LibraryPaths.Media)), Of(Path.Combine(paths.Root, LibraryPaths.Trash)), new[] { paths.Database, paths.Database + "-wal" }.Where(File.Exists).Sum(f => new FileInfo(f).Length)));
-        LocationCard.Description = $"{paths.Root}\n{Size(media)} of media{(trash > 0 ? $" · {Size(trash)} in Trash" : "")} · {Size(content)} of other content";
+        if (AppLibrary.Folder == paths.Root) LocationCard.Description = $"{paths.Root}\n{(AppLibrary.Workspace is { IsDemo: true } ? "Demo workspace · " : "")}{Size(media)} of media{(trash > 0 ? $" · {Size(trash)} in Trash" : "")} · {Size(content)} of other content";
     }
 
     void Say(InfoBarSeverity severity, string title, string message = "") => (Result.Severity, Result.Title, Result.Message, Result.IsOpen) = (severity, title, message, true);

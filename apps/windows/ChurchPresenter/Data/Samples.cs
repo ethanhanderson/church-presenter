@@ -156,15 +156,21 @@ static class Samples
     /// <summary>Fills a new library with only what every church needs: themes, groups, looks and layouts, and one empty service. New presentations start with the first theme.</summary>
     public static void SeedEmpty()
     {
-        LiveState.Current.Reset();
-        MediaBin.Reload();
-        FillStart(LiveState.Current);
-        ThemeCatalog.All[0].ForNew = true;
-        Plans.All.Add(new() { Name = EmptyService, Date = AppLibrary.NextSunday(), IsCurrent = true, Sections = [new("Service", [])] });
-        LiveState.Current.FillService(Plans.Current);
+        ShowEmpty();
         if (!AppLibrary.SaveNow()) throw new IOException(AppLibrary.SaveError);
     }
     const string EmptyService = "New service";
+
+    /// <summary>Shows what a new library has. Without a library, nothing of it is saved.</summary>
+    public static void ShowEmpty()
+    {
+        LiveState.Current.Reset();
+        if (AppLibrary.Store is null) MediaBin.Show([]); else MediaBin.Reload();
+        FillStart(LiveState.Current);
+        ThemeCatalog.All[0].ForNew = true;
+        Plans.All.Add(new() { Name = EmptyService, Date = AppLibrary.NextSunday(), IsCurrent = true, Sections = [new("Service", [])] });
+        if (AppLibrary.Store is null) LiveState.Current.StartLibrary(Plans.Current); else LiveState.Current.FillService(Plans.Current);
+    }
 
     /// <summary>
     /// Adds the samples to the open library, next to what is there, and returns the service to open. Nothing is taken away but an empty service that

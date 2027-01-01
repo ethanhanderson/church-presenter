@@ -243,8 +243,8 @@ public sealed class AgentCommandsTests
 
         var all = AgentProtocol.ValueFlags.Concat(AgentProtocol.Switches).ToList();
         foreach (var c in AgentProtocol.Commands) Assert.IsEmpty(c.Options.Except(all).ToList(), c.Name);
-        // --data is for cpres itself, for each command.
-        CollectionAssert.AreEquivalent(all.Except(["data"]).ToList(), AgentProtocol.Commands.SelectMany(c => c.Options).Distinct().ToList());
+        // These are for cpres itself, for each command.
+        CollectionAssert.AreEquivalent(all.Except(["data", "workspace"]).ToList(), AgentProtocol.Commands.SelectMany(c => c.Options).Distinct().ToList());
     }
 
     /// <summary>The icon comes from the kind, also for an item whose library has none or an old one. To open such an item is no edit.</summary>

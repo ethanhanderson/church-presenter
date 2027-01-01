@@ -2,6 +2,7 @@ using ChurchPresenter.Controls;
 using ChurchPresenter.Controls.Rendering;
 using ChurchPresenter.Data;
 using ChurchPresenter.Pages;
+using ChurchPresenter.Storage;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -87,7 +88,7 @@ public sealed partial class MainWindow : Window
         var work = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         int w = Math.Min((int)(1600 * scale), (int)(work.Width * 0.94));
         int h = Math.Min((int)(960 * scale), (int)(work.Height * 0.94));
-        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
+        if (!TakePlace()) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(work.X + (work.Width - w) / 2, work.Y + (work.Height - h) / 2, w, h));
         if (AppWindow.Presenter is OverlappedPresenter p) { p.PreferredMinimumWidth = Math.Min((int)(1100 * scale), work.Width); p.PreferredMinimumHeight = Math.Min((int)(700 * scale), work.Height); }
 
         _keys = new(Root, Keys);
@@ -203,6 +204,7 @@ public sealed partial class MainWindow : Window
         AppLibrary.StatusChanged += () => DispatcherQueue.TryEnqueue(ShowLibraryState);
         ShowLibraryState();
         ShowScreensState();
+        FollowWorkspace();
         FollowSetup();
         if (Setup.IsWaiting && Content is FrameworkElement root)
         {
@@ -259,47 +261,64 @@ public sealed partial class MainWindow : Window
         _askingClose = true;
         try
         {
-            await LeaveBox();
-            if (LongJobs.Now is { Count: > 0 } jobs)
-            {
-                var dialog = new ContentDialog
-                {
-                    XamlRoot = Content.XamlRoot, Title = $"{jobs[0]} is not finished", Content = new TextBlock { Text = "It stops when you close ChurchPresenter now, and you must start it again.", TextWrapping = TextWrapping.Wrap },
-                    PrimaryButtonText = "Stop and close", CloseButtonText = "Keep open", DefaultButton = ContentDialogButton.Close,
-                    Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
-                };
-                if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return;
-            }
-            while (!AppLibrary.SaveNow())
-            {
-                var dialog = new ContentDialog
-                {
-                    XamlRoot = Content.XamlRoot, Title = "Your last changes are not saved", Content = new TextBlock { Text = $"{AppLibrary.SaveError}\n\nIf you close ChurchPresenter now, those changes are lost.", TextWrapping = TextWrapping.Wrap },
-                    PrimaryButtonText = "Try again", SecondaryButtonText = "Close without saving", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
-                    Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
-                };
-                var answer = await dialog.AskAsync(now: true);
-                if (answer == ContentDialogResult.None) return;
-                if (answer == ContentDialogResult.Secondary) break;
-            }
-            if (!await EndCaptures()) return;
+            if (!await LeaveAsync(null)) return;
             _closing = true;
             Close();
         }
         finally { _askingClose = false; }
     }
 
+    /// <summary>
+    /// Makes the window ready to close: for good, or for another workspace. Ensures: everything is saved, or the user gave it up. False when the user
+    /// wants to stay, and then nothing ended.
+    /// </summary>
+    async Task<bool> LeaveAsync(Workspace? to)
+    {
+        // A close of the window asks nothing about the screens. In a switch, the user can think that they go on.
+        var (when, verb) = to is null ? ("when you close ChurchPresenter", "close") : ($"when you open “{to.Name}”", "switch");
+        await LeaveBox();
+        if (LongJobs.Now is { Count: > 0 } jobs)
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot, Title = $"{jobs[0]} is not finished", Content = Words($"It stops {when} now, and you must start it again."),
+                PrimaryButtonText = $"Stop and {verb}", CloseButtonText = to is null ? "Keep open" : "Stay here", DefaultButton = ContentDialogButton.Close, Style = DialogStyle, RequestedTheme = App.Theme,
+            };
+            if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return false;
+        }
+        while (!AppLibrary.SaveNow())
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot, Title = "Your last changes are not saved", Content = Words($"{AppLibrary.SaveError}\n\nThose changes are lost {when} now."),
+                PrimaryButtonText = "Try again", SecondaryButtonText = $"{Ui.Sentence(verb)} without saving", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary, Style = DialogStyle, RequestedTheme = App.Theme,
+            };
+            var answer = await dialog.AskAsync(now: true);
+            if (answer == ContentDialogResult.None) return false;
+            if (answer == ContentDialogResult.Secondary) break;
+        }
+        if (to is not null && _live.IsAnythingOn && !_live.CaptureRuns.Any(r => r.IsRunning))
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot, Title = "Something is on the screens", Content = Words($"The screens go blank {when}, and nothing of this workspace plays on."),
+                PrimaryButtonText = "Clear and switch", CloseButtonText = "Stay here", DefaultButton = ContentDialogButton.Close, Style = DialogStyle, RequestedTheme = App.Theme,
+            };
+            if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return false;
+        }
+        return await EndCaptures(when, verb, to is not null && _live.IsAnythingOn);
+    }
+
     /// <summary>Asks before the app ends a recording or a stream, and waits until its file is complete. False when the operator wants to stay.</summary>
-    async Task<bool> EndCaptures()
+    async Task<bool> EndCaptures(string when, string verb, bool blanks)
     {
         var runs = _live.CaptureRuns.Where(r => r.IsRunning).ToList();
         if (runs.Count == 0) return true;
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = runs.Exists(r => r.Settings.IsStream) ? "A stream is live" : "A recording runs",
-            Content = new TextBlock { Text = $"{string.Join(" and ", runs.Select(r => r.Preset.Name))} {(runs.Count == 1 ? "stops" : "stop")} when you close ChurchPresenter.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Stop and close", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
-            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"], RequestedTheme = App.Theme,
+            Content = Words($"{string.Join(" and ", runs.Select(r => r.Preset.Name))} {(runs.Count == 1 ? "stops" : "stop")} {when}.{(blanks ? " The screens go blank too." : "")}"),
+            PrimaryButtonText = $"Stop and {verb}", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, Style = DialogStyle, RequestedTheme = App.Theme,
         };
         if (await dialog.AskAsync(now: true) != ContentDialogResult.Primary) return false;
         foreach (var r in _live.CaptureRuns.Where(r => r.IsRunning).ToList()) _live.StopCapture(r.Preset);
@@ -370,7 +389,7 @@ public sealed partial class MainWindow : Window
             LibraryBar.IsOpen = true;
         }
         LibraryBarFolder.Visibility = Ui.Vis(AppLibrary.Store is null && Directory.Exists(AppLibrary.Folder));
-        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, "Your library did not open", $"{AppLibrary.Problem} The app is empty until then, and it saves nothing.", "Try again", false); return; }
+        if (AppLibrary.Store is not { } store) { Say(InfoBarSeverity.Error, AppLibrary.Workspace is { } w ? $"“{w.Name}” did not open" : "Your library did not open", $"{AppLibrary.Problem} The app stays empty until it opens, and saves nothing.{(AppLibrary.Workspace is null ? "" : " The button with its name, at the top, opens another workspace.")}", "Try again", false); return; }
         if (AppLibrary.SaveError.Length > 0) { Say(InfoBarSeverity.Error, "Your changes are not saved", $"{AppLibrary.SaveError} The app tries again every few seconds. Do not close it until this message goes away.", "Library settings", false); return; }
         if (AppLibrary.BackupError.Length > 0 && AppLibrary.BackupError != _backupErrorRead) { Say(InfoBarSeverity.Warning, AppLibrary.BackupErrorTitle, $"{AppLibrary.BackupError} The library itself is saved. The app tries again in an hour.", "Library settings", true); return; }
         if (!_reportRead)

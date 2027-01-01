@@ -14,6 +14,10 @@ public sealed class LibraryPaths
     public LibraryPaths(string root) => Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
 
     public string Root { get; }
+    /// <summary>True for a workspace of this computer. False for a folder that the start names with --data, such as the library of a test.</summary>
+    public bool IsListed { get; init; }
+    /// <summary>True when a folder that is not there is an error, and not a new library.</summary>
+    public bool MustExist { get; init; }
     public string Database => Path.Combine(Root, "library.db");
     public string Lock => Path.Combine(Root, "library.lock");
     public string Backups => Path.Combine(Root, "Backups");
@@ -24,15 +28,16 @@ public sealed class LibraryPaths
     public const string Media = "Media", Trash = "Trash", Incoming = "Incoming";
 
     /// <summary>
-    /// The library folder: the --data argument, else the variable, else "ChurchPresenter Library" in the user's local app
-    /// data. "ChurchPresenter" there belongs to an earlier version of the app, so this one does not use it.
+    /// The library to open: the folder after --data, else the workspace after --workspace, else the folder in the variable, else the workspace that
+    /// was open last.
     /// </summary>
     public static LibraryPaths Resolve(string[] args)
     {
-        int at = Array.IndexOf(args, "--data");
-        if (at >= 0 && at + 1 < args.Length) return new(args[at + 1]);
+        string? After(string name) => Array.IndexOf(args, name) is >= 0 and var at && at + 1 < args.Length ? args[at + 1] : null;
+        if (After("--data") is { } data) return new(data);
+        if (After("--workspace") is { } workspace) return Workspaces.Choose(workspace);
         if (Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } folder) return new(folder);
-        return new(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ChurchPresenter Library"));
+        return Workspaces.Choose(null);
     }
 
     /// <summary>

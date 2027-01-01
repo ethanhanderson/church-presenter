@@ -19,7 +19,7 @@ Sunday operators need a desktop app that can take slides and media live, route a
 
 On every page, Ctrl+Z takes back the last change, and Ctrl+Y makes it again. In the service list, drag an item to another place, or press Delete to remove it. The arrow keys pass a disabled slide, and a click still shows it. On a canvas, Shift+click or a drag over an empty place selects several objects, and the arrow keys move them by 1 pixel (10 with Shift). A drag snaps to the other objects and to the screen, and Ctrl turns that off. Alt+drag makes a copy, and Ctrl+D, Ctrl+C and Ctrl+V work too. Drag just outside a corner to turn an object. Ctrl+wheel zooms, Space+drag moves the view, and Shift+1 shows the whole screen again. A double click on text edits its words. The panel at the side shows the properties of all selected objects: a change goes to each of them, a field says "Mixed" where they differ, and a drag on the letter of a number changes it. A number field also takes a sum, such as `1920/3`. Clear all also stops the macros that run.
 
-The app saves all of this in a library on the computer, by itself, within about a second of each change. A new library starts empty, and the setup can fill it with samples: see "The first start". Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output, or on other outputs too: see "Sound". The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
+The app saves all of this in a library on the computer, by itself, within about a second of each change. The content of a church, of a training and of a demo can each have its own library: see "Workspaces". A new library starts empty, and the setup can fill the first one with samples: see "The first start". Videos play on the outputs, and videos and the audio bin play their sound on the Main audio output, or on other outputs too: see "Sound". The previews in the app show a still of a video. Channel routing, with mute, solo and a test tone for each channel, sets which channels of the device play.
 
 ### The first start
 
@@ -113,9 +113,24 @@ Items that are the same are not imported again. An import is one undo step. A ba
 
 Screens, looks, layers, cameras, microphones, recordings, streams and settings describe one PC, so they do not go in a package. Fonts do not go either: install them on the other PC. A package without the media files is small, and the other PC then uses its own copy of a file when it has one.
 
+## Workspaces
+
+A workspace is a library with a name. Two workspaces share no content, so samples and trials never mix with the real services. The button at the left of the search shows which one is open. Its menu switches to another one, makes a new one, and renames the open one. Settings › Library has the same, and can add a folder that is already there, such as one from another PC.
+
+- **A switch** saves everything, closes the window, and starts the app again with the other workspace. An undo, a search, an open tab or a copied slide thus never brings content over. To move something on purpose, export a package and import it in the other workspace.
+- When something is on the screens, records or streams, the app asks before it switches.
+- **Samples** go in a workspace only when you ask for them: "Add samples to try the app with" in "New workspace…". Such a workspace is marked "Demo" wherever its name shows. A new workspace is empty without that.
+- The app opens the workspace that was open last. When its folder is gone, the app stays empty, saves nothing, and says so. The menu then finds the folder in its new place, or opens another workspace.
+- **What belongs to the PC:** the displays of the screens, the audio devices, the MIDI devices, the remote control and the look of the app are the same in each workspace. All other settings belong to the workspace. Windows keeps the stream key.
+- "Remove from the list" never deletes a folder. To delete a workspace, remove it from the list and then delete its folder.
+
+The first workspace is "Main". It is the folder `%LOCALAPPDATA%\ChurchPresenter Library`, where the only library was before there were workspaces. The others are in `%LOCALAPPDATA%\ChurchPresenter Workspaces`, with the list (`workspaces.json`) and the settings of the PC (`computer.json`).
+
+A copy of the app that is not the installed one, such as a test build, has its own list and its own workspaces in `%LOCALAPPDATA%\ChurchPresenter Test Workspaces`, so it does not open the real ones. The environment variable `CHURCHPRESENTER_HOME` names another folder for the list.
+
 ## The library
 
-The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
+The library of a workspace is one folder:
 
 | Item | Holds |
 | --- | --- |
@@ -131,7 +146,7 @@ The library is one folder, `%LOCALAPPDATA%\ChurchPresenter Library`:
 - Content refers to other content by id, so a rename reaches every use. The app asks before it deletes something that other content uses.
 - Slide groups and labels are content too. A new name or color reaches every slide that uses the item. After a delete, the slides keep the name; a group's slides keep their color too.
 - Only one window opens for a library. A second start brings the open window to the front.
-- `--data <folder>`, or the environment variable `CHURCHPRESENTER_DATA`, opens another library. Use it for each test, so a test never touches the real library.
+- `--workspace <name>` opens a workspace by its name. `--data <folder>`, or the environment variable `CHURCHPRESENTER_DATA`, opens a library that is in no list. Use `--data` for each test, so a test never touches a real library.
 - To change the schema, change `Storage/LibraryContext.cs`, then run `dotnet tool restore` and `dotnet ef migrations add <Name>` in the app folder.
 
 ## Agents
@@ -162,7 +177,11 @@ cpres versions                             # songs with versions, and pairs that
 cpres versions join --all Choir Band --dry-run   # what would become one song in these two folders
 cpres list presentation --find "crown choir"
 cpres undo
+cpres workspaces                           # the names, and which one the app opened last
+cpres apply worship.json --workspace Demo  # with several workspaces, a change must say which one
 ```
+
+- Each command uses the workspace that the app opened last, and writes its name to stderr. When there are several workspaces, a command that changes something does nothing without `--workspace` or `--data`.
 
 - `apply` refuses a copy that is older than the item in the app (exit code 3). Get the item again.
 - Exit codes: 0 done, 1 failed, 2 wrong use, 3 conflict, 4 not allowed, 5 no answer from the app.

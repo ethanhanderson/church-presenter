@@ -38,11 +38,13 @@ public sealed class LibraryStore : IDisposable
     /// <summary>
     /// Opens the library, or makes it. Ensures: the database passes its integrity check and has this version's schema. A
     /// damaged database moves to Damaged and the newest good backup takes its place. A backup is made before an upgrade.
-    /// Throws <see cref="LibraryInUseException"/> or <see cref="LibraryTooNewException"/> and changes nothing.
+    /// Throws <see cref="LibraryInUseException"/> or <see cref="LibraryTooNewException"/> and changes nothing. The same for a workspace that
+    /// is not in its place: an empty library there would look as if all content was lost.
     /// </summary>
     public LibraryStore(LibraryPaths paths)
     {
         Paths = paths;
+        if (paths.MustExist && !Workspaces.IsLibrary(paths.Root)) throw new DirectoryNotFoundException($"There is no workspace in {paths.Root}. Its folder was moved or deleted, or its disk is not connected.");
         Directory.CreateDirectory(paths.Root);
         try { _lock = new FileStream(paths.Lock, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
         catch (IOException e) when ((e.HResult & 0xFFFF) is 32 or 33) { throw new LibraryInUseException(e); }
@@ -221,14 +223,15 @@ public sealed class LibraryStore : IDisposable
     }
 
     /// <summary>
-    /// Puts a copy of the newest backup in a folder outside the library, in a folder of its own with the name of this PC. Ensures: a copy with
-    /// the name of a backup is complete; the oldest copies over the limit go. Throws when the folder is not there.
+    /// Puts a copy of the newest backup in a folder outside the library, in a folder of its own with the name of this PC and the workspace.
+    /// Ensures: a copy with the name of a backup is complete; the oldest copies over the limit go, and no copy of another workspace does.
+    /// Throws when the folder is not there.
     /// </summary>
     public void CopyBackup(string folder)
     {
         if (Backups() is not [var last, ..]) return;
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException($"The folder {folder} is not there now.");
-        var own = Path.Combine(folder, $"ChurchPresenter backups {Environment.MachineName}");
+        var own = Path.Combine(folder, $"ChurchPresenter backups {Environment.MachineName}{Workspaces.Mark(Paths.Root)}");
         var copy = Path.Combine(own, Path.GetFileName(last.File));
         if (File.Exists(copy)) return;
         Directory.CreateDirectory(own);

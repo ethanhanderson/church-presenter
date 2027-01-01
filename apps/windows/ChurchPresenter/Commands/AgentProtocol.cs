@@ -59,8 +59,19 @@ public static class AgentProtocol
     ];
 
     /// <summary>The options that take a value. Every other option is a switch.</summary>
-    public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data", "screen", "text", "logo", "color", "different"];
+    public static readonly string[] ValueFlags = ["folder", "find", "out", "slide", "width", "kind", "theme", "revision", "data", "workspace", "screen", "text", "logo", "color", "different"];
     public static readonly string[] Switches = ["dry-run", "force", "all", "headings", "reset", "unused", "no-media", "apart"];
+
+    /// <summary>
+    /// True for a command that can change the content, the screens or what is open. cpres then wants to know which workspace, when there are several.
+    /// </summary>
+    public static bool Changes(string command, IReadOnlyCollection<string> args, IReadOnlyDictionary<string, string> flags) =>
+        flags.GetValueOrDefault("dry-run") != "true" && command switch
+        {
+            "apply" or "set" or "delete" or "undo" or "set-text" or "apply-theme" or "resize" or "import" or "live" or "open" => true,
+            "restore" or "versions" or "pattern" => args.Count > 0,
+            _ => false,
+        };
 
     public static string Request(string command, IEnumerable<string> args, IReadOnlyDictionary<string, string> flags, IEnumerable<(string Name, string Text)> inputs) => new JsonObject
     {

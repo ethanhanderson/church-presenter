@@ -21,6 +21,10 @@ static class Program
     static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     static readonly JsonSerializerOptions Indented = new(Compact) { WriteIndented = true };
 
+    /// <summary>This one needs no app, so the app does not know it.</summary>
+    static readonly CommandInfo ListWorkspaces = new("workspaces", "", "The workspaces of this computer. Each has its own songs, services, themes and media. \"last\" is the one that the app opens");
+    static IEnumerable<CommandInfo> Commands => AgentProtocol.Commands.Append(ListWorkspaces);
+
     sealed class Stop(int code, string message) : Exception(message) { public int Code { get; } = code; }
 
     static async Task<int> Main(string[] args)
@@ -37,16 +41,20 @@ static class Program
         if (words.Count == 0 || words[0] == "help" || flags.ContainsKey("help")) return Help(words.Where(w => w != "help").FirstOrDefault());
         var command = words[0];
         words.RemoveAt(0);
-        if (AgentProtocol.Commands.All(c => c.Name != command)) throw new Stop(BadUsage, $"There is no command \"{command}\". See cpres help.");
+        if (Commands.All(c => c.Name != command)) throw new Stop(BadUsage, $"There is no command \"{command}\". See cpres help.");
         flags.Remove("out", out var file);
         flags.Remove("data", out var data);
+        flags.Remove("workspace", out var workspace);
+        if (command == ListWorkspaces.Name) { Print(command, Listed(), file); return 0; }
         if (command == "render" && file is null) throw new Stop(BadUsage, "render needs --out file.png.");
         // The app writes a package itself, because it can be larger than an answer. The app runs in another folder than this command.
         if (command == "export") (flags["out"], file) = (Path.GetFullPath(file ?? throw new Stop(BadUsage, "export needs --out file.cppackage.")), null);
 
-        var root = LibraryPaths.Resolve(data is null ? [] : ["--data", data]).Root;
+        var paths = Choose(data, workspace, AgentProtocol.Changes(command, words, flags));
         var inputs = Inputs(command, words);
-        var answer = await Send(root, isDefault: data is null && Environment.GetEnvironmentVariable(LibraryPaths.Variable) is not { Length: > 0 }, command, AgentProtocol.Request(command, words, flags, inputs));
+        // Beside the answer and not in it, so that a script can read the answer.
+        Console.Error.WriteLine(paths.IsListed ? $"workspace: {Workspaces.At(paths.Root).Name}" : $"library: {paths.Root}");
+        var answer = await Send(paths, command, AgentProtocol.Request(command, words, flags, inputs));
 
         if (answer["ok"]?.GetValue<bool>() != true)
         {
@@ -55,6 +63,33 @@ static class Program
         }
         Print(command, answer["result"], file);
         return 0;
+    }
+
+    /// <summary>
+    /// The library that a command works on. Ensures: with several workspaces, a command that changes something goes only to one that the user
+    /// named. The one that was open last can be the real one, and an agent that tests something does not know that.
+    /// </summary>
+    static LibraryPaths Choose(string? data, string? workspace, bool changes)
+    {
+        if (data is not null && workspace is not null) throw new Stop(BadUsage, "Use --data or --workspace, and not both.");
+        if (data is not null) return LibraryPaths.Resolve(["--data", data]);
+        if (workspace is not null)
+            return Workspaces.Find(workspace) switch
+            {
+                [var one] => LibraryPaths.Resolve(["--workspace", one.Folder]),
+                [] => throw new Stop(BadUsage, $"There is no workspace \"{workspace}\". The workspaces are {Names(w => w.Name)}."),
+                _ => throw new Stop(BadUsage, $"Two workspaces have the name \"{workspace}\". Give the folder: {Names(w => w.Folder)}."),
+            };
+        var paths = LibraryPaths.Resolve([]);
+        if (changes && paths.IsListed && Workspaces.All().Count > 1) throw new Stop(BadUsage, $"There is more than one workspace, so nothing was done. Say which one this changes, with --workspace: {Names(w => w.Name)}.");
+        return paths;
+        static string Names(Func<Workspace, string> name) => string.Join(", ", Workspaces.All().Select(w => $"\"{name(w)}\""));
+    }
+
+    static JsonArray Listed()
+    {
+        var last = LibraryPaths.Resolve([]).Root;
+        return new([.. Workspaces.All().Select(w => (JsonNode)new JsonObject { ["name"] = w.Name, ["isDemo"] = w.IsDemo, ["last"] = Workspaces.Same(w.Folder, last), ["isHere"] = w.IsHere, ["folder"] = w.Folder })]);
     }
 
     static (List<string> Words, Dictionary<string, string> Flags) Parse(string[] args)
@@ -128,9 +163,9 @@ static class Program
 
     // ---- The connection ----
 
-    static async Task<JsonNode> Send(string root, bool isDefault, string command, string request)
+    static async Task<JsonNode> Send(LibraryPaths paths, string command, string request)
     {
-        await using var pipe = await Connect(root, isDefault, command);
+        await using var pipe = await Connect(paths, command);
         await pipe.WriteAsync(Utf8.GetBytes(request + "\n"));
         await pipe.FlushAsync();
         using var reader = new StreamReader(pipe, Utf8);
@@ -138,8 +173,9 @@ static class Program
         return JsonNode.Parse(line)!;
     }
 
-    static async Task<NamedPipeClientStream> Connect(string root, bool isDefault, string command)
+    static async Task<NamedPipeClientStream> Connect(LibraryPaths paths, string command)
     {
+        var root = paths.Root;
         if (await Try(root, 300) is { } open) return open;
         if (command == "stop") { Console.WriteLine("The app is not running."); Environment.Exit(0); }
         var exe = Path.Combine(AppContext.BaseDirectory, "ChurchPresenter.exe");
@@ -150,7 +186,8 @@ static class Program
             // Through the shell, so that the app does not keep this command's output open after this command ends.
             var start = new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = AppContext.BaseDirectory };
             start.ArgumentList.Add("--background");
-            if (!isDefault) { start.ArgumentList.Add("--data"); start.ArgumentList.Add(root); }
+            // The first start of all makes the first workspace, so it cannot name one.
+            if (!paths.IsListed || paths.MustExist) { start.ArgumentList.Add(paths.IsListed ? "--workspace" : "--data"); start.ArgumentList.Add(root); }
             using var app = Process.Start(start);
             // It ends at once when another one runs. That one can be starting, or be on its way out; then a new start helps.
             var again = DateTime.UtcNow.AddSeconds(8);
@@ -205,7 +242,7 @@ static class Program
     {
         if (command is not null)
         {
-            var c = AgentProtocol.Commands.FirstOrDefault(c => c.Name == command) ?? throw new Stop(BadUsage, $"There is no command \"{command}\".");
+            var c = Commands.FirstOrDefault(c => c.Name == command) ?? throw new Stop(BadUsage, $"There is no command \"{command}\".");
             Console.WriteLine($"cpres {c.Name} {c.Usage}\n\n{c.Help}.");
             return 0;
         }
@@ -221,11 +258,13 @@ static class Program
 
             Commands:
             """);
-        int width = AgentProtocol.Commands.Max(c => c.Name.Length) + 2;
-        foreach (var c in AgentProtocol.Commands) Console.WriteLine($"  {c.Name.PadRight(width)}{c.Help}");
+        int width = Commands.Max(c => c.Name.Length) + 2;
+        foreach (var c in Commands) Console.WriteLine($"  {c.Name.PadRight(width)}{c.Help}");
         Console.WriteLine("""
 
-            cpres help <command> shows how to use one. --data <folder> uses another library.
+            cpres help <command> shows how to use one. --workspace <name> says which workspace a command works on.
+            With several workspaces, a command that changes something needs it. Without it, a command that only reads uses
+            the workspace that was open last. --data <folder> uses a library that is no workspace, for a test.
             --out <file> writes the answer of any command to a file.
             Exit codes: 0 done, 1 failed, 2 wrong use, 3 someone changed the item first, 4 not allowed, 5 no app.
             """);

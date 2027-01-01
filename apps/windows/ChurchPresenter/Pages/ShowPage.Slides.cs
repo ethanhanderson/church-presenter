@@ -226,7 +226,7 @@ public sealed partial class ShowPage
     /// <summary>Ctrl+V: after the selected slides, the slide that was picked last, or where the last cut was.</summary>
     void PasteHere()
     {
-        if (!SlideClipboard.HasSlides) return;
+        if (!SlideClipboard.HasSlides) { SlideClipboard.SayWhyNot(); return; }
         var after = (Picked.LastOrDefault() ?? _anchor)?.Slide ?? _cutPlace;
         if (after is not null && after.Item.Slides.Contains(after)) Paste(after);
         else _live.Announce("Ctrl+click the slide that the pasted slides come after");

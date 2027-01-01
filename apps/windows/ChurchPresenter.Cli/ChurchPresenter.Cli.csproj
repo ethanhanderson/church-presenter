@@ -20,5 +20,6 @@
     <!-- What both sides must agree on is one file for both. -->
     <Compile Include="..\ChurchPresenter\Commands\AgentProtocol.cs" Link="AgentProtocol.cs" />
     <Compile Include="..\ChurchPresenter\Storage\LibraryPaths.cs" Link="LibraryPaths.cs" />
+    <Compile Include="..\ChurchPresenter\Storage\Workspaces.cs" Link="Workspaces.cs" />
   </ItemGroup>
 </Project>

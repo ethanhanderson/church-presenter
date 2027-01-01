@@ -87,7 +87,9 @@ public static class AgentCommands
         var result = new JsonObject
         {
             ["version"] = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3),
-            ["library"] = AppLibrary.Store?.Paths.Root ?? "",
+            ["workspace"] = AppLibrary.Workspace?.Name,
+            ["isDemo"] = AppLibrary.Workspace?.IsDemo,
+            ["library"] = AppLibrary.Folder,
             ["window"] = App.Window is not null,
             ["saved"] = AppLibrary.Store is not null && AppLibrary.SaveError.Length == 0,
             ["permissions"] = new JsonObject { ["edit"] = Caller.Now.CanEdit, ["live"] = Caller.Now.CanGoLive },
