@@ -305,9 +305,14 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <Button x:Name="NewPlanButton" HorizontalAlignment="Stretch" Click="OnNewPlan" AutomationProperties.Name="New service" AutomationProperties.AutomationId="NewPlan">
+                                <SplitButton x:Name="NewPlanButton" HorizontalAlignment="Stretch" Click="OnNewPlan" AutomationProperties.Name="New service" AutomationProperties.AutomationId="NewPlan">
                                     <StackPanel Orientation="Horizontal" Spacing="8"><FontIcon Glyph="&#xE710;" FontSize="14" /><TextBlock Text="New service" /></StackPanel>
-                                </Button>
+                                    <SplitButton.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedRight">
+                                            <MenuFlyoutItem Text="Import from ProPresenter…" Click="OnImportPlans" AutomationProperties.AutomationId="ImportPlans"><MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8B5;" /></MenuFlyoutItem.Icon></MenuFlyoutItem>
+                                        </MenuFlyout>
+                                    </SplitButton.Flyout>
+                                </SplitButton>
                                 <HyperlinkButton Grid.Column="1" Content="Library" Click="OnOpenServicesLibrary" ToolTipService.ToolTip="What each service uses from the library" AutomationProperties.AutomationId="PlanLibraryLink" />
                             </Grid>
                         </Grid>

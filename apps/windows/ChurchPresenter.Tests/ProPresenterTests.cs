@@ -11,7 +11,7 @@ namespace ChurchPresenter.Tests;
 
 /// <summary>Songs of ProPresenter that come into the library. Each test writes small files with only the fields that it needs.</summary>
 [TestClass, DoNotParallelize]
-public sealed class ProPresenterTests
+public sealed partial class ProPresenterTests
 {
     string _root = "";
 

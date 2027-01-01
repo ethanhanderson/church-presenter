@@ -99,6 +99,8 @@ public sealed class Layer : Observable
     bool _fills;
     /// <summary>For a video layer: the picture fills the place of the layer, as a camera behind the words does. Else it is a small box with a border.</summary>
     public bool Fills { get => _fills; set { if (Set(ref _fills, value)) { Raise(nameof(KindName)); Raise(nameof(Line)); } } }
+    /// <summary>For the messages layer: the theme slide that the message on it looks like; empty for the plain look.</summary>
+    public string MessageTheme { get; set; } = "";
     double _fade;
     /// <summary>Seconds the next opacity change takes on screen. A macro sets it to fade a layer in or out.</summary>
     public double FadeSeconds { get => _fade; set => Set(ref _fade, value); }

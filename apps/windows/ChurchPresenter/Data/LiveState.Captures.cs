@@ -19,8 +19,15 @@ public partial class LiveState
     {
         if (IsCapturing(preset)) { Log($"{preset.Name} runs already"); return; }
         if (_dry) { Log($"Start {preset.Name}"); return; }
-        if (preset.Missing() is { Length: > 0 } missing) { Skip($"{preset.Name} did not start: it {missing}"); return; }
         _captures.RemoveAll(r => r.Preset.Id == preset.Id);
+        if (preset.Missing() is { Length: > 0 } missing)
+        {
+            // A cue or a macro can ask for it, so it is a failure with an alert and not only a line in the log.
+            _captures.Add(new(preset, preset) { State = CaptureState.Failed, Trouble = $"it {missing}" });
+            Log($"{preset.Name} did not start: it {missing}");
+            CapturesChanged?.Invoke();
+            return;
+        }
         _captures.Add(new(preset, (CapturePreset)ContentLinks.Unpack(ContentLinks.Pack(preset).Json, typeof(CapturePreset))));
         Log($"Start {preset.Name}");
         CapturesChanged?.Invoke();

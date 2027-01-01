@@ -120,13 +120,15 @@ public sealed class CaptureRun(CapturePreset preset, CapturePreset settings) : O
     public long Lost { get; internal set; }
 
     public bool IsRunning => State != CaptureState.Failed;
+    /// <summary>It failed before anything was recorded or sent.</summary>
+    public bool NeverStarted => State == CaptureState.Failed && Seconds == 0;
     public string Time => TimeSpan.FromSeconds(Seconds) is var t && t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
     /// <summary>For a line under its name.</summary>
     public string Line => State switch
     {
         CaptureState.Starting => Settings.IsStream ? $"Connects…{(Trouble.Length > 0 ? $" · {Trouble}" : "")}" : "Starts…",
         CaptureState.Stopping => "Finishes…",
-        CaptureState.Failed => $"Stopped: {Trouble}",
+        CaptureState.Failed => $"{(NeverStarted ? "Did not start" : "Stopped")}: {Trouble}",
         _ => $"{(Settings.IsStream ? "Live" : "Recording")} · {Time}{(Trouble.Length > 0 ? $" · {Trouble}" : "")}",
     };
     internal void Said() { Raise(nameof(State)); Raise(nameof(Line)); Raise(nameof(Time)); Raise(nameof(Trouble)); }

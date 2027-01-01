@@ -405,10 +405,34 @@ public static class AgentCommands
         catch (IOException e) { throw CommandException.Invalid(e.Message); }
     }
 
+    static async Task<JsonNode> ImportPlaylist(Request r)
+    {
+        if (r.Args is not [var file]) throw CommandException.Usage("Import one playlist file at a time.");
+        if (!Path.IsPathFullyQualified(file)) throw CommandException.Usage($"{file}: give the full path.");
+        if (!File.Exists(file)) throw CommandException.NotFound($"{file}: there is no such file.");
+        foreach (var other in new[] { "different", "kind", "folder" }) if (r.Flag(other) is not null) throw CommandException.Usage($"--{other} is not for a playlist.");
+        try
+        {
+            using var import = await PlaylistImport.OpenAsync(file);
+            if (r.Flag("time") is { } time) import.Time = TimeSpan.TryParseExact(time, ["h\\:mm", "hh\\:mm"], CultureInfo.InvariantCulture, out var at) ? at : throw CommandException.Usage("--time is a time of day such as 09:30.");
+            if (r.Flag("name") is { } name) import.Name = name;
+            foreach (var out_ in (r.Flag("without") ?? "").Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                var lines = import.Services.SelectMany(s => s.Lines).Where(l => l.Name.Equals(out_, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (lines.Count == 0) throw CommandException.NotFound($"--without: no item has the name \"{out_}\".");
+                foreach (var l in lines) l.IsOn = false;
+            }
+            return await import.RunAsync(r.Has("dry-run"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw CommandException.Invalid($"{file}: {e.Message}"); }
+    }
+
     static async Task<JsonNode> Import(Request r)
     {
         if (r.Args.Length == 0) throw Usage(r);
         Editor.SaveFirst();
+        if (r.Args.Any(ProPresenterPlaylistFile.IsOne)) return await ImportPlaylist(r);
+        foreach (var only in new[] { "without", "name", "time" }) if (r.Flag(only) is not null) throw CommandException.Usage($"--{only} is for a playlist of ProPresenter.");
         if (r.Args.Any(ProPresenterImport.IsOne)) return await ImportSongs(r);
         if (r.Has("apart")) throw CommandException.Usage("--apart is for songs of ProPresenter.");
         bool package = r.Args.Any(f => Path.GetExtension(f).Equals(Package.Extension, StringComparison.OrdinalIgnoreCase));

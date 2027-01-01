@@ -1,0 +1,89 @@
+<UserControl
+    x:Class="ChurchPresenter.Pages.Edit.NewFromPlaylist"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:edit="using:ChurchPresenter.Pages.Edit">
+    <!-- The services on the left, each with a check mark. On the right, the lines of the selected one: what each of them will be, and a check mark to leave it out. -->
+    <Grid ColumnSpacing="24" RowSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBox x:Name="NameBox" Header="Name of the services" PlaceholderText="Sunday service" Visibility="Collapsed" LostFocus="OnName" KeyDown="OnNameKey" AutomationProperties.AutomationId="PlaylistName" />
+            <TimePicker x:Name="TimeBox" Grid.Row="1" Header="They start at" IsEnabled="False" TimeChanged="OnTime" AutomationProperties.AutomationId="PlaylistTime" />
+            <CheckBox x:Name="AllBox" Grid.Row="2" Margin="12,4,0,0" Content="All services" IsEnabled="False" Click="OnAll" AutomationProperties.AutomationId="PlaylistAll" />
+            <ListView x:Name="Services" Grid.Row="3" Margin="-12,0,0,0" SelectionMode="Single" SelectionChanged="OnService" PreviewKeyDown="OnRowKey" AutomationProperties.Name="Services" AutomationProperties.AutomationId="PlaylistServices">
+                <ListView.ItemContainerStyle>
+                    <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="Padding" Value="24,4,12,4" />
+                    </Style>
+                </ListView.ItemContainerStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="edit:PlaylistRow">
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- Space in the row sets it too, so Tab does not stop at each row. -->
+                            <CheckBox MinWidth="0" Width="28" VerticalAlignment="Center" IsTabStop="False" IsEnabled="{x:Bind Can}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+        <ListView x:Name="Lines" Grid.Column="1" SelectionMode="Single" PreviewKeyDown="OnRowKey" AutomationProperties.Name="Items of the service" AutomationProperties.AutomationId="PlaylistLines">
+            <ListView.ItemContainerStyle>
+                <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <Setter Property="MinHeight" Value="36" />
+                </Style>
+            </ListView.ItemContainerStyle>
+            <ListView.ItemTemplate>
+                <DataTemplate x:DataType="edit:PlaylistRow">
+                    <Grid ColumnSpacing="8" Padding="0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="4" CornerRadius="2" Background="{x:Bind Color}" Visibility="{x:Bind HeaderVisibility}" />
+                        <CheckBox Grid.Column="1" MinWidth="0" Width="28" VerticalAlignment="Top" Margin="0,-4,0,0" IsTabStop="False" IsEnabled="{x:Bind Can}" IsChecked="{x:Bind IsOn, Mode=TwoWay}" AutomationProperties.Name="{x:Bind Title}" Visibility="{x:Bind ItemVisibility}" />
+                        <TextBlock Grid.Column="2" Text="{x:Bind Title}" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HeaderVisibility}" />
+                        <StackPanel Grid.Column="2" Visibility="{x:Bind ItemVisibility}">
+                            <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{x:Bind Text, Mode=OneWay}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{x:Bind Differences}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCautionBrush}" TextWrapping="Wrap" Visibility="{x:Bind DifferencesVisibility}" />
+                        </StackPanel>
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Spacing="4">
+            <InfoBar x:Name="NotHere" Title="Some actions need things that the library does not have" Severity="Warning" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="PlaylistNotHere" />
+            <InfoBar x:Name="Outside" Severity="Warning" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="PlaylistOutside" />
+        </StackPanel>
+        <StackPanel x:Name="Busy" Grid.Row="2" Grid.ColumnSpan="2" Spacing="8">
+            <TextBlock x:Name="BusyText" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="PlaylistBusy" />
+            <ProgressBar x:Name="BusyBar" Maximum="1" AutomationProperties.LabeledBy="{x:Bind BusyText}" />
+        </StackPanel>
+        <InfoBar x:Name="Problem" Grid.Row="2" Grid.ColumnSpan="2" Severity="Error" IsClosable="False" IsOpen="False" AutomationProperties.AutomationId="PlaylistProblem" />
+    </Grid>
+</UserControl>

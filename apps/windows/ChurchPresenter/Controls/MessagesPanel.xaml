@@ -27,6 +27,7 @@
                     <TextBox x:Name="EditText" Grid.Row="1" Grid.ColumnSpan="2" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" PlaceholderText="Parents of #{Number}, please come to {Room}."
                              AutomationProperties.Name="Text" AutomationProperties.AutomationId="MessageText" />
                 </Grid>
+                <ComboBox x:Name="EditTheme" Header="Theme slide" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="MessageTheme" />
                 <ComboBox x:Name="EditHide" Header="Hide" HorizontalAlignment="Stretch" AutomationProperties.AutomationId="MessageHide">
                     <x:String>Manually</x:String>
                     <x:String>After 10 s</x:String>

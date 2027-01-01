@@ -73,10 +73,10 @@ public sealed partial class MainWindow
         Alerts.Set("captures", bad.Where(r => !r.IsRunning || !_troubleRead.Contains(Key(r))).Select(r => r.IsRunning
             ? new Alert($"capture-{r.Preset.Id}", AlertLevel.Warning, r.Settings.IsStream ? "Stream problem" : "Recording problem", $"{r.Preset.Name} has a problem",
                 $"{Ui.Sentence(r.Trouble)}.{(r.Settings.IsStream ? " The app keeps trying." : "")}") { Close = () => { _troubleRead.Add(Key(r)); ShowCaptureState(); } }
-            : new Alert($"capture-{r.Preset.Id}", AlertLevel.Error, r.Settings.IsStream ? "Stream stopped" : "Recording stopped", $"{r.Preset.Name} stopped",
+            : new Alert($"capture-{r.Preset.Id}", AlertLevel.Error, $"{(r.Settings.IsStream ? "Stream" : "Recording")} {(r.NeverStarted ? "not started" : "stopped")}", $"{r.Preset.Name} {(r.NeverStarted ? "did not start" : "stopped")}",
                 $"{Ui.Sentence(r.Trouble)}.{(r.Settings.IsStream || r.Place.Length == 0 ? "" : $" The file is in {r.Settings.Place}.")}")
             {
-                Actions = Captures.All.Contains(r.Preset) ? [new("Start again", () => _live.StartCapture(r.Preset), Leaves: false)] : [],
+                Actions = Captures.All.Contains(r.Preset) ? [new("Start again", () => _live.StartCapture(r.Preset), Leaves: false), new("Its settings", () => OpenSettings(typeof(CapturePage), r.Preset))] : [],
                 Close = () => _live.ForgetCapture(r),
             }).ToArray());
     }

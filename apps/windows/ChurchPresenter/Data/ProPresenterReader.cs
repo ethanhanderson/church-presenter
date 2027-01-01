@@ -4,7 +4,7 @@ namespace ChurchPresenter.Data;
 
 /// <summary>
 /// Makes the song. The numbers are those of the fields in the files of ProPresenter 7 to 22. This file of the class has the song, its groups and its
-/// slides; the other one has the boxes and the words.
+/// slides; the others have the boxes and the words, and the actions.
 /// </summary>
 sealed partial class ProPresenterReader
 {
@@ -21,7 +21,7 @@ sealed partial class ProPresenterReader
         if (_number > 0) known.Slides.Add(_number);
     }
 
-    static string IdOf(ProtoMessage m) => m.Text(1);
+    internal static string IdOf(ProtoMessage m) => m.Text(1);
 
     // ---- The song ----
 
@@ -61,7 +61,7 @@ sealed partial class ProPresenterReader
     /// <summary>What a new song has behind its slides in the thumbnails.</summary>
     static readonly Color Top = Color.FromArgb(255, 0x1f, 0x29, 0x37), Bottom = Color.FromArgb(255, 0x0b, 0x12, 0x20);
 
-    static SongInfo? InfoOf(ProtoMessage m)
+    internal static SongInfo? InfoOf(ProtoMessage m)
     {
         var info = new SongInfo
         {
@@ -159,10 +159,18 @@ sealed partial class ProPresenterReader
         slide.HotKey = KeyOf(cue.Message(8).Int(1));
         if (cue.Int(3) != 0) Note($"What comes after the slide by itself is {LeftOut}.");
         var content = SlideActions(cue).FirstOrDefault();
-        foreach (var a in cue.All(10).Where(a => !ReferenceEquals(a, content) && !(content is not null && IdOf(a.Message(1)) == IdOf(content.Message(1)))))
-            if (a.Int(9) == 2) Note($"The media {MediaName(a)} is {LeftOut}.");
+        var actions = cue.All(10).ToList();
+        var pictures = new List<CanvasObject>();
+        foreach (var a in actions.Where(a => !ReferenceEquals(a, content) && !(content is not null && IdOf(a.Message(1)) == IdOf(content.Message(1)))))
+            if (_media is not null) Act(slide, a, actions, pictures);
+            else if (a.Int(9) == 2) Note($"The media {MediaName(a)} is {LeftOut}.");
             else Note($"An action other than words is {LeftOut}: {(a.Text(2).Trim() is { Length: > 0 } name ? name : $"type {a.Int(9)}")}.");
-        if (content is null) { Note("A slide has no words, because it is only an action."); slide.StoredObjects = [CanvasObject.SlideText(slide)]; return; }
+        if (content is null)
+        {
+            if (_media is null) Note("A slide has no words, because it is only an action.");
+            slide.StoredObjects = [.. pictures, CanvasObject.SlideText(slide)];
+            return;
+        }
         // ProPresenter gives a slide the name of its background as a label. That is no label that a person wrote.
         if (content.Message(3).Text(2).Trim() is { Length: > 0 } label && !Storage.MediaStore.Types.ContainsKey(Path.GetExtension(label))) slide.SlideLabel = label;
         var page = content.Message(23).Message(2);
@@ -171,6 +179,7 @@ sealed partial class ProPresenterReader
         slide.Notes = RichText.Read(page.Message(2).Bytes(1)).Text.Trim();
         var sheet = page.Message(1);
         var (objects, words) = Objects(sheet, slide.Size);
+        objects.InsertRange(0, pictures);
         if (sheet.Bool(4) && ColorOf(sheet.Message(5)) is { } back)
         {
             (slide.BgA, slide.BgB, slide.IsTransparent) = (back, back, false);
@@ -193,15 +202,6 @@ sealed partial class ProPresenterReader
         var words = CanvasObject.SlideText(slide);
         if (slide.Item.Slides.LastOrDefault()?.Objects.FirstOrDefault(o => o.IsSlideText) is { } like) words.CopyStyleFrom(like, geometry: true);
         return words;
-    }
-
-    static string MediaName(ProtoMessage action)
-    {
-        // A video, a picture or a sound, each with its own place for the file, or the older place for all of them.
-        var media = action.Message(20).Message(5);
-        foreach (var file in new[] { media.Message(6).Message(5).Message(1), media.Message(5).Message(2).Message(1), media.Message(4).Message(3).Message(1), media.Message(2) })
-            if ((file.Text(1) is { Length: > 0 } whole ? whole : file.Message(4).Text(2)) is { Length: > 0 } path) return Uri.UnescapeDataString(path[(path.LastIndexOfAny(['/', '\\']) + 1)..]);
-        return action.Text(2).Trim() is { Length: > 0 } name ? name : "item";
     }
 
     // ---- A theme ----

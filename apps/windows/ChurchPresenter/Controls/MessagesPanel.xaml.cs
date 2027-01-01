@@ -113,6 +113,8 @@ public sealed partial class MessagesPanel : UserControl
     // ---- New, edit, delete ----
     ShowMessage? _editing;
     static readonly double[] HideChoices = [0, 10, 20, 30, 60];
+    /// <summary>The paths of the theme slides in the editor; the first one is none.</summary>
+    List<string> _themes = [];
 
     void OnNew(object sender, RoutedEventArgs e) => OpenEditor(null, NewMessageButton);
 
@@ -142,6 +144,11 @@ public sealed partial class MessagesPanel : UserControl
         EditName.Text = m?.Name ?? "";
         EditText.Text = m?.Template ?? "";
         EditHide.SelectedIndex = Math.Max(0, Array.IndexOf(HideChoices, m?.AutoHide ?? 0));
+        _themes = ThemeCatalog.All.SelectMany(t => t.Slides.Select(s => ThemeCatalog.PathOf(t, s))).Prepend("").ToList();
+        // A theme slide that is gone stays in the message until the user chooses another one.
+        if (m is not null && !_themes.Contains(m.Theme)) _themes.Add(m.Theme);
+        EditTheme.ItemsSource = _themes.Select(t => t.Length == 0 ? "None: a line at the top left" : ThemeCatalog.TextOf(t)).ToList();
+        EditTheme.SelectedIndex = _themes.IndexOf(m?.Theme ?? "");
         EditSave.Content = m is null ? "Add" : "Save";
         Editor.ShowAt(anchor);
     }
@@ -184,10 +191,11 @@ public sealed partial class MessagesPanel : UserControl
         var text = EditText.Text.Trim();
         if (text.Length == 0) { EditText.Focus(FocusState.Programmatic); return; }
         double hide = HideChoices[Math.Max(0, EditHide.SelectedIndex)];
-        if (_editing is { } old && Live.Messages.Contains(old)) Live.EditMessage(old, UniqueName(EditName.Text.Trim(), old), text, hide);
+        var theme = _themes[Math.Max(0, EditTheme.SelectedIndex)];
+        if (_editing is { } old && Live.Messages.Contains(old)) Live.EditMessage(old, UniqueName(EditName.Text.Trim(), old), text, hide, theme);
         else
         {
-            var m = new ShowMessage { AutoHide = hide };
+            var m = new ShowMessage { AutoHide = hide, Theme = theme };
             m.Name = UniqueName(EditName.Text.Trim(), m);
             m.SetTemplate(text);
             m.Render(Live.TimerText);

@@ -28,6 +28,8 @@ public sealed partial class ShowPage
     {
         // A package is not a file for the bins. It has a page that shows what is in it first.
         if (files.FirstOrDefault(f => Path.GetExtension(f).Equals(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase)) is { } package) { MainWindow.Current?.OpenSettings(typeof(ImportPage), package); return; }
+        foreach (var playlist in files.Where(ProPresenterPlaylistFile.IsOne)) await ImportPlans(playlist);
+        files = files.Where(f => !ProPresenterPlaylistFile.IsOne(f)).ToList();
         if (files.Any(PowerPointFile.IsOne))
         {
             foreach (var slides in files.Where(PowerPointFile.IsOne)) if (await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, slides) is { } item) ShowAdded(item, null);
@@ -236,7 +238,20 @@ public sealed partial class ShowPage
 
     // ---- Services ----
 
-    void OnNewPlan(object sender, RoutedEventArgs e) { PlanFlyout.Hide(); NewPlan(null); }
+    void OnNewPlan(SplitButton sender, SplitButtonClickEventArgs e) { PlanFlyout.Hide(); NewPlan(null); }
+
+    async void OnImportPlans(object sender, RoutedEventArgs e)
+    {
+        PlanFlyout.Hide();
+        if (await Ask.PlaylistAsync(this) is { } file) await ImportPlans(file);
+    }
+
+    /// <summary>Makes services from a playlist file, and opens the next one of them, or the last one when they are all over.</summary>
+    async Task ImportPlans(string file)
+    {
+        var made = await Edit.NewFromPlaylist.ShowAsync(XamlRoot, file);
+        if ((made.Where(p => p.Date >= DateTime.Today).MinBy(p => p.Date) ?? made.MaxBy(p => p.Date)) is { } plan) OpenPlan(plan);
+    }
 
     /// <summary>Makes a service and opens it.</summary>
     async void NewPlan(ServicePlan? from)

@@ -18,6 +18,7 @@ public sealed class MessageField : Observable
 /// <summary>
 /// A message for the messages layer. Its text has tokens: {Field} takes a field's value and {timer:Name} a running
 /// timer, which stays live on screen while the message shows. AutoHide takes it down by itself after that many seconds.
+/// With a Theme its text has the place and the style of that theme slide; without one it is a small line at the top left.
 /// </summary>
 public sealed partial class ShowMessage : Observable, ISelectable, IContent
 {
@@ -25,12 +26,14 @@ public sealed partial class ShowMessage : Observable, ISelectable, IContent
     bool _selected;
     [JsonIgnore] public bool IsSelected { get => _selected; set => Set(ref _selected, value); }
 
-    string _name = "", _template = "";
+    string _name = "", _template = "", _theme = "";
     double _autoHide;
     public string Name { get => _name; set { if (Set(ref _name, value)) Raise(nameof(StateName)); } }
     public string Template { get => _template; set => Set(ref _template, value); }
     /// <summary>Seconds on screen before the message hides by itself; 0 to stay until hidden.</summary>
     public double AutoHide { get => _autoHide; set => Set(ref _autoHide, value); }
+    /// <summary>The path of the theme slide that the message looks like; empty for the plain look.</summary>
+    [SkipEmpty] public string Theme { get => _theme; set => Set(ref _theme, value ?? ""); }
 
     /// <summary>The {Field} names in a template, in order, without timer and variable tokens.</summary>
     public static IEnumerable<string> FieldNames(string template) =>
@@ -55,12 +58,12 @@ public sealed partial class ShowMessage : Observable, ISelectable, IContent
     [Stored] public ObservableCollection<MessageField> Fields { get; } = [];
 
     /// <summary>What the editor changes, for an undo step. The fields are the same objects, so what was typed in one that an edit removed comes back.</summary>
-    internal (string Name, string Template, double AutoHide, IReadOnlyList<MessageField> Fields) Setup
+    internal (string Name, string Template, double AutoHide, string Theme, IReadOnlyList<MessageField> Fields) Setup
     {
-        get => (Name, Template, AutoHide, Fields.ToList());
+        get => (Name, Template, AutoHide, Theme, Fields.ToList());
         set
         {
-            (Name, Template, AutoHide) = (value.Name, value.Template, value.AutoHide);
+            (Name, Template, AutoHide, Theme) = (value.Name, value.Template, value.AutoHide, value.Theme);
             if (Fields.SequenceEqual(value.Fields)) return;
             Fields.Clear();
             foreach (var f in value.Fields) Fields.Add(f);

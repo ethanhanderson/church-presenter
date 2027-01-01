@@ -10,7 +10,7 @@ sealed partial class ProPresenterReader
         objects.Where(o => o.Kind == CanvasKind.Text).Select(o => o.FontFamily).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
 
     /// <summary>A color has four numbers from 0 to 1. Null when the file does not have it, or nobody can see it.</summary>
-    static Color? ColorOf(ProtoMessage m, double opacity = 1)
+    internal static Color? ColorOf(ProtoMessage m, double opacity = 1)
     {
         static byte Part(double v) => (byte)Math.Round(Math.Clamp(v, 0, 1) * 255);
         return m.Float(4) * opacity is > 0 and var alpha ? Color.FromArgb(Part(alpha), Part(m.Float(1)), Part(m.Float(2)), Part(m.Float(3))) : null;

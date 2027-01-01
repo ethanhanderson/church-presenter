@@ -6,6 +6,8 @@ public sealed record LayerState(bool On, string Content, LayerCue? Cue, double O
     /// <summary>The place of the layer on the screen; null for all of it.</summary>
     public LayerArea? Area { get; init; }
     public PictureBlend Blend { get; init; }
+    /// <summary>For the messages layer: the theme slide that the message looks like; empty for the plain look.</summary>
+    public string Theme { get; init; } = "";
     /// <summary>For the props layer: what is on it, the top one last.</summary>
     public IReadOnlyList<LiveProp> Props { get; init; } = [];
     /// <summary>For the announcements, the stage and a layer of slides of the user: the place of its slide in the show, or -1.</summary>

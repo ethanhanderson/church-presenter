@@ -90,6 +90,7 @@ public static partial class ContentLinks
                 break;
             case ShowMessage message:
                 message.Template = Timers(message.Template);
+                message.Theme = V(ContentKind.Theme, message.Theme);
                 break;
             case AudioPlaylist list:
                 for (int i = 0; i < list.Tracks.Count; i++)

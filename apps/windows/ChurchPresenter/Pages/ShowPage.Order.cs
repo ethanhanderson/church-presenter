@@ -151,6 +151,9 @@ public sealed partial class ShowPage
     async Task AddFiles(IReadOnlyList<string> files, ServiceSection section, int index)
     {
         if (files.Any(f => Path.GetExtension(f).Equals(Commands.Package.Extension, StringComparison.OrdinalIgnoreCase))) { await Import(files); return; }
+        // A playlist is whole services, so it does not go into this one.
+        foreach (var playlist in files.Where(ProPresenterPlaylistFile.IsOne)) await ImportPlans(playlist);
+        files = files.Where(f => !ProPresenterPlaylistFile.IsOne(f)).ToList();
         foreach (var file in files.Where(PowerPointFile.IsOne))
             if (await Edit.NewFromPowerPoint.ShowAsync(XamlRoot, file, section, index) is { } item) { index++; ShowAdded(item, null); }
         if (files.Where(ProPresenterFile.IsOne).ToList() is { Count: > 0 } songs)

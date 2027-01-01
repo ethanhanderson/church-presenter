@@ -18,8 +18,9 @@ public sealed class ProPresenterImport
         string? _plain;
         HashSet<string>? _runs;
         internal string Plain => _plain ??= LibrarySearch.Fold(Title);
-        /// <summary>The folder has a song with this title, or one that had it before it became a version of another song.</summary>
-        public bool IsHere => Library.All.Any(e => (e.Searched.Title == Plain || e.VersionName.Length > 0 && LibrarySearch.Fold(e.VersionName) == Plain) && e.Folder.Equals(Folder, StringComparison.OrdinalIgnoreCase));
+        /// <summary>The song that the folder has with this title, or one that had it before it became a version of another song. Null when there is none.</summary>
+        internal LibraryEntry? Here => Library.All.Find(e => (e.Searched.Title == Plain || e.VersionName.Length > 0 && LibrarySearch.Fold(e.VersionName) == Plain) && e.Folder.Equals(Folder, StringComparison.OrdinalIgnoreCase));
+        public bool IsHere => Here is not null;
         internal HashSet<string> Runs => _runs ??= SongVersions.Runs(PresentationSummary.Of(File!.Item));
         /// <summary>The song of the library that this is another version of: it has the title and nearly the same words. Null when there is none.</summary>
         public LibraryEntry? VersionOf => File?.Item.IsSong != true ? null : Library.All.Where(e => e.Kind == ItemKind.Song && e.Searched.Title == Plain)
@@ -81,20 +82,11 @@ public sealed class ProPresenterImport
         var (batch, changes) = (new Batch { KeepsIds = true }, new List<Change>());
         // Two files can have one title for one folder; the first one comes.
         var come = (which ?? Songs).Where(s => s.Comes).DistinctBy(s => (s.Folder.ToUpperInvariant(), s.Title.ToUpperInvariant())).ToList();
-        foreach (var name in come.Select(s => s.Folder).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
-            if (!Library.FoldersOf(FolderKind.Presentations).Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-                changes.Add(Kinds.Of("folder").Prepare(new(Kinds.Of("folder"), null, null, name, null, new JsonObject { ["Holds"] = nameof(FolderKind.Presentations) }, name), batch));
+        foreach (var name in come.Select(s => s.Folder)) NeedFolder(FolderKind.Presentations, name, batch, changes);
         var themes = Themes.Where(t => ThemeCatalog.All.All(x => !x.Name.Equals(t.Name, StringComparison.OrdinalIgnoreCase))).DistinctBy(t => t.Name.ToUpperInvariant()).ToList();
-        foreach (var t in themes) changes.Add(New("theme", t));
-        foreach (var g in come.SelectMany(s => s.File!.Groups).DistinctBy(g => g.Name).Where(g => GroupCatalog.Find(g.Name) is null).OrderBy(g => g.Name, Library.ByName)) changes.Add(New("group", g));
+        foreach (var t in themes) changes.Add(New("theme", t, batch));
         var used = Themes.Select(t => ThemeCatalog.All.FirstOrDefault(x => x.Name.Equals(t.Name, StringComparison.OrdinalIgnoreCase)) ?? t).ToList();
-        var joins = Joins(come, apart);
-        foreach (var s in come)
-        {
-            if (used.Find(t => ThemeCatalog.Fits(t, s.File!.Item)) is { } theme) s.File!.Item.Theme = theme.Name;
-            changes.Add(Kinds.Presentation.ChangeTo(new(Kinds.Presentation, null, null, s.File!.Item.Title, s.Folder, Json.Object(), s.Title), s.File.Item, s.Folder.Length > 0 ? s.Folder : null, batch));
-        }
-        changes.AddRange(VersionChanges.Of(joins.Before, joins.After));
+        var versions = Add(come, used, apart, batch, changes);
         var result = new JsonObject();
         if (dryRun) result["dryRun"] = true;
         if (changes.Count > 0) Editor.Commit(changes, batch, dryRun, come.Count == 1 ? $"Import {come[0].Title}" : $"Import {come.Count} songs");
@@ -104,7 +96,7 @@ public sealed class ProPresenterImport
             if (s.Problem.Length > 0) o["problem"] = s.Problem;
             if (!come.Contains(s)) return (JsonNode)o;
             (o["id"], o["slides"], o["arrangements"]) = (s.File!.Item.Id.ToString(), s.File.Item.Slides.Count, s.File.Item.Arrangements.Count);
-            if (joins.To.TryGetValue(s, out var song)) o["versionOf"] = song;
+            if (versions.TryGetValue(s, out var song)) o["versionOf"] = song;
             if (s.File.Item.Theme.Length > 0) o["theme"] = s.File.Item.Theme;
             if (s.File.Notes.Count > 0) o["differences"] = Editor.Lines(s.File.Notes.Select(n => n.Slides.Count > 0 ? $"{n.Text} {n.Where}." : n.Text));
             return o;
@@ -117,6 +109,35 @@ public sealed class ProPresenterImport
         if (Missing.Count > 0) result["missingFonts"] = Editor.Lines(Missing);
         if (!dryRun && come.Count > 0) LiveState.Current.Announce($"{Caller.Now.Subject} imported {(come.Count == 1 ? come[0].Title : $"{come.Count} songs")}");
         return result;
+    }
+
+    /// <summary>The change that makes a folder which neither the library nor the batch has yet.</summary>
+    internal static void NeedFolder(FolderKind kind, string name, Batch batch, List<Change> changes)
+    {
+        if (name.Length == 0 || batch.Folders.ContainsKey((kind, name.ToUpperInvariant())) || Library.FoldersOf(kind).Any(f => f.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) return;
+        changes.Add(Kinds.Of("folder").Prepare(new(Kinds.Of("folder"), null, null, name, null, new JsonObject { ["Holds"] = kind.ToString() }, name), batch));
+    }
+
+    static Change New(string kind, IContent item, Batch batch)
+    {
+        var content = Json.Of(item);
+        foreach (var p in new[] { "Id", "Name" }) content.Remove(p);
+        return Kinds.Of(kind).Prepare(new(Kinds.Of(kind), null, null, item.Name, null, content, item.Name), batch);
+    }
+
+    /// <summary>Adds the changes that bring in songs, with the groups that the library does not have. Requires: it has their folders. Returns the song that each one is a version of.</summary>
+    /// <param name="themes">A song that has the look of one of these uses it.</param>
+    internal static Dictionary<Song, string> Add(List<Song> come, IReadOnlyList<Theme> themes, bool apart, Batch batch, List<Change> changes)
+    {
+        foreach (var g in come.SelectMany(s => s.File!.Groups).DistinctBy(g => g.Name).Where(g => GroupCatalog.Find(g.Name) is null).OrderBy(g => g.Name, Library.ByName)) changes.Add(New("group", g, batch));
+        var joins = Joins(come, apart);
+        foreach (var s in come)
+        {
+            if (themes.FirstOrDefault(t => ThemeCatalog.Fits(t, s.File!.Item)) is { } theme) s.File!.Item.Theme = theme.Name;
+            changes.Add(Kinds.Presentation.ChangeTo(new(Kinds.Presentation, null, null, s.File!.Item.Title, s.Folder, Json.Object(), s.Title), s.File.Item, s.Folder.Length > 0 ? s.Folder : null, batch));
+        }
+        changes.AddRange(VersionChanges.Of(joins.Before, joins.After));
+        return joins.To;
 
         // The songs get the title and the id of the song that they are a version of, and that one gets the details that it did not have.
         static (List<SongVersions.State> Before, List<SongVersions.State> After, Dictionary<Song, string> To) Joins(List<Song> come, bool apart)
@@ -145,13 +166,6 @@ public sealed class ProPresenterImport
                 after.AddRange(mates.Select(m => m with { Song = song, Info = SongVersions.Fill(m.Info, info) }));
             }
             return (before, after, to);
-        }
-
-        Change New(string kind, IContent item)
-        {
-            var content = Json.Of(item);
-            foreach (var p in new[] { "Id", "Name" }) content.Remove(p);
-            return Kinds.Of(kind).Prepare(new(Kinds.Of(kind), null, null, item.Name, null, content, item.Name), batch);
         }
     }
 }

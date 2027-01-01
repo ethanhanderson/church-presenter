@@ -108,7 +108,7 @@ public sealed partial class MainWindow : Window
     void FitTitleBar()
     {
         if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(AppTitleBar) == 0 || Content.XamlRoot is not { RasterizationScale: > 0 } root) return;
-        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(AppTitleBar, 0) is Grid { ColumnDefinitions: { Count: > 1 } columns }) columns[^1].Width = new(AppWindow.TitleBar.RightInset / root.RasterizationScale);
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(AppTitleBar, 0) is Grid { ColumnDefinitions: { Count: > 1 } columns }) columns[^1].Width = new(Math.Max(0, AppWindow.TitleBar.RightInset) / root.RasterizationScale);
     }
 
     /// <summary>It tells of a change only while something holds it.</summary>

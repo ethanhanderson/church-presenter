@@ -339,7 +339,10 @@ public sealed class CaptureTests
         preset.Screen = "no-such-screen";
         StringAssert.Contains(preset.Missing(), "its screen is deleted");
         Live.StartCapture(preset);
-        Assert.AreEqual(0, Live.CaptureRuns.Count);
+        var run = Live.CaptureRuns.Single();
+        Assert.AreEqual((CaptureState.Failed, false, true), (run.State, Live.IsCapturing(preset), run.NeverStarted));
+        StringAssert.StartsWith(run.Line, "Did not start: it needs a screen");
+        Live.ForgetCapture(run);
     }
 
     [TestMethod]

@@ -40,7 +40,7 @@ public sealed partial class LiveState : IScriptHost
     public ObservableCollection<HistoryEntry> History { get; } = [];
 
     public OutputSnapshot Snapshot() => new(
-        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>(),
+        Layers.ToDictionary(l => l.Key, l => new LayerState(l.IsOn, l.Content, _cues.GetValueOrDefault(l.Key), l.Opacity, l.FadeSeconds) { Area = l.Area, Blend = l.Blend, Theme = l.MessageTheme, Props = l.Kind == LayerKind.Props ? _props.ToArray() : Array.Empty<LiveProp>(),
             Index = l.TakesSlides ? SpotOf(l.Key).Index : -1, Carried = l.TakesSlides ? SpotOf(l.Key).Carried : null, Stood = l.TakesSlides ? PlaceAt(SpotOf(l.Key).Index) : null,
             Step = l.TakesSlides ? StepsOf(SpotOf(l.Key), On(SpotOf(l.Key))).Step : 0, StepAt = l.TakesSlides ? SpotOf(l.Key).StepAt : LongAgo }),
         _words.Index, _stageMessage, Screens.ToDictionary(s => s.Key, s => s.Look), AudienceOn, StageOn) { Order = Layers.Select(l => l.Key).ToList(), Enabled = Screens.ToDictionary(s => s.Key, s => s.IsEnabled), Carried = _words.Carried,
@@ -68,7 +68,7 @@ public sealed partial class LiveState : IScriptHost
             l.IsOn = st.On;
             l.Opacity = st.Opacity;
             l.FadeSeconds = st.Fade;
-            (l.Area, l.Blend) = (st.Area, st.Blend);
+            (l.Area, l.Blend, l.MessageTheme) = (st.Area, st.Blend, st.Theme);
             if (l.Kind == LayerKind.Props) { _props.Clear(); _props.AddRange(st.Props); }
             if (l.TakesSlides)
             {
@@ -400,12 +400,13 @@ public sealed partial class LiveState : IScriptHost
         () => { if (!Messages.Contains(m)) Messages.Add(m); }, () => { if (m.IsShowing) HideMessage(); Messages.Remove(m); });
 
     /// <summary>Changes a message, as one undo step. One that shows changes on the screens at once.</summary>
-    public void EditMessage(ShowMessage m, string name, string template, double autoHide)
+    /// <param name="theme">The path of a theme slide, empty for the plain look, or null to keep the one it has.</param>
+    public void EditMessage(ShowMessage m, string name, string template, double autoHide, string? theme = null)
     {
         var before = m.Setup;
         void Set(Action change) { change(); m.Render(TimerText); RefreshMessage(m); ContentNames.Sync(); }
         UndoStack.Edit.Do($"Edit message {before.Name}",
-            () => Set(() => { (m.Name, m.AutoHide) = (name, autoHide); m.SetTemplate(template); }), () => Set(() => m.Setup = before));
+            () => Set(() => { (m.Name, m.AutoHide, m.Theme) = (name, autoHide, theme ?? m.Theme); m.SetTemplate(template); }), () => Set(() => m.Setup = before));
     }
 
     // ---- Deletes that the panels and the commands share ----
@@ -569,7 +570,7 @@ public sealed partial class LiveState : IScriptHost
         var layer = L("msg");
         if (layer.IsLocked && _inMacro > 0) { Skip($"Messages is locked: {m.Name} not shown"); return; }
         foreach (var other in Messages) if (other != m) { other.IsShowing = false; other.HideLeft = 0; }
-        layer.Content = m.Render(TimerText);
+        (layer.Content, layer.MessageTheme) = (m.Render(TimerText), m.Theme);
         layer.IsOn = true;
         if (!_dry) { m.IsShowing = true; m.HideLeft = m.AutoHide; }
         _lastClear?.Remove("msg");
@@ -585,8 +586,8 @@ public sealed partial class LiveState : IScriptHost
     public void RefreshMessage(ShowMessage m)
     {
         var text = m.Render(TimerText);
-        if (!m.IsShowing || L("msg").Content == text) return;
-        L("msg").Content = text;
+        if (!m.IsShowing || L("msg") is var layer && layer.Content == text && layer.MessageTheme == m.Theme) return;
+        (layer.Content, layer.MessageTheme) = (text, m.Theme);
         RaiseOutput();
     }
 

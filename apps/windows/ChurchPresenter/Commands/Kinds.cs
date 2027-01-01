@@ -254,8 +254,9 @@ static class Kinds
         {
             Key = "message", Order = 6, Stored = ContentKind.Message, Items = () => Live.Messages, Remove = Live.RemoveMessage, Detail = m => m.Template, Hidden = [],
             Help = "A text on the messages layer, with fields to fill in", Live = m => m.IsShowing ? "It is on the screens." : null,
-            Rules = ["Template can have {Field} for a value, {timer:Name} for a timer and {var:name} for a macro variable.", "Fields follows the template: a field that the template does not have goes.", "AutoHide is in seconds; 0 keeps the message until it is hidden."],
-            Check = (m, wrong) => { if (m.AutoHide < 0) wrong("content.AutoHide is 0 or more."); m.SetTemplate(m.Template); },
+            Rules = ["Template can have {Field} for a value, {timer:Name} for a timer and {var:name} for a macro variable.", "Fields follows the template: a field that the template does not have goes.", "AutoHide is in seconds; 0 keeps the message until it is hidden.",
+                "Theme is the path of a theme slide, such as Notices/Countdown, and the message then has its style and place. Empty is a small line at the top left."],
+            Check = (m, wrong) => { if (m.AutoHide < 0) wrong("content.AutoHide is 0 or more."); if (m.Theme.Length > 0 && ThemeCatalog.Matches(m.Theme)) wrong("content.Theme is the path of one theme slide, such as Notices/Countdown."); m.SetTemplate(m.Template); },
             Changed = (m, _) => { if (m.IsShowing) Live.RefreshMessage(m); else m.Render(Live.TimerText); },
         },
         new ListKind<AudioPlaylist>

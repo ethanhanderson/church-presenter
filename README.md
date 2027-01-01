@@ -85,6 +85,15 @@ The dialog lists the songs and shows the slides of the selected one before anyth
 - `cpres import <folder>` does the same. A folder can also have themes: each is a folder with a file `Theme` in it. A song with the same look as one of these themes uses it.
 - The reader is `Data/ProPresenterReader*.cs`. It needs no ProPresenter, and it takes the files as unsafe.
 
+## Import services from ProPresenter
+
+The arrow beside "New service" has "Import from ProPresenter", for a playlist file (`.proplaylist`). Each playlist becomes a service with the date that its name has. The dialog shows each line before it comes in, and a check mark leaves it out. A second import of the same file adds nothing, and undo is one step.
+
+- Headers, their colors and the order come along. A song that the library has stays as it is, and the service links to it with its version and arrangement. Other presentations go to a folder with their name.
+- A media cue becomes a cue in the folder "Service cues", with its actions: media, looks, clears, timers, messages, props, macros, audio inputs and the start of a recording or a stream. Services share a cue when its actions are the same. Each media file is copied once.
+- An action finds a look, a macro or a message by its name. The dialog lists the names that the library does not have, and the cues that start or stop something outside of the app.
+- A message can take the look of a theme slide, so a countdown has its place and font.
+
 ## Versions of a song
 
 Music groups often play one song in different ways. Such a song is one song with a version for each group. Each version has its own slides, groups, arrangements, theme and notes, and an edit of one does not change the others. The title and the song details are the same for all of them.

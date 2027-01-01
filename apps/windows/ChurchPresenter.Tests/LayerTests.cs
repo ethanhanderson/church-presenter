@@ -37,6 +37,28 @@ public sealed class LayerTests
     }
 
     [TestMethod]
+    public void AMessageTakesTheLookOfAThemeSlide()
+    {
+        var theme = new Theme { Name = "Notices", Slides = { new() { Name = "Countdown", Objects = { new() { Kind = CanvasKind.Text, X = 240, Y = 390, W = 1440, H = 300, FontSize = 200, TextColor = Colors.Gold } } } } };
+        ContentLists.Add("New theme", theme);
+        var message = new ShowMessage { Name = "Soon", Theme = "Notices/Countdown" };
+        message.SetTemplate("We start soon");
+        Live.AddMessage(message);
+        Live.ShowMessage(message);
+        TextItem Words() => Built("msg").Items.OfType<TextItem>().Single();
+        Assert.AreEqual(("We start soon", Colors.Gold), (Words().Words, Words().Color));
+        var large = Words().Size;
+        theme.Name = "News";
+        ContentNames.Sync();
+        Assert.AreEqual("News/Countdown", message.Theme, "a new name of the theme changes the message too");
+        Live.EditMessage(message, "Soon", "We start now", 0, "");
+        Assert.AreEqual("We start now", Words().Words);
+        Assert.AreNotEqual(Colors.Gold, Words().Color);
+        UndoStack.Edit.Undo();
+        Assert.AreEqual(("We start soon", Colors.Gold, large), (Words().Words, Words().Color, Words().Size));
+    }
+
+    [TestMethod]
     public void ANewLookTouchesNoScreenUntilItIsLive()
     {
         var (was, sets) = (Live.LiveLookName, LookCatalog.All.Count);

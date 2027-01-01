@@ -89,31 +89,14 @@ public sealed class PowerPointImport : IDisposable
     /// <param name="step">Does the changes, before the presentation comes in. The slides have the names of the library by then.</param>
     internal async Task<T> BringAsync<T>(Func<List<Change>, Batch, T> step, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
-        using var job = LongJobs.Begin("An import of a PowerPoint file", cancel);
-        cancel = job.Token;
-        Editor.SaveFirst();
-        var (store, paths) = (AppLibrary.Media!, AppLibrary.Store!.Paths);
-        var added = new List<Guid>();
-        try
+        return await StagedImport.RunAsync("An import of a PowerPoint file", (store, paths, added, stop) => Copy(store, paths, added, progress, stop), () =>
         {
-            if (_media.Count > 0) await Task.Run(() => Copy(store, paths, added, progress, cancel), CancellationToken.None);
-            // The library can have changed during a long copy.
-            Editor.SaveFirst();
-            if (!ReferenceEquals(store, AppLibrary.Media)) throw new CommandException("not-open", "Another library is open now, so nothing was imported.");
             var (batch, names) = (new Batch { KeepsIds = true }, new Dictionary<string, string>());
             var changes = MediaChanges(batch, names);
             Rename(names);
             try { return step(changes, batch); }
             catch { Rename(names.ToDictionary(n => n.Value, n => n.Key)); throw; } // The user can try again.
-        }
-        catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"Nothing was imported. {(e.InnerException ?? e).Message}"); }
-        finally
-        {
-            // Those that did not get into the bins. After a step that worked there are none.
-            var lost = added.Where(id => MediaBin.Items.All(b => b.Id != id)).ToList();
-            if (lost.Count > 0) await Task.Run(() => { try { store.Delete(lost); store.Purge(lost); } catch (Exception e) when (AppLibrary.IsDiskError(e)) { } }, CancellationToken.None);
-            AppLibrary.RefreshStillsAsync().Watch();
-        }
+        }, cancel);
     }
 
     void Rename(Dictionary<string, string> names) => ContentLinks.Visit(File.Item, (kind, name) => kind == ContentKind.MediaCue ? names.GetValueOrDefault(name, name) : name);

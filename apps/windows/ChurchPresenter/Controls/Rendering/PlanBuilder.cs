@@ -199,6 +199,8 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
                 var items = Building(st, shown, s => layer.Kind == LayerKind.Slides ? Slide(s, look, w, h) : OwnSlide(s, look, w, h));
                 _live = live;
                 return items;
+            case LayerKind.Messages when ThemeCatalog.Find(st.Theme) is { } theme:
+                return Message(theme, st.Content, look, w, h);
             case LayerKind.Messages:
                 return [Words(st.Content, 42, 600, Colors.White, all) with { Align = TextAlign.Left, VAlign = TextVAlign.Top, Margin = new(56, 22, 56, 22), Plate = Color.FromArgb(0xB3, 0, 0, 0) }];
             case LayerKind.Text:
@@ -434,14 +436,27 @@ sealed partial class PlanBuilder(Func<FontFace, FontMetrics> metrics, Func<strin
     /// </summary>
     /// <param name="size">The frame that the objects are on.</param>
     /// <param name="behind">Makes what is behind them on this picture.</param>
-    Items<PlanItem> Sized(IReadOnlyCollection<CanvasObject> objects, Slide slide, SlideSize size, double w, double h, Func<Rect, Items<PlanItem>?>? behind = null)
+    Items<PlanItem> Sized(IReadOnlyCollection<CanvasObject> objects, Slide slide, SlideSize size, double w, double h, Func<Rect, Items<PlanItem>?>? behind = null) =>
+        Sized(objects, o => WordsOf(slide, o), size, w, h, behind);
+
+    /// <summary>A message with the style and the place of a theme slide, and with the other objects of that slide.</summary>
+    Items<PlanItem> Message(ThemeSlide theme, string text, Look look, double w, double h)
+    {
+        var words = theme.TextBox.In(look);
+        var (below, above) = theme.Layers();
+        List<CanvasObject> objects = [.. below.Select(o => o.In(look)), words, .. above.Select(o => o.In(look))];
+        return Sized(objects,
+            o => o == words ? o.ShowCase(text) : o.ShowCase((_live ?? LiveText.Sample).In(o.PreviewText ?? o.Text, onSlide: true)), SlideSize.Normal, w, h);
+    }
+
+    Items<PlanItem> Sized(IReadOnlyCollection<CanvasObject> objects, Func<CanvasObject, string> words, SlideSize size, double w, double h, Func<Rect, Items<PlanItem>?>? behind = null)
     {
         double k = Math.Min(w / size.W, h / size.H);
         // In the units of the slide the picture is this large.
         var (pw, ph) = Math.Abs(k - 1) < 0.0001 ? (w, h) : (w / k, h / k);
         var all = new Rect(0, 0, pw, ph);
         var room = new Room((pw - size.W) / 2, (ph - size.H) / 2, all) { More = (pw - size.W, ph - size.H, HoldTo.Middle, HoldTo.Middle), Size = size.IsNormal ? null : size };
-        var items = Objects(objects, o => WordsOf(slide, o), room, all, behind?.Invoke(all));
+        var items = Objects(objects, words, room, all, behind?.Invoke(all));
         return pw == w && ph == h ? items : [new EffectItem(new(0, 0, w, h), all, [new EffectStep(all, items, "", ShaderValues.None)])];
     }
 
