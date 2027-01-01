@@ -13,6 +13,7 @@
         <ResourceDictionary>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="LevelLineUpBrush" Color="{StaticResource ControlStrongFillColorDefault}" Opacity="0.4" />
                     <LinearGradientBrush x:Key="LevelScaleBrush" StartPoint="0,0" EndPoint="1,0">
                         <GradientStop Color="{StaticResource SystemFillColorSuccess}" Offset="0.72" />
                         <GradientStop Color="#FFC27800" Offset="0.8" />
@@ -27,6 +28,7 @@
                     </LinearGradientBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="LevelLineUpBrush" Color="{StaticResource ControlStrongFillColorDefault}" Opacity="0.4" />
                     <LinearGradientBrush x:Key="LevelScaleBrush" StartPoint="0,0" EndPoint="1,0">
                         <GradientStop Color="{StaticResource SystemFillColorSuccess}" Offset="0.72" />
                         <GradientStop Color="{StaticResource SystemFillColorCaution}" Offset="0.8" />
@@ -41,10 +43,17 @@
                     </LinearGradientBrush>
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="LevelLineUpBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
                     <SolidColorBrush x:Key="LevelScaleBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="LevelScaleUpBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
+            <Style x:Key="UprightLine" TargetType="Rectangle">
+                <Setter Property="Fill" Value="{ThemeResource LevelLineUpBrush}" />
+            </Style>
+            <Style x:Key="FlatLine" TargetType="Rectangle">
+                <Setter Property="Fill" Value="{ThemeResource ControlStrongFillColorDefaultBrush}" />
+            </Style>
             <Style x:Key="UprightStrip" TargetType="Border">
                 <Setter Property="Background" Value="{ThemeResource LevelScaleUpBrush}" />
             </Style>
@@ -54,7 +63,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid x:Name="Place" Height="8" SizeChanged="OnSize">
-        <Rectangle x:Name="Line" Height="1" RadiusX="0.5" RadiusY="0.5" Fill="{ThemeResource ControlStrongFillColorDefaultBrush}" />
+        <Rectangle x:Name="Line" Height="1" RadiusX="0.5" RadiusY="0.5" Style="{StaticResource FlatLine}" />
         <Border x:Name="Bar" Height="4" Style="{StaticResource FlatStrip}" />
         <Border x:Name="Mark" Style="{StaticResource FlatStrip}" />
     </Grid>

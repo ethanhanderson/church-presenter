@@ -2,7 +2,18 @@
     x:Class="ChurchPresenter.Controls.RoomMeter"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    IsTabStop="False">
-    <!-- The background takes the pointer, also between the meters, for the tooltip. -->
-    <StackPanel x:Name="Bars" Orientation="Horizontal" Background="Transparent" />
+    RequestedTheme="Dark" IsTabStop="False">
+    <!-- It is on a picture, so it is dark in both themes, and dark enough that the colors show on a white slide. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light"><SolidColorBrush x:Key="RoomMeterBrush" Color="#A6000000" /></ResourceDictionary>
+                <ResourceDictionary x:Key="Dark"><SolidColorBrush x:Key="RoomMeterBrush" Color="#A6000000" /></ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast"><SolidColorBrush x:Key="RoomMeterBrush" Color="{ThemeResource SystemColorWindowColor}" /></ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border x:Name="Back" Padding="6" CornerRadius="{StaticResource ControlCornerRadius}" Background="{ThemeResource RoomMeterBrush}">
+        <StackPanel x:Name="Bars" Orientation="Horizontal" />
+    </Border>
 </UserControl>

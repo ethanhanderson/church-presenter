@@ -1216,18 +1216,10 @@ public sealed partial class ShowPage : Page
         void Follow() { if (view.Screen != _live.PreviewScreen) view.Screen = _live.PreviewScreen; }
         _live.OutputChanged += Follow;
         w.Closed += (_, _) => _live.OutputChanged -= Follow;
-        // The meters are beside the picture, and under the close button of the window.
-        var meters = new Controls.RoomMeter { Margin = new(8, 36, 8, 8) };
-        Grid.SetColumn(meters, 1);
-        w.Content = new Grid
-        {
-            RequestedTheme = ElementTheme.Dark,
-            Style = (Style)Application.Current.Resources["SmallWindowStyle"],
-            ColumnDefinitions = { new(), new() { Width = GridLength.Auto } },
-            Children = { view, meters },
-        };
+        // The meters are under the close button of the window.
+        w.Content = new Grid { Background = new SolidColorBrush(Colors.Black), Children = { view, new Controls.RoomMeter { Margin = new(8, 36, 8, 8), HorizontalAlignment = HorizontalAlignment.Right } } };
         w.AppWindow.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay);
-        w.AppWindow.Resize(new Windows.Graphics.SizeInt32(704, 360));
+        w.AppWindow.Resize(new Windows.Graphics.SizeInt32(640, 360));
         w.Activate();
     }
 

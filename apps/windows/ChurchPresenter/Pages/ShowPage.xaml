@@ -896,14 +896,10 @@
             </Grid.RowDefinitions>
             <StackPanel x:Name="LiveTop" Padding="12" Spacing="12">
                 <!--
-                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. Beside it, and not over the slide, are the
+                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. Inside it, at the right edge, are the
                     meters of the sound that the room hears. The dropdown under it picks the screen, and the button beside it has the audio inputs.
                 -->
-                <Grid ColumnSpacing="8" Background="Transparent">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <Grid>
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
@@ -915,7 +911,7 @@
                         </MenuFlyout>
                     </Grid.ContextFlyout>
                     <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview" />
-                    <controls:RoomMeter Grid.Column="1" />
+                    <controls:RoomMeter Margin="8" HorizontalAlignment="Right" />
                 </Grid>
 
                 <!--

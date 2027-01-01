@@ -8,7 +8,7 @@ namespace ChurchPresenter.Controls;
 
 /// <summary>
 /// What the room hears on Main: songs, videos and audio inputs together, with one upright meter for each channel of the app that Main
-/// sends to its device. Each pair stands together. It belongs beside the picture of a preview for the operator, never over it, and never
+/// sends to its device. Each pair stands together. It belongs inside the picture of a preview for the operator, at its right edge, and never
 /// in an output. Ensures: it is always there, and empty in silence; while nothing plays, no meter runs.
 /// </summary>
 public sealed partial class RoomMeter : UserControl
@@ -47,12 +47,12 @@ public sealed partial class RoomMeter : UserControl
 
     void Build(IReadOnlyList<AudioChannel> channels)
     {
-        ToolTipService.SetToolTip(Bars, $"Sound in the room: {string.Join(", ", channels.Select(c => c.Name))}");
+        ToolTipService.SetToolTip(Back, $"Sound in the room: {string.Join(", ", channels.Select(c => c.Name))}");
         if (!channels.Select(c => c.Number).SequenceEqual(_shown))
         {
             _shown = channels.Select(c => c.Number).ToArray();
             Bars.Children.Clear();
-            // Many channels are thinner, so sixteen still leave most of the column to the picture.
+            // Many channels are thinner, so sixteen still cover little of the picture.
             var (width, gap) = channels.Count switch { <= 4 => (6, 4), <= 8 => (4, 2), _ => (2, 1) };
             for (int i = 0; i < channels.Count; i++)
                 Bars.Children.Add(new LevelMeter(width) { Margin = new(i == 0 ? 0 : (_shown[i] - 1) / 2 == (_shown[i - 1] - 1) / 2 ? gap : 2 * gap, 0, 0, 0) });

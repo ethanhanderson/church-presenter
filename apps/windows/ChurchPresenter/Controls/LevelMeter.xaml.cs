@@ -68,7 +68,8 @@ public sealed partial class LevelMeter : UserControl
         if (_upright)
         {
             (Place.Height, Place.Width, Bar.Height, Line.Height) = (double.NaN, width, double.NaN, double.NaN);
-            (Line.RadiusX, Line.RadiusY, Line.Opacity) = (width / 2, width / 2, 0.4);
+            (Line.RadiusX, Line.RadiusY) = (width / 2, width / 2);
+            Line.Style = (Style)Resources["UprightLine"];
             Bar.Style = Mark.Style = (Style)Resources["UprightStrip"];
         }
         Strip(Bar, _upright ? width : 4, "0", "s.Level * s.Length");
