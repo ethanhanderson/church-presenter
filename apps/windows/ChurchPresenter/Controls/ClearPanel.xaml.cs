@@ -11,7 +11,7 @@ namespace ChurchPresenter.Controls;
 /// The clear buttons of the Show page: one for each <see cref="LayerFamily"/>, Clear all, and Undo. A click clears what is not locked. The
 /// menu of a held button has the rest: each layer with its lock, the clear groups, the audio inputs, the output history and the set-up.
 /// Ensures: the buttons are the same, and in the same place, with any number of layers and groups. Only a column with room for all six in one
-/// row, which the user makes, changes their places. The words are all to the left of their icons, or all under them.
+/// row, which the user makes, changes their places. The words are all to the right of their icons, or all under them.
 /// </summary>
 public sealed partial class ClearPanel : UserControl
 {
@@ -62,14 +62,13 @@ public sealed partial class ClearPanel : UserControl
         }
     }
 
-    /// <summary>Puts the word of each button to the left of its icon, or under it. It is always the same in all six.</summary>
+    /// <summary>Puts the word of each button to the right of its icon, or under it. It is always the same in all six.</summary>
     void PutWords(bool beside)
     {
         foreach (var face in Keys.Children.OfType<Button>().Select(b => (StackPanel)b.Content))
         {
             face.Orientation = beside ? Orientation.Horizontal : Orientation.Vertical;
             face.Spacing = beside ? 6 : 3;
-            if (face.Children[0] is TextBlock != beside) face.Children.Move(0, 1);
         }
     }
 

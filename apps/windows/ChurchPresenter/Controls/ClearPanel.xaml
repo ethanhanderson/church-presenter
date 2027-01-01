@@ -8,7 +8,7 @@
         Six buttons in two rows of three. In a wide column the second row stands to the right of the first, and nothing else changes.
         The two that an operator needs most are the large ones. A family of layers has the accent fill while one
         of its layers is on air, and its icon is a lock while one of those is locked. One icon and one word is all that a button has.
-        The word stands at the same side of the icon in all six: to the left of it when each button has the room, else under it.
+        The word stands at the same side of the icon in all six: to the right of it when each button has the room, else under it.
     -->
     <Grid x:Name="Keys" ColumnSpacing="6" RowSpacing="6" AutomationProperties.Name="Clear" AutomationProperties.AutomationId="ClearPanel">
         <Grid.Resources>
