@@ -9,7 +9,7 @@ namespace ChurchPresenter.Commands;
 
 /// <summary>
 /// The format of a package: a zip file that moves content to another library. package.json says what is in it, content.json has the items in
-/// the form of cpres get, and media\ has the files. What belongs to one PC stays there: screens, looks, layers, cameras, microphones, captures
+/// the form of cpres get, media\ has the files, and fonts\ has the fonts. What belongs to one PC stays there: screens, looks, layers, cameras, microphones, captures
 /// and settings. A package comes from outside, so the reader trusts nothing in it: only names from package.json are opened, no name in it
 /// becomes a path, and each size has a limit.
 /// </summary>
@@ -20,10 +20,12 @@ static class Package
     public const int Format = 1;
 
     const string HeadFile = "package.json", ContentFile = "content.json";
-    const int MostItems = 20_000;
+    const int MostItems = 20_000, MostFonts = 1000;
     const long MostText = 256L << 20;
     /// <summary>Of one file: more than any disk of a church has, and few enough that a sum of them is a number.</summary>
     const long MostBytes = 1L << 42;
+    /// <summary>Of all fonts of a package together.</summary>
+    public const long MostFontBytes = 1L << 30;
 
     /// <summary>The kinds that go along. The others describe the screens, the layers and the devices of one PC.</summary>
     static readonly string[] Portable = ["style", "shader", "media", "theme", "group", "label", "presentation", "prop", "mask", "stage-layout", "timer", "message", "audio-playlist", "macro", "playlist"];
@@ -34,7 +36,17 @@ static class Package
     /// <param name="IsRoot">Somebody chose it. The others came along because a chosen item uses them.</param>
     /// <param name="OnlyInService">A presentation that is not in the list of the library, such as a passage from the search.</param>
     public sealed record Entry(string Kind, string Id, bool IsRoot, DateTime? Modified = null, bool OnlyInService = false, MediaType? Type = null, MediaFile? File = null);
-    public sealed record Head(int Format, string App, string Title, DateTime Created, Entry[] Items);
+    /// <param name="Fonts">Null in a package from before fonts went along. An app from that time does not see them, and reads the rest.</param>
+    public sealed record Head(int Format, string App, string Title, DateTime Created, Entry[] Items, FontEntry[]? Fonts = null);
+    /// <summary>A font file. Its place in the zip comes from its content, so the package cannot name another one.</summary>
+    /// <param name="Families">The names that content can use for it.</param>
+    /// <param name="Name">For a person who reads the package.</param>
+    public sealed record FontEntry(string[] Families, string Name, string Extension, string Sha256, long Bytes)
+    {
+        internal string Place => $"fonts/{Sha256}{Extension}";
+        /// <summary>The values can be true. The file itself is checked when it comes out.</summary>
+        internal bool IsGood => Families is { Length: > 0 and <= 16 } && Families.All(f => f is { Length: > 0 and <= 200 }) && Name is { Length: > 0 and <= 400 } && FontFile.Extensions.Contains(Extension) && FontStore.IsHash(Sha256) && Bytes is > 0 and <= FontFile.MostBytes;
+    }
 
     /// <summary>One item of a package that was read.</summary>
     public sealed record Packed(Entry Entry, Kind Kind, string Name, string Folder, JsonObject Content);
@@ -68,15 +80,16 @@ static class Package
     /// <summary>
     /// Writes a package. Ensures: the file is there only when it is whole; one that was there before stays until then. Runs on any thread.
     /// </summary>
-    /// <param name="media">The files to put in, by hash, with their place on the disk.</param>
-    public static void Write(string file, Head head, JsonArray content, IReadOnlyDictionary<string, string> media, IProgress<double>? progress, CancellationToken cancel)
+    /// <param name="sources">The media and the fonts to put in, by hash, with their place on the disk.</param>
+    public static void Write(string file, Head head, JsonArray content, IReadOnlyDictionary<string, string> sources, IProgress<double>? progress, CancellationToken cancel)
     {
         var part = file + ".part";
         try
         {
             using (var zip = new ZipArchive(new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None), ZipArchiveMode.Create, false, Encoding.UTF8))
             {
-                var files = head.Items.Select(i => i.File).OfType<MediaFile>().Where(f => f.Path is not null).DistinctBy(f => f.Path).ToList();
+                var files = head.Items.Select(i => i.File).OfType<MediaFile>().Where(f => f.Path is not null).Select(f => (Path: f.Path!, f.Sha256, f.Bytes, Level: CompressionLevel.NoCompression))
+                    .Concat((head.Fonts ?? []).Select(f => (Path: f.Place, f.Sha256, f.Bytes, Level: CompressionLevel.Optimal))).DistinctBy(f => f.Path).ToList();
                 long done = 0, all = Math.Max(1, files.Sum(f => f.Bytes));
                 Text(zip, HeadFile, ContentJson.Write(head));
                 Text(zip, ContentFile, content.ToJsonString(Json.Text));
@@ -84,8 +97,8 @@ static class Package
                 foreach (var f in files)
                 {
                     // A video does not get smaller, so do not spend the time.
-                    using var to = zip.CreateEntry(f.Path!, CompressionLevel.NoCompression).Open();
-                    using var from = new FileStream(media[f.Sha256], FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
+                    using var to = zip.CreateEntry(f.Path, f.Level).Open();
+                    using var from = new FileStream(sources[f.Sha256], FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1, FileOptions.SequentialScan);
                     for (int n; (n = from.Read(buffer)) > 0;)
                     {
                         cancel.ThrowIfCancellationRequested();
@@ -119,6 +132,7 @@ static class Package
             if (head?.Format > Format) throw CommandException.Invalid("A newer version of ChurchPresenter made this package. Update the app on this PC first.");
             if (Json.Parse(Text(zip, ContentFile)) is not JsonArray docs || head is null || head.Items is null || head.Items.Any(i => i is null || i.Kind is null || i.Id is null) || head.Format < 1 || docs.Count != head.Items.Length) throw new JsonException("The two lists differ.");
             if (docs.Count > MostItems) throw CommandException.Invalid($"The package has {docs.Count} items. The app can read {MostItems}.");
+            if (head.Fonts?.Length > MostFonts) throw CommandException.Invalid($"The package has {head.Fonts.Length} fonts. The app can read {MostFonts}.");
             var items = new List<Packed>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < docs.Count; i++)

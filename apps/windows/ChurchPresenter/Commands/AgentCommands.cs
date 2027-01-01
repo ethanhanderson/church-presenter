@@ -358,10 +358,13 @@ public static class AgentCommands
         if (r.Args.Length < 2 && !r.Has("all")) throw Usage(r);
         NeedLibrary();
         var export = new PackageExport((r.Has("all") ? kind.List() : r.Args.Skip(1).Select(kind.Find)).Select(i => (kind, i.Id)));
-        try { await export.WriteAsync(file, !r.Has("no-media")); }
+        try { await export.WriteAsync(file, !r.Has("no-media"), without: r.Has("no-fonts") ? export.Fonts.ToHashSet(StringComparer.OrdinalIgnoreCase) : null); }
         catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"There is no package. {e.Message}"); }
         var result = new JsonObject { ["package"] = file, ["bytes"] = new FileInfo(file).Length, ["items"] = List(export.Items, i => new() { ["kind"] = i.Kind.Key, ["name"] = i.Name, ["chosen"] = i.IsRoot }) };
         if (export.Missing.Any()) result["missingFiles"] = Editor.Lines(export.Missing.Select(i => i.Name));
+        bool Goes(LibraryFont f) => f.Files.Count > 0 && !r.Has("no-fonts") && !LibraryFonts.LeftOut.Contains(f.Family);
+        if (export.FontFiles.Any(Goes)) result["fonts"] = Editor.Lines(export.FontFiles.Where(Goes).Select(f => f.Family));
+        if (export.FontFiles.Any(f => !Goes(f))) result["fontsNotInside"] = Editor.Lines(export.FontFiles.Where(f => !Goes(f)).Select(f => $"{f.Family}: {(f.Files.Count > 0 ? "left out" : LibraryFonts.WhyNoCopy(f))}"));
         if (export.Stays.Count > 0) result["staysHere"] = Editor.Lines(export.Stays.Select(s => $"{s.Kind}: {s.Name}"));
         if (export.Problems.Count > 0) result["problems"] = Editor.Lines(export.Problems);
         return result;
@@ -390,6 +393,8 @@ public static class AgentCommands
         result["items"] = items;
         result["same"] = import.Items.Count(i => i.State == PackageState.Same);
         if (import.Fonts.Count > 0) result["missingFonts"] = Editor.Lines(import.Fonts);
+        if (import.Installable.Count > 0) result["fontsToInstall"] = Editor.Lines(import.Installable);
+        if (import.FontProblems.Count > 0) result["fontProblems"] = Editor.Lines(import.FontProblems);
         if (import.Unknown.Count > 0) result["notHere"] = Editor.Lines(import.Unknown.Select(u => $"{u.Kind}: {u.Name}"));
         return result;
     }

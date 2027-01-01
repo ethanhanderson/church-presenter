@@ -23,6 +23,7 @@
                         </BreadcrumbBar.Resources>
                     </BreadcrumbBar>
                     <InfoBar x:Name="Result" IsOpen="False" IsClosable="False" Margin="0,0,0,8" AutomationProperties.AutomationId="ImportResult" />
+                    <StackPanel x:Name="Fonts" Spacing="4" Margin="0,0,0,8" AutomationProperties.AutomationId="ImportFonts" />
                     <tk:SettingsCard x:Name="PackageCard" Visibility="Collapsed" AutomationProperties.AutomationId="ImportPackage">
                         <tk:SettingsCard.HeaderIcon><FontIcon Glyph="&#xE7B8;" /></tk:SettingsCard.HeaderIcon>
                     </tk:SettingsCard>

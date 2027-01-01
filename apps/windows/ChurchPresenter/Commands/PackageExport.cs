@@ -31,7 +31,10 @@ sealed class PackageExport
     public List<string> Problems { get; } = [];
     public IEnumerable<Item> Missing => _items.Where(i => i.IsMissing);
     public long MediaBytes { get; }
+    /// <summary>The fonts that the content names, but for those that each PC has.</summary>
     public IReadOnlyList<string> Fonts { get; }
+    /// <summary>The same fonts with their copies in the library. Empty before <see cref="FindFontsAsync"/>.</summary>
+    public IReadOnlyList<LibraryFont> FontFiles { get; private set; } = [];
     /// <summary>The name of the first chosen item, and how many more there are.</summary>
     public string Title { get; }
 
@@ -60,7 +63,7 @@ sealed class PackageExport
         }
         if (_items.Count == 0) throw CommandException.Invalid(Problems.Count > 0 ? string.Join(" ", Problems) : "There is nothing to put in a package.");
         MediaBytes = _items.Where(i => i.File.Length > 0).DistinctBy(i => i.Media!.Sha256).Sum(i => i.Media!.Bytes);
-        Fonts = Package.FontsIn(_items.Select(i => i.Content)).Where(f => !f.StartsWith("Segoe UI", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        Fonts = Package.FontsIn(_items.Select(i => i.Content)).Where(f => !LibraryFonts.IsOfInterface(f)).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         var chosen = _items.Where(i => i.IsRoot).ToList();
         Title = chosen is [var one] ? one.Kind.Key == "playlist" ? Plans.All.First(p => p.Id.ToString() == one.Id).ShortName : one.Name : $"{chosen[0].Name} and {chosen.Count - 1} more";
     }
@@ -94,14 +97,26 @@ sealed class PackageExport
             cue.File is { } facts ? new(facts.OriginalName.Length > 0 && Path.GetExtension(facts.OriginalName).Equals(facts.Extension, StringComparison.OrdinalIgnoreCase) ? facts.OriginalName : name + facts.Extension, facts.Sha256, facts.Bytes) : null, file);
     }
 
+    /// <summary>Looks for the fonts. The library gets a copy of those that came to the content just now.</summary>
+    public async Task FindFontsAsync()
+    {
+        await LibraryFonts.LookAsync();
+        FontFiles = Fonts.Select(LibraryFonts.Find).OfType<LibraryFont>().ToList();
+    }
+
     /// <summary>Writes the package on another thread. Throws what a disk throws; the file is then not there.</summary>
-    public async Task WriteAsync(string file, bool withMedia = true, IProgress<double>? progress = null, CancellationToken cancel = default)
+    /// <param name="without">The fonts that do not go along; null for those that the user left out the last time.</param>
+    public async Task WriteAsync(string file, bool withMedia = true, IProgress<double>? progress = null, CancellationToken cancel = default, IReadOnlySet<string>? without = null)
     {
         using var job = LongJobs.Begin("An export", cancel);
         cancel = job.Token;
+        if (FontFiles.Count == 0 && Fonts.Count > 0) await FindFontsAsync();
+        var fonts = FontFiles.Where(f => !(without ?? LibraryFonts.LeftOut).Contains(f.Family)).SelectMany(f => f.Files).DistinctBy(f => f.Sha256).ToList();
         var media = withMedia ? _items.Where(i => i.File.Length > 0).DistinctBy(i => i.Media!.Sha256).ToDictionary(i => i.Media!.Sha256, i => i.File) : [];
         var head = new Package.Head(Package.Format, Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "", Title, DateTime.UtcNow, _items.Select(i => new Package.Entry(i.Kind.Key, i.Id, i.IsRoot, i.Modified, i.OnlyInService, i.Type,
-            i.Media is { } m ? media.ContainsKey(m.Sha256) ? m with { Path = $"media/{m.Sha256}{Path.GetExtension(m.Name).ToLowerInvariant()}" } : m : null)).ToArray());
+            i.Media is { } m ? media.ContainsKey(m.Sha256) ? m with { Path = $"media/{m.Sha256}{Path.GetExtension(m.Name).ToLowerInvariant()}" } : m : null)).ToArray(),
+            fonts.Select(f => new Package.FontEntry([.. LibraryFonts.FamiliesOf(f)], f.Facts.Name, f.Facts.Extension, f.Sha256, f.Bytes)).ToArray());
+        foreach (var f in fonts) media[f.Sha256] = f.File;
         var content = new JsonArray(_items.Select(i =>
         {
             var doc = new JsonObject { ["kind"] = i.Kind.Key, ["id"] = i.Id, ["name"] = i.Name };

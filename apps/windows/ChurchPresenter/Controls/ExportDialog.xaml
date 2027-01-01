@@ -43,6 +43,11 @@
                     <TextBlock Text="Comes along, because your choice uses it" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                     <ItemsControl x:Name="AlongList" IsTabStop="False" AutomationProperties.AutomationId="ExportAlong" ItemTemplate="{StaticResource PackageLineTemplate}" />
                 </StackPanel>
+                <StackPanel x:Name="FontBlock" Spacing="4" Visibility="Collapsed" AutomationProperties.AutomationId="ExportFonts">
+                    <TextBlock Text="Fonts" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <StackPanel x:Name="FontList" />
+                    <TextBlock Text="Clear the check box of a font that you may not give to another PC. A font file only says that it may be copied. Its licence can have more rules." Style="{StaticResource SecondaryCaptionTextStyle}" TextWrapping="Wrap" />
+                </StackPanel>
                 <StackPanel x:Name="NoteList" Spacing="4" AutomationProperties.AutomationId="ExportNotes" />
             </StackPanel>
         </ScrollViewer>

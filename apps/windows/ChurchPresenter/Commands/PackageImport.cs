@@ -62,9 +62,21 @@ sealed partial class PackageImport
     public IReadOnlyList<Item> Items { get; }
     /// <summary>The names that the content uses and that this library will not have, with the word for the kind.</summary>
     public IReadOnlyList<(string Kind, string Name)> Unknown { get; private set; } = [];
+    /// <summary>The fonts that the coming content needs and that this PC does not have.</summary>
     public IReadOnlyList<string> Fonts { get; private set; } = [];
+    /// <summary>Those of <see cref="Fonts"/> that the package or this library has as files, so the user can install them after the import.</summary>
+    public IReadOnlyList<string> Installable => Fonts.Where(f => _fonts.Any(e => e.Families.Contains(f, StringComparer.OrdinalIgnoreCase)) || LibraryFonts.Find(f) is { Files.Count: > 0 }).ToList();
+    /// <summary>A line for each font file that did not come in. The content came all the same.</summary>
+    public List<string> FontProblems { get; } = [];
+    readonly List<Package.FontEntry> _fonts;
 
-    PackageImport(string file, Package.Head head, List<Package.Packed> items) => (File, Bytes, Head, Items) = (file, new FileInfo(file).Length, head, items.Select(p => new Item { Packed = p }).ToList());
+    PackageImport(string file, Package.Head head, List<Package.Packed> items)
+    {
+        (File, Bytes, Head, Items) = (file, new FileInfo(file).Length, head, items.Select(p => new Item { Packed = p }).ToList());
+        _fonts = (head.Fonts ?? []).Where(f => f is { IsGood: true }).DistinctBy(f => f.Sha256).ToList();
+        if (head.Fonts?.Count(f => f is not { IsGood: true }) is > 0 and var bad) _badFonts = bad == 1 ? "1 font is not described well." : $"{bad} fonts are not described well.";
+    }
+    readonly string _badFonts = "";
 
     /// <summary>Reads a package and compares it. Throws a CommandException when it cannot.</summary>
     public static async Task<PackageImport> OpenAsync(string file)
@@ -359,9 +371,12 @@ sealed partial class PackageImport
         var (store, paths) = (AppLibrary.Media!, AppLibrary.Store!.Paths);
         var files = Items.Where(i => i.Comes && IsMedia(i) && i.Choice != PackageChoice.Replace).ToList();
         var added = new List<Guid>();
+        var fonts = new List<StoredFont>();
+        var shelf = LibraryFonts.Store;
         try
         {
             if (files.Count > 0) await Task.Run(() => Copy(files, store, paths, added, progress, cancel), CancellationToken.None);
+            if (shelf is not null) await StageFonts(shelf, fonts, cancel);
             // The library can have changed during a long copy.
             Editor.SaveFirst();
             if (!ReferenceEquals(store, AppLibrary.Media)) throw new CommandException("not-open", "Another library is open now, so nothing was imported.");
@@ -370,7 +385,12 @@ sealed partial class PackageImport
             var before = UndoStack.Edit.UndoTime;
             JsonObject result;
             try { result = Caller.As(caller, () => Editor.Commit(changes, batch, false, $"Import {Head.Title}")); }
-            finally { IsIn = UndoStack.Edit.UndoTime != before; }
+            finally
+            {
+                IsIn = UndoStack.Edit.UndoTime != before;
+                if (IsIn && fonts.Count > 0) { var kept = fonts.ToList(); fonts.Clear(); await KeepFonts(shelf!, kept); }
+            }
+            if (Fonts.Count > 0) await LibraryFonts.LookAsync();
             Service = Items.FirstOrDefault(i => i.Comes && i.Entry.IsRoot && i.Kind.Key == "playlist") is { } plan
                 ? Plans.All.FirstOrDefault(p => p.Id.ToString() == (plan.Choice == PackageChoice.Replace ? plan.Here!.Id : IdOf(plan).ToString())) : null;
             return result;
@@ -378,6 +398,7 @@ sealed partial class PackageImport
         catch (Exception e) when (AppLibrary.IsDiskError(e)) { throw new CommandException("not-saved", $"Nothing was imported. {(e.InnerException ?? e).Message}"); }
         finally
         {
+            foreach (var f in fonts) shelf!.Drop(f);
             // Those that did not get into the bins. After a step that worked there are none.
             var lost = added.Where(id => MediaBin.Items.All(b => b.Id != id)).ToList();
             if (lost.Count > 0) await Task.Run(() => { try { store.Delete(lost); store.Purge(lost); } catch (Exception e) when (AppLibrary.IsDiskError(e)) { } }, CancellationToken.None);
@@ -404,6 +425,51 @@ sealed partial class PackageImport
             if (entry is not null) done += f!.Bytes;
         }
     }
+
+    /// <summary>
+    /// Takes out the fonts that the coming content names, and puts them beside the fonts of the library. Ensures: each one is a font that may be copied
+    /// and that has the family that the content wants. One that is not stays out, and <see cref="FontProblems"/> says so. The content does not wait for it.
+    /// </summary>
+    Task StageFonts(FontStore shelf, List<StoredFont> staged, CancellationToken cancel)
+    {
+        FontProblems.Clear();
+        if (_badFonts.Length > 0) FontProblems.Add(_badFonts);
+        var needs = Package.FontsIn(Items.Where(i => i.Comes).Select(i => i.Packed.Content));
+        var files = _fonts.Where(f => f.Families.Any(needs.Contains)).ToList();
+        return files.Count == 0 ? Task.CompletedTask : Task.Run(() =>
+        {
+            var here = shelf.All().Select(f => f.Sha256).ToHashSet();
+            long room = Package.MostFontBytes;
+            using var zip = Package.Open(File);
+            foreach (var f in files.Where(f => !here.Contains(f.Sha256)))
+            {
+                cancel.ThrowIfCancellationRequested();
+                var why = (room -= f.Bytes) < 0 ? "the package has too many fonts" : zip.GetEntry(f.Place) is { } entry ? Take(f, entry) : "its file is not in the package";
+                if (why is not null) FontProblems.Add($"{f.Name}: {why}.");
+            }
+        }, CancellationToken.None);
+
+        string? Take(Package.FontEntry f, ZipArchiveEntry entry)
+        {
+            try
+            {
+                using var from = entry.Open();
+                if (shelf.Stage(from, f.Bytes, f.Sha256, cancel) is not { } font) return "its file is damaged, or its maker does not allow copies";
+                if (f.Families.Where(needs.Contains).All(n => LibraryFonts.FamiliesOf(font).Contains(n, StringComparer.OrdinalIgnoreCase))) { staged.Add(font); return null; }
+                shelf.Drop(font);
+                return "its file has another font";
+            }
+            catch (InvalidDataException) { return "its file is damaged"; }
+        }
+    }
+
+    /// <summary>The content is in, so a disk that refuses a font now is only a line in <see cref="FontProblems"/>.</summary>
+    Task KeepFonts(FontStore shelf, List<StoredFont> staged) => Task.Run(() =>
+    {
+        foreach (var f in staged)
+            try { shelf.Keep(f); }
+            catch (Exception e) when (AppLibrary.IsDiskError(e)) { shelf.Drop(f); FontProblems.Add($"{f.Facts.Name}: {e.Message}"); }
+    });
 
     /// <summary>Progress{T} sends each step through the UI thread. The receiver decides that here.</summary>
     sealed class Report(Action<double> to) : IProgress<double> { void IProgress<double>.Report(double value) => to(value); }

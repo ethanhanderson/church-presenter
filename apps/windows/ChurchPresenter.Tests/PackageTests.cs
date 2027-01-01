@@ -486,4 +486,118 @@ public sealed class PackageTests
         await Run("undo", [], []);
         Assert.IsFalse(Has("presentation", "Doxology"));
     }
+
+    // ---- Fonts ----
+
+    /// <summary>A library whose song uses a font that the library has as two files, and another font that may not be copied.</summary>
+    async Task MakeFonts()
+    {
+        On("a");
+        await Apply("""{"kind":"style","name":"Warm words","content":{"Use":"Text","Text":{"FontFamily":"Cptest Serif","FontSize":90}}}""",
+            """{"kind":"style","name":"Cold words","content":{"Use":"Text","Text":{"FontFamily":"No Such Font","FontSize":90}}}""");
+        await Apply("""{"kind":"presentation","name":"Doxology","content":{"Kind":"Song","Slides":[{"Group":"Verse 1","Text":"Amen","Objects":[{"Kind":"Text","IsSlideText":true,"X":100,"Y":700,"W":1700,"H":300,"TextStyle":"Warm words"},{"Kind":"Text","Text":"Amen","X":100,"Y":100,"W":1700,"H":300,"TextStyle":"Cold words"}]}]}}""");
+        foreach (var style in new[] { "Regular", "Bold" })
+        {
+            System.IO.File.WriteAllBytes(File("font.ttf"), FontMaker.Make("Cptest Serif", style, weight: style == "Bold" ? 700 : 400));
+            Assert.IsNotNull(LibraryFonts.Store!.Add(File("font.ttf")));
+        }
+        Assert.IsTrue(AppLibrary.SaveNow());
+    }
+
+    [TestMethod]
+    public async Task AFontGoesAlongAndTheLibraryKeepsIt()
+    {
+        await MakeFonts();
+        var file = await Export("presentation", "Doxology");
+        using (var zip = ZipFile.OpenRead(file)) Assert.AreEqual(2, zip.Entries.Count(e => e.FullName.StartsWith("fonts/")));
+
+        On("b");
+        var import = await PackageImport.OpenAsync(file);
+        CollectionAssert.AreEquivalent(new[] { "Cptest Serif", "No Such Font" }, import.Fonts.ToArray());
+        CollectionAssert.AreEqual(new[] { "Cptest Serif" }, import.Installable.ToArray());
+        Assert.IsEmpty(LibraryFonts.Store!.All(), "nothing comes before the import");
+        await import.RunAsync();
+        Assert.IsEmpty(import.FontProblems);
+        var font = LibraryFonts.Find("Cptest Serif")!;
+        Assert.AreEqual((FontPlace.Stored, 2), (font.Place, font.Files.Count), "the library has it, and nobody installed it");
+        Assert.AreEqual(FontPlace.Missing, LibraryFonts.Find("No Such Font")!.Place);
+
+        // It goes on from there, and the same files are not stored again.
+        Restart(() => On("b"));
+        await Export("presentation", "Doxology", file: "b.cppackage");
+        On("a");
+        await (await PackageImport.OpenAsync(File("b.cppackage"))).RunAsync();
+        Assert.HasCount(2, LibraryFonts.Store!.All());
+    }
+
+    [TestMethod]
+    public async Task AFontThatTheUserLeavesOutStaysHere()
+    {
+        await MakeFonts();
+        LibraryFonts.LeftOut.Add("cptest serif");
+        Restart(() => On("a"));
+        Assert.Contains("Cptest Serif", LibraryFonts.LeftOut, "the library remembers it");
+        var file = await Export("presentation", "Doxology");
+        using (var zip = ZipFile.OpenRead(file)) Assert.IsFalse(zip.Entries.Any(e => e.FullName.StartsWith("fonts/")));
+        var answer = await AgentCommands.Run(new("export", ["presentation", "Doxology"], new() { ["out"] = File("c.cppackage") }, []));
+        Assert.Contains("Cptest Serif: left out", answer.ToJsonString());
+
+        On("b");
+        Assert.IsEmpty(LibraryFonts.LeftOut, "another library has its own list");
+        var import = await PackageImport.OpenAsync(file);
+        Assert.IsEmpty(import.Installable);
+        await import.RunAsync();
+        Assert.IsTrue(Has("presentation", "Doxology"));
+    }
+
+    [TestMethod]
+    public async Task AFalseFontStaysOutAndTheContentComesIn()
+    {
+        await MakeFonts();
+        var good = await Export("presentation", "Doxology");
+        On("empty");
+        static string Hash(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
+        JsonObject Entry(byte[] data, string family = "Cptest Serif", string extension = ".ttf", string? hash = null, long? bytes = null) =>
+            new() { ["Families"] = new JsonArray(family), ["Name"] = "Cptest", ["Extension"] = extension, ["Sha256"] = hash ?? Hash(data), ["Bytes"] = bytes ?? data.Length };
+        var (font, other, paid, words) = (FontMaker.Make("Cptest Serif"), FontMaker.Make("Cptest Other"), FontMaker.Make("Cptest Serif", mark: 2), "MZ these are words"u8.ToArray());
+        var cases = new (string Name, JsonObject Entry, byte[]? Data)[]
+        {
+            ("no font", Entry(words), words),
+            ("damaged", Entry(font[..^60]), font[..^60]),
+            ("other content than the hash", Entry(font), other),
+            ("another family", Entry(other), other),
+            ("no copies allowed", Entry(paid), paid),
+            ("longer than it says", Entry(font, bytes: 100), font),
+            ("too large", Entry(font, bytes: 1L << 40), font),
+            ("not there", Entry(font), null),
+            ("a program", Entry(words, extension: ".exe"), words),
+            ("a path", Entry(font, hash: "../../../evil"), font),
+            ("no family", Entry(font, family: ""), font),
+        };
+        int n = 0;
+        foreach (var c in cases)
+        {
+            var file = File($"case{n}.cppackage");
+            System.IO.File.Copy(good, file);
+            using (var zip = ZipFile.Open(file, ZipArchiveMode.Update))
+            {
+                foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith("fonts/")).ToList()) e.Delete();
+                var head = zip.GetEntry("package.json")!;
+                JsonObject json;
+                using (var s = head.Open()) json = JsonNode.Parse(s)!.AsObject();
+                json["Fonts"] = new JsonArray(c.Entry);
+                head.Delete();
+                using (var s = zip.CreateEntry("package.json").Open()) s.Write(System.Text.Encoding.UTF8.GetBytes(json.ToJsonString()));
+                if (c.Data is { } data) using (var s = zip.CreateEntry($"fonts/{c.Entry["Sha256"]}{c.Entry["Extension"]}").Open()) s.Write(data);
+            }
+            On($"case{n++}");
+            var import = await PackageImport.OpenAsync(file);
+            await import.RunAsync();
+            Assert.IsTrue(Has("presentation", "Doxology"), c.Name);
+            Assert.HasCount(1, import.FontProblems, c.Name);
+            Assert.IsEmpty(LibraryFonts.Store!.All(), c.Name);
+            Assert.IsFalse(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories).Any(f => f.EndsWith(".font") || f.Contains("evil")), c.Name);
+            Assert.AreEqual(FontPlace.Missing, LibraryFonts.Find("Cptest Serif")!.Place, c.Name);
+        }
+    }
 }

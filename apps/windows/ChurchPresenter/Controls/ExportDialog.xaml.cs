@@ -24,6 +24,8 @@ public sealed partial class ExportDialog : ContentDialog
     readonly bool _asks;
     Step _step;
     PackageExport? _export;
+    /// <summary>The look for the fonts. The package waits for it.</summary>
+    Task _fonts = Task.CompletedTask;
     CancellationTokenSource? _stop;
     string _file = "";
 
@@ -84,8 +86,27 @@ public sealed partial class ExportDialog : ContentDialog
         if (_export.Missing.Select(i => i.Name).ToList() is { Count: > 0 } missing) Note(InfoBarSeverity.Warning, missing.Count == 1 ? "A media file is missing here" : "Media files are missing here", $"The package gets only the {(missing.Count == 1 ? "name" : "names")}: {string.Join(", ", missing)}.");
         if (_export.Problems.Count > 0) Note(InfoBarSeverity.Warning, "Not in the package", string.Join(" ", _export.Problems));
         if (_export.Stays.Count > 0) Note(InfoBarSeverity.Informational, "Stays on this PC", $"{string.Join(", ", _export.Stays.Select(s => $"{s.Name} ({s.Kind.ToLowerInvariant()})"))}. On the other PC, set up something with the same name.");
-        if (_export.Fonts.Count > 0) Note(InfoBarSeverity.Informational, "Fonts are not in the package", $"The other PC needs {string.Join(", ", _export.Fonts)}.");
+        _fonts = ShowFontsAsync(_export);
         Go(Step.Check);
+    }
+
+    async Task ShowFontsAsync(PackageExport export)
+    {
+        FontBlock.Visibility = Visibility.Collapsed;
+        FontList.Children.Clear();
+        await export.FindFontsAsync();
+        if (_export != export) return;
+        foreach (var f in export.FontFiles.Where(f => f.Files.Count > 0))
+        {
+            var box = new CheckBox { Content = $"{f.Family} ({LibrarySettingsPage.Size(f.Bytes)})", IsChecked = !LibraryFonts.LeftOut.Contains(f.Family), IsEnabled = _step == Step.Check, Tag = f.Family };
+            // The library remembers it, so a font that stays here does not go along the next time by mistake.
+            box.Click += (_, _) => { if (box.IsChecked == true) LibraryFonts.LeftOut.Remove(f.Family); else LibraryFonts.LeftOut.Add(f.Family); };
+            FontList.Children.Add(box);
+        }
+        FontBlock.Visibility = Ui.Vis(FontList.Children.Count > 0);
+        // The other PC has the fonts of Windows too.
+        if (export.FontFiles.Where(f => f.Files.Count == 0 && f.Limit != FontLimit.OfWindows).ToList() is { Count: > 0 } not)
+            Note(InfoBarSeverity.Informational, not.Count == 1 ? "A font is not in the package" : "Some fonts are not in the package", $"{string.Join(", ", not.Select(f => $"{f.Family} ({LibraryFonts.WhyNoCopy(f)})"))}. Install {(not.Count == 1 ? "it" : "them")} on the other PC yourself.");
     }
 
     static List<PackageLine> Lines(IEnumerable<PackageExport.Item> items) => items.GroupBy(i => i.Kind).OrderBy(g => PackageText.Place(g.Key))
@@ -108,6 +129,7 @@ public sealed partial class ExportDialog : ContentDialog
         Summary.Visibility = Ui.Vis(step != Step.Choose);
         WithMedia.Visibility = Ui.Vis(step is Step.Check or Step.Write && _export?.MediaBytes > 0);
         WithMedia.IsEnabled = step == Step.Check;
+        foreach (var box in FontList.Children.OfType<CheckBox>()) box.IsEnabled = step == Step.Check;
         Busy.Visibility = Ui.Vis(step == Step.Write);
         if (step != Step.Done) ResultBar.IsOpen = false;
         PrimaryButtonText = step switch { Step.Choose => "Next", Step.Done => "Show in folder", _ => "Export…" };
@@ -146,6 +168,7 @@ public sealed partial class ExportDialog : ContentDialog
         using var stop = _stop = new CancellationTokenSource();
         try
         {
+            await _fonts;
             await export.WriteAsync(file, WithMedia.IsChecked == true, new Progress<double>(p => Busy.Value = p), stop.Token);
             _file = file;
             Go(Step.Done);

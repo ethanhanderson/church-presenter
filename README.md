@@ -96,7 +96,7 @@ The slides become real slides: words, shapes, tables, pictures and backgrounds a
 
 "Import" in the library dialog takes song files (`.pro`) of ProPresenter 7 or later, or a folder with them. A folder of files becomes a library folder with its name, so each music group keeps its own songs, and a song that two groups have becomes one song with a version for each: see "Versions of a song". Song files can also be dropped on the library or on a place in the service list.
 
-The dialog lists the songs and shows the slides of the selected one before anything is in the library. It names the fonts that this PC does not have, and lists what is different, with the numbers of the slides. An import only adds: a song that the folder has already stays as it is. A song that another group has already becomes a new version of it, when the words agree; the check box "…become versions of one song" turns this off. All of it is one undo step.
+The dialog lists the songs and shows the slides of the selected one before anything is in the library. It names the fonts that this PC does not have, and installs those that the library has a copy of. It lists what is different, with the numbers of the slides. An import only adds: a song that the folder has already stays as it is. A song that another group has already becomes a new version of it, when the words agree; the check box "…become versions of one song" turns this off. All of it is one undo step.
 
 - Words, line breaks, groups with their colors, arrangements, fonts, sizes, colors, places, shadows, notes, disabled slides, keys and CCLI details come along. The order of the slides is an arrangement too, as Master is in ProPresenter.
 - Videos, pictures, sounds, macros, other actions, transitions and timelines are left out, and the list names them.
@@ -129,7 +129,7 @@ The search in the title bar, in "Add" and in the library dialog finds a presenta
 
 ## Move content to another PC
 
-A package is one `.cppackage` file with services, songs, themes or other content, and with all that they use: themes, styles, media files, macros and so on. "Export…" is in the menu of a service, of its items, and of the items in the library and the bins. Settings › Library exports many items at once. The dialog says what comes along, what stays on this PC, and which files are missing.
+A package is one `.cppackage` file with services, songs, themes or other content, and with all that they use: themes, styles, media files, fonts, macros and so on. "Export…" is in the menu of a service, of its items, and of the items in the library and the bins. Settings › Library exports many items at once. The dialog says what comes along, what stays on this PC, and which files are missing.
 
 Settings › Library › Import… and the library dialog open a package. Nothing changes before the "Import" button. The page shows:
 
@@ -139,7 +139,9 @@ Settings › Library › Import… and the library dialog open a package. Nothin
 
 Items that are the same are not imported again. An import is one undo step. A background, a picture or a theme that gets another name keeps its links, because the import changes the names in the content too.
 
-Screens, looks, layers, cameras, microphones, recordings, streams and settings describe one PC, so they do not go in a package. Fonts do not go either: install them on the other PC. A package without the media files is small, and the other PC then uses its own copy of a file when it has one.
+Screens, looks, layers, cameras, microphones, recordings, streams and settings describe one PC, so they do not go in a package. A package without the media files is small, and the other PC then uses its own copy of a file when it has one.
+
+"Export…" has a check box for each font that the content uses. Clear it for a font that you may not give to another PC, such as one that you paid for; the app remembers it for the next package. The import keeps the fonts in the library and offers to install them. See "Fonts".
 
 ## Workspaces
 
@@ -164,8 +166,9 @@ The library of a workspace is one folder:
 | --- | --- |
 | `library.db` | A SQLite database (EF Core): each content item, the links between items, folders, media cues and settings. |
 | `Media` | The media files. The folders and file names follow the bins: a rename or a move in the app renames or moves the file. |
+| `Fonts` | Copies of the fonts that the content uses, one file for each weight and style. See "Fonts". |
 | `Trash` | Files of deleted media. They go for good after 30 days, with the deleted items in the database. |
-| `Backups` | Copies of the database, one for each day that the app runs, and one with Settings > Library > Back up now. They have no media files. Settings > Library can restore one of them, or a backup file from another place. |
+| `Backups` | Copies of the database, one for each day that the app runs, and one with Settings > Library > Back up now. They have no media files and no fonts. Settings > Library can restore one of them, or a backup file from another place. |
 | `Incoming`, `Cache` | Files during an import, and the pictures of videos. The app makes them again. |
 
 - An import copies the file into the library. The app never moves or deletes a file that it did not put there.
@@ -176,6 +179,17 @@ The library of a workspace is one folder:
 - Only one window opens for a library. A second start brings the open window to the front.
 - `--workspace <name>` opens a workspace by its name. `--data <folder>`, or the environment variable `CHURCHPRESENTER_DATA`, opens a library that is in no list. Use `--data` for each test, so a test never touches a real library.
 - To change the schema, change `Storage/LibraryContext.cs`, then run `dotnet tool restore` and `dotnet ef migrations add <Name>` in the app folder.
+
+## Fonts
+
+Content names a font by its family. The library keeps a copy of the files of each font that its content uses, so a package, or a copy of the library folder, can bring the fonts to another PC. The copy is made some seconds after the library opens or the content changes. Settings > Library > Fonts lists each font and where it is.
+
+- **What gets a copy:** a font whose file says that it may be copied without limits (`fsType` 0 in the font), with all its weights and styles. A font that comes with Windows never gets one, and neither does a font that another program manages. The app then keeps the name only, and says why. The mark in the file is not the whole licence, so the user decides what goes in a package.
+- **A font that this PC does not have** shows as Segoe UI. An alert in the title bar, Settings, the imports and the text panel of the editor say so. "Install…" is there when the library has a copy. Without one, install the font yourself or choose another one.
+- **Install** is for your Windows account only, so it needs no administrator. Other programs can use the font too. The app never installs a font without a question, and it never replaces or removes a font. `cpres` cannot install one.
+- **Restart:** the app shows a new font only after its next start. It offers that when nothing is live, recorded or streamed. Until then the screens look as before.
+- When nothing uses a font for 30 days, its copy goes at the next start. An item in "Recently deleted" still counts as a use.
+- **Known limit:** a PC that has only some weights of a family counts as a PC that has the font. Nothing is missing for the app, but the other weights are drawn from those that are there, and the library copies only these.
 
 ## Agents
 

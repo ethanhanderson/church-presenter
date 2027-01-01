@@ -3,6 +3,7 @@ using ChurchPresenter.Commands;
 using ChurchPresenter.Controls;
 using ChurchPresenter.Data;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -152,7 +153,10 @@ public sealed partial class ImportPage : Page
         var out_ = import.Items.Where(i => i.Problem.Length > 0).ToList();
         if (out_.Count > 0) Note(InfoBarSeverity.Warning, out_.Count == 1 ? "1 item cannot come in" : $"{out_.Count} items cannot come in", string.Join("\n", out_.Take(5).Select(i => $"{i.Name}: {i.Problem}")) + (out_.Count > 5 ? $"\nAnd {out_.Count - 5} more." : ""));
         if (import.Items.Count(i => i.Comes && i.IsWithoutFile) is > 0 and var files) Note(InfoBarSeverity.Warning, files == 1 ? "1 media file is not in the package" : $"{files} media files are not in the package", "Find them after the import in Settings › Library.");
-        if (import.Fonts.Count > 0) Note(InfoBarSeverity.Warning, import.Fonts.Count == 1 ? "This PC does not have a font" : "This PC does not have some fonts", $"Install {string.Join(", ", import.Fonts)}, or the words show in another font.");
+        var later = import.Installable;
+        var never = import.Fonts.Except(later).ToList();
+        if (never.Count > 0) Note(InfoBarSeverity.Warning, never.Count == 1 ? "This PC does not have a font" : "This PC does not have some fonts", $"Install {string.Join(", ", never)} yourself, or the words show in another font. {(never.Count == 1 ? "It is" : "They are")} not in the package.");
+        if (later.Count > 0) Note(InfoBarSeverity.Informational, later.Count == 1 ? "A font comes along" : "Fonts come along", $"This PC does not have {string.Join(", ", later)}. You can install {(later.Count == 1 ? "it" : "them")} after the import.");
         if (import.Unknown.Count > 0) Note(InfoBarSeverity.Informational, "Not on this PC", $"The content names {string.Join(", ", import.Unknown.Select(u => $"{u.Name} ({u.Kind})"))}. Set up something with the same name, or that part does nothing.");
         if (import.Starts.Count > 0) Note(InfoBarSeverity.Informational, import.Starts.Count == 1 ? "A macro starts by itself" : "Macros start by themselves", $"{string.Join(", ", import.Starts)}. Look at the triggers in Settings › Macros before a service.");
         int coming = import.Items.Count(i => i.Comes), same = import.Items.Count(i => i.State == PackageState.Same);
@@ -208,10 +212,24 @@ public sealed partial class ImportPage : Page
         Body.Visibility = Visibility.Collapsed;
         if (notSaved.Length > 0) Say(InfoBarSeverity.Warning, $"{_done}, but they are not saved yet", notSaved);
         else Say(InfoBarSeverity.Success, _done, _service is null ? "" : $"{_service.ShortName} is in the list of services.");
+        ShowFonts(import);
         FootText.Text = "";
         (MainButton.Content, MainButton.Visibility, MainButton.IsEnabled) = ("Open service", Ui.Vis(_service is not null), true);
         OtherButton.Content = "Undo";
         Scroller.ChangeView(null, 0, null);
+    }
+
+    /// <summary>The fonts that the new content needs, with the button that installs them.</summary>
+    void ShowFonts(PackageImport import)
+    {
+        Fonts.Children.Clear();
+        if (import.FontProblems.Count > 0) Fonts.Children.Add(new InfoBar { Severity = InfoBarSeverity.Warning, IsOpen = true, IsClosable = false, Title = import.FontProblems.Count == 1 ? "1 font file did not come in" : $"{import.FontProblems.Count} font files did not come in", Message = string.Join("\n", import.FontProblems.Take(5)) + (import.FontProblems.Count > 5 ? $"\nAnd {import.FontProblems.Count - 5} more." : "") });
+        var stored = import.Fonts.Select(LibraryFonts.Find).OfType<LibraryFont>().Where(f => f.Place == FontPlace.Stored).ToList();
+        if (stored.Count == 0) return;
+        var install = new Button { Content = "Install…" };
+        AutomationProperties.SetAutomationId(install, "ImportInstallFonts");
+        install.Click += async (_, _) => { await FontDialog.ShowAsync(XamlRoot, stored); if (_here) ShowFonts(import); };
+        Fonts.Children.Add(new InfoBar { Severity = InfoBarSeverity.Warning, IsOpen = true, IsClosable = false, ActionButton = install, Title = stored.Count == 1 ? $"The font {stored[0].Family} is not on this PC" : $"{stored.Count} fonts are not on this PC", Message = $"{(stored.Count == 1 ? "Its words" : $"{Shortcuts.Some(stored.Select(f => f.Family).ToList())}. Their words")} show in another font until you install {(stored.Count == 1 ? "it" : "them")}." });
     }
 
     void OnOther(object sender, RoutedEventArgs e)
@@ -220,6 +238,7 @@ public sealed partial class ImportPage : Page
         if (_step.Length == 0) { SettingsNav.Open(Frame, SettingsNav.Library); return; }
         if (UndoStack.Edit.UndoName != _step) { Say(InfoBarSeverity.Informational, "Something else changed since then", "Use Undo on the Edit page, one step at a time."); return; }
         UndoStack.Edit.Undo();
+        Fonts.Children.Clear();
         Foot.Visibility = Visibility.Collapsed;
         Say(InfoBarSeverity.Success, "The import is undone", "The library is as it was before.");
     }
