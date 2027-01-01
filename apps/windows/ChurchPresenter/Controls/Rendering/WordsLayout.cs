@@ -74,7 +74,7 @@ sealed partial class WordsLayout : IDisposable
     {
         using var format = new CanvasTextFormat
         {
-            FontFamily = _t.Face.Family, FontSize = (float)_t.Size, FontWeight = new(_t.Face.Weight), FontStyle = _t.Face.Italic ? FontStyle.Italic : FontStyle.Normal, FontStretch = (FontStretch)_t.Face.Width,
+            FontFamily = Editor.FontFacts.DrawnAs(_t.Face.Family), FontSize = (float)_t.Size, FontWeight = new(_t.Face.Weight), FontStyle = _t.Face.Italic ? FontStyle.Italic : FontStyle.Normal, FontStretch = (FontStretch)_t.Face.Width,
             HorizontalAlignment = align, WordWrapping = wrap, LineSpacingMode = CanvasLineSpacingMode.Uniform, LineSpacing = (float)_t.Pitch, LineSpacingBaseline = (float)_t.Baseline,
         };
         if (_t.OneLine) (format.TrimmingGranularity, format.TrimmingSign) = (CanvasTextTrimmingGranularity.Character, CanvasTrimmingSign.Ellipsis);

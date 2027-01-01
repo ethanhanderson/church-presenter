@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using ChurchPresenter.Controls.Rendering;
 using Microsoft.Graphics.Canvas.Text;
 
@@ -7,6 +8,7 @@ namespace ChurchPresenter.Controls.Editor;
 static class FontFacts
 {
     static readonly Lazy<string[]> Names = new(() => [.. CanvasTextFormat.GetSystemFontFamilies().Distinct().Order(StringComparer.CurrentCultureIgnoreCase)]);
+    static readonly ConcurrentDictionary<string, string> Drawn = new(StringComparer.OrdinalIgnoreCase);
     static readonly Dictionary<string, Family> Known = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="Weights">From light to heavy.</param>
@@ -15,13 +17,29 @@ static class FontFacts
 
     /// <summary>The names of all fonts.</summary>
     internal static IReadOnlyList<string> All => Names.Value;
-    internal static bool Has(string name) => Names.Value.Contains(name, StringComparer.OrdinalIgnoreCase);
+    internal static bool Has(string name) => Lists(name) || !DrawnAs(name).Equals(name, StringComparison.OrdinalIgnoreCase);
+    static bool Lists(string name) => Names.Value.Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The name that Win2D knows a font by. Windows splits some fonts into families by their optical size, such as "Fraunces 9pt" for the files of
+    /// Fraunces, while other programs and the XAML controls use the name of the whole font. Ensures: the same name when nothing else fits. Any thread can call it.
+    /// </summary>
+    internal static string DrawnAs(string name) => Drawn.GetOrAdd(name, static name =>
+    {
+        if (name.Length == 0 || Lists(name)) return name;
+        using var all = CanvasFontSet.GetSystemFontSet();
+        using var set = all.GetMatchingFonts([new CanvasFontProperty { Identifier = CanvasFontPropertyIdentifier.PreferredFamilyName, Value = name, Locale = "" }]);
+        // The family with the most faces is the usual one. Another one can be a special form, such as "Fraunces 9pt SuperSoft".
+        return set.GetPropertyValues(CanvasFontPropertyIdentifier.FamilyName).Select(f => f.Value).Where(Lists).Distinct()
+            .OrderByDescending(f => set.CountFontsMatchingProperty(new CanvasFontProperty { Identifier = CanvasFontPropertyIdentifier.FamilyName, Value = f, Locale = "" })).ThenBy(f => f, StringComparer.Ordinal)
+            .FirstOrDefault() ?? name;
+    });
 
     internal static Family Of(string name)
     {
         if (Known.TryGetValue(name, out var known)) return known;
         using var all = CanvasFontSet.GetSystemFontSet();
-        using var set = all.GetMatchingFonts([new CanvasFontProperty { Identifier = CanvasFontPropertyIdentifier.FamilyName, Value = name, Locale = "" }]);
+        using var set = all.GetMatchingFonts([new CanvasFontProperty { Identifier = CanvasFontPropertyIdentifier.FamilyName, Value = DrawnAs(name), Locale = "" }]);
         var faces = set.Fonts;
         try
         {

@@ -23,6 +23,20 @@ public sealed class TypeTests
 
     static string Said(IEnumerable<TextMark> marks) => string.Join(" ", marks.Select(m => $"{m.Start}+{m.Length}"));
 
+    // ---- Fonts ----
+
+    [TestMethod]
+    public void AFontIsFoundByTheNameOfTheWholeFont()
+    {
+        // Windows 11 has this font, and splits it into "Segoe UI Variable Display", "Text" and "Small".
+        if (!FontFacts.All.Any(f => f.StartsWith("Segoe UI Variable ", StringComparison.Ordinal))) Assert.Inconclusive("This PC does not have the font.");
+        Assert.IsTrue(FontFacts.Has("Segoe UI Variable"));
+        Assert.StartsWith("Segoe UI Variable ", FontFacts.DrawnAs("segoe ui variable"));
+        Assert.IsTrue(FontFacts.Of("Segoe UI Variable").Weights.Count > 1);
+        Assert.AreEqual(("Georgia", true), (FontFacts.DrawnAs("Georgia"), FontFacts.Has("Georgia")));
+        Assert.AreEqual(("No Such Font", false), (FontFacts.DrawnAs("No Such Font"), FontFacts.Has("No Such Font")));
+    }
+
     // ---- Marks ----
 
     [TestMethod]
