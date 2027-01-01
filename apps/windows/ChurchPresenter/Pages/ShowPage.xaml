@@ -908,10 +908,14 @@
             </Grid.RowDefinitions>
             <StackPanel x:Name="LiveTop" Padding="12" Spacing="12">
                 <!--
-                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. At its right side is the sound that the
-                    room hears, while there is some. The dropdown under it picks the screen, and the button beside it has the audio inputs.
+                    1. Main preview: one frame with what the screen shows now, or why it shows nothing. Beside it, and not over the slide, are the
+                    meters of the sound that the room hears. The dropdown under it picks the screen, and the button beside it has the audio inputs.
                 -->
-                <Grid>
+                <Grid ColumnSpacing="8" Background="Transparent">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <Grid.ContextFlyout>
                         <MenuFlyout>
                             <MenuFlyoutItem Text="Pop out preview" Click="OnPopOut">
@@ -923,7 +927,7 @@
                         </MenuFlyout>
                     </Grid.ContextFlyout>
                     <controls:OutputView x:Name="Preview" IsMain="True" CornerRadius="{StaticResource OverlayCornerRadius}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" AutomationProperties.Name="Program preview" />
-                    <controls:RoomMeter Margin="8" HorizontalAlignment="Right" />
+                    <controls:RoomMeter Grid.Column="1" />
                     <Border x:Name="Flash" Opacity="0" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="16,8" CornerRadius="8" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}" BorderThickness="1">
                         <TextBlock x:Name="FlashText" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite" />
                     </Border>

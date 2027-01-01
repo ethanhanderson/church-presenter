@@ -169,6 +169,11 @@
                 <Setter Property="CornerRadius" Value="{StaticResource OverlayCornerRadius}" />
             </Style>
 
+            <!-- Behind the content of a small window that has no backdrop. -->
+            <Style x:Key="SmallWindowStyle" TargetType="Grid">
+                <Setter Property="Background" Value="{ThemeResource SolidBackgroundFillColorBaseBrush}" />
+            </Style>
+
             <!--
                 An output preview whose screen is off is app chrome, not program output, so it follows the app theme.
                 Code applies these styles; it never looks a brush up, because a brush read in code does not switch theme.
