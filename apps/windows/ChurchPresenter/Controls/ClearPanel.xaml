@@ -107,16 +107,16 @@
                 <TextBlock Text="Graphics" FontSize="12" />
             </StackPanel>
         </Button>
-        <Button x:Name="AllKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAllButton">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-                <FontIcon x:Name="AllIcon" Glyph="&#xE75C;" FontSize="18" />
-                <TextBlock x:Name="AllText" Text="Clear all" FontSize="12" />
-            </StackPanel>
-        </Button>
         <Button x:Name="AudioKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAudio">
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="AudioIcon" FontSize="18" />
                 <TextBlock Text="Audio" FontSize="12" />
+            </StackPanel>
+        </Button>
+        <Button x:Name="AllKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="ClearAllButton">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon x:Name="AllIcon" Glyph="&#xE75C;" FontSize="18" />
+                <TextBlock x:Name="AllText" Text="Clear all" FontSize="12" />
             </StackPanel>
         </Button>
         <Button x:Name="UndoKey" Style="{StaticResource KeyStyle}" AutomationProperties.AutomationId="UndoClearButton">

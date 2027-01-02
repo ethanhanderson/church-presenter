@@ -37,8 +37,8 @@ public sealed partial class ClearPanel : UserControl
             new(LayerFamily.Graphics, GraphicsKey, GraphicsIcon, "\uE81E"), new(LayerFamily.Audio, AudioKey, AudioIcon, "\uE767"),
         ];
         foreach (var k in _keys)
-            _ = new HoldMenu(k.Button, () => _live.ClearFamily(k.Family), m => FillFamily(m, k), k.Family == LayerFamily.Slides ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight);
-        _ = new HoldMenu(AllKey, _live.ClearAll, FillAll);
+            _ = new HoldMenu(k.Button, () => _live.ClearFamily(k.Family), m => FillFamily(m, k), k.Family is LayerFamily.Slides or LayerFamily.Audio ? FlyoutPlacementMode.BottomEdgeAlignedLeft : FlyoutPlacementMode.BottomEdgeAlignedRight);
+        _ = new HoldMenu(AllKey, _live.ClearAll, FillAll, FlyoutPlacementMode.BottomEdgeAlignedRight);
         _ = new HoldMenu(UndoKey, _live.Undo, FillUndo, FlyoutPlacementMode.BottomEdgeAlignedRight);
         Loaded += (_, _) => { _live.OutputChanged += Update; Shortcuts.Changed += Update; _live.Layers.CollectionChanged += OnLayers; Update(); };
         Unloaded += (_, _) => { _live.OutputChanged -= Update; Shortcuts.Changed -= Update; _live.Layers.CollectionChanged -= OnLayers; };
@@ -50,7 +50,7 @@ public sealed partial class ClearPanel : UserControl
         Keys.RowDefinitions.Clear();
         for (int i = 0; i < (one ? 6 : 3); i++) Keys.ColumnDefinitions.Add(new());
         for (int i = 0; i < (one ? 1 : 2); i++) Keys.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        foreach (var (key, row, column) in new[] { (SlidesKey, 0, 0), (MediaKey, 0, 1), (GraphicsKey, 0, 2), (AllKey, 1, 0), (AudioKey, 1, 1), (UndoKey, 1, 2) })
+        foreach (var (key, row, column) in new[] { (SlidesKey, 0, 0), (MediaKey, 0, 1), (GraphicsKey, 0, 2), (AudioKey, 1, 0), (AllKey, 1, 1), (UndoKey, 1, 2) })
         {
             Grid.SetRow(key, one ? 0 : row);
             Grid.SetColumn(key, one ? row * 3 + column : column);
