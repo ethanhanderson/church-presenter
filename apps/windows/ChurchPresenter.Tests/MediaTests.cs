@@ -119,6 +119,24 @@ public sealed class MediaTests
         Assert.IsFalse(new BinItem { Name = "Old", Kind = MediaKind.Video, File = Path.Combine(_root, "Blue.mkv"), FileSeconds = 1 }.IsUnreadable);
     }
 
+    /// <summary>An import of many files makes the stills after it, and somebody can rename a file before its turn.</summary>
+    [TestMethod]
+    public async Task AFileThatGetsANewNameMeanwhileStillGetsItsStill()
+    {
+        var store = AppLibrary.Store!;
+        // An empty box at the end makes them other files than the samples that a new library has.
+        var cues = new[] { "Clouds loop.mp4", "Welcome bumper.mp4" }.Select(n =>
+        {
+            var own = Path.Combine(_root, "My " + n);
+            File.WriteAllBytes(own, [.. File.ReadAllBytes(Sample(n)), 0, 0, 0, 8, .. "free"u8]);
+            return AppLibrary.Media!.Import(own, null, probe: f => MediaProbe.Read(f, store.Paths, out _));
+        }).ToList();
+        var stills = MediaProbe.FillCacheAsync(store); // It has its list of files now, and works on the first one.
+        AppLibrary.Media!.Update(cues[1].Id, c => c.Name = "Bumper");
+        Assert.IsTrue(await stills);
+        foreach (var f in store.Read(db => db.Files.ToList()).Where(f => cues.Any(c => c.FileId == f.Id))) Assert.IsTrue(File.Exists(MediaProbe.StillOf(store.Paths, f.Sha256)), f.Path);
+    }
+
     static BinItem Add(string name, MediaType type = MediaType.Video, Guid? folder = null, EndAction end = EndAction.Hold)
     {
         var file = Path.Combine(Path.GetTempPath(), "cp-tests", Guid.NewGuid().ToString("N") + (type switch { MediaType.Audio => ".mp3", MediaType.Image => ".png", _ => ".mp4" }));

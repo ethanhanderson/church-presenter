@@ -28,6 +28,7 @@ public sealed class LibraryStore : IDisposable
     readonly Lock _gate = new();
     readonly FileStream _lock;
     SqliteConnection _connection;
+    bool _closed;
 
     public LibraryPaths Paths { get; }
     public OpenReport Report { get; }
@@ -106,7 +107,12 @@ public sealed class LibraryStore : IDisposable
 
     static object? Scalar(SqliteConnection c, string sql) { using var q = c.CreateCommand(); q.CommandText = sql; return q.ExecuteScalar(); }
 
-    LibraryContext Context() => new(new DbContextOptionsBuilder<LibraryContext>().UseSqlite(_connection).Options);
+    /// <summary>Throws after Dispose: a context opens a closed connection again, and a job that still runs would then hold the file, or make a new one.</summary>
+    LibraryContext Context()
+    {
+        ObjectDisposedException.ThrowIf(_closed, this);
+        return new(new DbContextOptionsBuilder<LibraryContext>().UseSqlite(_connection).Options);
+    }
 
     /// <summary>Runs SQLite's integrity check on a database file. False for a file that is damaged, is no database, or has no tables.</summary>
     internal static bool IsHealthy(string file, bool mayBeEmpty = false)
@@ -317,6 +323,6 @@ public sealed class LibraryStore : IDisposable
 
     public void Dispose()
     {
-        lock (_gate) { _connection.Dispose(); _lock.Dispose(); }
+        lock (_gate) { _closed = true; _connection.Dispose(); _lock.Dispose(); }
     }
 }

@@ -71,16 +71,22 @@ public static class MediaProbe
         foreach (var f in files)
         {
             var still = StillOf(store.Paths, f.Sha256);
-            var source = store.Paths.Full(f.Path);
-            if (File.Exists(still) || !File.Exists(source)) continue;
-            try
+            // Many files take a while, and a rename moves a file meanwhile. So its place is read now, and again when the file was gone from there.
+            string? PlaceNow() => store.Read(db => db.Files.Where(x => x.Id == f.Id).Select(x => x.Path).FirstOrDefault());
+            for (string? place = null; !File.Exists(still) && PlaceNow() is { } now && now != place;)
             {
-                using var stream = await OpenStillAsync(source, f.Type, f.Seconds);
-                await SaveAsync(stream, still);
-                made = true;
+                place = now;
+                var source = store.Paths.Full(place);
+                if (!File.Exists(source)) continue;
+                try
+                {
+                    using var stream = await OpenStillAsync(source, f.Type, f.Seconds);
+                    await SaveAsync(stream, still);
+                    made = true;
+                }
+                // No codec. The card then shows its two colors, and the next start tries again.
+                catch (Exception e) when (e is not OutOfMemoryException) { try { File.Delete(still + ".part"); } catch (IOException) { } }
             }
-            // No codec, or the file moved meanwhile. The card then shows its two colors, and the next start tries again.
-            catch (Exception e) when (e is not OutOfMemoryException) { try { File.Delete(still + ".part"); } catch (IOException) { } }
         }
         return made;
     }

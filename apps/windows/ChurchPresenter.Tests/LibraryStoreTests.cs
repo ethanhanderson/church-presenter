@@ -16,6 +16,17 @@ public class LibraryStoreTests
         for (long at = 0; at < f.Length; at += 512) { f.Position = at; f.Write(new byte[300]); }
     }
 
+    /// <summary>A job that still runs after the end must not open the database again: a restore could then not replace the file.</summary>
+    [TestMethod]
+    public void AClosedStoreStaysClosed()
+    {
+        using var l = new TestLibrary();
+        l.Store.Dispose();
+        Assert.ThrowsExactly<ObjectDisposedException>(() => l.Store.Read(db => db.Files.Count()));
+        Assert.ThrowsExactly<ObjectDisposedException>(() => l.Store.Write(db => db.Files.Count()));
+        File.Delete(l.Store.Paths.Database);
+    }
+
     [TestMethod]
     public void ANewLibraryIsReadyAndKeepsItsContent()
     {

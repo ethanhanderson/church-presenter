@@ -408,7 +408,7 @@ public static class AppLibrary
         }
         // Stills are extra. A full disk must not stop the app over one.
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        catch (Exception) when (Store != store) { } // The library closed meanwhile.
+        catch (Exception e) when (e is ObjectDisposedException || Store != store) { } // The library closed meanwhile.
     }
 
     /// <summary>Makes stills for new files, then shows them.</summary>
