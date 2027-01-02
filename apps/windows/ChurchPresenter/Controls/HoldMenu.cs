@@ -47,18 +47,19 @@ sealed class HoldMenu
             FlyoutPresenterStyle = (Style)Application.Current.Resources["HoldMenuStyle"],
         };
         Flyout.Closed += (_, _) => PointAt(null);
-        _hold = Ui.Pause(HoldsFor, () => { if (!_pressed) return; _opened = true; Open(_start, keys: false); });
+        _hold = Ui.Pause(HoldsFor, () => { if (!_pressed) return; _opened = true; Open(_start, held: true); });
         button.Click += (_, _) =>
         {
             if (_opened) return;
             if (click is not null) click();
-            else if (!_pressed) Open(null, keys: true);
+            else if (!_pressed) Open(null);
         };
         button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnPressed), true);
         button.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnMoved), true);
         button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnReleased), true);
         button.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler((_, _) => End()), true);
-        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, _) => End()), true);
+        // A button gives up the pointer just before it tells of the release, and the release must still find the press.
+        button.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler((_, e) => { if (e.GetCurrentPoint(button).Properties.IsLeftButtonPressed) End(); else button.DispatcherQueue.Post(End); }), true);
         button.ContextRequested += (_, e) =>
         {
             e.Handled = true;
@@ -66,13 +67,20 @@ sealed class HoldMenu
             if (_opened || Flyout.IsOpen) return;
             bool byPointer = e.TryGetPosition(button, out var at);
             End();
-            Open(byPointer ? at : null, keys: !byPointer);
+            Open(byPointer ? at : null);
         };
         button.KeyDown += (_, e) =>
         {
+            // The button keeps the focus while a menu that a hold opened is there, so Escape comes here.
+            if (e.Key == VirtualKey.Escape && Flyout.IsOpen)
+            {
+                e.Handled = true;
+                Flyout.Hide();
+                return;
+            }
             if (e.Key != VirtualKey.Down || e.KeyStatus.WasKeyDown || Ui.HeldModifiers() != VirtualKeyModifiers.None) return;
             e.Handled = true;
-            Open(null, keys: true);
+            Open(null);
         };
         AutomationProperties.SetHelpText(button, "Hold, or press Down, for more");
     }
@@ -103,16 +111,17 @@ sealed class HoldMenu
     /// <summary>Opens another panel in the place of the menu. Two flyouts at the same moment would close each other.</summary>
     public void Then(FlyoutBase next, FrameworkElement at) => _button.DispatcherQueue.Post(() => next.ShowAt(at));
 
-    void Open(Point? at, bool keys)
+    /// <param name="at">Where the pointer asked for the menu; null for the keyboard, which then starts at the first row.</param>
+    void Open(Point? at, bool held = false)
     {
         _list.Children.Clear();
         _rows.Clear();
         _fill(this);
-        // Transient: the button keeps the pointer, so the move to a row and the end of the press still come to it.
-        var how = new FlyoutShowOptions { Placement = Flyout.Placement, ShowMode = keys ? FlyoutShowMode.Standard : FlyoutShowMode.Transient };
+        // Transient: the button keeps the pointer, so the move to a row and the end of the press still come to it. Without a press, the menu takes the focus.
+        var how = new FlyoutShowOptions { Placement = Flyout.Placement, ShowMode = held ? FlyoutShowMode.Transient : FlyoutShowMode.Standard };
         if (AtPointer) (how.Position, how.Placement) = (at ?? new Point(12, 12), FlyoutPlacementMode.BottomEdgeAlignedLeft);
         Flyout.ShowAt(_button, how);
-        if (keys) _button.DispatcherQueue.Post(() => _rows.Find(r => r.IsEnabled)?.Focus(FocusState.Keyboard));
+        if (at is null) _button.DispatcherQueue.Post(() => _rows.Find(r => r.IsEnabled)?.Focus(FocusState.Keyboard));
     }
 
     void Run(HoldRow row)
@@ -191,8 +200,8 @@ sealed partial class HoldRow : Button
     {
         var res = Application.Current.Resources;
         Style = (Style)res["HoldRowStyle"];
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis } } };
-        if (line.Length > 0) words.Children.Add(new TextBlock { Text = line, Style = (Style)res["SecondaryCaptionTextStyle"], TextTrimming = TextTrimming.CharacterEllipsis });
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis } } };
+        if (line.Length > 0) words.Children.Add(new TextBlock { Text = line, Style = (Style)res["SecondaryCaptionTextStyle"], MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis });
         Grid.SetColumn(words, 1);
         Content = new Grid
         {

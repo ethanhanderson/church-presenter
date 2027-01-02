@@ -85,9 +85,11 @@
                 <Setter Property="Padding" Value="4" />
                 <Setter Property="MinWidth" Value="232" />
                 <Setter Property="MaxWidth" Value="312" />
+                <!-- Long words wrap, and the list does not scroll to the side. -->
+                <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             </Style>
-            <Style x:Key="HoldRowStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-                <Setter Property="Background" Value="Transparent" />
+            <Style x:Key="HoldRowStyle" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
