@@ -67,6 +67,10 @@ public sealed partial class LivePreview : UserControl
         w.Content = new Grid { Background = new SolidColorBrush(Colors.Black), Children = { view, new RoomMeter { Margin = new(8, 36, 8, 8), HorizontalAlignment = HorizontalAlignment.Right } } };
         w.AppWindow.SetPresenter(Microsoft.UI.Windowing.AppWindowPresenterKind.CompactOverlay);
         w.AppWindow.Resize(new Windows.Graphics.SizeInt32(640, 360));
+        // The close button is on the picture too. Without a plate nobody sees it on a white slide.
+        var bar = w.AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = ColorHelper.FromArgb(0xA6, 0, 0, 0);
+        bar.ButtonForegroundColor = bar.ButtonInactiveForegroundColor = Colors.White;
         w.Activate();
     }
 }

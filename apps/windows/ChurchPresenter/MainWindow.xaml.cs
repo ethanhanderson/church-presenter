@@ -96,8 +96,9 @@ public sealed partial class MainWindow : Window
         Activated += (_, e) => { if (e.WindowActivationState != WindowActivationState.Deactivated) Controls.Rendering.VideoDeck.AskAgain(); };
         AppWindow.Closing += OnClosing;
         // A narrow window drops the app name and the words of an alert first, so the search box keeps room beside the look and output controls.
+        // The title bar control gives each new title to the window too, so the name of the workspace comes back after it.
         if (Content is not FrameworkElement shell) return;
-        shell.SizeChanged += (_, e) => { (AppTitleBar.Title, Status.IsWide) = e.NewSize.Width < 1300 ? ("", false) : ("ChurchPresenter", true); FitTitleBar(); };
+        shell.SizeChanged += (_, e) => { (AppTitleBar.Title, Status.IsWide) = e.NewSize.Width < 1300 ? ("", false) : ("ChurchPresenter", true); ShowWorkspace(); FitTitleBar(); };
         shell.Loaded += (_, _) => { FitTitleBar(); shell.XamlRoot.Changed += (_, _) => Errors.Guard(FitTitleBar); };
     }
 
